@@ -141,18 +141,18 @@ pub(super) fn seen(gated: &Gated, said: Option<Content>) -> Result<GatedSeen, Fa
     Ok(seen)
 }
 
-/// Returns the digest of a plan's content as its form writes it: `written` itself, where it is the
-/// wire's, as every act the wire carries gives it; otherwise the wire's digest of that text as
-/// content, so that a form whose content a driver admitting the kernel's acts by hand names in its
-/// own words, as the kit's names each by its text, still has a digest, and one that tells it apart.
+/// Returns the digest of a plan's content as its form writes it. The machine computes what the
+/// wire would have written where that is computable from what the kernel holds, and stops as not
+/// built where it is not: a content the wire wrote, as every act it carries gives, is its digest
+/// already, and passes as it is; one the kernel holds as its own text, as an act made in the
+/// kernel's words gives, has a true wire digest, the wire's digest of that text as a content, so it
+/// is computed. A selection's digest the wire never wrote has none to compute, and still stops.
 ///
 /// # Errors
 ///
-/// A fault, where the text cannot be hashed, which a text never meets.
+/// A fault, where the wire gives the text no digest, which it does every text.
 fn content(written: &str) -> Result<Digest<Content>, Failed> {
-    Digest::new(written)
-        .or_else(|_| Content::new(serde_json::Value::String(written.to_owned())).digest())
-        .map_err(|error| Failed::Fault(format!("a plan's content `{written}`: {error}")))
+    Digest::new(written).or_else(|_| super::text_digest(written))
 }
 
 /// Returns the digest `written` as the wire writes it.
