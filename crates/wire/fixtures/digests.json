@@ -164,5 +164,38 @@
       "digest": "sha256:7330b5df137e255748be8f0cb02befb6572640ccff3cbcb4a6b086e287c9ce9c",
       "content_digest": null
     }
+  ],
+  "selections": [
+    {
+      "selection": [
+        "agent/bo",
+        "agent/ana"
+      ],
+      "hashed": "{\"selection\":[\"agent/bo\",\"agent/ana\"]}",
+      "digest": "sha256:d909b0299c51671a319d1684d7d7d16605b6ddc95b85299e08b63e3567398297"
+    },
+    {
+      "selection": [
+        "agent/ana",
+        "agent/bo"
+      ],
+      "hashed": "{\"selection\":[\"agent/ana\",\"agent/bo\"]}",
+      "digest": "sha256:1420e8f95514c557d667a656fdb9ff53cf97449b8cd7f739b24f33dbd36a86a6"
+    },
+    {
+      "selection": [
+        "review/cases/case-1"
+      ],
+      "hashed": "{\"selection\":[\"review/cases/case-1\"]}",
+      "digest": "sha256:9746702bd2f0ff5c4be852ac959103824552caedfce54d365edb30a1949b6e71"
+    },
+    {
+      "selection": [
+        "deals/é-1",
+        "agent/cy"
+      ],
+      "hashed": "{\"selection\":[\"deals/é-1\",\"agent/cy\"]}",
+      "digest": "sha256:29c1d553a38ab568e46b3a9cc1338ac382612e4d9f839f6701c6249c82e8d17e"
+    }
   ]
 }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an act's `declared` states, read: its values, in the act's own order, then its pairs,
-//! each name once and in the order of the names, with what reads one of each.
+//! each name once and in the order of the names, with what reads one of each. A `send` alone may
+//! state first, in place of its one value, the list of the seats of a selection (§4.7): an array
+//! there is a list for a `send`, and a pair for every other act, as it always was.
 
 use kernel::shape::ledger::{Id, Space, Time};
 use serde_json::Value;
-use wire::{Act, Natural};
+use wire::{Act, ActName, Natural};
 
 use crate::machine::Failed;
 
@@ -19,6 +21,9 @@ pub(super) struct Said<'a> {
     pub(super) form: &'static str,
     /// Each value it states, in its order.
     pub(super) values: Vec<&'a str>,
+    /// The list it states first, in place of its one value, where it is an act that may: each
+    /// seat of a selection, in its order.
+    pub(super) list: Option<Vec<&'a str>>,
     /// Each pair of a name and its value, in the order of the names.
     pub(super) pairs: Vec<(&'a str, &'a Value)>,
     /// The act's content, where it has one.
@@ -28,10 +33,11 @@ pub(super) struct Said<'a> {
 }
 
 impl<'a> Said<'a> {
-    /// Reads `act`'s `declared`: its values, then its pairs, each name once and in order.
+    /// Reads `act`'s `declared`, an act of the word `known`: its values, then its pairs, each name
+    /// once and in order; first, where it is a `send`, a list of texts in place of its one value.
     pub(super) fn read(
         space: &'a Space,
-        word: &'a str,
+        (known, word): (ActName, &'a str),
         form: &'static str,
         act: &'a Act,
     ) -> Result<Self, Failed> {
@@ -40,11 +46,18 @@ impl<'a> Said<'a> {
             word,
             form,
             values: Vec::new(),
+            list: None,
             pairs: Vec::new(),
             content: act.content.as_ref(),
             wake: act.wake,
         };
-        for stated in &act.declared {
+        let mut declared = act.declared.as_slice();
+        if let ([Value::Array(items), rest @ ..], ActName::Send) = (declared, known) {
+            let items: Option<Vec<&str>> = items.iter().map(Value::as_str).collect();
+            said.list = Some(items.ok_or_else(|| said.unread())?);
+            declared = rest;
+        }
+        for stated in declared {
             match stated {
                 Value::String(value) if said.pairs.is_empty() => said.values.push(value),
                 Value::Array(pair) => match pair.as_slice() {

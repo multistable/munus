@@ -97,8 +97,7 @@ pub const LINES: [(&str, LineForm); 12] = [
 ];
 
 /// The default of each line of [`LINES`], in its order, written in its form, as §6.7's table gives
-/// it: the value a space holds where no owner set another. `selections` is §6.7's 10,000, which
-/// no send meets yet, since none names a selection.
+/// it: the value a space holds where no owner set another.
 ///
 /// # Examples
 ///

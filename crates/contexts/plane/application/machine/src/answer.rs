@@ -16,12 +16,13 @@ use kernel::saying::{set, task};
 use kernel::shape::act::Gated;
 use kernel::shape::ask::{Answers, Kind, Question, kind};
 use kernel::shape::ledger::{
-    Bookmark, Fact, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
+    Bookmark, Digest, Fact, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
 };
 use kernel::shape::rules::{Clause, Scope};
 use kernel::shape::saying::Message;
-use kernel::shape::seats::{Hold, Role};
+use kernel::shape::seats::{Hold, Role, Seat};
 use store::{Anchor, Beside, Ledger};
+use wire::{Selection, Text};
 
 use crate::converse::{Asking, Halt};
 use crate::machine::{Failed, Machine};
@@ -56,6 +57,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Begun(region) => self.begun(asking, region, known).await?,
             Question::Sourced(id) => self.sourced(asking, id, known).await?,
             Question::Revoked(key) => known.put::<kind::Revoked>(key.clone(), false),
+            Question::Digest(seats) => known.put::<kind::Digest>(seats.clone(), selected(seats)?),
             Question::Offered(key) => known.put::<kind::Offered>(key.clone(), false),
             Question::Holders(seat) => self.holders(asking, seat, known).await?,
             Question::Overlapping(region) => self.overlapping(asking, region, known).await?,
@@ -115,7 +117,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Live(_)
             | Question::Nearest(_)
             | Question::Condition(_)
-            | Question::Digest(_)
             | Question::Draw(_) => return Ok(false),
         }
         Ok(true)
@@ -303,6 +304,19 @@ fn made(asking: &mut Asking<'_>, space: &Space, (word, n): &(Name, u32)) -> Id {
         word.0,
         count.saturating_add(u64::from(*n))
     ))
+}
+
+/// Answers the digest of the selection of `seats`, which the kernel compares and never makes: the
+/// wire's, SHA-256 of the seats, each written `<role>/<key>`, in their order, under the key
+/// `selection` (§4.7).
+fn selected(seats: &[Seat]) -> Result<Digest, Halt> {
+    let spelled: Result<Vec<Text>, _> = (seats.iter())
+        .map(|seat| Text::new(&format!("{}/{}", seat.role.0, seat.point.0)))
+        .collect();
+    let digest = spelled
+        .and_then(|seats| Selection::new(seats).digest())
+        .map_err(|error| Halt::fault(format!("the digest of a selection: {error}")))?;
+    Ok(Digest(digest.as_str().to_owned()))
 }
 
 // jscpd:ignore-start: a projection of the closed sum of facts, matched in full as the workspace

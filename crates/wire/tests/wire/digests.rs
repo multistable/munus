@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The two digests the kernel compares, an act's and its content's, and the hashed form each is taken of, against the known answers that every language reproduces.
+//! The digests the kernel compares, an act's and its content's here and a selection's in `selection`, and the hashed form each is taken of, against the known answers that every language reproduces.
 
 use munus_wire::{
     Act, ActName, ActOutcome, Author, Capacity, Content, Digest, Entry, Error, MadeAs, Natural,
@@ -8,9 +8,12 @@ use munus_wire::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+mod selection;
+
 const DIGESTS: &str = include_str!("../../fixtures/digests.json");
 
-/// The known answers: RFC 8785's own samples, and acts with their hashed form and digests.
+/// The known answers: RFC 8785's own samples, and acts with their hashed form and digests; the
+/// selections' are read in `selection`.
 #[derive(Deserialize)]
 struct Answers {
     numbers: Vec<NumberAnswer>,

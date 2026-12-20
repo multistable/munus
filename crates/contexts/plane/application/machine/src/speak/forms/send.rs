@@ -48,15 +48,18 @@ fn context(said: &Said<'_>) -> Result<Option<Name>, Failed> {
     }
 }
 
-/// Reads a `send` to one seat: the digest of its content, which it carries, what it is about, the
+/// Reads a `send` to one seat, or to the seats of a selection, its list stated in the seat's place
+/// (§4.7): the digest of its content, which it carries, what it is about, the
 /// name it gives its conversation, the deadline, the time to reply by and the turn it states. What
 /// one part leaves no meaning to is no form it reads, so that nothing a sender states is dropped
 /// unsaid: a name for the conversation beside a fact, whose thread it is in; a deadline on a send
 /// that only joins, which opens nothing to end; a time to reply by on one that joins no task.
 pub(super) fn send(said: &Said<'_>) -> Result<Stated, Failed> {
     let pairs = ["about", "context", "deadline", "joins", "reply_by", "turn"];
-    let [to] = said.shaped(1..=1, &pairs)? else {
-        return Err(said.unread());
+    let one = match (said.shaped(0..=1, &pairs)?, &said.list) {
+        ([to], None) => Some(*to),
+        ([], Some(_)) => None,
+        _ => return Err(said.unread()),
     };
     let (about, conversation) = (topic(said)?, context(said)?);
     let (deadline, reply_by) = (said.time("deadline")?, said.time("reply_by")?);
@@ -78,7 +81,7 @@ pub(super) fn send(said: &Said<'_>) -> Result<Stated, Failed> {
         named => Turned::Turn(Name(named.to_owned())),
     });
     Ok(Stated::Send(Send {
-        to: Addressed::Seat(seat_of(said, to)?),
+        to: addressed(said, one)?,
         content: Digest(digest.as_str().to_owned()),
         deadline,
         expires: None,
@@ -92,4 +95,16 @@ pub(super) fn send(said: &Said<'_>) -> Result<Stated, Failed> {
         set: None,
         wake: said.wake,
     }))
+}
+
+/// Returns whom a send is to: the one seat it states, or, where it states none, each seat of the
+/// list it states in its place, in its order.
+fn addressed(said: &Said<'_>, one: Option<&str>) -> Result<Addressed, Failed> {
+    match one {
+        Some(seat) => Ok(Addressed::Seat(seat_of(said, seat)?)),
+        None => (said.list.iter().flatten())
+            .map(|seat| seat_of(said, seat))
+            .collect::<Result<_, _>>()
+            .map(Addressed::Selection),
+    }
 }

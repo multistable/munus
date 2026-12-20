@@ -9,7 +9,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::{Content, Natural, Text, Unknown, expect};
+use crate::{Content, Natural, SelectionSeen, Text, Unknown, expect};
 
 /// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks it shows; of a cursor, the position munus holds; of a door or a card, what stands.
 ///
@@ -261,6 +261,10 @@ pub struct MessageSeen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Text")]
     pub to: Option<Text>,
+    /// The selection it is to, where it is to one: its digest and how many seats it holds, and each seat in its order on a read of the message, never in a turn that shows it; read at the grade of the envelope (§4.7, §8.3; §13, the read `{message}`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "SelectionSeen")]
+    pub selection: Option<SelectionSeen>,
     /// The fact it is about, by its id, where it is about one, such as the task it answers: its envelope's, read at the grade of the envelope (§4.1, §8.3).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Text")]
@@ -302,6 +306,9 @@ struct MessageSeenFields {
     /// The seat it is to, where it is to one seat.
     #[serde(default, deserialize_with = "expect::present")]
     to: Option<Text>,
+    /// The selection it is to, where it is to one.
+    #[serde(default, deserialize_with = "expect::present")]
+    selection: Option<SelectionSeen>,
     /// The fact it is about, where it is about one.
     #[serde(default, deserialize_with = "expect::present")]
     about: Option<Text>,
@@ -338,6 +345,7 @@ impl MessageSeen {
             act: None,
             principal: None,
             to: None,
+            selection: None,
             about: None,
             thread: None,
             at: None,
