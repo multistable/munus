@@ -12,7 +12,7 @@ use munus_kernel::shape::parties::Credential;
 use munus_kernel::shape::turn::{Item, Served};
 use munus_kernel::shape::verdict::Verdict;
 
-use super::{end, ends};
+use super::{end, ends, leased, registration};
 use crate::saying::acts::{AGENTS, one, send};
 use crate::saying::world::World;
 use crate::send::selection::seats;
@@ -225,6 +225,100 @@ fn gated_acts_whose_authors_shared_an_id_expire_in_the_order_they_were_admitted(
             end("expired", 300, 1_000, &gated(1)),
             end("expired", 250, 1_000, &gated(2)),
             end("expired", 200, 1_000, &gated(3)),
+        ]
+    );
+}
+
+/// A plan that states a time to expire and a deadline expires at the time it states, before its
+/// deadline.
+///
+/// Scenario: at 0, ana plans `x` to the selection of `agent/bo` and `agent/cy`, stating that it
+/// expires at 200 and a deadline of 500; the courier passes at 1,000 (§5; §8.2, step 2).
+///
+/// Expected behavior:
+/// - it records one `end`, `expired`, due at 200, naming `gated act-1`.
+#[test]
+fn a_plan_that_states_its_expiry_and_a_deadline_expires_at_what_it_states() {
+    let mut world = World::new(&AGENTS, &[]);
+    let stated = Send {
+        to: Addressed::Selection(seats(&["bo", "cy"])),
+        expires: Some(Time(200)),
+        deadline: Some(Time(500)),
+        plan: true,
+        ..send(&seat("agent", "bo"), Vec::new())
+    };
+    world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated));
+    let before = world.state.entries.len();
+    world.now = Time(1_000);
+
+    world.react().expect("a pass built");
+
+    assert_eq!(
+        ends(&world, before),
+        [end("expired", 200, 1_000, &gated(1))]
+    );
+}
+
+/// A plan that states a deadline and no time to expire expires at its deadline, not a day after
+/// its admission.
+///
+/// Scenario: at 0, ana plans `x` to the selection of `agent/bo` and `agent/cy` with a deadline of
+/// 500; the courier passes at 1,000 (§5; §8.2, step 2).
+///
+/// Expected behavior:
+/// - it records one `end`, `expired`, due at 500, naming `gated act-1`.
+#[test]
+fn a_plan_that_states_a_deadline_alone_expires_at_its_deadline() {
+    let mut world = World::new(&AGENTS, &[]);
+    let stated = Send {
+        to: Addressed::Selection(seats(&["bo", "cy"])),
+        deadline: Some(Time(500)),
+        plan: true,
+        ..send(&seat("agent", "bo"), Vec::new())
+    };
+    world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated));
+    let before = world.state.entries.len();
+    world.now = Time(1_000);
+
+    world.react().expect("a pass built");
+
+    assert_eq!(
+        ends(&world, before),
+        [end("expired", 500, 1_000, &gated(1))]
+    );
+}
+
+/// The expiry of a gated act comes after the ends of holds in one pass, whatever their times.
+///
+/// Scenario: under a lease of 10 that work breaks, ana and bo registered their agents' seats at 0;
+/// at 0, ana plans `x` to the selection of `agent/bo`, expiring at 5; the courier passes at 100
+/// (§8.2, steps 1 and 2).
+///
+/// Expected behavior:
+/// - it records, in order: ana's registration's `end`, `lapsed`, due at 10; bo's, the same; and
+///   then the end of `gated act-1`, `expired`, due at 5.
+#[test]
+fn a_gated_acts_expiry_comes_after_the_ends_of_holds() {
+    let mut world = leased(10, None, &["ana", "bo"]);
+    let (ana, bo) = (registration(&world, "ana"), registration(&world, "bo"));
+    let stated = Send {
+        to: Addressed::Selection(seats(&["bo"])),
+        expires: Some(Time(5)),
+        plan: true,
+        ..send(&seat("agent", "bo"), Vec::new())
+    };
+    world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated));
+    let before = world.state.entries.len();
+    world.now = Time(100);
+
+    world.react().expect("a pass built");
+
+    assert_eq!(
+        ends(&world, before),
+        [
+            end("lapsed", 10, 100, &ana),
+            end("lapsed", 10, 100, &bo),
+            end("expired", 5, 100, &gated(1)),
         ]
     );
 }
