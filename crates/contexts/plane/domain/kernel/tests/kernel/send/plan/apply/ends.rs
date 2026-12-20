@@ -5,7 +5,8 @@
 //! `end` alone, and which a later apply carries.
 
 use munus_kernel::acts::Stated;
-use munus_kernel::saying::send::{Closing, Send, Topic};
+use munus_kernel::saying::send::{Addressed, Closing, Send, Topic};
+use munus_kernel::saying::task::{self, Position};
 use munus_kernel::shape::act::{Act, Ending, Gated};
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Digest, Effect, Fact, Id, Outcome, Time};
@@ -280,6 +281,85 @@ fn a_line_on_selections_lowered_between_a_plan_and_its_apply_ends_it() {
     assert_eq!(how(&verdict), Some(ruled("selection_cap", "selections")));
     assert_eq!(world.tasks().len(), 0);
     assert_eq!(again, Ok(Err(ended("selection_cap"))));
+}
+
+/// A plan's pass looks up its addresses: one whose role nobody declared ends the plan
+/// `undeclared`, and nothing opens, at that address or any other.
+///
+/// Scenario: ana plans `x` to the selection of `ghost/x`, a seat of a role nobody declared, and
+/// `agent/bo`, which its making does not look up; she applies it (§5: the lookups at its pass;
+/// §8.1).
+///
+/// Expected behavior:
+/// - the apply ends the plan, the plane's `end` stating `undeclared`;
+/// - no task is opened.
+#[test]
+fn a_plan_to_an_address_whose_role_nobody_declared_ends_undeclared_at_its_pass() {
+    let ghost = Send {
+        to: Addressed::Selection(vec![seat("ghost", "x"), seat("agent", "bo")]),
+        ..to(&["bo"], "x")
+    };
+
+    let (verdict, world, _) = passing(ghost, Vec::new(), None);
+
+    assert_eq!(ending(&verdict).as_deref(), Some("undeclared"));
+    assert_eq!(
+        world.tasks(),
+        Vec::<&munus_kernel::shape::task::Task>::new()
+    );
+}
+
+/// A plan's pass meets the caps on open tasks: past the cap of gated tasks at an address, it ends
+/// with the cap's code under the rule `open tasks`, and nothing opens; past the cap of unattended
+/// tasks alone, its task there opens gated, the plane's `gate` following its send.
+///
+/// Scenario: the cap of unattended tasks at 1, and in one space the cap of gated tasks at 0 too;
+/// di sends `a` to `agent/bo`, which fills its unattended cap; ana plans `x` to the selection of
+/// `agent/bo` and applies it (§5: the caps at its pass; §6.7).
+///
+/// Expected behavior:
+/// - under both caps, the apply ends the plan, the plane's `end` stating `cap`, the plan ended
+///   refused `cap` under the rule `open tasks`; only di's task is open;
+/// - under the cap of unattended tasks alone, the apply is ana's `send`, followed by the plane's
+///   `gate` stating `cap`, and her task at bo is gated.
+#[test]
+fn a_plans_pass_meets_the_caps_on_open_tasks() {
+    let caps = |gated: Option<u32>| {
+        let mut lines = vec![lined("unattended", Bound::Count(1))];
+        lines.extend(gated.map(|count| lined("gated", Bound::Count(count))));
+        let mut world = World::new(&AGENTS, &[]);
+        world.lines = lines;
+        world.must(
+            "di",
+            Some(seat("agent", "di")),
+            Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+        );
+        let plan = made_plan(&mut world, to(&["bo"], "x"));
+        let verdict = applied(&mut world, "ana", "ana", &plan)
+            .expect("built")
+            .expect("admitted");
+        (verdict, world)
+    };
+
+    let (past, refused) = caps(Some(0));
+    let (gated, opened) = caps(None);
+
+    assert_eq!(ending(&past).as_deref(), Some("cap"));
+    assert_eq!(how(&past), Some(ruled("cap", "open tasks")));
+    assert_eq!(refused.tasks().len(), 1);
+    assert_eq!(gated.act.map(|entry| entry.act), Ok(Act::Send));
+    assert_eq!(
+        gated
+            .follows
+            .iter()
+            .map(|entry| (entry.act, entry.declared.said.clone()))
+            .collect::<Vec<_>>(),
+        [(Act::Reaction(Reaction::Gate), vec![Said::Name(name("cap"))])]
+    );
+    assert_eq!(
+        opened.task(&Id("task-2".to_owned())).map(task::position),
+        Some(Position::Gated)
+    );
 }
 
 /// The refusal the plan an apply ended at its pass was ended with, where it ended one.
