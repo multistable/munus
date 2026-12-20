@@ -3,7 +3,8 @@
 //! that were at work as it was upgraded go on with the turn they had open.
 //!
 //! `older/` keeps, for each release whose spelling this build reads and no longer writes, the
-//! `ledger` and the `anchor` its program left, byte for byte, and not the directory's token. It was
+//! `ledger` and the `anchor` its program left, byte for byte, and not the directory's token: that
+//! of 0.1.0-alpha.4, spelling 4, and of 0.1.0-alpha.6, spelling 6, which 0.1.0-alpha.5 wrote too. It was
 //! written over HTTP by `munus serve --data <dir> --clock held`, its clock moved to 4,102,444,800,
 //! the first second of 2100, before the first act, so that a start on a held clock, which is never
 //! behind the time the directory kept, finds its turn within its hour whenever the test runs; and
@@ -18,6 +19,12 @@ use crate::serve::running::{Running, act, dev};
 const ALPHA_4: [(&str, &[u8]); 2] = [
     ("ledger", include_bytes!("older/0.1.0-alpha.4/ledger")),
     ("anchor", include_bytes!("older/0.1.0-alpha.4/anchor")),
+];
+
+/// What the program of 0.1.0-alpha.6 left: its store and its anchor.
+const ALPHA_6: [(&str, &[u8]); 2] = [
+    ("ledger", include_bytes!("older/0.1.0-alpha.6/ledger")),
+    ("anchor", include_bytes!("older/0.1.0-alpha.6/anchor")),
 ];
 
 /// The text `text`.
@@ -101,3 +108,20 @@ fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
     goes_on("munus-older", ALPHA_4, 4);
 }
 
+/// A turn that was open as the release 0.1.0-alpha.6 was upgraded goes on under this build, which
+/// spells two kinds more, as one open as 0.1.0-alpha.4 was upgraded does.
+///
+/// Scenario: the directory that 0.1.0-alpha.6's program left, where the owner had declared `agent`,
+/// ana and bo had registered, ana had sent bo `status?` and `and the other?`, and bo had taken
+/// both, pulled them into the turn `u1` and reported `task-1` shown: the turn and the cursor are
+/// kept in that release's spelling, 6. This build's program starts on the directory with the held
+/// clock, and bo goes on as in the case of 0.1.0-alpha.4 (§4.6).
+///
+/// Expected behavior:
+/// - the first pull shows `task-1` with ana's message, and the second `task-2`;
+/// - each act lands, the attend among them;
+/// - the cursor is kept at 2, over the 1 that the earlier release kept.
+#[test]
+fn a_turn_open_as_0_1_0_alpha_6_was_upgraded_goes_on_and_ends() {
+    goes_on("munus-older-6", ALPHA_6, 6);
+}

@@ -31,3 +31,12 @@ cases!(machine::Grade {
     Content
 });
 cases!(machine::Timing { Now, Frozen(first) });
+fields!(machine::Refusal { code, rule, values });
+cases!(machine::Values {
+    None,
+    Nearest(first),
+    Recorded(first),
+    Left(first),
+    Holders(first),
+    Past { line, until },
+});

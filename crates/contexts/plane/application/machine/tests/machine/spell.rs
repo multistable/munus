@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The bytes the machine spells of an entry and of a fact: each spelled kind, in each of its
-//! cases, read back whole and in the bytes spelling 6 pins, and the bytes spellings 1 to 5
+//! cases, read back whole and in the bytes spelling 7 pins, and the bytes spellings 1 to 6
 //! pinned read as what they were written from; a door's hands, its queue among them; the kinds it
 //! does not spell refused by name; and a spelling of another number or of none, a field too many
 //! and a number past its type, each refused.
 
-use kernel::shape::act::Waits;
-use kernel::shape::ledger::{Digest, Entry, Fact, Generation, Id, Name, Revision, Time};
+use kernel::shape::ledger::{Entry, Fact, Generation, Id, Name, Revision, Time};
 use kernel::shape::saying::{ClosingRule, Of, Open, Rest, Set, SetDefault, Tally};
-use kernel::shape::task::Stamp;
 use kernel::shape::turn::{self, By, Ended, Fetched, Head, Turn};
 use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
@@ -17,14 +15,16 @@ mod clause;
 mod fifth;
 mod first;
 mod fourth;
+mod gated;
 mod hands;
 mod kind;
 mod scanned;
 mod second;
+mod sixth;
 mod third;
 mod values;
 
-use values::{ana, entries, holds, id, keys, message, principal, role, seat, tasks};
+use values::{entries, holds, id, keys, message, principal, role, seat, tasks};
 
 /// Each spelled kind, in each of its cases, reads back whole from its bytes, under its id.
 ///
@@ -63,33 +63,14 @@ fn each_spelled_kind_in_each_of_its_cases_reads_back_whole_under_its_id() {
     assert_eq!(read, entries().into_iter().map(Ok).collect::<Vec<_>>());
 }
 
-/// A gated act, an offer and a set are not spelled, and each is named by its kind.
+/// An offer and a set are not spelled, and each is named by its kind.
 ///
-/// Scenario: a fact of each kind the machine does not spell yet (§3.3, §4.7, §5).
+/// Scenario: a fact of each kind the machine does not spell yet (§3.3, §4.7).
 ///
 /// Expected behavior:
-/// - each is refused, naming a gated act, an offer and a set.
+/// - each is refused, naming an offer and a set.
 #[test]
-fn a_gated_act_an_offer_and_a_set_are_not_spelled_and_each_is_named() {
-    let gated = kernel::shape::act::Gated::Waiting(kernel::shape::act::Waiting {
-        id: id("g1"),
-        act: id("a1"),
-        author: ana(),
-        digest: Digest("a1's".to_owned()),
-        waits: Waits::Apply,
-        expires: Time(1),
-        admitted: Time(0),
-        opens: kernel::shape::act::Opens::Send(kernel::shape::act::Send {
-            to: seat("agent", "bo"),
-            content: Digest("x".to_owned()),
-            deadline: Time(2),
-            parent: None,
-            stamp: Stamp::default(),
-            turn: None,
-            budgets: Vec::new(),
-            wake: false,
-        }),
-    });
+fn an_offer_and_a_set_are_not_spelled_and_each_is_named() {
     let offer = kernel::shape::seats::Offer {
         to: kernel::shape::seats::Offeree::Principal(principal("bo")),
         of: kernel::shape::seats::Offering::Seat(seat("agent", "bo")),
@@ -109,18 +90,14 @@ fn a_gated_act_an_offer_and_a_set_are_not_spelled_and_each_is_named() {
     });
 
     let refused: Vec<Result<store::Fact, NotSpelled>> =
-        [Fact::Gated(gated), Fact::Offer(offer), Fact::Set(set)]
+        [Fact::Offer(offer), Fact::Set(set)]
             .iter()
             .map(|fact| spell::fact(fact, keys()))
             .collect();
 
     assert_eq!(
         refused,
-        vec![
-            Err(NotSpelled("a gated act")),
-            Err(NotSpelled("an offer")),
-            Err(NotSpelled("a set"))
-        ]
+        vec![Err(NotSpelled("an offer")), Err(NotSpelled("a set"))]
     );
 }
 
@@ -155,7 +132,7 @@ fn bytes_of_another_spelling_of_none_or_of_two_values_are_refused() {
     assert_eq!(
         spell::read_fact(&next),
         Err(Unread(format!(
-            "the spelling {}, where 1, 2, 3, 4, 5 and {SPELLING} are read",
+            "the spelling {}, where 1, 2, 3, 4, 5, 6 and {SPELLING} are read",
             SPELLING + 1
         )))
     );
@@ -249,7 +226,8 @@ fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
 }
 
 /// The bytes of every value the tests spell, one a line: each fact, then each entry, then each
-/// turn, a cursor's position, a heartbeat's time and each card, alone and beside what it says.
+/// turn, a cursor's position, a heartbeat's time and each card, alone and beside what it says;
+/// then each gated act and a plan's index, which spelling 7 spells and no earlier one held.
 fn spelled() -> Vec<String> {
     let mut facts = vec![Fact::Role(role())];
     facts.extend(holds().into_iter().map(Fact::Hold));
@@ -265,6 +243,11 @@ fn spelled() -> Vec<String> {
     written.push(spell::beat(Time(60)));
     written.extend(cards::cards().iter().map(spell::door::card));
     written.extend((cards::cards().iter()).map(|card| spell::door::carded(card, cards::SAYS)));
+    let mut planned: Vec<Fact> = gated::gated().into_iter().map(Fact::Gated).collect();
+    planned.push(Fact::PlanIndex(gated::index()));
+    written.extend((planned.iter()).map(|fact| {
+        spell::fact(fact, keys()).map_or_else(|_| Vec::new(), |fact| fact.written)
+    }));
     written
         .into_iter()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -291,18 +274,19 @@ fn a_heartbeat_s_time_reads_back_whole() {
     );
 }
 
-/// Spelling 6 writes each value in the bytes it is pinned to, field by field in the order the
+/// Spelling 7 writes each value in the bytes it is pinned to, field by field in the order the
 /// kernel declares them, whatever else the build holds.
 ///
 /// Scenario: every value of the round trip above, spelled, and each card, alone and beside what it
-/// says; against the bytes kept beside the test in `spell/spelling-6.txt`, one value a line.
+/// says, then each gated act and a plan's index; against the bytes kept beside the test in
+/// `spell/spelling-7.txt`, one value a line.
 ///
 /// Expected behavior:
 /// - each value's bytes are the line pinned for it, so that a spelling changed under its number,
 ///   or fields written in another order, fail here.
 #[test]
-fn spelling_six_writes_each_value_in_the_bytes_it_is_pinned_to() {
-    let pinned: Vec<&str> = include_str!("spell/spelling-6.txt").lines().collect();
+fn spelling_seven_writes_each_value_in_the_bytes_it_is_pinned_to() {
+    let pinned: Vec<&str> = include_str!("spell/spelling-7.txt").lines().collect();
 
     assert_eq!(spelled(), pinned);
 }
