@@ -108,7 +108,8 @@ impl Walk {
             | Stated::Amend(_)
             | Stated::Attend(_)
             | Stated::Witness(_)
-            | Stated::Assign(_) => None,
+            | Stated::Assign(_)
+            | Stated::Apply(_) => None,
         };
         let role = named.and_then(|name| self.state.roles.get(&name).cloned());
         let mut known = Answers::default();

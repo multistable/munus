@@ -83,6 +83,7 @@ pub fn made(step: &Map<String, Value>, space: &Space, made: &str) -> Built<Made>
         Some("amend") => amend(step),
         Some("attend") => attend(step),
         Some("witness") => witness(step),
+        Some("apply") => gated::apply(step),
         Some("assign") if step.contains_key("seat") => assign(step, space),
         Some("assign") => task(step, &[]).map(|id| Stated::Assign(Assigned::Task(id))),
         Some("release") if step.contains_key("hold") => release(step),

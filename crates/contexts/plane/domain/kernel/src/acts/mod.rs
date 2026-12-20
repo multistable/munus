@@ -11,6 +11,8 @@
 
 pub mod rule;
 
+use alloc::format;
+use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -95,6 +97,9 @@ pub enum Stated {
     Release(Releasing),
     /// A `revoke`, of what it names.
     Revoke(Revoking),
+    /// An `apply` of a plan of its author's own, by the plan's digest (§5): its entry, where it
+    /// passes, is the `send` the plan holds.
+    Apply(Digest),
 }
 
 /// What a `take` takes (§3.3, §4.4, §7): a seat in its taker's own name or as a seat, a task,
@@ -244,6 +249,59 @@ pub fn keyed(author: &Author, id: &Id) -> Option<Key> {
     }
 }
 
+/// Returns whether `entry` is recorded under `key` (§8.1, step 2; §9, clause 3): an entry of its
+/// author's, under the key [`recorded_under`] reads off it; or the plane's entry that is all an act
+/// recorded, the `end` of a plan whose pass its `apply` failed (§5), under the id [`recorded_for`]
+/// derives from the key. Whoever answers the question of the entry under a key answers by this.
+#[must_use]
+pub fn is_recorded_under(entry: &Entry, key: &Key) -> bool {
+    match &entry.author {
+        Author::Plane(_) => entry.id == recorded_for(key),
+        Author::Principal {
+            principal: _,
+            seat: _,
+            capacity: _,
+            chain: _,
+        }
+        | Author::Owner(_) => recorded_under(entry).as_ref() == Some(key),
+    }
+}
+
+/// Returns the id of the plane's entry that is all the act under `key` recorded, in place of an
+/// entry of its own (§5; §9, clause 3), spelt from the key's parts: `apply:`, the principal, then
+/// `:seat:` and the seat's space, role and point, each after a `:`, or `:owner` for the scope's
+/// owner, then `:` and the act's id; each name and the id written as its length in bytes, a `.`,
+/// and its text. The lengths say where each part ends, whatever it holds, a `:` or a `.` included,
+/// and the word after the principal says whether a seat follows, so two different keys never give
+/// one id, and no part needs a rule about what it may hold. Derived from the whole key, as no
+/// reaction's id is, it names that entry alone wherever two authors use one id; a reader of the
+/// entry under the key reads under it as well as under the key's id.
+#[must_use]
+pub fn recorded_for((principal, seat, id): &Key) -> Id {
+    let seat = seat.as_ref().map_or_else(
+        || String::from("owner"),
+        |seat| {
+            format!(
+                "seat:{}:{}:{}",
+                counted(&(seat.space.0).0),
+                counted(&seat.role.0),
+                counted(&seat.point.0)
+            )
+        },
+    );
+    Id(format!(
+        "apply:{}:{seat}:{}",
+        counted(&principal.0.0),
+        counted(&id.0)
+    ))
+}
+
+/// Returns `text` after its length in bytes and a `.`, so that where it ends is read from its
+/// start, whatever it holds.
+fn counted(text: &str) -> String {
+    format!("{}.{text}", text.len())
+}
+
 impl Stated {
     /// Returns the act's word of §7's closed set.
     #[must_use]
@@ -263,6 +321,19 @@ impl Stated {
             Self::Assign(_) => Act::Assign,
             Self::Release(_) => Act::Release,
             Self::Revoke(_) => Act::Revoke,
+            Self::Apply(_) => Act::Apply,
+        }
+    }
+
+    /// Returns the word of the entry the act records as its own (§1.1): its own word, but for an
+    /// `apply`, whose entry is the `send` its plan holds (§5). A retry is answered only where the
+    /// entry under its key is of this word.
+    #[must_use]
+    pub const fn recorded(&self) -> Act {
+        if matches!(self, Self::Apply(_)) {
+            Act::Send
+        } else {
+            self.act()
         }
     }
 
@@ -272,8 +343,9 @@ impl Stated {
     /// and point for a `take` of a seat, the address, or the word `plan` for a plan, the name it
     /// gives its conversation and what it said of its turn for a `send`,
     /// the seat it is to and its turn for an `ask` and `add` for an addition to one, the deadline
-    /// for an `amend`, the turn for an `attend`, and how a hold ended for a `release` and a
-    /// `revoke` of one (§1.1's table). What
+    /// for an `amend`, the turn for an `attend`, how a hold ended for a `release` and a `revoke`
+    /// of one, and the pair `plan` and its digest for an `apply`, which its `send` states beside
+    /// what its plan holds (§1.1's table, §5). What
     /// the plane decides of an act on a task, its taker, its ending or who recorded a cost, the
     /// act's own decider adds where it records it.
     #[must_use]
@@ -336,6 +408,10 @@ impl Stated {
             | Self::Witness(_)
             | Self::Assign(Assigned::Task(_))
             | Self::Release(Releasing::Task(_)) => Vec::new(),
+            Self::Apply(digest) => {
+                fields.push((Name("plan".into()), Said::Digest(digest.clone())));
+                Vec::new()
+            }
             Self::Release(Releasing::Hold(_)) => vec![Said::Name(Name("released".into()))],
             Self::Revoke(Revoking::Hold(_)) => vec![Said::Name(Name("revoked".into()))],
         };

@@ -95,7 +95,8 @@ fn step(world: &mut World, seeded: &mut Seeded) {
         | Stated::Witness(_)
         | Stated::Assign(_)
         | Stated::Release(_)
-        | Stated::Revoke(_) => holder,
+        | Stated::Revoke(_)
+        | Stated::Apply(_) => holder,
     };
     let _ = world.act(by, Some(seat("agent", by)), stated);
 }

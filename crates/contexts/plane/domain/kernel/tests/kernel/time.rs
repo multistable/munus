@@ -20,7 +20,7 @@ mod deadline;
 mod gated;
 mod noted;
 mod pass;
-mod react;
+pub(crate) mod react;
 mod seen;
 mod together;
 pub(crate) mod waits;
