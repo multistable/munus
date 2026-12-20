@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# The third-party images that CI pulls, one a line: its upstream, by tag and
+# by the digest of its index of platforms, then the name of the copy of it
+# that this project keeps on GitHub's registry, public, which reads with no
+# login. Each copy is its upstream's image, unmodified, at the digest its row
+# names, kept for this project's CI alone; its contents are its upstream's,
+# under their own licences. `skopeo inspect --raw --no-creds` of the copy at
+# that digest and of the upstream print the same bytes.
+#
+# A copy's name is `ghcr.io/multistable/munus-ci/` and the image's own name
+# on Docker Hub, at the upstream's tag. On each push to `main`,
+# `.github/workflows/ci-images.yml` copies each row whose copy does not read
+# at its digest with no login, every platform and the digest kept
+# (`.github/ci-images.sh`). `tools/xtask/tests/ci/images.rs` holds each
+# image's reference in the tree to a row.
+#
+# A version moves in two pull requests, by anyone: the first adds the new row
+# beside the old and changes nothing else, and its push to `main` copies it;
+# the second moves the image's reference in the tree to the new row and takes
+# the old row out. The old copy stays in the registry, for the commits that
+# name it.
+public.ecr.aws/docker/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126 ghcr.io/multistable/munus-ci/library/rust
+public.ecr.aws/docker/library/postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d ghcr.io/multistable/munus-ci/library/postgres
+public.ecr.aws/docker/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf ghcr.io/multistable/munus-ci/library/alpine
+mirror.gcr.io/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c ghcr.io/multistable/munus-ci/moby/buildkit

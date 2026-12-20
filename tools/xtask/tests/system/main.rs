@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The machine itself, where a stage rests on what it does with files: a copy
 //! of some of a tree's files, which the licence check reads, and the lock on it,
-//! held while that check runs (`licence.rs`). These tests touch files, each in a
-//! folder of its own under the build folder.
+//! held while that check runs (`licence.rs`); and the script that copies CI's
+//! images, run by bash against a fake `skopeo` (`ci_images.rs`). These tests
+//! touch files, each in a folder of its own under the build folder.
 
+mod ci_images;
 mod licence;
 
 use std::fs::{self, Permissions};

@@ -6,7 +6,13 @@
 //! `main` alone.
 
 use crate::forms::{in_job, planted};
-use crate::{IMAGE, found, tree};
+use crate::{found, tree};
+
+/// The workflow of the image of `main`, as the tree holds it.
+pub(crate) const IMAGE: (&str, &str) = (
+    "/r/.github/workflows/image.yml",
+    include_str!("../../../../.github/workflows/image.yml"),
+);
 
 /// Whether some finding of `lines` holds every one of `words`.
 fn holds(lines: &[String], words: &[&str]) -> bool {

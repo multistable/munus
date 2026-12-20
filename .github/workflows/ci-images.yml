@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# The copies of the third-party images that CI pulls, kept in this project's
+# own namespace on GitHub's registry, public, so that a run never depends on
+# a public registry taking an anonymous pull. `.github/ci-images.sh` copies
+# each row of `.github/ci-images.txt` whose copy does not read at its digest
+# with no login, every platform and the digest kept, and reads each copy it
+# made back; the list's header says what a copy is and how a version moves.
+# Started by a push to `main` and by a dispatch, and run on `main` alone:
+# never by a pull request. A run that finds every copy logs in nowhere. The
+# stage `release` of `cargo xtask verify` holds this file to the form it
+# states (`tools/xtask/src/release/guarded/ci_images.yml`).
+
+name: ci-images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Two runs never copy at once, and neither is cancelled.
+concurrency:
+  group: ci-images
+  cancel-in-progress: false
+
+permissions: {}
+
+# Every script stops at a failing command, an unset variable or a broken pipe.
+defaults:
+  run:
+    shell: bash --noprofile --norc -euo pipefail {0}
+
+jobs:
+  # Each row's copy, made where it does not read with no login, then read
+  # back by its digest with the job's login and with none.
+  copy:
+    name: copy CI's images
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # to push each copy to the organisation's packages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Copy each image whose copy does not read with no login, and read each copy made back
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: bash .github/ci-images.sh .github/ci-images.txt
