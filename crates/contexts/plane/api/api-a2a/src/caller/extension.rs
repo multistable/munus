@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A2A's extensions (A2A 1.0, §3.2.6, §4.6): what munus knows and A2A's own shapes have no place
-//! for, told only to a call that names it. Four, none required, each under an address made of
+//! for, told only to a call that names it. Three, none required, each under an address made of
 //! [`BASE`]: `custody`, where a task stands and how it ended; `send`, a send's deadline and wake,
-//! and what was decided of the wake; `provenance`, who said each message; `capabilities`, on a
-//! card, how its agent is woken.
+//! and what was decided of the wake; `capabilities`, on a card, how its agent is woken.
 //!
 //! A call names an extension in its `A2A-Extensions` headers, each a list split at commas, by its
 //! address byte for byte; any other is ignored, a later version of ours too, and none is used in
@@ -11,18 +10,16 @@
 //! only from what the call read for its caller anyway, so an extension never shows more than
 //! munus's own read shows the same caller.
 
-use std::collections::BTreeMap;
-
 use hyper::http::request::Parts;
 use serde_json::{Map, Value};
-use wire::{MessageSeen, Natural, TaskSeen, Text, Wake};
+use wire::{Natural, TaskSeen, Wake};
 
 use crate::operation::Operation;
 
 mod values;
 
 pub use values::schemas;
-use values::{Capabilities, Custody, Decided, Provenance, SendAnswer, SendAsks};
+use values::{Capabilities, Custody, Decided, SendAnswer, SendAsks};
 
 /// The header a call names its extensions in, and an answer those it used (A2A 1.0, §3.2.6).
 pub(crate) const HEADER: &str = "a2a-extensions";
@@ -53,27 +50,19 @@ pub(crate) enum Extension {
     Custody,
     /// A send's deadline and wake, read from its request, and the decision on the wake, answered.
     Send,
-    /// The seat, and where the read shows it the principal, that said each message.
-    Provenance,
     /// On a card, whether its agent may be woken and whether each arrival wakes it.
     Capabilities,
 }
 
 impl Extension {
     /// Every extension, in the order a card declares them and an answer names them.
-    pub(crate) const ALL: [Self; 4] = [
-        Self::Custody,
-        Self::Send,
-        Self::Provenance,
-        Self::Capabilities,
-    ];
+    pub(crate) const ALL: [Self; 3] = [Self::Custody, Self::Send, Self::Capabilities];
 
     /// Returns its address.
     pub(crate) const fn uri(self) -> &'static str {
         match self {
             Self::Custody => address!("custody"),
             Self::Send => address!("send"),
-            Self::Provenance => address!("provenance"),
             Self::Capabilities => address!("capabilities"),
         }
     }
@@ -86,9 +75,6 @@ impl Extension {
             }
             Self::Send => {
                 "A send's deadline and a wake asked for, at the request's metadata; what was decided of the wake, at the answer's."
-            }
-            Self::Provenance => {
-                "The seat, and where it is shown the principal, that said each message, at its metadata."
             }
             Self::Capabilities => {
                 "Whether this agent may be woken, and whether each arrival wakes it, in its params."
@@ -135,16 +121,16 @@ impl Named {
 }
 
 /// Returns the extensions an answer of `operation` may carry, and so those it can say it used:
-/// custody and provenance where it answers a task or a message, and send too where it answers a
-/// send. A card's capabilities are its own declaration, made whatever the call names.
+/// custody where it answers a task, and send too where it answers a send. A card's capabilities
+/// are its own declaration, made whatever the call names.
 pub(crate) const fn carried(operation: Operation) -> &'static [Extension] {
     match operation {
         Operation::GetTask
         | Operation::ListTasks
         | Operation::CancelTask
-        | Operation::SubscribeToTask => &[Extension::Custody, Extension::Provenance],
+        | Operation::SubscribeToTask => &[Extension::Custody],
         Operation::SendMessage | Operation::SendStreamingMessage => {
-            &[Extension::Custody, Extension::Send, Extension::Provenance]
+            &[Extension::Custody, Extension::Send]
         }
         Operation::GetExtendedAgentCard | Operation::PushNotifications => &[],
     }
@@ -192,17 +178,6 @@ fn instant(at: &Natural) -> Option<String> {
     serde_json::to_value(at).ok()?.as_str().map(str::to_owned)
 }
 
-/// Returns `provenance/v1` of `said`: its seat, and its principal where the read showed it.
-fn provenance(said: &MessageSeen) -> Value {
-    values::json(&Provenance {
-        seat: said.author.as_str().to_owned(),
-        principal: said
-            .principal
-            .as_ref()
-            .map(|principal| principal.as_str().to_owned()),
-    })
-}
-
 /// Returns `capabilities/v1`'s params of a card that says `waking`.
 pub(crate) fn capabilities(waking: wire::Waking) -> Value {
     values::json(&Capabilities {
@@ -211,62 +186,10 @@ pub(crate) fn capabilities(waking: wire::Waking) -> Value {
     })
 }
 
-/// The messages an answer is made of, each by the id munus gave it, never the one its sender did:
-/// those of its history, in its order, that of its status, and the answer its artifact is.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Said {
-    /// Each message of its history, in order.
-    pub(crate) history: Vec<Text>,
-    /// The message of its status, where it has one munus kept.
-    pub(crate) status: Option<Text>,
-    /// The answer its artifact is, where it has one.
-    pub(crate) artifact: Option<Text>,
-}
-
-/// Puts on `written`, a task as `GetTask` writes it of `task` from the messages `said`, which
-/// `told` holds, the extensions `named` names: custody on the task, provenance on each message and
-/// the artifact.
-pub(crate) fn on_task(
-    written: &mut Value,
-    task: &TaskSeen,
-    (said, told): (&Said, &BTreeMap<Text, MessageSeen>),
-    named: &Named,
-) {
+/// Puts custody on `written`, a task as `GetTask` writes it of `task`, where `named` names it.
+pub(crate) fn on_task(written: &mut Value, task: &TaskSeen, named: &Named) {
     if named.has(Extension::Custody) {
         put(written, Extension::Custody, custody(task));
-    }
-    on_messages(written, (said, told), named);
-}
-
-/// Puts provenance, where `named` names it, on each message of `written` (its history and its
-/// status's) and on its artifact, each from the message of `said` it was written of, which `told`
-/// holds by the id munus gave it.
-pub(crate) fn on_messages(
-    written: &mut Value,
-    (said, told): (&Said, &BTreeMap<Text, MessageSeen>),
-    named: &Named,
-) {
-    if !named.has(Extension::Provenance) {
-        return;
-    }
-    let on = |item: &mut Value, id: &Text| {
-        if let Some(seen) = told.get(id) {
-            put(item, Extension::Provenance, provenance(seen));
-        }
-    };
-    if let Some(history) = written.get_mut("history").and_then(Value::as_array_mut) {
-        for (message, id) in history.iter_mut().zip(&said.history) {
-            on(message, id);
-        }
-    }
-    let status = (written.get_mut("status")).and_then(|status| status.get_mut("message"));
-    if let (Some(message), Some(id)) = (status, &said.status) {
-        on(message, id);
-    }
-    let artifact = (written.get_mut("artifacts").and_then(Value::as_array_mut))
-        .and_then(|artifacts| artifacts.first_mut());
-    if let (Some(artifact), Some(id)) = (artifact, &said.artifact) {
-        on(artifact, id);
     }
 }
 
@@ -370,7 +293,7 @@ mod tests {
 
     /// Each extension's address is exactly what it was released as, under the one base.
     ///
-    /// Scenario: the four addresses, against their text written out.
+    /// Scenario: the three addresses, against their text written out.
     ///
     /// Expected behavior:
     /// - each is its text, byte for byte;
@@ -380,10 +303,9 @@ mod tests {
         let released = [
             "https://w3id.org/munus/a2a/custody/v1",
             "https://w3id.org/munus/a2a/send/v1",
-            "https://w3id.org/munus/a2a/provenance/v1",
             "https://w3id.org/munus/a2a/capabilities/v1",
         ];
-        let names = ["custody", "send", "provenance", "capabilities"];
+        let names = ["custody", "send", "capabilities"];
 
         let uris = Extension::ALL.map(Extension::uri);
 
@@ -397,13 +319,13 @@ mod tests {
     /// answer echoes those its operation carries.
     ///
     /// Scenario: three `A2A-Extensions` headers, one of them written in capitals, lists with
-    /// spaces about commas; among them custody's address in another case, a `v2` of send's, a
-    /// stranger's, a name holding a byte that is no text, and send's, provenance's and
-    /// capabilities' exactly.
+    /// spaces about commas; among them send's address in another case, a `v2` of custody's, a
+    /// stranger's, a name holding a byte that is no text, and custody's, send's and capabilities'
+    /// exactly.
     ///
     /// Expected behavior:
-    /// - send, provenance and capabilities, the byte ignored with its name alone;
-    /// - a send echoes send and provenance, a read provenance alone, the extended card none;
+    /// - custody, send and capabilities, the byte ignored with its name alone;
+    /// - a send echoes custody and send, a read custody alone, the extended card none;
     /// - a head with no header names none.
     #[test]
     fn a_call_names_extensions_in_every_header_by_exact_uri() {
@@ -413,7 +335,7 @@ mod tests {
             .header("A2A-Extensions", "https://example.com/ext/v1 ,  https://w3id.org/munus/a2a/capabilities/v1")
             .header(
                 "a2a-extensions",
-                "HTTPS://W3ID.ORG/MUNUS/A2A/CUSTODY/V1,https://w3id.org/munus/a2a/send/v2, https://w3id.org/munus/a2a/provenance/v1",
+                "HTTPS://W3ID.ORG/MUNUS/A2A/SEND/V1,https://w3id.org/munus/a2a/custody/v2, https://w3id.org/munus/a2a/custody/v1",
             )
             .header("a2a-extensions", HeaderValue::from_bytes(unreadable).unwrap())
             .body(())
@@ -426,18 +348,18 @@ mod tests {
         assert_eq!(
             named,
             Named(vec![
+                Extension::Custody,
                 Extension::Send,
-                Extension::Provenance,
                 Extension::Capabilities
             ])
         );
         assert_eq!(
             named.echo(Operation::SendMessage).as_deref(),
-            Some("https://w3id.org/munus/a2a/send/v1, https://w3id.org/munus/a2a/provenance/v1")
+            Some("https://w3id.org/munus/a2a/custody/v1, https://w3id.org/munus/a2a/send/v1")
         );
         assert_eq!(
             named.echo(Operation::GetTask).as_deref(),
-            Some("https://w3id.org/munus/a2a/provenance/v1")
+            Some("https://w3id.org/munus/a2a/custody/v1")
         );
         assert_eq!(named.echo(Operation::GetExtendedAgentCard), None);
         let none = Request::builder().body(()).unwrap().into_parts().0;

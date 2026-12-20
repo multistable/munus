@@ -42,7 +42,7 @@ use crate::address::Agent;
 use crate::answer::{self, Body, Frames};
 use crate::call::{Binding, Serving, echoed};
 use crate::caller::Caller;
-use crate::caller::extension::{self, Extension, Said, on_sent};
+use crate::caller::extension::{self, Extension, on_sent};
 use crate::operation::Operation;
 use crate::refused::Refused;
 use crate::version;
@@ -305,7 +305,7 @@ impl<M: Speak + 'static> Streaming<M> {
                 let ending = position == Some(Position::Closed);
                 if let (true, Some(answer)) = (ending, &task.answer) {
                     let said = self.serving.told(&self.caller, &mut told, answer).await?;
-                    let event = self.artifact((answer, artifact(answer, said)), &told)?;
+                    let event = self.artifact(artifact(answer, said), &told)?;
                     self.queued.push_back(self.binding.frame(&event));
                 }
                 let mut update = json!({
@@ -348,23 +348,14 @@ impl<M: Speak + 'static> Streaming<M> {
             id: &self.id,
             context: &self.context,
         };
-        let (status, said) = self.serving.status_of(&self.caller, told, &writing).await?;
+        let status = self.serving.status_of(&self.caller, told, &writing).await?;
         let mut written = json!({ "status": serde_json::to_value(status).map_err(|_| fault())? });
         kept_in_order(&mut written, told);
-        let said = Said {
-            status: said,
-            ..Said::default()
-        };
-        extension::on_messages(&mut written, (&said, told), &self.caller.named);
         written.get_mut("status").map(Value::take).ok_or_else(fault)
     }
 
     /// Returns the event that gives `artifact`, the task's answer, whole.
-    fn artifact(
-        &self,
-        (answer, artifact): (&Text, a2a::Artifact),
-        told: &Told,
-    ) -> Result<Value, Refused> {
+    fn artifact(&self, artifact: a2a::Artifact, told: &Told) -> Result<Value, Refused> {
         let event = TaskArtifactUpdateEvent {
             task_id: self.id.as_str().to_owned(),
             context_id: self.context.as_str().to_owned(),
@@ -380,11 +371,6 @@ impl<M: Speak + 'static> Streaming<M> {
             .ok_or_else(fault)?;
         let mut written = json!({ "artifacts": [given] });
         kept_in_order(&mut written, told);
-        let said = Said {
-            artifact: Some(answer.clone()),
-            ..Said::default()
-        };
-        extension::on_messages(&mut written, (&said, told), &self.caller.named);
         let kept = (written.get_mut("artifacts").and_then(Value::as_array_mut))
             .and_then(Vec::pop)
             .ok_or_else(fault)?;

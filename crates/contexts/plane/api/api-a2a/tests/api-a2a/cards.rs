@@ -29,7 +29,7 @@ fn card(says: Option<&str>, agent: &str) -> Value {
     answer.json()
 }
 
-/// Returns the four extensions a card declares, none required, capabilities' with `params` where
+/// Returns the extensions a card declares, none required, capabilities' with `params` where
 /// it is given them.
 pub fn declared(params: Option<Value>) -> Value {
     let base = "https://w3id.org/munus/a2a/";
@@ -49,10 +49,6 @@ pub fn declared(params: Option<Value>) -> Value {
         declared(
             "send",
             "A send's deadline and a wake asked for, at the request's metadata; what was decided of the wake, at the answer's."
-        ),
-        declared(
-            "provenance",
-            "The seat, and where it is shown the principal, that said each message, at its metadata."
         ),
         capabilities
     ])

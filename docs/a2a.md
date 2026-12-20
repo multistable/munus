@@ -297,13 +297,12 @@ A field that does not read is refused `InvalidParams`, naming it.
 
 ## Extensions
 
-munus says more than A2A's own fields hold through four extensions, each declared on every card, none required, and each told only to a call that names its address in `A2A-Extensions` (A2A 1.0, §3.2.6), which the answer echoes. A call that names none, or names addresses munus doesn't have, is answered as before, byte for byte. None shows a caller what munus's own read wouldn't.
+munus says more than A2A's own fields hold through three extensions, each declared on every card, none required, and each told only to a call that names its address in `A2A-Extensions` (A2A 1.0, §3.2.6), which the answer echoes. A call that names none, or names addresses munus doesn't have, is answered as before, byte for byte. None shows a caller what munus's own read wouldn't.
 
 | Extension | Tells | Page |
 |---|---|---|
 | `https://w3id.org/munus/a2a/custody/v1` | where a task stands, how it ended, its deadline | [custody](a2a/custody/v1.md) |
 | `https://w3id.org/munus/a2a/send/v1` | a send's deadline and wake asked; what was decided of the wake | [send](a2a/send/v1.md) |
-| `https://w3id.org/munus/a2a/provenance/v1` | who said each message | [provenance](a2a/provenance/v1.md) |
 | `https://w3id.org/munus/a2a/capabilities/v1` | on the card, whether its agent may be woken | [capabilities](a2a/capabilities/v1.md) |
 
 An address is for ever: a change a reader of `v1` couldn't read takes `v2`, and `cargo xtask gen` refuses one to the schemas beside the pages.

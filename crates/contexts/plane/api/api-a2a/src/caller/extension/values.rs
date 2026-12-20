@@ -63,18 +63,6 @@ pub(crate) struct Decided {
     pub(crate) why: Option<String>,
 }
 
-/// Who said a message, at a message's or an artifact's metadata.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-#[schemars(title = "provenance/v1")]
-pub(crate) struct Provenance {
-    /// The seat the message was said as: the munus address, `<role>/<key>`, that said it.
-    pub(crate) seat: String,
-    /// The principal that said it, where the reader is shown it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "String")]
-    pub(crate) principal: Option<String>,
-}
-
 /// How an agent is woken, at its card's declaration's params, where the card is read by a caller let in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -94,7 +82,6 @@ pub fn schemas() -> Vec<(&'static str, Value)> {
         ("custody/v1.json", derive::<Custody>()),
         ("send/v1.request.json", derive::<SendAsks>()),
         ("send/v1.answer.json", derive::<SendAnswer>()),
-        ("provenance/v1.json", derive::<Provenance>()),
         ("capabilities/v1.json", derive::<Capabilities>()),
     ]
 }

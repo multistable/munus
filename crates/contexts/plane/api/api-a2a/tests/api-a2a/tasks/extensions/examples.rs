@@ -13,7 +13,7 @@ use wire::{Text, Wake, WakeDecision};
 use super::{all, ours, uri};
 use crate::edge::{BO, Edge, development};
 use crate::scripted::{Scripted, receipt};
-use crate::sends::{GUEST, acts, asked, asking};
+use crate::sends::{acts, asked, asking};
 use crate::tasks::machine;
 
 /// Returns the values of `name` in the examples of its page, `docs/a2a/<name>/v1.md`, sorted.
@@ -37,14 +37,14 @@ fn sorted(told: &[Value], name: &str) -> Vec<Value> {
     found
 }
 
-/// What `task-1`, whose fields `task` says more of, is answered with the four named.
+/// What `task-1`, whose fields `task` says more of, is answered with every extension named.
 fn read(scripted: Scripted) -> Value {
     let edge = Edge::start(scripted, development());
     let call = edge.call("GET", &format!("{BO}/tasks/task-1"));
     call.with("a2a-extensions", &all()).send().json()
 }
 
-/// The answer to a send whose receipt decided `wake`, with the four named.
+/// The answer to a send whose receipt decided `wake`, with every extension named.
 fn sent(wake: Wake) -> Value {
     let mut decided = receipt("m1", &[("message", "m1"), ("task", "task-1")]);
     if let Acted::Receipt(receipt) = &mut decided {
@@ -58,13 +58,12 @@ fn sent(wake: Wake) -> Value {
 /// For each extension, the values the edge tells over the scenarios its page shows are the
 /// page's examples.
 ///
-/// Scenario: with the four named, `task-1` read waiting, closed by a report, and canceled, each
-/// its deadline 09:00 on 17 December 2026; read with the guest's unsigned question and bo's
-/// signed one; a send whose wake is granted, and one whose wake the card defers; the send of
-/// the page's request; and bo's card read by a caller let in.
+/// Scenario: with every extension named, `task-1` read waiting, closed by a report, and canceled,
+/// each its deadline 09:00 on 17 December 2026; a send whose wake is granted, and one whose wake
+/// the card defers; the send of the page's request; and bo's card read by a caller let in.
 ///
 /// Expected behavior:
-/// - custody's, provenance's, send's and capabilities' values are their pages' examples;
+/// - custody's, send's and capabilities' values are their pages' examples;
 /// - the page's request reaches the act as its deadline in seconds.
 #[test]
 fn each_value_the_edge_tells_is_its_page_s_example() {
@@ -83,10 +82,6 @@ fn each_value_the_edge_tells_is_its_page_s_example() {
         ),
         at(json!({ "position": "closed", "ending": "canceled", "ended_at": "130" })),
     ];
-    let unsigned = json!({ "message": {
-        "author": GUEST, "text": "what is 2+2?", "id": "m1", "act": "act-m1", "thread": "m1", "at": "100"
-    }});
-    let provenance = read(asked(0).showing(GUEST, r#"{"message":"m1"}"#, &unsigned.to_string()));
     let mut deferred = Wake::new(WakeDecision::Deferred);
     deferred.why = Text::new("card").ok();
     let send = [sent(Wake::new(WakeDecision::Granted)), sent(deferred)];
@@ -110,7 +105,6 @@ fn each_value_the_edge_tells_is_its_page_s_example() {
         .json();
 
     assert_eq!(sorted(&custody, "custody"), examples("custody"));
-    assert_eq!(sorted(&[provenance], "provenance"), examples("provenance"));
     let mut told = sorted(&send, "send");
     told.extend(request);
     told.sort_by_key(Value::to_string);

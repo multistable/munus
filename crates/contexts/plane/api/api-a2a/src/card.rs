@@ -68,7 +68,7 @@ pub(crate) fn card(agent: &Agent, seen: Option<CardSeen>, facing: &Facing) -> Ag
     }
 }
 
-/// Returns the extensions a card declares: munus's four, none required; capabilities' `params`,
+/// Returns the extensions a card declares: munus's three, none required; capabilities' `params`,
 /// how the runtime that serves the address is woken as `seen` says, only where `facing` lets a
 /// card be read by those the identity seam lets in, as munus's own read of a card is, and not
 /// where anyone may read it.
@@ -86,7 +86,7 @@ fn extensions(seen: &CardSeen, facing: &Facing) -> Vec<AgentExtension> {
                         .map(|params| params.clone().into_iter().collect())
                 }
                 (Extension::Capabilities, Cards::Anyone)
-                | (Extension::Custody | Extension::Send | Extension::Provenance, _) => None,
+                | (Extension::Custody | Extension::Send, _) => None,
             },
         })
         .collect()

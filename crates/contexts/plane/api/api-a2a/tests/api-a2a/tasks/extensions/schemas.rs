@@ -21,7 +21,7 @@ fn published(file: &str) -> Value {
 /// Each published schema is the one its type derives, names no `$id`, and names none of the
 /// types it is derived from, so that renaming one breaks no reader.
 ///
-/// Scenario: the five schemas the crate derives, and the five files.
+/// Scenario: the four schemas the crate derives, and the four files.
 ///
 /// Expected behavior:
 /// - each file is its schema, with no `$id`;
@@ -33,7 +33,6 @@ fn each_published_schema_is_the_one_its_type_derives() {
         "SendAsks",
         "SendAnswer",
         "Decided",
-        "Provenance",
         "Capabilities",
     ];
     for (file, schema) in munus_api_a2a::schemas() {
@@ -51,8 +50,8 @@ fn each_published_schema_is_the_one_its_type_derives() {
 /// as it is breaks nothing.
 ///
 /// Scenario: each schema against itself; then send's answer without its `wake`, its decision no
-/// longer required, send's request with its deadline a number, custody's deadline without its
-/// format, and provenance no longer requiring its seat.
+/// longer required, send's request with its deadline a number, and custody's deadline without its
+/// format.
 ///
 /// Expected behavior:
 /// - each schema against itself: no break;
@@ -72,7 +71,7 @@ fn a_change_a_reader_could_not_read_is_refused() {
         change(&mut now);
         compat::breaks(&released, &now)
     };
-    let changes: [(&str, &str, Change); 5] = [
+    let changes: [(&str, &str, Change); 4] = [
         ("send/v1.answer.json", "wake removed", |answer| {
             answer["properties"].as_object_mut().unwrap().remove("wake");
         }),
@@ -92,13 +91,6 @@ fn a_change_a_reader_could_not_read_is_refused() {
                 .unwrap()
                 .remove("format");
         }),
-        (
-            "provenance/v1.json",
-            "the seat not required",
-            |provenance| {
-                provenance["required"] = json!([]);
-            },
-        ),
     ];
     for (file, what, change) in changes {
         assert!(!breaks_of(file, change).is_empty(), "{file}: {what}");

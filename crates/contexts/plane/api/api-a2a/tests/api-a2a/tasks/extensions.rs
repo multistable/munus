@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! munus's four extensions: declared on every card, none required; told only to a call that names
+//! munus's extensions: declared on every card, none required; told only to a call that names
 //! one by its exact address, which the answer echoes; and nothing else of an answer changed by
 //! naming them, on every operation, both bindings and a stream; and each value the edge tells,
 //! one of its page's examples.
@@ -12,7 +12,7 @@ use wire::{Wake, WakeDecision};
 use crate::cards::declared;
 use crate::edge::{Answer, BO, Call, Edge, development};
 use crate::scripted::{Scripted, receipt};
-use crate::sends::{GUEST, asked, asking};
+use crate::sends::{asked, asking};
 
 mod examples;
 mod reads;
@@ -27,11 +27,9 @@ fn uri(name: &str) -> String {
     format!("{BASE}{name}/v1")
 }
 
-/// All four, named in one header.
+/// Every extension, named in one header.
 fn all() -> String {
-    ["custody", "send", "provenance", "capabilities"]
-        .map(uri)
-        .join(", ")
+    ["custody", "send", "capabilities"].map(uri).join(", ")
 }
 
 /// Returns each value of ours in `value`, at any depth, with its address: each key of a
@@ -140,18 +138,18 @@ fn every() -> Scripted {
         .acting("cancel", vec![receipt("cancel", &[])])
 }
 
-/// A call that names the four is answered as one that names none, but for what sits under their
-/// addresses and the header that echoes them; one that names only addresses munus lacks is
+/// A call that names every extension is answered as one that names none, but for what sits under
+/// their addresses and the header that echoes them; one that names only addresses munus lacks is
 /// answered as one that names none, byte for byte.
 ///
 /// Scenario: on fresh edges over one script, `task-1` read and listed, a message sent and the
-/// task canceled, each over JSON-RPC and HTTP+JSON: with no header, with the four named, and with
-/// a header of strangers and of a `v2` of ours.
+/// task canceled, each over JSON-RPC and HTTP+JSON: with no header, with every extension named,
+/// and with a header of strangers and of a `v2` of ours.
 ///
 /// Expected behavior:
-/// - with the four, the answer is 200, echoes those its operation carries (custody and
-///   provenance, and send on a send), and is the answer with none once our keys are taken out;
-/// - the task's custody, a message's provenance and the send's decision on its wake are there;
+/// - with every one named, the answer is 200, echoes those its operation carries (custody, and
+///   send on a send), and is the answer with none once our keys are taken out;
+/// - the task's custody and the send's decision on its wake are there;
 /// - with strangers alone, the answer is byte for byte the one with none, and echoes nothing.
 #[test]
 fn a_call_that_names_none_is_answered_as_before_and_one_that_names_them_differs_by_them_alone() {
@@ -188,46 +186,42 @@ fn a_call_that_names_none_is_answered_as_before_and_one_that_names_them_differs_
     );
 
     let none = ask(None);
-    let four = ask(Some(&all()));
+    let every = ask(Some(&all()));
     let strange = ask(Some(&strangers));
 
-    for ((name, none), (_, four)) in none.iter().zip(&four) {
+    for ((name, none), (_, named)) in none.iter().zip(&every) {
         assert_eq!(none.status(), 200, "{name}: {none:?}");
         assert_eq!(none.header("a2a-extensions"), None, "{name}");
         let used = if name.starts_with("SendMessage") {
-            ["custody", "send", "provenance"].map(uri).join(", ")
+            ["custody", "send"].map(uri).join(", ")
         } else {
-            ["custody", "provenance"].map(uri).join(", ")
+            uri("custody")
         };
-        assert_eq!(four.header("a2a-extensions"), Some(used.as_str()), "{name}");
+        assert_eq!(
+            named.header("a2a-extensions"),
+            Some(used.as_str()),
+            "{name}"
+        );
         let (head, body) = parts(none);
-        let (named_head, named_body) = parts(four);
+        let (named_head, named_body) = parts(named);
         assert_eq!(head, named_head, "{name}");
         assert_eq!(body, bare(&named_body), "{name}");
-        assert_ne!(body, named_body, "{name}: the four changed nothing");
+        assert_ne!(body, named_body, "{name}: naming them changed nothing");
     }
     for ((name, none), (_, strange)) in none.iter().zip(&strange) {
         assert_eq!(none, strange, "{name}");
     }
-    let task = &four[0].1.json()["result"];
+    let task = &every[0].1.json()["result"];
     assert_eq!(
         task["metadata"][uri("custody")],
         json!({ "position": "input_required", "deadline": "1970-01-02T00:01:40Z" })
     );
-    assert_eq!(
-        task["history"][0]["metadata"][uri("provenance")],
-        json!({ "seat": GUEST, "principal": "someone" })
-    );
-    assert_eq!(
-        task["status"]["message"]["metadata"][uri("provenance")],
-        json!({ "seat": "agent/bo", "principal": "someone" })
-    );
-    let listed = &four[2].1.json()["result"]["tasks"][0];
+    let listed = &every[2].1.json()["result"]["tasks"][0];
     assert_eq!(
         listed["metadata"][uri("custody")]["position"],
         "input_required"
     );
-    let answered = four
+    let answered = every
         .iter()
         .find(|(name, _)| *name == "SendMessage, JSON-RPC")
         .unwrap();
@@ -239,21 +233,20 @@ fn a_call_that_names_none_is_answered_as_before_and_one_that_names_them_differs_
 
 /// Each extension named alone is told alone, and echoed alone where the read carries it.
 ///
-/// Scenario: `task-1` read over HTTP+JSON naming custody, then provenance, then send, then
-/// capabilities, each alone.
+/// Scenario: `task-1` read over HTTP+JSON naming custody, then send, then capabilities, each
+/// alone.
 ///
 /// Expected behavior:
 /// - custody: the task's metadata holds custody alone, no message holds any;
-/// - provenance: each message holds provenance, the task none;
 /// - send and capabilities: nothing on a read, and no `A2A-Extensions`;
-/// - custody's and provenance's `A2A-Extensions` is exactly the one named.
+/// - custody's `A2A-Extensions` is exactly the one named.
 #[test]
 fn each_named_extension_is_sent_and_echoed_alone() {
     let edge = Edge::start(asked(0), development());
     let read = |name: &str| {
         let call = edge.call("GET", &format!("{BO}/tasks/task-1"));
         let answer = call.with("a2a-extensions", &uri(name)).send();
-        let carried = ["custody", "provenance"].contains(&name);
+        let carried = name == "custody";
         let used = carried.then(|| uri(name));
         assert_eq!(answer.header("a2a-extensions"), used.as_deref(), "{name}");
         answer.json()
@@ -265,7 +258,6 @@ fn each_named_extension_is_sent_and_echoed_alone() {
     };
 
     let custody = read("custody");
-    let provenance = read("provenance");
     let send = read("send");
     let capabilities = read("capabilities");
 
@@ -274,14 +266,9 @@ fn each_named_extension_is_sent_and_echoed_alone() {
         keys(&custody["history"][0]["metadata"]),
         Vec::<String>::new()
     );
-    assert_eq!(keys(&provenance["metadata"]), Vec::<String>::new());
     assert_eq!(
-        keys(&provenance["history"][0]["metadata"]),
-        [uri("provenance")]
-    );
-    assert_eq!(
-        keys(&provenance["status"]["message"]["metadata"]),
-        [uri("provenance")]
+        keys(&custody["status"]["message"]["metadata"]),
+        Vec::<String>::new()
     );
     for told in [send, capabilities] {
         assert_eq!(bare(&told), told);
@@ -314,14 +301,14 @@ fn a_version_munus_lacks_is_ignored_and_none_falls_back() {
     assert_eq!(shouted, none);
 }
 
-/// Every card declares the four, none required; capabilities says how its agent is woken only
+/// Every card declares each extension, none required; capabilities says how its agent is woken only
 /// where a card is read by those the seam lets in, as munus's own read of a card is.
 ///
 /// Scenario: bo's runtime says it may be woken; its card read where cards are anyone's, and where
 /// they are for those let in, with the token.
 ///
 /// Expected behavior:
-/// - both declare the four in order, each `required: false`, each under the base;
+/// - both declare each in order, each `required: false`, each under the base;
 /// - the public card's capabilities has no `params`; the other's says `wakeable` true and
 ///   `arrivalsWake` false.
 #[test]

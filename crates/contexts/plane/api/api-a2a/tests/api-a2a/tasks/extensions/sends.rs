@@ -89,7 +89,7 @@ fn a_send_s_deadline_and_wake_reach_the_act() {
 /// A task the caller isn't shown says nothing through an extension: it is not found, the same
 /// bytes as with none named.
 ///
-/// Scenario: the guest reads `task-9`, which it is not shown, naming the four and naming none.
+/// Scenario: the guest reads `task-9`, which it is not shown, naming every extension and naming none.
 ///
 /// Expected behavior:
 /// - both answers are the same bytes, 404, and neither echoes any extension.
@@ -99,22 +99,22 @@ fn a_task_the_caller_isn_t_shown_says_nothing_through_an_extension() {
     let call = edge.call("GET", &format!("{BO}/tasks/task-9"));
 
     let none = call.clone().send();
-    let four = call.with("a2a-extensions", &all()).send();
+    let named = call.with("a2a-extensions", &all()).send();
 
     assert_eq!(none.status(), 404, "{none:?}");
-    assert_eq!(four, none);
+    assert_eq!(named, none);
 }
 
 /// A refused call says nothing through an extension, on either binding or a stream; a gated send
 /// says only what was decided of its wake.
 ///
-/// Scenario: the guest, naming the four and naming none, reads `task-9`, which it is not shown,
+/// Scenario: the guest, naming every extension and naming none, reads `task-9`, which it is not shown,
 /// over JSON-RPC, and subscribes to it over JSON-RPC and HTTP+JSON; then sends `m1`, which an
 /// owner's rule gates, its wake deferred.
 ///
 /// Expected behavior:
 /// - each refusal is the same bytes either way, with no `A2A-Extensions`;
-/// - the gated send echoes custody, send and provenance, its message holds send's decision, and
+/// - the gated send echoes custody and send, its message holds send's decision, and
 ///   it is the answer with none named once that is taken out.
 #[test]
 fn a_refused_call_says_nothing_through_an_extension_and_a_gated_send_only_its_wake() {
@@ -142,18 +142,18 @@ fn a_refused_call_says_nothing_through_an_extension_and_a_gated_send_only_its_wa
 
     for call in refused {
         let none = call.clone().send();
-        let four = call.with("a2a-extensions", &all()).send();
-        assert_eq!(four.header("a2a-extensions"), None, "{four:?}");
-        assert_eq!(four, none);
+        let named = call.with("a2a-extensions", &all()).send();
+        assert_eq!(named.header("a2a-extensions"), None, "{named:?}");
+        assert_eq!(named, none);
     }
     let none = send(None);
-    let four = send(Some(&all()));
-    let used = ["custody", "send", "provenance"].map(uri).join(", ");
-    assert_eq!(four.header("a2a-extensions"), Some(used.as_str()));
-    let message = &four.json()["result"]["message"];
+    let named = send(Some(&all()));
+    let used = ["custody", "send"].map(uri).join(", ");
+    assert_eq!(named.header("a2a-extensions"), Some(used.as_str()));
+    let message = &named.json()["result"]["message"];
     assert_eq!(
         message["metadata"][uri("send")],
         json!({ "wake": { "decision": "deferred" } })
     );
-    assert_eq!(parts(&none), (parts(&four).0, bare(&four.json())));
+    assert_eq!(parts(&none), (parts(&named).0, bare(&named.json())));
 }

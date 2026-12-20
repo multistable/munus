@@ -81,7 +81,7 @@ fn wrongs(file: &str, value: &Value) -> Result<Vec<String>, Box<dyn Error>> {
 /// Each page's examples hold a value of its own extension, every value of every example names a
 /// page, and each holds to that page's schema; a value made wrong does not.
 ///
-/// Scenario: the four pages under `docs/a2a/`, their examples read out of them, send's request's
+/// Scenario: the three pages under `docs/a2a/`, their examples read out of them, send's request's
 /// held to its request's schema and the rest of send's to its answer's; then custody's first
 /// value with its position a number, and with its deadline no RFC 3339 time, and a bare
 /// decision held as send's answer.
@@ -92,7 +92,7 @@ fn wrongs(file: &str, value: &Value) -> Result<Vec<String>, Box<dyn Error>> {
 /// - each value made wrong has one, its time checked as a format.
 #[test]
 fn each_example_on_an_extension_s_page_holds_to_its_schema() -> Result<(), Box<dyn Error>> {
-    let names = ["custody", "send", "provenance", "capabilities"];
+    let names = ["custody", "send", "capabilities"];
     let mut custody = None;
     for name in names {
         let page = std::fs::read_to_string(pages().join(name).join("v1.md"))?;
