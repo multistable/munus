@@ -12,7 +12,7 @@ use alloc::vec::Vec;
 
 use crate::saying::parent::Said;
 use crate::saying::send::{self, Addressed, Closing, Send, Topic};
-use crate::shape::act::{self, Ended, Ending, Gated, Passed, Plan, Turned, Waiting};
+use crate::shape::act::{self, Ended, Ending, Gated, Passed, Plan, Turned, Waiting, Waits};
 use crate::shape::ledger::{Budget, Id, Time};
 use crate::shape::parties::Author;
 use crate::shape::seats::Seat;
@@ -35,6 +35,16 @@ pub const fn author(gated: &Gated) -> &Author {
         Gated::Waiting(waiting) => &waiting.author,
         Gated::Passed(passed) => &passed.author,
         Gated::Ended(ended) => &ended.author,
+    }
+}
+
+/// Returns what a gated act waits for, or waited for, in any position (§5).
+#[must_use]
+pub const fn waits(gated: &Gated) -> &Waits {
+    match gated {
+        Gated::Waiting(waiting) => &waiting.waits,
+        Gated::Passed(passed) => &passed.waits,
+        Gated::Ended(ended) => &ended.waits,
     }
 }
 

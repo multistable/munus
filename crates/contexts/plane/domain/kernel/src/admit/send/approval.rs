@@ -22,7 +22,7 @@ use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::rules::Scope;
-use crate::time::{expiry, witness};
+use crate::time::{self, expiry, witness};
 
 /// Names every read an approval of the gated act `gated` needs once its id is looked up: the
 /// scope's owner, the chain at the seat it is made as with what falls due on its registration, the
@@ -67,11 +67,7 @@ pub fn checks(
     let Some(found) = round.need::<kind::Gated>(gated.clone())?.clone() else {
         return Ok(fallen.carried(refused("no_power", None)));
     };
-    let (by, waits) = match &found {
-        Gated::Waiting(act) => (&act.author, &act.waits),
-        Gated::Passed(act) => (&act.author, &act.waits),
-        Gated::Ended(act) => (&act.author, &act.waits),
-    };
+    let (by, waits) = (time::gated::author(&found), time::gated::waits(&found));
     let owner = round.need::<kind::Owner>(Scope::Space(made.space.clone()))?;
     if let Err(why) = witness::may(by, waits, principal, owner.as_ref()) {
         return Ok(fallen.carried(refused(why.code(), None)));

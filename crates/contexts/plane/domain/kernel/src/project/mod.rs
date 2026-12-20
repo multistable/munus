@@ -8,15 +8,15 @@
 //! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat and its head at
 //! the grade of the envelope, which holds every field that is read of them, and a seat's party
 //! reads the wakes owed at it (`wakes`); a seat that holds a task's seat reads the task (`held`);
-//! a gated act's
-//! author reads the act and the draw it holds (§5); a set's sender, the party it is owed to, reads
-//! the set and its tally as the seat it sent as (§4.7). A message's stakeholders read it at the
-//! grade of its audience as well, which a send stamps as theirs alone at the grade of content
-//! ([`grade`]; §8.1, step 3), so a reader may be given what it says, which the kernel never holds.
-//! Every other grade awaits the specification's model, and a reader that is no stakeholder of what
-//! it reads, but a task's holder, stops as not built. The scope's owner, which holds no seat it attends, reads through a
-//! decider of its own ([`owner::OwnerProject`]): every task of its scope at the grade of the
-//! envelope, and the `owner` seat's head.
+//! a gated act's author reads the act and the draw it holds (§5), and a reader that may not let it
+//! pass reads nothing of either, as of no such act (`gated`); a set's sender, the party it is owed
+//! to, reads the set and its tally as the seat it sent as (§4.7). A message's stakeholders read it
+//! at the grade of its audience as well, which a send stamps as theirs alone at the grade of
+//! content ([`grade`]; §8.1, step 3), so a reader may be given what it says, which the kernel never
+//! holds. Every other grade awaits the specification's model, and any other reader stops as not
+//! built. The scope's owner, which holds no seat it attends, reads through a decider of its own
+//! ([`owner::OwnerProject`]): every task of its scope at the grade of the envelope, and the `owner`
+//! seat's head.
 
 mod door;
 mod gated;
@@ -93,7 +93,7 @@ pub enum Thing {
 /// What a reader sees of a thing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Seen {
-    /// Nothing: the thing does not exist.
+    /// Nothing: the thing does not exist, or the reader may not tell that it does.
     Nothing,
     /// A hold, with the token each principal acting under it shows (§3.3, rule 3).
     Hold {
@@ -231,12 +231,14 @@ impl Decider for Project {
             Thing::Budget(id, meter) => {
                 round.read::<kind::Task>(id.clone());
                 round.read::<kind::Budget>((id.clone(), meter.clone()));
+                gated::owner(&read.reader.seat, round);
             }
             Thing::Head(seat) => {
                 round.read::<kind::Head>(seat.clone());
             }
             Thing::Gated(id) => {
                 round.read::<kind::Gated>(id.clone());
+                gated::owner(&read.reader.seat, round);
             }
             Thing::Set(id) => {
                 round.read::<kind::Set>(id.clone());

@@ -14,7 +14,6 @@ use munus_kernel::saying::stamp;
 use munus_kernel::shape::act::{
     Act, Form, Gated, Opens, Plan, PlanIndex, Turned as Kept, Waiting, Waits,
 };
-use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Counts, Digest, Fact, Generation, Id, Outcome, Time};
 use munus_kernel::shape::machine::{Planned, Receipt, Referred};
@@ -418,14 +417,15 @@ fn a_waiting_plans_parties_are_its_authors_seat_alone() {
     assert_eq!(keyed.counts, [counted("bo"), counted("cy")]);
 }
 
-/// An address of a plan that waits does not see it: no party of it names the address, and the
-/// projection lets only its author read a gated act.
+/// An address of a plan that waits does not see it: no party of it names the address, and a plan
+/// waits on its author's own `apply`, so nobody's record lets it pass and only its author sees it.
 ///
 /// Scenario: ana plans `x` to the selection of `agent/bo` and `agent/cy`; bo reads the gated act
-/// as `agent/bo`, and ana as `agent/ana` (§5; §8.3).
+/// as `agent/bo`, and `gated act-9`, which names nothing; ana reads the act as `agent/ana` (§5;
+/// §8.3).
 ///
 /// Expected behavior:
-/// - bo's read is not built, as a reader that is not its author;
+/// - bo's read of the act equals his read of `gated act-9`, which is nothing;
 /// - ana sees the act whole.
 #[test]
 fn an_address_of_a_waiting_plan_does_not_see_it() {
@@ -434,12 +434,15 @@ fn an_address_of_a_waiting_plan_does_not_see_it() {
     let id = Id("gated act-1".to_owned());
 
     let bo = world.reading("bo", &seat("agent", "bo"), Thing::Gated(id.clone()));
+    let none = world.reading(
+        "bo",
+        &seat("agent", "bo"),
+        Thing::Gated(Id("gated act-9".into())),
+    );
     let ana = world.reading("ana", &seat("agent", "ana"), Thing::Gated(id));
 
-    assert!(
-        matches!(&bo, Err(NotBuilt(what)) if what.contains("not its author")),
-        "{bo:?}"
-    );
+    assert_eq!(bo, none);
+    assert_eq!(none, Ok(Seen::Nothing));
     assert_eq!(
         ana,
         Ok(Seen::Gated(Gated::Waiting(waiting(&world, "gated act-1"))))
