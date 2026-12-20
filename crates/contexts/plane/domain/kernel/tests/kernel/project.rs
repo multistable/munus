@@ -15,7 +15,7 @@ use munus_kernel::shape::seats::{Hold, Holder, Live, Region, Seat, Token};
 use munus_kernel::shape::turn::{Item, Served};
 
 use crate::talk::{
-    agent, converse, declaration, kinds, name, principal, registration, seat, world,
+    agent, converse, declaration, kinds, name, principal, registration, scope, seat, world,
 };
 
 mod budget;
@@ -68,7 +68,7 @@ fn opened() -> send::Opened {
 }
 
 /// A world in which ana and cy each attend their agent's seat, ana's send to bo opened
-/// `message-1` and `task-1`, and bo's head was served it.
+/// `message-1` and `task-1`, bo's head was served it, and `owner` owns the space.
 fn reading() -> Answers {
     let (ana, cy) = (seat("agent", "ana"), seat("agent", "cy"));
     let opened = opened();
@@ -108,6 +108,7 @@ fn reading() -> Answers {
             count,
         );
     }
+    world.put::<kind::Owner>(scope(), Some(principal("owner")));
     world
 }
 
@@ -281,7 +282,7 @@ fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
 /// A world in which ana attends `agent/ana`, whose seat binds `team/x` by `hold-7`; the seats
 /// `team/x` and `team/c` hold nothing open and their heads are empty; and three sends were made:
 /// `lent`, from `team/x` to bo; `own`, from `agent/ana` to bo; and `other`, from cy's seat to
-/// `team/c`.
+/// `team/c`; `owner` owns the space.
 fn lending() -> Answers {
     let (ana, x) = (seat("agent", "ana"), seat("team", "x"));
     let mut world = world(&["ana"], "none", &[]);
@@ -355,6 +356,7 @@ fn lending() -> Answers {
         world.put::<kind::Shown>(Id(format!("{id}-task")), Vec::new());
         world.put::<kind::Message>(Id(format!("{id}-message")), Some(opened.message));
     }
+    world.put::<kind::Owner>(scope(), Some(principal("owner")));
     world
 }
 

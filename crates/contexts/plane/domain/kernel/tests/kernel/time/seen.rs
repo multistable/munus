@@ -64,14 +64,15 @@ pub(crate) fn held() -> Carried {
 }
 
 /// A gated act's author reads it whole, in the seat it acted as; nothing where no gated act has the
-/// id read; and any other reader stops as not built.
+/// id read; and a reader that does not attend the seat it reads as stops as not built.
 ///
 /// Scenario: `gated-1`, ana's send to bo, waits; ana, its author, reads it as `agent/ana` and reads
 /// `gated-9`, which does not exist; cy, who attends no seat of the world, reads `gated-1` (§5:
 /// until it passes, only its author and those whose record would let it pass see it; §8.3).
 ///
 /// Expected behavior:
-/// - ana's read asks, by kind, `Principal`, then `Chain` and `Gated`, and sees the act whole;
+/// - ana's read asks, by kind, `Principal`, then `Chain`, `Gated` and `Owner`, which every
+///   reader's read asks whatever the id names, and sees the act whole;
 /// - she sees nothing of `gated-9`;
 /// - cy's read stops as not built, as one by a reader that does not attend the seat it reads as.
 #[test]
@@ -85,7 +86,7 @@ fn a_gated_act_s_author_reads_it_whole_and_nothing_where_none_is() {
     let (by_cy, _) =
         converse::<Project>(&read("cy", Thing::Gated(Id("gated-1".to_owned()))), &world);
 
-    assert_eq!(kinds(&rounds), ["Principal", "Chain Gated"]);
+    assert_eq!(kinds(&rounds), ["Principal", "Chain Gated Owner"]);
     assert_eq!(seen, Ok(Seen::Gated(Gated::Waiting(waiting()))));
     assert_eq!(missing, Ok(Seen::Nothing));
     assert_eq!(

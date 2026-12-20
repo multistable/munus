@@ -40,8 +40,8 @@ fn carried() -> Carried {
 /// stakeholder of `task-1`, reads its budget on `money` (§1.5, §8.3).
 ///
 /// Expected behavior:
-/// - ana's read of `task-1` on `money` asks, by kind, `Principal`, then `Chain`, `Task` and
-///   `Budget`, and sees the budget whole;
+/// - ana's read of `task-1` on `money` asks, by kind, `Principal`, then `Chain`, `Task`, `Budget`
+///   and `Owner`, which a read of a gated act's draw asks, and sees the budget whole;
 /// - she sees nothing of `task-1` on `tokens`, nor of `task-9`;
 /// - cy's read stops as not built, as no stakeholder's.
 #[test]
@@ -58,7 +58,7 @@ fn a_task_s_stakeholder_sees_its_budget_and_nothing_where_it_carries_none() {
     let (missing, _) = converse::<Project>(&read("ana", of("task-9", "money")), &world);
     let (by_cy, _) = converse::<Project>(&read("cy", of("task-1", "money")), &world);
 
-    assert_eq!(kinds(&rounds), ["Principal", "Chain Task Budget"]);
+    assert_eq!(kinds(&rounds), ["Principal", "Chain Task Budget Owner"]);
     assert_eq!(money, Ok(Seen::Budget(carried())));
     assert_eq!((tokens, missing), (Ok(Seen::Nothing), Ok(Seen::Nothing)));
     assert_eq!(
