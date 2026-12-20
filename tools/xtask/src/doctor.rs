@@ -2,13 +2,14 @@
 //! `cargo xtask doctor`: every pinned tool against the version in use.
 //!
 //! The compiler's pin lives in `rust-toolchain.toml`, its one home, which
-//! rustup also reads. The portal's Node and pnpm are pinned in `engines` of
-//! `site/package.json`, their one home, which pnpm also reads. Every other pin
-//! lives in `[package.metadata.pins]` of this crate's manifest. A tool whose
-//! version differs from its pin is a finding of `PIN-001`, with the fix; a
-//! tool that cannot say its version has failed. Each target that `targets` of
-//! `rust-toolchain.toml` names is pinned there too, and one that the compiler
-//! in use has not installed is a finding of `PIN-001` at that line.
+//! rustup also reads. Every other pin lives in `[package.metadata.pins]` of
+//! this crate's manifest, Node's and pnpm's among them, and a project's
+//! `package.json` that states a version of either beside it is a finding of
+//! `PIN-001` at that line ([`pins`]). A tool whose version differs from its
+//! pin is a finding of `PIN-001`, with the fix; a tool that cannot say its
+//! version has failed. Each target that `targets` of `rust-toolchain.toml`
+//! names is pinned there too, and one that the compiler in use has not
+//! installed is a finding of `PIN-001` at that line.
 //!
 //! A tool that only the release runs, such as `cargo-cyclonedx`, is pinned in
 //! the same table and checked where the release runs: `doctor --release`
@@ -26,7 +27,6 @@ use crate::context::Context;
 use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::system::{Invocation, System};
-use pins::ENGINES;
 
 pub mod base;
 mod fix;
@@ -37,7 +37,7 @@ pub mod programs;
 pub mod toolchain;
 mod version;
 
-use version::{manager, unpinned};
+use version::unpinned;
 
 pub use version::{channel, version};
 pub(crate) use version::{entry, line_of};
@@ -83,10 +83,14 @@ pub enum Pinned {
     Shear,
     /// The finder of code written twice.
     Jscpd,
-    /// The runtime of the portal's build.
+    /// The runtime of the portal's build and of perch.
     Node,
-    /// The package manager that installs and builds the portal.
+    /// The package manager that installs the portal and perch, and builds
+    /// the portal.
     Pnpm,
+    /// The oldest Node that the repository's code for Node runs on: known
+    /// to `doctor` as a pin, and checked by no run of it.
+    NodeFloor,
     /// The workflows' linter, which the job `verify` of CI runs.
     Zizmor,
     /// The secret scanner, which the job `verify` of CI runs.
@@ -129,8 +133,6 @@ pub enum PinFile {
     Manifest,
     /// `channel` of `rust-toolchain.toml`.
     Toolchain,
-    /// `engines` of `site/package.json`.
-    Site,
 }
 
 impl Pinned {
@@ -175,6 +177,7 @@ impl Pinned {
             Self::Jscpd => "jscpd",
             Self::Node => "node",
             Self::Pnpm => "pnpm",
+            Self::NodeFloor => "node-floor",
             Self::Zizmor => "zizmor",
             Self::Betterleaks => "betterleaks",
             Self::Helm => "helm",
@@ -207,38 +210,10 @@ impl Pinned {
             | Self::PypiAttestations
             | Self::Zizmor
             | Self::Betterleaks
-            | Self::Helm => PinFile::Manifest,
-            Self::Node | Self::Pnpm => PinFile::Site,
-        }
-    }
-
-    /// Returns whether the version in use, `found`, is what `pin` pins:
-    /// Node's pin is a range, and every other pin one version.
-    ///
-    /// # Errors
-    ///
-    /// Returns why, when the pin is a range that `doctor` cannot read.
-    pub fn holds(self, pin: &str, found: &str) -> Result<bool, String> {
-        match self {
-            Self::Node => pins::admits(pin, found),
-            Self::Rustc
-            | Self::Nextest
-            | Self::Uv
-            | Self::Reuse
-            | Self::AstGrep
-            | Self::Deny
-            | Self::Shear
-            | Self::Jscpd
+            | Self::Helm
+            | Self::Node
             | Self::Pnpm
-            | Self::Cyclonedx
-            | Self::About
-            | Self::Twine
-            | Self::CheckWheelContents
-            | Self::Wheel
-            | Self::PypiAttestations
-            | Self::Zizmor
-            | Self::Betterleaks
-            | Self::Helm => Ok(found == pin),
+            | Self::NodeFloor => PinFile::Manifest,
         }
     }
 
@@ -262,7 +237,7 @@ impl Pinned {
             Self::Deny => Invocation::new(&context.cargo, &["deny", "--version"], root),
             Self::Shear => Invocation::new(&context.cargo, &["shear", "--version"], root),
             Self::Jscpd => Invocation::new("jscpd", &["--version"], root),
-            Self::Node => Invocation::new("node", &["--version"], root),
+            Self::Node | Self::NodeFloor => Invocation::new("node", &["--version"], root),
             Self::Pnpm => Invocation::new("pnpm", &["--version"], root),
             Self::Zizmor => Invocation::new("zizmor", &["--version"], root),
             Self::Betterleaks => Invocation::new("betterleaks", &["version"], root),
@@ -294,7 +269,6 @@ impl Pinned {
         match self.pin_file() {
             PinFile::Manifest => line_of(&pins.text, TABLE, Some(name)),
             PinFile::Toolchain => line_of(&pins.text, TOOLCHAIN_TABLE, Some(CHANNEL)),
-            PinFile::Site => pins::line(&pins.text, name, Some(ENGINES)),
         }
     }
 }
@@ -322,13 +296,11 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
     };
     let manifest = read(context.manifest());
     let toolchain = read(TOOLCHAIN.to_owned());
-    let site = read(pins::MANIFEST.to_owned());
     let mut outcome = Outcome::default();
     for &tool in checked {
         let (pins, pin) = match tool.pin_file() {
             PinFile::Manifest => (&manifest, context.pin(tool.name()).map(str::to_owned)),
             PinFile::Toolchain => (&toolchain, channel(&toolchain.text)),
-            PinFile::Site => (&site, pins::engine(&site.text, tool.name())),
         };
         match pin {
             Some(pin) => outcome.absorb(compare(tool, &pin, context, system, pins)),
@@ -336,7 +308,11 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
         }
     }
     if tools == Tools::Verify {
-        outcome.findings.extend(manager(&site));
+        for project in pins::PROJECTS {
+            outcome
+                .findings
+                .extend(homed(&read(project.to_owned()), &manifest.path));
+        }
         outcome.findings.extend(toolchain::unnamed(&toolchain.text));
         for target in toolchain::targets(&toolchain.text) {
             outcome.absorb(toolchain::installed(
@@ -347,7 +323,12 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
             ));
         }
     }
-    let every = || Pinned::ALL.iter().chain(Pinned::RELEASE.iter());
+    // Node's floor is a known pin, though no run of `doctor` checks it.
+    let every = || {
+        (Pinned::ALL.iter())
+            .chain(Pinned::RELEASE.iter())
+            .chain(std::iter::once(&Pinned::NodeFloor))
+    };
     for pin in &context.pins {
         let homed = |tool: &Pinned| tool.name() == pin.tool;
         if every().any(|tool| homed(tool) && tool.pin_file() == PinFile::Manifest) {
@@ -405,27 +386,39 @@ fn compare(
         );
         return Outcome::failed(ToolFailure::new(name, &message, &tool.install(pin)));
     };
-    let (message, fix) = match tool.holds(pin, &found) {
-        Ok(true) => return Outcome::default(),
-        Ok(false) => (
-            format!(
-                "`{}` reports {found}, and the pin is {pin}.",
-                invocation.shown()
-            ),
-            format!("{} {}", tool.install(pin), tool.moved(&found)),
-        ),
-        Err(why) => (
-            format!("The pin of `{name}` cannot be read: {why}."),
-            "Write the pin as `>=X.Y.Z <N`, the form that `doctor` reads.".to_owned(),
-        ),
-    };
+    if found == pin {
+        return Outcome::default();
+    }
     Outcome::found(vec![Finding::new(
         LINT,
         &pins.path,
         tool.line(pins),
-        &message,
-        &fix,
+        &format!(
+            "`{}` reports {found}, and the pin is {pin}.",
+            invocation.shown()
+        ),
+        &format!("{} {}", tool.install(pin), tool.moved(&found)),
     )])
+}
+
+/// The finding of each second home of Node's or pnpm's version that the
+/// project's manifest, `project`, states beside the pins of `manifest`.
+fn homed(project: &Pins, manifest: &str) -> Vec<Finding> {
+    pins::homes(&project.text)
+        .into_iter()
+        .map(|(key, line)| {
+            Finding::new(
+                LINT,
+                &project.path,
+                line,
+                &format!(
+                    "`{key}` in `{}` names a version of pnpm or of Node beside their one home, `{TABLE}` of `{manifest}`.",
+                    project.path
+                ),
+                &format!("Remove `{key}`, and move a version by changing its pin."),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]

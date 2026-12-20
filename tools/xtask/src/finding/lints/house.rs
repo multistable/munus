@@ -214,7 +214,7 @@ registered! {
         /// `PIN-001`.
         Pin001 => Entry {
             id: "PIN-001",
-            rule: "Each tool that `verify` runs has one pin in one home, the compiler's in `rust-toolchain.toml`, Node's and pnpm's in `engines` of `site/package.json`, the rest in `[package.metadata.pins]` of `tools/xtask/Cargo.toml`, and the version in use is the pinned one.",
+            rule: "Each tool that `verify` runs has one pin in one home, the compiler's in `rust-toolchain.toml`, every other in `[package.metadata.pins]` of `tools/xtask/Cargo.toml`, Node's and pnpm's among them, which no project's `package.json` states beside it, and the version in use is the pinned one.",
             reason: "so that a laptop and CI run one version",
             fix: Fix::Said("Install the pinned version, or change the pin in its one home."),
             held: &["tools/xtask/src/doctor.rs"],

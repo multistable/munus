@@ -17,6 +17,8 @@ To ask a question or propose a change, open an issue. To report a vulnerability,
 
 `verify` needs [cargo-nextest](https://nexte.st) and [uv](https://docs.astral.sh/uv/), and runs on Linux and macOS. It checks only what the change against `main` (or `--base REF`) affects, or everything outside a git repository, and exits 0 when it finds nothing, 1 with one finding a line, and 2 when a tool that it runs has failed.
 
+A change under `docs/` or `site/` also needs Node and pnpm, at the versions that `[package.metadata.pins]` of [`tools/xtask/Cargo.toml`](tools/xtask/Cargo.toml) names beside every other tool's. Take pnpm from the archive of its release for your platform, or with `npm install -g pnpm@<version>`, never through Corepack or a `packageManager` field, which fetch a pnpm that nothing here checks.
+
 ## How a change is made
 
 1. Read the root hub, [`AGENTS.md`](AGENTS.md), and the hub nearest the files you change. They hold the rules that each change is judged by.

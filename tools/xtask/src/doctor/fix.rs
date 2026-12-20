@@ -4,7 +4,6 @@
 
 use super::{CHANNEL, PinFile, Pinned, TOOLCHAIN};
 use crate::doctor::package;
-use crate::doctor::pins::{self, ENGINES, PACKAGE_MANAGER};
 
 impl Pinned {
     /// Returns how to install the tool at `version`, as an instruction.
@@ -42,7 +41,9 @@ impl Pinned {
             Self::Wheel => format!(
                 "Run `uvx --from 'wheel=={version}' wheel version` alone to read why it does not start."
             ),
-            Self::Node => format!("Install a Node that `{version}` admits, and put it on `PATH`."),
+            Self::Node | Self::NodeFloor => {
+                format!("Install Node {version}, and put it on `PATH`.")
+            }
             Self::Pnpm => format!("Install pnpm {version}, and put it on `PATH`."),
             Self::Betterleaks | Self::Helm => format!(
                 "Install {} {version} from its release, and put it on `PATH`.",
@@ -61,13 +62,6 @@ impl Pinned {
             PinFile::Manifest => {
                 format!("Or set the pin to {found} in the change that moves the tool to it.")
             }
-            PinFile::Site if self == Self::Node => format!(
-                "Or set `{ENGINES}.node` in `{}` to a range that admits {found} in the change that moves the tool to it.",
-                pins::MANIFEST
-            ),
-            PinFile::Site => format!(
-                "Or set `{ENGINES}.pnpm` and `{PACKAGE_MANAGER}` to {found} in the change that moves the tool to it."
-            ),
         }
     }
 }

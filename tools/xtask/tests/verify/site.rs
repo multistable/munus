@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The portal's build as a stage of `verify`: which changes run it, each fault
 //! that it prints with a case that must fail and the controls that pass, and
-//! the pins of Node and pnpm in `site/package.json`, which `doctor` checks.
+//! the pins of Node and pnpm, which `doctor` checks, with no second home in a
+//! project's `package.json`.
 //! Each case under `cases/site/` was recorded on a scratch git repository, a
 //! copy of the tree with one planted fault, run through `cargo xtask verify`;
 //! it is read and replayed as the known findings' cases are.
@@ -9,7 +10,7 @@
 use xtask::finding::Exit;
 
 use crate::fake::{Answer, Fake, SITE_MANIFEST, exits, heads, run, tool_lines};
-use crate::known::{NONE, recorded, replayed};
+use crate::known::{NONE, replayed};
 
 /// A change under `docs/` runs the portal's build, and no stage of Rust.
 ///
@@ -122,7 +123,7 @@ fn a_change_elsewhere_does_not_run_the_site_and_its_note_says_why() {
 /// Expected behavior:
 /// - `verify --fast` exits 2;
 /// - its one tool line says that `pnpm` was not found on `PATH`, with the fix
-///   to install the Node and pnpm that `engines` of `site/package.json` names.
+///   to install the Node and pnpm that the pins name.
 #[test]
 fn a_missing_pnpm_is_a_failed_tool_with_the_pin_s_fix() {
     let fake = Fake::clean().answering("pnpm install", Answer::Missing);
@@ -133,7 +134,7 @@ fn a_missing_pnpm_is_a_failed_tool_with_the_pin_s_fix() {
     assert_eq!(
         tool_lines(&run.err),
         [
-            "tool `pnpm` failed: The program `pnpm` was not found on `PATH`. — fix: Install the Node and pnpm that `site/package.json`'s `engines` names; `cargo xtask doctor` shows the versions."
+            "tool `pnpm` failed: The program `pnpm` was not found on `PATH`. — fix: Install the Node and pnpm that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names; `cargo xtask doctor` shows the versions."
         ]
     );
 }
@@ -147,7 +148,7 @@ fn a_missing_pnpm_is_a_failed_tool_with_the_pin_s_fix() {
 /// - `verify --fast` exits 2;
 /// - its one tool line says that `pnpm install` ended with code 127, quotes
 ///   what it printed, and gives the fix to install the Node and pnpm that
-///   `engines` names;
+///   the pins name;
 /// - the portal's build did not run.
 #[test]
 fn a_missing_node_is_a_failed_tool_with_the_pin_s_fix() {
@@ -165,7 +166,44 @@ fn a_missing_node_is_a_failed_tool_with_the_pin_s_fix() {
     assert_eq!(
         tool_lines(&run.err),
         [
-            "tool `pnpm` failed: `pnpm install` ended with code 127. It printed: env: node: No such file or directory. — fix: Install the Node and pnpm that `site/package.json`'s `engines` names; `cargo xtask doctor` shows the versions."
+            "tool `pnpm` failed: `pnpm install` ended with code 127. It printed: env: node: No such file or directory. — fix: Install the Node and pnpm that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names; `cargo xtask doctor` shows the versions."
+        ]
+    );
+    assert!(!fake.ran("pnpm run build"));
+}
+
+/// An install that pnpm 12 refuses is a tool failure that quotes pnpm's code
+/// and its reason.
+///
+/// Scenario: outside git, `pnpm install` exits 1 with what pnpm 12.26.0 printed
+/// on the portal when no setting decided its two build scripts, as when
+/// `allowBuilds` is left out of `pnpm-workspace.yaml` or moved back into
+/// `package.json`, which pnpm 12 no longer reads: the count of packages on
+/// standard output, and on standard error `Error: ERR_PNPM_IGNORED_BUILDS`,
+/// its reason on a later line after `╰─▶`, then a line of help.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 2;
+/// - its one tool line says that `pnpm install` ended with code 1, and quotes
+///   pnpm's code with its reason, not the line of help;
+/// - the portal's build did not run.
+#[test]
+fn a_build_script_no_setting_decides_stops_the_install_with_pnpm_s_code() {
+    // What pnpm 12.26.0 printed on the portal with no `allowBuilds`.
+    let refused = Answer::Exits(
+        1,
+        "Packages: +1312 (100% reused)\n".to_owned(),
+        "Error: ERR_PNPM_IGNORED_BUILDS\n\n  × installing dependencies\n  ╰─▶ Ignored build scripts: @swc/core@1.16.22, core-js@3.51.0\n  help: Run \"pnpm approve-builds\" to pick which dependencies should be allowed to run scripts.\n".to_owned(),
+    );
+    let fake = Fake::clean().answering("pnpm install", refused);
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(
+        tool_lines(&run.err),
+        [
+            "tool `pnpm` failed: `pnpm install` ended with code 1. It printed: ERR_PNPM_IGNORED_BUILDS Ignored build scripts: @swc/core@1.16.22, core-js@3.51.0. — fix: Install the Node and pnpm that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names; `cargo xtask doctor` shows the versions."
         ]
     );
     assert!(!fake.ran("pnpm run build"));
@@ -505,47 +543,19 @@ fn a_page_with_good_links_a_folder_s_page_and_a_name_with_a_space_pass() {
     }
 }
 
-/// A Node outside the pin stops the install, and is a tool failure.
+/// `doctor` finds another Node, at its pin.
 ///
-/// Scenario: a recorded change to `site/package.json` whose `engines` admit
-/// no Node in use, so that `pnpm install` stops with
-/// `ERR_PNPM_UNSUPPORTED_ENGINE`.
-///
-/// Expected behavior:
-/// - `verify` exits 2;
-/// - the real run printed no finding;
-/// - its one tool line says that `pnpm install` ended with code 1, quotes the
-///   error, and gives the fix to install the Node and pnpm that `engines`
-///   names.
-#[test]
-fn a_node_outside_the_pin_stops_the_install_and_is_a_failed_tool() {
-    let (fake, args, printed) = recorded(include_str!("cases/site/engine.txt"));
-
-    let run = run(&args, &fake);
-
-    assert_eq!(run.exit, Exit::ToolFailed);
-    assert_eq!(printed, Vec::<String>::new());
-    assert_eq!(
-        tool_lines(&run.err),
-        [
-            "tool `pnpm` failed: `pnpm install` ended with code 1. It printed: ERR_PNPM_UNSUPPORTED_ENGINE Unsupported environment (bad pnpm and/or Node.js version). — fix: Install the Node and pnpm that `site/package.json`'s `engines` names; `cargo xtask doctor` shows the versions."
-        ]
-    );
-}
-
-/// `doctor` finds a Node outside the range, at its pin.
-///
-/// Scenario: `node --version` reports 27.0.1, and `site/package.json` pins
-/// Node at `>=26.0.0 <27`.
+/// Scenario: `node --version` reports 26.14.0, another patch of Node 26, and
+/// the table of pins in `tools/xtask/Cargo.toml` pins Node at 26.15.1.
 ///
 /// Expected behavior:
 /// - `doctor` exits 1;
-/// - its one finding is `PIN-001` at `site/package.json:8`, the pin's line,
-///   which says both, with the fix to install a Node that the range admits or
-///   to move the range.
+/// - its one finding is `PIN-001` at `tools/xtask/Cargo.toml:15`, the pin's
+///   line, which says both versions, with the fix to install 26.15.1 or to
+///   move the pin.
 #[test]
-fn doctor_finds_a_node_outside_the_range_at_its_pin() {
-    let fake = Fake::clean().answering("node --version", exits(0, "v27.0.1\n"));
+fn doctor_finds_another_node_at_its_pin() {
+    let fake = Fake::clean().answering("node --version", exits(0, "v26.14.0\n"));
 
     let run = run("doctor", &fake);
 
@@ -553,24 +563,24 @@ fn doctor_finds_a_node_outside_the_range_at_its_pin() {
     assert_eq!(
         run.out,
         [
-            "[PIN-001] site/package.json:8: `node --version` reports 27.0.1, and the pin is >=26.0.0 <27. — fix: Install a Node that `>=26.0.0 <27` admits, and put it on `PATH`. Or set `engines.node` in `site/package.json` to a range that admits 27.0.1 in the change that moves the tool to it."
+            "[PIN-001] tools/xtask/Cargo.toml:15: `node --version` reports 26.14.0, and the pin is 26.15.1. — fix: Install Node 26.15.1, and put it on `PATH`. Or set the pin to 26.14.0 in the change that moves the tool to it."
         ]
     );
 }
 
 /// `doctor` finds another pnpm, at its pin.
 ///
-/// Scenario: `pnpm --version` reports 10.16.0, and `site/package.json` pins
-/// pnpm at 10.15.1.
+/// Scenario: `pnpm --version` reports 10.15.1, and the table of pins in
+/// `tools/xtask/Cargo.toml` pins pnpm at 12.26.0.
 ///
 /// Expected behavior:
 /// - `doctor` exits 1;
-/// - its one finding is `PIN-001` at `site/package.json:9`, the pin's line,
-///   which says both versions, with the fix to install 10.15.1 or to move the
-///   pin.
+/// - its one finding is `PIN-001` at `tools/xtask/Cargo.toml:16`, the pin's
+///   line, which says both versions, with the fix to install 12.26.0 or to
+///   move the pin.
 #[test]
 fn doctor_finds_another_pnpm_at_its_pin() {
-    let fake = Fake::clean().answering("pnpm --version", exits(0, "10.16.0\n"));
+    let fake = Fake::clean().answering("pnpm --version", exits(0, "10.15.1\n"));
 
     let run = run("doctor", &fake);
 
@@ -578,65 +588,91 @@ fn doctor_finds_another_pnpm_at_its_pin() {
     assert_eq!(
         run.out,
         [
-            "[PIN-001] site/package.json:9: `pnpm --version` reports 10.16.0, and the pin is 10.15.1. — fix: Install pnpm 10.15.1, and put it on `PATH`. Or set `engines.pnpm` and `packageManager` to 10.16.0 in the change that moves the tool to it."
+            "[PIN-001] tools/xtask/Cargo.toml:16: `pnpm --version` reports 10.15.1, and the pin is 12.26.0. — fix: Install pnpm 12.26.0, and put it on `PATH`. Or set the pin to 10.15.1 in the change that moves the tool to it."
         ]
     );
 }
 
-/// `doctor` finds a `packageManager` that names another pnpm.
+/// `doctor` finds each second home of a version in a project's `package.json`,
+/// at its line, and none in the tree's own.
 ///
-/// Scenario: `packageManager` in `site/package.json` names `pnpm@10.16.0`,
-/// and `engines.pnpm` pins 10.15.1.
-///
-/// Expected behavior:
-/// - `doctor` exits 1;
-/// - its one finding is `PIN-001` at `site/package.json:6`, the line of
-///   `packageManager`, with the fix to set it to `pnpm@10.15.1`.
-#[test]
-fn doctor_finds_a_package_manager_that_names_another_pnpm() {
-    let manifest = SITE_MANIFEST.1.replace(
-        "\"packageManager\": \"pnpm@10.15.1\"",
-        "\"packageManager\": \"pnpm@10.16.0\"",
-    );
-    let fake = Fake::clean().with_file(SITE_MANIFEST.0, &manifest);
-
-    let run = run("doctor", &fake);
-
-    assert_eq!(run.exit, Exit::Findings);
-    assert_eq!(
-        run.out,
-        [
-            "[PIN-001] site/package.json:6: `packageManager` is `pnpm@10.16.0`, and `engines.pnpm` pins 10.15.1. — fix: Set `packageManager` to `pnpm@10.15.1`, so that both name one version."
-        ]
-    );
-}
-
-/// `doctor` finds a range of Node that it cannot read.
-///
-/// Scenario: `engines.node` in `site/package.json` is `^26.0.0`, which is not of
-/// the form `>=X.Y.Z <N`.
+/// Scenario: one key is put in a project's manifest after `"private": true`,
+/// at line 4 of `site/package.json` and line 3 of `.perch/package.json`, which
+/// is what varies: `packageManager` and `devEngines` in `site/package.json`;
+/// `engines` stating `pnpm`, on line 5; `packageManager` in
+/// `.perch/package.json`; and `engines` stating `node` alone, a range that a
+/// published package may promise its users. Beside them, the two manifests as
+/// the tree holds them.
 ///
 /// Expected behavior:
-/// - `doctor` exits 1;
-/// - its one finding is `PIN-001` at `site/package.json:8`, which says that the
-///   pin cannot be read, with the fix to write it in the form that `doctor`
-///   reads.
+/// - each of the first four gives one finding, `PIN-001` at the key's file
+///   and line, which names the key and the pins' one home, with the fix to
+///   remove the key;
+/// - `engines` stating `node` alone gives none, and `doctor` exits 0;
+/// - the tree's own manifests give none, and `doctor` exits 0.
 #[test]
-fn doctor_finds_a_node_range_it_cannot_read() {
-    let manifest = SITE_MANIFEST
-        .1
-        .replace("\"node\": \">=26.0.0 <27\"", "\"node\": \"^26.0.0\"");
-    let fake = Fake::clean().with_file(SITE_MANIFEST.0, &manifest);
-
-    let run = run("doctor", &fake);
-
-    assert_eq!(run.exit, Exit::Findings);
-    assert_eq!(
-        run.out,
-        [
-            "[PIN-001] site/package.json:8: The pin of `node` cannot be read: `^26.0.0` is not of the form `>=X.Y.Z <N`. — fix: Write the pin as `>=X.Y.Z <N`, the form that `doctor` reads."
-        ]
+fn doctor_finds_a_second_home_of_a_version_in_a_project_s_manifest() {
+    let perch = (
+        "/r/.perch/package.json",
+        include_str!("../../../../.perch/package.json"),
     );
+    let homed = |(path, text): (&str, &str), key: &str| {
+        let text = text.replacen(
+            "\"private\": true,\n",
+            &format!("\"private\": true,\n{key}"),
+            1,
+        );
+        run(
+            "doctor",
+            &Fake::clean()
+                .with_file(perch.0, perch.1)
+                .with_file(path, &text),
+        )
+    };
+    let finding = |at: &str, key: &str| {
+        let file = at.split(':').next().unwrap_or_default();
+        format!(
+            "[PIN-001] {at}: `{key}` in `{file}` names a version of pnpm or of Node beside their one home, `[package.metadata.pins]` of `tools/xtask/Cargo.toml`. — fix: Remove `{key}`, and move a version by changing its pin."
+        )
+    };
+    for (manifest, key, at, named) in [
+        (
+            SITE_MANIFEST,
+            "  \"packageManager\": \"pnpm@12.26.0\",\n",
+            "site/package.json:4",
+            "packageManager",
+        ),
+        (
+            SITE_MANIFEST,
+            "  \"devEngines\": {\"packageManager\": {\"name\": \"pnpm\", \"version\": \"12.26.0\"}},\n",
+            "site/package.json:4",
+            "devEngines",
+        ),
+        (
+            SITE_MANIFEST,
+            "  \"engines\": {\n    \"pnpm\": \"12.26.0\"\n  },\n",
+            "site/package.json:5",
+            "engines.pnpm",
+        ),
+        (
+            perch,
+            "  \"packageManager\": \"pnpm@12.26.0\",\n",
+            ".perch/package.json:3",
+            "packageManager",
+        ),
+    ] {
+        let run = homed(manifest, key);
+
+        assert_eq!(run.exit, Exit::Findings, "{named}");
+        assert_eq!(run.out, [finding(at, named)]);
+    }
+    let node = homed(
+        SITE_MANIFEST,
+        "  \"engines\": {\n    \"node\": \">=22\"\n  },\n",
+    );
+    assert_eq!((node.exit, node.out), (Exit::Clean, Vec::<String>::new()));
+    let tree = run("doctor", &Fake::clean().with_file(perch.0, perch.1));
+    assert_eq!((tree.exit, tree.out), (Exit::Clean, Vec::<String>::new()));
 }
 
 /// `doctor` exits 2 when Node or pnpm is missing.
@@ -653,11 +689,11 @@ fn doctor_exits_two_when_node_or_pnpm_is_missing() {
     for (program, line) in [
         (
             "node --version",
-            "tool `node` failed: The program `node` was not found on `PATH`. — fix: Install a Node that `>=26.0.0 <27` admits, and put it on `PATH`.",
+            "tool `node` failed: The program `node` was not found on `PATH`. — fix: Install Node 26.15.1, and put it on `PATH`.",
         ),
         (
             "pnpm --version",
-            "tool `pnpm` failed: The program `pnpm` was not found on `PATH`. — fix: Install pnpm 10.15.1, and put it on `PATH`.",
+            "tool `pnpm` failed: The program `pnpm` was not found on `PATH`. — fix: Install pnpm 12.26.0, and put it on `PATH`.",
         ),
     ] {
         let fake = Fake::clean().answering(program, Answer::Missing);

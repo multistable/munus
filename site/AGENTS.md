@@ -9,7 +9,7 @@ A member outside the Rust workspace, with a toolchain of its own. It reads `../d
 - **A folder's page, `x/index.md`, is served at `/x/` and its Markdown at `/x/index.md`,** because the generator writes `x/index.html` for `/x` and `/x/` alike. Held by `pnpm run build`.
 - **A page's Markdown sits at its source's path under `docs/`, and its relative `.md` links lead to served Markdown,** so that a link right in the repository is right on the site. A `slug`, an `id`, a number prefix or a `README.md` moves the page, and fails the build.
 - **`llms.txt` links to each page's `.md` address, and `llms-full.txt` holds every page's source whole, in the sidebar's order,** so that an agent that starts from either gets the Markdown as written. `for-agents.js` writes both and the `.md` files. Held by `pnpm run build`.
-- **Its toolchain is pinned here and nowhere else:** Node 26 and pnpm 10.15.1 in `package.json`, the exact `pnpm-lock.yaml`, and no install script run. Held by `cargo xtask doctor`.
+- **Its Node and pnpm are pinned in `../tools/xtask/Cargo.toml` alone, and pnpm's settings in `pnpm-workspace.yaml`,** so that each install is the exact `pnpm-lock.yaml`, with no install script run. Held by `cargo xtask doctor`.
 - **A change under `docs/` or `site/` runs this build as the stage `site` of `cargo xtask verify`,** so that each fault is a finding at its document and line, and a lockfile that does not match is one too.
 
 ## Commands
