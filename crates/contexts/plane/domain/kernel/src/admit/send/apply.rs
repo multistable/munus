@@ -12,18 +12,21 @@
 //! guard with the plan itself left out, the rate, the burst and the limit for a pair read again and
 //! counting nothing, and the caps on open tasks, as a send's (`send`, `opens`, `guarded`). A check
 //! that fails there ends the plan with its code: the plane's `end` is all the apply records, its
-//! author told. Else the apply's own entry is its author's `send` of what the plan holds, stating
-//! the plan, opening its message and a task at each address, and the plan has passed. An apply in
-//! a capacity it names is not built.
+//! author told, recorded under the apply's key so that its retry finds it (§8.1, step 2). A wake
+//! owed at an address, which a card there says arrivals wake, is not built, as for a direct send to
+//! the selection: it stops the apply before anything opens, the plan still waiting. Else the
+//! apply's own entry is its author's `send` of what the plan holds, stating the plan, opening its
+//! message and a task at each address, and the plan has passed. An apply in a capacity it names is
+//! not built.
 
 use alloc::vec::Vec;
 
-use crate::acts::{Made, Stated};
+use crate::acts::{Key, Made, Stated, recorded_for};
 use crate::admit::due::{self, Fallen};
 use crate::admit::entry::{admitted, by_seat, refusal, refused};
 use crate::admit::send::guarded::{self, Reading};
 use crate::admit::send::opens::{self, MESSAGE, TASK};
-use crate::admit::send::{doors, looked_up, pass, undeclared};
+use crate::admit::send::{doors, looked_up, pass, undeclared, wake};
 use crate::admit::task::Order;
 use crate::rules::caps;
 use crate::rules::messages::Sent;
@@ -73,8 +76,8 @@ pub fn reads(
 
 /// Names what the pass of a plan, the send `send` made as `seat`, reads beyond the apply's own
 /// reads: what `looked_up` names of its addresses, the caps at each, the repeats guard's count at
-/// each with the plan's gated act, `id`, left out, the ids its send makes, and the door of each
-/// registration at each address.
+/// each with the plan's gated act, `id`, left out, the ids its send makes, and the door and the
+/// card of each registration at each address.
 fn passing(
     made: &Made,
     seat: &Seat,
@@ -98,6 +101,7 @@ fn passing(
         if let Some(holders) = round.read::<kind::Holders>(to.clone()) {
             doors::reads(to, holders, round);
         }
+        wake::known(to, round);
     }
 }
 
@@ -161,7 +165,14 @@ pub fn checks(
             verdict.facts.insert(0, Fact::Gated(passed));
             verdict
         }
-        Err(failed) => ended(waiting, failed, &fallen, at, now, round)?,
+        Err(failed) => ended(
+            waiting,
+            failed,
+            &made.key(principal),
+            &fallen,
+            (at, now),
+            round,
+        )?,
     };
     Ok(fallen.carried(verdict))
 }
@@ -223,6 +234,9 @@ fn pass(
         Ok(placed) => placed,
         Err(past) => return refusal_of(refused(past.code(), Some(caps::RULE))),
     };
+    // A plan is a selection's, so it owes no wake but where a card at an address says arrivals
+    // wake it, which is not built: that stops the apply here, before anything opens.
+    wake::owing(&send, round)?;
     let served = doors::served(to, now, round)?;
     let at = fallen.after(*round.need::<kind::Revision>(())?);
     let restated = Made {
@@ -267,8 +281,10 @@ fn refusal_of(verdict: Verdict) -> Result<Result<Verdict, Refusal>, Stop> {
 }
 
 /// Returns the verdict of an apply whose pass `failed`, after what fell due before it, read at
-/// `at` (§5): its act the plane's `end` of the plan, stating the code, due at once; the plan ended
-/// refused with it, its author told; and the draw it held released, a plan holding none.
+/// `at` (§5): its act the plane's `end` of the plan, stating the code, due at once, recorded under
+/// the apply's `key`, by the id `recorded_for` derives from it, so that a retry finds it (§8.1,
+/// step 2; §9, clause 3); the plan ended refused with it, its author told; and the draw it held
+/// released, a plan holding none.
 ///
 /// # Errors
 ///
@@ -276,9 +292,9 @@ fn refusal_of(verdict: Verdict) -> Result<Result<Verdict, Refusal>, Stop> {
 fn ended(
     waiting: Waiting,
     failed: Refusal,
+    key: &Key,
     fallen: &Fallen,
-    at: Bookmark,
-    now: Time,
+    (at, now): (Bookmark, Time),
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     let mut order = Order(fallen.after(at));
@@ -286,11 +302,14 @@ fn ended(
     let ending = Ending::Refused(failed);
     let ended = pass::end(waiting, ending, now, now, &moved, &mut order, round)?;
     let mut entries = ended.entries.into_iter();
-    let Some(end) = entries.next() else {
+    let Some(mut end) = entries.next() else {
         return Err(Stop::Fault(Fault(
             "a gated act's end that records no entry",
         )));
     };
+    end.id = recorded_for(key);
+    // A reaction's digest is its id, the plane's entry under an act's key included.
+    end.digest = Digest(end.id.0.clone());
     let mut verdict = admitted(end, ended.facts, ended.heads, None);
     verdict.follows = entries.collect();
     verdict.budgets = ended.budgets;

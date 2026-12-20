@@ -45,7 +45,7 @@ pub(crate) mod task;
 
 use crate::acts::{
     Answering, Asking, Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed,
-    recorded_under,
+    is_recorded_under,
 };
 use crate::parties::acting;
 use crate::shape::ask::{Decider, Fault, Round, Stop, Verdict, kind};
@@ -293,34 +293,18 @@ fn shared<'a>(
     Ok((principal, recorded.as_ref()))
 }
 
-/// Holds that each entry an act records as its own, the take it lands and its own entry, carries
-/// the key its retry looks it up by (§9, clause 3): what fell due on its way and what follows it
-/// are the plane's, keyed by the ids derived for them, and so is the `end` that is all an `apply`
-/// whose plan's pass failed records (§5).
+/// Holds that each entry an act records as its own, the take it lands and its own entry, is
+/// recorded under the key its retry looks it up by (§9, clause 3), the plane's `end` that is all
+/// an `apply` whose plan's pass failed records among them (§5): what fell due on its way and what
+/// follows it are the plane's, keyed by the ids derived for them.
 ///
 /// # Errors
 ///
 /// [`Stop::Fault`] where one is recorded under another key.
 fn keyed_alike(made: &Made, principal: &Principal, verdict: &Verdict) -> Result<(), Stop> {
     let key = made.key(principal);
-    let its_own = |entry: &&Entry| match (&made.stated, &entry.author) {
-        (Stated::Apply(_), Author::Plane(_)) => false,
-        (
-            _,
-            Author::Principal {
-                principal: _,
-                seat: _,
-                capacity: _,
-                chain: _,
-            }
-            | Author::Owner(_)
-            | Author::Plane(_),
-        ) => true,
-    };
-    let mut own = (verdict.landed.iter())
-        .chain(verdict.act.as_ref().ok())
-        .filter(its_own);
-    if own.all(|entry| recorded_under(entry).as_ref() == Some(&key)) {
+    let mut own = (verdict.landed.iter()).chain(verdict.act.as_ref().ok());
+    if own.all(|entry| is_recorded_under(entry, &key)) {
         Ok(())
     } else {
         Err(Stop::Fault(Fault(

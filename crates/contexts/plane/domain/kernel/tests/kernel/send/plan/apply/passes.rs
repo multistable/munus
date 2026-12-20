@@ -8,9 +8,11 @@ use munus_kernel::saying::parent::Said as Turned;
 use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task;
 use munus_kernel::shape::act::{Act, Gated};
+use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Digest, Effect, Fact, Id, Outcome, Time};
 use munus_kernel::shape::machine::{Receipt, Referred};
+use munus_kernel::shape::seats::Waking;
 use munus_kernel::shape::turn::{Item, Served};
 use munus_kernel::time::gated as positions;
 
@@ -21,6 +23,7 @@ use crate::send::hops::chain;
 use crate::send::messages::past;
 use crate::send::plan::{planned, waiting};
 use crate::send::selection::seats;
+use crate::send::wakes::{card, registration};
 use crate::talk::{lined, name, per, principal, seat};
 
 /// The id `<kind>-<n>`.
@@ -265,4 +268,50 @@ fn a_plan_to_one_seat_passes_as_a_selection_of_it_and_its_task_carries_its_deadl
         Some((Referred::One(id("task", 1)), None))
     );
     assert_eq!(refused, Ok(Err(ended("expired"))));
+}
+
+/// A plan's pass meets the wake a direct send to its selection meets: where a card at one of its
+/// addresses says arrivals wake it, the wake owed there is not built, and the apply stops as not
+/// built before anything opens, the plan still waiting; once that card is gone, it passes.
+///
+/// Scenario: ana plans `x` to the selection of `agent/bo` and `agent/cy`; bo's registration then
+/// gives a card that says arrivals wake bo; ana applies the plan; bo's card is then taken away,
+/// and ana applies it again (§4.7; §5; §8.4, rule 7: a wake owed at an address of a selection is
+/// not built).
+///
+/// Expected behavior:
+/// - the first apply stops as not built, a wake owed at an address of a selection; the plan still
+///   waits, and nothing is appended;
+/// - the second is ana's `send`, opening a task at each address.
+#[test]
+fn a_plans_pass_stops_where_a_card_at_an_address_says_arrivals_wake_it() {
+    let mut world = World::new(&AGENTS, &[]);
+    let plan = made_plan(&mut world, to(&["bo", "cy"], "x"));
+    let made = waiting(&world, "gated act-1");
+    let bo = registration(&world, "bo");
+    world
+        .state
+        .cards
+        .insert(bo.clone(), card(Waking::OnArrival));
+    let before = world.state.entries.len();
+
+    let stopped = applied(&mut world, "ana", "ana", &plan);
+    let entries = world.state.entries.len();
+    let still = world.state.facts.get(&id("gated act", 1)).cloned();
+    world.state.cards.remove(&bo);
+    let passed = applied(&mut world, "ana", "ana", &plan);
+
+    assert_eq!(
+        stopped,
+        Err(NotBuilt(
+            "a wake owed at an address of a selection (§4.7; §8.4, rule 7)"
+        ))
+    );
+    assert_eq!(entries, before);
+    assert_eq!(still, Some(Fact::Gated(Gated::Waiting(made))));
+    assert_eq!(
+        passed.map(|came| came.map(|verdict| verdict.act.map(|entry| entry.act))),
+        Ok(Ok(Ok(Act::Send)))
+    );
+    assert_eq!(world.tasks().len(), 2);
 }

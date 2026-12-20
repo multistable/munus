@@ -15,10 +15,15 @@
 //! since; a message that joined a task, whose entry names the task and not the message; an ask;
 //! and another act under the id of one that answered with no fact, whose refusal would name
 //! that nothing, which a refusal's values do not say.
+//!
+//! An `apply` whose plan's pass failed recorded the plane's `end` alone, under its key, by an id
+//! derived from it (§5): the same apply, of the digest of the plan that `end` ended, is answered
+//! with it and no receipt, as it was first; any other act under that id is one under the id of an
+//! act that answered with no fact.
 
 use alloc::vec::Vec;
 
-use crate::acts::{Asking, Made, Stated, Taking, recorded_under};
+use crate::acts::{Asking, Made, Stated, Taking, is_recorded_under};
 use crate::admit::custody;
 use crate::admit::entry::{refusal, retried};
 use crate::admit::send::{opens, wake};
@@ -28,7 +33,7 @@ use crate::shape::act::{Act, Gated, Opens};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Digest, Entry, Generation, Id, Outcome};
 use crate::shape::machine::{Decision, Receipt, Referred, Values};
-use crate::shape::parties::Principal;
+use crate::shape::parties::{Author, Principal};
 use crate::shape::seats::Hold;
 use crate::shape::task::Task;
 use crate::time::gated;
@@ -43,6 +48,9 @@ const NOTHING: &str = "another act under the id of an act that answered with no 
 
 /// The fault of a send recorded as making nothing.
 const NAMELESS: Fault = Fault("a send recorded of no fact");
+
+/// The fault of the plane's entry under an act's key that is no `end` of a plan.
+const FAILED: Fault = Fault("the plane's entry under an act's key that ends no plan");
 
 /// The words of a retry of an ask or an addition to one.
 const ASKED: &str = "a retry of an ask, whose set its entry does not say apart";
@@ -66,25 +74,35 @@ pub fn reads(made: &Made, round: &mut Round<'_>) {
 /// Returns the verdict of the act `made`, by `principal`, found recorded under its key, whose
 /// first entry is `first` (§8.1, step 2; §9, clause 3): as the same act under the same digest, its
 /// own entry as recorded and what it answered, appending nothing; otherwise `id_conflict`, with
-/// what the act recorded refers to.
+/// what the act recorded refers to. Where `first` is the plane's `end` that is all an `apply`
+/// whose plan's pass failed recorded, as [`failed`] answers.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the entries under its id, or the task a take names, are not known;
 /// [`Stop::NotBuilt`] where what the act answered, or refers to, cannot be read again from its
 /// entries, or refers to nothing; and
-/// [`Stop::Fault`] where the entries under its id hold none under its key, or its own is the
-/// plane's.
+/// [`Stop::Fault`] where the entries under its id hold none under its key; as [`failed`].
 pub fn checks(
     made: &Made,
     principal: &Principal,
     first: &Entry,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
+    match first.author {
+        Author::Plane(_) => return failed(made, first, round),
+        Author::Principal {
+            principal: _,
+            seat: _,
+            capacity: _,
+            chain: _,
+        }
+        | Author::Owner(_) => {}
+    }
     let key = made.key(principal);
     let entries = round.need::<kind::Entries>(made.id.clone())?;
     let record: Vec<&Entry> = (entries.iter())
-        .filter(|entry| recorded_under(entry).as_ref() == Some(&key))
+        .filter(|entry| is_recorded_under(entry, &key))
         .collect();
     let Some(own) = record.last() else {
         return Err(Stop::Fault(Fault(
@@ -105,6 +123,37 @@ pub fn checks(
     }
     let receipt = answered(made, own, round)?;
     Ok(retried((*own).clone(), receipt))
+}
+
+/// Returns the verdict of the act `made` under the key of an `apply` whose plan's pass failed,
+/// whose own entry, all it recorded, is the plane's `end`, `own` (§5; §8.1, step 2): as the same
+/// apply, of the digest of the plan that `end` ended, `own` again with no receipt, appending
+/// nothing; any other act stops as not built, its refusal naming what that apply answered, which
+/// is nothing. The `end` carries no digest of the apply, so the same apply is the act of the same
+/// word stating the same plan: all an apply's digest binds beyond its key, its capacity aside,
+/// which no apply admitted names.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the gated act the `end` ended is not known; [`Stop::NotBuilt`] for another
+/// act; [`Stop::Fault`] for an `end` that names no plan.
+fn failed(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Verdict, Stop> {
+    let ended = own.effects.first().ok_or(Stop::Fault(FAILED))?;
+    let opens = match round.need::<kind::Gated>(ended.fact.clone())? {
+        Some(Gated::Waiting(act)) => &act.opens,
+        Some(Gated::Passed(act)) => &act.opens,
+        Some(Gated::Ended(act)) => &act.opens,
+        None => return Err(Stop::Fault(FAILED)),
+    };
+    let plan = match opens {
+        Opens::Plan(plan) => &plan.digest,
+        Opens::Send(_) => return Err(Stop::Fault(FAILED)),
+    };
+    if made.stated == Stated::Apply(plan.clone()) {
+        Ok(retried(own.clone(), None))
+    } else {
+        Err(Stop::NotBuilt(NotBuilt(NOTHING)))
+    }
 }
 
 /// Returns what the act whose own entry is `own` refers to, as its answer named it: the hold or

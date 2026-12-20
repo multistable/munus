@@ -3,12 +3,14 @@
 //! the plan found by the seat the apply is made as and the digest it states, its author's own, or
 //! refused `plan_digest`; then that seat, after what fell due on its author's chain; then how the
 //! plan stands, refused `plan_ended` with how it stopped waiting; then its pass, in `passes`, and
-//! what ends it there, in `ends`; and, in `order`, which refusal comes first where two hold, and
-//! that an apply opens exactly its plan's addresses or none.
+//! what ends it there, in `ends`; in `retried`, a retry under the id of an apply whose pass
+//! failed; and, in `order`, which refusal comes first where two hold, and that an apply opens
+//! exactly its plan's addresses or none.
 
 mod ends;
 mod order;
 mod passes;
+mod retried;
 
 use munus_kernel::acts::{Releasing, Stated, Taking};
 use munus_kernel::saying::send::{Addressed, Send};

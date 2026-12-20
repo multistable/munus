@@ -11,6 +11,7 @@
 
 pub mod rule;
 
+use alloc::format;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -245,6 +246,33 @@ pub fn keyed(author: &Author, id: &Id) -> Option<Key> {
         Author::Owner(principal) => Some((principal.clone(), None, id.clone())),
         Author::Plane(_) => None,
     }
+}
+
+/// Returns whether `entry` is recorded under `key` (§8.1, step 2; §9, clause 3): an entry of its
+/// author's, under the key [`recorded_under`] reads off it; or the plane's entry that is all an act
+/// recorded, the `end` of a plan whose pass its `apply` failed (§5), under the id [`recorded_for`]
+/// derives from the key. Whoever answers the question of the entry under a key answers by this.
+#[must_use]
+pub fn is_recorded_under(entry: &Entry, key: &Key) -> bool {
+    match &entry.author {
+        Author::Plane(_) => entry.id == recorded_for(key),
+        Author::Principal {
+            principal: _,
+            seat: _,
+            capacity: _,
+            chain: _,
+        }
+        | Author::Owner(_) => recorded_under(entry).as_ref() == Some(key),
+    }
+}
+
+/// Returns the id of the plane's entry that is all the act under `key` recorded, in place of an
+/// entry of its own (§5; §9, clause 3): derived from the whole key, as no reaction's id is, so that
+/// it names that entry alone wherever two authors use one id, and a reader of the entry under the
+/// key reads under it as well as under the key's id.
+#[must_use]
+pub fn recorded_for(key: &Key) -> Id {
+    Id(format!("apply:{key:?}"))
 }
 
 impl Stated {
