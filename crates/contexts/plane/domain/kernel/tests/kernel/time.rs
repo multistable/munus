@@ -21,6 +21,6 @@ mod gated;
 mod noted;
 mod pass;
 pub(crate) mod react;
-mod seen;
+pub(crate) mod seen;
 mod together;
 pub(crate) mod waits;

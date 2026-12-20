@@ -152,30 +152,7 @@ impl World {
         at: &Seat,
         thing: munus_kernel::project::Thing,
     ) -> Result<munus_kernel::project::Seen, NotBuilt> {
-        let read = munus_kernel::project::Read {
-            reader: munus_kernel::project::Reader {
-                credential: Credential(who.to_owned()),
-                seat: at.clone(),
-                capacity: None,
-            },
-            of: thing,
-        };
-        let mut known = Answers::default();
-        let mut handed = BTreeMap::new();
-        for _ in 0..ROUNDS {
-            match decide::<munus_kernel::project::Project>(&read, self.now, &known)
-                .expect("answers that fit")
-            {
-                Asked::Output(seen) => return Ok(seen),
-                Asked::NotBuilt(what) => return Err(what),
-                Asked::Questions(questions) => {
-                    for question in &questions {
-                        self.answer(question, &mut handed, &mut known);
-                    }
-                }
-            }
-        }
-        panic!("no read in {ROUNDS} rounds")
+        self.read_rounds(who, at, thing).0
     }
 
     /// Decides `made` and folds its verdict.

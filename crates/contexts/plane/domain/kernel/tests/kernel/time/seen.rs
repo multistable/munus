@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who reads a gated act and the draw it holds (§5, §8.3): its author, as the seat it acted as.
+//! Who reads a gated act and the draw it holds (§5, §8.3): its author, as the seat it acted as;
+//! `project::gated` holds who else does.
 
 use munus_kernel::project::{Project, Read, Reader, Seen, Thing};
 use munus_kernel::shape::act::{Ending, Gated};
 use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
 use munus_kernel::shape::ledger::{Amount, Budget, Carried, Id, Meter, Time};
-use munus_kernel::shape::parties::Credential;
+use munus_kernel::shape::parties::{Chain, Credential};
 use munus_kernel::time::gated::{ended, passed};
 
-use crate::talk::{converse, kinds, line, name, seat, sending};
+use crate::talk::{converse, kinds, line, name, principal, registration, scope, seat, sending};
 use crate::time::waits::waiting;
 
 /// Returns `who`'s read of `of`, as its agent's seat, in no capacity.
@@ -24,14 +25,20 @@ fn read(who: &str, of: Thing) -> Read {
 }
 
 /// The world of ana's send to bo, where `gated-1` is `gated`, `gated-9` is no gated act and no
-/// task, and `gated-1` holds 4 on `money`, drawn on `parent-1`.
-fn world(gated: Gated) -> Answers {
+/// task, `gated-1` holds 4 on `money`, drawn on `parent-1`, `owner` owns the space, and bo
+/// attends `agent/bo`.
+pub(crate) fn world(gated: Gated) -> Answers {
     let mut world = sending(vec![line("repeats")], 0);
     world.put::<kind::Gated>(Id("gated-1".to_owned()), Some(gated));
     world.put::<kind::Gated>(Id("gated-9".to_owned()), None);
+    world.put::<kind::Owner>(scope(), Some(principal("owner")));
+    world.put::<kind::Chain>((principal("cy"), seat("agent", "cy"), None), None);
     world.put::<kind::Chain>(
-        (crate::talk::principal("cy"), seat("agent", "cy"), None),
-        None,
+        (principal("bo"), seat("agent", "bo"), None),
+        Some(Chain {
+            registration: registration("bo", &seat("agent", "bo"), 3),
+            binding: None,
+        }),
     );
     for id in ["gated-1", "gated-9"] {
         world.put::<kind::Task>(Id(id.to_owned()), None);
@@ -41,7 +48,7 @@ fn world(gated: Gated) -> Answers {
 }
 
 /// The draw `gated-1` holds while it waits: 4 on `money`, drawn on `parent-1`.
-fn held() -> Carried {
+pub(crate) fn held() -> Carried {
     Carried {
         carrier: Id("gated-1".to_owned()),
         budget: Budget {
@@ -57,14 +64,15 @@ fn held() -> Carried {
 }
 
 /// A gated act's author reads it whole, in the seat it acted as; nothing where no gated act has the
-/// id read; and any other reader stops as not built.
+/// id read; and a reader that does not attend the seat it reads as stops as not built.
 ///
 /// Scenario: `gated-1`, ana's send to bo, waits; ana, its author, reads it as `agent/ana` and reads
 /// `gated-9`, which does not exist; cy, who attends no seat of the world, reads `gated-1` (§5:
 /// until it passes, only its author and those whose record would let it pass see it; §8.3).
 ///
 /// Expected behavior:
-/// - ana's read asks, by kind, `Principal`, then `Chain` and `Gated`, and sees the act whole;
+/// - ana's read asks, by kind, `Principal`, then `Chain`, `Gated` and `Owner`, which every
+///   reader's read asks whatever the id names, and sees the act whole;
 /// - she sees nothing of `gated-9`;
 /// - cy's read stops as not built, as one by a reader that does not attend the seat it reads as.
 #[test]
@@ -78,7 +86,7 @@ fn a_gated_act_s_author_reads_it_whole_and_nothing_where_none_is() {
     let (by_cy, _) =
         converse::<Project>(&read("cy", Thing::Gated(Id("gated-1".to_owned()))), &world);
 
-    assert_eq!(kinds(&rounds), ["Principal", "Chain Gated"]);
+    assert_eq!(kinds(&rounds), ["Principal", "Chain Gated Owner"]);
     assert_eq!(seen, Ok(Seen::Gated(Gated::Waiting(waiting()))));
     assert_eq!(missing, Ok(Seen::Nothing));
     assert_eq!(
@@ -89,30 +97,24 @@ fn a_gated_act_s_author_reads_it_whole_and_nothing_where_none_is() {
     );
 }
 
-/// A reader that attends its seat and is not a gated act's author stops as not built at it.
+/// A reader that attends its seat, is not a gated act's author and may not let it pass sees of it
+/// what it sees of an id that names no gated act.
 ///
-/// Scenario: `gated-1`, ana's send to bo, waits; bo, who attends `agent/bo`, reads it (§5, §8.3).
+/// Scenario: `gated-1`, ana's send to bo, waits on an approval its gate names nobody for, so the
+/// space's owner is its witness; bo, who attends `agent/bo` and is not the owner, reads it and
+/// `gated-9`, which does not exist (§5: until it passes, only its author and those whose record
+/// would let it pass see it; §8.1, whose before what).
 ///
 /// Expected behavior:
-/// - bo's read stops as not built, as one by a reader of a gated act that is not its author.
+/// - bo's read of `gated-1` equals his read of `gated-9`, which is nothing.
 #[test]
-fn a_reader_of_a_gated_act_that_is_not_its_author_stops_as_not_built() {
-    let mut world = world(Gated::Waiting(waiting()));
-    world.put::<kind::Chain>(
-        (crate::talk::principal("bo"), seat("agent", "bo"), None),
-        Some(munus_kernel::shape::parties::Chain {
-            registration: crate::talk::registration("bo", &seat("agent", "bo"), 3),
-            binding: None,
-        }),
-    );
+fn a_reader_of_a_gated_act_that_may_not_let_it_pass_sees_what_it_sees_of_none() {
+    let world = world(Gated::Waiting(waiting()));
+    let by_bo =
+        |id: &str| converse::<Project>(&read("bo", Thing::Gated(Id(id.to_owned()))), &world).0;
 
-    let (by_bo, _) =
-        converse::<Project>(&read("bo", Thing::Gated(Id("gated-1".to_owned()))), &world);
-
-    assert_eq!(
-        by_bo,
-        Err(NotBuilt("a reader of a gated act that is not its author"))
-    );
+    assert_eq!(by_bo("gated-1"), by_bo("gated-9"));
+    assert_eq!(by_bo("gated-9"), Ok(Seen::Nothing));
 }
 
 /// The author reads the draw its gated act holds while it waits and once it ended without
