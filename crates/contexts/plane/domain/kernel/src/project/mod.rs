@@ -93,7 +93,7 @@ pub enum Thing {
 /// What a reader sees of a thing.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Seen {
-    /// Nothing: the thing does not exist.
+    /// Nothing: the thing does not exist, or the reader may not tell that it does.
     Nothing,
     /// A hold, with the token each principal acting under it shows (§3.3, rule 3).
     Hold {
