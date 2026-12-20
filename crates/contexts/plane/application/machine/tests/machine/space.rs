@@ -472,6 +472,7 @@ pub fn send(to: Seat, content: &str) -> Stated {
         copies: 1,
         set: None,
         wake: false,
+        plan: false,
     })
 }
 

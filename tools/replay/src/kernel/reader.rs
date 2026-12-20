@@ -93,7 +93,7 @@ pub fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
                     Author::Owner(_) | Author::Plane(_) => None,
                 },
                 Fact::Set(found) => as_seat(kernel::saying::set::sender(found).0),
-                Fact::Role(_) | Fact::Offer(_) | Fact::Clause(_) => None,
+                Fact::Role(_) | Fact::Offer(_) | Fact::Clause(_) | Fact::PlanIndex(_) => None,
             }
         }
     }

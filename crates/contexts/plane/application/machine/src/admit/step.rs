@@ -211,15 +211,19 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     message,
                 })
             }
+            // jscpd:ignore-start: the closed sum of facts, matched in full so that a kind added
+            // later stops the build here
             Fact::Role(_)
             | Fact::Message(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => Ok(Alongside {
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => Ok(Alongside {
                 role: None,
                 message: None,
             }),
+            // jscpd:ignore-end
         }
     }
 

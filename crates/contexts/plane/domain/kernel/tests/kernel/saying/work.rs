@@ -73,7 +73,8 @@ fn held(lease: Option<Lease>) -> (World, Id) {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .unwrap();
     world.must(
@@ -93,6 +94,7 @@ fn held(lease: Option<Lease>) -> (World, Id) {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     );
     (world, binding)
@@ -347,7 +349,8 @@ fn registered() -> (World, Id) {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .unwrap();
     world.must("ana", None, take("ana"));
@@ -368,6 +371,7 @@ fn registered() -> (World, Id) {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     );
     world.now = Time(10);

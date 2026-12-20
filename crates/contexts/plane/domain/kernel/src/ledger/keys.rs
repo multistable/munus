@@ -34,7 +34,8 @@ pub struct With<'a> {
 }
 
 /// Returns the keys `fact` is found by, kind by kind (§1.2, §1.4):
-/// - a role, none: it is found by its name; a clause, none: it is found by its scope and name;
+/// - a role, none: it is found by its name; a clause, none: it is found by its scope and name; a
+///   plan's index, none: it is found by its seat and its digest;
 /// - a hold, its holder where that is a seat; its region while it is live and after each of the
 ///   five lapses (`Lease`, `Term`, `Revoke`, `Source` and `Restore`), whatever its role's
 ///   `delay`, since a take holds a lapse to the delay in force (`seats::take::occupying`; §3.3,
@@ -52,8 +53,9 @@ pub struct With<'a> {
 ///   while it waits at its seat and is not set aside, found within that seat, where a door opened
 ///   over it finds it (§8.4), as one gated there is, where a step that frees a place finds it; and,
 ///   whatever its position, within each seat a wake owed to it is owed at (§8.4, rule 7);
-/// - a gated act, the seat its author acts as and the seat it would send to; while it waits, due
-///   at its expiry, and what it counts in, by [`guards::counts_waiting`];
+/// - a gated act, the seat its author acts as and the seat it would send to, a plan's author's seat
+///   alone, since only its author sees a plan until it passes (§5); while it waits, due at its
+///   expiry, and what it counts in, by [`guards::counts_waiting`];
 /// - an offer, the seat it offers;
 /// - a set, its sender; due at its deadline while it is open.
 ///
@@ -61,7 +63,7 @@ pub struct With<'a> {
 #[must_use]
 pub fn of(fact: &Fact, with: &With<'_>) -> Keys {
     match fact {
-        Fact::Role(_) | Fact::Clause(_) => Keys::default(),
+        Fact::Role(_) | Fact::Clause(_) | Fact::PlanIndex(_) => Keys::default(),
         Fact::Hold(hold) => held(hold, with.role),
         Fact::Message(message) => Keys {
             parties: parties(&message.envelope),
@@ -238,7 +240,6 @@ fn waited(gated: &Gated) -> Keys {
         Gated::Passed(passed) => (&passed.author, &passed.opens),
         Gated::Ended(ended) => (&ended.author, &ended.opens),
     };
-    let Opens::Send(send) = opens;
     let mut parties = match author {
         Author::Principal {
             principal: _,
@@ -248,7 +249,10 @@ fn waited(gated: &Gated) -> Keys {
         } => vec![Party::Seat(seat.clone())],
         Author::Owner(_) | Author::Plane(_) => Vec::new(),
     };
-    parties.push(Party::Seat(send.to.clone()));
+    match opens {
+        Opens::Send(send) => parties.push(Party::Seat(send.to.clone())),
+        Opens::Plan(_) => {}
+    }
     let (due, counts) = match gated {
         Gated::Waiting(waiting) => (Some(waiting.expires), guards::counts_waiting(waiting)),
         Gated::Passed(_) | Gated::Ended(_) => (None, Vec::new()),

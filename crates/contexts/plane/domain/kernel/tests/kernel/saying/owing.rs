@@ -79,7 +79,8 @@ fn the_party_a_task_is_owed_to_cancels_and_amends_it() {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     });
     assert_eq!(
         message.map(|message| (message.to, message.envelope.about.map(|about| about.fact))),

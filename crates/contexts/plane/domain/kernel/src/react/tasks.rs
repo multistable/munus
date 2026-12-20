@@ -17,9 +17,6 @@ use crate::shape::ask::{Held, Round, Stop, kind};
 use crate::shape::ledger::{Bookmark, Id, Time};
 use crate::shape::task::Task;
 
-/// The words of a gated act whose expiry has come, which a pass has not built.
-pub const EXPIRY: &str = "the expiry of a gated act (§5; §8.2, step 2)";
-
 /// The words of a set whose deadline has come, which a pass has not built.
 pub const SETS: &str =
     "the deadline of a set, and the end of a copy under it (§4.7; §8.2, steps 5 and 6)";

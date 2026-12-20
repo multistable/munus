@@ -20,7 +20,8 @@ pub const fn as_task(fact: &Fact) -> Option<&Task> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 
@@ -34,7 +35,8 @@ pub const fn as_hold(fact: &Fact) -> Option<&Hold> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 
@@ -48,7 +50,8 @@ pub const fn as_message(fact: &Fact) -> Option<&Message> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 
@@ -76,7 +79,8 @@ pub const fn as_set(fact: &Fact) -> Option<&Set> {
         | Fact::Message(_)
         | Fact::Gated(_)
         | Fact::Offer(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 
@@ -105,6 +109,7 @@ pub const fn as_gated(fact: &Fact) -> Option<&Gated> {
         | Fact::Message(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }

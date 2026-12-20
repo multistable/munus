@@ -352,6 +352,7 @@ fn a_task_s_read_writes_its_custodian_at_a_seat_and_its_history() {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         },
         &seat("review", "space"),
         Sent {

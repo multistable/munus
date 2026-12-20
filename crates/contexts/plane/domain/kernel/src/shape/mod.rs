@@ -27,6 +27,7 @@ pub mod saying;
 pub mod seats;
 pub mod task;
 pub mod turn;
+pub mod verdict;
 
 #[cfg(test)]
 mod tests;

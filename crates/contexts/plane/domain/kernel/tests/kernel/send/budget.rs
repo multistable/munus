@@ -35,6 +35,7 @@ fn budgeted(budget: &[(&str, i64)]) -> Made {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         }),
     )
 }

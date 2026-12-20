@@ -40,6 +40,7 @@ fn opened() -> send::Opened {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         },
         &seat("agent", "bo"),
         Sent {
@@ -250,6 +251,7 @@ fn sent(name: &str, sender: &Seat, to: &Seat) -> send::Opened {
             copies: 1,
             set: None,
             wake: false,
+            plan: false,
         },
         to,
         Sent {

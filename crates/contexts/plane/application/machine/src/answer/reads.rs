@@ -361,6 +361,8 @@ fn read_by(question: &Question) -> Option<ById> {
         | Question::Nearest(_)
         | Question::Condition(_)
         | Question::Digest(_)
+        | Question::PlanDigest(_)
+        | Question::Plan(_)
         | Question::Draw(_) => None,
     }
 }

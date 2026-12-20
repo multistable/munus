@@ -4,7 +4,8 @@
 //! [`React`] is the decider of one pass, in two halves. Its first half names the revision and
 //! what falls due by the time, then what each due fact's end rests on: for a hold, its role, its
 //! last heartbeat and work, the holds that cover its seat and, where its end has come, the tasks
-//! held under it (`holds`); for a task, the entries under the act that made it and its budgets
+//! held under it (`holds`); for a gated act that still waits, the entries under its act and the
+//! draw it holds (`expired`); for a task, the entries under the act that made it and its budgets
 //! (`tasks`). Its checks make the reactions in §8.2's order, each the plane's own entry, applied,
 //! with when it was due and an id derived from the kind of reaction, the fact it acts on and the
 //! space's generation. They are made by the functions an act records what falls due on its own
@@ -12,28 +13,29 @@
 //! are one entry.
 //!
 //! Built are step 1, the ends of holds by lease or term, each returning what was in hand to its
-//! seat, in the order of the takes that began them, until none is left; step 3, the clocks of
-//! questions whose time to reply ran out, in the order they were asked; step 4, the deadlines
-//! of tasks, in the order of the revisions that made them, each closed so standing in what the
-//! pass moves at doors (`closed`); step 7, the start of tasks gated at a
-//! cap, in the order of their opening, those due and those where a deadline brought room
-//! (`rules::room`), each due one it does not start asleep again (`gated`); at doors that ring a
-//! bell, step 8, the hands whose wait ran out, and step 10, the hands due (`doors`); and step 11,
-//! the wakes owed and the folds that ended (`wakes`), a closed task's among them, which falls due
-//! for its wake alone. Step 9 has nothing to do yet: no task is taken at a door that pushes. A pass
-//! with nothing due records nothing.
+//! seat, in the order of the takes that began them, until none is left; step 2, the expiries of
+//! gated acts that still wait, a plan's among them, in the order they were admitted (`expired`);
+//! step 3, the clocks of questions whose time to reply ran out, in the order they were asked; step
+//! 4, the deadlines of tasks, in the order of the revisions that made them, each closed so standing
+//! in what the pass moves at doors (`closed`); step 7, the start of tasks gated at a cap, in the
+//! order of their opening, those due and those where a deadline brought room (`rules::room`), each
+//! due one it does not start asleep again (`gated`); at doors that ring a bell, step 8, the hands
+//! whose wait ran out, and step 10, the hands due (`doors`); and step 11, the wakes owed and the
+//! folds that ended (`wakes`), a closed task's among them, which falls due for its wake alone. Step
+//! 9 has nothing to do yet: no task is taken at a door that pushes. A pass with nothing due records
+//! nothing.
 //!
 //! A fact whose reaction is not built is held ([`Held`]): the pass records nothing of it, decides
 //! the rest without it, and names it in its output, so that one fact never stops a whole space and
 //! a pass never records a reaction in part. It stays due as it stood, and every later pass meets it
-//! again. So are held the end of a hold's source, which the model does not record; a gated act's
-//! expiry (step 2); a set's deadline and a copy under it (steps 5 and 6); a gated task, where the
-//! clauses that bound its start hold a line not built; a task several doors serve, and one at a door
-//! that pushes; and a hand whose wait ran out at a door whose registration covers no seat with a
-//! head.
+//! again. So are held the end of a hold's source, which the model does not record; a set's deadline
+//! and a copy under it (steps 5 and 6); a gated task, where the clauses that bound its start hold a
+//! line not built; a task several doors serve, and one at a door that pushes; and a hand whose wait
+//! ran out at a door whose registration covers no seat with a head.
 
 mod closed;
 mod doors;
+mod expired;
 mod gated;
 mod holds;
 mod tasks;
@@ -77,15 +79,17 @@ impl Decider for React {
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => holds::reads(live, now, round),
+                Fact::Gated(Gated::Waiting(waiting)) => expired::reads(waiting, round),
                 Fact::Task(found) if gated::waits(found, now) => {}
                 Fact::Task(Task::Closed(_))
                 | Fact::Hold(Hold::Ended(_))
                 | Fact::Role(_)
                 | Fact::Message(_)
-                | Fact::Gated(_)
+                | Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
                 | Fact::Offer(_)
                 | Fact::Set(_)
-                | Fact::Clause(_) => {}
+                | Fact::Clause(_)
+                | Fact::PlanIndex(_) => {}
                 Fact::Task(found) => {
                     tasks::reads(found, round);
                     if task::unattended(found) && crate::time::deadline::come(found, now).is_some()
@@ -104,6 +108,7 @@ impl Decider for React {
         let mut lives = Vec::new();
         let mut owed = Vec::new();
         let mut closed = Vec::new();
+        let mut waiting = Vec::new();
         for fact in due {
             match fact {
                 Fact::Hold(Hold::Live(live)) => lives.push(live),
@@ -114,12 +119,10 @@ impl Decider for React {
                 | Fact::Role(_)
                 | Fact::Message(_)
                 | Fact::Offer(_)
-                | Fact::Clause(_) => return Err(no_time()),
+                | Fact::Clause(_)
+                | Fact::PlanIndex(_) => return Err(no_time()),
                 Fact::Task(found) => owed.push(found),
-                Fact::Gated(Gated::Waiting(waiting)) => held.push(Held {
-                    fact: waiting.id.clone(),
-                    words: tasks::EXPIRY,
-                }),
+                Fact::Gated(Gated::Waiting(found)) => waiting.push(found),
                 Fact::Set(Set::Open(open)) => held.push(Held {
                     fact: open.id.clone(),
                     words: tasks::SETS,
@@ -130,6 +133,7 @@ impl Decider for React {
             .into_iter()
             .partition(|found| gated::waits(found, now));
         let fallen = holds::ended(lives, &Fallen::default(), (at, now), round, &mut held)?;
+        let fallen = expired::expired(&waiting, fallen, at, now, round)?;
         let fallen = tasks::expired(&owed, fallen, at, now, round)?;
         let order = Order(fallen.after(at));
         let met = gated::met(&capped, &owed, &fallen, now, round)?;

@@ -94,6 +94,7 @@ pub(super) fn send(said: &Said<'_>) -> Result<Stated, Failed> {
         copies: 1,
         set: None,
         wake: said.wake,
+        plan: false,
     }))
 }
 

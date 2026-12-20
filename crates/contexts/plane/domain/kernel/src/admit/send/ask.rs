@@ -241,12 +241,12 @@ pub fn guarded(
 ) -> Result<Option<Verdict>, Stop> {
     for guard in guards::met(rules).map_err(Stop::NotBuilt)? {
         if guard == Guard::Hops
-            && let Some(refusal) = super::hops(rules, parent)?
+            && let Some(refusal) = super::guarded::hops(rules, parent)?
         {
             return Ok(Some(refusal));
         }
         if MET.contains(&guard)
-            && let Some(refusal) = super::on_messages(counting, guard, rules, now, round)?
+            && let Some(refusal) = super::guarded::on_messages(counting, guard, rules, now, round)?
         {
             return Ok(Some(refusal));
         }

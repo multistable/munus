@@ -66,7 +66,8 @@ fn message_of(verdict: &Verdict) -> Message {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     });
     made.unwrap_or_else(|| panic!("the act made no message: {verdict:?}"))
 }
