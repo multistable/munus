@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The world a leaf runs in: the environment's variables, the working directory, the source of
-//! random bytes, the plane, which takes an act at a server, and the credential a profile's command
-//! printed in this process. One value holds them, kept in the
+//! random bytes, the plane, which takes an act at a server, the credential a profile's command
+//! printed in this process, and standard input, where the program gives it. One value holds them, kept in the
 //! [`Tree`](crate::Tree), so that a test gives a leaf a world of its own: a state directory of
 //! its own, and a plane that answers as it says, never the machine's own server.
 
 use std::ffi::OsString;
 use std::fmt;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use client::{Class, Failure, Retry, Server, Transport};
@@ -235,6 +236,8 @@ struct Held {
     server: OnceLock<&'static dyn Migrating>,
     /// The credential the profile's command printed in this process, kept in its memory alone.
     fetched: Fetched,
+    /// Standard input, where the program gave the world one, until a leaf reads it.
+    input: Mutex<Option<Box<dyn std::io::Read + Send>>>,
 }
 
 /// The time now, in seconds since the Unix epoch.
@@ -300,7 +303,31 @@ impl World {
             seconds: Box::new(seconds),
             server: OnceLock::new(),
             fetched: Fetched::default(),
+            input: Mutex::new(None),
         }))
+    }
+
+    /// Returns the same world, whose standard input is `input`: the program's is the process's,
+    /// and a world a test or the tree made has none unless it gives one.
+    #[must_use]
+    pub fn reading(self, input: impl std::io::Read + Send + 'static) -> Self {
+        *self.0.input.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(input));
+        self
+    }
+
+    /// Returns standard input as text, read whole: none where the world has none, a leaf read it
+    /// before, it holds more than `most` bytes, or what it holds is no text.
+    pub(crate) fn input(&self, most: usize) -> Option<String> {
+        let input = self
+            .0
+            .input
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()?;
+        let mut text = String::new();
+        let bound = u64::try_from(most).ok()?.saturating_add(1);
+        input.take(bound).read_to_string(&mut text).ok()?;
+        (text.len() <= most).then_some(text)
     }
 
     /// Returns the same world, holding `server`, the program's composition, which migrates a

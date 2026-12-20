@@ -42,7 +42,8 @@ fn only(schema: &mut Value, name: &str, kept: &[&str]) {
 ///
 /// Expected behavior:
 /// - a message seen's fields are its author, its kind, its text, its context, its id, its act, its
-///   principal, whom it is to, what it is about, its thread and its time, its author alone required;
+///   principal, whom it is to, the selection it is to, what it is about, its thread and its time,
+///   its author alone required;
 /// - neither schema before against the derived one breaks;
 /// - the version before's catch-all admits the key `message`, so that its client reads a message as
 ///   a thing it does not know;
@@ -79,6 +80,7 @@ fn a_message_and_a_task_s_messages_enter_what_is_seen_as_no_break() {
             "act",
             "principal",
             "to",
+            "selection",
             "about",
             "thread",
             "at"

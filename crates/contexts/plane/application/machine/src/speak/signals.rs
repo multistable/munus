@@ -64,7 +64,7 @@ use wire::{
     Signal, Signalled, Text,
 };
 
-use super::message::{message_seen, spelled, text};
+use super::message::{Viewed, message_seen, spelled, text};
 use super::{cards, forms, reason};
 use crate::converse::{AGAIN, Halt, overtaken};
 use crate::machine::{Failed, Machine};
@@ -151,7 +151,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 capacity: None,
             };
             for shown in self.read_shown(acting, &reader, &unread).await? {
-                let seen = message_seen(&shown.message, shown.told.as_ref())?;
+                let seen = message_seen(&shown.message, shown.told.as_ref(), Viewed::Turn)?;
                 let seen = seen.ok_or_else(|| {
                     Failed::NotBuilt(format!(
                         "a pull that shows the message `{}`, read at the grade of existence",

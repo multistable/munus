@@ -195,8 +195,9 @@ fn a_send_reads_each_clause_of_the_charter_once() {
 /// - it serves `work`, owned by `owner`;
 /// - its lines are, in admission's order: hops at 4; repeats over a window of a day; the rate at
 ///   30 an hour; the burst at 10 a minute; the limit for a pair at 20 in a day; 20 unattended; 100
-///   gated; and a principal's share of one half; then 12 wakes a day, a fold of 15 minutes, and a
-///   principal's share of the wakes of one half (§6.7, the row `wakes`).
+///   gated; and a principal's share of one half; 10,000 seats in a selection; then 12 wakes a day,
+///   a fold of 15 minutes, and a principal's share of the wakes of one half (§6.7, the row
+///   `wakes`).
 #[test]
 fn a_space_as_the_machine_makes_it_holds_each_line_a_send_meets_at_its_default() {
     let per = |count, window| Bound::PerWindow {
@@ -212,6 +213,7 @@ fn a_space_as_the_machine_makes_it_holds_each_line_a_send_meets_at_its_default()
         ("unattended", Bound::Count(20)),
         ("gated", Bound::Count(100)),
         ("share", Bound::Share(Share::new(1, 2).unwrap())),
+        ("selections", Bound::Count(10_000)),
         ("wakes", Bound::Count(12)),
         ("fold", Bound::Length(Time(900))),
         ("wakes share", Bound::Share(Share::new(1, 2).unwrap())),
