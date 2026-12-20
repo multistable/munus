@@ -49,8 +49,9 @@ pub const SET: &str = "set";
 /// # Errors
 ///
 /// [`Stop::Ask`] where the address's role is not known; [`Stop::NotBuilt`] for a send to a seat of
-/// no copies, for which the model opens nothing and fails; [`Stop::Fault`] for an address whose
-/// role is not declared; as `guards::line` for the line on a selection's size.
+/// no copies, which the model refuses `no_copies` (§4.7) and which is not built here;
+/// [`Stop::Fault`] for an address whose role is not declared; as `guards::line` for the line on a
+/// selection's size.
 pub fn shaped(
     send: &Send,
     rules: &[Clause],
