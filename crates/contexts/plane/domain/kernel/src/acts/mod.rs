@@ -269,8 +269,8 @@ impl Stated {
     /// Returns what the act's entry records of what it stated alone (§1.1): a role's name for a
     /// `rule` that declares it, and `limit` with, as its field `lines`, each line it sets for one
     /// that sets lines (a name read as no line is refused before any entry is made); a seat's role
-    /// and point for a `take` of a seat, the address, the name it gives its conversation and what
-    /// it said of its turn for a `send`,
+    /// and point for a `take` of a seat, the address, or the word `plan` for a plan, the name it
+    /// gives its conversation and what it said of its turn for a `send`,
     /// the seat it is to and its turn for an `ask` and `add` for an addition to one, the deadline
     /// for an `amend`, the turn for an `attend`, and how a hold ended for a `release` and a
     /// `revoke` of one (§1.1's table). What
@@ -306,9 +306,10 @@ impl Stated {
                 if let Some(turn) = &send.turn {
                     fields.push((Name("turn".into()), Said::Name(turned(turn))));
                 }
-                vec![match &send.to {
-                    Addressed::Seat(seat) => Said::Seat(seat.clone()),
-                    Addressed::Selection(seats) => Said::Seats(seats.clone()),
+                vec![match (&send.to, send.plan) {
+                    (_, true) => Said::Name(Name("plan".into())),
+                    (Addressed::Seat(seat), false) => Said::Seat(seat.clone()),
+                    (Addressed::Selection(seats), false) => Said::Seats(seats.clone()),
                 }]
             }
             Self::Ask(Asking::Ask(ask)) => {

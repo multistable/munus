@@ -4,9 +4,10 @@
 
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Budget, Digest, Id, Name, Time};
+use crate::shape::ledger::{Budget, Digest, Generation, Id, Name, Time};
 use crate::shape::machine::{Reaction, Refusal};
 use crate::shape::parties::{Author, Principal};
+use crate::shape::saying::{ClosingRule, Rest, SetDefault};
 use crate::shape::seats::Seat;
 use crate::shape::task::Stamp;
 
@@ -167,6 +168,9 @@ pub enum Waits {
 pub enum Opens {
     /// A send to one seat: its message and its task, in its author's `send` (§1.1, §4.2).
     Send(Send),
+    /// A plan of a send: a task at each address of its selection, in its author's `send` at its
+    /// `apply`, decided then as a selection's (§5, §4.7).
+    Plan(Plan),
 }
 
 /// A gated send, restated here from what it states, since `shape` names no other folder, with what
@@ -192,6 +196,79 @@ pub struct Send {
     /// Whether it owes a wake, decided at its pass: it asked for one, or the card at its address
     /// said arrivals wake it when it was admitted (§8.4, rule 7).
     pub wake: bool,
+}
+
+/// A plan of a send, restated here from what it states, since `shape` names no other folder (§5):
+/// what its digest covers, that digest and its selection's, and what its making fixed and its pass
+/// does not read again: its tasks' deadline counted from its admission, the parent it fixed, what
+/// its tasks are stamped with, and what it said of its turn (§1.5, §10).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Plan {
+    /// What its digest covers.
+    pub form: Form,
+    /// Its digest, which its author's `apply` names.
+    pub digest: Digest,
+    /// The digest of its selection, its seats in their order (§4.7).
+    pub selection: Digest,
+    /// Its tasks' deadline, counted from its admission (§4.2).
+    pub deadline: Time,
+    /// The parent its making fixed, among what its turn fetched, where it named one (§10).
+    pub parent: Option<Id>,
+    /// What its tasks are stamped with, as its making stamped them (§1.5, §6.7).
+    pub stamp: Stamp,
+    /// What it said of its turn, where it said anything, which its pass records (§10).
+    pub turn: Option<Turned>,
+}
+
+/// What a plan's digest covers (§5): the seat it is made as, its selection, the digest of its
+/// content and the epoch it is made against, and what else it states that a selection takes, each
+/// part of what it is, so that the same send stating any of them otherwise is another plan. Its
+/// addresses, its shape and the caps are decided at its pass, never at its making.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Form {
+    /// The seat it is made as.
+    pub seat: Seat,
+    /// Its seats, in the order stated: one seat's plan is a plan of a selection of that seat.
+    pub to: Vec<Seat>,
+    /// The digest of its content, which the plane compares and never reads.
+    pub content: Digest,
+    /// The epoch of its scope's rulebook it is made against (§6.1).
+    pub epoch: Generation,
+    /// The deadline it stated, where it stated one.
+    pub deadline: Option<Time>,
+    /// The copies it stated: 1 where it stated none.
+    pub copies: u32,
+    /// The fact it is about, where it stated one.
+    pub about: Option<Id>,
+    /// The line its copies would close by as a set, where it stated one (§4.7).
+    pub set: Option<Closing>,
+    /// The name its author gives the conversation, where it gives one.
+    pub context: Option<Name>,
+}
+
+/// How a plan's copies would close together as a set (§4.7), restated here from what it states:
+/// its line, what the close does to the copies still open, and its default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Closing {
+    /// Its line.
+    pub line: ClosingRule,
+    /// What the close does to the copies still open.
+    pub rest: Rest,
+    /// What follows for an act gated after the close.
+    pub default: SetDefault,
+}
+
+/// What a plan's author's `apply` of its digest finds, as its seat (§5): the plan that seat last
+/// made under that digest, by the id the plane made for it, its last value read by that id. A
+/// fact no entry names, kept by its seat and its digest; a plan made again under them replaces it.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlanIndex {
+    /// The seat the plan was made as.
+    pub seat: Seat,
+    /// The plan's digest.
+    pub digest: Digest,
+    /// The id the plane made for the plan's gated act.
+    pub gated: Id,
 }
 
 /// What a gated send said of its turn (§10), restated here from what it states.

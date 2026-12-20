@@ -37,7 +37,7 @@ fn says(world: &mut World, task: &Id) -> (Id, Option<Decision>) {
         Ok(Admission::Landed { verdict, .. }) => match verdict.receipt {
             Some(receipt) => match receipt.refers {
                 Referred::Message(message) => (message, receipt.wake),
-                other @ (Referred::One(_) | Referred::Several(_)) => {
+                other @ (Referred::One(_) | Referred::Several(_) | Referred::Plan(_)) => {
                     panic!("the message referred to {other:?}")
                 }
             },

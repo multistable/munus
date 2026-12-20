@@ -9,9 +9,10 @@ use crate::rules::caps;
 use crate::rules::guards::{Guard, group, measure, repeats};
 use crate::saying::task::{self, Position};
 use crate::shape::act::{Opens, Waiting};
-use crate::shape::ledger::Counts;
+use crate::shape::ledger::{Counts, Digest};
 use crate::shape::parties::{Author, Party};
 use crate::shape::saying::Message;
+use crate::shape::seats::Seat;
 use crate::shape::task::Task;
 
 /// Returns each group a task counts in, with what it counts there once and since when (§1.4,
@@ -67,22 +68,29 @@ pub fn counts(task: &Task, message: Option<&Message>) -> Vec<Counts> {
 }
 
 /// Returns each group a gated act that waits at its gate counts in (§5, §6.7): where its author
-/// acts as a seat, in `repeats` by [`group`] about nothing, itself once, since its admission.
+/// acts as a seat, in `repeats` by [`group`] about nothing, at its address, or at each address of
+/// a plan, itself once, since its admission.
 #[must_use]
 pub fn counts_waiting(waiting: &Waiting) -> Vec<Counts> {
-    let Opens::Send(send) = &waiting.opens;
-    match &waiting.author {
+    let seat = match &waiting.author {
         Author::Principal {
             principal: _,
             seat,
             capacity: _,
             chain: _,
-        } => vec![Counts {
-            measure: repeats(),
-            group: group(seat, &send.to, &send.content, None),
-            once: waiting.id.clone(),
-            since: waiting.admitted,
-        }],
-        Author::Owner(_) | Author::Plane(_) => Vec::new(),
+        } => seat,
+        Author::Owner(_) | Author::Plane(_) => return Vec::new(),
+    };
+    let said = |to: &Seat, content: &Digest| Counts {
+        measure: repeats(),
+        group: group(seat, to, content, None),
+        once: waiting.id.clone(),
+        since: waiting.admitted,
+    };
+    match &waiting.opens {
+        Opens::Send(send) => vec![said(&send.to, &send.content)],
+        Opens::Plan(plan) => (plan.form.to.iter())
+            .map(|to| said(to, &plan.form.content))
+            .collect(),
     }
 }

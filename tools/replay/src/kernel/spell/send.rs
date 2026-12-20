@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kit's `send` in the kernel's words: to one seat, or to a selection as the list of its seats,
 //! about a fact or about nothing, with a time to reply by or none, of one copy or of the copies it
-//! states, under the line it states or none, the budget it gives, and whether it asks for a wake.
+//! states, under the line it states or none, the budget it gives, whether it asks for a wake, and
+//! whether it is a plan.
 
 use kernel::acts::Stated;
 use kernel::saying::parent::Said;
@@ -21,7 +22,7 @@ pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> 
         step,
         &[
             "to", "content", "deadline", "capacity", "budget", "turn", "parent", "gate", "expires",
-            "about", "reply_by", "copies", "line", "rest", "default", "wake",
+            "about", "reply_by", "copies", "line", "rest", "default", "wake", "plan",
         ],
     )?;
     let to = step
@@ -75,7 +76,12 @@ pub fn send(step: &Map<String, Value>, space: &Space) -> Result<Stated, String> 
                 .as_bool()
                 .ok_or_else(|| format!("the wake `{value}`"))?,
         },
-        plan: false,
+        plan: match step.get("plan") {
+            None => false,
+            Some(value) => value
+                .as_bool()
+                .ok_or_else(|| format!("the plan `{value}`"))?,
+        },
     }))
 }
 

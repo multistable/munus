@@ -39,7 +39,7 @@ pub mod nearest;
 mod owed;
 pub mod pull;
 mod rule;
-mod send;
+pub(crate) mod send;
 mod take;
 pub(crate) mod task;
 

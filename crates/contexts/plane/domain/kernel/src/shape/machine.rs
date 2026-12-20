@@ -4,7 +4,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use crate::shape::ledger::{Amount, Generation, Id, Name, Outcome, Revision, Time};
+use crate::shape::ledger::{Amount, Digest, Generation, Id, Name, Outcome, Revision, Time};
 use crate::shape::parties::Party;
 use crate::shape::rules::Bound;
 use crate::shape::seats::{Holder, Seat};
@@ -94,6 +94,22 @@ pub enum Referred {
     Message(Id),
     /// The copies a send of several opened at one seat with no line, in their order.
     Several(Vec<Id>),
+    /// A plan, by what its answer holds (§5).
+    Plan(Planned),
+}
+
+/// What a plan's answer holds (§5): its digest, which its author's `apply` names; how many tasks
+/// it would open, one at each address; the epoch it was made against; and its selection's digest.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Planned {
+    /// Its digest.
+    pub digest: Digest,
+    /// How many tasks it would open.
+    pub count: u32,
+    /// The epoch it was made against.
+    pub epoch: Generation,
+    /// Its selection's digest.
+    pub selection: Digest,
 }
 
 /// A reaction of the plane, the courier's closed sum (§8.2), one case for each of its words.

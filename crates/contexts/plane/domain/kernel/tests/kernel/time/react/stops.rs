@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the courier's pass has not built (§8.2, steps 2, 5 and 6, and the end of a hold's
-//! source): each, where it has fallen due, holds its fact, which the pass records nothing of and
-//! names, and the rest of the pass is decided without it, so that no reaction is recorded in part
-//! and no fact stops the whole pass.
+//! What the courier's pass has not built (§8.2, steps 5 and 6, and the end of a hold's source):
+//! each, where it has fallen due, holds its fact, which the pass records nothing of and names, and
+//! the rest of the pass is decided without it, so that no reaction is recorded in part and no fact
+//! stops the whole pass.
 
 use munus_kernel::acts::Stated;
-use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
+use munus_kernel::shape::ledger::{Fact, Id, Time};
 use munus_kernel::shape::saying::{ClosingRule, Rest};
 use munus_kernel::shape::seats::Hold;
 use munus_kernel::shape::task::{Arrival, Task};
@@ -15,7 +15,6 @@ use crate::saying::acts::sets::under;
 use crate::saying::acts::{AGENTS, one, send};
 use crate::saying::world::World;
 use crate::talk::seat;
-use crate::time::waits::gating;
 
 /// A space under a lease of 10 that work breaks, in which ana and bo registered at 0 and ana sent
 /// bo `task-1` with a deadline of 5, with `task-1` changed by `change`.
@@ -48,12 +47,10 @@ const fn kept(found: Task) -> Task {
 ///
 /// Scenario: under a lease of 10 that work breaks, ana and bo registered at 0, and ana sent bo
 /// `task-1` with a deadline of 5; the courier passes at 100,000, past every end, where also:
-/// `task-1` is a copy under a line (steps 5 and 6); ana's registration names a source (§5, step 1);
-/// a send of ana's that a charter's clause gates waits, past its expiry of 24 hours (§5, step 2).
-/// And, in a space where cy
-/// sent `review/space` two copies under a line, whose copies are then taken out of the state so
-/// that the set alone falls due, the courier passes past their set's deadline of 1,000 (§4.7, step
-/// 5). What varies is the reaction.
+/// `task-1` is a copy under a line (steps 5 and 6); ana's registration names a source (§5, step 1).
+/// And, in a space where cy sent `review/space` two copies under a line, whose copies are then
+/// taken out of the state so that the set alone falls due, the courier passes past their set's
+/// deadline of 1,000 (§4.7, step 5). What varies is the reaction.
 ///
 /// Expected behavior:
 /// - each pass holds one fact, the one whose reaction is not built, in words that name its step;
@@ -67,14 +64,6 @@ fn each_reaction_a_pass_has_not_built_holds_its_fact_and_the_rest_of_the_pass_la
     if let Some(Fact::Hold(Hold::Live(live))) = sourced.state.facts.get_mut(&ana) {
         live.source = Some(Id("a source".to_owned()));
     }
-    let mut gated = sent(kept);
-    gated.charter = vec![gating(&[])];
-    let mut waits = send(&seat("agent", "bo"), Vec::new());
-    waits.content = Digest("y".to_owned());
-    gated.must("ana", Some(seat("agent", "ana")), Stated::Send(waits));
-    let waiting = (gated.state.facts.iter())
-        .find_map(|(id, fact)| matches!(fact, Fact::Gated(_)).then(|| id.clone()))
-        .expect("a gated act");
     let mut set = under(ClosingRule::One, Rest::Cancel);
     for copy in ["task-1", "task-2"] {
         set.state.facts.remove(&Id(copy.to_owned()));
@@ -85,7 +74,6 @@ fn each_reaction_a_pass_has_not_built_holds_its_fact_and_the_rest_of_the_pass_la
     let cases = [
         (sent(copied), one(), "steps 5 and 6", true),
         (sourced, ana, "its source", true),
-        (gated, waiting, "step 2", true),
         (set, lined, "steps 5 and 6", false),
     ];
     for (mut world, fact, words, beside) in cases {

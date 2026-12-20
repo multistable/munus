@@ -102,11 +102,16 @@ fn repeated(seat: &Seat, send: &Send, now: Time, round: &mut Round<'_>) -> Resul
 }
 
 /// The key of the send's group of the repeats guard at the address `to`, at `now`: what it says,
-/// about what (§6.7).
+/// about what (§6.7); a plan's about nothing, since what it is about is decided at its pass (§5).
 pub fn repeats(seat: &Seat, to: &Seat, send: &Send, now: Time) -> (Measure, Vec<Grouped>, Time) {
+    let about = if send.plan {
+        None
+    } else {
+        send.about.as_ref().map(Topic::id)
+    };
     (
         guards::repeats(),
-        guards::group(seat, to, &send.content, send.about.as_ref().map(Topic::id)),
+        guards::group(seat, to, &send.content, about),
         now,
     )
 }

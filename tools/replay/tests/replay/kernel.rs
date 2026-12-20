@@ -203,13 +203,14 @@ fn the_state_the_first_vector_leaves_is_the_fold_of_its_verdicts_from_the_start(
 /// under, are not built in their own words.
 ///
 /// Scenario: a vector whose head sets `task deadline` to a day, and one whose one step is a
-/// send of two copies to one seat as a plan, each replayed through the kernel's driver.
+/// send of two copies to one seat whose plan is the text `p`, each replayed through the kernel's
+/// driver.
 ///
 /// Expected behavior:
 /// - the first is out of scope at line 1, at `new`, where what is not built is the setting
 ///   `task deadline`, named in the words of the space's making;
-/// - the second is out of scope at line 2, at `step 1`, where what is not built is the field
-///   `plan`, named in the words of the send.
+/// - the second is out of scope at line 2, at `step 1`, where what is not built is the plan
+///   `"p"`, which is neither true nor false, named in the words of the send.
 #[test]
 fn an_input_or_a_setting_the_kernel_cannot_hold_is_not_built_in_its_own_words() {
     let head = json!({"vector": "v", "settings": {"task deadline": 86400}});
@@ -237,7 +238,7 @@ fn an_input_or_a_setting_the_kernel_cannot_hold_is_not_built_in_its_own_words() 
         Replayed::OutOfScope {
             line: 2,
             at: "step 1".to_owned(),
-            not_built: "act send: the field `plan`".to_owned(),
+            not_built: "act send: the plan `\"p\"`".to_owned(),
         }
     );
 }

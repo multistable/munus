@@ -321,7 +321,8 @@ pub fn live_hold(fact: &Fact) -> Option<Id> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::Clause(_) => None,
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_) => None,
     }
 }
 

@@ -146,7 +146,9 @@ fn a_gated_send_s_task_keeps_the_deadline_its_author_stated_and_it_expires_when_
     let [Fact::Gated(munus_kernel::shape::act::Gated::Waiting(waiting))] = facts.as_slice() else {
         panic!("no act waits: {facts:?}");
     };
-    let munus_kernel::shape::act::Opens::Send(opens) = &waiting.opens;
+    let munus_kernel::shape::act::Opens::Send(opens) = &waiting.opens else {
+        panic!("the act opens no send: {waiting:?}");
+    };
     assert_eq!(waiting.expires, Time(90));
     assert_eq!(opens.deadline, Time(500));
 }

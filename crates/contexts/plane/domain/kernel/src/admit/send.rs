@@ -29,7 +29,7 @@ use crate::saying::{copies, selection};
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Id, Name, Time};
-use crate::shape::parties::Principal;
+use crate::shape::parties::{Chain, Principal};
 use crate::shape::rules::{Clause, Scope};
 use crate::shape::seats::{Hold, Holder, Seat};
 
@@ -42,6 +42,7 @@ mod joined;
 mod lent;
 pub(crate) mod opens;
 mod pass;
+mod plan;
 pub(crate) mod sight;
 mod under;
 pub(crate) mod wake;
@@ -58,7 +59,7 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     let Some(seat) = &made.seat else {
         return;
     };
-    if let (Some(about), Addressed::Seat(_)) = (&send.about, &send.to) {
+    if let (Some(about), Addressed::Seat(_), false) = (&send.about, &send.to, send.plan) {
         joined::reads(made, about.id(), principal, round);
         crate::rules::room::reads(seat, now, round);
     }
@@ -67,6 +68,11 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     let attended = round.read::<kind::Holders>(seat.clone());
     if let (Some(chain), Some(Some(held)), Some(attended)) = (chain, held, attended) {
         due::registrations(principal, seat, chain.as_ref(), attended, held, round);
+    }
+    if send.plan {
+        plan::reads(made, send, seat, now, round);
+        turned(made, principal, (seat, chain, attended), round);
+        return;
     }
     let opens = roles(send, round);
     let rules = round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
@@ -94,6 +100,23 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
     round.read::<kind::Revision>(());
     round.read::<kind::Made>((Name(MESSAGE.into()), 1));
     round.read::<kind::Made>((Name(TASK.into()), 1));
+    turned(made, principal, (seat, chain, attended), round);
+    for (to, holders) in holders {
+        if let Some(holders) = holders {
+            doors::reads(to, holders, round);
+        }
+    }
+    wake::reads(send, rules, principal, now, round);
+}
+
+/// Names, once the chain at the seat a send is made as is known, the turn its registration has
+/// open at that seat, and what the capacity it names needs.
+fn turned(
+    made: &Made,
+    principal: &Principal,
+    (seat, chain, attended): (&Seat, Option<&Option<Chain>>, Option<&Vec<Hold>>),
+    round: &mut Round<'_>,
+) {
     if let Some(Some(chain)) = chain {
         let made_under = attended
             .and_then(|attended| acting::made_as(principal, seat, Some(chain), attended).ok())
@@ -102,12 +125,6 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         round.read::<kind::OpenTurn>((made_under.id.clone(), seat.clone()));
         lent::lent(made, seat, chain, round);
     }
-    for (to, holders) in holders {
-        if let Some(holders) = holders {
-            doors::reads(to, holders, round);
-        }
-    }
-    wake::reads(send, rules, principal, now, round);
 }
 
 /// Returns the addresses whose own reads a send names in its first half: its one seat, or each
@@ -200,9 +217,12 @@ pub fn checks(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
+    if send.plan {
+        plan::unbuilt(made, send)?;
+    }
     unbuilt(made, send)?;
     let sight = match (&send.about, &send.to) {
-        (Some(about), Addressed::Seat(to)) => {
+        (Some(about), Addressed::Seat(to)) if !send.plan => {
             match joined::checks(made, send, to, about, principal, now, round)? {
                 joined::Decided::Verdict(decided) => return Ok(*decided),
                 joined::Decided::Opens(fallen) => Some(fallen),
@@ -237,7 +257,11 @@ pub fn checks(
         } => !fallen.ended(&binding.id),
         InCapacity::Alone => true,
     });
-    let decided = decided(made, send, &acting, lent, &fallen, now, round)?;
+    let decided = if send.plan {
+        plan::made(made, send, &acting, &fallen, now, round)?
+    } else {
+        decided(made, send, &acting, lent, &fallen, now, round)?
+    };
     Ok(fallen.carried(decided))
 }
 

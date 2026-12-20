@@ -70,7 +70,8 @@ fn set(world: &World) -> Set {
             | Fact::Task(_)
             | Fact::Gated(_)
             | Fact::Offer(_)
-            | Fact::Clause(_),
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_),
         )
         | None => panic!("no set `set-1`"),
     }

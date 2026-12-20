@@ -196,6 +196,10 @@ questions! {
     Set, set: crate::shape::ledger::Id => Option<crate::shape::saying::Set>;
     /// A gated act, by the id the plane made for it (§5; §9, clause 3).
     Gated, gated: crate::shape::ledger::Id => Option<crate::shape::act::Gated>;
+    /// The plan a seat last made under a digest, waiting, passed or ended, read by the index of
+    /// its seat and its digest to the id the plane made for it (§5).
+    Plan, plan: (crate::shape::seats::Seat, crate::shape::ledger::Digest)
+        => Option<crate::shape::act::Gated>;
     /// The gated acts and the sets that wait on a fact the act moves (§5).
     Waiting, waiting: crate::shape::ledger::Id => alloc::vec::Vec<crate::shape::ledger::Id>;
     /// A budget on a meter as the task, or the gated send, that carries it keeps it, with what
@@ -273,6 +277,9 @@ questions! {
     Condition, condition: (crate::shape::ledger::Name, crate::shape::ledger::Id) => bool;
     /// The digest of a selection, which the kernel compares and never makes (§4.7).
     Digest, digest: alloc::vec::Vec<crate::shape::seats::Seat> => crate::shape::ledger::Digest;
+    /// The digest of a plan, over what its digest covers, which the kernel compares and never
+    /// makes (§5).
+    PlanDigest, plan_digest: crate::shape::act::Form => crate::shape::ledger::Digest;
     /// A draw among the eligible, where a seat is filled by lot (§3.2).
     Draw, draw: (crate::shape::seats::Seat, alloc::vec::Vec<crate::shape::parties::Principal>)
         => crate::shape::parties::Principal;

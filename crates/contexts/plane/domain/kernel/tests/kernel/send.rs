@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `send` to one seat, decided by admission (§8.1): its rounds, its verdict, its refusals,
 //! and each check it meets that is not built; its budget, its copies (§4.7), a send to a
-//! selection (§4.7), and an ask, beside a send among the acts that begin (§4.7, §7).
+//! selection (§4.7), a plan (§5), and an ask, beside a send among the acts that begin (§4.7, §7).
 
 use munus_kernel::acts::Stated;
 use munus_kernel::admit::Admit;
@@ -27,6 +27,7 @@ mod caps;
 mod copies;
 pub(crate) mod hops;
 pub(crate) mod messages;
+mod plan;
 pub(crate) mod selection;
 mod sight;
 pub(crate) mod wakes;

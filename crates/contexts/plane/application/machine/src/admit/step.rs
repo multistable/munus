@@ -216,7 +216,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => Ok(Alongside {
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => Ok(Alongside {
                 role: None,
                 message: None,
             }),

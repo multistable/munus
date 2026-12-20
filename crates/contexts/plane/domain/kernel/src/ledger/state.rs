@@ -12,8 +12,8 @@ use crate::saying::{task, turn};
 use crate::shape::ask::{Heard, Reacted, Replied, Verdict};
 use crate::shape::hand::{Ended, Hands};
 use crate::shape::ledger::{
-    Carried, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal, Signalled,
-    Time, Window,
+    Carried, Digest, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal,
+    Signalled, Time, Window,
 };
 use crate::shape::rules::{Clause, Scope};
 use crate::shape::seats::{Card, Door, Hold, Offer, Role, Seat};
@@ -66,6 +66,9 @@ pub struct State {
     /// The last hand that ended at each door's key, by its registration and the key (§8.4, rules
     /// 2 and 9): no fact.
     pub keyed: BTreeMap<(Id, Seat), Ended>,
+    /// The plan each seat last made under each digest, by the seat and the digest: the id the
+    /// plane made for its gated act (§5).
+    pub plans: BTreeMap<(Seat, Digest), Id>,
 }
 
 /// Returns `state` with `verdict` applied: every entry it appends, in the order of their
@@ -260,7 +263,7 @@ pub fn stated(mut state: State, facts: &[Fact]) -> State {
 }
 
 /// Returns the id a fact is kept under among the facts of a state, where it is kept there: a
-/// role, an offer and a clause are kept by their own keys, and fall due at no time.
+/// role, an offer, a clause and a plan's index are kept by their own keys, and fall due at no time.
 #[must_use]
 pub fn id(fact: &Fact) -> Option<&Id> {
     match fact {
@@ -269,13 +272,13 @@ pub fn id(fact: &Fact) -> Option<&Id> {
         Fact::Task(found) => Some(task::id(found)),
         Fact::Gated(gated) => Some(crate::time::gated::id(gated)),
         Fact::Set(set) => Some(crate::saying::set::id(set)),
-        Fact::Role(_) | Fact::Offer(_) | Fact::Clause(_) => None,
+        Fact::Role(_) | Fact::Offer(_) | Fact::Clause(_) | Fact::PlanIndex(_) => None,
     }
 }
 
 /// Returns `state` with `fact` put at its value: a role by its name, a gated act by the id the
 /// plane made for it, an offer by whom it is to and what it is of, a clause by its scope and its
-/// name, any other fact by its id.
+/// name, a plan's index by its seat and its digest, any other fact by its id.
 fn put(mut state: State, fact: &Fact) -> State {
     match fact {
         Fact::Role(role) => {
@@ -307,6 +310,12 @@ fn put(mut state: State, fact: &Fact) -> State {
             state
                 .clauses
                 .insert((clause.scope.clone(), clause.name.clone()), clause.clone());
+        }
+        Fact::PlanIndex(index) => {
+            state.plans.insert(
+                (index.seat.clone(), index.digest.clone()),
+                index.gated.clone(),
+            );
         }
     }
     state

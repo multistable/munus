@@ -107,7 +107,7 @@ pub fn admitted_gated(
         .push((Name("waits".into()), Said::Waits(gating.waits.clone())));
     let mut entry = stating(made, gating.author.clone(), declared, next(at), now, &[&id]);
     entry.outcome = Outcome::Gated;
-    let mut opens = gated::opens(
+    let mut owes = gated::opens(
         send,
         gating.to,
         now,
@@ -115,7 +115,6 @@ pub fn admitted_gated(
         stamp::stamped(gating.parent),
         gating.given.clone(),
     );
-    let Opens::Send(owes) = &mut opens;
     owes.wake |= gating.arrivals;
     let wake = owes.wake.then_some(Decision::AtThePass);
     let waiting = Waiting {
@@ -126,7 +125,7 @@ pub fn admitted_gated(
         waits: gating.waits,
         expires: expiry::expires(send.expires, send.deadline, now),
         admitted: now,
-        opens,
+        opens: Opens::Send(owes),
     };
     let mut held = gating.drawn;
     held.extend(

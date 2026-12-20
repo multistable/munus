@@ -69,7 +69,8 @@ fn prefixed_in(lease: Option<Lease>, places: Option<Places>) -> (World, Live) {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .unwrap();
     world.must(
@@ -201,7 +202,8 @@ fn a_binding_taken_of_exactly_a_task_s_seat_holds_the_task_before_a_wider_one_ta
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Set(_)
-            | Fact::Clause(_) => None,
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => None,
         })
         .unwrap();
 

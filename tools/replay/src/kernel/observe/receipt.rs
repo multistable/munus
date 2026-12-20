@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a verdict answers its author, in the kit's words (§13): what it refers to, its outcome and
-//! the wake it decided.
+//! the wake it decided, or what a plan's answer holds.
 
-use kernel::shape::machine::{Decision, Receipt, Referred};
+use kernel::shape::machine::{Decision, Planned, Receipt, Referred};
 use kernel::shape::task::Deferral;
 use serde_json::{Map, Value, json};
 
 /// What a verdict answers its author, as the kit writes it (§13): `{ref, outcome, wake}`, its
-/// outcome and its wake where it says either.
+/// outcome and its wake where it says either; for a plan, what its answer holds.
 pub fn said(receipt: &Receipt) -> Value {
     let mut said = Map::new();
     let refers = match &receipt.refers {
         Referred::One(id) | Referred::Message(id) => json!(id.0),
         Referred::Several(ids) => json!(ids.iter().map(|id| id.0.as_str()).collect::<Vec<_>>()),
+        Referred::Plan(planned) => return plan(planned),
     };
     said.insert("ref".to_owned(), refers);
     if let Some(outcome) = receipt.outcome {
@@ -42,3 +43,17 @@ fn wake(decision: Decision) -> Value {
     };
     json!({"decision": decision, "why": why})
 }
+
+/// A plan's answer as the kit writes it (§5): `{plan, count, epoch, selection}`, its digest, how
+/// many tasks it would open, the epoch it was made against and its selection's digest.
+fn plan(planned: &Planned) -> Value {
+    json!({
+        "plan": planned.digest.0,
+        "count": planned.count,
+        "epoch": planned.epoch.0,
+        "selection": planned.selection.0,
+    })
+}
+
+#[cfg(test)]
+mod tests;
