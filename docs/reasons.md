@@ -88,6 +88,8 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`pair`](reasons/pair.md) | `refused` | A message would pass the limit on exchanges between two parties. |
 | [`parent_unnamed`](reasons/parent_unnamed.md) | `refused` | The send names a turn that fetched several tasks, and none of them as its parent. |
 | [`parent_without_turn`](reasons/parent_without_turn.md) | `invalid_input` | The send names a parent and no turn. |
+| [`plan_digest`](reasons/plan_digest.md) | `refused` | The apply names no plan its author made as the seat it acts as. |
+| [`plan_ended`](reasons/plan_ended.md) | `refused` | The apply names a plan that no longer waits. |
 | [`port_taken`](reasons/port_taken.md) | `generic` | The server could not listen at the port that its start names, on `127.0.0.1` or the address that `listen.address` names. |
 | [`rate`](reasons/rate.md) | `refused` | A message would pass the rate, the limit on what one principal says within an hour. |
 | [`reason_class`](reasons/reason_class.md) | `invalid_input` | The refusal of the task states a reason of no class. |

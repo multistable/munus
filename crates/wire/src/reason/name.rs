@@ -123,6 +123,8 @@ impl Reason {
             Self::EmptySelection => "empty_selection",
             Self::AboutOnASelection => "about_on_a_selection",
             Self::CopiesOnASelection => "copies_on_a_selection",
+            Self::PlanDigest => "plan_digest",
+            Self::PlanEnded => "plan_ended",
         }
     }
 }

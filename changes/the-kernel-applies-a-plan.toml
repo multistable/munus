@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["kit", "munus-wire", "registry.v1", "problem.v1", "output.v1", "description.v1", "munus describe"]
+text = "The kernel takes an `apply` of a plan, as the specification says: a digest that names no plan its author made as that seat is refused `plan_digest`, and a plan that no longer waits `plan_ended`, with how it stopped as `state`. A plan that waits passes as its author's `send` of what it holds, its guards on messages read again and counting nothing, or ends with the code of the check that fails. The registry holds both reasons, with their pages. Fifty vectors pass that did not."

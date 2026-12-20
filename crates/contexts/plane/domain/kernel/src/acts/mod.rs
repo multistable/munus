@@ -95,6 +95,9 @@ pub enum Stated {
     Release(Releasing),
     /// A `revoke`, of what it names.
     Revoke(Revoking),
+    /// An `apply` of a plan of its author's own, by the plan's digest (§5): its entry, where it
+    /// passes, is the `send` the plan holds.
+    Apply(Digest),
 }
 
 /// What a `take` takes (§3.3, §4.4, §7): a seat in its taker's own name or as a seat, a task,
@@ -263,6 +266,19 @@ impl Stated {
             Self::Assign(_) => Act::Assign,
             Self::Release(_) => Act::Release,
             Self::Revoke(_) => Act::Revoke,
+            Self::Apply(_) => Act::Apply,
+        }
+    }
+
+    /// Returns the word of the entry the act records as its own (§1.1): its own word, but for an
+    /// `apply`, whose entry is the `send` its plan holds (§5). A retry is answered only where the
+    /// entry under its key is of this word.
+    #[must_use]
+    pub const fn recorded(&self) -> Act {
+        if matches!(self, Self::Apply(_)) {
+            Act::Send
+        } else {
+            self.act()
         }
     }
 
@@ -272,8 +288,9 @@ impl Stated {
     /// and point for a `take` of a seat, the address, or the word `plan` for a plan, the name it
     /// gives its conversation and what it said of its turn for a `send`,
     /// the seat it is to and its turn for an `ask` and `add` for an addition to one, the deadline
-    /// for an `amend`, the turn for an `attend`, and how a hold ended for a `release` and a
-    /// `revoke` of one (§1.1's table). What
+    /// for an `amend`, the turn for an `attend`, how a hold ended for a `release` and a `revoke`
+    /// of one, and the pair `plan` and its digest for an `apply`, which its `send` states beside
+    /// what its plan holds (§1.1's table, §5). What
     /// the plane decides of an act on a task, its taker, its ending or who recorded a cost, the
     /// act's own decider adds where it records it.
     #[must_use]
@@ -336,6 +353,10 @@ impl Stated {
             | Self::Witness(_)
             | Self::Assign(Assigned::Task(_))
             | Self::Release(Releasing::Task(_)) => Vec::new(),
+            Self::Apply(digest) => {
+                fields.push((Name("plan".into()), Said::Digest(digest.clone())));
+                Vec::new()
+            }
             Self::Release(Releasing::Hold(_)) => vec![Said::Name(Name("released".into()))],
             Self::Revoke(Revoking::Hold(_)) => vec![Said::Name(Name("revoked".into()))],
         };

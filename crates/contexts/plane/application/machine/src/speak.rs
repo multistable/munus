@@ -287,7 +287,8 @@ const fn opens(stated: &Stated, outcome: Option<Outcome>) -> Option<FactKind> {
         | Stated::Report(_)
         | Stated::Revoke(_)
         | Stated::Rule(_)
-        | Stated::Witness(_) => None,
+        | Stated::Witness(_)
+        | Stated::Apply(_) => None,
     }
 }
 
@@ -301,7 +302,7 @@ type Reasoned = (&'static str, fn(&Values) -> Result<Refusal, Failed>);
 /// act the machine reads from the wire declares; `closed` an act's on what has ended; and
 /// `not_eligible`, `undeclared` and `no_power` an act's against what the charter holds, the second
 /// with the declared names nearest the one it gave; and `superseded` an act's, a take of a seat or any other, that says an incarnation a new start replaced (§3.3).
-const REASONS: [Reasoned; 56] = [
+const REASONS: [Reasoned; 58] = [
     ("id_conflict", valued::conflict),
     ("pair", |values| valued::at_line(&Refusal::pair(), values)),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
@@ -346,6 +347,8 @@ const REASONS: [Reasoned; 56] = [
     ("not_a_registration", |_| Ok(Refusal::not_a_registration())),
     ("capacity_ended", valued::capacity_ended),
     ("no_such_fact", |_| Ok(Refusal::no_such_fact())),
+    ("plan_digest", |_| Ok(Refusal::plan_digest())),
+    ("plan_ended", valued::plan_ended),
     ("no_change", |_| Ok(Refusal::no_change())),
     ("no_offer", |_| Ok(Refusal::no_offer())),
     ("cancel_the_root", |_| Ok(Refusal::cancel_the_root())),
@@ -379,7 +382,7 @@ const REASONS: [Reasoned; 56] = [
 ///
 /// ```
 /// assert!(munus_machine::speak::worded("burst"));
-/// assert!(!munus_machine::speak::worded("plan_ended"));
+/// assert!(!munus_machine::speak::worded("withdrawn"));
 /// ```
 #[must_use]
 pub fn worded(code: &str) -> bool {

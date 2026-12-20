@@ -291,6 +291,8 @@ pub(crate) const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::EmptySelection,
             Reason::AboutOnASelection,
             Reason::CopiesOnASelection,
+            Reason::PlanDigest,
+            Reason::PlanEnded,
             Reason::LineBelowOne,
             Reason::LineOverOneCopy,
             Reason::LinePastCopies,

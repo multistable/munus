@@ -217,7 +217,8 @@ fn a_name_spec_does_not_hold_and_a_limit_by_another_than_the_owner_are_refused()
                     | Values::Recorded(_)
                     | Values::Left(_)
                     | Values::Holders(_)
-                    | Values::Past { line: _, until: _ } => None,
+                    | Values::Past { line: _, until: _ }
+                    | Values::State(_) => None,
                 },
             )
         }),

@@ -22,15 +22,16 @@ use crate::acts::{Asking, Made, Stated, Taking, recorded_under};
 use crate::admit::custody;
 use crate::admit::entry::{refusal, retried};
 use crate::admit::send::{opens, wake};
-use crate::saying::send::Addressed;
+use crate::saying::send::{Addressed, Send};
 use crate::saying::task as read;
-use crate::shape::act::Act;
+use crate::shape::act::{Act, Gated, Opens};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Entry, Generation, Id, Outcome};
+use crate::shape::ledger::{Digest, Entry, Generation, Id, Outcome};
 use crate::shape::machine::{Decision, Receipt, Referred, Values};
 use crate::shape::parties::Principal;
 use crate::shape::seats::Hold;
 use crate::shape::task::Task;
+use crate::time::gated;
 
 /// The words of a retry of a gated act, whose answer is what has become of it since.
 const GATED: &str = "a retry of a gated act, which may have passed since (§8.1, step 2)";
@@ -54,6 +55,9 @@ pub fn reads(made: &Made, round: &mut Round<'_>) {
     // `answered` names every act and needs the task of a take of one; it is named here early.
     if let Stated::Take(Taking::Task(id) | Taking::Amendment(id)) = &made.stated {
         round.read::<kind::Task>(id.clone());
+    }
+    if let (Stated::Apply(digest), Some(seat)) = (&made.stated, &made.seat) {
+        round.read::<kind::Plan>((seat.clone(), digest.clone()));
     }
 }
 
@@ -91,7 +95,7 @@ pub fn checks(
     // The act's word is part of what its digest binds (§9, clause 3), and is compared apart as
     // well, so that an act of another word is never answered as this one's retry, whatever a
     // caller's digest leaves out.
-    if first.digest != made.digest || own.act != made.stated.act() {
+    if first.digest != made.digest || own.act != made.stated.recorded() {
         return match refers(own, round)? {
             Some(recorded) => Ok(refusal("id_conflict", None, Values::Recorded(recorded))),
             None => Err(Stop::NotBuilt(NotBuilt(NOTHING))),
@@ -179,8 +183,8 @@ fn joined(own: &Entry, task: &Id, round: &mut Round<'_>) -> Result<(Id, Option<D
 }
 
 /// Returns what the act `made` answered its author, read again from `own`, its own entry, by the
-/// function that made its first answer: a send's tasks and their set, the hold a take of a seat
-/// began, the task a take of one took with how the send that opened it was recorded; nothing for
+/// function that made its first answer: a send's tasks and their set, an apply's as the send its
+/// plan holds, the hold a take of a seat began, the task a take of one took with how the send that opened it was recorded; nothing for
 /// every other act the kernel takes (§13). A send of one task to one seat says again the wake its
 /// task keeps, which reads the task; a message that joined a task answers with itself ([`joined`]).
 ///
@@ -191,29 +195,8 @@ fn joined(own: &Entry, task: &Id, round: &mut Round<'_>) -> Result<(Id, Option<D
 /// take of a task the plane does not have; as [`joined`].
 fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Receipt>, Stop> {
     match &made.stated {
-        Stated::Send(send) => {
-            let made_facts = match own.effects.as_slice() {
-                [] => return Err(Stop::Fault(NAMELESS)),
-                [task] => {
-                    let (message, wake) = joined(own, &task.fact, round)?;
-                    return Ok(Some(Receipt {
-                        refers: Referred::Message(message),
-                        outcome: None,
-                        wake,
-                        incarnation: None,
-                    }));
-                }
-                [_message, made_facts @ ..] => made_facts,
-            };
-            let mut ids: Vec<Id> = made_facts.iter().map(|made| made.fact.clone()).collect();
-            let set = send.set.as_ref().and_then(|_| ids.pop());
-            let mut receipt = opens::receipt(&ids, set.as_ref(), &send.to);
-            if let ([task], None, Addressed::Seat(_)) = (ids.as_slice(), &set, &send.to) {
-                let found = round.need::<kind::Task>(task.clone())?;
-                receipt.wake = found.as_ref().and_then(|found| woken(found, task));
-            }
-            Ok(Some(receipt))
-        }
+        Stated::Send(send) => sent(send, own, round),
+        Stated::Apply(digest) => sent(&planned(made, digest, round)?, own, round),
         Stated::Take(Taking::Seat(_)) => match own.effects.first() {
             Some(hold) => Ok(Some(Receipt {
                 refers: Referred::One(hold.fact.clone()),
@@ -243,6 +226,64 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
         | Stated::Assign(_)
         | Stated::Release(_)
         | Stated::Revoke(_) => Ok(None),
+    }
+}
+
+/// Returns what a send, stating `send`, answered where its own entry is `own`: its tasks and their
+/// set, read again from its entry by the function that made its first answer, and the wake its one
+/// task keeps where it was to one seat; or the message that joined a task ([`joined`]).
+///
+/// # Errors
+///
+/// As [`answered`] for a send.
+fn sent(send: &Send, own: &Entry, round: &mut Round<'_>) -> Result<Option<Receipt>, Stop> {
+    let made_facts = match own.effects.as_slice() {
+        [] => return Err(Stop::Fault(NAMELESS)),
+        [task] => {
+            let (message, wake) = joined(own, &task.fact, round)?;
+            return Ok(Some(Receipt {
+                refers: Referred::Message(message),
+                outcome: None,
+                wake,
+                incarnation: None,
+            }));
+        }
+        [_message, made_facts @ ..] => made_facts,
+    };
+    let mut ids: Vec<Id> = made_facts.iter().map(|made| made.fact.clone()).collect();
+    let set = send.set.as_ref().and_then(|_| ids.pop());
+    let mut receipt = opens::receipt(&ids, set.as_ref(), &send.to);
+    if let ([task], None, Addressed::Seat(_)) = (ids.as_slice(), &set, &send.to) {
+        let found = round.need::<kind::Task>(task.clone())?;
+        receipt.wake = found.as_ref().and_then(|found| woken(found, task));
+    }
+    Ok(Some(receipt))
+}
+
+/// Returns the send that the plan an apply of `digest` names holds, which its retry answers as
+/// (§5): the plan its seat made under that digest, in any position, which a plan made again under
+/// it replaces with one that holds the same, its digest covering all it holds.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the plan is not known; [`Stop::Fault`] for an apply made as no seat, or
+/// whose plan the plane does not have, since its entry records that it passed.
+fn planned(made: &Made, digest: &Digest, round: &mut Round<'_>) -> Result<Send, Stop> {
+    let lost = || {
+        Stop::Fault(Fault(
+            "a retry of an apply whose plan the plane does not have",
+        ))
+    };
+    let seat = made.seat.clone().ok_or_else(lost)?;
+    let found = round.need::<kind::Plan>((seat, digest.clone()))?;
+    let opens = match found.as_ref().ok_or_else(lost)? {
+        Gated::Waiting(act) => &act.opens,
+        Gated::Passed(act) => &act.opens,
+        Gated::Ended(act) => &act.opens,
+    };
+    match opens {
+        Opens::Plan(plan) => Ok(gated::planned(plan)),
+        Opens::Send(_) => Err(lost()),
     }
 }
 

@@ -102,7 +102,8 @@ fn a_receipt_says_each_wake_decided_with_its_reason() {
 ///
 /// Scenario: for each code the machine finds a reason for, the kernel's refusal of that code, once
 /// by no guard and once by a guard, each carrying the values its code carries: an `id_conflict` the
-/// fact recorded, an `over_budget` what is left, as the kernel's do. `not_held` and `fetch_unnamed`
+/// fact recorded, an `over_budget` what is left, a `plan_ended` how the plan stopped, as the
+/// kernel's do. `not_held` and `fetch_unnamed`
 /// are the kernel's refusals of a pull, `not_a_registration` a door's, and the others an act's
 /// (§8.1).
 ///
@@ -167,6 +168,7 @@ fn kernel_refusal(code: &str, rule: Option<&str>) -> Refusal {
             "over_budget" => Values::Left(Amount(4)),
             "rate" | "burst" => past(Some(Time(120))),
             "pair" => past(None),
+            "plan_ended" => Values::State(Name("passed".to_owned())),
             _ => Values::None,
         },
     }
@@ -259,12 +261,11 @@ fn an_undeclared_name_is_answered_with_the_declared_names_nearest_it() {
 ///
 /// Scenario: for each code the registry holds, the kernel's refusal of that code by the guard
 /// `pair`, carrying the values its code carries, of an act and of a signal; and a refusal of the
-/// code `plan_ended`, a code of §5 the kernel does not build and the registry does not hold, by a
-/// guard and by none, of each.
+/// code `withdrawn`, a code the registry does not hold, by a guard and by none, of each.
 ///
 /// Expected behavior:
 /// - a registered code is the same refusal of both, of the reason it names, with the guard;
-/// - `plan_ended` stops as not built, saying whether it was an act or a signal, with the guard
+/// - `withdrawn` stops as not built, saying whether it was an act or a signal, with the guard
 ///   where one refused.
 #[test]
 fn an_act_s_and_a_signal_s_refusal_find_their_reason_by_one_lookup() {
@@ -282,15 +283,15 @@ fn an_act_s_and_a_signal_s_refusal_find_their_reason_by_one_lookup() {
     }
     for what in ["act", "signal"] {
         let stop = format!(
-            "the plane refused the {what} `plan_ended`, a code the wire's registry does not hold"
+            "the plane refused the {what} `withdrawn`, a code the wire's registry does not hold"
         );
         let by = format!("{stop}, by the guard `a guard`");
         assert_eq!(
-            reason(what, &kernel_refusal("plan_ended", Some("a guard"))),
+            reason(what, &kernel_refusal("withdrawn", Some("a guard"))),
             Err(Failed::NotBuilt(by))
         );
         assert_eq!(
-            reason(what, &kernel_refusal("plan_ended", None)),
+            reason(what, &kernel_refusal("withdrawn", None)),
             Err(Failed::NotBuilt(stop))
         );
     }

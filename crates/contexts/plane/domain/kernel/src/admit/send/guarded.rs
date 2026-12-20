@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The guards a send meets in admission's order (§6.7, §8.1): `hops`, then `repeats`, at each of its
-//! addresses, then the rate, the burst and the limit for a pair, which count what is said.
+//! addresses, then the rate, the burst and the limit for a pair, which count what is said; and at a
+//! plan's pass the same but `hops`, repeats leaving the plan out (§5).
 
 use alloc::vec::Vec;
 
@@ -9,14 +10,26 @@ use crate::rules::guards::{self, Guard};
 use crate::rules::messages::{self, Sent};
 use crate::saying::send::{self as said, Send, Topic};
 use crate::shape::ask::{Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Grouped, Measure, Time};
+use crate::shape::ledger::{Grouped, Id, Measure, Time};
 use crate::shape::rules::Clause;
 use crate::shape::seats::Seat;
 use crate::shape::task::Task;
 
-/// Returns the refusal of a send, said as `counting`, under `parent` by the guards in force among
-/// `rules`, in admission's order (§6.7, §8.1): `hops` where the task it would open is past the
-/// line, then `repeat`, then the rate, the burst and the limit for a pair; none where it meets
+/// What the guards a send meets read beside what it says (§5, §6.7): at its admission, or a plan's
+/// making, the parent its turn gives it, which `hops` reads; at a plan's pass, the id the plane made
+/// for the plan's gated act, which the repeats guard leaves out, `hops` having been read at its
+/// making with the parent it fixed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reading<'a> {
+    /// At its admission, under the parent its turn gives it, where it gives one.
+    Made(Option<&'a Task>),
+    /// At a plan's pass.
+    Passing(&'a Id),
+}
+
+/// Returns the refusal of a send, said as `counting`, read as `reading` by the guards in force
+/// among `rules`, in admission's order (§6.7, §8.1): `hops` where the task it would open is past
+/// the line, then `repeat`, then the rate, the burst and the limit for a pair; none where it meets
 /// none of them.
 ///
 /// # Errors
@@ -27,7 +40,7 @@ use crate::shape::task::Task;
 pub fn guarded(
     counting: &Sent<'_>,
     send: &Send,
-    parent: Option<&Task>,
+    reading: Reading<'_>,
     rules: &[Clause],
     now: Time,
     round: &mut Round<'_>,
@@ -37,11 +50,12 @@ pub fn guarded(
             return Err(Stop::NotBuilt(why));
         }
         if guard == Guard::Hops
+            && let Reading::Made(parent) = reading
             && let Some(refusal) = hops(rules, parent)?
         {
             return Ok(Some(refusal));
         }
-        if guard == Guard::Repeats && repeated(counting.from, send, now, round)? {
+        if guard == Guard::Repeats && repeated(counting.from, send, reading, now, round)? {
             return Ok(Some(refused("repeat", Some(Guard::Repeats.name()))));
         }
         if let Some(refusal) = on_messages(counting, guard, rules, now, round)? {
@@ -87,14 +101,27 @@ pub fn hops(rules: &[Clause], parent: Option<&Task>) -> Result<Option<Verdict>, 
 }
 
 /// Returns whether the send is past the repeats guard at any of its addresses: the same message,
-/// from the seat it is made as to that address, still unattended there (§6.7).
+/// from the seat it is made as to that address, still unattended there (§6.7); at a plan's pass,
+/// the plan itself left out (§5).
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where a count it rests on is not known.
-fn repeated(seat: &Seat, send: &Send, now: Time, round: &mut Round<'_>) -> Result<bool, Stop> {
+fn repeated(
+    seat: &Seat,
+    send: &Send,
+    reading: Reading<'_>,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<bool, Stop> {
     for to in said::addresses(&send.to) {
-        if guards::past(*round.need::<kind::Measure>(repeats(seat, to, send, now))?) {
+        let counted = match reading {
+            Reading::Made(_) => *round.need::<kind::Measure>(repeats(seat, to, send, now))?,
+            Reading::Passing(gated) => {
+                *round.need::<kind::Without>(without(seat, to, send, now, gated))?
+            }
+        };
+        if guards::past(counted) {
             return Ok(true);
         }
     }
@@ -114,4 +141,16 @@ pub fn repeats(seat: &Seat, to: &Seat, send: &Send, now: Time) -> (Measure, Vec<
         guards::group(seat, to, &send.content, about),
         now,
     )
+}
+
+/// The key of that group at a plan's pass, with the plan's gated act `gated` left out (§5, §6.7).
+pub fn without(
+    seat: &Seat,
+    to: &Seat,
+    send: &Send,
+    now: Time,
+    gated: &Id,
+) -> (Measure, Vec<Grouped>, Time, Id) {
+    let (measure, group, now) = repeats(seat, to, send, now);
+    (measure, group, now, gated.clone())
 }

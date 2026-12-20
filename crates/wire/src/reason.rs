@@ -251,6 +251,10 @@ pub enum Reason {
     AboutOnASelection,
     /// The send to a selection states copies other than one.
     CopiesOnASelection,
+    /// The apply names no plan its author made as the seat it acts as.
+    PlanDigest,
+    /// The apply names a plan that no longer waits.
+    PlanEnded,
 }
 
 impl Reason {
@@ -367,6 +371,8 @@ impl Reason {
         Self::EmptySelection,
         Self::AboutOnASelection,
         Self::CopiesOnASelection,
+        Self::PlanDigest,
+        Self::PlanEnded,
     ];
 }
 

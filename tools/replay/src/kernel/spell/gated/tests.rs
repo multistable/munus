@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The kit's gate, expiry and approval of a gated act, in the kernel's words.
+//! The kit's gate, expiry and approval of a gated act, and an apply of a plan, in the kernel's words.
 
 use kernel::acts::{Stated, Witnessed};
-use kernel::shape::ledger::{Id, Name, Space, Time};
+use kernel::shape::ledger::{Digest, Id, Name, Space, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::Gate;
 use serde_json::{Map, Value, json};
@@ -112,5 +112,41 @@ fn a_send_s_expiry_is_its_own_and_an_approval_names_the_gated_act_it_approves() 
             json!({"do": "act", "act": "witness", "by": "cy", "as": "agent/cy", "gated": "@gated1", "cost": {}})
         ),
         Err("act witness: the field `cost`".to_owned())
+    );
+}
+
+/// An apply names the plan it applies by its digest, as the step writes it, a name the vector bound
+/// or a text that names no plan, and states nothing beside it.
+///
+/// Scenario: bo's apply, as `agent/bo`, of the digest `sha:none`; the same of no plan; and the same
+/// beside the key `to` (§5; §8.1's table of an apply).
+///
+/// Expected behavior:
+/// - the apply is the kernel's apply of the digest `sha:none`, as written;
+/// - an apply of no plan is not built, in the words of what it names;
+/// - an apply beside another key is not built, in the words of the key.
+#[test]
+fn an_apply_names_its_plan_by_its_digest_as_written_and_nothing_beside_it() {
+    let kit = Space(Name("kit".to_owned()));
+    let stated = |value: Value| match made(&step(&value), &kit, "act-1") {
+        Built::Answered(made) => Ok(made.stated),
+        Built::NotBuilt(what) => Err(what),
+    };
+
+    assert_eq!(
+        stated(
+            json!({"do": "act", "act": "apply", "by": "bo", "as": "agent/bo", "plan": "sha:none"})
+        ),
+        Ok(Stated::Apply(Digest("sha:none".to_owned())))
+    );
+    assert_eq!(
+        stated(json!({"do": "act", "act": "apply", "by": "bo", "as": "agent/bo"})),
+        Err("act apply: the plan `null`".to_owned())
+    );
+    assert_eq!(
+        stated(
+            json!({"do": "act", "act": "apply", "by": "bo", "as": "agent/bo", "plan": "sha:none", "to": "agent/cy"})
+        ),
+        Err("act apply: the field `to`".to_owned())
     );
 }

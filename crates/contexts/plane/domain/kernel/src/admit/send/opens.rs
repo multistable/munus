@@ -26,7 +26,7 @@ use crate::shape::machine::{Reaction, Receipt, Referred};
 use crate::shape::parties::{Author, Selection};
 use crate::shape::rules::Clause;
 use crate::shape::seats::Seat;
-use crate::shape::task::Task;
+use crate::shape::task::{Stamp, Task};
 use crate::shape::turn::Served;
 
 /// The words of the kinds of fact whose ids the plane makes for a send: its message, each task it
@@ -98,9 +98,20 @@ pub fn shaped(
         .map(|code| refused(code, None)))
 }
 
-/// What a send is made under, once its checks passed: the task its turn gave it as its parent,
-/// the budget each of its tasks is given on each meter, and each budget above at its new numbers.
-pub type Under<'a> = (Option<&'a Task>, Vec<Budget>, Vec<Carried>);
+/// What a send is made under, once its checks passed: the task its turn gave it as its parent, by
+/// its id, and what its tasks are stamped with, which a plan's making fixes for its pass (§5, §10);
+/// the budget each of its tasks is given on each meter; and each budget above at its new numbers.
+pub type Under = (Option<Id>, Stamp, Vec<Budget>, Vec<Carried>);
+
+/// Returns what a send's tasks are opened under where its turn gave it `parent`: the parent's id
+/// and the stamp its tasks take (§10).
+#[must_use]
+pub fn parented(parent: Option<&Task>) -> (Option<Id>, Stamp) {
+    (
+        parent.map(|parent| task::id(parent).clone()),
+        stamp::stamped(parent),
+    )
+}
 
 /// Returns the verdict of a send by `author` as `seat` with nothing left to wait for (§4.1, §4.2,
 /// §4.7): its entry at the place after `at`, what was recorded before it, naming its message, each task in order
@@ -121,7 +132,7 @@ pub fn opened(
     made: &Made,
     send: &Send,
     (seat, author): (&Seat, Author),
-    (parent, given, drawn): Under<'_>,
+    (parent, stamp, given, drawn): Under,
     capped: &[Option<Past>],
     (at, now): (Bookmark, Time),
     round: &mut Round<'_>,
@@ -152,8 +163,8 @@ pub fn opened(
         message: message.clone(),
         task: first.clone(),
         budgets: given,
-        parent: parent.map(|parent| task::id(parent).clone()),
-        stamp: stamp::stamped(parent),
+        parent,
+        stamp,
         set: set_id.clone(),
     };
     let mut opened = send::opened(send, address, making, now);

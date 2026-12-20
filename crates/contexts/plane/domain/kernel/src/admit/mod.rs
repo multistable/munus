@@ -131,6 +131,7 @@ impl Decider for Admit {
             Stated::Revoke(Revoking::Hold(revoke)) => {
                 hold::reads(made, &revoke.hold, principal, round);
             }
+            Stated::Apply(digest) => send::apply::reads(made, digest, principal, now, round),
         }
     }
 
@@ -251,6 +252,7 @@ fn decided<'a>(
             hold::release(made, stated, principal, now, round)
         }
         Stated::Revoke(Revoking::Hold(stated)) => hold::revoke(made, stated, principal, now, round),
+        Stated::Apply(digest) => send::apply::checks(made, digest, principal, now, round),
     }
 }
 
@@ -293,14 +295,31 @@ fn shared<'a>(
 
 /// Holds that each entry an act records as its own, the take it lands and its own entry, carries
 /// the key its retry looks it up by (§9, clause 3): what fell due on its way and what follows it
-/// are the plane's, keyed by the ids derived for them.
+/// are the plane's, keyed by the ids derived for them, and so is the `end` that is all an `apply`
+/// whose plan's pass failed records (§5).
 ///
 /// # Errors
 ///
 /// [`Stop::Fault`] where one is recorded under another key.
 fn keyed_alike(made: &Made, principal: &Principal, verdict: &Verdict) -> Result<(), Stop> {
     let key = made.key(principal);
-    let mut own = verdict.landed.iter().chain(verdict.act.as_ref().ok());
+    let its_own = |entry: &&Entry| match (&made.stated, &entry.author) {
+        (Stated::Apply(_), Author::Plane(_)) => false,
+        (
+            _,
+            Author::Principal {
+                principal: _,
+                seat: _,
+                capacity: _,
+                chain: _,
+            }
+            | Author::Owner(_)
+            | Author::Plane(_),
+        ) => true,
+    };
+    let mut own = (verdict.landed.iter())
+        .chain(verdict.act.as_ref().ok())
+        .filter(its_own);
     if own.all(|entry| recorded_under(entry).as_ref() == Some(&key)) {
         Ok(())
     } else {

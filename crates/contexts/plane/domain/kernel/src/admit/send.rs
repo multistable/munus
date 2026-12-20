@@ -17,6 +17,7 @@ use crate::acts::Made;
 use crate::admit::due;
 use crate::admit::entry::{missed, refused};
 use crate::admit::nearest::nearest;
+use crate::admit::send::guarded::Reading;
 use crate::admit::send::opens::{MESSAGE, SET, TASK};
 use crate::ledger::meter;
 use crate::parties::acting::{self, Attending};
@@ -28,11 +29,12 @@ use crate::saying::send::{self as said, Addressed, Send};
 use crate::saying::{copies, selection};
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Id, Name, Time};
+use crate::shape::ledger::{Id, Name, Space, Time};
 use crate::shape::parties::{Chain, Principal};
 use crate::shape::rules::{Clause, Scope};
 use crate::shape::seats::{Hold, Holder, Seat};
 
+pub(crate) mod apply;
 pub mod approval;
 pub mod ask;
 mod doors;
@@ -74,11 +76,7 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         turned(made, principal, (seat, chain, attended), round);
         return;
     }
-    let opens = roles(send, round);
-    let rules = round.read::<kind::Rules>((Scope::Space(made.space.clone()), Act::Send));
-    if opens {
-        opened(send, rules, round);
-    }
+    let rules = looked_up(&made.space, send, round);
     gated::reads(rules, round);
     if let Some(Ok(lines)) = rules.map(|rules| caps::lines(rules)) {
         caps::reads(&lines, principal, apart(&send.to, rules), now, round);
@@ -107,6 +105,18 @@ pub fn reads(made: &Made, send: &Send, principal: &Principal, now: Time, round: 
         }
     }
     wake::reads(send, rules, principal, now, round);
+}
+
+/// Names the reads of what a send made in `space` is to: the role of each address, the rules that
+/// may match it, and, where its roles let it open its tasks, what [`opened`] names; returns the
+/// rules, where they are known.
+fn looked_up<'r>(space: &Space, send: &Send, round: &mut Round<'r>) -> Option<&'r Vec<Clause>> {
+    let opens = roles(send, round);
+    let rules = round.read::<kind::Rules>((Scope::Space(space.clone()), Act::Send));
+    if opens {
+        opened(send, rules, round);
+    }
+    rules
 }
 
 /// Names, once the chain at the seat a send is made as is known, the turn its registration has
@@ -317,7 +327,9 @@ fn decided(
         to: said::addresses(&send.to),
         reach: said::tasks(send),
     };
-    if let Some(refusal) = guarded::guarded(&counting, send, parent, rules, now, round)? {
+    if let Some(refusal) =
+        guarded::guarded(&counting, send, Reading::Made(parent), rules, now, round)?
+    {
         return Ok(refusal);
     }
     let tasks = opens::seats(send);
@@ -350,7 +362,8 @@ fn decided(
     let served = doors::served(said::addresses(&send.to), now, round)?;
     let author = acting.author(&lent);
     let at = fallen.after(*round.need::<kind::Revision>(())?);
-    let under = (parent, given, drawn);
+    let (parent, stamp) = opens::parented(parent);
+    let under = (parent, stamp, given, drawn);
     let by = (seat, author);
     let verdict = opens::opened(made, send, by, under, &placed, (at, now), round)?;
     let mut verdict = doors::handed(verdict, &served, now);
