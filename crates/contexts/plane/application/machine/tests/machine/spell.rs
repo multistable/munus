@@ -89,11 +89,10 @@ fn an_offer_and_a_set_are_not_spelled_and_each_is_named() {
         tally: Tally::default(),
     });
 
-    let refused: Vec<Result<store::Fact, NotSpelled>> =
-        [Fact::Offer(offer), Fact::Set(set)]
-            .iter()
-            .map(|fact| spell::fact(fact, keys()))
-            .collect();
+    let refused: Vec<Result<store::Fact, NotSpelled>> = [Fact::Offer(offer), Fact::Set(set)]
+        .iter()
+        .map(|fact| spell::fact(fact, keys()))
+        .collect();
 
     assert_eq!(
         refused,
@@ -245,9 +244,10 @@ fn spelled() -> Vec<String> {
     written.extend((cards::cards().iter()).map(|card| spell::door::carded(card, cards::SAYS)));
     let mut planned: Vec<Fact> = gated::gated().into_iter().map(Fact::Gated).collect();
     planned.push(Fact::PlanIndex(gated::index()));
-    written.extend((planned.iter()).map(|fact| {
-        spell::fact(fact, keys()).map_or_else(|_| Vec::new(), |fact| fact.written)
-    }));
+    written
+        .extend((planned.iter()).map(|fact| {
+            spell::fact(fact, keys()).map_or_else(|_| Vec::new(), |fact| fact.written)
+        }));
     written
         .into_iter()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())

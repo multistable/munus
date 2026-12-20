@@ -80,9 +80,9 @@ pub use ledger::{
     Capacity, Card, CardKept, CardSeen, Content, Cursor, CursorKept, Detail, Digest, Door,
     DoorKept, Ending, Entry, Fact, FactKind, Field, FieldType, GatedSeen, GatedState, HeadSeen,
     HoldSeen, Item, MadeAs, MessageSeen, NothingSeen, Plan, PlanSeen, Position, Problem, Pull,
-    PullKept, Purpose, Read, Receipt, Reply,
-    Rung, SeatSeen, Seen, Selection, SelectionSeen, Served, Shown, Signal, Signalled, Skill,
-    Strength, TaskSeen, Thing, Under, Until, Waited, Wake, WakeDecision, Waking,
+    PullKept, Purpose, Read, Receipt, Reply, Rung, SeatSeen, Seen, Selection, SelectionSeen,
+    Served, Shown, Signal, Signalled, Skill, Strength, TaskSeen, Thing, Under, Until, Waited, Wake,
+    WakeDecision, Waking,
 };
 pub use ledger::{
     LARGEST, LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES, line_form,

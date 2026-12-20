@@ -45,8 +45,8 @@ pub use problem::Problem;
 pub use read::{Read, Thing};
 pub use receipt::{Receipt, Wake};
 pub use seen::{
-    CardSeen, GatedSeen, GatedState, HeadSeen, HoldSeen, NothingSeen, Plan, PlanSeen, SeatSeen, Seen,
-    Served, TaskSeen,
+    CardSeen, GatedSeen, GatedState, HeadSeen, HoldSeen, NothingSeen, Plan, PlanSeen, SeatSeen,
+    Seen, Served, TaskSeen,
 };
 pub use signal::{
     AgentSeat, Answer, Bell, Call, Called, Card, Cursor, Door, Pull, Purpose, Reply, Rung, Signal,

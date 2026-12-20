@@ -195,7 +195,17 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
         .collect();
     assert_eq!(
         outcomes,
-        ["admitted", "", "gated", "", "a_later_outcome", "", "", "", ""]
+        [
+            "admitted",
+            "",
+            "gated",
+            "",
+            "a_later_outcome",
+            "",
+            "",
+            "",
+            ""
+        ]
     );
     let decisions: Vec<String> = receipts
         .iter()
@@ -223,7 +233,10 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
     let said: Vec<Option<u64>> = (receipts.iter())
         .map(|receipt| receipt.incarnation.as_ref().map(munus_wire::Natural::get))
         .collect();
-    assert_eq!(said, [None, None, None, None, None, None, None, Some(2), None]);
+    assert_eq!(
+        said,
+        [None, None, None, None, None, None, None, Some(2), None]
+    );
     assert!(
         receipts
             .iter()
@@ -233,7 +246,10 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
         .iter()
         .map(|receipt| receipt.late.as_ref().map_or_default(spelt))
         .collect();
-    assert_eq!(late, ["", "", "", "", "", "canceled", "a_later_ending", "", ""]);
+    assert_eq!(
+        late,
+        ["", "", "", "", "", "canceled", "a_later_ending", "", ""]
+    );
 }
 
 /// Every valid field is written back byte for byte, and each type is there.

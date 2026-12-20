@@ -81,7 +81,12 @@ impl Plan {
     /// Returns the form of a plan made as `made_as` to `to`, in their order, of the content of
     /// digest `content`, against the epoch `epoch`, stating nothing else.
     #[must_use]
-    pub const fn new(made_as: MadeAs, to: Vec<Text>, content: Digest<Content>, epoch: Natural) -> Self {
+    pub const fn new(
+        made_as: MadeAs,
+        to: Vec<Text>,
+        content: Digest<Content>,
+        epoch: Natural,
+    ) -> Self {
         Self {
             made_as,
             to,

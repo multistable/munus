@@ -415,7 +415,10 @@ pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
         EARLIER.len()
     } else {
         let Some(from) = EARLIER.iter().position(|(earlier, _)| *earlier == number) else {
-            let read: Vec<String> = EARLIER.iter().map(|(earlier, _)| earlier.to_string()).collect();
+            let read: Vec<String> = EARLIER
+                .iter()
+                .map(|(earlier, _)| earlier.to_string())
+                .collect();
             return Err(Unread(format!(
                 "the spelling {number}, where {} and {SPELLING} are read",
                 read.join(", ")
@@ -428,5 +431,6 @@ pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
             "a spelling that holds other than one value".to_owned(),
         ));
     }
-    Ok((EARLIER[from..].iter()).fold(object, |object, (_, upgraded)| upgraded(object)))
+    let upgrades = EARLIER.get(from..).unwrap_or_default();
+    Ok((upgrades.iter()).fold(object, |object, (_, upgraded)| upgraded(object)))
 }

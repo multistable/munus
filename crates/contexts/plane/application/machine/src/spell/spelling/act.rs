@@ -94,7 +94,15 @@ fields!(act::Form {
     set,
     context
 });
-fields!(act::Closing { line, rest, default });
+fields!(act::Closing {
+    line,
+    rest,
+    default
+});
 cases!(act::Turned { Turn(first), None });
 cases!(act::Ending { CapacityGone, Refused(first), Expired, Revoke, Stop });
-fields!(act::PlanIndex { seat, digest, gated });
+fields!(act::PlanIndex {
+    seat,
+    digest,
+    gated
+});

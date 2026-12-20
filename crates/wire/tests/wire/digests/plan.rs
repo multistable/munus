@@ -39,7 +39,13 @@ fn stating_two() -> Result<Plan, Error> {
         (text("context")?, text("pause")?),
         (text("deadline")?, text("1209600")?),
     ];
-    Ok(Plan::new(MadeAs::Seat(text("agent/ana")?), to, content, Natural::from(1)).stated(stated))
+    Ok(Plan::new(
+        MadeAs::Seat(text("agent/ana")?),
+        to,
+        content,
+        Natural::from(1),
+    )
+    .stated(stated))
 }
 
 /// Every plan of the known answers has the hashed form and the digest stated: SHA-256 of its form
@@ -69,7 +75,11 @@ fn every_plan_of_the_known_answers_has_the_hashed_form_and_the_digest_stated() {
         .collect();
 
     assert_eq!(answers.len(), 4);
-    assert!(answers.iter().all(|answer| answer.hashed.starts_with(r#"{"plan":{"as":"#)));
+    assert!(
+        answers
+            .iter()
+            .all(|answer| answer.hashed.starts_with(r#"{"plan":{"as":"#))
+    );
     let mut distinct = digests.clone();
     distinct.sort();
     distinct.dedup();
@@ -130,11 +140,16 @@ fn no_content_or_selection_has_a_plan_s_digest() {
     let content = Content::new(form.clone());
     let selection = Selection::new(plan.to.clone());
 
-    assert_ne!(content.digest().unwrap().as_str(), plan.digest().unwrap().as_str());
-    assert_ne!(selection.digest().unwrap().as_str(), plan.digest().unwrap().as_str());
+    assert_ne!(
+        content.digest().unwrap().as_str(),
+        plan.digest().unwrap().as_str()
+    );
+    assert_ne!(
+        selection.digest().unwrap().as_str(),
+        plan.digest().unwrap().as_str()
+    );
     let hashed: serde_json::Value = serde_json::from_str(&plan.hashed().unwrap()).unwrap();
     assert_eq!(hashed, json!({ "plan": form }));
-    let contained: serde_json::Value =
-        serde_json::from_str(&content.hashed().unwrap()).unwrap();
+    let contained: serde_json::Value = serde_json::from_str(&content.hashed().unwrap()).unwrap();
     assert_eq!(contained, json!({ "content": form }));
 }

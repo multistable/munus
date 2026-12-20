@@ -55,7 +55,10 @@ fn spelling_six_s_pinned_bytes_read_as_what_they_were_written_from() {
     assert_eq!(sixth.len(), 39);
     assert_eq!(
         again,
-        seventh[..39].iter().map(|line| Ok((*line).to_owned())).collect::<Vec<_>>()
+        seventh[..39]
+            .iter()
+            .map(|line| Ok((*line).to_owned()))
+            .collect::<Vec<_>>()
     );
     assert_eq!(renumbered, seventh[..39]);
     assert_eq!(seventh.len(), 48);

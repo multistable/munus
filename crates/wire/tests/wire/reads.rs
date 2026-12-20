@@ -191,7 +191,9 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
         .collect();
     assert_eq!(
         capacities,
-        [false, false, false, false, true, false, false, false, false, false]
+        [
+            false, false, false, false, true, false, false, false, false, false
+        ]
     );
     let owners: Vec<bool> = reads
         .iter()
@@ -199,7 +201,9 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
         .collect();
     assert_eq!(
         owners,
-        [false, false, false, false, false, true, false, false, false, false]
+        [
+            false, false, false, false, false, true, false, false, false, false
+        ]
     );
 }
 
@@ -238,8 +242,8 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         keys,
         [
             "task", "task", "task", "task", "seat", "head", "head", "hold", "nothing", "message",
-            "message", "message", "message", "task", "task", "task", "set", "card", "card", "gated",
-            "gated"
+            "message", "message", "message", "task", "task", "task", "set", "card", "card",
+            "gated", "gated"
         ]
     );
     let tasks: Vec<_> = seen

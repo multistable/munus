@@ -82,13 +82,19 @@ fn a_plan_s_answer_and_the_read_of_a_gated_act_enter_as_no_break() {
 #[test]
 fn a_plan_s_receipt_says_its_expiry_and_a_read_of_it_its_form() {
     let receipts: Vec<Receipt> = written_back(RECEIPT_VALID).unwrap();
-    let receipt = receipts.iter().find(|receipt| receipt.plan.is_some()).unwrap();
+    let receipt = receipts
+        .iter()
+        .find(|receipt| receipt.plan.is_some())
+        .unwrap();
     let answered = receipt.plan.as_ref().unwrap();
     let seen = gated().unwrap();
     let read = seen[0].plan.as_ref().unwrap();
     let form = read.form.as_ref().unwrap();
 
-    assert_eq!(answered.expires.as_ref().map(munus_wire::Natural::get), Some(90_000));
+    assert_eq!(
+        answered.expires.as_ref().map(munus_wire::Natural::get),
+        Some(90_000)
+    );
     assert!(answered.form.is_none());
     assert!(receipt.outcome.is_none());
     assert_eq!(receipt.opened.len(), 1);
@@ -96,9 +102,15 @@ fn a_plan_s_receipt_says_its_expiry_and_a_read_of_it_its_form() {
     assert_eq!(Some(&seen[0].expires), answered.expires.as_ref());
     assert_eq!(form.digest().unwrap(), read.digest);
     assert_eq!(answered.digest, read.digest);
-    assert_eq!(Selection::new(form.to.clone()).digest().unwrap(), read.selection);
+    assert_eq!(
+        Selection::new(form.to.clone()).digest().unwrap(),
+        read.selection
+    );
     assert_eq!(seen[0].state, Open::Known(GatedState::Waiting));
-    assert_eq!(seen[0].text, Some(Content::new(json!("Pause new work until Monday."))));
+    assert_eq!(
+        seen[0].text,
+        Some(Content::new(json!("Pause new work until Monday.")))
+    );
     assert_eq!(seen.len(), 2);
     assert!(matches!(&seen[1].state, Open::Unknown(word) if word.as_str() == "a_later_state"));
     assert_eq!(seen[1].waits.as_str(), "approval");

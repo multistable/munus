@@ -19,4 +19,8 @@ fields!(saying::Synopsis {
 });
 cases!(saying::ClosingRule { One, KOfN(first), Majority, All, None });
 cases!(saying::Rest { Cancel, Detach });
-cases!(saying::SetDefault { Stop, Proceed, Escalate });
+cases!(saying::SetDefault {
+    Stop,
+    Proceed,
+    Escalate
+});
