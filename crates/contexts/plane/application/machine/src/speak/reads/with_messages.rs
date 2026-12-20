@@ -34,7 +34,7 @@ use super::{Reading, named, reading, seen};
 use crate::converse::{AGAIN, Asking, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::project::{PIECE, Readers};
-use crate::speak::message::{message_seen, text};
+use crate::speak::message::{Viewed, message_seen, text};
 
 /// A task read with its messages: the task as a read of it shows it, and the messages of it that
 /// were asked for, each as a read of it at the task's head shows it, with what it says.
@@ -357,7 +357,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         for said in said {
             match said {
                 Ok((Shown::Message(message), told)) => {
-                    if let Some(seen) = message_seen(&message, told.as_ref())? {
+                    if let Some(seen) = message_seen(&message, told.as_ref(), Viewed::Read)? {
                         shown.push((message, seen));
                     }
                 }

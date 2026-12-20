@@ -12,14 +12,18 @@ use kernel::shape::seats::Seat;
 
 use super::at_content;
 
-/// Returns the message ana's send leaves to bo, its audience stamped at the grade given.
-pub(crate) fn message_at(grade: Grade) -> Message {
-    let seat = |point: &str| Seat {
+/// Returns the seat `agent/<point>` of the space `work`.
+pub(crate) fn agent(point: &str) -> Seat {
+    Seat {
         space: Space(Name("work".to_owned())),
         role: Name("agent".to_owned()),
         point: Name(point.to_owned()),
-    };
-    let (ana, bo) = (seat("ana"), seat("bo"));
+    }
+}
+
+/// Returns the message ana's send leaves to bo, its audience stamped at the grade given.
+pub(crate) fn message_at(grade: Grade) -> Message {
+    let (ana, bo) = (agent("ana"), agent("bo"));
     let author = Author::Principal {
         principal: Principal(Name("ana".to_owned())),
         seat: ana.clone(),

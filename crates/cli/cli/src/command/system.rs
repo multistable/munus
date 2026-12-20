@@ -152,7 +152,7 @@ impl Plane for SystemPlane {
 
 impl World {
     /// Returns the process's own world: its environment, its working directory, the system's
-    /// random bytes and the client of munus.
+    /// random bytes, the client of munus and its standard input.
     #[must_use]
     pub fn system() -> Self {
         Self::system_noting(None)
@@ -172,5 +172,6 @@ impl World {
             SystemRandom,
             plane,
         )
+        .reading(std::io::stdin())
     }
 }

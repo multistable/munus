@@ -46,7 +46,7 @@ pub struct Problem {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "Problem", transform = coded("reason", Details::Values))]
 struct ProblemLine<'a> {
-    /// The address of the page of the refusal's reason, which names the problem's type.
+    /// The permanent address of the refusal's reason, which names the problem's type.
     #[serde(rename = "type")]
     page: Cow<'a, Text>,
     /// The status of the HTTP answer that carries it, from 400 to 599.
@@ -168,7 +168,7 @@ impl Problem {
         })
     }
 
-    /// Returns the address of the page of the refusal's reason: the problem's `type`, which names the kind of problem it is.
+    /// Returns the permanent address of the refusal's reason: the problem's `type`, which names the kind of problem it is.
     ///
     /// # Examples
     ///

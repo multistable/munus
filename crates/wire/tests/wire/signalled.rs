@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a signal is answered with, and what a read and a signal are made as: the examples of an answer, the closed forms of `as`, and the compatibility rule on their schemas.
 
-use munus_wire::{AgentSeat, MadeAs, Read, Signal, Signalled, Text, Thing};
+use munus_wire::{AgentSeat, MadeAs, Read, Seen, Signal, Signalled, Text, Thing};
 use serde_json::json;
 
 use crate::derived;
@@ -176,6 +176,56 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
 fn every_newer_answer_of_a_signal_is_written_back_and_every_invalid_one_refused() {
     assert_eq!(newer_written_back::<Signalled>(SIGNALLED_NEWER), Ok(4));
     assert_eq!(refused::<Signalled>(SIGNALLED_INVALID), Ok(14));
+}
+
+/// A message to a selection is seen with the selection's digest and count in a turn, and with its
+/// seats too on a read of the message, and never with one seat it is to.
+///
+/// Scenario: a pull's answer that shows a task whose message, said as `agent/ana`, is to a
+/// selection of two seats, with its digest and count alone; a read's answer of that message, with
+/// the two seats in the send's order; and the same read with its count as a JSON number (§4.7;
+/// §13, the read `{message}`).
+///
+/// Expected behavior:
+/// - the two answers are read, and written back by the JSON library byte for byte;
+/// - the turn's message names no seat it is to and no seat of the selection, its count 2;
+/// - the read's lists `agent/cy` then `agent/bo`, under the same digest;
+/// - the count as a JSON number is refused, as every number of 64 bits travels as a string.
+#[test]
+fn a_message_to_a_selection_is_seen_with_its_digest_and_count_and_on_a_read_its_seats() {
+    let digest = "sha256:1420e8f95514c557d667a656fdb9ff53cf97449b8cd7f739b24f33dbd36a86a6";
+    let pull = format!(
+        r#"{{"pull":{{"turn":"u1","shown":[{{"task":"t1","message":{{"author":"agent/ana","selection":{{"digest":"{digest}","count":"2"}}}}}}]}}}}"#
+    );
+    let read = format!(
+        r#"{{"message":{{"author":"agent/ana","selection":{{"digest":"{digest}","count":"2","to":["agent/cy","agent/bo"]}}}}}}"#
+    );
+
+    let pulled: Vec<Signalled> = written_back(&pull).unwrap();
+    let seen: Vec<Seen> = written_back(&read).unwrap();
+    let number = serde_json::from_str::<Seen>(&read.replace(r#""count":"2""#, r#""count":2"#));
+
+    let pulls = pulls(&pulled);
+    let message = &pulls[0].shown[0].message;
+    let selection = message.selection.as_ref().unwrap();
+    assert_eq!((message.to.as_ref(), selection.to.as_ref()), (None, None));
+    assert_eq!(
+        (selection.digest.as_str(), selection.count.get()),
+        (digest, 2)
+    );
+    let Seen::Message(read) = &seen[0] else {
+        panic!("a read of a message is seen as another thing: {seen:?}");
+    };
+    let listed = read
+        .selection
+        .as_ref()
+        .and_then(|selection| selection.to.as_ref());
+    let seats: Vec<&str> = listed.unwrap().iter().map(Text::as_str).collect();
+    assert_eq!(
+        (read.to.as_ref(), seats),
+        (None, vec!["agent/cy", "agent/bo"])
+    );
+    assert!(number.is_err(), "{number:?}");
 }
 
 /// A read is made as a seat or as the scope's owner, as an act is, and a signal as an agent's seat alone.

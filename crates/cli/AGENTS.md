@@ -16,7 +16,7 @@ The row `cli`. Its crates import `wire`, `utils` and one another, and never a co
 - **Every leaf states its time limit, lists `cli::SHARED_REASONS` (`internal_error`, `timed_out`, `invalid_setting`), and states a line of its own, calling its own path, that provokes each other reason it lists but those it names unprovoked (`Command::unprovoked`), which no line `cli::run` runs can give: `serve`'s `port_taken` and its store's refusals, which only a served start gives, and `volume_full`, which only a full volume does; what only a server relays, or a session's world gives a leaf with no `--key`, each held by a session test.** At its limit a leaf is left unfinished while the program prints and exits, so its run must be safe to cut at any step, which no test can hold: a caller of `cli::answer` must exit after `timed_out`.
 - **No leaf's path begins with a key of `describe`** (`Description::KEYS`), so that `describe <key> <name>` reads as one.
 - **The census holds every leaf of `cli::tree()` through the outermost writer, `cli::run`,** in a test's world with no server, and each of its fourteen checks (`cli/tests/cli/census/checks.rs`) fails on a leaf or a run made wrong for it in `cli/tests/cli/planted.rs`; `refusals` also holds the stated lines themselves, and runs the reader's own refusals, made from the declaration, against every leaf. `internal_error` is held once there. **The process is the host's:** its exit status as the system sees it, its streams, the readable form and colour are held by `munus`'s tests and snapshots, never by the census.
-- **A leaf runs in its tree's `World`: environment, working directory, random source and plane; `cli::tree()`'s has none, the program's is `World::system()`.** A session's file lies outside the repository, owner only, each write a draft renamed under its lock; no file, line or argument holds a token or a [credential](../../docs/profile.md). Another live session's file is `no_session`. An act's retry is kept there before its first attempt, and sent again only through `again`.
+- **A leaf runs in its tree's `World`: environment, working directory, standard input, random source and plane; `cli::tree()`'s has none, the program's is `World::system()`.** A session's file lies outside the repository, owner only, each write a draft renamed under its lock; no file, line or argument holds a token or a [credential](../../docs/profile.md). Another live session's file is `no_session`. An act's retry is kept there before its first attempt, and sent again only through `again`.
 - **The words `describe` answers are the specification's table of words, §12,** written to `cli/src/words.rs` by an example, never by hand, and held to the table by `cli/tests/cli/words.rs`.
 
 ## Map
@@ -77,9 +77,9 @@ Never says: vector, for a journey: a vector is the conformance kit's recorded tr
 ## Commands
 
 ```sh
-cargo nextest run -p munus-cli                                          # the crate's tests, the census and its planted leaves
-cargo nextest run -p munus-cli --test cli -E 'test(/^planted::/)'       # the census alone
-cargo nextest run -p munus-client                                       # the client against a scripted server
+cargo nextest run -p munus-cli                                    # the crate's tests, the census and its planted leaves
+cargo nextest run -p munus-cli --test cli -E 'test(/^planted::/)' # the census alone
+cargo nextest run -p munus-client                                 # the client against a scripted server
 cargo xtask gen                                                   # rewrites cli/src/words.rs from docs/spec/kernel.md, with the example `words`; `--check` writes nothing
 cargo run -q -p munus -- describe --human                         # the program, in the readable form
 ```

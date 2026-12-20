@@ -4,9 +4,9 @@
 //! under its seat, its door on this machine ringing a task sent to a key under it before the door
 //! opened and one sent after; a replica joining the live incarnation it read; a new start fencing
 //! the former; a release of a registration that the wrong principal took, whose tasks wait again and
-//! whose seat the right one takes; and a wake that a send asks for, called at such a door, which
-//! answers it `ok` (`woken`). Its door is the one the runtime's path on Postgres rings too
-//! (`postgres/journey.rs`).
+//! whose seat the right one takes; a wake that a send asks for, called at such a door, which
+//! answers it `ok` (`woken`); and one send to fifty keys under it (`selected`). Its door is the one
+//! the runtime's path on Postgres rings too (`postgres/journey.rs`).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -21,6 +21,7 @@ use wire::{MadeAs, Open, Position, Read, Reason, Receipt, Seen, Signal, Text, Th
 use super::drain::eventually;
 use super::running::{RULE, Running, WITHIN, act, dev, registration};
 
+mod selected;
 mod woken;
 
 /// The owner's rule of `review`: any principal eligible, no lease, matched by prefix, a key's.
@@ -108,6 +109,13 @@ impl Drop for Door {
 /// Reads one call from `stream`, answers it with the reply `reply` gives for its body, and returns
 /// its body as JSON.
 fn answered(stream: &TcpStream, reply: fn(&Value) -> &'static str) -> Option<Value> {
+    let came = called(stream)?;
+    replied(stream, reply(&came))?;
+    Some(came)
+}
+
+/// Reads one call from `stream`, and returns its body as JSON.
+fn called(stream: &TcpStream) -> Option<Value> {
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut length = 0;
     loop {
@@ -125,15 +133,18 @@ fn answered(stream: &TcpStream, reply: fn(&Value) -> &'static str) -> Option<Val
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body).ok()?;
-    let came: Value = serde_json::from_slice(&body).ok()?;
-    let reply = format!(r#"{{"reply":"{}"}}"#, reply(&came));
+    serde_json::from_slice(&body).ok()
+}
+
+/// Answers the call read from `stream` with the reply `reply`, under the key `reply`.
+fn replied(stream: &TcpStream, reply: &str) -> Option<()> {
+    let reply = format!(r#"{{"reply":"{reply}"}}"#);
     let answer = format!(
         "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
         reply.len()
     );
     let mut writer = stream;
-    writer.write_all(answer.as_bytes()).ok()?;
-    Some(came)
+    writer.write_all(answer.as_bytes()).ok()
 }
 
 /// The runtime's take of `review/cases` under the id `id`, presenting `incarnation` where given.

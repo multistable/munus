@@ -2,7 +2,9 @@
 //! The act leaves, flat, in the specification's words: `send`, `answer`, `report`, `refuse`,
 //! `release`, `cancel` and `take`: their declarations, and how each runs. Each makes its act as
 //! `made` says, keeps its retry before its first attempt ([`super::act`]), and prints the act's
-//! receipt as one line.
+//! receipt as one line. A `send` to a list reads its addresses as `listed` says.
+
+mod listed;
 
 use std::num::NonZeroU32;
 
@@ -48,8 +50,8 @@ pub(crate) const RELAYED: [Reason; 7] = [
     Reason::CredentialRefused,
 ];
 
-/// One act's leaf, as declared: its path, summary and template, the word its one positional
-/// names, its options, its examples, the line of its own for each reason it lists that a line
+/// One act's leaf, as declared: its path, summary and template, the arguments it requires, its
+/// options, its examples, the line of its own for each reason it lists that a line
 /// provokes, the reasons only a running server relays about it beside [`RELAYED`], and how it
 /// reads its words and runs.
 struct Declared {
@@ -59,11 +61,9 @@ struct Declared {
     summary: &'static str,
     /// Its template.
     template: String,
-    /// The name of its one positional word.
-    positional: &'static str,
     /// Its options, each by name with its schema, its positional word among them.
     options: Map<String, Value>,
-    /// The options it requires, beside its positional word.
+    /// The arguments it requires, its positional word among them where every line gives one.
     required: &'static [&'static str],
     /// Its examples.
     examples: Vec<String>,
@@ -149,9 +149,8 @@ fn tasked(
         path,
         summary,
         template: format!("munus {path} <task>{}", flag.unwrap_or_default()),
-        positional: "task",
         options,
-        required: &[],
+        required: &["task"],
         examples: vec![format!("munus {path} task-1")],
         refusing: vec![
             (Reason::Unsure, format!("munus {path} task-lost")),
@@ -168,11 +167,25 @@ fn tasked(
     }
 }
 
-/// Returns `send`'s options, the seat it is to among them.
+/// Returns `send`'s options, the addresses it is to among them.
 fn sending() -> Map<String, Value> {
     let numbers = |what: &str, least: u64| json!({ "description": what, "type": "integer", "minimum": least, "maximum": 9_007_199_254_740_991_u64 });
+    let address = json!({ "type": "string", "minLength": 1, "maxLength": ARGUMENT });
     [
-        option("to", "The seat the message is to, as `agent/bo`.", ARGUMENT),
+        (
+            "to".to_owned(),
+            json!({
+                "description": "The seat the message is to, as `agent/bo`; two or more words, a list, each of whose seats it is sent to as one selection.",
+                "anyOf": [{ "type": "string" }, { "type": "array", "items": address }],
+                "minLength": 1,
+                "maxLength": ARGUMENT
+            }),
+        ),
+        option(
+            listed::TO_FILE,
+            "A file of the list's addresses, one a line, or `-` for standard input; never beside a word.",
+            DIRECTORY,
+        ),
         option("text", "The message's content, as text.", DIRECTORY),
         option(
             "about",
@@ -220,7 +233,7 @@ fn sending() -> Map<String, Value> {
         ),
         (
             "wake".to_owned(),
-            json!({ "description": "Asks for a wake at the seat, which the receipt says was granted, folded or deferred.", "type": "boolean" }),
+            json!({ "description": "Asks for a wake at the seat, which the receipt says was granted, folded or deferred; a send to a list wakes no one in this version.", "type": "boolean" }),
         ),
         option(
             "as",
@@ -237,13 +250,14 @@ fn send_leaf() -> Declared {
     let line = |rest: &str| format!("munus send agent/bo --text status{rest}");
     Declared {
         path: "send",
-        summary: "Sends a message to a seat, naming the open turn unless `--turn none`.",
+        summary: "Sends a message to a seat, or to each seat of a list as one selection, naming the open turn unless `--turn none`.",
         template: SEND.to_owned(),
-        positional: "to",
         options: sending(),
         required: &["text"],
         examples: vec![
             line(""),
+            "munus send agent/bo agent/cy --text status".to_owned(),
+            "munus send --to-file seats.txt --text status".to_owned(),
             line(" --deadline 7200 --turn none"),
             line(" --wake"),
             line(" --about task-1 --reply-by 7200"),
@@ -264,6 +278,14 @@ fn send_leaf() -> Declared {
             (Reason::InvalidValue, line(" --turn open")),
             (Reason::InvalidUsage, line(" --within 60 --deadline 7200")),
             (Reason::UnknownOption, line(" --content status")),
+            (
+                Reason::SelectionRepeats,
+                "munus send agent/bo agent/bo --text status".to_owned(),
+            ),
+            (
+                Reason::EmptySelection,
+                "munus send --to-file none.txt --text status".to_owned(),
+            ),
         ],
         relayed: &[
             Reason::Repeat,
@@ -290,7 +312,7 @@ fn answer_leaf() -> Declared {
         run_answer,
     );
     "munus answer <task> --text <text>".clone_into(&mut declared.template);
-    declared.required = &["text"];
+    declared.required = &["task", "text"];
     declared.examples = vec!["munus answer task-1 --text ready".to_owned()];
     declared.refusing = vec![
         (
@@ -344,12 +366,10 @@ fn command(declared: &Declared) -> Result<Command, Error> {
         Effect::Act,
         TIMEOUT,
     );
-    let mut required = vec![declared.positional];
-    required.extend(declared.required);
     leaf.parameters = serde_json::from_value(json!({
         "type": "object",
         "properties": declared.options,
-        "required": required,
+        "required": declared.required,
         "additionalProperties": false
     }))?;
     leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
@@ -368,9 +388,19 @@ fn command(declared: &Declared) -> Result<Command, Error> {
     )
 }
 
-/// Reads the one word after `send`'s path as the seat the message is to.
-fn to(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
-    one(leaf, words, "to")
+/// Reads the words after `send`'s path: one as the seat the message is to, two or more as a list,
+/// and none where `--to-file` gives the list, which `listed` reads.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "its signature is `cli::Resolve`'s, which a leaf that refuses words needs"
+)]
+fn to(_: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
+    let to = match words {
+        [] => return Ok(Map::new()),
+        [seat] => Value::from(*seat),
+        list => Value::from(list.to_vec()),
+    };
+    Ok(Map::from_iter([("to".to_owned(), to)]))
 }
 
 /// Reads the one word after the path as the task the act is on.
@@ -396,24 +426,44 @@ fn run(tree: &Tree, args: Map<String, Value>, path: &str, make: Make) -> Ran {
     })
 }
 
-/// Runs `send`, and offers the wait on each task its receipt says it opened, by that task's id:
-/// the receipt's own `id` is the act's, which no wait takes.
+/// Runs `send` to the addresses `listed` reads, and offers what [`waits`] makes of its receipt.
 fn run_send(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let came = acted(tree.world(), "send", &args, send);
+    let world = tree.world();
+    let came = listed::addressed(world, &args).and_then(|sent| acted(world, "send", &sent, send));
     receipted_then("send", args, came, waits)
 }
 
-/// Returns the wait on each task that `receipt` says its send opened, where its id is a word a
-/// line takes.
+/// Returns what a send whose receipt is `receipt` offers next, by the id of a task it opened, where
+/// that id is a word a line takes: the wait on its one task; or, where it opened more than one, as a
+/// send to a list does, the read of the first alone, which names the message whose wait lists them
+/// all, so that the line is as long for a thousand addresses as for two. The receipt's own `id` is
+/// the act's, which no wait takes.
 fn waits(receipt: &wire::Receipt) -> Result<Vec<NextAction>, Error> {
-    (receipt.opened.iter())
+    let tasks: Vec<&str> = (receipt.opened.iter())
         .filter(|opened| opened.kind == Open::Known(FactKind::Task))
         .map(|opened| opened.fact.as_str())
-        .filter(|task| task.chars().count() <= ARGUMENT)
-        .map(|task| {
+        .collect();
+    let offered = match tasks.as_slice() {
+        [] => None,
+        [task] => Some((
+            vec!["wait", *task],
+            "Wait until the task has ended, and read its answer",
+        )),
+        [first, ..] => Some((
+            vec!["read", "task", *first],
+            "Read the first task; it names the message to wait on for what became of each address",
+        )),
+    };
+    (offered.into_iter())
+        .filter(|(words, _)| {
+            words
+                .last()
+                .is_some_and(|task| task.chars().count() <= ARGUMENT)
+        })
+        .map(|(words, why)| {
             Ok(NextAction::new(
-                Text::new(&shell::line(["wait", task]))?,
-                Text::new("Wait until the task has ended, and read its answer")?,
+                Text::new(&shell::line(words))?,
+                Text::new(why)?,
             ))
         })
         .collect()
