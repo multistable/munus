@@ -31,22 +31,24 @@
 use kernel::acts::rule::Rule;
 use kernel::acts::{Answering, Canceling, Releasing, Stated, Taking};
 use kernel::saying::on::{Refuse, Report};
-use kernel::saying::parent::Said as Turned;
-use kernel::saying::send::{Addressed, Send, Topic};
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::Release;
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Digest, Generation, Id, Name, Space, Time};
+use kernel::shape::ledger::{Generation, Id, Name, Space};
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::{Eligible, Match, Seat};
 use serde_json::Value;
-use wire::{Act, ActName, Natural, Open, Text};
+use wire::{Act, ActName, Open, Text};
 
 use crate::machine::Failed;
 
 mod line;
+mod said;
+mod send;
 
 use line::limit;
+use said::Said;
+use send::send;
 
 /// What reads one act's `declared`, and the form it reads, in words.
 type Reading = (
@@ -87,25 +89,6 @@ const READ: [Reading; 9] = [
         refuse,
     ),
 ];
-
-/// What an act's `declared` states, read: its values, in the act's own order, then its pairs, by
-/// name, with the act's space, its content, and the form the act is read in, for a stop.
-pub(super) struct Said<'a> {
-    /// The space the act is made in.
-    space: &'a Space,
-    /// The act's word.
-    word: &'a str,
-    /// The form the act is read in, in words.
-    form: &'static str,
-    /// Each value it states, in its order.
-    values: Vec<&'a str>,
-    /// Each pair of a name and its value, in the order of the names.
-    pairs: Vec<(&'a str, &'a Value)>,
-    /// The act's content, where it has one.
-    content: Option<&'a wire::Content>,
-    /// Whether it asks for a wake, which only a send does (§8.4, rule 7).
-    wake: bool,
-}
 
 /// Returns what `act`, made in `space`, states, as the kernel's `Stated`.
 ///
@@ -153,110 +136,6 @@ fn read_words() -> String {
         .map(|(word, _, _)| format!("`{}`", name_of(*word)))
         .collect();
     names.join(", ")
-}
-
-impl<'a> Said<'a> {
-    /// Reads `act`'s `declared`: its values, then its pairs, each name once and in order.
-    fn read(
-        space: &'a Space,
-        word: &'a str,
-        form: &'static str,
-        act: &'a Act,
-    ) -> Result<Self, Failed> {
-        let mut said = Self {
-            space,
-            word,
-            form,
-            values: Vec::new(),
-            pairs: Vec::new(),
-            content: act.content.as_ref(),
-            wake: act.wake,
-        };
-        for stated in &act.declared {
-            match stated {
-                Value::String(value) if said.pairs.is_empty() => said.values.push(value),
-                Value::Array(pair) => match pair.as_slice() {
-                    [Value::String(name), value]
-                        if said
-                            .pairs
-                            .last()
-                            .is_none_or(|(last, _)| *last < name.as_str()) =>
-                    {
-                        said.pairs.push((name, value));
-                    }
-                    _ => return Err(said.unread()),
-                },
-                Value::String(_)
-                | Value::Null
-                | Value::Bool(_)
-                | Value::Number(_)
-                | Value::Object(_) => return Err(said.unread()),
-            }
-        }
-        Ok(said)
-    }
-
-    /// Returns the stop of a form the machine does not read, naming the one it reads.
-    fn unread(&self) -> Failed {
-        Failed::NotBuilt(format!(
-            "the machine reads a `{}` that states {}, each value before the pairs and the pairs in the order of their names; it reads no other form",
-            self.word, self.form
-        ))
-    }
-
-    /// Returns its values, where it states as many as `count` allows and no pair but those
-    /// `names` lists; else the stop of a form the machine does not read.
-    fn shaped(
-        &self,
-        count: std::ops::RangeInclusive<usize>,
-        names: &[&str],
-    ) -> Result<&[&'a str], Failed> {
-        let listed = (self.pairs.iter()).all(|(name, _)| names.contains(name));
-        if count.contains(&self.values.len()) && listed {
-            Ok(&self.values)
-        } else {
-            Err(self.unread())
-        }
-    }
-
-    /// Returns the value of the pair `name`, where it states one.
-    fn value(&self, name: &str) -> Option<&'a Value> {
-        (self.pairs.iter())
-            .find(|(named, _)| *named == name)
-            .map(|(_, value)| *value)
-    }
-
-    /// Returns the text of the pair `name`, where it states one; a value that is not a text is a
-    /// form the machine does not read.
-    fn text(&self, name: &str) -> Result<Option<&'a str>, Failed> {
-        match self.value(name) {
-            None => Ok(None),
-            Some(Value::String(text)) => Ok(Some(text)),
-            Some(_) => Err(self.unread()),
-        }
-    }
-
-    /// Returns the id of the fact the pair `kind` names, which it states.
-    fn fact(&self, kind: &str) -> Result<Id, Failed> {
-        self.text(kind)?
-            .map(|id| Id(id.to_owned()))
-            .ok_or_else(|| self.unread())
-    }
-
-    /// Returns the whole number of the pair `name`, in a string, where it states one.
-    fn whole(&self, name: &str) -> Result<Option<u64>, Failed> {
-        match self.value(name) {
-            None => Ok(None),
-            Some(value) => serde_json::from_value::<Natural>(value.clone())
-                .map(|natural| Some(natural.get()))
-                .map_err(|_| self.unread()),
-        }
-    }
-
-    /// Returns the time of the pair `name`, the ledger's in seconds, where it states one.
-    fn time(&self, name: &str) -> Result<Option<Time>, Failed> {
-        Ok(self.whole(name)?.map(Time))
-    }
 }
 
 /// Returns the seat `text` names in `space`, written `<role>/<key>`.
@@ -358,88 +237,6 @@ fn take(said: &Said<'_>) -> Result<Stated, Failed> {
         [] if said.pairs.len() == 1 => Ok(Stated::Take(Taking::Task(said.fact("task")?))),
         _ => Err(said.unread()),
     }
-}
-
-/// Reads what a `send` is about (§4.3): a task or a message, by the pair of its kind and its id; and
-/// with `joins`, a task it may only join, which only `true` says, so that one meaning has one form.
-fn topic(said: &Said<'_>) -> Result<Option<Topic>, Failed> {
-    let joins = match said.value("joins") {
-        None => false,
-        Some(Value::Bool(true)) => true,
-        Some(_) => return Err(said.unread()),
-    };
-    let named = match said.value("about") {
-        None if joins => return Err(said.unread()),
-        None => return Ok(None),
-        Some(named) => named.as_array().map(Vec::as_slice),
-    };
-    let Some([Value::String(kind), Value::String(id)]) = named else {
-        return Err(said.unread());
-    };
-    let id = Id(id.clone());
-    match (kind.as_str(), joins) {
-        ("task", true) => Ok(Some(Topic::Joins(id))),
-        ("task", false) => Ok(Some(Topic::Task(id))),
-        ("message", false) => Ok(Some(Topic::Message(id))),
-        _ => Err(said.unread()),
-    }
-}
-
-/// Reads the name a `send` gives its conversation, of [`Act::CONTEXT`] characters at most.
-fn context(said: &Said<'_>) -> Result<Option<Name>, Failed> {
-    match said.text("context")? {
-        None => Ok(None),
-        Some(name) if (1..=Act::CONTEXT).contains(&name.chars().count()) => {
-            Ok(Some(Name(name.to_owned())))
-        }
-        Some(_) => Err(said.unread()),
-    }
-}
-
-/// Reads a `send` to one seat: the digest of its content, which it carries, what it is about, the
-/// name it gives its conversation, the deadline, the time to reply by and the turn it states. What
-/// one part leaves no meaning to is no form it reads, so that nothing a sender states is dropped
-/// unsaid: a name for the conversation beside a fact, whose thread it is in; a deadline on a send
-/// that only joins, which opens nothing to end; a time to reply by on one that joins no task.
-fn send(said: &Said<'_>) -> Result<Stated, Failed> {
-    let pairs = ["about", "context", "deadline", "joins", "reply_by", "turn"];
-    let [to] = said.shaped(1..=1, &pairs)? else {
-        return Err(said.unread());
-    };
-    let (about, conversation) = (topic(said)?, context(said)?);
-    let (deadline, reply_by) = (said.time("deadline")?, said.time("reply_by")?);
-    let meant = match &about {
-        None => reply_by.is_none(),
-        Some(Topic::Joins(_)) => conversation.is_none() && deadline.is_none(),
-        Some(Topic::Task(_)) => conversation.is_none(),
-        Some(Topic::Fact(_) | Topic::Message(_)) => conversation.is_none() && reply_by.is_none(),
-    };
-    if !meant {
-        return Err(said.unread());
-    }
-    let Some(content) = said.content else {
-        return Err(said.unread());
-    };
-    let digest = content.digest().map_err(|_| said.unread())?;
-    let turn = said.text("turn")?.map(|turn| match turn {
-        "none" => Turned::None,
-        named => Turned::Turn(Name(named.to_owned())),
-    });
-    Ok(Stated::Send(Send {
-        to: Addressed::Seat(seat_of(said, to)?),
-        content: Digest(digest.as_str().to_owned()),
-        deadline,
-        expires: None,
-        budget: Vec::new(),
-        turn,
-        parent: None,
-        about,
-        context: conversation,
-        reply_by,
-        copies: 1,
-        set: None,
-        wake: said.wake,
-    }))
 }
 
 /// Reads an `answer` of a task.
