@@ -7,8 +7,9 @@
 use munus_kernel::acts::Stated;
 use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::shape::act::{Ending, Gated, Waits};
-use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
+use munus_kernel::shape::ledger::{Digest, Fact, Id, Outcome, Time};
 use munus_kernel::shape::turn::{Item, Served};
+use munus_kernel::shape::verdict::Verdict;
 
 use super::{end, ends};
 use crate::saying::acts::{AGENTS, one, send};
@@ -17,9 +18,9 @@ use crate::send::selection::seats;
 use crate::talk::seat;
 use crate::time::waits::gating;
 
-/// ana's plan of `content` to the selection of the agents' seats of `points`, expiring at
-/// `expires` where it states it.
-fn planned(world: &mut World, points: &[&str], content: &str, expires: Option<u64>) {
+/// Returns the verdict of ana's plan of `content` to the selection of the agents' seats of
+/// `points`, expiring at `expires` where it states it.
+fn planned(world: &mut World, points: &[&str], content: &str, expires: Option<u64>) -> Verdict {
     let stated = Send {
         to: Addressed::Selection(seats(points)),
         content: Digest(content.to_owned()),
@@ -27,7 +28,7 @@ fn planned(world: &mut World, points: &[&str], content: &str, expires: Option<u6
         plan: true,
         ..send(&seat("agent", "bo"), Vec::new())
     };
-    world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated));
+    world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated))
 }
 
 /// The id `gated act-n`.
@@ -62,14 +63,15 @@ fn a_waiting_plan_ends_expired_at_the_first_pass_at_its_expiry() {
     world.now = Time(86_399);
 
     let early = world.react().expect("a pass built");
+    let waiting = matches!(
+        world.state.facts.get(&gated(1)),
+        Some(Fact::Gated(Gated::Waiting(_)))
+    );
     world.now = Time(90_000);
     let due = world.react().expect("a pass built");
 
     assert!(early.due.is_empty(), "{:?}", early.due);
-    assert!(matches!(
-        world.state.facts.get(&gated(1)),
-        Some(Fact::Gated(Gated::Ended(_)))
-    ));
+    assert!(waiting);
     assert_eq!(
         ends(&world, before),
         [end("expired", 86_400, 90_000, &gated(1))]
@@ -86,7 +88,8 @@ fn a_waiting_plan_ends_expired_at_the_first_pass_at_its_expiry() {
             fact: gated(1),
         }]
     );
-    planned(&mut world, &["bo", "cy"], "x", None);
+    let again = planned(&mut world, &["bo", "cy"], "x", None);
+    assert_eq!(again.act.map(|entry| entry.outcome), Ok(Outcome::Gated));
 }
 
 /// Several gated acts that expire in one pass end in the order they were admitted, whatever the

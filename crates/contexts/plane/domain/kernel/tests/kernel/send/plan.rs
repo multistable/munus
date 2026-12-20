@@ -286,18 +286,19 @@ fn a_plan_is_refused_by_hops_when_it_is_made() {
 #[test]
 fn a_plans_turn_comes_before_repeats() {
     let mut world = World::new(&AGENTS, &[]);
-    world.must(
-        "ana",
-        Some(seat("agent", "ana")),
-        plan(&["bo", "cy"], "the notice"),
-    );
     let again = Send {
         turn: Some(Turned::Turn(name("none-such"))),
         ..planned(Addressed::Selection(seats(&["bo", "cy"])), "the notice")
     };
 
+    let first = world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        plan(&["bo", "cy"], "the notice"),
+    );
     let refused = by(&mut world, "ana", Stated::Send(again));
 
+    assert_eq!(first.act.map(|entry| entry.outcome), Ok(Outcome::Gated));
     assert_eq!(refused, Ok(Err(refusal("no_such_turn"))));
 }
 
