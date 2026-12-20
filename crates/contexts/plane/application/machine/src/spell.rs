@@ -45,11 +45,11 @@ mod spelling;
 pub mod third;
 
 use kernel::saying::{task, turn as turned};
-use kernel::shape::act::Gated;
 use kernel::shape::ledger::{Digest, Entry, Fact, Id, Name, Time};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Hold, Seat};
 use kernel::shape::turn::{Head, Turn};
+use kernel::time::gated;
 use serde_json::{Map, Value};
 use store::Keys;
 
@@ -174,7 +174,7 @@ pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
             "clause",
             clause.put(),
         ),
-        Fact::Gated(gated) => (gated_id(gated).clone(), "gated", gated.put()),
+        Fact::Gated(gated) => (gated::id(gated).clone(), "gated", gated.put()),
         Fact::PlanIndex(index) => (plan(&index.seat, &index.digest), "plan", index.put()),
         Fact::Offer(_) => return Err(NotSpelled("an offer")),
         Fact::Set(_) => return Err(NotSpelled("a set")),
@@ -373,15 +373,6 @@ pub fn plan(seat: &Seat, digest: &Digest) -> Id {
         store::kept::keys::seat(seat),
         digest.0
     ))
-}
-
-/// A gated act's id, the one the plane made for it.
-const fn gated_id(gated: &Gated) -> &Id {
-    match gated {
-        Gated::Waiting(waiting) => &waiting.id,
-        Gated::Passed(passed) => &passed.id,
-        Gated::Ended(ended) => &ended.id,
-    }
 }
 
 /// A hold's id.
