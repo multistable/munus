@@ -167,7 +167,7 @@ fn when_the_sources_cannot_be_read_a_change_affects_every_crate() {
 
 /// Each read of the tree's crates outside their folders, by crate and path,
 /// sorted by path: a new one is added here as it is written.
-const TREE_READS: [(&str, &str); 70] = [
+const TREE_READS: [(&str, &str); 71] = [
     ("xtask", ".cargo/config.toml"),
     ("xtask", ".claude/settings.json"),
     ("xtask", ".env"),
@@ -178,6 +178,7 @@ const TREE_READS: [(&str, &str); 70] = [
     ("xtask", ".github/workflows/release.yml"),
     ("xtask", ".github/workflows/semantic.yml"),
     ("xtask", ".perch"),
+    ("xtask", ".perch/package.json"),
     ("xtask", "AGENTS.md"),
     ("xtask", "CONTRIBUTING.md"),
     ("xtask", "Cargo.lock"),

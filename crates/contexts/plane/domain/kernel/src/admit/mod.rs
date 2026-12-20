@@ -45,7 +45,7 @@ pub(crate) mod task;
 
 use crate::acts::{
     Answering, Asking, Assigned, Canceling, Made, Releasing, Revoking, Stated, Taking, Witnessed,
-    recorded_under,
+    is_recorded_under,
 };
 use crate::parties::acting;
 use crate::shape::ask::{Decider, Fault, Round, Stop, Verdict, kind};
@@ -131,6 +131,7 @@ impl Decider for Admit {
             Stated::Revoke(Revoking::Hold(revoke)) => {
                 hold::reads(made, &revoke.hold, principal, round);
             }
+            Stated::Apply(digest) => send::apply::reads(made, digest, principal, now, round),
         }
     }
 
@@ -251,6 +252,7 @@ fn decided<'a>(
             hold::release(made, stated, principal, now, round)
         }
         Stated::Revoke(Revoking::Hold(stated)) => hold::revoke(made, stated, principal, now, round),
+        Stated::Apply(digest) => send::apply::checks(made, digest, principal, now, round),
     }
 }
 
@@ -291,17 +293,18 @@ fn shared<'a>(
     Ok((principal, recorded.as_ref()))
 }
 
-/// Holds that each entry an act records as its own, the take it lands and its own entry, carries
-/// the key its retry looks it up by (§9, clause 3): what fell due on its way and what follows it
-/// are the plane's, keyed by the ids derived for them.
+/// Holds that each entry an act records as its own, the take it lands and its own entry, is
+/// recorded under the key its retry looks it up by (§9, clause 3), the plane's `end` that is all
+/// an `apply` whose plan's pass failed records among them (§5): what fell due on its way and what
+/// follows it are the plane's, keyed by the ids derived for them.
 ///
 /// # Errors
 ///
 /// [`Stop::Fault`] where one is recorded under another key.
 fn keyed_alike(made: &Made, principal: &Principal, verdict: &Verdict) -> Result<(), Stop> {
     let key = made.key(principal);
-    let mut own = verdict.landed.iter().chain(verdict.act.as_ref().ok());
-    if own.all(|entry| recorded_under(entry).as_ref() == Some(&key)) {
+    let mut own = (verdict.landed.iter()).chain(verdict.act.as_ref().ok());
+    if own.all(|entry| is_recorded_under(entry, &key)) {
         Ok(())
     } else {
         Err(Stop::Fault(Fault(

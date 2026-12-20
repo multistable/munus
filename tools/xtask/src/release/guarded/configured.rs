@@ -27,8 +27,7 @@
 //! holds the aliases of `ALIASES` and no other (cargo ignores an alias of
 //! a built-in command, but an alias wins over an external one, `cargo about`
 //! or `cargo cyclonedx`, which `boms` and the producer run); no `.npmrc`
-//! anywhere in the tree but the site's, which holds `engine-strict=true`
-//! alone and no stated job reads; and no `package.json` at the root. `cargo package` and `cargo publish` run with `--no-verify`, which
+//! anywhere in the tree; and no `package.json` at the root. `cargo package` and `cargo publish` run with `--no-verify`, which
 //! `stated.yml` holds, so no build script or procedural macro of a
 //! dependency runs beside the credential. And every file of the tree that a
 //! stated job's `run` names lies where a change to it runs the stage.
@@ -56,10 +55,6 @@ pub const WOKEN: [&str; 5] = [
 /// The aliases of cargo that `.cargo/config.toml` may hold, each with its
 /// one command: the tool's own, which `boms` runs as `cargo xtask`.
 const ALIASES: [(&str, &str); 1] = [("xtask", "run --locked --quiet --package xtask --")];
-
-/// The one `.npmrc` the tree may hold, and the one setting it may make: the
-/// site's, which no stated job reads.
-const NPMRC: (&str, &str) = ("site/.npmrc", "engine-strict=true");
 
 /// The folders that the search for an `.npmrc` leaves out: git's own, and
 /// what a build or an install writes, which no change commits.
@@ -161,29 +156,19 @@ fn anywhere(system: &dyn System, folder: &Path, name: &str, found: &mut Vec<std:
     }
 }
 
-/// The finding of each `.npmrc` of the tree but the site's in its one form.
+/// The finding of each `.npmrc` of the tree.
 fn npmrc(context: &Context, system: &dyn System) -> Vec<Finding> {
     let mut files = Vec::new();
     anywhere(system, &context.root, ".npmrc", &mut files);
-    let (site, setting) = NPMRC;
     files
         .into_iter()
-        .filter_map(|file| {
+        .map(|file| {
             let path = crate::finding::relative(&file.display().to_string(), &context.root);
-            let admitted = path == site
-                && system.read(&file).is_ok_and(|text| {
-                    text.lines()
-                        .map(str::trim)
-                        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-                        .all(|line| line == setting)
-                });
-            (!admitted).then(|| {
-                at(
-                    &path,
-                    &format!("The tree holds `{path}`, which `npm` reads as the configuration of the project it stands in, as `publish-npm` reads one at the root beside npm's credential and `chooser` in a folder of its own, and the stage admits none but `{site}` holding `{setting}` alone"),
-                    &format!("Take `{path}` out of the tree."),
-                )
-            })
+            at(
+                &path,
+                &format!("The tree holds `{path}`, which `npm` reads as the configuration of the project it stands in, as `publish-npm` reads one at the root beside npm's credential and `chooser` in a folder of its own, and the stage admits none"),
+                &format!("Take `{path}` out of the tree."),
+            )
         })
         .collect()
 }

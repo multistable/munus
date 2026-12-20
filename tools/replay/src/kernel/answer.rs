@@ -25,7 +25,7 @@ use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{
     Bookmark, Entry, Generation, Grouped, Id, Measure, Name, Revision, Time,
 };
-use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Principal};
+use kernel::shape::parties::{Attributes, Capacity, Chain, Principal};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat};
 use kernel::shape::turn::{Cursor, Turn};
@@ -232,16 +232,11 @@ fn without(
     Ok(())
 }
 
-/// The entry recorded under an id by its author, the principal and the seat it named.
-fn recorded(
-    space: &Kernel,
-    (principal, seat, id): &(Principal, Option<Seat>, Id),
-) -> Option<Entry> {
-    space
-        .state
-        .entries
-        .iter()
-        .find(|entry| entry.id == *id && authored(entry, principal, seat.as_ref()))
+/// The entry recorded under `key`: its author's, the principal and the seat it named, or the
+/// plane's that is all its act recorded, as the kernel says (`acts::is_recorded_under`).
+fn recorded(space: &Kernel, key: &(Principal, Option<Seat>, Id)) -> Option<Entry> {
+    (space.state.entries.iter())
+        .find(|entry| kernel::acts::is_recorded_under(entry, key))
         .cloned()
 }
 
@@ -406,23 +401,6 @@ fn offered(space: &Kernel, (seat, principal): &(Seat, Principal)) -> bool {
 /// The fault of a question the driver does not answer.
 fn unanswered(question: &Question) -> Fault {
     Fault(format!("the driver answers no question `{question:?}`"))
-}
-
-/// Whether an entry is the act of `principal` as `seat`, or as none for the scope's owner.
-fn authored(entry: &Entry, principal: &Principal, seat: Option<&Seat>) -> bool {
-    match (&entry.author, seat) {
-        (
-            Author::Principal {
-                principal: who,
-                seat: as_seat,
-                ..
-            },
-            Some(seat),
-        ) => who == principal && as_seat == seat,
-        (Author::Owner(who), None) => who == principal,
-        (Author::Principal { .. } | Author::Plane(_), None)
-        | (Author::Owner(_) | Author::Plane(_), Some(_)) => false,
-    }
 }
 
 /// Every hold the state holds, live or ended.

@@ -52,6 +52,9 @@ pub enum Values {
         /// and for a pair.
         until: Option<Time>,
     },
+    /// How a plan stopped waiting, where an `apply` finds it no longer waits: `passed`, `expired`,
+    /// or the code it ended with at its pass (§5).
+    State(Name),
 }
 
 /// What an act answers its author: what it opened or holds, and the outcome recorded with it,

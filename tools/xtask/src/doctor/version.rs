@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `doctor` reads from text: the version that a tool's version command
-//! prints, a pin from a file of pins, with its line, and the portal's
-//! `packageManager` against its pin of pnpm.
+//! prints, and a pin from a file of pins, with its line.
 
 use super::{CHANNEL, LINT, PinFile, Pinned, Pins, TABLE, TOOLCHAIN_TABLE};
-use crate::doctor::pins::{self, ENGINES, PACKAGE_MANAGER};
 use crate::finding::Finding;
 
 /// Returns the first word of a version command's first line that reads as a
@@ -61,34 +59,12 @@ pub(crate) fn line_of(text: &str, table: &str, key: Option<&str>) -> u32 {
     u32::try_from(index + 1).unwrap_or(u32::MAX)
 }
 
-/// The finding for a `packageManager` of `site/package.json` that is not
-/// `pnpm@` and the version that `engines.pnpm` pins, so that the two never
-/// name two versions.
-pub(super) fn manager(site: &Pins) -> Option<Finding> {
-    let pin = pins::engine(&site.text, Pinned::Pnpm.name())?;
-    let wanted = format!("pnpm@{pin}");
-    let named = pins::package_manager(&site.text);
-    (named.as_deref() != Some(wanted.as_str())).then(|| {
-        Finding::new(
-            LINT,
-            &site.path,
-            pins::line(&site.text, PACKAGE_MANAGER, None),
-            &format!(
-                "`{PACKAGE_MANAGER}` is `{}`, and `{ENGINES}.pnpm` pins {pin}.",
-                named.as_deref().unwrap_or("missing")
-            ),
-            &format!("Set `{PACKAGE_MANAGER}` to `{wanted}`, so that both name one version."),
-        )
-    })
-}
-
 /// The finding for a tool that has no pin in its file.
 pub(super) fn unpinned(tool: Pinned, pins: &Pins) -> Finding {
     let name = tool.name();
     let (entry, table) = match tool.pin_file() {
         PinFile::Manifest => (format!("`{name} = \"<version>\"`"), TABLE),
         PinFile::Toolchain => (format!("`{CHANNEL} = \"<version>\"`"), TOOLCHAIN_TABLE),
-        PinFile::Site => (format!("`\"{name}\": \"<version>\"`"), ENGINES),
     };
     Finding::new(
         LINT,

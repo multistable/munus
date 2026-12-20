@@ -294,6 +294,8 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::EmptySelection => Some(Refusal::empty_selection()),
             Reason::AboutOnASelection => Some(Refusal::about_on_a_selection()),
             Reason::CopiesOnASelection => Some(Refusal::copies_on_a_selection()),
+            Reason::PlanDigest => Some(Refusal::plan_digest()),
+            Reason::PlanEnded => Some(Refusal::plan_ended(&one)),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

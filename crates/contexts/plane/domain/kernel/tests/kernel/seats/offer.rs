@@ -343,7 +343,8 @@ fn ordered(world: &mut World, made: &Made) -> (Result<String, NotBuilt>, Vec<Act
             | Values::Recorded(_)
             | Values::Left(_)
             | Values::Holders(_)
-            | Values::Past { line: _, until: _ } => refusal.code.0,
+            | Values::Past { line: _, until: _ }
+            | Values::State(_) => refusal.code.0,
         },
     });
     let added = world.state.entries[before..]

@@ -75,14 +75,14 @@ jobs:
         uses: $/.github/actions/release-tool
         with:
           name: pnpm
-          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64
+          url: https://github.com/pnpm/pnpm/releases/download/v${{ steps.pins.outputs.pnpm }}/pnpm-linux-x64.tar.gz
           sha256: ${{ steps.pins.outputs.pnpm-sha256 }}
           programs: pnpm
 
-      - name: Install the Node that site/package.json admits
+      - name: Install Node at its pin
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version-file: site/package.json
+          node-version: ${{ steps.pins.outputs.node }}
           package-manager-cache: false
 
       # Every package at the version and the hash its lockfile records, and

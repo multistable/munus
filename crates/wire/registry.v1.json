@@ -984,6 +984,24 @@
       "causes": "A send to a selection states `copies` other than one, none included. A selection opens one task at each of its seats, and copies above one are for a send to a single seat (§4.7).",
       "fix": "Make the send to the selection again with no `copies`; to give one seat several tasks, send to that seat alone with its copies.",
       "details": {}
+    },
+    {
+      "name": "plan_digest",
+      "code": "refused",
+      "message": "The apply names no plan its author made as the seat it acts as.",
+      "causes": "An `apply` names a plan by its digest, and the seat it acts as made no plan under that digest, or another principal made it: a plan is applied only by its author, as the seat it made it as, and an author learns nothing of another's plans (§5, §8.1).",
+      "fix": "Give the apply up, and read the digest the plan's admission answered; apply only a digest that answer gave, as the seat that made the plan.",
+      "details": {}
+    },
+    {
+      "name": "plan_ended",
+      "code": "refused",
+      "message": "The apply names a plan that no longer waits.",
+      "causes": "The plan the `apply` names has passed, has reached its expiry, or was ended at its pass by a check its send failed; `state` says which: `passed`, `expired`, or that check's code. A plan passes once, and a plan cannot be withdrawn: it ends at its expiry where it is not applied (§5, §8.1).",
+      "fix": "Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.",
+      "details": {
+        "state": "How the plan stopped waiting: `passed`, `expired`, or the code its pass was refused with."
+      }
     }
   ]
 }

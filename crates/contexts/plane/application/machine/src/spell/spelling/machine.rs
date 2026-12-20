@@ -39,4 +39,5 @@ cases!(machine::Values {
     Left(first),
     Holders(first),
     Past { line, until },
+    State(first),
 });

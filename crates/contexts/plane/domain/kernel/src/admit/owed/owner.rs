@@ -70,7 +70,8 @@ impl<'a> Seatless<'a> {
             | Stated::Witness(_)
             | Stated::Assign(_)
             | Stated::Release(Releasing::Hold(_))
-            | Stated::Revoke(_) => None,
+            | Stated::Revoke(_)
+            | Stated::Apply(_) => None,
         }
     }
 }

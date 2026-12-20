@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The refusals whose reason carries what the kernel's refusal says beside its code (§8.1): the
 //! nearest names of a lookup that missed, who holds a full seat's places, what is left of a budget,
-//! what an id is recorded for, and the line a message is past with from when its guard admits it.
+//! what an id is recorded for, the line a message is past with from when its guard admits it, and
+//! how a plan stopped waiting.
 
 use kernel::shape::machine::Values;
 use kernel::shape::seats::Holder;
@@ -32,7 +33,8 @@ fn named(values: &Values) -> Result<Vec<Text>, Failed> {
         | Values::Recorded(_)
         | Values::Left(_)
         | Values::Holders(_)
-        | Values::Past { line: _, until: _ } => &[],
+        | Values::Past { line: _, until: _ }
+        | Values::State(_) => &[],
     };
     (nearest.iter())
         .map(|name| {
@@ -52,7 +54,8 @@ pub(super) fn full(values: &Values) -> Result<Refusal, Failed> {
         | Values::Nearest(_)
         | Values::Recorded(_)
         | Values::Left(_)
-        | Values::Past { line: _, until: _ } => &[],
+        | Values::Past { line: _, until: _ }
+        | Values::State(_) => &[],
     };
     let named = (holders.iter())
         .map(|holder| {
@@ -77,8 +80,28 @@ pub(super) fn over_budget(values: &Values) -> Result<Refusal, Failed> {
         | Values::Nearest(_)
         | Values::Recorded(_)
         | Values::Holders(_)
-        | Values::Past { line: _, until: _ } => Err(Failed::Fault(
+        | Values::Past { line: _, until: _ }
+        | Values::State(_) => Err(Failed::Fault(
             "the kernel refused a send `over_budget` that says nothing of what is left".to_owned(),
+        )),
+    }
+}
+
+/// Returns the refusal `plan_ended`, saying how the plan stopped waiting, which the kernel's
+/// refusal carries (§5).
+pub(super) fn plan_ended(values: &Values) -> Result<Refusal, Failed> {
+    match values {
+        Values::State(state) => Text::new(&state.0)
+            .map(|state| Refusal::plan_ended(&state))
+            .map_err(|error| Failed::Fault(format!("how a plan stopped `{}`: {error}", state.0))),
+        Values::None
+        | Values::Nearest(_)
+        | Values::Recorded(_)
+        | Values::Holders(_)
+        | Values::Left(_)
+        | Values::Past { line: _, until: _ } => Err(Failed::Fault(
+            "the kernel refused an apply `plan_ended` that says nothing of how it stopped"
+                .to_owned(),
         )),
     }
 }
@@ -94,7 +117,8 @@ pub(super) fn conflict(values: &Values) -> Result<Refusal, Failed> {
         | Values::Nearest(_)
         | Values::Left(_)
         | Values::Holders(_)
-        | Values::Past { line: _, until: _ } => Err(Failed::Fault(
+        | Values::Past { line: _, until: _ }
+        | Values::State(_) => Err(Failed::Fault(
             "the kernel refused an act `id_conflict` that names nothing recorded under its id"
                 .to_owned(),
         )),
@@ -115,7 +139,8 @@ pub(super) fn at_line(refusal: &Refusal, values: &Values) -> Result<Refusal, Fai
         | Values::Nearest(_)
         | Values::Recorded(_)
         | Values::Left(_)
-        | Values::Holders(_) => Err(Failed::Fault(
+        | Values::Holders(_)
+        | Values::State(_) => Err(Failed::Fault(
             "the kernel refused a message past a line that it does not say".to_owned(),
         )),
     }

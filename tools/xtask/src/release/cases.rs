@@ -32,7 +32,7 @@ pub const CHOOSER_CASES: &str = "packaging/npm/check.js";
 /// Each script of `packaging/` that `uv` runs with its own cases: its path,
 /// the argument that runs them, and how many cases it holds.
 pub const SCRIPTS: [(&str, &str, usize); 5] = [
-    ("packaging/package.py", "check", 118),
+    ("packaging/package.py", "check", 119),
     ("packaging/review.py", "check", 9),
     ("packaging/gate.py", "check", 17),
     ("packaging/published.py", "cases", 16),
@@ -104,7 +104,7 @@ pub fn ask(context: &Context, system: &dyn System) -> Result<Vec<Answer>, Outcom
     }
     let node = Tool::new(
         "node",
-        "Install a Node that `engines.node` of `site/package.json` admits, and put it on `PATH`.",
+        "Install the Node that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names, and put it on `PATH`; `cargo xtask doctor` shows the version.",
     );
     let chooser = node.launch(
         system,

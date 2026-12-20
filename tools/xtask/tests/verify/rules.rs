@@ -652,7 +652,7 @@ fn doctor_reads_the_compiler_s_pin_from_the_toolchain_file_and_finds_a_change() 
 #[test]
 fn doctor_finds_a_toolchain_file_with_no_channel_and_a_compiler_pinned_elsewhere() {
     let manifest = "[package]\nname = \"xtask\"\n\n[package.metadata.pins]\nrustc = \"1.100.0\"\n";
-    let metadata = r#"{"packages":[{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"rustc":"1.100.0","ast-grep":"0.51.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","zizmor":"1.32.0","betterleaks":"1.10.0","helm":"4.3.3"}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}"#;
+    let metadata = r#"{"packages":[{"name":"xtask","manifest_path":"/r/tools/xtask/Cargo.toml","metadata":{"pins":{"rustc":"1.100.0","ast-grep":"0.51.3","cargo-nextest":"0.9.152","uv":"0.13.6","reuse":"6.3.0","cargo-deny":"0.21.0","cargo-shear":"1.14.0","jscpd":"5.4.3","zizmor":"1.32.0","betterleaks":"1.10.0","helm":"4.3.3","node":"26.15.1","pnpm":"12.26.0"}}}],"workspace_root":"/r","target_directory":"/r/target","version":1}"#;
     let fake = Fake::clean()
         .answering("cargo metadata", exits(0, metadata))
         .with_file(MANIFEST, manifest)

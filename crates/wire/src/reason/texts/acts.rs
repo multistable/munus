@@ -85,6 +85,25 @@ pub(super) const NO_SUCH_FACT: &str = "What the act is `about`, the task a cost 
 /// What to do about `no_such_fact`.
 pub(super) const NO_SUCH_FACT_FIX: &str = "Give the act up, and read the id it named; make the act again only with an id that read shows.";
 
+/// The message of `plan_digest`.
+pub(super) const PLAN_DIGEST_MESSAGE: &str =
+    "The apply names no plan its author made as the seat it acts as.";
+
+/// The usual causes of `plan_digest`.
+pub(super) const PLAN_DIGEST: &str = "An `apply` names a plan by its digest, and the seat it acts as made no plan under that digest, or another principal made it: a plan is applied only by its author, as the seat it made it as, and an author learns nothing of another's plans (§5, §8.1).";
+
+/// What to do about `plan_digest`.
+pub(super) const PLAN_DIGEST_FIX: &str = "Give the apply up, and read the digest the plan's admission answered; apply only a digest that answer gave, as the seat that made the plan.";
+
+/// The message of `plan_ended`.
+pub(super) const PLAN_ENDED_MESSAGE: &str = "The apply names a plan that no longer waits.";
+
+/// The usual causes of `plan_ended`.
+pub(super) const PLAN_ENDED: &str = "The plan the `apply` names has passed, has reached its expiry, or was ended at its pass by a check its send failed; `state` says which: `passed`, `expired`, or that check's code. A plan passes once, and a plan cannot be withdrawn: it ends at its expiry where it is not applied (§5, §8.1).";
+
+/// What to do about `plan_ended`.
+pub(super) const PLAN_ENDED_FIX: &str = "Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.";
+
 /// The message of `no_change`.
 pub(super) const NO_CHANGE_MESSAGE: &str = "The act would change nothing.";
 

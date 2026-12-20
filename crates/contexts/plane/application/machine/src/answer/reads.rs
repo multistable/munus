@@ -158,6 +158,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             match read_by(question) {
                 Some(ById::Fact(id)) => facts.push(id),
                 Some(ById::Entries(id)) => entries.push(id),
+                Some(ById::Record(id, plane)) => entries.extend([id, plane]),
                 None => {}
             }
         }
@@ -177,18 +178,19 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .ok_or_else(|| Halt::fault("a read pinned no head".to_owned()))
     }
 
-    /// Answers the entry recorded under an id by its author: the principal, as the seat it named,
-    /// or as none for the scope's owner (§9, clause 3).
+    /// Answers the entry recorded under a key (§9, clause 3): its author's under the key's id, the
+    /// principal as the seat it named or as none for the scope's owner, or the plane's that is all
+    /// its act recorded, under the id derived from the key, as the kernel says
+    /// (`acts::is_recorded_under`).
     pub(super) async fn entry(
         &self,
         asking: &mut Asking<'_>,
         key: &(Principal, Option<Seat>, Id),
         known: &mut Answers,
     ) -> Result<(), Halt> {
-        let (principal, seat, id) = key;
-        let entries = self.entries(asking, id).await?;
-        let found =
-            (entries.into_iter()).find(|entry| authored(&entry.author, principal, seat.as_ref()));
+        let mut entries = self.entries(asking, &key.2).await?;
+        entries.extend(self.entries(asking, &acts::recorded_for(key)).await?);
+        let found = (entries.into_iter()).find(|entry| acts::is_recorded_under(entry, key));
         known.put::<kind::Entry>(key.clone(), found);
         Ok(())
     }
@@ -304,12 +306,16 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-/// What a question reads by id: a row of the facts' table, or the entries recorded under an id.
+/// What a question reads by id: a row of the facts' table, or the entries recorded under an id,
+/// or under each of two.
 enum ById {
     /// The row under this id.
     Fact(Id),
     /// The entries under this id.
     Entries(Id),
+    /// The entries under an act's id and under the id of the plane's entry that may be all the
+    /// act recorded (`acts::recorded_for`).
+    Record(Id, Id),
 }
 
 // jscpd:ignore-start: the closed sum of the kernel's questions, matched in full as the workspace
@@ -333,7 +339,8 @@ fn read_by(question: &Question) -> Option<ById> {
         Question::Keyed((registration, seat)) => {
             Some(ById::Fact(spell::door::ended_key(registration, seat)))
         }
-        Question::Entry((_, _, id)) | Question::Entries(id) => Some(ById::Entries(id.clone())),
+        Question::Entry(key) => Some(ById::Record(key.2.clone(), acts::recorded_for(key))),
+        Question::Entries(id) => Some(ById::Entries(id.clone())),
         Question::Principal(_)
         | Question::Owner(_)
         | Question::Chain(_)
@@ -393,24 +400,3 @@ fn read_entry(bytes: &[u8]) -> Result<Entry, Halt> {
 fn unread(what: &str) -> String {
     format!("a value the store holds does not read back: {what}")
 }
-
-// jscpd:ignore-start: the key of the kernel's `Entry` question, read as its text states it; the
-// replayer's driver reads it so for its own state
-/// Whether `author` is `principal` acting as `seat`, or, where no seat is named, as the scope's
-/// owner.
-fn authored(author: &Author, principal: &Principal, seat: Option<&Seat>) -> bool {
-    match (author, seat) {
-        (
-            Author::Principal {
-                principal: who,
-                seat: as_seat,
-                ..
-            },
-            Some(seat),
-        ) => who == principal && as_seat == seat,
-        (Author::Owner(who), None) => who == principal,
-        (Author::Principal { .. } | Author::Plane(_), None)
-        | (Author::Owner(_) | Author::Plane(_), Some(_)) => false,
-    }
-}
-// jscpd:ignore-end

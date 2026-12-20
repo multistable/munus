@@ -118,6 +118,7 @@ fn forms() -> Vec<(&'static str, Fake, &'static str)> {
         ("T05 `review` hiding the paths it shows", planted(&in_job("review", "        run: python3 -I packaging/review.py | tee -a \"$GITHUB_STEP_SUMMARY\"", "        run: python3 -I packaging/review.py | grep -v '^packaging/' | tee -a \"$GITHUB_STEP_SUMMARY\"")), "The job `review` runs, as its step"),
         ("T06 npm's configuration in a folder of the tree", tree().with_file("/r/bom/munus/.npmrc", "ignore-scripts=false\n"), "The tree holds `bom/munus/.npmrc`"),
         ("T06b the site's npm configuration given another setting", tree().with_file("/r/site/.npmrc", "engine-strict=true\nignore-scripts=false\n"), "The tree holds `site/.npmrc`"),
+        ("T06c the site's npm configuration in the one form it once had", tree().with_file("/r/site/.npmrc", "engine-strict=true\n"), "The tree holds `site/.npmrc`"),
         ("T07 a `package.json` at the root", tree().with_file("/r/package.json", "{\"scripts\": {}}\n"), "The root holds `package.json`"),
         ("T08 a bundle checked without this run's commit", planted(&in_job("publish-github", " --source-digest \"$SHA\" --signer-digest \"$SHA\"", "")), "The job `publish-github` runs, as its step"),
     ];
@@ -821,6 +822,28 @@ fn the_forms_t05_to_t06b_are_findings_whatever_the_record_holds() {
     });
 
     assert_ne!(count, 0);
+    assert_eq!(misses, Vec::<String>::new());
+}
+
+/// The form of the table that `T06c` opens is a finding of the stage, with
+/// the record of the held jobs as it is and with the record written again.
+///
+/// Scenario: the tree's release files, with `site/.npmrc` holding
+/// `engine-strict=true` alone, the one `.npmrc` the stage once admitted, whose
+/// setting the pnpm that the tree pins ignores. The second mode leaves out the
+/// record's own findings, which are all that rewriting the record changes.
+///
+/// Expected behavior:
+/// - the table holds the form;
+/// - the stage runs with no tool failure;
+/// - the form is not missed: with the record as it is, some finding holds the
+///   form's words in the table, and with the record written again, some
+///   finding other than the record's holds them.
+#[test]
+fn the_form_t06c_is_a_finding_whatever_the_record_holds() {
+    let (count, misses) = missed(|form| form.starts_with("T06c"));
+
+    assert_eq!(count, 1);
     assert_eq!(misses, Vec::<String>::new());
 }
 
