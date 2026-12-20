@@ -22,7 +22,6 @@ use crate::admit::due::Fallen;
 use crate::admit::entry::{admitted, stating};
 use crate::admit::send::gated::GATED;
 use crate::admit::send::{guarded, under};
-use crate::ledger::order::next;
 use crate::parties::acting::Attending;
 use crate::parties::capacity::InCapacity;
 use crate::rules::gate;
@@ -122,7 +121,7 @@ pub fn made(
     let form = form(seat, send);
     let digest = round.need::<kind::PlanDigest>(form.clone())?.clone();
     let selection = round.need::<kind::Digest>(to.to_vec())?.clone();
-    let at = fallen.after(*round.need::<kind::Revision>(())?);
+    let at = crate::ledger::order::next(fallen.after(*round.need::<kind::Revision>(())?));
     let mut declared = made.stated.declared();
     declared
         .fields
@@ -132,7 +131,7 @@ pub fn made(
         .push((Name("waits".into()), Said::Waits(Waits::Apply)));
     declared.fields.sort_by(|one, other| one.0.cmp(&other.0));
     let author = acting.author(&InCapacity::Alone);
-    let mut entry = stating(made, author.clone(), declared, next(at), now, &[]);
+    let mut entry = stating(made, author.clone(), declared, at, now, &[]);
     entry.outcome = Outcome::Gated;
     let planned = Planned {
         digest: digest.clone(),

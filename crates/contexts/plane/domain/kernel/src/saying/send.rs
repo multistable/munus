@@ -322,6 +322,8 @@ pub fn opened(send: &Send, at: &Seat, by: Sent, now: Time) -> Opened {
 pub const fn message_of(fact: &Fact) -> Option<&Message> {
     match fact {
         Fact::Message(found) => Some(found),
+        // jscpd:ignore-start: the closed sum of facts, matched in full so that a kind added later
+        // stops the build here
         Fact::Role(_)
         | Fact::Hold(_)
         | Fact::Task(_)
@@ -330,6 +332,7 @@ pub const fn message_of(fact: &Fact) -> Option<&Message> {
         | Fact::Set(_)
         | Fact::Clause(_)
         | Fact::PlanIndex(_) => None,
+        // jscpd:ignore-end
     }
 }
 

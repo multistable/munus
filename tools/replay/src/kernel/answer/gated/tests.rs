@@ -16,7 +16,7 @@ use crate::driver::Built;
 use crate::form::Query;
 use crate::kernel::answer::gated::plan_digest;
 use crate::kernel::answer::{Handed, answer};
-use crate::kernel::tests::{after, gated_send as waiting, unlined};
+use crate::kernel::tests::{after, agents, gated_send as waiting, unlined};
 use crate::kernel::{Kernel, Seeing, read, spell};
 
 /// Returns the seat the kit writes as `text`, in the kit's space.
@@ -162,15 +162,9 @@ fn a_step_that_states_a_gate_is_answered_with_one_charter_s_clause_that_gates_so
 /// A space whose guards have no line but repeats, in which ana and bo registered their agents'
 /// seats and ana planned `x` to `agent/bo`, waiting as `gated act-1`.
 fn planned() -> Kernel {
-    after(
-        &unlined(),
-        &[
-            json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role", "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
-            json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
-            json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
-            json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "plan": true}),
-        ],
-    )
+    let mut steps = agents(&["ana", "bo"]);
+    steps.push(json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "plan": true}));
+    after(&unlined(), &steps)
 }
 
 /// A plan is answered by the seat it was made as and its digest: the plan that seat last made
