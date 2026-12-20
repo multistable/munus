@@ -120,6 +120,48 @@ fn a_card_says_what_the_runtime_said_and_the_address_for_the_rest() {
     assert_eq!(named, none);
 }
 
+/// Send's declaration says how its agent is woken, as its `params`, only where a card is read by
+/// those the seam lets in, as munus's own read of a card is; a card anyone may read says nothing of
+/// it.
+///
+/// Scenario: bo's runtime says it may be woken, and then also that each arrival wakes it; each
+/// card read where cards are for those let in, with the token, and the second where they are
+/// anyone's.
+///
+/// Expected behavior:
+/// - let in: send's `params` are `wakeable` true and `arrivalsWake` false, then both true, and
+///   custody has none;
+/// - anyone's: send is declared with no `params`.
+#[test]
+fn send_s_params_say_how_its_agent_is_woken_where_cards_are_let_in() {
+    let declarations = |cards: Cards, says: &str| {
+        let facing = munus_api_a2a::Facing {
+            cards,
+            ..development()
+        };
+        let edge = Edge::start(Scripted::default().carding("agent/bo", says), facing);
+        let answer = edge.call("GET", &format!("{BO}{CARD}")).send();
+        assert_eq!(answer.status(), 200, "{answer:?}");
+        answer.json()["capabilities"]["extensions"].clone()
+    };
+    let wakeable = r#"{"wakeable":true}"#;
+    let arrivals = r#"{"wakeable":true,"arrivals_wake":true}"#;
+
+    let woken = declarations(Cards::LetIn, wakeable);
+    let each_arrival = declarations(Cards::LetIn, arrivals);
+    let anyone = declarations(Cards::Anyone, arrivals);
+
+    assert_eq!(
+        woken,
+        declared(Some(json!({ "wakeable": true, "arrivalsWake": false })))
+    );
+    assert_eq!(
+        each_arrival,
+        declared(Some(json!({ "wakeable": true, "arrivalsWake": true })))
+    );
+    assert_eq!(anyone, declared(None));
+}
+
 /// An address nobody described has the card of one that can have nobody: nothing in it says which.
 ///
 /// Scenario: the cards of `agent/bo`, whose runtime gave none, of `agent/zed`, which nobody holds,

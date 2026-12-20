@@ -231,44 +231,52 @@ fn a_call_that_names_none_is_answered_as_before_and_one_that_names_them_differs_
     );
 }
 
-/// Each extension named alone is told alone, and echoed alone where the read carries it.
+/// Each extension named alone is told alone, and echoed alone; both named are told both, and a
+/// read, which carries custody alone, is told nothing of send.
 ///
-/// Scenario: `task-1` read over HTTP+JSON naming custody, then send, each alone.
+/// Scenario: on fresh edges over the script of every operation, a message sent over JSON-RPC
+/// naming custody, then send, then both; and `task-1` read over HTTP+JSON naming send alone.
 ///
 /// Expected behavior:
-/// - custody: the task's metadata holds custody alone, no message holds any;
-/// - send: nothing on a read, and no `A2A-Extensions`;
-/// - custody's `A2A-Extensions` is exactly the one named.
+/// - custody alone: the task's metadata holds custody alone, its messages none, and the answer
+///   echoes custody alone;
+/// - send alone: the task's metadata holds send's decision alone, echoed alone;
+/// - both: both, echoed in the order named;
+/// - the read naming send: nothing of ours, and no `A2A-Extensions`.
 #[test]
 fn each_named_extension_is_sent_and_echoed_alone() {
+    let send = |names: &[&str]| {
+        let named = names.iter().map(|name| uri(name)).collect::<Vec<_>>();
+        let edge = Edge::start(every(), development());
+        let call = edge.rpc(BO, "SendMessage", &asking(&json!({})));
+        let answer = call.with("a2a-extensions", &named.join(", ")).send();
+        assert_eq!(
+            answer.header("a2a-extensions"),
+            Some(named.join(", ").as_str())
+        );
+        let task = answer.json()["result"]["task"].clone();
+        let told = ours(&task).into_iter().map(|(key, _)| key);
+        assert_eq!(told.collect::<Vec<_>>(), named, "{task}");
+        task
+    };
+
+    let custody = send(&["custody"]);
+    let decided = send(&["send"]);
+    send(&["custody", "send"]);
     let edge = Edge::start(asked(0), development());
-    let read = |name: &str| {
-        let call = edge.call("GET", &format!("{BO}/tasks/task-1"));
-        let answer = call.with("a2a-extensions", &uri(name)).send();
-        let carried = name == "custody";
-        let used = carried.then(|| uri(name));
-        assert_eq!(answer.header("a2a-extensions"), used.as_deref(), "{name}");
-        answer.json()
-    };
-    let keys = |metadata: &Value| -> Vec<String> {
-        (metadata.as_object().into_iter().flatten())
-            .map(|(key, _)| key.clone())
-            .collect()
-    };
+    let call = edge.call("GET", &format!("{BO}/tasks/task-1"));
+    let read = call.with("a2a-extensions", &uri("send")).send();
 
-    let custody = read("custody");
-    let send = read("send");
-
-    assert_eq!(keys(&custody["metadata"]), [uri("custody")]);
     assert_eq!(
-        keys(&custody["history"][0]["metadata"]),
-        Vec::<String>::new()
+        custody["metadata"][uri("custody")]["position"],
+        "input_required"
     );
     assert_eq!(
-        keys(&custody["status"]["message"]["metadata"]),
-        Vec::<String>::new()
+        decided["metadata"][uri("send")],
+        json!({ "wake": { "decision": "deferred" } })
     );
-    assert_eq!(bare(&send), send);
+    assert_eq!(read.header("a2a-extensions"), None);
+    assert_eq!(bare(&read.json()), read.json());
 }
 
 /// A version of ours munus lacks is ignored, and none other is used in its place.
@@ -297,16 +305,15 @@ fn a_version_munus_lacks_is_ignored_and_none_falls_back() {
     assert_eq!(shouted, none);
 }
 
-/// Every card declares each extension, none required; send says how its agent is woken only where
-/// a card is read by those the seam lets in, as munus's own read of a card is.
+/// Every card declares munus's two extensions, none required, whoever may read it.
 ///
 /// Scenario: bo's runtime says it may be woken; its card read where cards are anyone's, and where
 /// they are for those let in, with the token.
 ///
 /// Expected behavior:
-/// - both declare each in order, each `required: false`, each under the base;
-/// - the public card's send has no `params`; the other's says `wakeable` true and
-///   `arrivalsWake` false.
+/// - both declare custody and then send, and nothing else, each `required: false`, each under the
+///   base;
+/// - the two are the same declarations but for send's `params`, which `cards.rs` holds.
 #[test]
 fn every_extension_is_declared_and_none_required() {
     let machine = || Scripted::default().carding("agent/bo", r#"{"wakeable":true}"#);
@@ -324,15 +331,15 @@ fn every_extension_is_declared_and_none_required() {
     };
 
     let public = read(Cards::Anyone);
-    let let_in = read(Cards::LetIn);
+    let mut let_in = read(Cards::LetIn);
 
     assert_eq!(public, declared(None));
-    assert_eq!(
-        let_in,
-        declared(Some(json!({ "wakeable": true, "arrivalsWake": false })))
-    );
-    for declared in let_in.as_array().unwrap() {
+    let addresses = (public.as_array().unwrap().iter()).map(|declared| declared["uri"].clone());
+    assert_eq!(addresses.collect::<Vec<_>>(), [uri("custody"), uri("send")]);
+    for declared in public.as_array().unwrap() {
         assert_eq!(declared["required"], false);
         assert!(declared["uri"].as_str().unwrap().starts_with(BASE));
     }
+    let_in[1].as_object_mut().unwrap().remove("params");
+    assert_eq!(let_in, public);
 }

@@ -260,7 +260,7 @@ why="bindings::what_is_not_served_says_so_on_both_bindings"
 level="MUST"
 jsonrpc="doesn't apply"
 http_json="doesn't apply"
-why="the card declares four extensions, none of them required"
+why="the card declares two extensions, none of them required"
 
 [CORE-ERR-001]
 level="MUST"

@@ -109,8 +109,8 @@ fn a_task_the_caller_isn_t_shown_says_nothing_through_an_extension() {
 /// says only what was decided of its wake.
 ///
 /// Scenario: the guest, naming every extension and naming none, reads `task-9`, which it is not shown,
-/// over JSON-RPC, and subscribes to it over JSON-RPC and HTTP+JSON; then sends `m1`, which an
-/// owner's rule gates, its wake deferred.
+/// over JSON-RPC and HTTP+JSON, and subscribes to it over both; then sends `m1`, which an owner's
+/// rule gates, its wake deferred.
 ///
 /// Expected behavior:
 /// - each refusal is the same bytes either way, with no `A2A-Extensions`;
@@ -122,6 +122,7 @@ fn a_refused_call_says_nothing_through_an_extension_and_a_gated_send_only_its_wa
     let missing = json!({ "id": "task-9" });
     let refused = [
         edge.rpc(BO, "GetTask", &missing),
+        edge.call("GET", &format!("{BO}/tasks/task-9")),
         edge.rpc(BO, "SubscribeToTask", &missing),
         edge.call("POST", &format!("{BO}/tasks/task-9:subscribe")),
     ];
