@@ -38,8 +38,9 @@ use crate::shape::seats::Seat;
 use crate::time::{expiry, gated};
 
 /// The epoch of its scope's rulebook a plan is made against, which its answer holds: the first,
-/// since no `rule` that applies a plan, and so starts an epoch, is built. It gives way to the epoch
-/// in force in the act's scope once one is (§6.1, law 3; §9, clause 11).
+/// since neither `rule` that starts an epoch is built, one that applies a plan and one that makes a
+/// kind's field required (§6.6). It gives way to the epoch in force in the act's scope once one is
+/// (§6.1, law 3; §9, clause 11).
 pub const EPOCH: Generation = Generation(1);
 
 /// Names the reads a plan's making needs once the chain at the seat it is made as is named: the
