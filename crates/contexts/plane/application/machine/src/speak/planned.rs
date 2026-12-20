@@ -25,7 +25,7 @@ use crate::machine::Failed;
 /// # Errors
 ///
 /// Not built, for a plan that states copies or a line its copies close by, which the machine reads
-/// from no send; a fault, for a seat, an id or a digest the wire does not write.
+/// from no send; a fault, for a seat or an id the wire does not write.
 pub(crate) fn form(form: &Form) -> Result<Plan, Failed> {
     if form.copies != 1 || form.set.is_some() {
         return Err(Failed::NotBuilt(
@@ -37,9 +37,7 @@ pub(crate) fn form(form: &Form) -> Result<Plan, Failed> {
     let to = (form.to.iter())
         .map(|seat| text(&spelled(seat)))
         .collect::<Result<_, _>>()?;
-    let content = Digest::new(&form.content.0).map_err(|error| {
-        Failed::Fault(format!("a plan's content `{}`: {error}", form.content.0))
-    })?;
+    let content = content(&form.content.0)?;
     let deadline = form.deadline.map(|at| at.0.to_string());
     let pairs = [
         ("about", form.about.as_ref().map(|id| id.0.as_str())),
@@ -141,6 +139,20 @@ pub(super) fn seen(gated: &Gated, said: Option<Content>) -> Result<GatedSeen, Fa
     }
     seen.text = said;
     Ok(seen)
+}
+
+/// Returns the digest of a plan's content as its form writes it: `written` itself, where it is the
+/// wire's, as every act the wire carries gives it; otherwise the wire's digest of that text as
+/// content, so that a form whose content a driver admitting the kernel's acts by hand names in its
+/// own words, as the kit's names each by its text, still has a digest, and one that tells it apart.
+///
+/// # Errors
+///
+/// A fault, where the text cannot be hashed, which a text never meets.
+fn content(written: &str) -> Result<Digest<Content>, Failed> {
+    Digest::new(written)
+        .or_else(|_| Content::new(serde_json::Value::String(written.to_owned())).digest())
+        .map_err(|error| Failed::Fault(format!("a plan's content `{written}`: {error}")))
 }
 
 /// Returns the digest `written` as the wire writes it.
