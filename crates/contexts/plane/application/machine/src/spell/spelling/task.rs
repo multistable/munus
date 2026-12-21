@@ -45,6 +45,7 @@ fields!(task::Closed {
     to,
     ended,
     ending,
+    taken_on,
     aside,
     history
 });

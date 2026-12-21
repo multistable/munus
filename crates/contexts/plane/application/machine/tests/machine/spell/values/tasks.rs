@@ -131,6 +131,7 @@ pub fn tasks() -> Vec<Task> {
             to: seat("agent", "bo"),
             ended: Time(20),
             ending,
+            taken_on: None,
             aside: Some(Time(15)),
             history,
         })
