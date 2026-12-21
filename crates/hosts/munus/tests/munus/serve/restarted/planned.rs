@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An apply of a plan of a hundred and twenty keys whose answer its author lost, the built program
-//! killed once the plan passed and started again on the same store (§5; §8.1, step 2): its retry
-//! under its id is answered the same bytes twice, nothing opens twice, and, on the embedded
-//! directory here, the two keys behind a door are each handed once. On Postgres, in
-//! `postgres/planned.rs`, no key is behind a door, and the other 118 keys here are behind none: a
-//! hand is an entry, and the two of them already take the restart on Postgres past the 4 s a test
-//! may take (TEST-027), as 120 of them would here.
+//! An apply of a plan whose answer its author lost, the built program killed once the plan passed
+//! and started again on the same store (§5; §8.1, step 2): its retry under its id is answered the
+//! same bytes twice, nothing opens twice, and, on the embedded directory here, where the plan has
+//! 120 keys, the two behind a door are each handed once. On Postgres, in `postgres/planned.rs`, the
+//! plan has 20 keys and none is behind a door: the claim is the kill's, not the count's, which the
+//! plan of 120 on Postgres holds on its own, and a hand is an entry there, so 120 keys and two
+//! hands take the restart close to or past the 4 s a test may take (TEST-027). The other 118 keys
+//! here are behind none, as 120 hands would take it past that here.
 
 use std::io::Write as _;
 use std::net::TcpStream;
@@ -61,12 +62,12 @@ const fn doors(handed: Handed) -> usize {
     }
 }
 
-/// Returns the plan's keys: the runtime's, under `review/cases`, then the `doors` the porter's
-/// registration covers, under `review/door`, 120 in all.
-fn doored(doors: usize) -> Vec<String> {
+/// Returns the plan's `count` keys: the runtime's, under `review/cases`, then the `doors` the
+/// porter's registration covers, under `review/door`.
+fn doored(doors: usize, count: usize) -> Vec<String> {
     let mut keys = keys();
-    keys.truncate(ADDRESSES - doors);
-    keys.extend((ADDRESSES - doors..ADDRESSES).map(|key| format!("review/door/k{key:03}")));
+    keys.truncate(count - doors);
+    keys.extend((count - doors..count).map(|key| format!("review/door/k{key:03}")));
     keys
 }
 
@@ -82,21 +83,21 @@ fn porter(running: &Running, door: &Door) {
 }
 
 /// Plays the restart on the servers `start` starts, the second once the first is killed: ana plans
-/// `status?` to the 120 keys of [`doored`], the last [`doors`] of them behind the porter's door,
+/// `status?` to the `count` keys of [`doored`], the last [`doors`] of them behind the porter's door,
 /// where `handed` is [`Handed::ByDoor`], and the others under the runtime's registration, which
 /// opens none; she sends her apply of it on a connection of its own and never reads the answer;
 /// once she reads the plan passed, the door rung at each of its keys and the tasks there taken,
 /// the program is killed and started again; she sends the apply again under its id, twice, waits
-/// on the message, and reads `task-121`; and the door is watched for a bell more. Returns what
-/// each came to.
-pub fn applied_across_a_kill(start: impl Fn() -> Running, handed: Handed) -> Value {
+/// on the message, and reads the task after the last, `task-<count + 1>`; and the door, where keys
+/// are behind it, is watched for a bell more. Returns what each came to.
+pub fn applied_across_a_kill(start: impl Fn() -> Running, handed: Handed, count: usize) -> Value {
     let doors = doors(handed);
     let door = Door::open();
     let (mut first, ana, _bo) = served(&start, None);
     if doors > 0 {
         porter(&first, &door);
     }
-    let keys = doored(doors);
+    let keys = doored(doors, count);
     let (digest, plan) = made(&ana, &planned("p1", "ana", &keys, &[]));
     let line = apply("a1", "ana", &digest);
     let lost = unread(&first, "ana", &line);
@@ -107,8 +108,8 @@ pub fn applied_across_a_kill(start: impl Fn() -> Running, handed: Handed) -> Val
     let mut rung: Vec<Value> = (0..doors).map_while(|_| quiet(&door, LONG)).collect();
     let stood = eventually_within(LONG, || {
         let at: Vec<String> = listed(&ana, "ana").into_iter().map(|(_, at)| at).collect();
-        let (waiting, taken) = at.split_at(at.len().min(ADDRESSES - doors));
-        at.len() == ADDRESSES
+        let (waiting, taken) = at.split_at(at.len().min(count - doors));
+        at.len() == count
             && waiting.iter().all(|at| at == "waiting")
             && taken.iter().all(|at| at == "taken")
     });
@@ -121,8 +122,11 @@ pub fn applied_across_a_kill(start: impl Fn() -> Running, handed: Handed) -> Val
     let retried = acted(&ana, &line).unwrap();
     let again = acted(&ana, &line).unwrap();
     let waited = listed(&ana, "ana");
-    let beyond = read(&ana, "ana", Thing::Task(Text::new("task-121").unwrap()));
-    rung.extend(quiet(&door, QUIET));
+    let after = Text::new(&format!("task-{}", count + 1)).unwrap();
+    let beyond = read(&ana, "ana", Thing::Task(after));
+    if doors > 0 {
+        rung.extend(quiet(&door, QUIET));
+    }
 
     let tos: Vec<&str> = waited.iter().map(|(to, _)| to.as_str()).collect();
     let written = |receipt| serde_json::to_string(receipt).unwrap();
@@ -136,18 +140,19 @@ pub fn applied_across_a_kill(start: impl Fn() -> Running, handed: Handed) -> Val
         "retried": written(&retried) == written(&again),
         "waited": [waited.len(), tos == keys],
         "beyond": beyond,
-        "rung": [rung.len(), addresses == keys[ADDRESSES - doors..]],
+        "rung": [rung.len(), addresses == keys[count - doors..]],
     })
 }
 
-/// What the restart [`applied_across_a_kill`] comes to, handed as `handed` says: a plan passed, its
-/// tasks behind no door waiting and those behind the door taken; one answer at each retry; 120
-/// tasks, no 121st; and each key behind the door rung once, across the kill and both retries.
-pub fn applied_once(handed: Handed) -> Value {
+/// What the restart [`applied_across_a_kill`] of a plan of `count` keys comes to, handed as `handed`
+/// says: a plan passed, its tasks behind no door waiting and those behind the door taken; one
+/// answer at each retry; `count` tasks, and no task after them; and each key behind the door rung
+/// once, across the kill and both retries.
+pub fn applied_once(handed: Handed, count: usize) -> Value {
     json!({
         "before": [true, true],
         "retried": true,
-        "waited": [ADDRESSES, true],
+        "waited": [count, true],
         "beyond": {"nothing": {}},
         "rung": [doors(handed), true],
     })
@@ -174,7 +179,7 @@ fn an_apply_whose_answer_was_lost_across_a_kill_is_answered_and_opens_nothing_tw
     let data = missing("munus-planned");
     let words = ["--port", "0", "--data", data.to_str().unwrap()];
 
-    let came = applied_across_a_kill(|| Running::start(&words), Handed::ByDoor);
+    let came = applied_across_a_kill(|| Running::start(&words), Handed::ByDoor, ADDRESSES);
 
-    assert_eq!(came, applied_once(Handed::ByDoor));
+    assert_eq!(came, applied_once(Handed::ByDoor, ADDRESSES));
 }

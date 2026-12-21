@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A plan of a send to a hundred and twenty keys, through the built program on Postgres: the
-//! journey of `regions/planned.rs`, its endings and the restart of `restarted/planned.rs`, on the
-//! other store, the journey and the restart with no door. Each hand is an entry, and on Postgres
-//! even the restart's two take it past the 4 s a test may take (TEST-027); the endings' door is
-//! rung for nothing.
+//! A plan of a send through the built program on Postgres: the journey of `regions/planned.rs` to
+//! a hundred and twenty keys, its endings and the restart of `restarted/planned.rs`, on the other
+//! store, the journey and the restart with no door. Each hand is an entry, and on Postgres even the
+//! restart's two take it past the 4 s a test may take (TEST-027); the endings' door is rung for
+//! nothing. The restart's plan has [`RESTARTED`] keys: its claim is the kill's, which the count
+//! does not change, and 120 keys take it close to that limit on a slow runner.
 
 use std::path::PathBuf;
 
@@ -12,6 +13,9 @@ use super::super::restarted::planned::{Handed, applied_across_a_kill, applied_on
 use super::super::running::Running;
 use super::sql::Database;
 use super::{emptied, folders, migrated, named, settings};
+
+/// How many keys the plan of the restart names: as many as a door test does at most.
+const RESTARTED: usize = 20;
 
 /// Returns the folder of settings that keep a store in a schema of the test's own, `word`'s,
 /// emptied and migrated in the tests' database.
@@ -69,21 +73,21 @@ fn a_plan_ends_when_its_expiry_passes_or_its_pass_fails_on_postgres() {
 /// the same bytes each time, and opens nothing twice, its store on Postgres.
 ///
 /// Scenario: an empty schema, migrated; the built program in development keeping its store there,
-/// where the runtime takes the keys and opens no door; then the restart [`applied_across_a_kill`],
-/// the program killed as a crash would end it and started again on the same settings (§5; §8.1,
-/// step 2).
+/// where the runtime takes the keys and opens no door; then the restart [`applied_across_a_kill`]
+/// of a plan of [`RESTARTED`] keys, the program killed as a crash would end it and started again
+/// on the same settings (§5; §8.1, step 2).
 ///
 /// Expected behavior:
-/// - before the kill, the plan passed, and each of its 120 tasks waits;
+/// - before the kill, the plan of 20 keys passed, and each of its 20 tasks waits;
 /// - after it, the two retries under the apply's id are answered the same bytes;
-/// - the wait on the message lists 120 tasks, each at its key in the plan's order, and `task-121`
-///   is nothing; no door is rung.
+/// - the wait on the message lists 20 tasks, each at its key in the plan's order, and `task-21` is
+///   nothing; no door is rung.
 #[test]
 fn an_apply_whose_answer_was_lost_across_a_kill_opens_nothing_twice_on_postgres() {
     let folder = migrated_in("applied");
     let start = || Running::start_in(&folder, &["--config", "munus.toml"]);
 
-    let came = applied_across_a_kill(start, Handed::Never);
+    let came = applied_across_a_kill(start, Handed::Never, RESTARTED);
 
-    assert_eq!(came, applied_once(Handed::Never));
+    assert_eq!(came, applied_once(Handed::Never, RESTARTED));
 }
