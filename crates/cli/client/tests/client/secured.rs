@@ -48,7 +48,12 @@ fn presenting(authority: &CertifiedIssuer<'static, KeyPair>, name: &str) -> Arc<
 /// A client of `address` written `https`, trusting the PEM bundle `pem`, whose calls are cut 5 s
 /// after their first attempt, pausing at most a millisecond between attempts.
 fn client(address: SocketAddr, pem: &[u8]) -> Client {
-    let server: Server = format!("https://{address}").parse().unwrap();
+    client_of(&address.to_string(), pem)
+}
+
+/// A client of `authority`, a host and a port, written `https`, as [`client`] is.
+fn client_of(authority: &str, pem: &[u8]) -> Client {
+    let server: Server = format!("https://{authority}").parse().unwrap();
     Client::new(server, TOKEN, &principal())
         .unwrap()
         .trusting(pem)
@@ -146,6 +151,48 @@ fn a_server_not_trusted_for_its_host_is_tried_once_and_nothing_is_sent() {
         "one connection each"
     );
     assert_eq!([another.rest().len(), misnamed.rest().len()], [0, 0]);
+}
+
+/// A server written by its name is trusted for the name as written, not for the address it resolves
+/// to: a certificate for `127.0.0.1` alone does not answer for `localhost`, and one for
+/// `localhost` does.
+///
+/// Scenario: two scripted servers over TLS on 127.0.0.1 that would answer the act's receipt, their
+/// certificates signed by the authority the client trusts: the first for `127.0.0.1` alone, the
+/// second for `localhost`. The client sends the act `a1` to each as `https://localhost:<port>`.
+/// `localhost` may resolve to `::1` first, where nothing of the test listens: the client then
+/// tries 127.0.0.1, so the servers count only the connections that reach them.
+///
+/// Expected behavior:
+/// - the first act fails `Untrusted`, `certificate`, after one connection, with nothing sent;
+/// - the second is answered its receipt.
+#[test]
+fn a_server_written_by_its_name_is_trusted_for_the_name_as_written() {
+    let ca = authority();
+    let addressed = Scripted::secured(
+        presenting(&ca, "127.0.0.1"),
+        vec![Step::Answer(200, written(&receipt()))],
+    );
+    let named = Scripted::secured(
+        presenting(&ca, "localhost"),
+        vec![Step::Answer(200, written(&receipt()))],
+    );
+
+    let [by_address, by_name] = [&addressed, &named].map(|server| {
+        let at = format!("localhost:{}", server.address().port());
+        client_of(&at, ca.pem().as_bytes()).act(&space(), &act())
+    });
+
+    let failed = by_address.unwrap_err();
+    let untrusted = Class::Transport(Transport::Untrusted {
+        cause: Distrust::Certificate,
+    });
+    assert_eq!(
+        (failed.class(), failed.may_have_landed()),
+        (&untrusted, false)
+    );
+    assert_eq!((addressed.taken(), addressed.rest().len()), (1, 0));
+    assert_eq!(by_name, Ok(receipt()));
 }
 
 /// A plain HTTP server, called over `https`, answers no handshake: the call ends `Untrusted` with

@@ -25,8 +25,8 @@ use tokio::net::TcpStream;
 use tokio::time::Instant;
 use wire::Problem;
 
-use crate::failure::{Class, Transport, Withheld};
-use crate::private::private;
+use crate::failure::{Class, Transport};
+use crate::private::reachable;
 use crate::server::Server;
 use crate::tls::{self, Tls};
 
@@ -171,18 +171,22 @@ where
 ///
 /// # Errors
 ///
-/// The class [`unconnected`] gives when the lookup fails; [`Withheld::InClear`] where the server
-/// is written `http` and its host resolves to no private address, with no connection made; and
-/// where every address failed, the class [`of_each`] gives of their failures.
+/// The class [`unconnected`] gives when the lookup fails; [`crate::Withheld::InClear`] where the
+/// server is written `http` and its host resolves to no private address, with no connection made;
+/// and where every address failed, the class [`of_each`] gives of their failures.
 async fn connected(server: &Server) -> Result<TcpStream, Class> {
     let resolved = (tokio::net::lookup_host(server.authority()).await)
         .map_err(|error| Class::Transport(unconnected(&error)))?;
-    let addresses: Vec<SocketAddr> = resolved
-        .filter(|address| server.secured() || private(address.ip()))
-        .collect();
-    if addresses.is_empty() && !server.secured() {
-        return Err(Class::Withheld(Withheld::InClear));
-    }
+    first(reachable(resolved, server.secured()).map_err(Class::Withheld)?).await
+}
+
+/// Returns a connection to the first of `addresses` that takes one, tried in turn. It is given
+/// the addresses checked and never the name, since a name may answer otherwise at each lookup.
+///
+/// # Errors
+///
+/// Where every address failed, the class [`of_each`] gives of their failures.
+async fn first(addresses: Vec<SocketAddr>) -> Result<TcpStream, Class> {
     let mut failed = Vec::new();
     for address in addresses {
         match TcpStream::connect(address).await {

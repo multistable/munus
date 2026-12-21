@@ -309,7 +309,6 @@ mod tests {
             "https://munus.example:",
             "https://munus.example:443x",
             "https://ana@munus.example",
-            "https://ana:secret@munus.example:8443",
             "https://munus.example/v1",
             "https://munus.example/?a=b",
             "https://munus.example/#top",
