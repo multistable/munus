@@ -13,14 +13,15 @@
 //! opens nothing and says how the plan ended, as `ended`: the gated act it waited as, the word a
 //! read of that act shows as its `ending`, by the one function that read uses, and the failed
 //! check's values as the refusal of its reason carries them, made by the one function a refused
-//! send's refusal is (`speak::reason`). A retry, whose verdict holds the entry alone, reads the
+//! send's refusal is (`speak::reason`), save the time a rate or burst line next admits, which a
+//! pass does not say (`at_a_pass`). A retry, whose verdict holds the entry alone, reads the
 //! gated act back from the store, as a late act's retry reads its task (`speak/late.rs`); a gated
 //! act that ended never changes, so it says the same.
 
 use kernel::shape::act::{Act, Ended, Ending, Gated, Opens, Waits};
 use kernel::shape::ask::Verdict;
 use kernel::shape::ledger::{Fact as Kept, Id};
-use kernel::shape::machine::{Planned, Reaction};
+use kernel::shape::machine::{Planned, Reaction, Refusal as Refused, Values};
 use store::{Anchor, Beside, Ledger};
 use wire::{Content, Fact, FactKind, GatedSeen, GatedState, Natural, Open, PlanSeen, Receipt};
 
@@ -106,10 +107,36 @@ fn spoken(kept: &Ended) -> Result<wire::Ended, Failed> {
     let word = kernel::time::gated::word(&kept.ending);
     let mut ended = wire::Ended::new(text(&kept.id.0)?, text(word)?);
     if let Ending::Refused(refusal) = &kept.ending {
-        let (refused, _) = super::reason("pass of a plan", refusal)?;
+        let (refused, _) = super::reason("pass of a plan", &at_a_pass(refusal))?;
         ended.details.clone_from(refused.details());
     }
     Ok(ended)
+}
+
+/// Returns `refusal`, the check that failed at a plan's pass, as the pass says it: a rate or burst
+/// line with no time it next admits. The kernel judges a pass adding nothing to the window, so that
+/// time is when the ended plan's own count leaves it; but that plan is never applied again, and a
+/// plan made again counts its list again, and is told its own time, if any, at its making.
+fn at_a_pass(refusal: &Refused) -> Refused {
+    match &refusal.values {
+        Values::Past {
+            line,
+            until: Some(_),
+        } => Refused {
+            values: Values::Past {
+                line: line.clone(),
+                until: None,
+            },
+            ..refusal.clone()
+        },
+        Values::Past { until: None, .. }
+        | Values::None
+        | Values::Nearest(_)
+        | Values::Recorded(_)
+        | Values::Left(_)
+        | Values::Holders(_)
+        | Values::State(_) => refusal.clone(),
+    }
 }
 
 /// Returns `receipt`, the answer of an act the kernel answered as a plan, `planned`: the gated act

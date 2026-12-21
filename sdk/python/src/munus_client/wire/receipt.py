@@ -112,8 +112,9 @@ MadeAsSeat = TypedDict(
 
 # How the plan an `apply` named ended at its pass, where a check failed there (§5): the gated act
 # the plan waited as, the word a read of that act shows as its `ending`, and the failed check's
-# values, as the refusal of that check's reason carries them, so that one check reads the same at a
-# plan's pass and at a send.
+# values, as the refusal of that check's reason carries them, without the time a rate or burst line
+# next admits: at a pass that time would be when the ended plan's own count leaves the line, which
+# no act can use, and a plan made again is told its own at its making.
 Ended = TypedDict(
     "Ended",
     {
