@@ -119,7 +119,8 @@ fn invalid(option: &str, value: &str, expected: &str) -> Stopped {
 /// # Errors
 ///
 /// [`Stopped::Refused`] with `empty_selection` where there is none, with `invalid_value` for the
-/// first address that is not one, and else with `selection_repeats` where one is given twice.
+/// first address that is not one, and else with `selection_repeats` where one is given twice,
+/// naming the first given twice: the one whose second mention comes first.
 fn checked(addresses: &[&str], option: &str) -> Result<(), Stopped> {
     if addresses.is_empty() {
         return Err(Stopped::Refused(Box::new(Refusal::empty_selection())));
@@ -133,10 +134,14 @@ fn checked(addresses: &[&str], option: &str) -> Result<(), Stopped> {
         return Err(invalid(option, odd, &expected));
     }
     let mut seen = BTreeSet::new();
-    if addresses.iter().all(|address| seen.insert(*address)) {
-        Ok(())
-    } else {
-        Err(Stopped::Refused(Box::new(Refusal::selection_repeats())))
+    match addresses.iter().find(|address| !seen.insert(**address)) {
+        None => Ok(()),
+        Some(twice) => {
+            let twice = Text::new(twice)?;
+            Err(Stopped::Refused(Box::new(Refusal::selection_repeats(
+                &twice,
+            ))))
+        }
     }
 }
 

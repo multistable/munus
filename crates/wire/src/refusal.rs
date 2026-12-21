@@ -64,6 +64,13 @@ impl Refusal {
         }
     }
 
+    /// Returns this refusal carrying the text `value` under `key`, a key beside those its reason
+    /// declares.
+    pub(crate) fn carrying(mut self, key: &str, value: &str) -> Self {
+        (self.details).insert(key.to_owned(), Value::from(value));
+        self
+    }
+
     /// Returns the refusal with `items` named under `key` as a list of texts beyond the keys its
     /// reason declares, as the plane names the nearest names of a lookup that missed, or who holds a
     /// full seat's places.

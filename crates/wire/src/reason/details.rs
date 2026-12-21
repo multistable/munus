@@ -320,7 +320,7 @@ impl Reason {
     /// use munus_wire::Reason;
     ///
     /// assert_eq!(Reason::Full.also()[0].0, "holders");
-    /// assert!(Reason::Repeat.also().is_empty());
+    /// assert!(Reason::Hops.also().is_empty());
     /// ```
     #[must_use]
     pub fn also(self) -> &'static [(&'static str, &'static str)] {

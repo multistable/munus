@@ -10,11 +10,16 @@ The client sent a message again under another id, after an answer it did not get
 
 ## What to do
 
-Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else.
+If `count` is every address, the earlier send already reached each: do not send again; wait on its message. If fewer, leave those addresses out, `address` the first; a wait on the earlier message lists them.
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `address` | The first of the send's addresses, in the order it states them, that holds an unattended copy of the same message from the seat the send is made as, as `<role>/<key>`: a text, always carried. |
+| `count` | How many of the send's addresses hold such a copy, `address` among them: a whole number as a text, always carried. Where it is every address the send names, the send is the earlier one again. |
 
 ## See also
 

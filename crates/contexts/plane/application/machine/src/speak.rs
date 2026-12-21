@@ -319,7 +319,7 @@ const REASONS: [Reasoned; 58] = [
     ("id_conflict", valued::conflict),
     ("pair", |values| valued::at_line(&Refusal::pair(), values)),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
-    ("repeat", |_| Ok(Refusal::repeat())),
+    ("repeat", valued::repeat),
     ("not_holder", |_| Ok(Refusal::not_holder())),
     ("not_custodian", |_| Ok(Refusal::not_custodian())),
     ("not_owed", |_| Ok(Refusal::not_owed())),
@@ -337,8 +337,8 @@ const REASONS: [Reasoned; 58] = [
     ("hops", |_| Ok(Refusal::hops())),
     ("cap", |_| Ok(Refusal::cap())),
     ("share", |_| Ok(Refusal::share())),
-    ("selection_cap", |_| Ok(Refusal::selection_cap())),
-    ("selection_repeats", |_| Ok(Refusal::selection_repeats())),
+    ("selection_cap", valued::selection_cap),
+    ("selection_repeats", valued::selection_repeats),
     ("empty_selection", |_| Ok(Refusal::empty_selection())),
     ("about_on_a_selection", |_| {
         Ok(Refusal::about_on_a_selection())

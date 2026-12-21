@@ -99,14 +99,15 @@ fn a_send_states_one_word_as_its_seat_and_more_or_a_file_as_a_list() -> Result<(
 ///
 /// Scenario: in a place whose session is `ana`'s and that has no standard input, `munus send ...
 /// --text status` to `agent/bo agent/bo`; with `--to-file twice.txt`, which names `agent/bo`
-/// twice; to `agent/bo deadline`; with `--to-file odd.txt`, which holds `agent/bo` and `deadline`;
+/// twice; to `agent/bo agent/cy agent/cy agent/bo`; to `agent/bo deadline`; with `--to-file odd.txt`, which holds `agent/bo` and `deadline`;
 /// with `--to-file nowhere.txt`, which is not there; with `--to-file -`; with `--to-file none.txt`,
 /// which holds a blank line and no address; to `agent/bo` with `--to-file seats.txt` too; and to no
 /// address at all.
 ///
 /// Expected behavior:
-/// - the two repeats are refused `selection_repeats`, and the file of no address `empty_selection`
-///   (§4.7);
+/// - the repeats are refused `selection_repeats`, naming the address given twice whose second
+///   mention comes first, `agent/bo`, `agent/bo` then `agent/cy`; and the file of no address
+///   `empty_selection` (§4.7);
 /// - `deadline` is refused `invalid_value`, as an address `<role>/<key>`, named as `<to>` and as
 ///   `--to-file`; the missing file and the missing input as files this user can read;
 /// - words beside a file, and no address, are refused `invalid_usage`, with the command's template;
@@ -119,9 +120,10 @@ fn what_a_list_cannot_be_is_refused_before_any_call() -> Result<(), Failed> {
         ("odd.txt", "agent/bo\ndeadline\n"),
     ];
     let tree = held(&place, &files)?;
-    let lines: [&[&str]; 9] = [
+    let lines: [&[&str]; 10] = [
         &["agent/bo", "agent/bo"],
         &["--to-file", "twice.txt"],
+        &["agent/bo", "agent/cy", "agent/cy", "agent/bo"],
         &["agent/bo", "deadline"],
         &["--to-file", "odd.txt"],
         &["--to-file", "nowhere.txt"],
@@ -151,12 +153,13 @@ fn what_a_list_cannot_be_is_refused_before_any_call() -> Result<(), Failed> {
         json!("invalid_usage"),
         json!({ "usage": "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--wake] [--as <as>]" }),
     );
-    let repeats = (json!("selection_repeats"), json!({}));
+    let repeats = |at: &str| (json!("selection_repeats"), json!({ "address": at }));
     assert_eq!(
         seen,
         [
-            repeats.clone(),
-            repeats,
+            repeats("agent/bo"),
+            repeats("agent/bo"),
+            repeats("agent/cy"),
             invalid("<to>", "deadline", address),
             invalid("--to-file", "deadline", address),
             invalid("--to-file", "nowhere.txt", &readable),

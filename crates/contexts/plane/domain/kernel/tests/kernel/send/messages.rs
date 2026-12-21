@@ -20,7 +20,7 @@ use crate::saying::acts::{AGENTS, by, send};
 use crate::saying::joined::about;
 use crate::saying::world::{Came, World};
 use crate::send::ask::{asking, members, stated};
-use crate::send::selection::{ruled, seats, selected};
+use crate::send::selection::{repeated, ruled, seats, selected};
 use crate::talk::{kinds, line, lined, name, per, principal, seat};
 
 /// A space of the agents ana, bo, cy and di, ana and bo binding `review/space`, two places, under
@@ -309,7 +309,7 @@ fn a_pair_counts_its_exchanges_in_either_direction_and_no_other_pair() {
 /// on messages, repeats, the rate, the burst and the limit for a pair, in that order").
 ///
 /// Expected behavior:
-/// - the same message again is refused `repeat`;
+/// - the same message again is refused `repeat`, naming `agent/bo`, of a count of 1;
 /// - the next is refused `rate`, then `burst`, then `pair`, as the earlier lines are dropped.
 #[test]
 fn the_guards_on_messages_come_after_repeats_in_the_order_rate_burst_pair() {
@@ -334,7 +334,7 @@ fn the_guards_on_messages_come_after_repeats_in_the_order_rate_burst_pair() {
     assert_eq!(
         refused,
         [
-            Ok(Err(ruled("repeat", "repeats"))),
+            Ok(Err(repeated(seat("agent", "bo"), 1))),
             Ok(Err(past("rate", (1, 3_600), Some(3_600)))),
             Ok(Err(past("burst", (1, 60), Some(60)))),
             Ok(Err(past("limit for a pair", (1, 86_400), None))),

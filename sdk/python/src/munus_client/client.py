@@ -177,6 +177,17 @@ def _eligible(eligible: Literal["any"] | Sequence[str] | None) -> str | list[str
     return named
 
 
+def _named_twice(seats: Sequence[str]) -> str | None:
+    """The seat of a list named a second time first, in the list's order, which `selection_repeats`
+    names as its `address`; None where each is named once."""
+    seen: set[str] = set()
+    for seat in seats:
+        if seat in seen:
+            return seat
+        seen.add(seat)
+    return None
+
+
 class _NoAnswer(Exception):
     """No whole answer came: `sent` where the request may have reached the server, and `nowhere`
     where the server's host cannot be reached, which is never tried again."""
@@ -374,8 +385,8 @@ class Client:
         the plane reads it as one selection and opens a task at each of its seats, its receipt's
         `opened` naming their message, the root of the copies, or the one task of a list of one, and
         giving no outcome (§4.7, §13). A list that names no seat raises `EmptySelection`, and one
-        that names a seat twice `SelectionRepeats`, before anything is sent, as the plane refuses
-        each; the plane refuses a list beside `about` or `thread`, `about_on_a_selection`.
+        that names a seat twice `SelectionRepeats`, its `address` the seat whose second mention
+        comes first, before anything is sent, as the plane refuses each; the plane refuses a list beside `about` or `thread`, `about_on_a_selection`.
 
         `about` names a task: from one of its two seats to the other, what is sent joins the task
         while it is open, and the receipt's `opened` names the message; else it opens a new one.
@@ -401,8 +412,9 @@ class Client:
         declared: list[Any] = [to if isinstance(to, str) else list(to)]
         if not isinstance(to, str) and not to:
             raise EmptySelection(digest.problem("empty_selection", {}))
-        if not isinstance(to, str) and len(set(to)) < len(to):
-            raise SelectionRepeats(digest.problem("selection_repeats", {}))
+        twice = None if isinstance(to, str) else _named_twice(to)
+        if twice is not None:
+            raise SelectionRepeats(digest.problem("selection_repeats", {"address": twice}))
         if about is not None:
             declared.append(["about", ["task", about]])
         if thread is not None:

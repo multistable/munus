@@ -65,25 +65,33 @@ def test_a_list_of_no_seat_or_that_names_a_seat_twice_is_refused_before_it_is_se
     """A list that names no seat, and one that names a seat twice, each raise the plane's refusal
     before anything is sent.
 
-    Scenario: ana and bo each register at their own seat; ana sends one message to an empty list,
-    then another to bo's seat twice, as a list.
+    Scenario: ana, bo and cy each register at their own seat; ana sends one message to an empty
+    list, then another to bo's seat twice, then one to the list of bo, cy, cy and bo.
 
     Expected behavior:
-    - the first raises `EmptySelection`, the registry's `empty_selection`, and the second
-      `SelectionRepeats`, its `selection_repeats`, each with no detail and no status;
-    - bo's seat is served nothing.
+    - the first raises `EmptySelection`, the registry's `empty_selection`, with no detail, and the
+      others `SelectionRepeats`, its `selection_repeats`, whose `address` is the seat whose second
+      mention comes first, bo's then cy's; none has a status;
+    - bo's seat and cy's are served nothing.
     """
     ana, from_ = registered(server, "ana")
     _, bo = registered(server, "bo")
+    _, cy = registered(server, "cy")
 
     with pytest.raises(EmptySelection) as empty:
         ana.send(from_, [], "status?")
     with pytest.raises(SelectionRepeats) as twice:
         ana.send(from_, [bo, bo], "status?")
+    with pytest.raises(SelectionRepeats) as later:
+        ana.send(from_, [bo, cy, cy, bo], "status?")
 
-    raised = [(error.value.reason, error.value.details, error.value.status) for error in (empty, twice)]
-    assert raised == [("empty_selection", {}, 0), ("selection_repeats", {}, 0)]
-    assert server.unattended(bo) == "0"
+    raised = [(error.value.reason, error.value.details, error.value.status) for error in (empty, twice, later)]
+    assert raised == [
+        ("empty_selection", {}, 0),
+        ("selection_repeats", {"address": bo}, 0),
+        ("selection_repeats", {"address": cy}, 0),
+    ]
+    assert (server.unattended(bo), server.unattended(cy)) == ("0", "0")
 
 
 def test_a_list_about_a_task_is_refused_by_the_plane(server):

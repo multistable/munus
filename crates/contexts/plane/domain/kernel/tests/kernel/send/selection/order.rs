@@ -6,14 +6,13 @@
 use munus_kernel::acts::Stated;
 use munus_kernel::saying::send::Topic;
 use munus_kernel::shape::ledger::Id;
-use munus_kernel::shape::machine::{Refusal, Values};
 use munus_kernel::shape::saying::ClosingRule;
 use munus_kernel::shape::seats::Seat;
 
-use super::{ruled, selected};
+use super::{capped, missed_at, selected, twice};
 use crate::saying::acts::{AGENTS, by, refusal, send};
 use crate::saying::world::World;
-use crate::talk::{line, name, seat};
+use crate::talk::{line, seat};
 
 /// Returns `stated`, a send, stating `copies` copies.
 fn in_copies(mut stated: Stated, copies: u32) -> Stated {
@@ -31,7 +30,7 @@ fn in_copies(mut stated: Stated, copies: u32) -> Stated {
 /// (§8.1: "a selection's repeated seats, then its size").
 ///
 /// Expected behavior:
-/// - it is refused `selection_repeats`, under no guard.
+/// - it is refused `selection_repeats`, under no guard, naming `agent/s0`.
 #[test]
 fn a_selection_both_repeated_and_past_its_size_is_refused_for_its_repeated_seat() {
     let mut world = World::new(&AGENTS, &[]);
@@ -42,7 +41,7 @@ fn a_selection_both_repeated_and_past_its_size_is_refused_for_its_repeated_seat(
 
     let came = by(&mut world, "ana", selected(&many, None, 0, None));
 
-    assert_eq!(came, Ok(Err(refusal("selection_repeats"))));
+    assert_eq!(came, Ok(Err(twice(seat("agent", "s0")))));
 }
 
 /// A selection with two addresses whose roles are not declared is refused at the first of them in
@@ -55,7 +54,8 @@ fn a_selection_both_repeated_and_past_its_size_is_refused_for_its_repeated_seat(
 /// the nearest valid values).
 ///
 /// Expected behavior:
-/// - it is refused `undeclared`, under no guard, with `agent` alone as the nearest declared role.
+/// - it is refused `undeclared`, under no guard, naming `agnt/cy`, with `agent` alone as the
+///   nearest declared role.
 #[test]
 fn a_selection_is_refused_undeclared_with_the_nearest_roles_of_its_first_address_that_misses() {
     let mut world = World::new(&AGENTS, &[]);
@@ -63,14 +63,7 @@ fn a_selection_is_refused_undeclared_with_the_nearest_roles_of_its_first_address
 
     let came = by(&mut world, "ana", selected(&to, None, 0, None));
 
-    assert_eq!(
-        came,
-        Ok(Err(Refusal {
-            code: name("undeclared"),
-            rule: None,
-            values: Values::Nearest(vec![name("agent")]),
-        }))
-    );
+    assert_eq!(came, Ok(Err(missed_at(seat("agnt", "cy"), &["agent"]))));
 }
 
 /// A selection about a fact is refused once its addresses are looked up and before its repeated
@@ -86,8 +79,8 @@ fn a_selection_is_refused_undeclared_with_the_nearest_roles_of_its_first_address
 ///
 /// Expected behavior:
 /// - about `task-1`, and about `t99`, it is refused `about_on_a_selection`, under no guard;
-/// - with an address whose role is not declared, the lookup comes first: `undeclared`, with
-///   `agent` as the nearest declared role;
+/// - with an address whose role is not declared, the lookup comes first: `undeclared`, naming
+///   `agnt/cy`, with `agent` as the nearest declared role;
 /// - naming `agent/bo` twice, it is refused `about_on_a_selection`, before its repeated seat;
 /// - in two copies, it is refused `about_on_a_selection`, not `copies_on_a_selection`.
 #[test]
@@ -123,14 +116,7 @@ fn a_selection_about_a_fact_is_refused_after_its_lookups_and_before_its_repeated
 
     assert_eq!(on_a_task, Ok(Err(refusal("about_on_a_selection"))));
     assert_eq!(on_nothing, Ok(Err(refusal("about_on_a_selection"))));
-    assert_eq!(
-        missed,
-        Ok(Err(Refusal {
-            code: name("undeclared"),
-            rule: None,
-            values: Values::Nearest(vec![name("agent")]),
-        }))
-    );
+    assert_eq!(missed, Ok(Err(missed_at(seat("agnt", "cy"), &["agent"]))));
     assert_eq!(twice, Ok(Err(refusal("about_on_a_selection"))));
     assert_eq!(copied, Ok(Err(refusal("about_on_a_selection"))));
 }
@@ -205,8 +191,10 @@ fn a_selection_of_no_seats_is_refused_after_its_seat_and_fact_and_before_its_cop
 ///
 /// Expected behavior:
 /// - in two copies, and in none, it is refused `copies_on_a_selection`, under no guard;
-/// - naming a seat twice, it is refused `selection_repeats` first, under no guard;
-/// - past its size, it is refused `selection_cap` first, under the guard `selections`;
+/// - naming a seat twice, it is refused `selection_repeats` first, under no guard, naming
+///   `agent/bo`;
+/// - past its size, it is refused `selection_cap` first, under the guard `selections`, carrying
+///   its line, 10,000;
 /// - under a line past its tasks, it is refused `copies_on_a_selection`, not `line_past_copies`.
 #[test]
 fn a_selection_that_states_copies_is_refused_after_its_size_and_before_its_line() {
@@ -236,7 +224,7 @@ fn a_selection_that_states_copies_is_refused_after_its_size_and_before_its_line(
 
     assert_eq!(two, Ok(Err(refusal("copies_on_a_selection"))));
     assert_eq!(none, Ok(Err(refusal("copies_on_a_selection"))));
-    assert_eq!(twice, Ok(Err(refusal("selection_repeats"))));
-    assert_eq!(past, Ok(Err(ruled("selection_cap", "selections"))));
+    assert_eq!(twice, Ok(Err(super::twice(seat("agent", "bo")))));
+    assert_eq!(past, Ok(Err(capped(10_000))));
     assert_eq!(lined, Ok(Err(refusal("copies_on_a_selection"))));
 }

@@ -25,7 +25,7 @@ mod making;
 
 use super::hops::{chain, hops};
 use super::messages::said;
-use super::selection::{ruled, seats};
+use super::selection::{repeated, seats};
 use crate::saying::acts::{AGENTS, by, refusal, send};
 use crate::saying::world::{World, digest, plan_digest};
 use crate::talk::{kinds, lined, name, principal, seat};
@@ -310,7 +310,8 @@ fn a_plans_turn_comes_before_repeats() {
 /// again; then sends `the notice` to `agent/cy`; then plans it to `agent/di` (§5; §6.7).
 ///
 /// Expected behavior:
-/// - the second plan and the send are refused `repeat`, under the guard `repeats`;
+/// - the second plan is refused `repeat`, under the guard `repeats`, naming `agent/bo`, the first
+///   of its 2 addresses where the waiting plan counts; the send, naming `agent/cy`, of a count of 1;
 /// - the plan to `agent/di` is gated: the waiting plan counts at its own addresses alone.
 #[test]
 fn a_plan_that_repeats_a_waiting_plan_is_refused_when_it_is_made() {
@@ -329,8 +330,8 @@ fn a_plan_that_repeats_a_waiting_plan_is_refused_when_it_is_made() {
     let sent = by(&mut world, "ana", Stated::Send(to_cy));
     let elsewhere = by(&mut world, "ana", plan(&["di"], "the notice"));
 
-    assert_eq!(again, Ok(Err(ruled("repeat", "repeats"))));
-    assert_eq!(sent, Ok(Err(ruled("repeat", "repeats"))));
+    assert_eq!(again, Ok(Err(repeated(seat("agent", "bo"), 2))));
+    assert_eq!(sent, Ok(Err(repeated(seat("agent", "cy"), 1))));
     assert!(matches!(elsewhere, Ok(Ok(_))), "{elsewhere:?}");
 }
 
@@ -341,7 +342,7 @@ fn a_plan_that_repeats_a_waiting_plan_is_refused_when_it_is_made() {
 /// of `agent/cy` about `task-1` (§5; §6.7).
 ///
 /// Expected behavior:
-/// - the plan is refused `repeat`, under the guard `repeats`.
+/// - the plan is refused `repeat`, under the guard `repeats`, naming `agent/cy`, of a count of 1.
 #[test]
 fn a_plan_about_a_fact_is_read_by_the_repeats_guard_about_nothing() {
     let mut world = World::new(&AGENTS, &[]);
@@ -357,7 +358,7 @@ fn a_plan_about_a_fact_is_read_by_the_repeats_guard_about_nothing() {
 
     let refused = by(&mut world, "ana", Stated::Send(about));
 
-    assert_eq!(refused, Ok(Err(ruled("repeat", "repeats"))));
+    assert_eq!(refused, Ok(Err(repeated(seat("agent", "cy"), 1))));
 }
 
 /// A plan made as a seat its author does not hold is refused `not_holder`, before anything of the

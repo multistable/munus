@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The machine (§8): a refusal, the plane's reactions, and what a reader sees.
 
+use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -23,13 +24,40 @@ pub struct Refusal {
 }
 
 /// The values a refusal carries beside its code: one kind for each case, or none. §8.1 asks for
-/// each, and §13 observes it, but for [`Values::Past`], which the kernel gives beside them.
+/// each, and §13 observes it, but for [`Values::Past`], and for the address, the line and the count
+/// a refusal of a send to several addresses names ([`Values::Missed`]'s address, [`Values::Address`],
+/// [`Values::Most`] and [`Values::Unattended`]), which the kernel gives beside them. An address
+/// is boxed, so that a refusal stays as small as its other values keep it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Values {
     /// None: the refusal's case asks for no values.
     None,
     /// The nearest valid names, where a lookup missed.
     Nearest(Vec<Name>),
+    /// The first address of a send whose role the space does not declare, in the order stated,
+    /// with the declared roles nearest its role (§3.1, §8.1): its author stated the address.
+    Missed {
+        /// The address.
+        address: Box<Seat>,
+        /// The declared roles nearest its role, nearest first; none where none is near.
+        nearest: Vec<Name>,
+    },
+    /// The first address a list names twice: of its addresses named more than once, the one
+    /// whose second mention comes first in the order stated (§4.7). Its author stated the list.
+    Address(Box<Seat>),
+    /// The most addresses one send or `ask` may name, the line on a selection's size the rules in
+    /// force hold (§6.7), which its author may read as it reads a rate's or a burst's line (§8.1).
+    Most(u32),
+    /// Where a send is past the repeats guard: the first of its addresses, in the order stated,
+    /// that holds an unattended copy of the same message from the seat it is made as, and how many
+    /// of its addresses hold one (§6.7). Each such copy is the seat's own act, which its author may
+    /// read (§8.3); no copy from another seat counts.
+    Unattended {
+        /// The first such address.
+        address: Box<Seat>,
+        /// How many of the send's addresses hold one, the first among them.
+        count: u32,
+    },
     /// What the entry recorded under the act's id refers to, where the digest differs.
     Recorded(Id),
     /// What is left of the budget a send would draw on, where its sum is more.

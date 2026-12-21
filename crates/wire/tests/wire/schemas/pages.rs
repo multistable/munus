@@ -192,7 +192,7 @@ mod tests {
 
     /// A reason's page holds each of its registry's texts once, under its heading.
     ///
-    /// Scenario: the page of `invalid_value`, whose details declare three keys, of `repeat`, which
+    /// Scenario: the page of `invalid_value`, whose details declare three keys, of `hops`, which
     /// declares none, and of `full`, which also carries `holders`.
     ///
     /// Expected behavior:
@@ -218,7 +218,7 @@ mod tests {
         }
         assert!(page.contains("](../reasons.md)"));
         assert!(
-            super::page(Reason::Repeat, &anchors(), "kernel.md")
+            super::page(Reason::Hops, &anchors(), "kernel.md")
                 .unwrap()
                 .contains("carries no details.")
         );

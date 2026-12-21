@@ -162,8 +162,12 @@
       "code": "refused",
       "message": "A message would repeat one from the same seat to the same address that is still unattended.",
       "causes": "The client sent a message again under another id, after an answer it did not get or in a loop, while the first, with content of the same digest about the same fact, or about none, still waits unattended at the address, within the window of the guard on repeats, a day by default.",
-      "fix": "Retry under the first message's id, exactly as it was first sent, which is answered as recorded; or wait until it is attended, or say something else.",
-      "details": {}
+      "fix": "If `count` is every address, the earlier send already reached each: do not send again; wait on its message. If fewer, leave those addresses out, `address` the first; a wait on the earlier message lists them.",
+      "details": {},
+      "also": {
+        "address": "The first of the send's addresses, in the order it states them, that holds an unattended copy of the same message from the seat the send is made as, as `<role>/<key>`: a text, always carried.",
+        "count": "How many of the send's addresses hold such a copy, `address` among them: a whole number as a text, always carried. Where it is every address the send names, the send is the earlier one again."
+      }
     },
     {
       "name": "not_holder",
@@ -429,10 +433,11 @@
       "code": "refused",
       "message": "The act names a role, or a seat of one, that the space does not declare.",
       "causes": "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.",
-      "fix": "Give the act up, and tell the person who runs munus the role; the space's owner declares it in `charter.roles` or with `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.",
+      "fix": "Give the act up, and tell the person who runs munus the role (on sends, `address`'s); the space's owner declares it: `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.",
       "details": {},
       "also": {
-        "nearest": "The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near."
+        "nearest": "The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near.",
+        "address": "The first address of a send whose role the space does not declare, in the order the send states its addresses, as `<role>/<key>`: a text, carried for a send, and left out for any other act."
       }
     },
     {
@@ -642,16 +647,22 @@
       "code": "refused",
       "message": "The selection names more seats than the line on selections allows.",
       "causes": "A send or an `ask` to a selection names more addresses than the guard on selections allows, ten thousand by default; past it the send is refused whole (§6.7).",
-      "fix": "Make the act again to fewer seats, in several acts; or tell the person who runs munus, since the space's owner may set another line on selections, in `charter.limits`.",
-      "details": {}
+      "fix": "Make the act again to at most `line` addresses, in several acts; or tell the person who runs munus: the space's owner may set another line, as `selections` in `charter.limits`.",
+      "details": {},
+      "also": {
+        "line": "The line in force, the most addresses one act may name, as `charter.limits` writes it under `selections`, such as `10000`: a whole number as a text, always carried."
+      }
     },
     {
       "name": "selection_repeats",
       "code": "invalid_input",
       "message": "The selection names a seat more than once.",
       "causes": "A send or an `ask` to a selection names one seat twice, or an addition to an ask names a seat its expected set already holds (§4.7).",
-      "fix": "Make the act again naming each seat once, and none the set already holds.",
-      "details": {}
+      "fix": "Make the act again naming each address once, `address` the first named twice; an addition to an ask names none the ask already names.",
+      "details": {},
+      "also": {
+        "address": "The first address the act names twice: of those it names more than once, the one whose second mention comes first in the order it states them, as `<role>/<key>`: a text, always carried."
+      }
     },
     {
       "name": "line_below_one",

@@ -12,7 +12,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::entry::{admitted, missed, refused, stating};
+use crate::admit::entry::{admitted, missed, named_twice, refused, stating};
 use crate::admit::nearest::nearest;
 use crate::admit::owed::{self, set::Named, set::Sight};
 use crate::admit::send::ask::guarded;
@@ -20,7 +20,6 @@ use crate::ledger::order::next;
 use crate::parties::capacity::InCapacity;
 use crate::rules::messages::{self, Sent};
 use crate::saying::ask::{self, Addition, Member};
-use crate::saying::selection;
 use crate::saying::set as owing;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
@@ -123,8 +122,8 @@ pub fn checks(
     let Some(members) = ask::seats(&addition.members) else {
         return Ok(fallen.carried(missed("undeclared", Vec::new())));
     };
-    if selection::repeated(&members) {
-        return Ok(fallen.carried(refused("selection_repeats", None)));
+    if let Some(twice) = named_twice(&members) {
+        return Ok(fallen.carried(twice));
     }
     let rules = round.need::<kind::Rules>((Scope::Space(made.space.clone()), Act::Ask))?;
     let counting = Sent {
