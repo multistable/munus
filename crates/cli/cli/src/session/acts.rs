@@ -435,36 +435,35 @@ fn run_send(tree: &Tree, args: Map<String, Value>) -> Ran {
     receipted_then("send", args, came, |receipt| waits(receipt, stated))
 }
 
-/// Returns what a send whose receipt is `receipt` offers next, by the id it names, where that id is
-/// a word a line takes: the wait on its one task; or, where the send stated a list, `stated`, the
-/// read now of the message its receipt names, the root of its copies, whose wait lists what became
-/// of each address (§4.7), so that the line is as long for a thousand addresses as for two. A
-/// message that joined a task is the root of nothing, and is offered nothing. The receipt's own
-/// `id` is the act's, which no wait takes.
+/// Returns what a send whose receipt is `receipt` offers next, by what it names, where that id is a
+/// word a line takes: the wait on the task it names, whatever the send stated; or, where it names a
+/// message and the send stated a list (`stated`), the root of the list's copies, the read now of
+/// what became of each address (§4.7), as long a line for a thousand addresses as for two. A
+/// message that joined a task is the root of nothing, and is offered nothing; nor is the act's own
+/// `id`, which no wait takes.
 fn waits(receipt: &wire::Receipt, stated: listed::Stated) -> Result<Vec<NextAction>, Error> {
-    let (kind, more, why): (_, &[&str], _) = match stated {
-        listed::Stated::List => (
-            FactKind::Message,
-            &["--seconds", "0"],
-            "Read now what became of each address: its task, by its id, and where it stands",
-        ),
-        listed::Stated::One => (
-            FactKind::Task,
+    let named = |kind| -> Vec<&str> {
+        (receipt.opened.iter())
+            .filter(|opened| opened.kind == Open::Known(kind))
+            .map(|opened| opened.fact.as_str())
+            .collect()
+    };
+    let (id, more, why): (&str, &[&str], _) = if let [task] = named(FactKind::Task)[..] {
+        (
+            task,
             &[],
             "Wait until the task has ended, and read its answer",
-        ),
-    };
-    let named: Vec<&str> = (receipt.opened.iter())
-        .filter(|opened| opened.kind == Open::Known(kind))
-        .map(|opened| opened.fact.as_str())
-        .collect();
-    let [id] = named.as_slice() else {
+        )
+    } else if let (listed::Stated::List, &[message]) = (stated, &named(FactKind::Message)[..]) {
+        let why = "Read now what became of each address, and where its task stands";
+        (message, &["--seconds", "0"], why)
+    } else {
         return Ok(Vec::new());
     };
     if id.chars().count() > ARGUMENT {
         return Ok(Vec::new());
     }
-    let line = shell::line([&["wait", *id][..], more].concat());
+    let line = shell::line([&["wait", id][..], more].concat());
     Ok(vec![NextAction::new(Text::new(&line)?, Text::new(why)?)])
 }
 

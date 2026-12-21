@@ -32,7 +32,8 @@ const ONE_ADDRESS: [&str; 5] = ["about", "reply_by", "joins", "thread", "wake"];
 pub(super) enum Stated {
     /// One address, its word.
     One,
-    /// A list of addresses, as words or a file's lines, answered with the root of their copies.
+    /// A list of addresses, as words or a file's lines: answered with the root of their copies, and
+    /// a list of one with its one task.
     List,
 }
 

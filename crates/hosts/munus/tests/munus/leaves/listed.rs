@@ -65,3 +65,36 @@ fn a_send_to_a_list_leads_by_its_next_actions_to_what_became_of_each_address() {
         .collect();
     assert_eq!(listed, TO, "{waited}");
 }
+
+/// A send to a list of one address is answered by the server with its one task, and offers the wait
+/// on that task, as a send to one word does.
+///
+/// Scenario: a running munus whose owner declares the role `agent`, open to any principal and keyed
+/// by seat; `ana` starts a session and sends `status` with `--to-file one.txt`, the file holding the
+/// one line `agent/k0` (§4.7: a selection of one opens one task, and its receipt names it).
+///
+/// Expected behavior:
+/// - the receipt names one task;
+/// - the send's one next action is the wait on that task.
+#[test]
+fn a_send_to_a_list_of_one_address_offers_the_wait_on_its_task() {
+    let place = Place::made("one");
+    let (_running, port) = served(&place);
+    let port = port.to_string();
+    let setup = leaf(&place, "setup", &rule_of(&port, &["agent"]));
+    ran(&place, &["register", "--data", "data", "--port", &port]);
+    std::fs::write(place.path().join("one.txt"), "agent/k0\n").unwrap();
+    let sent = ran(
+        &place,
+        &["send", "--to-file", "one.txt", "--text", "status"],
+    );
+
+    let opened: Vec<(&str, &str)> = (sent["result"]["opened"].as_array().into_iter().flatten())
+        .filter_map(|fact| Some((fact["kind"].as_str()?, fact["fact"].as_str()?)))
+        .collect();
+    assert_eq!(setup["ok"], true, "{setup}");
+    let [("task", task)] = opened.as_slice() else {
+        panic!("the send names no one task: {sent}");
+    };
+    assert_eq!(next(&sent), ["wait", *task]);
+}

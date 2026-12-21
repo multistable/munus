@@ -242,12 +242,46 @@ fn a_send_to_a_long_list_offers_one_next_action_the_read_now_of_its_message() ->
         next,
         [json!({
             "command": "munus wait message-1 --seconds 0",
-            "description": "Read now what became of each address: its task, by its id, and where it stands"
+            "description": "Read now what became of each address, and where its task stands"
         })]
     );
     assert!(
         !["invalid_usage", "unknown_name"].contains(&taken.0.as_str().unwrap_or_default()),
         "{taken:?}"
     );
+    Ok(())
+}
+
+/// A list of one address, a file of one line or standard input of one, is answered as a server
+/// answers it, with its one task, and offered the wait on that task, as one word is.
+///
+/// Scenario: in a place whose session `ana` holds no open turn, `munus send --text status` with
+/// `--to-file one.txt`, the file holding `agent/bo` alone; with `--to-file -`, standard input holding
+/// that one line; and to the word `agent/opens`, which the plane answers with its task (§4.7: a
+/// selection of one opens one task, and its receipt names it).
+///
+/// Expected behavior:
+/// - each send is offered one next action alone, `munus wait task-1`, the wait on its task.
+#[test]
+fn a_list_of_one_address_is_offered_the_wait_on_its_task_as_one_word_is() -> Result<(), Failed> {
+    let place = Place::new("one")?;
+    let tree = held(&place, &[("one.txt", "agent/bo\n")])?;
+    let piped = tree_in(place.world(&[]).reading(Cursor::new("agent/bo\n")))?;
+    let lines: [(&Tree, Vec<&str>); 3] = [
+        (&tree, send(&["--to-file", "one.txt"])),
+        (&piped, send(&["--to-file", "-"])),
+        (&tree, send(&["agent/opens"])),
+    ];
+
+    let mut offered = Vec::new();
+    for (tree, line) in &lines {
+        offered.push(answered(tree, line)?["next_actions"].clone());
+    }
+
+    let wait = json!([{
+        "command": "munus wait task-1",
+        "description": "Wait until the task has ended, and read its answer"
+    }]);
+    assert_eq!(offered, [wait.clone(), wait.clone(), wait]);
     Ok(())
 }

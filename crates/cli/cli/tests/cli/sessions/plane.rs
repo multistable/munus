@@ -39,10 +39,10 @@ impl Drop for Root {
 /// loses the answer of every act on `agent/lost` or `task-lost`, and of an act naming `once` the
 /// first time it hears its id; refuses a pull of `task-late` into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`; and
 /// answers every other with a receipt of the next hold, `hold-1` first, a take of a seat's at the
-/// incarnation of the same number; save a send to a list, and a send that may only join the task
-/// it is about, each answered as a server answers them, with a message alone, `message-1`: the
-/// root of the list's copies (§4.7), or the message that joins. An act sent again is answered as
-/// it would be first. It holds its place's directory, so that a tree made in the place keeps it.
+/// incarnation of the same number; save a send to a list, answered as a server answers it, with
+/// its one task alone, `task-1`, where it lists one address, and else with the root of its copies
+/// alone, `message-1` (§4.7); and a send that may only join the task it is about, with the message
+/// that joins alone, `message-1`. An act sent again is answered as it would be first. It holds its place's directory, so that a tree made in the place keeps it.
 #[derive(Debug)]
 pub struct Answering {
     /// How many acts it answered.
@@ -162,7 +162,11 @@ impl Answering {
             receipt.opened.push(wire::Fact::new(FactKind::Task, task));
         }
         let joins = act.declared.contains(&serde_json::json!(["joins", true]));
-        if matches!(act.declared.first(), Some(Value::Array(_))) || joins {
+        let listed = act.declared.first().and_then(Value::as_array).map(Vec::len);
+        if listed == Some(1) {
+            let task = Text::new("task-1").map_err(|said| Unanswered::Fault(said.to_string()))?;
+            receipt.opened = vec![wire::Fact::new(FactKind::Task, task)];
+        } else if listed.is_some() || joins {
             let message =
                 Text::new("message-1").map_err(|said| Unanswered::Fault(said.to_string()))?;
             receipt.opened = vec![wire::Fact::new(FactKind::Message, message)];
