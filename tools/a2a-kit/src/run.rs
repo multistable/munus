@@ -45,9 +45,15 @@ pub const PYTHON: &str = "3.15";
 pub const EXTENSIONS: &str = "A2A_KIT_EXTENSIONS";
 
 /// The image the tool and munus are built in, and run in, held to its digest: the toolchain's pin,
-/// from AWS's public mirror of Docker's official images, which serves the same digest with no
-/// account, since Docker Hub throttles anonymous pulls from shared addresses.
-pub const BUILDER: &str = "public.ecr.aws/docker/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126";
+/// Docker's official image, from the project's own copy of it on GitHub's registry, which reads
+/// with no account (`.github/ci-images.txt`), since Docker Hub throttles anonymous pulls from
+/// shared addresses.
+pub const BUILDER: &str = "ghcr.io/multistable/munus-ci/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126";
+
+/// Where the project keeps its copies of the images CI pulls, which `.github/ci-images.txt` lists:
+/// a failed pull of one names that list, whose header says how a machine with no network finds an
+/// image it holds under its upstream's name.
+const COPIES: &str = "ghcr.io/multistable/munus-ci/";
 
 /// The image the kit is installed and run in, held to its digest: uv at the release tools' pin,
 /// with the compiler the kit's `grpcio` builds with.
@@ -85,11 +91,10 @@ pub fn run(repo: &Path, folder: &Path, munus: Option<&Path>) -> Result<(), Endin
     let folder = folder.canonicalize().map_err(machine)?;
     let repo = repo.canonicalize().map_err(machine)?;
     // Each image is pulled first, by its digest, so a registry's failure is said to be one;
-    // a pull a mirror drops is tried again, up to three tries in all, and Docker's own error is
+    // a pull a registry drops is tried again, up to three tries in all, and Docker's own error is
     // on standard error each time.
     for image in [BUILDER, KIT] {
-        pulled(image)
-            .map_err(|error| Ending::Service(format!("the pull of `{image}` failed: {error}")))?;
+        pulled(image).map_err(|error| Ending::Service(unpulled(image, &error)))?;
     }
     built(&repo, &folder, &user, munus)
         .map_err(|error| Ending::Build(format!("the build in its container failed: {error}")))?;
@@ -391,6 +396,19 @@ fn pulled(image: &str) -> Result<(), String> {
     }
 }
 
+/// Returns the words of the failed pull of `image`, which failed as `error` says: for a copy of
+/// [`COPIES`], with where its list says how a machine with no network finds it.
+fn unpulled(image: &str, error: &str) -> String {
+    let copy = if image.starts_with(COPIES) {
+        "; the image is a copy that `.github/ci-images.txt` lists: on a machine with no network \
+         that holds it under its upstream's name, the `docker tag` line of that file's header \
+         gives it this name"
+    } else {
+        ""
+    };
+    format!("the pull of `{image}` failed: {error}{copy}")
+}
+
 /// Runs `command`, and returns the words of how it failed, where it did.
 fn ran(command: &mut Command) -> Result<(), String> {
     let status = command
@@ -405,7 +423,7 @@ fn ran(command: &mut Command) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Ending, ready};
+    use super::{BUILDER, Ending, KIT, ready, unpulled};
 
     /// munus's first line is read as its ready line, and any other is said to be none, unrepeated.
     ///
@@ -429,5 +447,32 @@ mod tests {
         );
         assert_eq!(ready(r#"{"event":"server.ready","api":"a"}"#), unserved);
         assert_eq!(ready("hello"), unserved);
+    }
+
+    /// A failed pull of the builder, a copy that `.github/ci-images.txt` lists, names that list
+    /// and its `docker tag` line; one of the kit's own image, which is no copy, names neither.
+    ///
+    /// Scenario: the pull of `BUILDER` and the pull of `KIT`, each failed with the same error.
+    ///
+    /// Expected behavior:
+    /// - the builder's words are, exactly, the pull's failure, then the list and its line;
+    /// - the kit's are the pull's failure alone.
+    #[test]
+    fn a_failed_pull_of_a_copy_names_its_list_and_one_of_no_copy_does_not() {
+        let error = "docker pull ended exit status: 1, after 3 tries";
+
+        assert_eq!(
+            unpulled(BUILDER, error),
+            format!(
+                "the pull of `{BUILDER}` failed: {error}; the image is a copy that \
+                 `.github/ci-images.txt` lists: on a machine with no network that holds it under \
+                 its upstream's name, the `docker tag` line of that file's header gives it this \
+                 name"
+            )
+        );
+        assert_eq!(
+            unpulled(KIT, error),
+            format!("the pull of `{KIT}` failed: {error}")
+        );
     }
 }

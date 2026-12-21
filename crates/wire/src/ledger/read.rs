@@ -148,6 +148,8 @@ pub enum Thing {
     Hold(Text),
     /// An address's card, by its seat: what the runtime that serves it says of itself (§12). It is shown to whoever the server lets in, whatever its read is made as.
     Card(Text),
+    /// A gated act, by the id the plane made for it, as a plan's answer names it: shown to its author alone until it passes (§5).
+    Gated(Text),
     /// A thing that this version does not know, by its key, with its value as it came.
     Unknown(Unknown<Self>, Value),
 }
@@ -167,8 +169,10 @@ impl Thing {
     pub const HOLD: &'static str = "hold";
     /// The key of an address's card.
     pub const CARD: &'static str = "card";
+    /// The key of a gated act.
+    pub const GATED: &'static str = "gated";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 7] = [
+    pub const KEYS: [&'static str; 8] = [
         Self::TASK,
         Self::MESSAGE,
         Self::SET,
@@ -176,6 +180,7 @@ impl Thing {
         Self::HEAD,
         Self::HOLD,
         Self::CARD,
+        Self::GATED,
     ];
 }
 
@@ -183,8 +188,8 @@ crate::open::keyed_sum!(
     Thing,
     Things,
     "a thing read, which is a JSON object of one key",
-    "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `hold` or `card`",
-    "What a read names: an object of one key, `task`, `message`, `set` or `hold` with its id, or `seat`, `head` or `card` with its seat.",
+    "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `hold`, `card` or `gated`",
+    "What a read names: an object of one key, `task`, `message`, `set`, `hold` or `gated` with its id, or `seat`, `head` or `card` with its seat.",
     [
         Task(Text) = TASK,
         Message(Text) = MESSAGE,
@@ -193,5 +198,6 @@ crate::open::keyed_sum!(
         Head(Text) = HEAD,
         Hold(Text) = HOLD,
         Card(Text) = CARD,
+        Gated(Text) = GATED,
     ]
 );

@@ -12,7 +12,8 @@
 //! |---|---|---|
 //! | `rule` | the role it declares; or none | `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; or `limit` alone, a list of pairs of a line of §6.7 and its value |
 //! | `take` | the seat it takes; or none | `incarnation`, where it states one; or `task` |
-//! | `send`, which carries its content | the seat it is to; or, in its place, the list of the seats of a selection | `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one |
+//! | `send`, which carries its content | the seat it is to; or, in its place, the list of the seats of a selection | `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `expires`, beside `plan` alone, `joins`, which is `true`, beside a task alone, `plan`, which is `true`, `reply_by`, beside a task alone, and `turn`, each where it states one |
+//! | `apply`, which carries no content | none | `plan`, the digest of a plan of its author's own |
 //! | `answer` | none | `task` |
 //! | `attend` | the turn it ends | none |
 //! | `cancel` | none | `task` |
@@ -34,11 +35,11 @@ use kernel::saying::on::{Refuse, Report};
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::Release;
 use kernel::seats::take::Take;
-use kernel::shape::ledger::{Generation, Id, Name, Space};
+use kernel::shape::ledger::{Digest, Generation, Id, Name, Space};
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::{Eligible, Match, Seat};
 use serde_json::Value;
-use wire::{Act, ActName, Open, Text};
+use wire::{Act, ActName, Open, Plan, Text};
 
 use crate::machine::Failed;
 
@@ -58,7 +59,7 @@ type Reading = (
 );
 
 /// Each act the machine reads from the wire, with its form and what reads it.
-const READ: [Reading; 9] = [
+const READ: [Reading; 10] = [
     (
         ActName::Rule,
         "the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; or the pair `limit` alone, a list of pairs of a line of §6.7 and its value, a text in the line's form, in the order the owner sets them",
@@ -71,8 +72,13 @@ const READ: [Reading; 9] = [
     ),
     (
         ActName::Send,
-        "the seat it is to, or in its place the list of the seats of a selection, each a text, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `joins`, which is `true`, and `reply_by`, these two beside a task alone, and `turn`, each where it states one, and carries its content",
+        "the seat it is to, or in its place the list of the seats of a selection, each a text, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `expires`, beside `plan` alone, `joins`, which is `true`, beside a task alone, `plan`, which is `true`, `reply_by`, beside a task alone, and `turn`, each where it states one, and carries its content",
         send,
+    ),
+    (
+        ActName::Apply,
+        "the pair `plan` alone, the digest of a plan of its author's own, and carries no content",
+        apply,
     ),
     (ActName::Answer, "the pair `task` alone", answer),
     (ActName::Attend, "the turn it ends alone", attend),
@@ -257,6 +263,17 @@ fn attend(said: &Said<'_>) -> Result<Stated, Failed> {
 fn cancel(said: &Said<'_>) -> Result<Stated, Failed> {
     said.shaped(0..=0, &["task"])?;
     Ok(Stated::Cancel(Canceling::Task(said.fact("task")?)))
+}
+
+/// Reads an `apply`: the pair `plan` alone, the digest of its author's plan as the wire writes a
+/// digest, with no content, since what it sends is what its plan holds (§5).
+fn apply(said: &Said<'_>) -> Result<Stated, Failed> {
+    said.shaped(0..=0, &["plan"])?;
+    let digest = (said.text("plan")?).filter(|digest| wire::Digest::<Plan>::new(digest).is_ok());
+    match (digest, said.content) {
+        (Some(digest), None) => Ok(Stated::Apply(Digest(digest.to_owned()))),
+        (Some(_) | None, _) => Err(said.unread()),
+    }
 }
 
 /// Reads a `release`: of a hold, or of a task, each by its id.

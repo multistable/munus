@@ -10,7 +10,7 @@ use kernel::shape::parties::{Author, Principal};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 
-use super::at_content;
+use super::saying;
 
 /// Returns the seat `agent/<point>` of the space `work`.
 pub(crate) fn agent(point: &str) -> Seat {
@@ -58,7 +58,7 @@ pub(crate) fn message_at(grade: Grade) -> Message {
 fn a_message_is_filled_only_where_its_reader_reads_it_at_the_grade_of_content() {
     let at = |grade| {
         let seen = Seen::Message(message_at(grade));
-        at_content(&seen).is_some()
+        saying(&seen).is_some()
     };
 
     assert_eq!(
@@ -69,5 +69,5 @@ fn a_message_is_filled_only_where_its_reader_reads_it_at_the_grade_of_content() 
         ],
         [true, false, false]
     );
-    assert_eq!(at_content(&Seen::Nothing), None);
+    assert!(saying(&Seen::Nothing).is_none());
 }

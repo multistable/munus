@@ -709,7 +709,7 @@ jobs:
       WHEEL: ${{ matrix.wheel }}
       PLATFORM_PACKAGE: ${{ matrix.npm }}
       CHOOSER: ${{ matrix.chooser }}
-      ALPINE: public.ecr.aws/docker/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+      ALPINE: ghcr.io/multistable/munus-ci/library/alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -18,19 +18,19 @@ use crate::space::{World, answered};
 const RULE: &str = r#"{"id":"o1","act":"rule","as":"owner","declared":["agent",["eligible","any"],["scope","key"]]}"#;
 
 /// The text of `word`.
-fn text(word: &str) -> Text {
+pub(super) fn text(word: &str) -> Text {
     Text::new(word).unwrap()
 }
 
 /// What the machine answers the act the wire's line `line` carries, made by `by`.
-fn acted(world: &World, by: &str, line: &str) -> Result<Acted, Failed> {
+pub(super) fn acted(world: &World, by: &str, line: &str) -> Result<Acted, Failed> {
     let act: Act = serde_json::from_str(line).unwrap();
     answered(world.machine.act(&text(by), &BTreeMap::new(), &act))
 }
 
 /// The line of what `by` sees of the thing `of` names, as its own seat, through the wire; none
 /// where it sees nothing.
-fn seen(world: &World, by: &str, of: &str) -> Option<String> {
+pub(super) fn seen(world: &World, by: &str, of: &str) -> Option<String> {
     let line = format!(r#"{{"as":{{"seat":"agent/{by}"}},"of":{of}}}"#);
     let read: Read = serde_json::from_str(&line).unwrap();
     let seen = answered(world.machine.viewed(&text(by), &read)).unwrap();
@@ -85,7 +85,7 @@ fn line_of(came: Result<Acted, Failed>) -> String {
 
 /// A space whose lines stand at their defaults, but `burst` at `count` a minute and `rate` at
 /// twice as many an hour, set by the owner; `agent` declared, and the seats of `seated` registered.
-fn world(name: &str, count: u32, seated: &[&str]) -> World {
+pub(super) fn world(name: &str, count: u32, seated: &[&str]) -> World {
     let world = World::new(name, Standing::defaults());
     let rate = count * 2;
     let limit = format!(

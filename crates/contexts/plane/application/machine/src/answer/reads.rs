@@ -14,7 +14,7 @@ use kernel::acts;
 use kernel::saying::task;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name};
-use kernel::shape::parties::Principal;
+use kernel::shape::parties::{Author, Principal};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 use store::{Anchor, Beside, By, Era, Ledger, Row};
@@ -274,10 +274,21 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         message: &Message,
     ) -> Result<Option<Entry>, Halt> {
         let source = &message.envelope.source;
-        let Some(key) = acts::keyed(&source.author, &source.act) else {
+        self.own_entry_of(asking, &source.author, &source.act).await
+    }
+
+    /// The own entry of the act `act` by `author`: of the entries recorded under its key, the
+    /// last, as [`Machine::own_entry`] reads a message's; none where the plane made it.
+    pub(crate) async fn own_entry_of(
+        &self,
+        asking: &mut Asking<'_>,
+        author: &Author,
+        act: &Id,
+    ) -> Result<Option<Entry>, Halt> {
+        let Some(key) = acts::keyed(author, act) else {
             return Ok(None);
         };
-        let entries = self.entries(asking, &source.act).await?;
+        let entries = self.entries(asking, act).await?;
         Ok((entries.into_iter()).rfind(|entry| acts::recorded_under(entry).as_ref() == Some(&key)))
     }
 
@@ -323,6 +334,7 @@ fn read_by(question: &Question) -> Option<ById> {
         | Question::Shown(id) => Some(ById::Fact(id.clone())),
         Question::OpenTurn((registration, _)) => Some(ById::Fact(registration.clone())),
         Question::Role(name) => Some(ById::Fact(spell::role(name))),
+        Question::Plan((seat, digest)) => Some(ById::Fact(spell::plan(seat, digest))),
         Question::Hands(registration) => Some(ById::Fact(spell::door::hands_key(registration))),
         Question::Keyed((registration, seat)) => {
             Some(ById::Fact(spell::door::ended_key(registration, seat)))
@@ -369,7 +381,6 @@ fn read_by(question: &Question) -> Option<ById> {
         | Question::Condition(_)
         | Question::Digest(_)
         | Question::PlanDigest(_)
-        | Question::Plan(_)
         | Question::Draw(_) => None,
     }
 }

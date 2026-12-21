@@ -14,9 +14,9 @@ use kernel::shape::ledger::Id;
 use kernel::shape::machine::Grade;
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::saying::Message;
-use kernel::shape::seats::Seat;
 use wire::{Content, MessageSeen, Natural, SelectionSeen, Text};
 
+pub(super) use crate::answer::{spelled, text};
 use crate::machine::Failed;
 use crate::project::Told;
 
@@ -134,16 +134,6 @@ fn selection_of(party: &Party, viewed: Viewed) -> Result<Option<SelectionSeen>, 
         seen.to = Some(seats?);
     }
     Ok(Some(seen))
-}
-
-/// Returns a seat written as the wire writes it, `<role>/<key>`.
-pub(super) fn spelled(seat: &Seat) -> String {
-    format!("{}/{}", seat.role.0, seat.point.0)
-}
-
-/// Returns `value` as the wire's text.
-pub(super) fn text(value: &str) -> Result<Text, Failed> {
-    Text::new(value).map_err(|error| Failed::Fault(format!("a text `{value}`: {error}")))
 }
 
 #[cfg(test)]
