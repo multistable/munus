@@ -221,26 +221,29 @@ pub fn as_planned() -> Value {
     })
 }
 
-/// Returns each pair of a bell's task and its address, sorted.
-fn rung_at(bells: &[Value]) -> Vec<(String, String)> {
-    let text = |bell: &Value, key: &str| bell[key].as_str().unwrap_or_default().to_owned();
-    let mut pairs: Vec<(String, String)> = (bells.iter())
-        .map(|bell| (text(bell, "task"), text(bell, "address")))
-        .collect();
-    pairs.sort();
-    pairs
-}
-
-/// Returns each pair of a task of `tasks` and the address it is at, as ana reads it, sorted.
-fn opened_at(ana: &Client, tasks: &[Text]) -> Vec<(String, String)> {
-    let mut pairs: Vec<(String, String)> = (tasks.iter())
-        .map(|task| {
+/// Returns each pair of a task the plan's apply opened and the address it is at, as ana reads it,
+/// sorted: `task-1` to `task-<count>`, as the plane numbers them in a space where no task was
+/// opened before, since the apply's receipt names their message.
+fn opened_at(ana: &Client, count: usize) -> Vec<(String, String)> {
+    let mut pairs: Vec<(String, String)> = (1..=count)
+        .map(|n| {
+            let task = Text::new(&format!("task-{n}")).unwrap();
             let Seen::Task(seen) = read(ana, "ana", Thing::Task(task.clone())) else {
                 panic!("ana sees no {}", task.as_str());
             };
             let to = seen.to.as_ref().map_or("", Text::as_str).to_owned();
             (task.as_str().to_owned(), to)
         })
+        .collect();
+    pairs.sort();
+    pairs
+}
+
+/// Returns each pair of a bell's task and its address, sorted.
+fn rung_at(bells: &[Value]) -> Vec<(String, String)> {
+    let text = |bell: &Value, key: &str| bell[key].as_str().unwrap_or_default().to_owned();
+    let mut pairs: Vec<(String, String)> = (bells.iter())
+        .map(|bell| (text(bell, "task"), text(bell, "address")))
         .collect();
     pairs.sort();
     pairs
@@ -264,15 +267,13 @@ fn rung_at_apply(start: impl Fn() -> Running) -> Value {
     let again = refused(acted(&ana, &apply("a2", "ana", &digest)));
     let more = quiet(&door, QUIET);
 
-    let tasks: Vec<Text> = (applied.opened.iter())
-        .map(|opened| opened.fact.clone())
-        .collect();
     let mut addresses: Vec<&str> = (bells.iter())
         .filter_map(|bell| bell["address"].as_str())
         .collect();
     addresses.sort_unstable();
     json!({
-        "rung": [bells.len(), addresses == keys, rung_at(&bells) == opened_at(&ana, &tasks)],
+        "opened": serde_json::to_value(&applied.opened).unwrap(),
+        "rung": [bells.len(), addresses == keys, rung_at(&bells) == opened_at(&ana, RUNG)],
         "by_bo": by_bo,
         "waited": waited.len(),
         "again": again,
@@ -352,8 +353,9 @@ fn a_plan_of_120_keys_is_applied_by_its_author_alone_and_each_key_holds_its_task
 /// message and her second apply, the door watched for 300 ms at the end (§5, §8.4).
 ///
 /// Expected behavior:
+/// - ana's apply is answered a receipt naming `message-1`, the root of its 20 tasks (§4.7);
 /// - the door is rung 20 times, the bells' addresses, sorted, the plan's 20 keys, and each bell's
-///   task the task ana's apply opened at its address;
+///   task the task opened at its address, `task-1` to `task-20`;
 /// - bo's apply is refused `plan_digest`; ana's wait lists 20 tasks; her second apply is refused
 ///   `plan_ended`, `passed`;
 /// - no bell more comes.
@@ -364,6 +366,7 @@ fn a_plan_of_20_keys_behind_one_door_rings_each_key_once_when_it_is_applied() {
     assert_eq!(
         came,
         json!({
+            "opened": [{"kind": "message", "fact": "message-1"}],
             "rung": [RUNG, true, true],
             "by_bo": ["plan_digest", null],
             "waited": RUNG,

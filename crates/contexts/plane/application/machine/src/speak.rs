@@ -279,9 +279,9 @@ fn wake(decision: Decision) -> Wake {
 
 /// Returns the kind of what an act that states `stated` and was recorded with `outcome` opens or
 /// holds, which its receipt refers to: the gated act a send gated at its admission waits as (§5);
-/// a send's tasks, or its set where it states a line, and the tasks of the send an apply makes of
-/// its plan; the hold a take of a seat begins; the task a take of one takes; none for any other act
-/// (§13).
+/// a send's one task, or its set where it states a line, and the one task of the send an apply
+/// makes of its plan, a send of several copies being named by its message instead (§4.7); the hold
+/// a take of a seat begins; the task a take of one takes; none for any other act (§13).
 const fn opens(stated: &Stated, outcome: Option<Outcome>) -> Option<FactKind> {
     match stated {
         Stated::Send(_) if matches!(outcome, Some(Outcome::Gated)) => Some(FactKind::GatedAct),
