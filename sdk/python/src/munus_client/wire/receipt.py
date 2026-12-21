@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Receipt", "OpenActOutcome", "ActOutcome", "Fact", "OpenFactKind", "FactKind", "Wake", "OpenWakeDecision", "WakeDecision", "OpenEnding", "Ending"]
+__all__ = ["Receipt", "OpenActOutcome", "ActOutcome", "Fact", "OpenFactKind", "FactKind", "Wake", "OpenWakeDecision", "WakeDecision", "OpenEnding", "Ending", "PlanSeen", "Plan", "MadeAs", "MadeAsSeat"]
 
 # What a write returns: its outcome, what it opened or holds, a wake's decision and whether it came
 # too late; and what a retry under its id is answered with (§13, Observations).
@@ -20,6 +20,7 @@ Receipt = TypedDict(
         "wake": NotRequired["Wake"],
         "incarnation": NotRequired[str],
         "late": NotRequired["OpenEnding"],
+        "plan": NotRequired["PlanSeen"],
     },
 )
 
@@ -65,3 +66,44 @@ OpenEnding: TypeAlias = Union["Ending", str]
 
 # How a task or a set ended, one way of four (§4.5; §13, the read `{task}` `ending`).
 Ending: TypeAlias = Literal["completed", "refused", "canceled", "expired"]
+
+# What a plan's answer and a read of the plan say of it (§5): its digest, how many tasks it would
+# open, its selection's digest and the epoch it was made against; with when it expires on its
+# answer, and the very form its digest is made of on a read.
+PlanSeen = TypedDict(
+    "PlanSeen",
+    {
+        "digest": str,
+        "count": str,
+        "selection": str,
+        "epoch": str,
+        "expires": NotRequired[str],
+        "form": NotRequired["Plan"],
+    },
+)
+
+# What a plan's digest covers, its form (§5): the seat it is made as, its seats in the order stated,
+# the digest of its content, the epoch of the rules it is made against, and each other pair it
+# states, by its name and its value, in the order of their names; so that the same send stating any
+# of them otherwise is another plan.
+Plan = TypedDict(
+    "Plan",
+    {
+        "as": "MadeAs",
+        "to": list[str],
+        "content": str,
+        "epoch": str,
+        "stated": list[list[Any]],
+    },
+)
+
+# What an act or a read is made as: an object of one key, `seat`, whose value is an agent's seat
+# that its principal attends, or the text `owner`, for the scope's owner; no other form.
+MadeAs: TypeAlias = Union["MadeAsSeat", Literal["owner"]]
+
+MadeAsSeat = TypedDict(
+    "MadeAsSeat",
+    {
+        "seat": str,
+    },
+)

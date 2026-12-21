@@ -27,8 +27,9 @@ mod tests;
 use kernel::acts::rule::{Limited, Rule};
 use kernel::acts::{Made, Stated};
 use kernel::admit::Admit;
+use kernel::shape::act::Gated;
 use kernel::shape::ask::Verdict;
-use kernel::shape::ledger::Name;
+use kernel::shape::ledger::{Bookmark, Fact, Name};
 use kernel::shape::parties::{Attributes, Principal};
 use store::{Anchor, Beside, Ledger};
 
@@ -134,7 +135,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             return Ok(Admission::LimitChartered { line });
         }
         let at = if verdict.entries().next().is_some() {
-            let step = self.step(&verdict, asking, known, content).await?;
+            let content = self
+                .recorded_content(made, &verdict, asking, content)
+                .await?;
+            let step = self.step(&verdict, asking, known, &content).await?;
             Some(self.landing(asking, step).await?)
         } else {
             None
@@ -157,6 +161,53 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     counted,
                 })
             }
+        }
+    }
+}
+
+impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+    /// The content the step of `verdict`, `made`'s, keeps with the act's own entry: the act's own,
+    /// `content`; but for an apply whose plan passed, whose entry is the send its plan holds, the
+    /// content kept with the entry of the act that made the plan, so that what the send opens says
+    /// what the plan said (§5), whatever the apply carried.
+    async fn recorded_content(
+        &self,
+        made: &Made,
+        verdict: &Verdict,
+        asking: &mut Asking<'_>,
+        content: &[u8],
+    ) -> Result<Vec<u8>, Halt> {
+        let passed = (verdict.facts.iter()).find_map(|fact| {
+            if let Fact::Gated(Gated::Passed(passed)) = fact {
+                Some(passed)
+            } else {
+                None
+            }
+        });
+        let (Stated::Apply(_), Some(passed)) = (&made.stated, passed) else {
+            return Ok(content.to_vec());
+        };
+        let Some(entry) = self
+            .own_entry_of(asking, &passed.author, &passed.act)
+            .await?
+        else {
+            return Err(Halt::fault(format!(
+                "the plan `{}` names no entry of the act that made it",
+                passed.id.0
+            )));
+        };
+        let at = Bookmark {
+            generation: entry.generation,
+            revision: entry.revision,
+        };
+        let kept = self.store.contents(&self.setting.space, &[at]).await?;
+        asking.pin(kept.era, kept.head)?;
+        match kept.contents.into_iter().next() {
+            Some(Some(content)) => Ok(content),
+            Some(None) | None => Err(Halt::fault(format!(
+                "the store keeps no content with the entry of the act that made the plan `{}`",
+                passed.id.0
+            ))),
         }
     }
 }

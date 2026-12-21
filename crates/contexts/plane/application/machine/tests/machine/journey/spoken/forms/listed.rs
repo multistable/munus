@@ -15,7 +15,12 @@ use crate::space::{agent, answer};
 
 /// bo's send of `hi` to `to`, as the kernel states it for the act `line`, with the deadline
 /// `deadline` and the turn `turn`.
-fn sent(to: Addressed, line: &str, deadline: Option<u64>, turn: Option<Turned>) -> Stated {
+pub(super) fn sent(
+    to: Addressed,
+    line: &str,
+    deadline: Option<u64>,
+    turn: Option<Turned>,
+) -> Stated {
     let mut stated = send(agent("ana"), line, deadline);
     if let Stated::Send(send) = &mut stated {
         send.to = to;
@@ -26,7 +31,7 @@ fn sent(to: Addressed, line: &str, deadline: Option<u64>, turn: Option<Turned>) 
 
 /// What bo's act `line` is read as, beside the kernel's act `stated` made as bo's seat under the
 /// line's id and digest.
-fn by_bo(line: &str, stated: Stated) -> (Came, Came) {
+pub(super) fn by_bo(line: &str, stated: Stated) -> (Came, Came) {
     (
         read("bo", line),
         Ok(expected("bo", Some(agent("bo")), line, stated)),

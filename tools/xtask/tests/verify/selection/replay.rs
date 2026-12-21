@@ -59,6 +59,34 @@ fn rerun(test: &str) -> String {
     )
 }
 
+/// What the panic of each failed test of `replay` said in the reports of the real runs, as its
+/// finding quotes it: the assertion, and the two values it compared.
+const SAID: [(&str, &str); 4] = [
+    (
+        "vectors.rs:200",
+        r#"assertion `left == right` failed left: Failed { line: 8, mismatch: Mismatch { at: "step 7 outcome", why: "expected \"admitted\", got \"refused\"" } } right: Failed { line: 5, mismatch: Mismatch { at: "step 4 read {\"task\": \"@task1\"}.position", why: "expected \"waiting\", got \"taken\"" } }"#,
+    ),
+    (
+        "said.rs:30",
+        r#"assertion `left == right` failed left: Some("[replay] tests/replay/vectors/fails-at-a-read-after-a-step.jsonl:4: The vector `fails-at-a-read-after-a-step` failed at step 3 read {\"task\": \"@task1\"}.position: expected \"taken\", got \"waiting\". — fix: Replay it alone with `cargo run -q -p replay -- tests/replay/vectors/fails-at-a-read-after-a-step.jsonl`, and mend what gave the observation, never the vector, which is what the model observed.") right: Some("[replay] tests/replay/vectors/fails-at-a-step-s-answer.jsonl:3: The vector `fails-at-a-step-s-answer` failed at step 2 outcome: expected \"gated\", got \"admitted\". — fix: Replay it alone with `cargo run -q -p replay -- tests/replay/vectors/fails-at-a-step-s-answer.jsonl`, and mend what gave the observation, never the vector, which is what the model observed.")"#,
+    ),
+    (
+        "said.rs:46",
+        r#"assertion `left == right` failed left: ["12 vectors, 23 steps: 6 passed, 4 failed, 2 out of scope", "out of scope: 1 vectors at the first input or read not built: courier", "out of scope: 1 vectors at the first input or read not built: read seat"] right: ["12 vectors, 21 steps: 5 passed, 5 failed, 2 out of scope", "out of scope: 1 vectors at the first input or read not built: courier", "out of scope: 1 vectors at the first input or read not built: read seat"]"#,
+    ),
+    (
+        "vectors.rs:48",
+        r#"assertion `left == right` failed left: Passed { steps: 2 } right: Failed { line: 3, mismatch: Mismatch { at: "step 2 outcome", why: "expected \"gated\", got \"admitted\"" } }"#,
+    ),
+];
+
+/// Returns what the panic of the failed test at `place` said, from [`SAID`].
+fn said(place: &str) -> &'static str {
+    SAID.iter()
+        .find(|(at, _)| *at == place)
+        .map_or("", |(_, said)| *said)
+}
+
 /// A standing read dropped in the replay tool is found by its integration test.
 ///
 /// Scenario: in git, a workspace of the tool and the replay tool; a change to
@@ -71,7 +99,8 @@ fn rerun(test: &str) -> String {
 /// - nextest ran once, on every test of `replay` and no narrower choice;
 /// - its one finding is `[nextest]` at
 ///   `tools/replay/tests/replay/vectors.rs:200`, which names the failed test
-///   and its assertion, with the fix to run it again.
+///   and its assertion, with the two values it compared, and the fix to run
+///   it again.
 #[test]
 fn a_standing_read_dropped_in_the_replay_tool_is_found_by_its_integration_test() {
     let test = "vectors::a_fault_in_the_state_that_no_answer_shows_for_three_steps_is_caught_at_the_step_that_makes_it";
@@ -82,7 +111,8 @@ fn a_standing_read_dropped_in_the_replay_tool_is_found_by_its_integration_test()
             include_str!("../cases/selection/standing-reads.xml")
         ),
         [format!(
-            "[nextest] tools/replay/tests/replay/vectors.rs:200: The test `{test}` failed: assertion `left == right` failed. — {}",
+            "[nextest] tools/replay/tests/replay/vectors.rs:200: The test `{test}` failed: {}. — {}",
+            said("vectors.rs:200"),
             rerun(test)
         )]
     );
@@ -100,7 +130,8 @@ fn a_standing_read_dropped_in_the_replay_tool_is_found_by_its_integration_test()
 /// - it gives three `[nextest]` findings, in order, at
 ///   `tools/replay/tests/replay/said.rs:30`, at line 46 of the same file, and
 ///   at `tools/replay/tests/replay/vectors.rs:48`, each naming its failed test
-///   and its assertion, with the fix to run it again.
+///   and its assertion, with the two values it compared, and the fix to run
+///   it again.
 #[test]
 fn an_outcome_left_uncompared_in_the_replay_tool_is_found_by_its_integration_tests() {
     let found = found_in_replay(
@@ -116,7 +147,8 @@ fn an_outcome_left_uncompared_in_the_replay_tool_is_found_by_its_integration_tes
             ("vectors", 48, "vectors::a_vector_fails_at_its_first_difference_in_a_step_s_answer_or_in_a_read_after_a_step"),
         ]
         .map(|(file, line, test)| format!(
-            "[nextest] tools/replay/tests/replay/{file}.rs:{line}: The test `{test}` failed: assertion `left == right` failed. — {}",
+            "[nextest] tools/replay/tests/replay/{file}.rs:{line}: The test `{test}` failed: {}. — {}",
+            said(&format!("{file}.rs:{line}")),
             rerun(test)
         ))
     );

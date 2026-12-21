@@ -23,8 +23,8 @@ pub const IMAGES: &str = "[package.metadata.images]";
 /// a program run, which takes about a tenth of a second.
 pub const ATTEMPTS: u32 = 600;
 
-/// How many times an image's pull is tried before the stage fails on it: a registry's mirror drops
-/// a pull now and then, and a run should not fail on one.
+/// How many times an image's pull is tried before the stage fails on it: a registry drops a pull
+/// now and then, and a run should not fail on one.
 pub const PULLS: u32 = 3;
 
 /// The wait between two tries of a pull, in seconds, which `sleep` waits out: a program run, as
@@ -33,6 +33,11 @@ pub const PAUSE: &str = "5";
 
 /// The most of what Docker printed that a failure quotes, in characters.
 pub const QUOTED: usize = 4000;
+
+/// Where the project keeps its copies of the images CI pulls, which `.github/ci-images.txt` lists:
+/// a failed pull of one names that list, whose header says how a machine with no network finds an
+/// image it holds under its upstream's name.
+pub const COPIES: &str = "ghcr.io/multistable/munus-ci/";
 
 /// What Docker says where no try of a pull can succeed: the registry holds no such image or
 /// digest, or no daemon answers. Every other failure is tried again.
@@ -79,7 +84,7 @@ pub fn started(
     if system.var(kind.variable).is_some() {
         return Ok(Server::Given);
     }
-    let Some(image) = pinned(context, system, kind.pin) else {
+    let Some(image) = image(context, system, kind) else {
         return Err(failed(
             tool,
             &format!(
@@ -90,7 +95,6 @@ pub fn started(
         ));
     };
     let name = named(context, kind.word);
-    let image = format!("{}:{image}", kind.repository);
     pulled(context, system, tool, &image)?;
     let started = run(&name, &image);
     said(tool, &started, &tool.launch(system, &started)?)?;
@@ -121,7 +125,8 @@ pub fn started(
 /// # Errors
 ///
 /// The stage's outcome, a tool's failure, when Docker cannot be run or no try pulls the image,
-/// with what Docker printed at the last.
+/// with what Docker printed at the last; for a copy of [`COPIES`], with where its list says how a
+/// machine with no network finds it.
 pub fn pulled(
     context: &Context,
     system: &dyn System,
@@ -150,10 +155,17 @@ pub fn pulled(
             } else {
                 ""
             };
+            let copy = if image.starts_with(COPIES) {
+                " The image is a copy that `.github/ci-images.txt` lists: on a machine with no \
+                 network that holds it under its upstream's name, the `docker tag` line of that \
+                 file's header gives it this name."
+            } else {
+                ""
+            };
             return Err(failed(
                 tool,
                 &format!(
-                    "`{}` failed in {tries} of {PULLS} tries{why}. It printed: {}",
+                    "`{}` failed in {tries} of {PULLS} tries{why}.{copy} It printed: {}",
                     pull.shown(),
                     whole(&output)
                 ),
@@ -268,13 +280,14 @@ pub fn named(context: &Context, word: &str) -> String {
     format!("munus-verify-{word}-{hash:016x}")
 }
 
-/// Returns an image's tag and digest, as the tool's manifest pins it under `pin`.
+/// Returns the image of `kind`'s container: its repository, at the tag and digest that [`IMAGES`]
+/// of the tool's manifest pins under its key; none where it pins none.
 #[must_use]
-pub fn pinned(context: &Context, system: &dyn System, pin: &str) -> Option<String> {
+pub fn image(context: &Context, system: &dyn System, kind: &Kind) -> Option<String> {
     let text = system.read(&context.root.join(context.manifest())).ok()?;
-    let (_, value) = entry(&text, IMAGES, pin)?;
+    let (_, value) = entry(&text, IMAGES, kind.pin)?;
     let value = value.trim().trim_matches('"');
-    (!value.is_empty()).then(|| value.to_owned())
+    (!value.is_empty()).then(|| format!("{}:{value}", kind.repository))
 }
 
 /// Returns the address on `127.0.0.1` that Docker publishes a container's `port` on.

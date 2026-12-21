@@ -37,7 +37,7 @@
   {
     "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"task\":\"t1\",\"seat\":\"agent/bo\"}}",
     "because": "A read names one thing.",
-    "rust": "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `hold` or `card`"
+    "rust": "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `hold`, `card` or `gated`"
   },
   {
     "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"task\":5}}",

@@ -174,18 +174,18 @@ fn every_valid_entry_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// pass; a set whose wake was folded, with its reason; one whose outcome and
 /// decision are members this version does not know; two acts that came too
 /// late, one of a canceled task and one of a task whose ending this version does
-/// not know; and a take of a seat's (§13; §4.5).
+/// not know; a take of a seat's; and a plan's, with no outcome (§13; §4.5; §5).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the outcomes are, in order, `admitted`, none, `gated`, none, the text
-///   `a_later_outcome`, and none three times;
+///   `a_later_outcome`, and none four times;
 /// - the decisions on a wake are, in order, `granted`, none, `at_the_pass`,
-///   `folded`, the text `a_later_decision`, and none three times;
+///   `folded`, the text `a_later_decision`, and none four times;
 /// - one wake carries its reason;
 /// - the sixth and the seventh alone are late, of a task `canceled` and of one
 ///   that ended in the text `a_later_ending`;
-/// - the last alone carries its incarnation, 2.
+/// - the eighth alone carries its incarnation, 2.
 #[test]
 fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
     let receipts: Vec<Receipt> = written_back(RECEIPT_VALID).unwrap();
@@ -195,7 +195,17 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
         .collect();
     assert_eq!(
         outcomes,
-        ["admitted", "", "gated", "", "a_later_outcome", "", "", ""]
+        [
+            "admitted",
+            "",
+            "gated",
+            "",
+            "a_later_outcome",
+            "",
+            "",
+            "",
+            ""
+        ]
     );
     let decisions: Vec<String> = receipts
         .iter()
@@ -216,13 +226,17 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
             "a_later_decision",
             "",
             "",
+            "",
             ""
         ]
     );
     let said: Vec<Option<u64>> = (receipts.iter())
         .map(|receipt| receipt.incarnation.as_ref().map(munus_wire::Natural::get))
         .collect();
-    assert_eq!(said, [None, None, None, None, None, None, None, Some(2)]);
+    assert_eq!(
+        said,
+        [None, None, None, None, None, None, None, Some(2), None]
+    );
     assert!(
         receipts
             .iter()
@@ -232,7 +246,10 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
         .iter()
         .map(|receipt| receipt.late.as_ref().map_or_default(spelt))
         .collect();
-    assert_eq!(late, ["", "", "", "", "", "canceled", "a_later_ending", ""]);
+    assert_eq!(
+        late,
+        ["", "", "", "", "", "canceled", "a_later_ending", "", ""]
+    );
 }
 
 /// Every valid field is written back byte for byte, and each type is there.

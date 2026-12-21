@@ -12,16 +12,18 @@
 //! moved between them makes the read again. Several reads may be made side by side in one
 //! conversation, at one head ([`Machine::read_each`]): their projections together, then what the
 //! messages they show say, in one read of the store's contents. A pull's shown tasks are read so,
-//! each as the puller, then their messages with what each says (§4.6; §8.4, rule 1).
+//! each as the puller, then their messages with what each says (§4.6; §8.4, rule 1). A gated act,
+//! which the projection shows its author alone, is given what its act carried in the same way (§5).
 
 use std::collections::BTreeMap;
 
 use kernel::project::owner::{OwnerProject, OwnerRead};
 use kernel::project::{self, Project, Read, Reader, Seen, Thing};
 use kernel::saying::task;
+use kernel::shape::act::Gated;
 use kernel::shape::ledger::{Bookmark, Entry, Id, Name};
 use kernel::shape::machine::Grade;
-use kernel::shape::parties::{Attributes, Capacity, Chain, Credential, Principal};
+use kernel::shape::parties::{Attributes, Author, Capacity, Chain, Credential, Principal};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Task;
@@ -320,18 +322,18 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         seen: &[&Seen],
         asking: &mut Asking<'_>,
     ) -> Result<Vec<Option<Told>>, Halt> {
-        let messages: Vec<Option<&Message>> = seen.iter().map(|one| at_content(one)).collect();
+        let messages: Vec<Option<Saying<'_>>> = seen.iter().map(|one| saying(one)).collect();
         let acts: Vec<Id> = (messages.iter().flatten())
-            .map(|message| message.envelope.source.act.clone())
+            .map(|said| said.act.clone())
             .collect();
         self.recorded_under(asking, &acts).await?;
         let mut at = Vec::with_capacity(acts.len());
         let mut names = Vec::with_capacity(acts.len());
-        for message in messages.iter().flatten() {
-            let Some(entry) = self.own_entry(asking, message).await? else {
+        for said in messages.iter().flatten() {
+            let Some(entry) = self.own_entry_of(asking, said.author, said.act).await? else {
                 return Err(Halt::fault(format!(
-                    "the message `{}` names no entry of an act under its source",
-                    message.id.0
+                    "the {} `{}` names no entry of an act under its source",
+                    said.what, said.id.0
                 )));
             };
             at.push(Bookmark {
@@ -359,9 +361,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 })),
                 Some((None, _)) | None => {
                     return Err(Halt::fault(format!(
-                        "the store keeps no content with the entry of the act that made the \
-                         message `{}`",
-                        message.id.0
+                        "the store keeps no content with the entry of the act that made the {} \
+                         `{}`",
+                        message.what, message.id.0
                     )));
                 }
             }
@@ -415,16 +417,52 @@ const fn shows(seen: &Seen) -> Shows<'_> {
     }
 }
 
-/// The message `seen` shows at the grade of content, where it shows one so (§8.3): a message the
-/// projection shows, at the grade the kernel says its reader reads it.
-const fn at_content(seen: &Seen) -> Option<&Message> {
+/// What `seen` shows that its reader is given what its act said, where it shows one: a message the
+/// projection shows at the grade of content, as the kernel says its reader reads it (§8.3), and a
+/// gated act, which the projection shows its author alone (§5); with the author and the id of the
+/// act that made it, and its id.
+fn saying(seen: &Seen) -> Option<Saying<'_>> {
+    if let Seen::Gated(gated) = seen {
+        let act = match gated {
+            Gated::Waiting(at) => &at.act,
+            Gated::Passed(at) => &at.act,
+            Gated::Ended(at) => &at.act,
+        };
+        let (author, id) = (
+            kernel::time::gated::author(gated),
+            kernel::time::gated::id(gated),
+        );
+        return Some(Saying {
+            what: "gated act",
+            id,
+            author,
+            act,
+        });
+    }
     match shows(seen) {
         Shows::Message(message) => match project::grade(message) {
-            Grade::Content => Some(message),
+            Grade::Content => Some(Saying {
+                what: "message",
+                id: &message.id,
+                author: &message.envelope.source.author,
+                act: &message.envelope.source.act,
+            }),
             Grade::Existence | Grade::Envelope => None,
         },
         Shows::Task(_) | Shows::Else => None,
     }
+}
+
+/// A fact a read shows that its reader is given what its act said, and that act.
+struct Saying<'a> {
+    /// Its kind, in a fault's words.
+    what: &'static str,
+    /// Its id.
+    id: &'a Id,
+    /// Its act's author.
+    author: &'a Author,
+    /// Its act's id.
+    act: &'a Id,
 }
 
 /// The id of the message of the task `id`, as `found` shows the task.
