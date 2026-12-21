@@ -12,6 +12,7 @@ use xtask::finding::Exit;
 use xtask::system::{Ended, Invocation, Lock, Output, RunError, System};
 
 use crate::fake::{Fake, Run, exits, tool_lines};
+use crate::run::ALONE;
 use crate::{Member, tree};
 
 /// `hangs.test.ts`, which starts a `setInterval` beside its one passing test, between two files
@@ -250,6 +251,36 @@ fn a_suite_whose_files_each_end_alone_says_that_together_they_do_not() {
             .collect::<Vec<_>>(),
         [
             "tool `node` failed: The suite of `sdk/typescript` did not end within 300 s, though each of its 2 file(s) ends alone within 120 s: something the files share stays open, or waits on another file, such as a port, a lock, or a server one file leaves for the next."
+        ]
+    );
+}
+
+/// A case timed again alone whose run does not end within its bound gives no time alone, and keeps
+/// the time of the suite's run.
+///
+/// Scenario: the member of `again`'s tests, whose case `a case past four seconds` took 4.50 s in
+/// the suite's run; its run alone, which would report it at 0.50 s, is cut at its bound.
+///
+/// Expected behavior:
+/// - the case is run alone once;
+/// - `verify --tests` exits 1, with the one finding `TEST-027` at line 5 of `tests/slow.test.ts`,
+///   which says 4.50 s in the run and 4.50 s alone, the time of the run kept.
+#[test]
+fn a_case_whose_run_alone_is_cut_keeps_the_time_of_the_suite_s_run() {
+    let fast = ALONE.replace("time=\"4.504138\"", "time=\"0.504138\"");
+    let machine = Cutting {
+        fake: crate::again::slow(&fast),
+        cut: vec!["--test-name-pattern".to_owned()],
+    };
+
+    let run = verified(&machine);
+
+    assert_eq!(machine.fake.lines("--test-name-pattern").len(), 1);
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[TEST-027] sdk/typescript/tests/slow.test.ts:5: The test `a case past four seconds` took 4.50 s, and 4.50 s timed again alone, past the 4 s a test may take. — fix: Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once."
         ]
     );
 }

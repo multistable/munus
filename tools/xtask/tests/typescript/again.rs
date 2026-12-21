@@ -22,7 +22,7 @@ const ESCAPED_ALONE: &str = include_str!("cases/node/escaped-alone.xml");
 
 /// The member of [`SLOW`]'s run, whose slow case Node runs alone as [`ALONE`] says, or as
 /// `alone` says when one is given.
-fn slow(alone: &str) -> crate::fake::Fake {
+pub fn slow(alone: &str) -> crate::fake::Fake {
     member(SLOW)
         .answering("id: rust-test", exits(0, SLOW_SCAN))
         .with_file("/r/sdk/typescript/tests/slow.test.ts", "")
