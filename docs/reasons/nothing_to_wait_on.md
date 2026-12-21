@@ -10,7 +10,7 @@ The id is a send's own, the receipt's `id`, which names the act and not the task
 
 ## What to do
 
-Wait on the task the send opened: its receipt's `opened` names it, and the send's next action is `munus wait <task>`. An answer or a reply opened none: wait on the task its `about` names, as `munus read` shows it.
+Wait on the id the send's receipt names in `opened`: its task, or its message where it stated a list. An answer or reply opened no task: wait on the task its `about` names, as `munus read` shows it.
 
 ## Details
 

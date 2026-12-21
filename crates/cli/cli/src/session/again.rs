@@ -2,8 +2,8 @@
 //! The leaf `again`: sends the act whose answer was lost, kept in the session's file under its
 //! id, again, through its literal retry, its digest the same, and the start it is made under its
 //! session's latest where that session started anew since: the server answers it as it was recorded,
-//! or, where it never landed, decides it now. It prints the act's receipt, as the act's leaf would
-//! have; and a start that lands begins its session.
+//! or, where it never landed, decides it now. It prints the act's receipt, and offers what follows
+//! it, as the act's leaf would have; and a start that lands begins its session.
 
 use std::num::NonZeroU32;
 
@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 
 use super::act::{Sent, Through, credential, send, settled, through};
-use super::acts::{RELAYED, WORLDLY};
+use super::acts::{RELAYED, WORLDLY, waits};
 use super::file::{Session, Sessions, state_directory};
 use super::kept::Kept;
 use super::key::{KEY_LONGEST, Key, key};
@@ -114,15 +114,19 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
     }
 }
 
-/// Sends the act kept under the id again, and gives its receipt, with the read of its task where it
-/// came too late, as the act's leaf does.
+/// Sends the act kept under the id again, and gives its receipt, with what the act's leaf offers:
+/// the read of its task where it came too late, and, for a send, what the send offers by what its
+/// receipt names.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let (came, task) = match sent_again(tree.world(), &args) {
-        Ok((receipt, kept)) => (Ok(receipt), task(&kept.says)),
-        Err(stopped) => (Err(stopped), None),
+    let (came, says) = match sent_again(tree.world(), &args) {
+        Ok((receipt, kept)) => (Ok(receipt), kept.says),
+        Err(stopped) => (Err(stopped), String::new()),
     };
+    let task = task(&says);
     receipted_then(PATH, args, came, |receipt| {
-        Ok(late(receipt, task.as_deref())?.into_iter().collect())
+        let mut next: Vec<_> = late(receipt, task.as_deref())?.into_iter().collect();
+        next.extend(waits::again(receipt, &says)?);
+        Ok(next)
     })
 }
 

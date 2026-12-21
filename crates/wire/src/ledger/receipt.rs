@@ -44,7 +44,9 @@ pub struct Receipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Open<ActOutcome>")]
     pub outcome: Option<Open<ActOutcome>>,
-    /// What it opened or holds, each fact by its kind and its id (§13).
+    /// What it opened or holds, by its kind and its id: one fact at most, the message where it
+    /// opened a copy at each of several addresses, with no set, which a wait on that message lists
+    /// (§4.7, §13).
     pub opened: Vec<Fact>,
     /// The decision on a wake, for a send that decided one (§13).
     #[serde(default, skip_serializing_if = "Option::is_none")]
