@@ -202,3 +202,21 @@ fn finding(project: &str, file: &str, line: u32, name: &str) -> Finding {
         ),
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::key;
+
+    /// A test's name is matched to its case with each tab and carriage return read as a space, as
+    /// a reader of XML reads each in the report's attribute.
+    ///
+    /// Scenario: the name `tab\there cr\rend`, and the plain `plain words`.
+    ///
+    /// Expected behavior:
+    /// - the first is matched as `tab here cr end`; the second as it is.
+    #[test]
+    fn a_tab_and_a_carriage_return_in_a_name_are_each_read_as_a_space() {
+        assert_eq!(key("tab\there cr\rend"), "tab here cr end");
+        assert_eq!(key("plain words"), "plain words");
+    }
+}
