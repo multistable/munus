@@ -9,6 +9,8 @@ use std::time::Instant;
 use xtask::finding::Exit;
 use xtask::system::{Invocation, Lock, Output, RunError, System};
 
+#[path = "fake/changed.rs"]
+pub mod changed;
 #[path = "fake/chart.rs"]
 pub mod chart;
 #[path = "fake/copies.rs"]
@@ -50,6 +52,8 @@ pub struct Fake {
     within: Vec<(PathBuf, String, Answer)>,
     /// The copies of files it was asked for.
     copies: copies::Copies,
+    /// The files it was asked to write or remove.
+    changed: changed::Changed,
 }
 
 pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
@@ -224,6 +228,7 @@ impl Fake {
             turns: Mutex::new(Vec::new()),
             within: Vec::new(),
             copies: copies::Copies::default(),
+            changed: changed::Changed::default(),
         }
     }
 
@@ -382,11 +387,13 @@ impl System for Fake {
             .ok_or_else(|| "No such file or directory".to_owned())
     }
 
-    fn remove(&self, _path: &Path) -> Result<(), String> {
+    fn remove(&self, path: &Path) -> Result<(), String> {
+        self.changed.remove(path);
         Ok(())
     }
 
-    fn write(&self, _path: &Path, _text: &str) -> Result<(), String> {
+    fn write(&self, path: &Path, text: &str) -> Result<(), String> {
+        self.changed.write(path, text);
         Ok(())
     }
 
