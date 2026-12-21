@@ -19,9 +19,7 @@ use std::path::{Path as FilePath, PathBuf};
 
 use client::Client;
 use serde_json::{Map, Value, json};
-use wire::{
-    Act, ActName, AgentSeat, Effect, Leaf, MadeAs, NextAction, Path, Reason, Refusal, Text,
-};
+use wire::{Act, ActName, AgentSeat, Effect, Leaf, MadeAs, Path, Reason, Refusal, Text};
 
 use super::act::{self, Credential, credential, keep, kept_first};
 use super::file::{Reach, Session, Sessions, state_directory};
@@ -212,14 +210,16 @@ fn result() -> Value {
     })
 }
 
-/// Starts the session that `args` name, and gives it as the result, `munus session` next.
+/// Starts the session that `args` name, and gives it as the result, the session by its key next
+/// ([`super::show::at`]).
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let came = registered(tree.world(), &args);
-    let next = vec![NextAction::new(
-        Text::new("munus session")?,
-        Text::new("Show the session")?,
-    )];
-    ran(PATH, args, came, next)
+    let started = (came.as_ref().ok())
+        .and_then(|result| result.pointer("/register/key")?.as_str().map(str::to_owned));
+    let next = started
+        .map(|started| super::show::at(tree.world(), &started))
+        .transpose()?;
+    ran(PATH, args, came, next.into_iter().collect())
 }
 
 /// Returns the space that a start reaches: the line's `--space`, else `MUNUS_SPACE`, else the
