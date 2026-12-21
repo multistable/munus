@@ -20,6 +20,18 @@ pub struct OsSystem {
     ending: deadline::Ending,
 }
 
+impl OsSystem {
+    /// A machine whose watchers end their runs' groups when every writing end
+    /// of `reading`'s pipe has closed, as the tool's own does when the tool
+    /// ends: a test holds that end, and drops it.
+    #[must_use]
+    pub const fn watched_by(reading: io::PipeReader) -> Self {
+        Self {
+            ending: deadline::Ending::read(reading),
+        }
+    }
+}
+
 impl System for OsSystem {
     fn run(&self, invocation: &Invocation) -> Result<Output, RunError> {
         let output = command(invocation)

@@ -121,23 +121,40 @@ const SHELL: &str = "sh";
 /// The tool's one pipe, made once with the machine before any program is
 /// started: its two ends are each closed on a program's start, so no
 /// program holds the writing end, and that end closes when the tool ends.
-/// None when the pipe could not be made.
+/// Neither when the pipe could not be made.
 #[derive(Debug)]
-pub(super) struct Ending(Option<(PipeReader, PipeWriter)>);
+pub(super) struct Ending {
+    /// The end each watcher reads.
+    reading: Option<PipeReader>,
+    /// The end the tool holds, and never writes, until it ends.
+    _writing: Option<PipeWriter>,
+}
 
 impl Default for Ending {
     fn default() -> Self {
-        Self(std::io::pipe().ok())
+        let (reading, writing) = std::io::pipe().ok().unzip();
+        Self {
+            reading,
+            _writing: writing,
+        }
     }
 }
 
 impl Ending {
+    /// The reading end of a pipe whose writing end someone else holds, as a
+    /// test does to end the tool's watchers without ending the tool.
+    pub(super) const fn read(reading: PipeReader) -> Self {
+        Self {
+            reading: Some(reading),
+            _writing: None,
+        }
+    }
+
     /// A copy of the reading end, for one watcher's standard input; none when
     /// the pipe or the copy could not be made. A reading end that reaches any
     /// other program is harmless: only a writing end holds the pipe open.
     pub(super) fn watched(&self) -> Option<PipeReader> {
-        let (reading, _) = self.0.as_ref()?;
-        reading.try_clone().ok()
+        self.reading.as_ref()?.try_clone().ok()
     }
 }
 

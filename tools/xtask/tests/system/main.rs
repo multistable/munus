@@ -6,13 +6,15 @@
 //! `land` and `remainder` rest on what git does: a merge judged by plain git,
 //! whatever the machine's git is given, and the fetch of a commit
 //! (`plain.rs`), and on the names of the machine's environment, which plain
-//! git starts without some of. These tests touch files, those of the script
-//! start bash and those of git start git, each in a folder of its own under
-//! the build folder.
+//! git starts without some of; and a run to a deadline, whose watcher ends
+//! its group with the tool (`watch.rs`). These tests touch files, those of
+//! the script start bash, those of git start git, each in a folder of its own
+//! under the build folder, and those of the watcher start `sh`.
 
 mod ci_images;
 mod licence;
 mod plain;
+mod watch;
 
 use std::fs::{self, Permissions};
 use std::io;
