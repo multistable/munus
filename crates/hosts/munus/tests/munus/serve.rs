@@ -95,19 +95,23 @@ fn kept_folder_named(name: &str) -> PathBuf {
     folder
 }
 
-/// Returns `printed` with each address of the loopback address written `127.0.0.1:PORT`, since
-/// the system chooses the port.
+/// Returns `printed` with each address of the loopback address written `127.0.0.1:PORT`, and the
+/// port that a next action names written `--port PORT`, since the system chooses the port.
 fn unported(printed: &str) -> String {
-    let mut shown = String::new();
-    let mut rest = printed;
-    while let Some(at) = rest.find("127.0.0.1:") {
-        let (before, after) = rest.split_at(at + "127.0.0.1:".len());
-        shown.push_str(before);
-        shown.push_str("PORT");
-        rest = after.trim_start_matches(|digit: char| digit.is_ascii_digit());
-    }
-    shown.push_str(rest);
-    shown
+    ["127.0.0.1:", "--port "]
+        .into_iter()
+        .fold(printed.to_owned(), |printed, before| {
+            let mut shown = String::new();
+            let mut rest = printed.as_str();
+            while let Some(at) = rest.find(before) {
+                let (ahead, after) = rest.split_at(at + before.len());
+                shown.push_str(ahead);
+                shown.push_str("PORT");
+                rest = after.trim_start_matches(|digit: char| digit.is_ascii_digit());
+            }
+            shown.push_str(rest);
+            shown
+        })
 }
 
 /// A server's start lines on a kept directory are what their snapshots hold, in both forms:

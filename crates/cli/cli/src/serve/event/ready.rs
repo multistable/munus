@@ -4,10 +4,12 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::HELP;
 use crate::serve::settings::Mode;
 use crate::serve::start::api;
-use crate::serve::store::stored;
+use crate::serve::store::{shown, stored};
 use crate::serve::{Identity, Serve};
+use crate::shell::line;
 
 /// What `server.ready` warns of, in every start in development: a development server is for this
 /// machine alone.
@@ -22,6 +24,13 @@ const IDENTITY: &str = "stated by the caller: development";
 
 /// Who a server with `oidc` takes a caller to be: the principal an issuer's token names.
 const ISSUED: &str = "named by an issuer's token: oidc";
+
+/// What the ready line's start of a session does.
+const STARTED: &str = "Start a session at this server";
+
+/// What the ready line of a server that keeps its token nowhere says of `munus serve --help`: the
+/// move first, then why.
+const UNKEPT: &str = "Start the server again with `--data <dir>` to act from the command line: a session's start reads the token kept there, and this server keeps its token nowhere, so no `munus register` reaches it";
 
 /// What `server.ready` says: the mode and its warning, the address a client
 /// calls, the one A2A's clients call where it serves A2A, the space and its owner, where what is served is kept, the clock,
@@ -86,5 +95,30 @@ impl Ready {
         if !start.charter().is_empty() {
             value.insert("charter".to_owned(), json!(start.charter().digest()));
         }
+        if let Some(next) = self.next() {
+            value.insert("next_actions".to_owned(), json!([next]));
+        }
+    }
+
+    /// Returns what the ready line offers next, in development: the start of a session at this
+    /// server, every value that the start would otherwise take from its shell named, where it keeps
+    /// its token in a data directory; where it keeps it nowhere, the help of `serve`, which shows
+    /// `--data`, with what an agent at the command line can and cannot do. None in production,
+    /// where a session's credential is its issuer's.
+    fn next(&self) -> Option<Value> {
+        let start = &self.start;
+        if start.mode() != Mode::Development {
+            return None;
+        }
+        let (command, description) = match start.storage().directory() {
+            Some(directory) => {
+                let port = start.address().port().to_string();
+                let words = ["register", "--data", &shown(directory), "--port", &port];
+                let space = ["--space", start.space()];
+                (line(words.into_iter().chain(space)), STARTED)
+            }
+            None => (line(["serve", HELP]), UNKEPT),
+        };
+        Some(json!({ "command": command, "description": description }))
     }
 }
