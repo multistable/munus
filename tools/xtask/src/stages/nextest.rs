@@ -33,7 +33,7 @@ use std::time::Duration;
 use crate::affected;
 use crate::context::Context;
 use crate::finding::lints::Staged;
-use crate::finding::{Finding, Outcome, ToolFailure};
+use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::junit::{self, Timed};
 use crate::rules::time;
 use crate::stage::cargo_lints::cargo_findings;
@@ -46,6 +46,10 @@ use self::containers::Server;
 
 /// The profile of `tools/xtask/nextest.toml` that `verify` runs.
 const PROFILE: &str = "verify";
+
+/// The folder under nextest's store that keeps the report of each test timed again alone, a store
+/// of its own for each, numbered in turn from 1, so that a run's report holds every one.
+const KEPT: &str = "alone";
 
 /// The workspace's tests.
 #[derive(Clone, Copy, Debug)]
@@ -83,7 +87,7 @@ impl Stage for Nextest {
             Ok(servers) => servers,
             Err(failed) => return failed,
         };
-        let mut outcome = tested(
+        let (mut outcome, timed) = tested(
             context,
             system,
             (&tool, &scope, &servers),
@@ -93,9 +97,11 @@ impl Stage for Nextest {
             outcome.absorb(containers::stopped(context, system, server));
         }
         let said: Vec<String> = servers.iter().filter_map(Server::said).collect();
-        outcome.note = outcome
-            .note
-            .or_else(|| (!said.is_empty()).then(|| said.join(" ")));
+        let said = (outcome.note.take()).or_else(|| (!said.is_empty()).then(|| said.join(" ")));
+        outcome.note = [said, timed]
+            .into_iter()
+            .flatten()
+            .reduce(|said, timed| format!("{said} {timed}"));
         outcome
     }
 }
@@ -126,13 +132,13 @@ fn given(servers: &[Server], invocation: Invocation) -> Invocation {
 
 /// Runs the tests `scope` chooses under the stage's profile, each run given the servers'
 /// addresses, and judges what they found, their time allowance and the keys that switch tests
-/// off.
+/// off; with what the note says of the tests timed again alone, where any was.
 fn tested(
     context: &Context,
     system: &dyn System,
     (tool, scope, servers): (&Tool, &affected::Scope, &[Server]),
     (report, store): (&Path, &Path),
-) -> Outcome {
+) -> (Outcome, Option<String>) {
     let chosen = affected::packages(scope, "--workspace");
     let mut selection: Vec<&str> = chosen.iter().map(String::as_str).collect();
     match scope {
@@ -144,26 +150,22 @@ fn tested(
     let invocation = given(servers, invocation(context, store, PROFILE, &selection));
     let output = match tool.launch(system, &invocation) {
         Ok(output) => output,
-        Err(failed) => return failed,
+        Err(failed) => return (failed, None),
     };
     let mut outcome = if output.succeeded() {
         Outcome::default()
     } else {
         failures(tool, &invocation, &output, report, context, system)
     };
-    outcome.absorb(Outcome::found(allowance(
-        context,
-        system,
-        (store, servers),
-        report,
-    )));
+    let (late, timed) = allowance(context, system, servers, report);
+    outcome.absorb(Outcome::found(late));
     outcome.absorb(Outcome::found(switched::manifest_keys(
         context,
         system,
         Staged::Nextest,
         &["autotests", "test", "harness"],
     )));
-    outcome
+    (outcome, timed)
 }
 
 /// Returns cargo's invocation of nextest under `profile`, on the crates and
@@ -226,38 +228,60 @@ fn failures(
 
 /// The findings of `TEST-027` on the report at `report`: each test past its
 /// allowance, timed again alone. A report that cannot be read gives no time;
-/// the run's own outcome says why.
+/// the run's own outcome says why. With them, what the note says of the tests
+/// timed again alone, a line each, where any was.
 fn allowance(
     context: &Context,
     system: &dyn System,
-    (store, servers): (&Path, &[Server]),
+    servers: &[Server],
     report: &Path,
-) -> Vec<Finding> {
+) -> (Vec<Finding>, Option<String>) {
     let cases = system
         .read(report)
         .ok()
         .and_then(|xml| junit::timed(&xml).ok())
         .unwrap_or_default();
-    time::judge(
+    let mut lines = Vec::new();
+    let found = time::judge(
         &cases,
-        |case| alone(context, system, (store, servers), case),
+        |case| {
+            let turn = lines.len() + 1;
+            let again = alone(context, system, servers, case, turn);
+            lines.push(format!("\n  {}", time::again(turn, case, again)));
+            again
+        },
         |case| time::place(case, context, system),
-    )
+    );
+    let kept = context.target.join("nextest").join(KEPT).join("<turn>");
+    let kept = relative(&kept.join(time::ALONE).to_string_lossy(), &context.root);
+    let timed = (!lines.is_empty()).then(|| {
+        format!(
+            "It timed {} test(s) again alone, each with a report of its own in `{kept}/junit.xml`:{}",
+            lines.len(),
+            lines.concat()
+        )
+    });
+    (found, timed)
 }
 
-/// Runs one case alone under the profile [`time::ALONE`], and returns how
-/// long it took; `None` when it could not be run or timed.
+/// Runs one case alone under the profile [`time::ALONE`], the `turn`-th timed
+/// again, with a store of its own under [`KEPT`] whose report stays there, and
+/// returns how long it took; `None` when it could not be run or timed.
 fn alone(
     context: &Context,
     system: &dyn System,
-    (store, servers): (&Path, &[Server]),
+    servers: &[Server],
     case: &Timed,
+    turn: usize,
 ) -> Option<Duration> {
-    let report = context
+    let kept = context
         .target
         .join("nextest")
-        .join(time::ALONE)
-        .join("junit.xml");
+        .join(KEPT)
+        .join(turn.to_string());
+    let store = context.scratch(&format!("nextest-store-alone-{turn}.toml"));
+    system.write(&store, &store_config(&kept)).ok()?;
+    let report = kept.join(time::ALONE).join("junit.xml");
     system.remove(&report).ok()?;
     let package = case.class.split("::").next()?;
     let expression = format!("binary_id(={}) & test(={})", case.class, case.name);
@@ -265,7 +289,7 @@ fn alone(
     system
         .run(&given(
             servers,
-            invocation(context, store, time::ALONE, &selection),
+            invocation(context, &store, time::ALONE, &selection),
         ))
         .ok()?;
     let xml = system.read(&report).ok()?;

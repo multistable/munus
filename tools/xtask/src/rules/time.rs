@@ -6,7 +6,8 @@
 //! minute, by the `verify` profile of `tools/xtask/nextest.toml`; it ends
 //! nothing at 4 seconds. The test stage reads every case's time from the
 //! report, runs each case past the allowance alone under the profile
-//! [`ALONE`], and gives this module both times to judge.
+//! [`ALONE`], keeping the report of each such run, and gives this module both
+//! times to judge.
 
 use std::time::Duration;
 
@@ -36,7 +37,7 @@ pub fn over(cases: &[Timed]) -> Vec<&Timed> {
 /// first time. `place` gives each case's file and line.
 pub fn judge(
     cases: &[Timed],
-    alone: impl Fn(&Timed) -> Option<Duration>,
+    mut alone: impl FnMut(&Timed) -> Option<Duration>,
     place: impl Fn(&Timed) -> (String, u32),
 ) -> Vec<Finding> {
     over(cases)
@@ -61,6 +62,22 @@ pub fn judge(
             })
         })
         .collect()
+}
+
+/// The line that says a case timed again alone, the `turn`-th: its binary, its name, its time in
+/// the run, and its time alone, or that it gave none.
+#[must_use]
+pub fn again(turn: usize, case: &Timed, alone: Option<Duration>) -> String {
+    let alone = alone.map_or_else(
+        || "no time alone".to_owned(),
+        |took| format!("{} s alone", seconds(took)),
+    );
+    format!(
+        "{turn}. `{}` `{}`: {} s in the run, {alone}.",
+        case.class,
+        case.name,
+        seconds(case.took)
+    )
 }
 
 /// A duration in seconds, to two places.
