@@ -387,7 +387,8 @@ impl System for Fake {
     }
 
     fn remove(&self, path: &Path) -> Result<(), String> {
-        self.changed.remove(path);
+        let ran = self.ran.lock().map_or(0, |ran| ran.len());
+        self.changed.remove(path, ran);
         Ok(())
     }
 

@@ -48,7 +48,8 @@ fn timed_twice() -> Fake {
 /// - nextest ran twice with the profile `verify-alone`: for `slow`, with the store's configuration
 ///   `nextest-store-alone-1.toml`, then for `busy`, with `nextest-store-alone-2.toml`;
 /// - those configurations keep the stores at `/r/target/nextest/alone/1` and `alone/2`;
-/// - each store's report was removed once, before its run, and never after;
+/// - each store's report was removed once, after the run of the test timed alone before it and
+///   before its own run, and never after it;
 /// - `busy` fits alone by the time in its own report, so the one finding is `slow`'s.
 #[test]
 fn each_test_timed_again_alone_keeps_a_report_of_its_own_with_its_own_time() {
@@ -58,6 +59,7 @@ fn each_test_timed_again_alone_keeps_a_report_of_its_own_with_its_own_time() {
 
     let alone = fake.lines("--profile verify-alone");
     assert_eq!(alone.len(), 2);
+    let mut after = None;
     for (line, (name, turn)) in alone.iter().zip([("slow", 1), ("busy", 2)]) {
         assert!(
             line.contains(&format!("test(=finding::tests::{name})")),
@@ -72,7 +74,17 @@ fn each_test_timed_again_alone_keeps_a_report_of_its_own_with_its_own_time() {
             ))
         );
         let report = format!("/r/target/nextest/alone/{turn}/verify-alone/junit.xml");
-        assert_eq!(fake.removals(&report), 1, "{report}");
+        let [own] = fake.runs(&format!("nextest-store-alone-{turn}.toml"))[..] else {
+            panic!("{report}: not one run");
+        };
+        let [removed] = fake.removed(&report)[..] else {
+            panic!("{report}: not removed once");
+        };
+        assert!(
+            after.is_none_or(|after| removed > after) && removed <= own,
+            "{report}: removed after {removed} runs, its own run after {own}, the last after {after:?}"
+        );
+        after = Some(own);
     }
     assert_eq!(heads(&run.out), ["[TEST-027] tools/xtask/src/finding.rs:6"]);
 }
@@ -135,5 +147,79 @@ fn the_note_says_each_test_timed_again_alone_on_a_line_of_its_own() {
             "  1. `xtask` `finding::tests::slow`: 5.21 s in the run, 5.18 s alone.",
             "  2. `xtask` `finding::tests::busy`: 4.50 s in the run, 0.90 s alone.",
         ]
+    );
+}
+
+/// A test timed again alone whose run left no report keeps its time in the run, and the note says
+/// it gave no time alone.
+///
+/// Scenario: a machine whose run of the tests says `slow` took 4.3 s, past the allowance, and
+/// whose first store of the tests timed again alone holds no report.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 1, its one finding `slow`'s `TEST-027` at its time in the run, 4.30 s;
+/// - the note of `nextest` ends that it timed 1 test again alone, and the line after it is the
+///   whole ``  1. `xtask` `finding::tests::slow`: 4.30 s in the run, no time alone.``
+#[test]
+fn a_test_timed_again_alone_with_no_report_keeps_its_time_and_the_note_says_it_gave_none() {
+    let fake = Fake::clean()
+        .with_file(
+            "/r/target/nextest/verify/junit.xml",
+            &timed(&[("slow", "4.300")]),
+        )
+        .with_file(FINDING_RS, SLOW_SOURCE);
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[TEST-027] tools/xtask/src/finding.rs:6: The test `finding::tests::slow` took 4.30 s, and 4.30 s timed again alone, past the 4 s a test may take. — fix: Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once."
+        ]
+    );
+    let at = (run.err.iter())
+        .position(|line| line.starts_with("note: `nextest` ran"))
+        .unwrap();
+    assert!(
+        run.err[at].ends_with(" It timed 1 test(s) again alone, each with a report of its own in `target/nextest/alone/<turn>/verify-alone/junit.xml`:"),
+        "{}",
+        run.err[at]
+    );
+    assert_eq!(
+        run.err.get(at + 1).map(String::as_str),
+        Some("  1. `xtask` `finding::tests::slow`: 4.30 s in the run, no time alone.")
+    );
+}
+
+/// A run that times no test again alone says no word of it.
+///
+/// Scenario: a machine whose run of the tests says `quick` took 4 ms, within the allowance.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0, with no finding;
+/// - the note of `nextest` is the whole ``note: `nextest` ran in 0.00 s, with 0 finding(s) and 0
+///   failed tool(s).``, and no line after it says a test timed again alone.
+#[test]
+fn a_run_that_times_no_test_again_alone_says_no_word_of_it() {
+    let fake = Fake::clean().with_file(
+        "/r/target/nextest/verify/junit.xml",
+        &timed(&[("quick", "0.004")]),
+    );
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!((run.exit, run.out.len()), (Exit::Clean, 0));
+    assert!(
+        (run.err.iter())
+            .any(|line| line
+                == "note: `nextest` ran in 0.00 s, with 0 finding(s) and 0 failed tool(s)."),
+        "{:?}",
+        run.err
+    );
+    assert!(
+        !(run.err.iter()).any(|line| line.contains("again alone")),
+        "{:?}",
+        run.err
     );
 }
