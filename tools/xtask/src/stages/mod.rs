@@ -17,10 +17,10 @@ pub mod graph;
 pub mod guides;
 pub mod jscpd;
 pub mod nextest;
-pub mod pytest;
 pub mod replay;
 pub mod reuse;
 pub mod site;
+pub mod suites;
 
 use std::path::Path;
 
@@ -80,7 +80,10 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
         Box::new(chart::Chart),
     ]);
     for model in &context.models {
-        stages.push(Box::new(pytest::Pytest::new(model)));
+        stages.push(Box::new(suites::pytest::Pytest::new(model)));
+    }
+    for project in &context.node_projects {
+        stages.push(Box::new(suites::node::Node::new(project)));
     }
     stages
 }

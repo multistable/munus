@@ -425,6 +425,12 @@ impl System for Fake {
             .map(|(_, value)| value.clone())
     }
 
+    fn make_folder(&self, folder: &Path) -> Result<(), String> {
+        let ran = self.ran.lock().map_or(0, |ran| ran.len());
+        self.changed.make(folder, ran);
+        Ok(())
+    }
+
     fn now(&self) -> Instant {
         self.clock
     }

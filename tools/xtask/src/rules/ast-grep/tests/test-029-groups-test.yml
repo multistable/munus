@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-029-groups, and each of `invalid` must.
+id: TEST-029-groups
+valid:
+  - |
+    test("a plain case", () => {
+      assert.ok(true);
+    });
+  - |
+    test.skip("a skipped case", () => {
+      assert.ok(true);
+    });
+invalid:
+  - |
+    describe("a group", () => {
+      test("inside", () => {
+        assert.ok(true);
+      });
+    });
+  - |
+    it("a case by it", () => {
+      assert.ok(true);
+    });
+  - |
+    describe.skip("a skipped group", () => {});
+  - |
+    suite("a suite", () => {});

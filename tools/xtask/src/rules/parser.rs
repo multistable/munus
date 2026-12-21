@@ -29,6 +29,7 @@ use crate::context::{Change, Context};
 use crate::doctor::Pinned;
 use crate::finding::Finding;
 use crate::finding::lints::Staged;
+use crate::rules::node_folders;
 use crate::stage::Decision;
 use crate::stage::tool::{Tool, rust_decision};
 use crate::system::{Invocation, PARSER_FOLDER, System};
@@ -63,9 +64,11 @@ pub const ALONE: &str = "It read no crate, since the change touches none, and ju
 pub fn decide(context: &Context) -> Decision {
     match rust_decision(context) {
         Decision::Run => Decision::Run,
-        Decision::Skip(_) if touches(context) => Decision::Run,
+        Decision::Skip(_) if touches(context) || !node_folders(context).is_empty() => {
+            Decision::Run
+        }
         Decision::Skip(_) => Decision::Skip(context.change.untouched(
-            "no Rust crate, no file of the workspace's build, no configuration of ast-grep and no `.gitignore`",
+            "no Rust crate, no TypeScript member, no file of the workspace's build, no configuration of ast-grep and no `.gitignore`",
         )),
     }
 }

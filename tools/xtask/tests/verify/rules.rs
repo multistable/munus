@@ -3,12 +3,14 @@
 //! that does not inherit the workspace's lints, the sizes, the structural
 //! rules, a comment that silences one, the time allowance, and the compiler's
 //! pin in its one home; a test's docstring in [`docstring`]; what would
-//! change what ast-grep reads in [`parser`]; what the tests timed again alone
-//! leave, in [`alone`].
+//! change what ast-grep reads in [`parser`]; a TypeScript member's docs and
+//! suppressions in [`typescript`]; what the tests timed again alone leave, in
+//! [`alone`].
 
 mod alone;
 mod docstring;
 mod parser;
+mod typescript;
 
 use xtask::finding::Exit;
 

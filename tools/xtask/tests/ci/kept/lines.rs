@@ -13,7 +13,7 @@ use xtask::ci::shape::required::{Held, REQUIRED};
 use xtask::context::{Change, Context, Reads};
 use xtask::stage::Stage;
 use xtask::stages::nextest::Nextest;
-use xtask::stages::pytest::Pytest;
+use xtask::stages::suites::pytest::Pytest;
 use xtask::system::{Invocation, Output, RunError, System};
 
 /// A machine that records each program it is asked to start, answers it
@@ -70,6 +70,7 @@ fn started(stage: &dyn Stage, program: &str) -> Option<Invocation> {
         cargo: "cargo".to_owned(),
         packages: Vec::new(),
         models: Vec::new(),
+        node_projects: Vec::new(),
         pins: Vec::new(),
         home: "tools/xtask".to_owned(),
         change: Change::Unknown(String::new()),
