@@ -39,7 +39,7 @@ use replay::kernel::answer::{Kinds, Questioned, Transcript, counted, facts};
 use replay::kernel::{Kernel, KernelDriver};
 use replay::replay::{Replayed, vector};
 use serde_json::{Map, Value};
-use tally::{Tallies, Took, as_taken};
+use tally::{Tallies, Took, Variants, as_taken};
 
 /// The facts of a space as the keys find them: each with its id, the hold it is where it is one,
 /// and its keys.
@@ -73,6 +73,8 @@ struct Agreeing {
     /// What the transcript gave is changed by this before it is compared: the identity, but in
     /// the tests that hold that a question lost or doubled there fails a part.
     alter: fn(&mut Questioned, Took),
+    /// Each kind the keys answer again, by its name and its variant.
+    variants: Variants,
     /// How many questions of each kind were asked, and answered both ways.
     tallies: Tallies,
     /// Each difference, in words.
@@ -87,6 +89,7 @@ impl Agreeing {
             transcript: Transcript::listening(by_keys),
             keyed: None,
             alter,
+            variants: tally::variants(),
             tallies: Tallies::new(),
             differences: Vec::new(),
         }

@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 use std::mem::{Discriminant, discriminant};
-use std::sync::LazyLock;
 
 use kernel::shape::ask::Question;
 use kernel::shape::ledger::{Name, Space};
@@ -35,7 +34,8 @@ impl Agreeing {
         let mut questioned = self.transcript.take();
         (self.alter)(&mut questioned, took);
         let compared = self.agree(keyed, &questioned);
-        add(&mut self.tallies, &compared, &self.transcript.take_asked());
+        let asked = self.transcript.take_asked();
+        add(&mut self.tallies, &self.variants, &compared, &asked);
     }
 }
 
@@ -55,9 +55,12 @@ pub struct Tally {
 /// The tally of each kind the keys answer again, by its name.
 pub type Tallies = BTreeMap<&'static str, Tally>;
 
-/// Each kind the keys answer again, by its name and its variant: a question of each, made here
-/// once from a seat of the kernel's own shape, apart from the list the comparison keeps.
-static KINDS: LazyLock<[(&str, Discriminant<Question>); 3]> = LazyLock::new(|| {
+/// Each kind the keys answer again, by its name and its variant.
+pub type Variants = [(&'static str, Discriminant<Question>); 3];
+
+/// Returns each kind the keys answer again, by its name and its variant: a question of each, made
+/// here from a seat of the kernel's own shape, apart from the list the comparison keeps.
+pub fn variants() -> Variants {
     let seat = Seat {
         space: Space(Name("space".to_owned())),
         role: Name("role".to_owned()),
@@ -71,11 +74,16 @@ static KINDS: LazyLock<[(&str, Discriminant<Question>); 3]> = LazyLock::new(|| {
             discriminant(&Question::Overlapping(Region::Seat(seat))),
         ),
     ]
-});
+}
 
-/// Adds one take to `tallies`: how many of each kind were `compared`, by name, and `asked`.
-fn add(tallies: &mut Tallies, compared: &BTreeMap<&'static str, usize>, asked: &Asked) {
-    for &(name, kind) in &*KINDS {
+/// Adds one take to `tallies`: how many of each of `variants` were `compared`, by name, and `asked`.
+fn add(
+    tallies: &mut Tallies,
+    variants: &Variants,
+    compared: &BTreeMap<&'static str, usize>,
+    asked: &Asked,
+) {
+    for &(name, kind) in variants {
         let asked = asked.get(&kind).copied().unwrap_or_default();
         let compared = compared.get(name).copied().unwrap_or_default();
         let tally = tallies.entry(name).or_default();
