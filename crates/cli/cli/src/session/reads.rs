@@ -161,15 +161,15 @@ fn read() -> Result<Command, Error> {
 /// Returns the leaf `wait`.
 fn wait() -> Result<Command, Error> {
     let properties = json!({
-        "task": text("What is waited on, by its id: a task, or a message that opened tasks, whose tasks are waited on, as a send's receipt names either in `opened`; or `seat`, the session's seat, waited on until a task waits there for a holder, answered `waiting`."),
+        "id": text("What is waited on, by its id: a task, or a message that opened tasks, whose tasks are waited on, as a send's receipt names either in `opened`; or `seat`, the session's seat, waited on until a task waits there for a holder, answered `waiting`."),
         "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT },
         "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question open on it, whoever asked it, answered `asked`. A wait on `seat` takes none, and is refused one.", "enum": ["ended", "asked"], "default": "ended" }
     });
     declared(
         ("wait", Effect::Read),
         "Waits until a task, or each a message opened, ends, or asks with `--until asked`, or one waits at `seat`, or 60 seconds pass; one answered task prints its answer.",
-        "munus wait <task> [--seconds <seconds>] [--until <until>]",
-        (properties, &["task"]),
+        "munus wait <id> [--seconds <seconds>] [--until <until>]",
+        (properties, &["id"]),
         (waited()?, WAITS),
         &[
             "munus wait task-1",
@@ -185,7 +185,7 @@ fn wait() -> Result<Command, Error> {
             (Reason::UnknownOption, "munus wait task-1 --text ready"),
         ],
         &[Reason::Busy, Reason::NothingToWaitOn],
-        (task_word, run_wait),
+        (super::again::id_word, run_wait),
     )
 }
 
@@ -285,7 +285,7 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
             .and_then(|seconds| u16::try_from(seconds).ok())
             .unwrap_or(WAIT);
         let until = Until::named(&arg(args, "until")).unwrap_or_default();
-        let id = arg(args, "task");
+        let id = arg(args, "id");
         if id == "seat" {
             let of = Map::from_iter([("thing".to_owned(), Value::from("seat"))]);
             return valued(
@@ -319,7 +319,7 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
     });
     let (came, next) = match came {
         Ok(waited) if nothing(&waited) => {
-            let id = Text::new(&crate::bound::cut(&arg(&args, "task")))?;
+            let id = Text::new(&crate::bound::cut(&arg(&args, "id")))?;
             let refused = Stopped::Refused(Box::new(Refusal::nothing_to_wait_on(&id)));
             (Err(refused), Vec::new())
         }

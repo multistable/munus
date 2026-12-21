@@ -106,11 +106,11 @@ pub(crate) fn command() -> Result<Command, Error> {
     let unprovoked: Vec<Reason> = (WORLDLY.iter().chain(&RELAYED).chain(&RELAYED_TOO))
         .copied()
         .collect();
-    Command::listing_unprovoked(leaf, resolve, run, &refusing, &unprovoked)
+    Command::listing_unprovoked(leaf, id_word, run, &refusing, &unprovoked)
 }
 
-/// Reads the one word after the path as the act's id.
-fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
+/// Reads the one word after the path as its `id`: the act's, here, and what `wait` waits on.
+pub(super) fn id_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
     match words {
         [id] => Ok(Map::from_iter([("id".to_owned(), Value::from(*id))])),
         _ => Err(Box::new(Refusal::invalid_usage(&leaf.template))),

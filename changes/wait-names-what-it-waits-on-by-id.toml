@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus wait"]
+text = "`munus wait` names what it waits on `<id>`, since it waits on a task, on a message that opened tasks or on `seat`: its form is `munus wait <id> [--seconds <seconds>] [--until <until>]`, and the line it prints echoes `\"args\":{\"id\":…}` where it echoed `\"args\":{\"task\":…}`. A script that reads `args.task` of a wait's line reads `args.id` now. The words a wait is given do not change, nor do `munus cursor` and `munus pull`, which still name a `task`."
