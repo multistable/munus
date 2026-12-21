@@ -169,7 +169,8 @@ fn unrung(unanswered: Unanswered) -> Unrung {
             "the door's address {address} is not public, and the policy does not allow it"
         )),
         Unanswered::Unencrypted(address) => Unrung::Refused(format!(
-            "the door's address {address} is public, and a bell is rung there in `https` alone"
+            "the door's address {address} is not of this machine or a private network, and a \
+             bell is rung there in `https` alone"
         )),
         Unanswered::Untrusted => Unrung::Refused(
             "the door's server is not trusted: its certificate is not one this server's platform \

@@ -184,17 +184,23 @@ fn a_door_in_http_at_a_public_address_is_neither_admitted_nor_rung() {
     let refusals = refused.map(|(url, _)| adapter.admits(url));
     let admissions = admitted.map(|url| adapter.admits(url));
 
-    let public = |address: &str| {
-        format!("the door's address {address} is public, and a bell is rung there in `https` alone")
+    let unencrypted = |address: &str| {
+        format!(
+            "the door's address {address} is not of this machine or a private network, and a \
+             bell is rung there in `https` alone"
+        )
     };
     // Held before the bell, so that a door admitted in error is never rung off this machine.
-    assert_eq!(refusals, refused.map(|(_, address)| Err(public(address))));
+    assert_eq!(
+        refusals,
+        refused.map(|(_, address)| Err(unencrypted(address)))
+    );
     assert_eq!(admissions, [Ok(()), Ok(()), Ok(())]);
 
     let bells = refused.map(|(url, _)| rung(&adapter, url, BELL));
     let called = rung(&adapter, refused[0].0, CALL);
 
-    let said = |address: &str| Rang::Unanswered(Unrung::Refused(public(address)));
+    let said = |address: &str| Rang::Unanswered(Unrung::Refused(unencrypted(address)));
     assert_eq!(bells, refused.map(|(_, address)| said(address)));
     assert_eq!(called, said("93.184.215.14"));
     assert_eq!(connector.asked(), []);
