@@ -43,8 +43,6 @@ const fn private_v6(address: Ipv6Addr) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::net::IpAddr;
-
     use super::private;
 
     /// An address of this machine or of a private network is private, and one of the internet is
@@ -85,10 +83,7 @@ mod tests {
 
         let judged = |addresses: &[&str]| -> Vec<(String, bool)> {
             (addresses.iter())
-                .map(|address| {
-                    let parsed: IpAddr = address.parse().unwrap();
-                    ((*address).to_owned(), private(parsed))
-                })
+                .map(|address| ((*address).to_owned(), private(address.parse().unwrap())))
                 .collect()
         };
 

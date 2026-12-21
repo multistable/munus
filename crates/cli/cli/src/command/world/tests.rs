@@ -7,6 +7,15 @@ use wire::{Act, ActName, MadeAs, Text};
 
 use super::{Landed, Unanswered};
 
+/// The retry of the act `a1`, an attend made as the owner in the space `dev`, kept for
+/// `http://127.0.0.1:7117`.
+fn retry() -> Retry {
+    let server: Server = "http://127.0.0.1:7117".parse().unwrap();
+    let dev = Text::new("dev").unwrap();
+    let act = Act::new(Text::new("a1").unwrap(), ActName::Attend, MadeAs::Owner);
+    Retry::of(&server, None, &dev, &act).unwrap()
+}
+
 /// A failure with no connection is unreached only where no attempt of its call may have landed.
 ///
 /// Scenario: the failure of an act, which hands its retry back, and that of a call that is no
@@ -27,10 +36,7 @@ fn a_failure_with_no_connection_is_unreached_only_where_no_attempt_may_have_land
         Transport::Unreached,
     ];
 
-    let server: Server = "http://127.0.0.1:7117".parse().unwrap();
-    let dev = Text::new("dev").unwrap();
-    let act = Act::new(Text::new("a1").unwrap(), ActName::Attend, MadeAs::Owner);
-    let retry = Retry::of(&server, None, &dev, &act).unwrap();
+    let retry = retry();
 
     for transport in ends {
         let class = Class::Transport(transport);
@@ -82,10 +88,7 @@ fn a_server_not_trusted_with_the_token_is_untrusted_with_its_cause() {
         (Class::Withheld(Withheld::InClear), "in_clear"),
     ];
 
-    let server: Server = "http://127.0.0.1:7117".parse().unwrap();
-    let dev = Text::new("dev").unwrap();
-    let act = Act::new(Text::new("a1").unwrap(), ActName::Attend, MadeAs::Owner);
-    let retry = Retry::of(&server, None, &dev, &act).unwrap();
+    let retry = retry();
 
     for (class, cause) in ends {
         let sorted = [
