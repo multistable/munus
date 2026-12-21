@@ -117,7 +117,7 @@ fn failed(tree: &Tree, path: &str) -> Vec<&'static str> {
 
 /// The parts the census of the program's tree runs in, each a test of its own, so that each takes
 /// a share of the time.
-const PARTS: usize = 6;
+const PARTS: usize = 9;
 
 /// Whether the leaf at `path` is in the census's part `part` of `tree`: its place in the tree's
 /// order is `part` past a multiple of [`PARTS`].
@@ -258,6 +258,51 @@ fn the_program_s_tree_passes_every_check_in_its_fifth_part() -> Result<(), Faile
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_sixth_part() -> Result<(), Failed> {
     let findings = census_part(5)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The seventh part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its seventh part, every
+/// [`PARTS`]th leaf from the seventh, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_seventh_part() -> Result<(), Failed> {
+    let findings = census_part(6)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The eighth part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its eighth part, every
+/// [`PARTS`]th leaf from the eighth, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_eighth_part() -> Result<(), Failed> {
+    let findings = census_part(7)?;
+    assert!(findings.is_empty(), "{findings:#?}");
+    Ok(())
+}
+
+/// The ninth part of the program's tree passes every check of the census.
+///
+/// Scenario: the census of the leaves of the program's tree in its ninth part, every
+/// [`PARTS`]th leaf from the ninth, in a world of the test's own whose plane answers a take with
+/// no server, run through the outermost writer, `cli::run`.
+///
+/// Expected behavior:
+/// - the census finds nothing of them.
+#[test]
+fn the_program_s_tree_passes_every_check_in_its_ninth_part() -> Result<(), Failed> {
+    let findings = census_part(8)?;
     assert!(findings.is_empty(), "{findings:#?}");
     Ok(())
 }
