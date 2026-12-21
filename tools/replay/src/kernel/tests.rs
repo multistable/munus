@@ -325,7 +325,7 @@ pub(super) fn agents(agents: &[&str]) -> Vec<Value> {
 }
 
 /// Returns a space whose guards have no line but repeats, in which ana and bo took their agent's
-/// seats and ana sent `x` to bo, which a rule gates on an approval: `gated act-1` waits.
+/// seats and ana sent `x` to bo, which a rule gates on an approval: `gated-act-1` waits.
 pub(super) fn gated_send() -> Kernel {
     let mut steps = agents(&["ana", "bo"]);
     steps.push(json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "gate": "approval"}));

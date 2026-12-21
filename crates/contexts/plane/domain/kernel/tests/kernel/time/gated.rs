@@ -226,7 +226,7 @@ fn a_gated_send_draws_its_budget_at_its_admission_and_is_refused_past_what_is_le
     let held = world
         .state
         .budgets
-        .get(&(Id("gated act-1".to_owned()), money()))
+        .get(&(Id("gated-act-1".to_owned()), money()))
         .cloned();
     assert_eq!(
         held.map(|held| (held.budget.amount, held.budget.drawn_on, held.open)),

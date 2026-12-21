@@ -72,9 +72,9 @@ fn passing(
 ///
 /// Expected behavior:
 /// - the apply's act is the plane's `end` stating `copies_on_a_selection`, applied, due at 0,
-///   naming `gated act-1`; nothing follows it, and it answers nothing;
+///   naming `gated-act-1`; nothing follows it, and it answers nothing;
 /// - its one fact is the plan ended at 0, refused `copies_on_a_selection`;
-/// - `agent/ana` is served an `ending` of `gated act-1`;
+/// - `agent/ana` is served an `ending` of `gated-act-1`;
 /// - no task is opened, and nothing is appended to a guard;
 /// - the second apply is refused `plan_ended`, carrying the state `copies_on_a_selection`.
 #[test]
@@ -87,7 +87,7 @@ fn a_check_that_fails_at_a_plans_pass_ends_the_plan_with_its_code() {
             ..to(&["bo", "cy"], "x")
         },
     );
-    let made = waiting(&world, "gated act-1");
+    let made = waiting(&world, "gated-act-1");
 
     let verdict = applied(&mut world, "ana", "ana", &plan)
         .expect("built")
