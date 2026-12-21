@@ -64,7 +64,7 @@ async fn kept(
                 return Err(Box::new(Refusal::internal_error()));
             }
             Ok(Carded::Unanswered) => (Duration::ZERO, trying_again(server, None)),
-            Err(Missed::Later(asked)) => (
+            Err(Missed::Later(asked, _)) => (
                 asked,
                 format!("The server at `{server}` takes no call now; trying again until it does."),
             ),
@@ -85,6 +85,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    use super::super::munus::Away;
     use super::{Carded, Missed, kept};
 
     /// Returns what stating the card comes to where its calls come to each of `came`, in order,
@@ -152,7 +153,7 @@ mod tests {
     #[test]
     fn a_munus_that_takes_no_call_now_is_not_said_to_be_gone() {
         let (later, notes, pauses) = told(vec![
-            Err(Missed::Later(Duration::from_secs(3))),
+            Err(Missed::Later(Duration::from_secs(3), Away::Unreached)),
             Ok(Carded::Kept),
         ]);
         let (at_once, none, unpaused) = told(vec![Ok(Carded::Kept)]);

@@ -7,7 +7,7 @@ use std::time::Duration;
 use wire::ActName;
 
 use super::Fronted;
-use super::munus::{Missed, task_pair};
+use super::munus::{Away, Missed, task_pair};
 
 /// What a take came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,12 +44,12 @@ pub(super) async fn took(front: &Fronted, task: &str) -> Took {
                     front.end(refusal);
                     return Took::Unknown;
                 }
-                let asked = match made {
-                    Err(Missed::Later(pause)) => pause,
-                    _ => Duration::from_secs(1),
+                let (asked, why) = match made {
+                    Err(Missed::Later(pause, why)) => (pause, why),
+                    _ => (Duration::from_secs(1), Away::Unreached),
                 };
                 if let Some(backed) = paced(tries)
-                    && front.away(asked, backed).await.is_err()
+                    && front.away(asked, backed, why).await.is_err()
                 {
                     return Took::Unknown;
                 }
@@ -76,7 +76,7 @@ fn taking<T>(made: &Result<T, Missed>) -> Took {
     match made {
         Ok(_) => Took::Taken,
         Err(Missed::Refused(..)) => Took::NotOurs,
-        Err(Missed::Later(_) | Missed::Unmade(_) | Missed::Ended(_)) => Took::Unknown,
+        Err(Missed::Later(..) | Missed::Unmade(_) | Missed::Ended(_)) => Took::Unknown,
     }
 }
 
@@ -84,7 +84,7 @@ fn taking<T>(made: &Result<T, Missed>) -> Took {
 mod tests {
     use std::time::Duration;
 
-    use super::super::munus::Missed;
+    use super::super::munus::{Away, Missed};
     use super::{Took, paced, taking};
 
     /// A take with no answer is asked again at once the first time, its client having tried for
@@ -118,7 +118,7 @@ mod tests {
             taking::<()>(&Err(Missed::Refused(Box::new(wire::Refusal::not_built(
                 &held,
             ))))),
-            taking::<()>(&Err(Missed::Later(Duration::ZERO))),
+            taking::<()>(&Err(Missed::Later(Duration::ZERO, Away::Unreached))),
             taking::<()>(&Err(Missed::Unmade(String::new()))),
             taking::<()>(&Err(Missed::Ended(Box::new(
                 wire::Refusal::unauthenticated(),

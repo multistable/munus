@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cli::front::Fronting;
-use client::{Class, Failure, Withheld};
+use client::{Class, Distrust, Failure, Transport, Withheld};
 use serde_json::{Value, json};
 use wire::{
     Act, ActName, AgentSeat, BODY_BOUND, Card, MadeAs, Open, Position, Pull, Purpose, Read, Reason,
@@ -20,15 +20,26 @@ use wire::{
 pub(crate) enum Missed {
     /// munus refused it, or would have, as this says: the same call would come to the same now.
     Refused(Box<Refusal>),
-    /// No answer came, munus failed at the call (a 5xx), or it asked to be called later: the call
-    /// may be made again, under its same id, after this long.
-    Later(Duration),
+    /// No answer came, munus failed at the call (a 5xx), it asked to be called later, or the client
+    /// would not trust it with the token: the call may be made again, under its same id, after
+    /// this long; and why, which the front says once.
+    Later(Duration, Away),
     /// The front could not make the call: its session, in words.
     Unmade(String),
     /// munus did not take the session's credential, or none could be got, or a newer start at the
     /// seat replaced the front (`superseded`): what no wait mends, as munus or the session refused
     /// it.
     Ended(Box<Refusal>),
+}
+
+/// Why a call to munus came to nothing for now, which a certificate renewed or a name that
+/// answers privately again mends outside the front, as an answer that comes again does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Away {
+    /// No answer came, munus failed at the call, or it asked to be called later.
+    Unreached,
+    /// The client would not trust munus with the token, `server_untrusted`: its cause.
+    Untrusted(&'static str),
 }
 
 /// What a refusal of munus's says of an act on a task the front carries, or of a wait on it.
@@ -112,7 +123,7 @@ impl Munus {
         let start = Arc::clone(&self.start);
         let ran = tokio::task::spawn_blocking(move || {
             let (client, space) = start.munus().map_err(Missed::Ended)?;
-            call(&client, &space).map_err(|failure| missed(&failure))
+            call(&client, &space).map_err(|failure| missed(failure.class()))
         })
         .await;
         ran.map_err(|fault| Missed::Unmade(fault.to_string()))?
@@ -263,12 +274,13 @@ pub(crate) fn task_pair(task: &str) -> Value {
     json!(["task", task])
 }
 
-/// Returns how `failure` missed: a refusal, or an act the client withheld as one munus refuses, as
-/// final, `superseded` as what ends the front; a call munus failed at or refused `busy`, or that no answer came to, as one to make again
-/// after a second.
-fn missed(failure: &Failure) -> Missed {
-    let later = Missed::Later(Duration::from_secs(1));
-    match failure.class() {
+/// Returns how a call that failed as `class` missed: a refusal, or an act the client withheld as one munus refuses, as
+/// final, `superseded` as what ends the front; a call munus failed at or refused `busy`, that no
+/// answer came to, or that the client would not trust munus with, as one to make again after a
+/// second.
+fn missed(class: &Class) -> Missed {
+    let later = Missed::Later(Duration::from_secs(1), Away::Unreached);
+    match class {
         // The client has waited what each `Retry-After` asked already, and come to the end of its
         // attempts: the front comes again after a second more.
         Class::Refused(problem) => match problem.refusal().reason() {
@@ -283,14 +295,24 @@ fn missed(failure: &Failure) -> Missed {
             }
         },
         Class::Unauthenticated => Missed::Ended(Box::new(Refusal::unauthenticated())),
+        Class::Transport(Transport::Untrusted { cause }) => untrusted(match cause {
+            Distrust::Certificate => "certificate",
+            Distrust::Handshake => "handshake",
+        }),
         Class::Transport(_) | Class::NotTheShape { .. } => later,
         Class::Withheld(withheld) => withheld_as(withheld),
     }
 }
 
+/// Returns the call the client would not trust munus with, for `cause`, as one to make again after
+/// a second.
+const fn untrusted(cause: &'static str) -> Missed {
+    Missed::Later(Duration::from_secs(1), Away::Untrusted(cause))
+}
+
 /// Returns how a call the client `withheld` missed: an act munus would refuse as refused; one the
-/// front never makes, or one the client would not send in clear to a server at a public address,
-/// as not made.
+/// client would not send in clear to a server at a public address as one to make again; one the
+/// front never makes as not made.
 fn withheld_as(withheld: &Withheld) -> Missed {
     let refused = |text: &str, refusal: fn(&Text) -> Refusal| {
         Text::new(text).map_or_else(
@@ -301,19 +323,21 @@ fn withheld_as(withheld: &Withheld) -> Missed {
     match withheld {
         Withheld::TooLarge => refused(&BODY_BOUND.to_string(), Refusal::too_large),
         Withheld::Unreadable { .. } => refused("the act", Refusal::malformed),
-        Withheld::AnotherServer
-        | Withheld::AnotherPrincipal
-        | Withheld::TooLong
-        | Withheld::InClear => Missed::Unmade(withheld.to_string()),
+        Withheld::InClear => untrusted("in_clear"),
+        Withheld::AnotherServer | Withheld::AnotherPrincipal | Withheld::TooLong => {
+            Missed::Unmade(withheld.to_string())
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use client::Withheld;
+    use std::time::Duration;
+
+    use client::{Class, Distrust, Transport, Withheld};
     use wire::{Reason, Refusal, Text};
 
-    use super::{Missed, Says, says, withheld_as};
+    use super::{Away, Missed, Says, missed, says, withheld_as};
 
     /// Each refusal of an act says one of five things of it, and one munus's program does not know
     /// is for good, never one to wait out.
@@ -378,20 +402,47 @@ mod tests {
         );
     }
 
-    /// A call the client withholds as it would go in clear to a public address is not made: no
-    /// wait mends the server's URL.
+    /// A call the client withholds as it would go in clear to a public address is made again
+    /// later, as one munus is not trusted with: a name that answers privately again mends it
+    /// outside the front.
     ///
     /// Scenario: a call withheld `InClear`.
     ///
     /// Expected behavior:
-    /// - not made, in the client's own words.
+    /// - again after a second, munus untrusted, its cause `in_clear`.
     #[test]
-    fn a_call_withheld_in_clear_is_not_made() {
+    fn a_call_withheld_in_clear_is_made_again_later() {
         let missed = withheld_as(&Withheld::InClear);
 
-        let Missed::Unmade(said) = missed else {
-            panic!("{missed:?} is made");
+        let Missed::Later(after, why) = missed else {
+            panic!("{missed:?} is not made again");
         };
-        assert_eq!(said, Withheld::InClear.to_string());
+        assert_eq!(
+            (after, why),
+            (Duration::from_secs(1), Away::Untrusted("in_clear"))
+        );
+    }
+
+    /// A call the client would not trust munus with is made again later, its cause kept to be
+    /// said: a certificate renewed, or a server that speaks TLS again, mends it outside the front.
+    ///
+    /// Scenario: calls that failed `Untrusted`, of the cause `certificate`, then `handshake`.
+    ///
+    /// Expected behavior:
+    /// - each again after a second, munus untrusted for its cause.
+    #[test]
+    fn a_call_munus_is_not_trusted_with_is_made_again_later() {
+        let causes = [Distrust::Certificate, Distrust::Handshake];
+
+        let came =
+            causes.map(
+                |cause| match missed(&Class::Transport(Transport::Untrusted { cause })) {
+                    Missed::Later(after, why) => Some((after, why)),
+                    _ => None,
+                },
+            );
+
+        let again = |cause| Some((Duration::from_secs(1), Away::Untrusted(cause)));
+        assert_eq!(came, [again("certificate"), again("handshake")]);
     }
 }
