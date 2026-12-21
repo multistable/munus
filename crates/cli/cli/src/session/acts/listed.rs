@@ -27,6 +27,27 @@ const LISTED: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [
 /// it is about, and what rests on it; the thread it is in; and a wake at its seat (§4.7; §8.4, rule 7).
 const ONE_ADDRESS: [&str; 5] = ["about", "reply_by", "joins", "thread", "wake"];
 
+/// What a send states it is to, which its next action follows: one address, or a list (§4.7).
+#[derive(Clone, Copy)]
+pub(super) enum Stated {
+    /// One address, its word.
+    One,
+    /// A list of addresses, as words or a file's lines: answered with the root of their copies, and
+    /// a list of one with its one task.
+    List,
+}
+
+impl Stated {
+    /// Returns what `sent`, a send's arguments as [`addressed`] returns them, states it is to.
+    pub(super) fn of(sent: &Map<String, Value>) -> Self {
+        if sent.get("to").is_some_and(Value::is_array) {
+            Self::List
+        } else {
+            Self::One
+        }
+    }
+}
+
 /// Returns `args`, a `send`'s arguments, with the addresses it is to as its act states them, under
 /// `to`: one word as its text; two or more, or the lines of the file `--to-file` names, each but a
 /// blank one, as a list in their order, `--to-file` left out.

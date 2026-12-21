@@ -94,12 +94,12 @@ HOLDS = {
     ("record", "counts"): "false once a revoke or a take of custody voided it",
     ("receipt", "outcome"): "the outcome recorded with the ref, `admitted` or `gated`: that of a send to one seat, for "
                             "the task, or the set of copies, it opened, or the gated act it made; of a selection only "
-                            "where it waits as a gated act (`gated`); read again by a retry or a later take of it; none "
-                            "for what a selection opened (its tasks, or its set under a line), an ask, a joined message "
-                            "or a copy under a line. A retry of a gated send under its id is answered with its recorded "
-                            "outcome and what became of it (§8.1 step 2): before its pass, and after it expired or "
-                            "ended, the gated act, `gated`; after its pass, the task or set the pass opened, which "
-                            "carries `gated` too",
+                            "where it waits as a gated act (`gated`); read again by a retry or a later take of it; "
+                            "none for what a selection opened (its message, or its set under a line), the message of "
+                            "several copies at one seat, an ask, a joined message or a copy under a line. A retry of a "
+                            "gated send under its id is answered with its recorded outcome and what became of it "
+                            "(§8.1 step 2): before its pass, and after it expired or ended, the gated act, `gated`; "
+                            "after its pass, the task, or the root, the pass opened, which carries `gated` too",
     ("receipt", "wake"): "for a send that decided a wake: `{decision, why}`, the decision `granted`, `folded` or "
                          "`deferred`, with its reason as `why`; for a gated send that asked one, the gated act's reads "
                          "`{decision: at the pass, why: none}`, and the task or set its pass opened carries the "

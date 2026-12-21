@@ -34,7 +34,7 @@ fn id(kind: &str, n: u32) -> Id {
 /// A plan's pass is its author's `send` under the apply's id, stating the addresses in their
 /// order, the plan's digest and the selection's, with the message and a task at each address,
 /// each task's deadline counted from the plan's admission; the plan passed; and its answer names
-/// the tasks. It appends nothing to any guard.
+/// the message, the tasks' root. It appends nothing to any guard.
 ///
 /// Scenario: at 0 ana plans `the notice` to the selection of `agent/bo` and `agent/cy`, in that
 /// order; at 100 she applies it (§4.2; §4.7; §5; §6.7).
@@ -48,7 +48,7 @@ fn id(kind: &str, n: u32) -> Id {
 ///   `agent/cy`, each of `message-1`, under no parent at depth 1, due 14 days after 0;
 /// - each task is served to its address's head;
 /// - it appends nothing to the guards on messages;
-/// - its answer names `task-1` and `task-2`, with no outcome.
+/// - its answer names `message-1`, the root of `task-1` and `task-2` (§4.7), with no outcome.
 #[test]
 fn a_plans_pass_is_its_authors_send_of_what_the_plan_holds() {
     let mut world = World::new(&AGENTS, &[]);
@@ -123,7 +123,7 @@ fn a_plans_pass_is_its_authors_send_of_what_the_plan_holds() {
     assert_eq!(
         verdict.receipt,
         Some(Receipt {
-            refers: Referred::Several(vec![id("task", 1), id("task", 2)]),
+            refers: Referred::Message(id("message", 1)),
             outcome: None,
             wake: None,
             incarnation: None,

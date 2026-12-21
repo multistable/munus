@@ -611,14 +611,15 @@ def test_a_retry_of_an_apply_that_passed_under_its_id_is_answered_with_its_first
     is answered with what was recorded, decided before anything else).
 
     Expected behavior:
-    - the retry answers the first apply's tasks, and leaves no entry.
+    - the retry answers the message the first apply opened, the root of its two tasks (§4.7), and leaves no entry.
     """
     k1, k2 = ("agent", "k1"), ("agent", "k2")
     w = fleet(n=3)
     w, plan = S.send(w, "eli", ASKER, [k1, k2], "planned", plan=True)
     w, tasks = S.apply(w, "eli", ASKER, plan["plan"], id="apply-1")
     again, answer = S.apply(w, "eli", ASKER, plan["plan"], id="apply-1")
-    assert (answer, again.entries == w.entries) == (tasks, True)
+    assert (answer, again.entries == w.entries) == (w.tasks[tasks[0]]["message"], True)
+    assert {w.tasks[t]["message"] for t in tasks} == {answer}
 
 
 def test_at_a_plans_pass_its_capacity_comes_before_its_shape_and_its_shape_before_the_repeats_guard():

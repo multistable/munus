@@ -498,6 +498,7 @@ def receipt(w, result):
         return {"accepted": result}
     if isinstance(result, dict) and "plan" in result:
         return {"plan": result["plan"], "count": result["count"], "epoch": result["epoch"], "selection": result["selection"]}
+    result = S.root(w, result)                          # several copies by their message, their root (§4.7)
     out = {"ref": tr(w, result)}
     rr = _receipt_read(w, result)
     if rr:                                              # §8.1 step 2: the outcome recorded with the act, and its wake

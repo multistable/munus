@@ -213,9 +213,11 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
 }
 
 /// Returns the wire's receipt of `act`, read as `made`, from what the kernel answered it: its id
-/// and its digest, the outcome recorded with what it opened, each fact it opened or holds, of the
-/// kind its act opens, or the message that joined a task, the decision on the wake it asked for or owed, where it decided one, and the incarnation of the hold a take of a seat began or joined;
-/// and a plan's answer, from the gated act among `facts`, its verdict's (`speak/planned.rs`).
+/// and its digest, the outcome recorded with what it opened, the one fact it opened or holds, of
+/// the kind its act opens, or a message, one that joined a task or the root of the copies a send
+/// opened (§4.7), the decision on the wake it asked for or owed, where it decided one, and the
+/// incarnation of the hold a take of a seat began or joined; and a plan's answer, from the gated
+/// act among `facts`, its verdict's (`speak/planned.rs`).
 fn receipt(
     act: &Act,
     made: &Made,
@@ -234,21 +236,18 @@ fn receipt(
             "the kernel answered a receipt for an act that opens and holds nothing".to_owned(),
         ));
     };
-    let (kind, ids) = match &answered.refers {
-        Referred::One(id) => (kind, std::slice::from_ref(id)),
-        Referred::Message(id) => (FactKind::Message, std::slice::from_ref(id)),
-        Referred::Several(ids) => (kind, ids.as_slice()),
+    let (kind, id) = match &answered.refers {
+        Referred::One(id) => (kind, id),
+        Referred::Message(id) => (FactKind::Message, id),
         Referred::Plan(_) => {
             return Err(Failed::Fault(
                 "a plan's answer, read as another's".to_owned(),
             ));
         }
     };
-    for id in ids {
-        let fact = Text::new(&id.0)
-            .map_err(|error| Failed::Fault(format!("a fact's id `{}`: {error}", id.0)))?;
-        receipt.opened.push(Fact::new(kind, fact));
-    }
+    let fact = Text::new(&id.0)
+        .map_err(|error| Failed::Fault(format!("a fact's id `{}`: {error}", id.0)))?;
+    receipt.opened.push(Fact::new(kind, fact));
     receipt.outcome = answered.outcome.map(|outcome| {
         Open::Known(match outcome {
             Outcome::Admitted => ActOutcome::Admitted,

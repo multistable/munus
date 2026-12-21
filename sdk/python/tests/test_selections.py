@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A send to a list of seats against a live server in development: the list stated first in what
 the send declares, read by the plane as one selection, which opens a task at each of its seats and
-gives its receipt no outcome (§4.7, §13); a text still one seat; a list of no seat, or that names a
+whose receipt names their message, the root of the copies, with no outcome (§4.7, §13); a text still one seat; a list of no seat, or that names a
 seat twice, refused before it is sent; and a list about a task refused by the plane."""
 
 from __future__ import annotations
@@ -24,7 +24,8 @@ def registered(server, name: str) -> tuple[Client, str]:
 
 def test_a_list_is_stated_first_and_opens_a_task_at_each_seat_and_a_text_is_one_seat(server):
     """A list, given as a list or a tuple, is stated first as a list and opens a task at each of
-    its seats, with no outcome; a text is stated as the one seat it names.
+    its seats, its receipt naming their message with no outcome; a text is stated as the one seat
+    it names.
 
     Scenario: ana, bo and cy each register at their own seat; ana sends bo and cy one message as a
     list, then another as a tuple; then she sends bo one as the text of his seat. Each says
@@ -33,8 +34,8 @@ def test_a_list_is_stated_first_and_opens_a_task_at_each_seat_and_a_text_is_one_
     Expected behavior:
     - each receipt's digest is the client's of the act that states the list, or the seat's text,
       first;
-    - each send to the two seats opens two tasks and its receipt has no outcome; the send to the
-      one seat opens one task, admitted;
+    - each send to the two seats is answered with one message, the root of its two copies, and no
+      outcome; the send to the one seat opens one task, admitted;
     - bo's seat holds three tasks and cy's two.
     """
     ana, from_ = registered(server, "ana")
@@ -52,8 +53,8 @@ def test_a_list_is_stated_first_and_opens_a_task_at_each_seat_and_a_text_is_one_
         act = {"act": "send", "as": {"seat": from_}, "declared": declared, "content": f"status {n}?"}
         assert receipt["digest"] == digest.of({"id": receipt["id"], **act})
     assert [[fact["kind"] for fact in receipt["opened"]] for receipt in receipts] == [
-        ["task", "task"],
-        ["task", "task"],
+        ["message"],
+        ["message"],
         ["task"],
     ]
     assert [receipt.get("outcome") for receipt in receipts] == [None, None, "admitted"]

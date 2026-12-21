@@ -323,8 +323,8 @@ fn the_same_words_to_the_same_address_while_the_first_is_unattended_are_refused_
 /// `message-1`, named under the kit's field `task` (§4.7, §6.7).
 ///
 /// Expected behavior:
-/// - the send's receipt refers to `task-1` to `task-11`, in that order;
-/// - the driver answers the copies of `message-1` in the same order;
+/// - the send's receipt refers to `message-1`, the root of its copies;
+/// - the driver answers the copies of `message-1`, `task-1` to `task-11`, in that order;
 /// - it counts the message once in its group of the repeats guard;
 /// - the cancel is admitted as one `cancel` entry stating `canceled`, whose effects name each
 ///   copy in the same order.
@@ -369,7 +369,7 @@ fn a_cancel_of_a_message_is_of_its_root_and_its_copies_are_answered_in_their_ord
         panic!("the cancel was not taken");
     };
 
-    assert_eq!(opened.receipt, Some(json!({"ref": order})));
+    assert_eq!(opened.receipt, Some(json!({"ref": "message-1"})));
     assert_eq!(answered, order);
     assert_eq!(counted, Some(1));
     let effects: Vec<Value> = order
