@@ -429,44 +429,42 @@ fn run(tree: &Tree, args: Map<String, Value>, path: &str, make: Make) -> Ran {
 /// Runs `send` to the addresses `listed` reads, and offers what [`waits`] makes of its receipt.
 fn run_send(tree: &Tree, args: Map<String, Value>) -> Ran {
     let world = tree.world();
-    let came = listed::addressed(world, &args).and_then(|sent| acted(world, "send", &sent, send));
-    receipted_then("send", args, came, waits)
+    let sent = listed::addressed(world, &args);
+    let stated = (sent.as_ref()).map_or(listed::Stated::One, listed::Stated::of);
+    let came = sent.and_then(|sent| acted(world, "send", &sent, send));
+    receipted_then("send", args, came, |receipt| waits(receipt, stated))
 }
 
-/// Returns what a send whose receipt is `receipt` offers next, by the id of a task it opened, where
-/// that id is a word a line takes: the wait on its one task; or, where it opened more than one, as a
-/// send to a list does, the read of the first alone, which names the message whose wait lists them
-/// all, so that the line is as long for a thousand addresses as for two. The receipt's own `id` is
-/// the act's, which no wait takes.
-fn waits(receipt: &wire::Receipt) -> Result<Vec<NextAction>, Error> {
-    let tasks: Vec<&str> = (receipt.opened.iter())
-        .filter(|opened| opened.kind == Open::Known(FactKind::Task))
-        .map(|opened| opened.fact.as_str())
-        .collect();
-    let offered = match tasks.as_slice() {
-        [] => None,
-        [task] => Some((
-            vec!["wait", *task],
-            "Wait until the task has ended, and read its answer",
-        )),
-        [first, ..] => Some((
-            vec!["read", "task", *first],
-            "Read the first task; it names the message to wait on for what became of each address",
-        )),
+/// Returns what a send whose receipt is `receipt` offers next, by what it names, where that id is a
+/// word a line takes: the wait on the task it names, whatever the send stated; or, where it names a
+/// message and the send stated a list (`stated`), the root of the list's copies, the read now of
+/// what became of each address (§4.7), as long a line for a thousand addresses as for two. A
+/// message that joined a task is the root of nothing, and is offered nothing; nor is the act's own
+/// `id`, which no wait takes.
+fn waits(receipt: &wire::Receipt, stated: listed::Stated) -> Result<Vec<NextAction>, Error> {
+    let named = |kind| -> Vec<&str> {
+        (receipt.opened.iter())
+            .filter(|opened| opened.kind == Open::Known(kind))
+            .map(|opened| opened.fact.as_str())
+            .collect()
     };
-    (offered.into_iter())
-        .filter(|(words, _)| {
-            words
-                .last()
-                .is_some_and(|task| task.chars().count() <= ARGUMENT)
-        })
-        .map(|(words, why)| {
-            Ok(NextAction::new(
-                Text::new(&shell::line(words))?,
-                Text::new(why)?,
-            ))
-        })
-        .collect()
+    let (id, more, why): (&str, &[&str], _) = if let [task] = named(FactKind::Task)[..] {
+        (
+            task,
+            &[],
+            "Wait until the task has ended, and read its answer",
+        )
+    } else if let (listed::Stated::List, &[message]) = (stated, &named(FactKind::Message)[..]) {
+        let why = "Read now what became of each address, and where its task stands";
+        (message, &["--seconds", "0"], why)
+    } else {
+        return Ok(Vec::new());
+    };
+    if id.chars().count() > ARGUMENT {
+        return Ok(Vec::new());
+    }
+    let line = shell::line([&["wait", id][..], more].concat());
+    Ok(vec![NextAction::new(Text::new(&line)?, Text::new(why)?)])
 }
 
 /// Runs `answer`.

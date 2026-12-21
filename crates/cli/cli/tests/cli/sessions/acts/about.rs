@@ -135,3 +135,30 @@ fn options_no_one_send_says_together_are_refused_before_any_call() -> Result<(),
     assert_eq!(given(&place)?, Vec::<Value>::new());
     Ok(())
 }
+
+/// A send that may only join the task it is about is answered with the message that joins it,
+/// which is the root of no copies: it offers no wait on that message, as a send to a list does on
+/// its own.
+///
+/// Scenario: in a place whose session `ana` holds no open turn, `munus send agent/bo --text status
+/// --about task-1 --joins`, which the plane answers with the message that joins `task-1` (§4.3,
+/// §4.7).
+///
+/// Expected behavior:
+/// - the receipt names one message;
+/// - the line offers no next action, and so no wait on that message.
+#[test]
+fn a_send_that_joins_its_task_is_offered_no_wait_on_its_message() -> Result<(), Failed> {
+    let place = Place::new("joined")?;
+    let tree = held(&place)?;
+    let line = ["send", "agent/bo", "--text", "status", "--about", "task-1"];
+
+    let sent = answered(&tree, &[&line[..], &["--joins"]].concat())?;
+
+    let kinds: Vec<&str> = (sent["result"]["opened"].as_array().into_iter().flatten())
+        .filter_map(|fact| fact["kind"].as_str())
+        .collect();
+    assert_eq!(kinds, ["message"], "{sent}");
+    assert_eq!(sent["next_actions"], json!([]), "{sent}");
+    Ok(())
+}

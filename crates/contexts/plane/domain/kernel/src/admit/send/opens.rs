@@ -200,7 +200,7 @@ pub fn opened(
         stating(made, author, declared, next(at), now, &effects),
         facts,
         heads,
-        Some(receipt(&ids, set_id.as_ref(), &send.to)),
+        Some(receipt(&message, &ids, set_id.as_ref(), &send.to)),
     );
     verdict.follows = follows;
     verdict.budgets = carried;
@@ -301,14 +301,15 @@ fn declared(made: &Made, frozen: Option<&Selection>) -> Declared {
     declared
 }
 
-/// Returns a send's receipt (§4.7, §13): its set under a line, its one task, or its tasks in order;
-/// with the outcome recorded for the set or the one task of a send to one seat, and none for its
-/// copies apart, nor for what a selection opened.
-pub(crate) fn receipt(ids: &[Id], set: Option<&Id>, to: &Addressed) -> Receipt {
+/// Returns the receipt of a send of `message` that opened the tasks `ids` (§4.7, §13): by one id,
+/// its set under a line, its one task, or else `message`, the root of its several copies; with the
+/// outcome recorded for the set or the one task of a send to one seat, and none for the message of
+/// its copies, nor for what a selection opened.
+pub(crate) fn receipt(message: &Id, ids: &[Id], set: Option<&Id>, to: &Addressed) -> Receipt {
     let (refers, recorded) = match (set, ids) {
         (Some(set), _) => (Referred::One(set.clone()), true),
         (None, [one]) => (Referred::One(one.clone()), true),
-        (None, _) => (Referred::Several(ids.to_vec()), false),
+        (None, _) => (Referred::Message(message.clone()), false),
     };
     let outcome = match to {
         Addressed::Seat(_) => recorded.then_some(Outcome::Admitted),

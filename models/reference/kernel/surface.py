@@ -34,6 +34,12 @@ def _done(out):
     return out
 
 
+def root(w, ref):
+    """§4.7, §13: the one id a receipt names for what an act answered: several copies by their message, their root;
+    anything else as it is."""
+    return T.root(w, ref)
+
+
 def _agent_seat(w, principal, seat):
     """The agent's seat a principal acts as at a seat: the seat itself, or the agent's seat that holds it."""
     b = T._binding(w, principal, seat)
@@ -68,7 +74,7 @@ def _with_id(fn):
             return (w, known[2]) if known[1] != "act" else w
         out = _done(fn(w, principal, *a, **kw))
         w2, ref, pair = (out[0], out[1], True) if isinstance(out, tuple) else (out, None, False)
-        w2.ids[key] = (digest, "pair" if pair else "act", ref)
+        w2.ids[key] = (digest, "pair" if pair else "act", T.root(w2, ref))   # several copies by their root (§4.7)
         return out
     sig = inspect.signature(fn)                        # the act's own inputs, and its id
     params = [p for p in sig.parameters.values() if p.kind != p.VAR_KEYWORD]
