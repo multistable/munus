@@ -70,7 +70,7 @@ fn changed_in(path: &str, package: (&str, &str)) -> Fake {
 const STORE: &str = "crates/contexts/plane/infrastructure/store-postgres/src/lib.rs";
 
 /// The image the stage starts, by its pin.
-const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:abc";
+const IMAGE: &str = "ghcr.io/multistable/munus-ci/library/postgres:16.15@sha256:abc";
 
 /// Docker's command lines when all goes well, in order: the image is held, so not pulled.
 fn started() -> Vec<String> {
@@ -117,7 +117,7 @@ fn a_change_to_the_store_on_postgres_runs_its_tests_on_a_throwaway_postgres_then
     assert!(
         run.err.iter().any(|line| line.contains(
             "The tests of `munus-store-postgres` ran on a throwaway Postgres of \
-             `public.ecr.aws/docker/library/postgres:16.15@sha256:abc`, which the stage started and then removed."
+             `ghcr.io/multistable/munus-ci/library/postgres:16.15@sha256:abc`, which the stage started and then removed."
         )),
         "{:?}",
         run.err
@@ -320,15 +320,20 @@ fn refused(error: &str) -> Answer {
     Answer::Exits(1, String::new(), error.to_owned())
 }
 
+/// What a failed pull of a copy says of the list that names it.
+const COPIED: &str = "The image is a copy that `.github/ci-images.txt` lists: on a machine with no \
+                      network that holds it under its upstream's name, the `docker tag` line of \
+                      that file's header gives it this name.";
+
 /// What a dropped pull prints: more than one line, the cause on the first.
-const DROPPED: &str = "Error response from daemon: Head \"https://public.ecr.aws/v2/\": EOF\n\
+const DROPPED: &str = "Error response from daemon: Head \"https://ghcr.io/v2/\": EOF\n\
                        while pulling the image's index\n";
 
 /// An image Docker does not hold is pulled as a step of its own, and a dropped pull is tried
 /// again.
 ///
 /// Scenario: the change touches the store on Postgres; Docker holds no such image, and its pull
-/// fails twice as a mirror drops it, then succeeds.
+/// fails twice as a registry drops it, then succeeds.
 ///
 /// Expected behavior:
 /// - `verify --tests` exits 0;
@@ -356,7 +361,8 @@ fn a_dropped_pull_is_tried_again_before_the_container_starts() {
 /// Expected behavior:
 /// - `verify --tests` exits 2, and no container is started;
 /// - the image is pulled three times;
-/// - the failure says so, and quotes both lines of Docker's error.
+/// - the failure says so, names the list of the copies and its `docker tag` line, and quotes both
+///   lines of Docker's error.
 #[test]
 fn a_pull_that_never_succeeds_fails_after_three_tries_with_docker_s_whole_error() {
     let fake = changed(STORE)
@@ -370,6 +376,7 @@ fn a_pull_that_never_succeeds_fails_after_three_tries_with_docker_s_whole_error(
     assert!(!fake.ran("docker run"));
     let said = tool_lines(&run.err).join("\n");
     assert!(said.contains("failed in 3 of 3 tries."), "{said}");
+    assert!(said.contains(COPIED), "{said}");
     assert!(
         said.contains("EOF while pulling the image's index"),
         "{said}"
@@ -383,7 +390,8 @@ fn a_pull_that_never_succeeds_fails_after_three_tries_with_docker_s_whole_error(
 ///
 /// Expected behavior:
 /// - `verify --tests` exits 2;
-/// - the image is pulled once, and the failure says no other try mends it.
+/// - the image is pulled once, and the failure says no other try mends it and names the list of
+///   the copies and its `docker tag` line.
 #[test]
 fn a_pull_of_a_digest_the_registry_lacks_fails_at_its_first_try() {
     let fake = changed(STORE)
@@ -402,4 +410,5 @@ fn a_pull_of_a_digest_the_registry_lacks_fails_at_its_first_try() {
         said.contains("failed in 1 of 3 tries, which no other try mends."),
         "{said}"
     );
+    assert!(said.contains(COPIED), "{said}");
 }
