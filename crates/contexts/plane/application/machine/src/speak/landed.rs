@@ -37,8 +37,8 @@ pub struct Landed {
     pub made_as: Option<String>,
     /// The role of each address a send is to, in the order it names them; none for any other act.
     pub to: Vec<String>,
-    /// The ids of what it opened or holds: each task of a send, with their set, where its receipt
-    /// names several copies with no line by their message alone.
+    /// The ids of what it opened or holds, as its receipt names them: a send's set, its one task, or
+    /// the message of its several copies.
     pub opened: Vec<String>,
     /// Each task it ended, in the order it names them.
     pub ended: Vec<TaskEnded>,
@@ -108,14 +108,23 @@ fn to(entry: &Entry, joined: Option<&Message>) -> Vec<String> {
     seats.into_iter().map(|seat| seat.role.0.clone()).collect()
 }
 
-/// Returns the ids of what `entry` opened or holds (§13): what a take took; the tasks a send
-/// opened, which its entry names after its message, with their set, where its receipt names
-/// several copies with no line by that message alone; the message by which a send joined a task;
-/// and none for any other act.
+/// Returns the ids of what `entry` opened or holds, as its receipt names them (§4.7, §13): what a
+/// take took; for a send that opened tasks, which its entry names after its message, their set
+/// where it states a line, which its entry names last, else its one task, else that message, the
+/// root of its several copies; the message by which a send joined a task; and none for any other
+/// act.
 fn opened(entry: &Entry, joined: Option<&Message>) -> Vec<String> {
     let named = match (joined, entry.effects.as_slice()) {
         (Some(message), _) => return vec![message.id.0.clone()],
-        (None, [_message, opened @ ..]) if entry.act == Act::Send && !opened.is_empty() => opened,
+        (None, [message, opened @ ..]) if entry.act == Act::Send && !opened.is_empty() => {
+            let lined =
+                (entry.declared.fields.iter()).any(|(_, said)| matches!(said, Said::Lines(_)));
+            match (lined, opened) {
+                (true, [.., set]) => std::slice::from_ref(set),
+                (false, [one]) => std::slice::from_ref(one),
+                _ => std::slice::from_ref(message),
+            }
+        }
         (None, all) if matches!(entry.act, Act::Send | Act::Take) => all,
         (None, _) => &[],
     };

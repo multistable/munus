@@ -15,11 +15,13 @@ SeenTask = TypedDict(
     },
 )
 
-# What a reader sees of a task: its position, how it ended, whether it is unattended, its two seats,
-# its times, and its messages by their ids (§4.5; §13, the read `{task}`).
+# What a reader sees of a task: its id where a wait on a message lists it, its position, how it
+# ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5;
+# §13, the read `{task}`).
 TaskSeen = TypedDict(
     "TaskSeen",
     {
+        "id": NotRequired[str],
         "position": "OpenPosition",
         "ending": NotRequired["OpenEnding"],
         "detail": NotRequired["OpenDetail"],
