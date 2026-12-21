@@ -65,9 +65,9 @@ fn a_send_to_fifty_seats_is_admitted_whole_on_postgres() {
         panic!("the wait saw nothing: {waited:?}");
     };
     let at: Vec<Option<&str>> = (seen.iter())
-        .map(|seen| match seen {
-            Seen::Task(task) => task.to.as_ref().map(Text::as_str),
-            _ => None,
+        .map(|seen| {
+            let Seen::Task(task) = seen else { return None };
+            task.to.as_ref().map(Text::as_str)
         })
         .collect();
     let seats: Vec<String> = (0..SEATS).map(|n| format!("agent/k{n:02}")).collect();
