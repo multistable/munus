@@ -3,7 +3,7 @@
 //! the revision its reader read it at, else once an entry names it or the hold it is taken under,
 //! or once its length passes; never missing a change that lands between its first read and its
 //! hold; and as nothing once its reader is no longer shown the task, at once where it stops
-//! attending its seat.
+//! attending its seat. Once the task has ended, the read still says when its seat took it on.
 
 use std::pin::pin;
 use std::task::Poll;
@@ -352,4 +352,50 @@ fn a_reader_that_stops_attending_its_seat_is_answered_nothing_at_once() {
     let released = answer(poll(reading.as_mut()));
 
     assert_eq!((begun, released), (Answer::Held, Answer::Nothing));
+}
+
+/// A task's read with its messages, once the task has ended, says when its seat took it on, which
+/// the task it shows, ended, does not: what it read as at work, told after it ended, says since
+/// then, as a read while it was at work did.
+///
+/// Scenario: `bo` took `task-1` at 0; at 7 `bo` reports on it, which takes it on; at 9 `bo` reports
+/// it complete. `ana`, who sent it, then reads it with its messages.
+///
+/// Expected behavior:
+/// - it reads closed: noted waiting, taken, at work at the first report and closed at the second;
+/// - the task the read shows has no `taken_on_at`, and the read says it was taken on at 7.
+#[test]
+fn a_task_read_once_ended_says_when_its_seat_took_it_on() {
+    let (world, machine, _, _) = taken("changes taken on");
+    world.at(7);
+    landed(act(
+        &machine,
+        "bo",
+        Some(agent("bo")),
+        "report",
+        report("task-1"),
+    ));
+    world.at(9);
+    let complete = Stated::Report(Report {
+        task: Id("task-1".to_owned()),
+        completion: true,
+    });
+    landed(act(&machine, "bo", Some(agent("bo")), "complete", complete));
+
+    let found = told(&machine, "ana", "task-1");
+
+    let noted: Vec<Position> = (found.positions.iter())
+        .map(|(_, position)| *position)
+        .collect();
+    assert_eq!(
+        noted,
+        [
+            Position::Waiting,
+            Position::Taken,
+            Position::Working,
+            Position::Closed
+        ]
+    );
+    assert_eq!(found.task.taken_on_at, None);
+    assert_eq!(found.taken_on, Some(Natural::from(7)));
 }
