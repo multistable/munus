@@ -2,8 +2,8 @@
 //! The hold a runtime says it makes an act `under` (§3.3, rule 3): an act of one that a newer start
 //! at its seat replaced is refused `superseded`, and changes nothing; one that names a hold that is
 //! no live registration of its author's there, `not_holder`; a retry is answered first, whatever
-//! it says; a take's receipt says the incarnation it began, until a newer start replaces it; and
-//! the acts it is not read of stop as not built.
+//! it says; a take's receipt says the incarnation it began, until a newer start replaces it; an
+//! apply of a plan is judged by it as a send is; and the acts it is not read of stop as not built.
 
 use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
@@ -230,6 +230,75 @@ fn a_take_s_receipt_says_its_incarnation_until_a_newer_start_replaces_it() {
     assert_eq!(later, Some(3));
     assert_eq!(since, [None, None, Some(3)]);
     assert_eq!(of_several, [Some(2), None]);
+}
+
+/// The digest of the plan bo makes under the id `id`, of `text` to the list of `agent/ana` alone.
+fn planned(world: &World, id: &str, text: &str) -> String {
+    let content = format!(r#","content":"{text}""#);
+    match bo(
+        world,
+        (id, "send"),
+        r#"["agent/ana"],["plan",true]"#,
+        &content,
+    ) {
+        Ok(Acted::Receipt(receipt)) => match receipt.plan {
+            Some(plan) => plan.digest.as_str().to_owned(),
+            None => panic!("bo's plan `{id}` is answered with no plan"),
+        },
+        other => panic!("bo's plan `{id}`: {other:?}"),
+    }
+}
+
+/// The hold bo's take of his seat under the id `id` opens, and the incarnation it is at.
+fn started(world: &World, id: &str) -> (String, u64) {
+    match bo(world, (id, "take"), r#""agent/bo""#, "") {
+        Ok(Acted::Receipt(receipt)) => match (&receipt.opened[..], receipt.incarnation) {
+            ([hold], Some(at)) => (hold.fact.as_str().to_owned(), at.get()),
+            other => panic!("bo's start `{id}` opens {other:?}"),
+        },
+        other => panic!("bo's start `{id}`: {other:?}"),
+    }
+}
+
+/// An apply of a plan is judged by the hold it says it is made under, as a send is: under a hold
+/// at another incarnation than it says it is refused `superseded`, under one that ended,
+/// `not_holder`, each leaving the plan waiting; under its live hold, or saying none, it passes.
+///
+/// Scenario: bo plans `ready?` and `done?`, each to the list of `agent/ana` alone; he applies the
+/// first saying no hold; a newer start of his takes the seat, its incarnation 2, and he applies the
+/// second under his hold at 1; his runtime releases that hold, `hold-2`, and another start of his
+/// takes the seat; he applies the second under `hold-2`, and then under the new hold, each at the
+/// incarnation the new hold is at (§3.3, rule 3; §5).
+///
+/// Expected behavior:
+/// - the first apply lands;
+/// - the second is refused `superseded`, then `not_holder`, each by no guard, and then lands.
+#[test]
+fn an_apply_is_judged_by_the_hold_it_says_as_a_send_is() {
+    let world = fleet("under-applied", 1);
+    let first = planned(&world, "p1", "ready?");
+    let second = planned(&world, "p2", "done?");
+    let apply = |id: &str, digest: &str, more: &str| {
+        bo(
+            &world,
+            (id, "apply"),
+            &format!(r#"["plan","{digest}"]"#),
+            more,
+        )
+    };
+
+    let unsaid = apply("y1", &first, "");
+    assert_eq!(taken(&world, "n2", ""), Some(2));
+    let former = apply("y2", &second, &under("hold-2", 1));
+    assert!(bo(&world, ("r1", "release"), r#"["hold","hold-2"]"#, "").is_ok());
+    let (hold, at) = started(&world, "n3");
+    let ended = apply("y3", &second, &under("hold-2", at));
+    let live = apply("y4", &second, &under(&hold, at));
+
+    assert!(matches!(unsaid, Ok(Acted::Receipt(_))), "{unsaid:?}");
+    assert_eq!(former, Ok(refused(Refusal::superseded())));
+    assert_eq!(ended, Ok(refused(Refusal::not_holder())));
+    assert!(matches!(live, Ok(Acted::Receipt(_))), "{live:?}");
 }
 
 /// The hold an act is made under is read of no take of a seat, which presents its incarnation

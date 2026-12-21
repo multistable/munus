@@ -2,13 +2,15 @@
 //! An act made as a seat that two registrations of its principal cover, the region of a prefix
 //! and the seat itself: it brings both up to date, in the order of their takes, and is made as
 //! that seat while either survives (§2; §3.1; §8.1, step 4); and one that says a hold it is made
-//! under, of the two (§3.3, rule 3).
+//! under, of the two, a send and an apply of a plan alike (§3.3, rule 3; §5).
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Made, Stated, Taking, Under};
+use munus_kernel::saying::send::Addressed;
 use munus_kernel::seats::declare::Declaration;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ledger::{Digest, Generation, Id, Time};
+use munus_kernel::shape::machine::Referred;
 use munus_kernel::shape::parties::{Author, Credential};
 use munus_kernel::shape::seats::{Eligible, Match, Places};
 
@@ -187,4 +189,81 @@ fn an_act_under_a_hold_that_ran_out_or_at_another_incarnation_is_refused() {
         answers,
         ["not_holder", "superseded", "superseded", "admitted"]
     );
+}
+
+/// An apply of a plan under a hold that ran out on its way is refused `not_holder`, carrying that
+/// hold's end, though another of its author's registrations covers its seat and survives; one under
+/// a hold at another incarnation than it says, older or newer, `superseded`; each leaves the plan
+/// waiting, so that the apply under the live hold then passes it; and one that says no hold passes
+/// it as before.
+///
+/// Scenario: as `registered`, um registers `desk/front` at 0 and `desk/front/a` at 30, each at
+/// incarnation 1, and at 30 plans `x` to `agent/pi` as `desk/front/a`; at 60, the first run out at
+/// 50, on one copy of the space um applies the plan as `desk/front/a` under the first at 1, under
+/// the second at 0, at 2 and at 1, in that order; on another, saying no hold (§3.3, rule 3; §5;
+/// §8.1, step 4).
+///
+/// Expected behavior:
+/// - refused `not_holder`, `superseded` and `superseded`, then admitted;
+/// - the first registration has ended once the first apply is refused, and the second lives;
+/// - the apply that says no hold is admitted.
+#[test]
+fn an_apply_under_a_hold_that_ran_out_or_at_another_incarnation_is_refused_and_its_plan_waits() {
+    let (mut world, one, two) = registered("front", "front/a");
+    let plan = munus_kernel::saying::send::Send {
+        to: Addressed::Selection(vec![seat("agent", "pi")]),
+        plan: true,
+        ..send(&seat("agent", "pi"), Vec::new())
+    };
+    let planned = world.must("um", Some(seat("desk", "front/a")), Stated::Send(plan));
+    let Some(Referred::Plan(planned)) = planned.receipt.map(|receipt| receipt.refers) else {
+        panic!("no plan's answer");
+    };
+    world.now = Time(60);
+    let (mut later, mut unsaid) = (world.clone(), world);
+    let applied = |world: &mut World, nth: u32, under: Option<(&Id, u64)>| {
+        let made = Made {
+            credential: Credential("um".to_owned()),
+            space: space(),
+            seat: Some(seat("desk", "front/a")),
+            capacity: None,
+            under: under.map(|(hold, at)| Under {
+                hold: hold.clone(),
+                incarnation: Some(Generation(at)),
+            }),
+            id: Id(format!("y{nth}")),
+            digest: Digest(format!("y{nth}'s")),
+            stated: Stated::Apply(planned.digest.clone()),
+        };
+        match world.decided(&made) {
+            Ok(Ok(_)) => "admitted".to_owned(),
+            Ok(Err(refusal)) => refusal.code.0,
+            Err(what) => format!("{what:?}"),
+        }
+    };
+
+    let ran_out = applied(&mut later, 1, Some((&one, 1)));
+    let live = |world: &World, id: &Id| {
+        (world.state.facts.get(id)).is_some_and(|fact| live_hold(fact).is_some())
+    };
+    let lives = (live(&later, &one), live(&later, &two));
+    let answers = [
+        ran_out,
+        applied(&mut later, 2, Some((&two, 0))),
+        applied(&mut later, 3, Some((&two, 2))),
+        applied(&mut later, 4, Some((&two, 1))),
+        applied(&mut unsaid, 5, None),
+    ];
+
+    assert_eq!(
+        answers,
+        [
+            "not_holder",
+            "superseded",
+            "superseded",
+            "admitted",
+            "admitted"
+        ]
+    );
+    assert_eq!(lives, (false, true));
 }

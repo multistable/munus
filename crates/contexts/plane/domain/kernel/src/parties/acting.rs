@@ -182,13 +182,7 @@ impl<'a> Attending<'a> {
         let mut lives = self.registrations();
         lives.retain(|live| !ended(&live.id));
         let first = *lives.first().ok_or("not_holder")?;
-        if let Some(under) = self.under {
-            let named = (lives.iter()).find(|live| live.id == under.hold);
-            let held = named.ok_or("not_holder")?.generation;
-            if under.incarnation.is_some_and(|said| said != held) {
-                return Err("superseded");
-            }
-        }
+        held_under(&lives, self.under)?;
         let registration = (lives.iter())
             .find(|live| region::exactly(&live.region, self.seat))
             .map_or(first, |live| *live);
@@ -210,6 +204,27 @@ impl<'a> Attending<'a> {
             chain: Vec::new(),
         }
     }
+}
+
+/// Judges the hold an act says it is made `under`, where it says one, among `lives`, the
+/// registrations by which its author attends its seat that survive what fell due on its way: it
+/// must be one of them, at the incarnation the act says, where it says one (§3.3, rule 3). An act
+/// that says none is judged by its seat alone.
+///
+/// # Errors
+///
+/// The code it is refused: `not_holder` where that hold is none of them, and `superseded` where it
+/// is at another incarnation, a newer start having replaced its runtime.
+pub fn held_under(lives: &[&Live], under: Option<&Under>) -> Result<(), &'static str> {
+    let Some(under) = under else {
+        return Ok(());
+    };
+    let named = (lives.iter()).find(|live| live.id == under.hold);
+    let held = named.ok_or("not_holder")?.generation;
+    if under.incarnation.is_some_and(|said| said != held) {
+        return Err("superseded");
+    }
+    Ok(())
 }
 
 /// Returns every live registration of `principal` among `holders`, the live holds of `seat`, that
