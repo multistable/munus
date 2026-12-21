@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# TEST-029, in a TypeScript member's test file: no import from `node:test` that gives a test or a
+# group another name. The stage, `TEST-016` and `TEST-005` read a test as a call of `test` (or
+# `test.skip`, `test.todo`, `test.only`) standing as a statement at its file's top level, named
+# by a plain string, and the other rules of TEST-029 read `describe`, `it` and `suite` by those
+# names; a test or a group called by another name, through a renamed import, the module's
+# default or its namespace, is seen by none of them, so one that never ran would be reported by
+# nothing. ast-grep holds one rule to one id, so its findings carry the lint its `metadata` names.
+id: TEST-029-import
+language: TypeScript
+severity: error
+message: 'The import calls a test or a group of `node:test` by another name, which none of the stage, `TEST-016` and `TEST-005` reads.'
+note: 'Import `test` by its own name, `import { test } from "node:test"`, and write each test as `test("<name>", …)`, a statement at its file''s top level named by a plain string.'
+files:
+  - "**/*.test.ts"
+rule:
+  any:
+    - kind: import_specifier
+      all:
+        - has: { field: name, regex: '^(test|describe|it|suite)$' }
+        - has: { field: alias, kind: identifier }
+    - kind: identifier
+      inside: { kind: import_clause }
+    - kind: namespace_import
+  inside:
+    kind: import_statement
+    stopBy: end
+    has: { field: source, regex: '^["'']node:test["'']$' }
+metadata:
+  lint: TEST-029

@@ -56,19 +56,19 @@ fn file(path: &str) -> PathBuf {
 
 /// Returns the text of `path`, from the repository's root, or why not.
 fn read(path: &str) -> Result<String, String> {
-    OsSystem.read(&file(path))
+    OsSystem::default().read(&file(path))
 }
 
 /// Returns each structural rule's file name, its text and the lint its
 /// findings carry: the one its `metadata` names, or its own id.
 fn rules() -> Vec<(String, String, String)> {
-    OsSystem
+    OsSystem::default()
         .list(&file(RULES))
         .iter()
         .filter(|file| file.extension().is_some_and(|ext| ext == "yml"))
         .filter_map(|file| {
             let name = file.file_name()?.to_string_lossy().into_owned();
-            let text = OsSystem.read(file).ok()?;
+            let text = OsSystem::default().read(file).ok()?;
             let lint = lint_of(&text).map(|(_, lint)| lint).or_else(|| {
                 text.lines()
                     .find_map(|line| line.strip_prefix("id: "))

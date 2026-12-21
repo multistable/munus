@@ -6,7 +6,8 @@
 //! its group was killed and no process of it was left.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use xtask::finding::Exit;
 use xtask::system::{Ended, Invocation, Lock, Output, RunError, System};
@@ -27,10 +28,12 @@ const LAST: &str = include_str!("cases/node/hung-last.txt");
 const TOGETHER: &str = include_str!("cases/node/hung-together.txt");
 
 /// The fake machine, but for each run to a deadline whose command line holds one of `cut`: the
-/// deadline comes first, and the run is cut having printed nothing.
+/// deadline comes first, and the run is cut having printed nothing. It keeps the time each run to
+/// a deadline was given, by its command line.
 struct Cutting {
     fake: Fake,
     cut: Vec<String>,
+    given: Mutex<Vec<(String, Duration)>>,
 }
 
 impl System for Cutting {
@@ -38,9 +41,15 @@ impl System for Cutting {
         self.fake.run(invocation)
     }
 
-    fn run_until(&self, invocation: &Invocation, _deadline: Instant) -> Result<Ended, RunError> {
+    fn run_until(&self, invocation: &Invocation, deadline: Instant) -> Result<Ended, RunError> {
         let output = self.fake.run(invocation)?;
         let line = invocation.shown();
+        if let Ok(mut given) = self.given.lock() {
+            given.push((
+                line.clone(),
+                deadline.saturating_duration_since(self.fake.now()),
+            ));
+        }
         if self.cut.iter().any(|key| line.contains(key.as_str())) {
             Ok(Ended::Cut(Output::default()))
         } else {
@@ -89,13 +98,9 @@ impl System for Cutting {
 /// run that ended, with its code; each that was cut, cut.
 fn replayed(recorded: &str) -> Cutting {
     let tree = tree("M\0sdk/typescript/src/index.ts\0", Member::Held);
-    let start = Cutting {
-        fake: tree,
-        cut: Vec::new(),
-    };
-    recorded
+    let (fake, cut) = recorded
         .lines()
-        .fold(start, |Cutting { fake, mut cut }, line| {
+        .fold((tree, Vec::new()), |(fake, mut cut), line| {
             let (target, ended) = line.split_once(' ').unwrap_or((line, ""));
             let key = format!(" {target}");
             let code = (ended.strip_prefix("ended ")).and_then(|code| code.parse().ok());
@@ -110,8 +115,13 @@ fn replayed(recorded: &str) -> Cutting {
             } else {
                 fake.with_file(&format!("/r/sdk/typescript/{target}"), "")
             };
-            Cutting { fake, cut }
-        })
+            (fake, cut)
+        });
+    Cutting {
+        fake,
+        cut,
+        given: Mutex::default(),
+    }
 }
 
 /// What `verify --tests` printed over `machine`, and how it ended.
@@ -131,6 +141,19 @@ fn verified(machine: &Cutting) -> Run {
     }
 }
 
+/// The time each run of Node to a deadline was given, in seconds, by what it ran: the suite's
+/// pattern, or a file.
+fn bounds(machine: &Cutting) -> Vec<(String, u64)> {
+    let given = (machine.given.lock()).map_or_else(|_| Vec::new(), |given| given.clone());
+    (given.into_iter())
+        .filter(|(line, _)| line.contains("node --test"))
+        .map(|(line, left)| {
+            let target = line.rsplit(' ').next().unwrap_or_default().to_owned();
+            (target, left.as_secs())
+        })
+        .collect()
+}
+
 /// The runs of Node that the stage made, each by what it ran: the suite's pattern, or a file.
 fn targets(machine: &Cutting) -> Vec<String> {
     (machine.fake.lines("node --test").iter())
@@ -148,7 +171,7 @@ fn targets(machine: &Cutting) -> Vec<String> {
 /// Expected behavior:
 /// - `verify --tests` exits 2, with no finding;
 /// - Node runs the suite, then `tests/ends.test.ts` and `tests/hangs.test.ts` alone, and nothing
-///   more;
+///   more: the suite within 300 s, and each file within 120 s;
 /// - the tool line says that the suite did not end within 300 s, that its file
 ///   `sdk/typescript/tests/hangs.test.ts` run alone did not end within 120 s, what keeps a file
 ///   running, and that the files after it were not tried.
@@ -165,6 +188,14 @@ fn a_file_that_does_not_end_alone_is_named_and_the_files_after_it_are_not_tried(
             "tests/*.test.ts",
             "tests/ends.test.ts",
             "tests/hangs.test.ts"
+        ]
+    );
+    assert_eq!(
+        bounds(&machine),
+        [
+            ("tests/*.test.ts".to_owned(), 300),
+            ("tests/ends.test.ts".to_owned(), 120),
+            ("tests/hangs.test.ts".to_owned(), 120)
         ]
     );
     assert_eq!(
@@ -262,7 +293,7 @@ fn a_suite_whose_files_each_end_alone_says_that_together_they_do_not() {
 /// the suite's run; its run alone, which would report it at 0.50 s, is cut at its bound.
 ///
 /// Expected behavior:
-/// - the case is run alone once;
+/// - the suite is run within 300 s, and the case alone once, within 120 s;
 /// - `verify --tests` exits 1, with the one finding `TEST-027` at line 5 of `tests/slow.test.ts`,
 ///   which says 4.50 s in the run and 4.50 s alone, the time of the run kept.
 #[test]
@@ -271,11 +302,19 @@ fn a_case_whose_run_alone_is_cut_keeps_the_time_of_the_suite_s_run() {
     let machine = Cutting {
         fake: crate::again::slow(&fast),
         cut: vec!["--test-name-pattern".to_owned()],
+        given: Mutex::default(),
     };
 
     let run = verified(&machine);
 
     assert_eq!(machine.fake.lines("--test-name-pattern").len(), 1);
+    assert_eq!(
+        bounds(&machine),
+        [
+            ("tests/*.test.ts".to_owned(), 300),
+            ("tests/slow.test.ts".to_owned(), 120)
+        ]
+    );
     assert_eq!(run.exit, Exit::Findings);
     assert_eq!(
         run.out,

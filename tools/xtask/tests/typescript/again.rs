@@ -131,3 +131,50 @@ fn a_case_of_its_name_in_another_file_gives_no_time_alone() {
         ]
     );
 }
+
+/// Node's report of a run of `tests/slowfail.test.ts`, whose one case waited 4.5 seconds and then
+/// failed, its `assert.equal(1, 2)` at line 6; Node exited 1.
+const SLOW_FAILED: &str = include_str!("cases/node/slow-fail.xml");
+
+/// A case that failed keeps no case of its name in another file from being timed again: a failed
+/// case is known by its file and its name.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`, as in
+/// [`each_report_is_removed_before_the_run_that_writes_it`]; Node's run exits 1, its report the
+/// slow run's beside the case of `tests/slowfail.test.ts` that failed, its name given as the slow
+/// case's, `a case past four seconds`.
+///
+/// Expected behavior:
+/// - Node runs the case of `tests/slow.test.ts` alone, once;
+/// - `verify --tests` exits 1, with `TEST-027` at line 5 of `tests/slow.test.ts`, and the failed
+///   case's finding at line 6 of `tests/slowfail.test.ts`.
+#[test]
+fn a_case_that_failed_in_another_file_keeps_none_of_its_name_from_its_time_alone() {
+    let failed = SLOW_FAILED
+        .split_once("<testcase")
+        .and_then(|(_, rest)| rest.split_once("</testcase>"))
+        .map_or_else(String::new, |(case, _)| {
+            format!("<testcase{case}</testcase>\n\t")
+        })
+        .replace("a slow case that fails", "a case past four seconds");
+    let report = SLOW.replacen("<!-- tests 3 -->", &format!("{failed}<!-- tests 4 -->"), 1);
+    let fake = slow(ALONE).with_file(REPORT, &report).answering(
+        "--test-reporter-destination=/r/target/xtask/node/sdk-typescript.xml",
+        exits(1, ""),
+    );
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(fake.lines("--test-name-pattern").len(), 1);
+    assert_eq!(run.exit, Exit::Findings);
+    let places: Vec<&str> = (run.out.iter())
+        .filter_map(|line| line.split_once(": The test").map(|(head, _)| head))
+        .collect();
+    assert_eq!(
+        places,
+        [
+            "[TEST-027] sdk/typescript/tests/slow.test.ts:5",
+            "[node] sdk/typescript/tests/slowfail.test.ts:6"
+        ]
+    );
+}

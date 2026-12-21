@@ -101,8 +101,10 @@ mod tests {
     /// Each escape of a string is decoded as JavaScript decodes it.
     ///
     /// Scenario: string literals as a TypeScript test names itself, each with one form of escape:
-    /// a quote, a backslash, a tab, a newline, four and two hexadecimal digits, a code point in
-    /// braces, a pair of surrogates, a line continuation, `\0`, and an escape of a plain letter.
+    /// a quote, a backslash, a tab, a newline, a backspace, a form feed, a vertical tab, four and
+    /// two hexadecimal digits, U+2028 by its digits, a code point in braces, a pair of surrogates,
+    /// a line continuation by a newline and by a raw U+2028, `\0`, and an escape of a plain
+    /// letter.
     ///
     /// Expected behavior:
     /// - each gives the text the language reads, its quotes removed.
@@ -114,6 +116,11 @@ mod tests {
             (r#""back\\slash""#, "back\\slash"),
             (r#""a\tb""#, "a\tb"),
             (r#""a\nb""#, "a\nb"),
+            (r#""a\bb""#, "a\u{8}b"),
+            (r#""a\fb""#, "a\u{c}b"),
+            (r#""a\vb""#, "a\u{b}b"),
+            (r#""a\u2028b""#, "a\u{2028}b"),
+            ("\"a\\\u{2028}b\"", "ab"),
             (r#""\u00e9""#, "é"),
             (r#""\x41""#, "A"),
             (r#""\u{1F600}""#, "\u{1F600}"),

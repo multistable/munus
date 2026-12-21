@@ -10,8 +10,8 @@
 //! and those of plain git there start git, in a scratch repository of their own,
 //! as they hold what git does.
 //!
-//! A program run to a deadline is killed at it with every program it
-//! started, through its process group (`system/deadline.rs`).
+//! A program run to a deadline is killed at it with every program of its
+//! process group, and so is one whose tool ends first (`system/deadline.rs`).
 //!
 //! The tool starts ast-grep, the parser of its structural scans, one way
 //! alone: [`Invocation::parser`]. The stage `ast-grep` finds what could
@@ -25,16 +25,15 @@ mod copy;
 mod deadline;
 mod git;
 mod lock;
+mod os;
 mod output;
 
 pub use git::{NO_USER_ATTRIBUTES, OPTIONAL_LOCKS, PLAIN, Unanswered, ask_git, ask_plain};
 pub use lock::Lock;
+pub use os::OsSystem;
 pub use output::Output;
 
-use std::io;
-use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Instant, SystemTime};
 
 /// The folder of the tool's own configuration of ast-grep, under the tool's
@@ -266,8 +265,9 @@ pub trait System: Sync {
     }
 
     /// Runs a program until it ends or the clock reaches `deadline`. At the
-    /// deadline it kills the program, with every program it started, and
-    /// returns what was printed until then. By default the program runs to
+    /// deadline it kills the program, with every program of its group, and
+    /// returns what was printed until then; if the tool ends first, the group
+    /// is killed with it. By default the program runs to
     /// its end.
     ///
     /// # Errors
@@ -316,168 +316,10 @@ pub trait System: Sync {
     }
 }
 
-/// The machine itself: programs, files, the environment and the clock.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct OsSystem;
-
-impl System for OsSystem {
-    fn run(&self, invocation: &Invocation) -> Result<Output, RunError> {
-        let output = command(invocation)
-            .output()
-            .map_err(|error| not_started(&error))?;
-        Ok(Output {
-            code: output.status.code(),
-            signal: output.status.signal(),
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-        })
-    }
-
-    fn read(&self, path: &Path) -> Result<String, String> {
-        std::fs::read_to_string(path).map_err(|error| error.to_string())
-    }
-
-    fn remove(&self, path: &Path) -> Result<(), String> {
-        match std::fs::remove_file(path) {
-            Ok(()) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            Err(error) => Err(error.to_string()),
-        }
-    }
-
-    fn write(&self, path: &Path, text: &str) -> Result<(), String> {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
-        }
-        std::fs::write(path, text).map_err(|error| error.to_string())
-    }
-
-    fn make_folder(&self, folder: &Path) -> Result<(), String> {
-        std::fs::create_dir_all(folder).map_err(|error| error.to_string())
-    }
-
-    fn list(&self, directory: &Path) -> Vec<PathBuf> {
-        let Ok(entries) = std::fs::read_dir(directory) else {
-            return Vec::new();
-        };
-        // An entry that cannot be read is left out, as the documented answer
-        // for a directory that cannot be read is no entry at all.
-        let mut paths: Vec<PathBuf> = entries
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .collect();
-        paths.sort();
-        paths
-    }
-
-    fn var(&self, name: &str) -> Option<String> {
-        // A value that is not Unicode cannot name a program or a directory
-        // that a command line is built from, so it counts as unset.
-        std::env::var(name).ok()
-    }
-
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the tool's one clock: every stage reads the time through `System`"
-    )]
-    fn now(&self) -> Instant {
-        Instant::now()
-    }
-
-    fn copy(&self, root: &Path, files: &[String], folder: &Path) -> Result<Lock, String> {
-        copy::made(root, files, folder)
-    }
-
-    fn input(&self) -> Result<String, String> {
-        io::read_to_string(io::stdin()).map_err(|error| error.to_string())
-    }
-
-    fn run_until(&self, invocation: &Invocation, deadline: Instant) -> Result<Ended, RunError> {
-        let left = deadline.saturating_duration_since(self.now());
-        if left.is_zero() {
-            return Ok(Ended::Cut(Output::default()));
-        }
-        let mut started =
-            deadline::Process::start(command(invocation)).map_err(|error| not_started(&error))?;
-        Ok(deadline::wait(&mut started, left))
-    }
-
-    fn modified(&self, path: &Path) -> Option<SystemTime> {
-        std::fs::metadata(path)
-            .and_then(|metadata| metadata.modified())
-            .ok()
-    }
-
-    fn lock(&self, path: &Path) -> Result<Option<Lock>, String> {
-        Lock::take(path)
-    }
-
-    fn names(&self) -> Vec<String> {
-        (std::env::vars_os())
-            .map(|(name, _)| name.to_string_lossy().into_owned())
-            .collect()
-    }
-}
-
-/// Returns why a program did not start, from the system's own reason.
-fn not_started(error: &io::Error) -> RunError {
-    if error.kind() == io::ErrorKind::NotFound {
-        RunError::NotFound
-    } else {
-        RunError::Refused(error.to_string())
-    }
-}
-
-/// Returns the command that starts `invocation`'s program: in its directory,
-/// in the environment this program was started with, less the variables the
-/// invocation takes from it, then with those it sets.
-fn command(invocation: &Invocation) -> Command {
-    let mut command = Command::new(&invocation.program);
-    command.args(&invocation.args).current_dir(&invocation.cwd);
-    for name in &invocation.unset {
-        command.env_remove(name);
-    }
-    command.envs(invocation.env.iter().map(|(name, value)| (name, value)));
-    command
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Invocation, Parser, command};
-    use std::ffi::OsStr;
+    use super::{Invocation, Parser};
     use std::path::Path;
-
-    /// The machine starts a program without the variables that its invocation
-    /// takes from the environment, and with those it sets: `EDITOR`, taken
-    /// and set, is set. The command is built and no program is started.
-    ///
-    /// Scenario: an invocation of `cargo test` in `/r` that sets `EDITOR` to
-    /// `ed`, takes `SNAPSHOTS` and then `EDITOR` from the environment, and sets
-    /// `RUSTDOCFLAGS` to `-D warnings`.
-    ///
-    /// Expected behavior:
-    /// - the command's changes to the environment are, in order, `EDITOR` set
-    ///   to `ed`, `RUSTDOCFLAGS` set to `-D warnings` and `SNAPSHOTS` taken
-    ///   away, and no other.
-    #[test]
-    fn a_program_starts_without_the_variables_its_invocation_takes_from_the_environment() {
-        let invocation = Invocation::new("cargo", &["test"], Path::new("/r"))
-            .with_env("EDITOR", "ed")
-            .without_env("SNAPSHOTS")
-            .without_env("EDITOR")
-            .with_env("RUSTDOCFLAGS", "-D warnings");
-
-        let command = command(&invocation);
-
-        let changed: Vec<(&OsStr, Option<&OsStr>)> = command.get_envs().collect();
-        assert_eq!(
-            changed,
-            [
-                (OsStr::new("EDITOR"), Some(OsStr::new("ed"))),
-                (OsStr::new("RUSTDOCFLAGS"), Some(OsStr::new("-D warnings"))),
-                (OsStr::new("SNAPSHOTS"), None),
-            ]
-        );
-    }
 
     /// An invocation is shown as a person types it, its program named without
     /// its folder.

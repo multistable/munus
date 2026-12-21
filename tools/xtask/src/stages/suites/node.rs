@@ -16,8 +16,11 @@
 //!
 //! The run is bounded ([`RUN`]): a file whose test leaves something running, a timer, a server or
 //! a socket, keeps its process alive past the end of every test, and Node waits for it. At the
-//! bound the run is killed with every process it started, and the stage looks for the file that
-//! does not end ([`hung`]).
+//! bound the run is killed with every process of its group, and the stage looks for the file that
+//! does not end ([`hung`]), each file run alone within [`FILE`]: with N files, a suite that does
+//! not end costs up to 300 s and then 120 s for each file tried. A case timed again alone is held
+//! to [`FILE`] too. A process that a test starts in a session or a group of its own is in no group
+//! the tool reaches, and outlives the run.
 
 pub mod held;
 pub mod hung;
