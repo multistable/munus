@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A plan of a send to a hundred and twenty keys behind one door, through the built program (§4.7,
-//! §5, §8.4): made, and read by its author, whose form hashes to its digest; applied by its author
-//! alone, which hands each key its task once, its sender's wait on the message listing each task in
-//! the plan's order; and a second apply refused, the plan having passed. Apart from it, a plan
-//! whose expiry has passed ends, its author told, and a later apply of it is refused; and one whose
-//! pass fails ends with the code of the check that failed, which its author reads. Both are the
-//! embedded store's here, the journey behind a door, and Postgres's in `postgres/planned.rs`, with
-//! none: each hand is an entry, and 120 of them take longer on Postgres than a test may
-//! (TEST-027). An apply whose answer was lost across a kill is `restarted/planned.rs`'s.
+//! A plan of a send to a hundred and twenty keys, through the built program (§4.7, §5): made, and
+//! read by its author, whose form hashes to its digest; applied by its author alone, which opens
+//! each key its task, its sender's wait on the message listing each task in the plan's order; and
+//! a second apply refused, the plan having passed. A plan of twenty keys behind one door, whose
+//! apply rings each key once (§8.4). Apart from them, a plan whose expiry has passed ends, its
+//! author told, and a later apply of it is refused; and one whose pass fails ends with the code of
+//! the check that failed, which its author reads, and a door it would have rung rings nothing. The
+//! plan of 120 opens no door: a door has one hand outstanding at once, so its bells come one after
+//! another, and 120 of them take longer than a test may (TEST-027). The twenty hold what an apply's
+//! hands owe, the door opened after the plan is made, since an apply reads the doors at its own
+//! time. The plan of 120 and the endings are Postgres's too, in `postgres/planned.rs`; an apply
+//! whose answer was lost across a kill is `restarted/planned.rs`'s.
 
 use std::time::Duration;
 
@@ -22,14 +25,11 @@ use super::{Door, REVIEW};
 /// How many keys the plan names.
 pub const ADDRESSES: usize = 120;
 
-/// Whether the keys' tasks are handed: by a door that takes each, or never, where none is opened.
-#[derive(Clone, Copy)]
-pub enum Handed {
-    /// The runtime opens a door on `127.0.0.1` that answers each bell `taken`.
-    ByDoor,
-    /// The runtime opens no door, and each task waits.
-    Never,
-}
+/// How many keys the plan behind a door names: the first of [`keys`].
+const RUNG: usize = 20;
+
+/// How long a door is watched for a bell more, which must not come.
+pub const QUIET: Duration = Duration::from_millis(300);
 
 /// The owner's lines that let one plan name every key: its burst, and its rate, twice that.
 const LIMIT: &str = r#"{"id":"o3","act":"rule","as":"owner","declared":[["limit",[["burst","120/1m"],["rate","240/1h"]]]]}"#;
@@ -148,9 +148,9 @@ fn gated(client: &Client, who: &str, gated: &Text) -> Value {
 }
 
 /// Starts the server `start` gives, where the owner declares `agent` and `review` and sets the
-/// burst and the rate of [`LIMIT`], ana and bo register, and the runtime takes `review/cases` and
-/// opens `door` there, where one is given; returns it, with ana's client and bo's.
-pub fn served(start: &impl Fn() -> Running, door: Option<&Door>) -> (Running, Client, Client) {
+/// burst and the rate of [`LIMIT`], ana and bo register, and the runtime takes `review/cases`;
+/// returns it, with the runtime's registration.
+fn set_up(start: &impl Fn() -> Running) -> (Running, Text) {
     let running = start();
     assert!(running.ready().is_some(), "{}", running.err());
     let owner = running.client("owner");
@@ -160,26 +160,35 @@ pub fn served(start: &impl Fn() -> Running, door: Option<&Door>) -> (Running, Cl
     for who in ["ana", "bo"] {
         running.client(who).act(&dev(), &registration(who)).unwrap();
     }
-    let runtime = running.client("runtime");
     let take =
         r#"{"id":"r1","act":"take","as":{"seat":"review/cases"},"declared":["review/cases"]}"#;
-    let receipt = runtime.act(&dev(), &act(take)).unwrap();
+    let receipt = running.client("runtime").act(&dev(), &act(take)).unwrap();
+    (running, receipt.opened[0].fact.clone())
+}
+
+/// The runtime opens `door` on `running` at its registration `registration`.
+fn opened(running: &Running, registration: &Text, door: &Door) {
+    let opening = json!({"door": {"registration": registration, "url": door.url()}});
+    let opening: Signal = serde_json::from_value(opening).unwrap();
+    running.client("runtime").signal(&dev(), &opening).unwrap();
+}
+
+/// Starts the server `start` gives, set up as [`set_up`] sets it, the runtime opening `door` at its
+/// registration where one is given; returns it, with ana's client and bo's.
+pub fn served(start: &impl Fn() -> Running, door: Option<&Door>) -> (Running, Client, Client) {
+    let (running, registration) = set_up(start);
     if let Some(door) = door {
-        let opening = json!({"door": {"registration": receipt.opened[0].fact, "url": door.url()}});
-        let opening: Signal = serde_json::from_value(opening).unwrap();
-        runtime.signal(&dev(), &opening).unwrap();
+        opened(&running, &registration, door);
     }
     let (ana, bo) = (running.client("ana"), running.client("bo"));
     (running, ana, bo)
 }
 
-/// Plays the journey on the server `start` starts, the runtime's door opened where `handed` is
-/// [`Handed::ByDoor`]: ana plans `status?` to the 120 keys and reads the plan; bo applies its
-/// digest; ana applies it, and a door is rung; ana waits on the message and applies it again.
-/// Returns what each came to.
-pub fn planned_and_applied(start: impl Fn() -> Running, handed: Handed) -> Value {
-    let door = matches!(handed, Handed::ByDoor).then(Door::open);
-    let (_running, ana, bo) = served(&start, door.as_ref());
+/// Plays the journey on the server `start` starts, where the runtime opens no door: ana plans
+/// `status?` to the 120 keys and reads the plan; bo applies its digest; ana applies it, waits on
+/// the message and applies it again. Returns what each came to.
+pub fn planned_and_applied(start: impl Fn() -> Running) -> Value {
+    let (_running, ana, bo) = served(&start, None);
     let keys = keys();
     let (digest, plan) = made(&ana, &planned("p1", "ana", &keys, &[]));
     let read_plan = gated(&ana, "ana", &plan);
@@ -189,14 +198,6 @@ pub fn planned_and_applied(start: impl Fn() -> Running, handed: Handed) -> Value
     let form = seen.plan.and_then(|plan| plan.form).unwrap();
     let by_bo = refused(acted(&bo, &apply("b1", "bo", &digest)));
     acted(&ana, &apply("a1", "ana", &digest)).unwrap();
-    let bells = door.as_ref().map(|door| {
-        let bells = rung(door, ADDRESSES);
-        let mut rung: Vec<&str> = (bells.iter())
-            .filter_map(|bell| bell["address"].as_str())
-            .collect();
-        rung.sort_unstable();
-        json!([bells.len(), rung == keys])
-    });
     let waited = listed(&ana, "ana");
     let again = refused(acted(&ana, &apply("a2", "ana", &digest)));
 
@@ -205,34 +206,88 @@ pub fn planned_and_applied(start: impl Fn() -> Running, handed: Handed) -> Value
         "plan": [read_plan["state"], read_plan["plan"]["count"], form.digest().unwrap().as_str() == digest,
             form.to.iter().map(Text::as_str).eq(keys.iter().map(String::as_str))],
         "by_bo": by_bo,
-        "rung": bells,
         "waited": [waited.len(), tos == keys],
         "again": again,
     })
 }
 
-/// What the journey [`planned_and_applied`] comes to, handed as `handed` says: behind a door, each
-/// key rung once.
-pub fn as_planned(handed: Handed) -> Value {
-    let rung = match handed {
-        Handed::ByDoor => json!([ADDRESSES, true]),
-        Handed::Never => Value::Null,
-    };
+/// What the journey [`planned_and_applied`] comes to.
+pub fn as_planned() -> Value {
     json!({
         "plan": ["waiting", "120", true, true],
         "by_bo": ["plan_digest", null],
-        "rung": rung,
         "waited": [ADDRESSES, true],
         "again": ["plan_ended", "passed"],
     })
 }
 
+/// Returns each pair of a bell's task and its address, sorted.
+fn rung_at(bells: &[Value]) -> Vec<(String, String)> {
+    let text = |bell: &Value, key: &str| bell[key].as_str().unwrap_or_default().to_owned();
+    let mut pairs: Vec<(String, String)> = (bells.iter())
+        .map(|bell| (text(bell, "task"), text(bell, "address")))
+        .collect();
+    pairs.sort();
+    pairs
+}
+
+/// Returns each pair of a task of `tasks` and the address it is at, as ana reads it, sorted.
+fn opened_at(ana: &Client, tasks: &[Text]) -> Vec<(String, String)> {
+    let mut pairs: Vec<(String, String)> = (tasks.iter())
+        .map(|task| {
+            let Seen::Task(seen) = read(ana, "ana", Thing::Task(task.clone())) else {
+                panic!("ana sees no {}", task.as_str());
+            };
+            let to = seen.to.as_ref().map_or("", Text::as_str).to_owned();
+            (task.as_str().to_owned(), to)
+        })
+        .collect();
+    pairs.sort();
+    pairs
+}
+
+/// Plays a plan behind one door on the server `start` starts: ana plans `status?` to the first 20
+/// keys; only then does the runtime open its door; bo applies the plan's digest; ana applies it,
+/// and the door is rung; she waits on the message and applies it again; and the door is watched
+/// for a bell more. Returns what each came to.
+fn rung_at_apply(start: impl Fn() -> Running) -> Value {
+    let (running, registration) = set_up(&start);
+    let (ana, bo) = (running.client("ana"), running.client("bo"));
+    let keys = &keys()[..RUNG];
+    let (digest, _plan) = made(&ana, &planned("p1", "ana", keys, &[]));
+    let door = Door::open();
+    opened(&running, &registration, &door);
+    let by_bo = refused(acted(&bo, &apply("b1", "bo", &digest)));
+    let applied = acted(&ana, &apply("a1", "ana", &digest)).unwrap();
+    let bells = rung(&door, RUNG);
+    let waited = listed(&ana, "ana");
+    let again = refused(acted(&ana, &apply("a2", "ana", &digest)));
+    let more = quiet(&door, QUIET);
+
+    let tasks: Vec<Text> = (applied.opened.iter())
+        .map(|opened| opened.fact.clone())
+        .collect();
+    let mut addresses: Vec<&str> = (bells.iter())
+        .filter_map(|bell| bell["address"].as_str())
+        .collect();
+    addresses.sort_unstable();
+    json!({
+        "rung": [bells.len(), addresses == keys, rung_at(&bells) == opened_at(&ana, &tasks)],
+        "by_bo": by_bo,
+        "waited": waited.len(),
+        "again": again,
+        "more": more,
+    })
+}
+
 /// Plays the two ways a plan ends other than by its pass on the server `start` starts, where the
-/// runtime opens no door: bo plans to ana with an expiry already past, reads his head until it is
-/// told, and applies that plan; bo plans to two keys, the owner lets a selection hold one seat, bo
-/// applies the plan and reads it. Returns what each came to.
+/// runtime opens a door: bo plans to ana with an expiry already past, reads his head until it is
+/// told, and applies that plan; bo plans to two keys behind the door, the owner lets a selection
+/// hold one seat, bo applies the plan and reads it; and the door is watched for a bell. Returns what
+/// each came to.
 pub fn ended_otherwise(start: impl Fn() -> Running) -> Value {
-    let (running, _ana, bo) = served(&start, None);
+    let door = Door::open();
+    let (running, _ana, bo) = served(&start, Some(&door));
     let past = [json!(["expires", "1"])];
     let (late, expiring) = made(&bo, &planned("q1", "bo", &["agent/ana".to_owned()], &past));
     let ending = json!({"word": "ending", "fact": expiring});
@@ -248,10 +303,12 @@ pub fn ended_otherwise(start: impl Fn() -> Running) -> Value {
     running.client("owner").act(&dev(), &act(ONE)).unwrap();
     acted(&bo, &apply("b3", "bo", &failing)).unwrap();
     let read_ended = gated(&bo, "bo", &ended);
+    let rung = quiet(&door, QUIET);
 
     json!({
         "expired": [told, expired],
         "ended": [read_ended["state"], read_ended["ending"]],
+        "rung": rung,
     })
 }
 
@@ -261,45 +318,74 @@ pub fn as_ended() -> Value {
     json!({
         "expired": [true, ["plan_ended", "expired"]],
         "ended": ["ended", "selection_cap"],
+        "rung": null,
     })
 }
 
-/// A plan of 120 keys behind one door is made, read and applied by its author alone, handing each
-/// key its task once.
+/// A plan of 120 keys is made, read and applied by its author alone, and each key holds its task.
 ///
-/// Scenario: the built program in memory, whose development settings let a bell reach `127.0.0.1`;
-/// a door there that answers each bell `taken`. The owner declares `agent` and `review`, whose
-/// seats match by prefix, and sets the burst at 120 a minute and the rate at 240 an hour; ana and
-/// bo register; the runtime takes `review/cases` and opens its door, whose card says nothing of
-/// arrivals. Then the journey [`planned_and_applied`] (§4.7, §5, §6.7, §8.4; §13, the read
-/// `{gated}`).
+/// Scenario: the built program in memory. The owner declares `agent` and `review`, whose seats
+/// match by prefix, and sets the burst at 120 a minute and the rate at 240 an hour; ana and bo
+/// register; the runtime takes `review/cases` and opens no door. Then the journey
+/// [`planned_and_applied`] (§4.7, §5, §6.7; §13, the read `{gated}`).
 ///
 /// Expected behavior:
 /// - ana reads the plan waiting, its count 120, its form's digest the plan's and its seats the
 ///   keys in their order;
 /// - bo's apply of its digest is refused `plan_digest`, as no plan of his;
-/// - ana's apply hands each of the 120 keys its task once, and her wait on the message lists 120
-///   tasks, each at its key in the plan's order; her second apply is refused `plan_ended`,
-///   `passed`.
+/// - ana's apply opens the 120 keys their tasks: her wait on the message lists 120 tasks, each at
+///   its key in the plan's order; her second apply is refused `plan_ended`, `passed`.
 #[test]
-fn a_plan_of_120_keys_is_applied_by_its_author_alone_and_each_key_is_handed_once() {
-    let came = planned_and_applied(|| Running::start(&["--port", "0"]), Handed::ByDoor);
+fn a_plan_of_120_keys_is_applied_by_its_author_alone_and_each_key_holds_its_task() {
+    let came = planned_and_applied(|| Running::start(&["--port", "0"]));
 
-    assert_eq!(came, as_planned(Handed::ByDoor));
+    assert_eq!(came, as_planned());
+}
+
+/// A plan of 20 keys behind one door, applied by its author, rings each key once at its address,
+/// the door read at the apply, and rings nothing more.
+///
+/// Scenario: the built program in memory, whose development settings let a bell reach `127.0.0.1`,
+/// set up as for the plan of 120 keys; ana plans `status?` to the first 20 keys; only then does
+/// the runtime open a door at its registration, which answers each bell `taken` and whose card says
+/// nothing of arrivals. Then [`rung_at_apply`]: bo's apply of the digest, ana's, her wait on the
+/// message and her second apply, the door watched for 300 ms at the end (§5, §8.4).
+///
+/// Expected behavior:
+/// - the door is rung 20 times, the bells' addresses, sorted, the plan's 20 keys, and each bell's
+///   task the task ana's apply opened at its address;
+/// - bo's apply is refused `plan_digest`; ana's wait lists 20 tasks; her second apply is refused
+///   `plan_ended`, `passed`;
+/// - no bell more comes.
+#[test]
+fn a_plan_of_20_keys_behind_one_door_rings_each_key_once_when_it_is_applied() {
+    let came = rung_at_apply(|| Running::start(&["--port", "0"]));
+
+    assert_eq!(
+        came,
+        json!({
+            "rung": [RUNG, true, true],
+            "by_bo": ["plan_digest", null],
+            "waited": RUNG,
+            "again": ["plan_ended", "passed"],
+            "more": null,
+        })
+    );
 }
 
 /// A plan whose expiry passed, and one whose pass fails, each end, and their author reads how.
 ///
 /// Scenario: the built program in memory, set up as for the plan of 120 keys, but that the runtime
-/// opens no door; then [`ended_otherwise`]: bo's plan to `agent/ana` whose expiry is already past,
-/// and bo's plan to two keys, applied once the owner lets a selection hold one seat at most (§5,
-/// §6.7; §13, the read `{gated}`).
+/// opens a door, which answers each bell `taken`; then [`ended_otherwise`]: bo's plan to
+/// `agent/ana` whose expiry is already past, and bo's plan to two keys behind the door, applied
+/// once the owner lets a selection hold one seat at most, the door watched for 300 ms at the end
+/// (§5, §6.7, §8.4; §13, the read `{gated}`).
 ///
 /// Expected behavior:
 /// - bo's plan whose expiry passed ends, his head told `ending`, and his apply of it is refused
 ///   `plan_ended`, `expired`;
 /// - bo's plan of two keys, applied once a selection holds one seat at most, reads `ended`, with
-///   the ending `selection_cap`.
+///   the ending `selection_cap`, and the door is rung for none of its keys.
 #[test]
 fn a_plan_ends_when_its_expiry_passes_or_its_pass_fails_and_its_author_reads_how() {
     let came = ended_otherwise(|| Running::start(&["--port", "0"]));

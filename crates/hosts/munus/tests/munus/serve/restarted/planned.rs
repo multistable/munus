@@ -18,15 +18,22 @@ use super::super::drain::eventually_within;
 use super::super::missing;
 use super::super::regions::Door;
 use super::super::regions::planned::{
-    ADDRESSES, Handed, acted, apply, keys, listed, made, planned, quiet, read, served,
+    ADDRESSES, QUIET, acted, apply, keys, listed, made, planned, quiet, read, served,
 };
 use super::super::running::{Running, act, dev};
 
 /// How long the test waits for the plan to pass, and for the two keys behind a door to be taken.
 const LONG: Duration = Duration::from_secs(10);
 
-/// How long the door is watched for a bell more, which must not come.
-const QUIET: Duration = Duration::from_millis(300);
+/// Whether two of the plan's keys are behind a door that takes their tasks, or none is.
+#[derive(Clone, Copy)]
+pub enum Handed {
+    /// The porter opens a door on `127.0.0.1` over two of the keys, which answers each bell
+    /// `taken`.
+    ByDoor,
+    /// No door is opened, and each task waits.
+    Never,
+}
 
 /// Sends `who`'s act of the wire's `line` to `running` on a connection of its own, and returns the
 /// connection, never read, as a client that lost its answer leaves it.

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A plan of a send to a hundred and twenty keys, through the built program on Postgres: the
-//! journey of `regions/planned.rs` and the restart of `restarted/planned.rs`, on the other store,
-//! with no door. Each hand is an entry, and on Postgres even the restart's two take it past the
-//! 4 s a test may take (TEST-027).
+//! journey of `regions/planned.rs`, its endings and the restart of `restarted/planned.rs`, on the
+//! other store, the journey and the restart with no door. Each hand is an entry, and on Postgres
+//! even the restart's two take it past the 4 s a test may take (TEST-027); the endings' door is
+//! rung for nothing.
 
 use std::path::PathBuf;
 
-use super::super::regions::planned::{
-    Handed, as_ended, as_planned, ended_otherwise, planned_and_applied,
-};
-use super::super::restarted::planned::{applied_across_a_kill, applied_once};
+use super::super::regions::planned::{as_ended, as_planned, ended_otherwise, planned_and_applied};
+use super::super::restarted::planned::{Handed, applied_across_a_kill, applied_once};
 use super::super::running::Running;
 use super::sql::Database;
 use super::{emptied, folders, migrated, named, settings};
@@ -42,20 +41,21 @@ fn a_plan_of_120_keys_is_applied_by_its_author_alone_on_postgres() {
     let folder = migrated_in("planned");
     let start = || Running::start_in(&folder, &["--config", "munus.toml"]);
 
-    let came = planned_and_applied(start, Handed::Never);
+    let came = planned_and_applied(start);
 
-    assert_eq!(came, as_planned(Handed::Never));
+    assert_eq!(came, as_planned());
 }
 
 /// A plan whose expiry passed, and one whose pass fails, each end on Postgres, and their author
 /// reads how.
 ///
-/// Scenario: an empty schema, migrated; a server of development on it, where the runtime takes
-/// the keys and opens no door; then [`ended_otherwise`] (§5, §6.7; §13, the read `{gated}`).
+/// Scenario: an empty schema, migrated; a server of development on it, whose settings let a bell
+/// reach `127.0.0.1`, where the runtime takes the keys and opens a door there that answers each
+/// bell `taken`; then [`ended_otherwise`] (§5, §6.7, §8.4; §13, the read `{gated}`).
 ///
 /// Expected behavior:
 /// - as on the embedded store: an expired plan told and refused as expired, and a plan whose pass
-///   failed read `ended` with `selection_cap`.
+///   failed read `ended` with `selection_cap`, its door rung for none of its keys.
 #[test]
 fn a_plan_ends_when_its_expiry_passes_or_its_pass_fails_on_postgres() {
     let folder = migrated_in("ended");
