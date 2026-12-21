@@ -145,8 +145,9 @@ impl Model {
     }
 
     /// Whether the door may come back before the time `at`: it is away, `at` is not before the
-    /// plan says, and every hand made while it was away ran out by now, so that a bell of one,
-    /// however late its call, finds its time passed and is never rung.
+    /// plan says, and every hand made while it was away ran out by now, so that a bell of one that
+    /// the plane started to ring before the clock passed its time, and that reaches the door only
+    /// once it is back, comes late, and is met as one ([`super::met_late`]).
     pub fn may_come_back(&self, at: u64) -> bool {
         self.back.is_none()
             && at >= self.plan.away.1
@@ -247,7 +248,11 @@ impl Model {
                 *state = State::Ended(End::Gone, now);
                 self.keys[hand.key].1 = true;
             }
-            Outcome::Silent | Outcome::Status | Outcome::Garbled | Outcome::Oversized => {}
+            Outcome::Silent
+            | Outcome::Status
+            | Outcome::Garbled
+            | Outcome::Oversized
+            | Outcome::Stale => {}
         }
     }
 
