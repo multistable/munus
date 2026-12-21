@@ -9,9 +9,10 @@
 //! each key's next attempt, and meets each bell the door sees against what the specification says
 //! the plane rings then ([`model`]), so that a bell early, late, doubled, out of order or after its
 //! task's end fails where it comes. The one bell that may come after its time is of a hand made
-//! while the door was away ([`met_late`]). The plane reads its clock once, as it starts to ring,
-//! and promises that a reply after a hand's time counts for nothing, not that its bell comes
-//! before that time: a ring it started before the journey moved the clock past the hand's time,
+//! while the door was away ([`met_late`]). The plane reads its clock as it starts to ring, and
+//! nothing reads it again before it calls the door; it promises that a reply after a hand's time
+//! counts for nothing, not that its bell comes before that time: a ring it started before the
+//! journey moved the clock past the hand's time,
 //! whose thread the system keeps from running for a few milliseconds, reaches the door once it is
 //! back. The door refuses that bell as stale, as a door does. At checkpoints and at its end the
 //! journey reads every task and the registration's seat back through the plane.
@@ -80,7 +81,7 @@ fn seat(key: usize) -> String {
 fn met_late(model: &Model, base: u64, seen: &[Bell], bell: &Bell) -> bool {
     let away = (model.made.iter()).any(|hand| {
         hand.outcome.is_none()
-            && hand.counts_until <= model.now
+            && hand.counts_until < model.now
             && hand.task == bell.index
             && hand.attempt == bell.attempt
             && base + hand.counts_until == bell.counts_until
@@ -469,12 +470,15 @@ fn a_door_journey_under_the_faults_of_seed_three_holds_throughout() {
 ///
 /// Scenario: the model of the seed 3 at 1083, the journey having begun at the store's second
 /// 1000; it made the hand of task 0, key 0, attempt 5, at 1020 while the door was away, its time
-/// 1050, and the hand of task 3, key 3, attempt 1, at 500 while the door was there, its time 530.
-/// Bells as the door tells a late one: the away hand's; the present hand's; the away hand's with
-/// another attempt, another time, and another address; and the away hand's once already seen.
+/// 1050; the hand of task 1, key 1, attempt 2, at 1053 while the door was away, its time 1083, the
+/// model's own, which has not passed; and the hand of task 3, key 3, attempt 1, at 500 while the
+/// door was there, its time 530. Bells as the door tells a late one: the first away hand's; the
+/// present hand's; the first away hand's with another attempt, another time, another address,
+/// and another task; the bell of the hand whose time has not passed; and the first away hand's
+/// once already seen.
 ///
 /// Expected behavior:
-/// - the away hand's bell is met;
+/// - the first away hand's bell is met;
 /// - none of the others is.
 #[test]
 fn a_late_bell_is_met_only_as_one_of_a_hand_made_while_the_door_was_away_and_only_once() {
@@ -488,12 +492,13 @@ fn a_late_bell_is_met_only_as_one_of_a_hand_made_while_the_door_was_away_and_onl
         counts_until: at + WAIT,
         outcome,
     };
-    let (away, present) = (
+    let (away, due, present) = (
         hand(0, 0, 5, 1_020, None),
+        hand(1, 1, 2, 1_053, None),
         hand(3, 3, 1, 500, Some(Outcome::Silent)),
     );
     model.now = 1_083;
-    model.made = vec![present, away];
+    model.made = vec![present, away, due];
     let bell = |hand: Hand| Bell {
         hand: format!("hand:{}:{}", hand.task, hand.attempt),
         task: format!("task-{}", hand.task),
@@ -517,6 +522,13 @@ fn a_late_bell_is_met_only_as_one_of_a_hand_made_while_the_door_was_away_and_onl
             address: seat(1),
             ..bell(away)
         },
+        Bell {
+            hand: "hand:2:5".to_owned(),
+            task: "task-2".to_owned(),
+            index: 2,
+            ..bell(away)
+        },
+        bell(due),
     ];
 
     let first = met_late(&model, base, &[], &bell(away));
@@ -526,6 +538,6 @@ fn a_late_bell_is_met_only_as_one_of_a_hand_made_while_the_door_was_away_and_onl
     let again = met_late(&model, base, &[bell(away)], &bell(away));
 
     assert!(first);
-    assert_eq!(met, [false; 4]);
+    assert_eq!(met, [false; 6]);
     assert!(!again);
 }

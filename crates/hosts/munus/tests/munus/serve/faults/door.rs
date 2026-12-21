@@ -3,12 +3,14 @@
 //! plan says for the bell's task and how many bells for it the door has seen, and told to the
 //! test, as it comes and once it is answered. It goes away, its port refusing every call, and
 //! comes back at the same address, the registration's stable one: while it is away, its port is
-//! booked beside its listener, so that no other socket is given it. A bell whose time is not after
+//! booked beside its listener, so that no other socket is given it. A bell whose time is before
 //! the journey's clock as it comes is late: the plane reads its clock as it starts to ring, so a
 //! bell it started before the clock moved on may reach the door only after, once the door is back.
 //! The door refuses it as a door refuses a bell whose time has passed, with the status 409, which
 //! the plane reads as no reply (the Python client's `BellStale`); it counts it against no outcome
-//! of the plan, and tells it apart.
+//! of the plan, and tells it apart. A bell at exactly the clock is in time, as at a door, and the
+//! plan answers it; no journey brings one, since a late bell comes only once every hand made while
+//! the door was away has a time at or before the journey's step before.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
@@ -32,7 +34,7 @@ const HELD: Duration = Duration::from_secs(25);
 pub enum Event {
     /// A bell came.
     Rung(Bell),
-    /// A bell came whose time is not after the journey's clock, refused as stale.
+    /// A bell came whose time is before the journey's clock, refused as stale.
     Late(Bell),
     /// The bell of this hand was answered.
     Answered(String),
@@ -84,8 +86,8 @@ struct Known {
     seen: BTreeMap<usize, usize>,
     /// The hands whose held calls may be answered.
     released: Vec<String>,
-    /// The time the journey's clock holds, in the store's seconds: a bell whose time is not after
-    /// it is late.
+    /// The time the journey's clock holds, in the store's seconds: a bell whose time is before it
+    /// is late.
     now: u64,
     /// Set as the door is dropped, which lets every waiting call go.
     closing: bool,
@@ -303,7 +305,7 @@ fn place(shared: &Shared, task: &str, counts_until: u64) -> ((usize, usize), boo
         })
         .unwrap_or_else(PoisonError::into_inner);
     let index = known.places.get(task).copied().unwrap_or(usize::MAX);
-    let late = counts_until <= known.now;
+    let late = counts_until < known.now;
     let seen = known.seen.entry(index).or_default();
     let at = *seen;
     if !late {
@@ -376,12 +378,13 @@ fn rang(door: &Door, hand: &str, task: &str, counts_until: u64) -> Option<u16> {
 }
 
 /// A bell whose time has passed by the clock the door was told is late: answered as a door
-/// answers a stale bell, told apart, and counted against no outcome of the plan.
+/// answers a stale bell, told apart, and counted against no outcome of the plan; one at exactly
+/// the clock is in time.
 ///
 /// Scenario: a door opened on the plan of the seed 1, knowing the task `t` as the first of the
 /// plan's tasks whose first two outcomes differ, told that the clock holds 1050, and letting the
-/// held calls of `h1` and `h2` be answered; a bell of `h1` for `t` whose time is 1050, then one of
-/// `h2` whose time is 1080.
+/// held calls of `h1` and `h2` be answered; a bell of `h1` for `t` whose time is 1049, one second
+/// before the clock, then one of `h2` whose time is 1050, the clock's own.
 ///
 /// Expected behavior:
 /// - the first is answered with the status 409, and told late;
@@ -399,8 +402,8 @@ fn a_bell_whose_time_has_passed_is_refused_as_stale_and_uses_up_no_outcome() {
     door.release("h1");
     door.release("h2");
 
-    let status = rang(&door, "h1", "t", 1_050);
-    rang(&door, "h2", "t", 1_080);
+    let status = rang(&door, "h1", "t", 1_049);
+    rang(&door, "h2", "t", 1_050);
     let told: Vec<(&str, String, Outcome)> = (0..4)
         .filter_map(|_| match door.next(Duration::from_secs(3))? {
             Event::Late(bell) => Some(("late", bell.hand, bell.outcome)),
