@@ -119,7 +119,7 @@ def test_a_wait_over_https_is_held_for_its_seconds_and_its_deadline_as_over_http
       after 1.3 s at least and within three;
     - the relay took one connection: the read was not cut at the timeout and tried again.
     """
-    silent = Relay(server.api, authority.issue_cert("127.0.0.1"), silent=True)
+    silent = Relay(server.api, authority.issue_cert("127.0.0.1"), mode="silent")
     timing = {"timeout": 0.3, "deadline": 0.3}
     waiter = Client(silent.url, lambda: server.token, principal="ana", context=trusting(authority), **timing)
     began = time.monotonic()
@@ -211,6 +211,33 @@ def test_a_server_that_speaks_no_tls_is_untrusted_for_its_handshake_once(server,
     assert raised.value.cause == "handshake"
     assert str(raised.value) == "The server answered no TLS handshake this client takes."
     assert plain.connections == 1
+
+
+def test_a_handshake_cut_short_is_no_connection_and_is_tried_again(server, authority):
+    """A server that closes the connection in its handshake, as one going down does, made no
+    connection: the call is tried again until its deadline, and the server is never said untrusted.
+
+    Scenario: a relay that reads the caller's TLS hello and closes; a client of it over `https`,
+    trusting the module's authority, whose deadline is 300 ms, reads a seat, then sends an act.
+
+    Expected behavior:
+    - the read raises `Unreachable`, saying no connection was made;
+    - the act raises `Unsure`, handing back its retry: no answer came, though nothing landed;
+    - the relay took more than one connection for each call, and passed nothing on.
+    """
+    cut = Relay(server.api, None, mode="cut")
+    made = client(server, cut.url.replace("http://", "https://"), context=trusting(authority), deadline=0.3)
+
+    with pytest.raises(Unreachable) as read:
+        made.read("agent/ana", {"seat": "agent/ana"})
+    reads = cut.connections
+    with pytest.raises(Unsure) as acted:
+        made.act({"as": {"seat": "agent/ana"}, **REGISTER})
+    cut.close()
+
+    assert "no connection" in str(read.value)
+    assert acted.value.retry is not None
+    assert (reads > 1, cut.connections - reads > 1, cut.passed) == (True, True, 0)
 
 
 @pytest.fixture

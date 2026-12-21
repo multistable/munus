@@ -861,6 +861,10 @@ class Client:
                     connection.sock = self._checked()
             except ssl.SSLCertVerificationError as error:
                 raise Untrusted("certificate") from error
+            except (ssl.SSLEOFError, ssl.SSLZeroReturnError) as error:
+                # A handshake the server cut short, as one going down does, says nothing of its
+                # TLS: no connection was made, as the Rust client reads it, and it is tried again.
+                raise _NoAnswer(f"no connection: {error}", sent=False) from error
             except ssl.SSLError as error:
                 raise Untrusted("handshake") from error
             except TimeoutError as error:
