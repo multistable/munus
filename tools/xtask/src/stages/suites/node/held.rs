@@ -5,13 +5,26 @@
 //! that the stage's pattern names ([`super::TESTS`]). Each must be a case of the run's report, by
 //! its file and its name: a test that the report does not hold did not run, whatever kept it out
 //! (its file threw while it loaded, a test beside it was marked `only`), and is a finding that
-//! names it. A test with subtests is reported as a suite, not a case, and so is one too; `TEST-029`
-//! refuses a subtest, and every other shape of a test but the one the facts read.
+//! names it. A test with subtests is reported as a suite, not a case, and so is one too, its
+//! finding saying so; `TEST-029` refuses a subtest, and every other shape of a test but the one
+//! the facts read, as far as it can see them.
 //!
 //! A test that its source marks to be skipped or expected to fail counts as a skip, as the facts
 //! read it: one whose case passed is a finding too, since a test expected to fail that fails is
 //! reported as passing, and the run holds no result of it. One whose case was skipped or failed
 //! is the stage's finding already.
+//!
+//! The converse holds too: each case of the report that neither failed nor was skipped must be a
+//! test the facts read, by its file and its name. Else it is one of two things:
+//! - the file's own case, named by the file's path from the member's folder: Node writes one for
+//!   a test file whose process registered no test (passing) or ended badly (failed, with its exit
+//!   code). A passing one is a finding, since the file ran no test;
+//! - a case that no test of the source is, which ran all the same: a subtest, or a test or a group
+//!   called by another name, however it was reached (an alias of the context, `require`,
+//!   `import()`, another file's re-export). It is a finding that names it.
+//!
+//! A test is read before a file's own case, so a test named by its file's path is a test. A
+//! subtest by a destructured context fails by itself, so the stage finds it already.
 
 // jscpd:ignore-start: imports alone, as the reader of pytest's suite takes them, since both read the facts of `TEST-016`
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,8 +52,9 @@ pub fn key(name: &str) -> String {
 
 /// Returns a finding for each test of the source of the member at `project` that the report `xml`
 /// holds no case of, or that its source marks to be skipped though its case passed, or that
-/// another test of its file has the name of, and the line of each test. A case is matched to a test by its file and its name as its string says it
-/// ([`key`]).
+/// another test of its file has the name of; for each case of the report that passed and is no
+/// test of the source; and the line of each test. A case is matched to a test by its file and its
+/// name as its string says it ([`key`]).
 ///
 /// # Errors
 ///
@@ -64,8 +78,11 @@ pub fn unrun(
         ))
     };
     let at = |file: Option<String>, name: &str| Some((relative(&file?, &context.root), key(name)));
-    let ran: BTreeSet<(String, String)> = (junit::timed(xml).map_err(unreadable)?.into_iter())
-        .filter_map(|case| at(case.file, &case.name))
+    let cases: Vec<(String, String)> = (junit::timed(xml).map_err(unreadable)?.into_iter())
+        .filter_map(|case| Some((relative(&case.file?, &context.root), case.name)))
+        .collect();
+    let ran: BTreeSet<(String, String)> = (cases.iter())
+        .map(|(file, name)| (file.clone(), key(name)))
         .collect();
     let failed = junit::failed(xml).map_err(unreadable)?.into_iter();
     let skipped = junit::skipped(xml).map_err(unreadable)?.into_iter();
@@ -92,6 +109,14 @@ pub fn unrun(
                 found.push(marked(&file, test.line, said));
             }
         }
+    }
+    for (file, name) in &cases {
+        let case = (file.clone(), key(name));
+        if lines.contains_key(&case) || left_out.contains(&case) {
+            continue;
+        }
+        let own = file.strip_prefix(&format!("{project}/")) == Some(case.1.as_str());
+        found.push(if own { idle(file) } else { unread(file, name) });
     }
     Ok((found, lines))
 }
@@ -188,16 +213,46 @@ fn marked(file: &str, line: u32, name: &str) -> Finding {
     )
 }
 
-/// The finding for the test `name` at `line` of `file`, which the run of `project` did not run.
+/// The finding for the test file `file`, whose own case passed: its process registered no test.
+fn idle(file: &str) -> Finding {
+    Finding::new(
+        Staged::Node,
+        file,
+        1,
+        "The test file ran no test: Node reported the file's own run as its one case",
+        "Write its tests as `test(\"<name>\", …)` calls standing at its top level, or remove the file",
+    )
+}
+
+/// The finding for the case `name` of `file`, which passed and is no test of the source as the
+/// facts read it.
+fn unread(file: &str, name: &str) -> Finding {
+    Finding::new(
+        Staged::Node,
+        file,
+        1,
+        &format!(
+            "The run holds the case `{name}`, which is no test of its file as the stage and `TEST-016` read them: a subtest, or a test or a group called by another name"
+        ),
+        &format!(
+            "Write it as a test of its own, `test(\"{name}\", …)`, a statement at its file's top level named by a plain string, with `test` imported by its own name from `node:test`"
+        ),
+    )
+}
+
+/// The finding for the test `name` at `line` of `file`, which the run of `project` did not run, or
+/// ran as a group.
 fn finding(project: &str, file: &str, line: u32, name: &str) -> Finding {
     let inner = file.strip_prefix(&format!("{project}/")).unwrap_or(file);
     Finding::new(
         Staged::Node,
         file,
         line,
-        &format!("The suite of `{project}` holds the test `{name}`, and the run did not run it"),
         &format!(
-            "Run `{}` in `{project}` to read what keeps it out, and let it run; a test that must go is removed, with a `Test-Change` trailer that names it",
+            "The suite of `{project}` holds the test `{name}`, and the report holds no case of it: the run did not run it, or ran it as a group of subtests"
+        ),
+        &format!(
+            "Run `{}` in `{project}` to read what keeps it out, and let it run as a test with no subtest; a test that must go is removed, with a `Test-Change` trailer that names it",
             super::by_hand(inner)
         ),
     )

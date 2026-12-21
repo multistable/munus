@@ -18,6 +18,10 @@ const PASSED: &str = include_str!("cases/node/pass.xml");
 /// beside two that passed; Node exited 1 and printed nothing.
 const FAILED: &str = include_str!("cases/node/fail.xml");
 
+/// What ast-grep 0.51.3 printed for the facts' rules over `tests/pass.test.ts`, the file of
+/// [`PASSED`]'s run.
+const PASSED_SCAN: &str = include_str!("cases/node/pass-scan.txt");
+
 /// Node's report of a run that skipped three cases and left two to do, beside two that passed;
 /// Node exited 0 and printed nothing.
 const SKIPPED: &str = include_str!("cases/node/skip.xml");
@@ -211,7 +215,7 @@ fn a_test_of_the_source_that_the_report_holds_no_case_of_is_a_finding_at_its_lin
         run.out,
         [
             "[node] sdk/typescript/tests/load.test.ts:1: The test `tests/load.test.ts` failed: test failed. — fix: Run `node --test --test-forbid-only --test-timeout=60000 tests/load.test.ts` in `sdk/typescript` to read its output, and correct the test or the code.",
-            "[node] sdk/typescript/tests/load.test.ts:6: The suite of `sdk/typescript` holds the test `a case never reached`, and the run did not run it. — fix: Run `node --test --test-forbid-only --test-timeout=60000 tests/load.test.ts` in `sdk/typescript` to read what keeps it out, and let it run; a test that must go is removed, with a `Test-Change` trailer that names it.",
+            "[node] sdk/typescript/tests/load.test.ts:6: The suite of `sdk/typescript` holds the test `a case never reached`, and the report holds no case of it: the run did not run it, or ran it as a group of subtests. — fix: Run `node --test --test-forbid-only --test-timeout=60000 tests/load.test.ts` in `sdk/typescript` to read what keeps it out, and let it run as a test with no subtest; a test that must go is removed, with a `Test-Change` trailer that names it.",
         ]
     );
 }
@@ -341,7 +345,8 @@ fn a_run_that_passed_and_wrote_no_report_is_a_failed_tool() {
 ///
 /// Scenario: in git, a change of a file of the member `sdk/typescript`, which holds
 /// `tests/pass.test.ts`, `tests/sub/deep.test.ts`, `src/beside.test.ts` and
-/// `node_modules/other/kept.test.ts`; Node's two cases of `tests/pass.test.ts` pass.
+/// `node_modules/other/kept.test.ts`; Node's two cases of `tests/pass.test.ts` pass, and ast-grep
+/// reads that file's two tests as 0.51.3 did.
 ///
 /// Expected behavior:
 /// - `verify --tests` exits 1;
@@ -353,6 +358,7 @@ fn a_run_that_passed_and_wrote_no_report_is_a_failed_tool() {
 #[test]
 fn a_test_file_not_directly_in_tests_is_a_finding_at_that_file() {
     let fake = member(PASSED)
+        .answering("id: rust-test", exits(0, PASSED_SCAN))
         .with_file("/r/sdk/typescript/tests/pass.test.ts", "")
         .with_file("/r/sdk/typescript/tests/sub/deep.test.ts", "")
         .with_file("/r/sdk/typescript/src/beside.test.ts", "")

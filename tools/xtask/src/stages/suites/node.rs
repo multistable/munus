@@ -10,7 +10,8 @@
 //! `package.json`, and without the variables of [`UNSET`], so that no variable of the caller's
 //! chooses what it runs; a file that holds a test marked `only` fails. A case the run skipped or
 //! left to do is a finding, as a failed one is: the run holds no result of it; and so is a test of
-//! the source that the report holds no case of ([`held`]). A case past the allowance of `TEST-027`
+//! the source that the report holds no case of, a case that passed and is no test of the source,
+//! and a test file that ran no test ([`held`]). A case past the allowance of `TEST-027`
 //! is run again alone, by its file and its whole name, and judged on both times
 //! ([`crate::rules::time`]), as a test of the workspace is.
 //!
