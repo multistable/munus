@@ -16,7 +16,7 @@ credential_wait = 30
 output = "human"
 ```
 
-- `server` is the URL of the served munus, `http://<host>:<port>`, as `munus config show` gives it back. The client speaks HTTP alone: an `https://` URL is not taken.
+- `server` is the URL of the served munus, `https://<host>[:<port>]`, port 443 where none is named, or `http://<host>[:<port>]` for a server on this machine or a private network, as `munus config show` gives it back. Over `https`, the server's certificate is checked against the authorities this machine trusts, for the server's host. A server written `http://` whose host has no address of this machine or a private network is never called, so the credential never crosses the internet in clear: the command is refused `server_untrusted`, with the cause `in_clear`, and nothing is sent.
 - `space` is the space a session's start reaches at that server, `dev` by default, as the server's own `space` setting names it. A session keeps it, so only `register` and `rule` read it.
 - `credential` is a command that prints a credential for the server on its standard output, the program first, then its arguments; for example a platform's own command line, as `<platform> auth token --audience munus`. Never the credential itself: a refusal of this key names it and says the kind of its value, never the value.
 - `credential_wait` is the most seconds that command runs, a whole number from 1 to 600, 30 by default.
