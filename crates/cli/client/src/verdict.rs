@@ -124,7 +124,7 @@ mod tests {
     /// then where one may have (§9, clause 3): a conflict of the id, under 409 and under 500; 401;
     /// other problems of 400, 404, 409 and 501; a problem of 500 and one of 503; one whose code is
     /// `transient` under 429; an answer that is not the shape; each reason that no whole answer
-    /// came; and a retry withheld from another principal.
+    /// came; a retry withheld from another principal; and a call withheld as it would go in clear.
     ///
     /// Expected behavior:
     /// - a conflict under 409 leaves the act sure in both;
@@ -142,6 +142,7 @@ mod tests {
             (refused(Refusal::pair(), 409), [false, true]),
             (refused(Refusal::internal_error(), 501), [false, true]),
             (Class::Withheld(Withheld::AnotherPrincipal), [false, true]),
+            (Class::Withheld(Withheld::InClear), [false, true]),
             (conflict(500), [true, true]),
             (refused(Refusal::internal_error(), 500), [true, true]),
             (refused(Refusal::internal_error(), 503), [true, true]),

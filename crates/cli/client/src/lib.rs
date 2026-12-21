@@ -59,6 +59,7 @@
 //! | a retry withheld from another server or principal | unsure, as it was | never read so |
 //! | an act withheld, its body past [`BODY_BOUND`] | unsure, as it was | sure: not recorded, as nothing was sent |
 //! | an act withheld, as no server could read it | never read so | sure: not recorded, as nothing was sent |
+//! | a call withheld, as its server is written `http` and its host has no address of this machine or a private network | unsure, as it was | sure: not recorded, as nothing was sent and no connection made |
 //!
 //! A retry may have been sent before, by this process or by another that read
 //! it, so the first column is always [`Client::again`]'s. Which column a call
@@ -75,6 +76,7 @@
 mod attempt;
 mod client;
 mod failure;
+mod private;
 mod retries;
 mod retry;
 mod server;

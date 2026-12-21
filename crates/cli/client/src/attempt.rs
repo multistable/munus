@@ -10,6 +10,7 @@
 //! shape, since one of the two is wrong and neither says which.
 
 use std::io::{self, ErrorKind};
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use hyper::body::{Body as _, Incoming};
@@ -23,7 +24,8 @@ use tokio::net::TcpStream;
 use tokio::time::Instant;
 use wire::Problem;
 
-use crate::failure::{Class, Transport};
+use crate::failure::{Class, Transport, Withheld};
+use crate::private::private;
 use crate::server::Server;
 
 /// The header that states the principal a call is made by, which the server believes in development alone.
@@ -103,8 +105,7 @@ pub(crate) async fn exchange(
 ) -> Result<(StatusCode, Option<Duration>, Vec<u8>), Class> {
     let stream = tokio::time::timeout_at(connect, connected(server))
         .await
-        .map_err(|_| Class::Transport(Transport::Unconnected))?
-        .map_err(Class::Transport)?;
+        .map_err(|_| Class::Transport(Transport::Unconnected))??;
     let answered = async {
         let dropped = |_| Class::Transport(Transport::Dropped);
         let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
@@ -126,15 +127,24 @@ pub(crate) async fn exchange(
 }
 
 /// Returns a connection to the first address that `server`'s host resolves to and that takes one,
-/// tried in turn.
+/// tried in turn; for a server written `http`, only an address of this machine or a private
+/// network, chosen before any connection is made, so that a token never crosses the internet in
+/// clear.
 ///
 /// # Errors
 ///
-/// The class [`unconnected`] gives when the lookup fails, and where every address failed, the
-/// class [`of_each`] gives of their failures.
-async fn connected(server: &Server) -> Result<TcpStream, Transport> {
-    let addresses =
-        (tokio::net::lookup_host(server.authority()).await).map_err(|error| unconnected(&error))?;
+/// The class [`unconnected`] gives when the lookup fails; [`Withheld::InClear`] where the server
+/// is written `http` and its host resolves to no private address, with no connection made; and
+/// where every address failed, the class [`of_each`] gives of their failures.
+async fn connected(server: &Server) -> Result<TcpStream, Class> {
+    let resolved = (tokio::net::lookup_host(server.authority()).await)
+        .map_err(|error| Class::Transport(unconnected(&error)))?;
+    let addresses: Vec<SocketAddr> = resolved
+        .filter(|address| server.secured() || private(address.ip()))
+        .collect();
+    if addresses.is_empty() && !server.secured() {
+        return Err(Class::Withheld(Withheld::InClear));
+    }
     let mut failed = Vec::new();
     for address in addresses {
         match TcpStream::connect(address).await {
@@ -142,7 +152,7 @@ async fn connected(server: &Server) -> Result<TcpStream, Transport> {
             Err(error) => failed.push(unconnected(&error)),
         }
     }
-    Err(of_each(&failed))
+    Err(Class::Transport(of_each(&failed)))
 }
 
 /// Returns how an attempt fails whose host's addresses each failed, in turn, as `failed` says:

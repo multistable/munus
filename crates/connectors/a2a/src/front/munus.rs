@@ -289,7 +289,8 @@ fn missed(failure: &Failure) -> Missed {
 }
 
 /// Returns how a call the client `withheld` missed: an act munus would refuse as refused; one the
-/// front never makes as not made.
+/// front never makes, or one the client would not send in clear to a server at a public address,
+/// as not made.
 fn withheld_as(withheld: &Withheld) -> Missed {
     let refused = |text: &str, refusal: fn(&Text) -> Refusal| {
         Text::new(text).map_or_else(
@@ -300,9 +301,10 @@ fn withheld_as(withheld: &Withheld) -> Missed {
     match withheld {
         Withheld::TooLarge => refused(&BODY_BOUND.to_string(), Refusal::too_large),
         Withheld::Unreadable { .. } => refused("the act", Refusal::malformed),
-        Withheld::AnotherServer | Withheld::AnotherPrincipal | Withheld::TooLong => {
-            Missed::Unmade(withheld.to_string())
-        }
+        Withheld::AnotherServer
+        | Withheld::AnotherPrincipal
+        | Withheld::TooLong
+        | Withheld::InClear => Missed::Unmade(withheld.to_string()),
     }
 }
 
@@ -374,5 +376,22 @@ mod tests {
                 wire::Open::Known(Reason::Malformed)
             ]
         );
+    }
+
+    /// A call the client withholds as it would go in clear to a public address is not made: no
+    /// wait mends the server's URL.
+    ///
+    /// Scenario: a call withheld `InClear`.
+    ///
+    /// Expected behavior:
+    /// - not made, in the client's own words.
+    #[test]
+    fn a_call_withheld_in_clear_is_not_made() {
+        let missed = withheld_as(&Withheld::InClear);
+
+        let Missed::Unmade(said) = missed else {
+            panic!("{missed:?} is made");
+        };
+        assert_eq!(said, Withheld::InClear.to_string());
     }
 }

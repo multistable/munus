@@ -74,6 +74,11 @@ impl Server {
     pub(crate) fn authority(&self) -> String {
         format!("{}:{}", self.host, self.port)
     }
+
+    /// Says whether the server is called over TLS: its URL is `https`.
+    pub(crate) const fn secured(&self) -> bool {
+        self.secured
+    }
 }
 
 /// A text that names no server the client calls: no URL, or one of another scheme than `https` and `http`, with no host, with a port that is not digits alone from 1 to 65535, or with a user, a path, a query or a fragment.

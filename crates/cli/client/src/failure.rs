@@ -270,6 +270,10 @@ pub enum Withheld {
         /// What the wire's reader said of the act.
         said: String,
     },
+    /// The server is written `http`, and its host has no address on this machine or a private
+    /// network: the call would carry its token in clear across the internet, so nothing was sent,
+    /// and no connection was made.
+    InClear,
 }
 
 impl fmt::Display for Withheld {
@@ -291,6 +295,9 @@ impl fmt::Display for Withheld {
                 wire::BODY_BOUND
             ),
             Self::Unreadable { said } => write!(formatter, "no server could read the act: {said}"),
+            Self::InClear => formatter.write_str(
+                "the server is written `http://`, and its host has no address on this machine or a private network, so its token would cross the internet in clear: write it `https://`",
+            ),
         }
     }
 }
