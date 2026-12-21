@@ -17,9 +17,9 @@ pub mod graph;
 pub mod guides;
 pub mod jscpd;
 pub mod nextest;
+pub mod pnpm;
 pub mod replay;
 pub mod reuse;
-pub mod site;
 pub mod suites;
 
 use std::path::Path;
@@ -38,7 +38,7 @@ use crate::system::{Invocation, System};
 
 /// Returns every stage of `verify`, in the order their notes are shown: the
 /// lints, the kernel's build with no `std`, the dependency policy and the
-/// unused dependencies of [`dependencies`], the portal's build of [`site`], the checks of
+/// unused dependencies of [`dependencies`], the portal's build of [`pnpm::site`], the checks of
 /// [`crate::rules`], the map lint of [`crate::map`], code written twice of
 /// [`jscpd`], the lints on the guides of [`guides`],
 /// the known findings and the trailers of [`crate::known`], the generated
@@ -64,7 +64,7 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
         Box::new(dependencies::shear::Shear),
         listed(Box::new(dependencies::features::Features)),
         Box::new(dependencies::package::Package),
-        Box::new(site::Site),
+        Box::new(pnpm::site::Site),
     ];
     stages.extend(crate::rules::standard().into_iter().map(listed));
     stages.push(listed(Box::new(crate::map::Map)));

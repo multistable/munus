@@ -48,7 +48,7 @@
 //! and the map lint, which holds what each crate may import, is [`map`].
 //! The known findings, which only shrink, and the trailers that admit an
 //! entry or answer for a weakened test, are [`known`]. The portal's build,
-//! for a change under `docs/` or `site/`, is [`stages::site`]. The generated
+//! for a change under `docs/` or `site/`, is [`stages::pnpm::site`]. The generated
 //! files, their generators, `gen` and the stage that holds them, are the
 //! module `gen`, whose stage is `gen::Gen`. The lints on the guides, the
 //! `AGENTS.md` files and the skills' indexes, are [`stages::guides`]. The dependency policy of

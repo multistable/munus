@@ -18,7 +18,7 @@ use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Kind, Stage};
-use crate::stages::site;
+use crate::stages::pnpm::site;
 use crate::system::{Invocation, System};
 
 /// The variable that names git's own folder to every git that a program runs.
