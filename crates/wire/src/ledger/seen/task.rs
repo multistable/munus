@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees of a task: where it stands, how it ended, who it is between, its times, and the messages that opened it, joined it and ended it.
+//! What a reader sees of a task: its id where a wait on a message lists it, where it stands, how it ended, who it is between, its times, and the messages that opened it, joined it and ended it.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{Detail, Ending, Natural, Open, Position, Text, expect};
 
-/// What a reader sees of a task: its position, how it ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5; §13, the read `{task}`).
+/// What a reader sees of a task: its id where a wait on a message lists it, its position, how it ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5; §13, the read `{task}`).
 ///
 /// Every field is read at the grade of the envelope, so each reader that sees
 /// the task sees them all, and one that does not sees [`Seen::Nothing`](crate::Seen::Nothing).
@@ -35,6 +35,10 @@ use crate::{Detail, Ending, Natural, Open, Position, Text, expect};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct TaskSeen {
+    /// The task, by its id, where a wait on a message lists it; absent where its reader named it (§1.3; §13, the read `{task}`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub id: Option<Text>,
     /// Its position (§4.5).
     pub position: Open<Position>,
     /// How it ended, where it has ended (§4.5).
@@ -92,6 +96,9 @@ pub struct TaskSeen {
 #[derive(Deserialize)]
 #[serde(remote = "TaskSeen")]
 struct TaskSeenFields {
+    /// The task, where a wait on a message lists it.
+    #[serde(default, deserialize_with = "expect::present")]
+    id: Option<Text>,
     /// Its position.
     position: Open<Position>,
     /// How it ended, where it has ended.
@@ -154,6 +161,7 @@ impl TaskSeen {
     #[must_use]
     pub const fn new(position: Position) -> Self {
         Self {
+            id: None,
             position: Open::Known(position),
             ending: None,
             detail: None,

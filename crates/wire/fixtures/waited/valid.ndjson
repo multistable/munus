@@ -6,3 +6,4 @@
 {"waited":"ended","seen":[{"set":{"open":false,"ending":"completed","detail":"line_met"}}]}
 {"waited":"asked","seen":[{"task":{"position":"input_required","unattended":false,"message":"m1","from":"agent/ana","to":"agent/bo","opened_at":"10","deadline":"86410","reply_by":"3600","taken_on_at":"20"}}]}
 {"waited":"a_later_answer","seen":[{"task":{"position":"taken","unattended":false}}]}
+{"waited":"not_ended","seen":[{"task":{"id":"task-1","position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/k4"}},{"task":{"id":"task-2","position":"closed","ending":"completed","detail":"report","unattended":false,"message":"message-1","from":"agent/ana","to":"agent/k1"}}]}

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A send to a list through the built program against a running munus, its next action taken as it
-//! is printed: the wait on the message its receipt names, the root of its copies (§4.7), which
-//! lists every address, in the order sent.
+//! is printed: the read now of the message its receipt names, the root of its copies (§4.7), which
+//! lists every address's task by its id, in the order sent, led by their counts.
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{Place, leaf, rule_of, served};
 
@@ -28,16 +28,19 @@ fn ran<W: AsRef<str>>(place: &Place, words: &[W]) -> Value {
 }
 
 /// A send to a list leads, by its next action, to what became of each address, the line the
-/// program printed taken as it is.
+/// program printed taken as it is: each address's task, by an id that a read takes.
 ///
 /// Scenario: a running munus whose owner declares the role `agent`, open to any principal and keyed
 /// by seat; `ana` starts a session and sends `status` to `agent/k4`, `k0`, `k3`, `k1` and `k2`, in
-/// that order, in one act; then runs the line of the send's one next action.
+/// that order, in one act; then runs the line of the send's one next action; then `munus read task
+/// <id>` of each id that line lists (§1.3, §4.7).
 ///
 /// Expected behavior:
 /// - the send names one message, the root of its copies, and offers one next action, the wait on
 ///   that message for no second;
-/// - that wait lists five tasks, each at its address, in the order sent.
+/// - that wait lists five tasks, each by an id of its own, at its address, in the order sent, led
+///   by their counts: five tasks, five waiting, none ended;
+/// - each id, read, is a task at the address the wait listed it at.
 #[test]
 fn a_send_to_a_list_leads_by_its_next_actions_to_what_became_of_each_address() {
     let place = Place::made("listed");
@@ -60,10 +63,21 @@ fn a_send_to_a_list_leads_by_its_next_actions_to_what_became_of_each_address() {
         panic!("the send names no one message: {sent}");
     };
     assert_eq!(to_wait, ["wait", *message, "--seconds", "0"]);
-    let listed: Vec<&str> = (waited["result"]["seen"].as_array().into_iter().flatten())
-        .filter_map(|seen| seen["task"]["to"].as_str())
+    let listed: Vec<(&str, &str)> = (waited["result"]["seen"].as_array().into_iter().flatten())
+        .filter_map(|seen| Some((seen["task"]["id"].as_str()?, seen["task"]["to"].as_str()?)))
         .collect();
-    assert_eq!(listed, TO, "{waited}");
+    let (ids, to): (Vec<&str>, Vec<&str>) = listed.iter().copied().unzip();
+    assert_eq!(to, TO, "{waited}");
+    let mut distinct = ids.clone();
+    distinct.sort_unstable();
+    distinct.dedup();
+    assert_eq!(distinct.len(), TO.len(), "{waited}");
+    let counts = json!({ "tasks": 5, "position": { "waiting": 5 }, "ending": {} });
+    assert_eq!(waited["result"]["counts"], counts, "{waited}");
+    for (id, at) in listed {
+        let read = ran(&place, &["read", "task", id]);
+        assert_eq!(read["result"]["task"]["to"], at, "{read}");
+    }
 }
 
 /// A send to a list of one address is answered by the server with its one task, and offers the wait

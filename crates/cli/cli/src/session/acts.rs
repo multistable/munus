@@ -5,7 +5,7 @@
 //! receipt as one line. A `send` to a list reads its addresses as `listed` says.
 
 mod listed;
-mod waits;
+pub(super) mod waits;
 
 use std::num::NonZeroU32;
 
