@@ -15,8 +15,7 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::due;
-use crate::admit::entry::{missed, refused};
-use crate::admit::nearest::nearest;
+use crate::admit::entry::{refused, undeclared_at};
 use crate::admit::send::guarded::Reading;
 use crate::admit::send::opens::{MESSAGE, SET, TASK};
 use crate::ledger::meter;
@@ -148,7 +147,7 @@ fn turned(
 fn apart<'s>(to: &'s Addressed, rules: Option<&Vec<Clause>>) -> &'s [Seat] {
     match to {
         Addressed::Seat(seat) => core::slice::from_ref(seat),
-        Addressed::Selection(seats) if selection::repeated(seats) => &[],
+        Addressed::Selection(seats) if selection::repeated(seats).is_some() => &[],
         Addressed::Selection(seats) => match rules.map(|rules| guards::selections(rules)) {
             None if seats.len() > guards::READ_AHEAD => &[],
             None | Some(Ok(None)) => seats,
@@ -382,8 +381,9 @@ fn decided(
     )
 }
 
-/// Returns the refusal of a send to an address whose role is not declared, with the nearest
-/// declared roles, at the first such address in the order stated (§3.1, §8.1); none where each is.
+/// Returns the refusal of a send to an address whose role is not declared, naming the first such
+/// address in the order stated, with the declared roles nearest its role (§3.1, §8.1); none where
+/// each is.
 ///
 /// # Errors
 ///
@@ -392,7 +392,7 @@ fn undeclared(send: &Send, round: &mut Round<'_>) -> Result<Option<Verdict>, Sto
     for to in said::addresses(&send.to) {
         if round.need::<kind::Role>(to.role.clone())?.is_none() {
             let roles = round.need::<kind::Roles>(())?;
-            return Ok(Some(missed("undeclared", nearest(&to.role, roles))));
+            return Ok(Some(undeclared_at(to, roles)));
         }
     }
     Ok(None)

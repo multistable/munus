@@ -10,11 +10,13 @@ use crate::shape::parties::{Party, Selection};
 use crate::shape::saying::Message;
 use crate::shape::seats::Seat;
 
-/// Returns whether a selection names a seat twice, which a set of seats cannot (§4.7).
+/// Returns the first seat a selection names twice, which a set of seats cannot (§4.7): of the seats
+/// it names more than once, the one whose second mention comes first in the order stated; none
+/// where it names each once.
 #[must_use]
-pub fn repeated(seats: &[Seat]) -> bool {
-    let distinct: BTreeSet<&Seat> = seats.iter().collect();
-    distinct.len() != seats.len()
+pub fn repeated(seats: &[Seat]) -> Option<&Seat> {
+    let mut seen = BTreeSet::new();
+    seats.iter().find(|seat| !seen.insert(*seat))
 }
 
 /// Returns `message`, as a send to the selection's first seat leaves it, said to the whole

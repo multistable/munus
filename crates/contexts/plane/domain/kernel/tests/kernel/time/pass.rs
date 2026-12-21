@@ -201,7 +201,8 @@ fn the_owner_s_approval_lets_a_gated_send_pass_in_its_author_s_own_send() {
 /// Expected behavior:
 /// - each records the owner's `witness`, then the plane's `end` at revision 7, due at 0, stating
 ///   `capacity_gone` or `repeat`, and no `pass`;
-/// - the act ended at 0 by that ending;
+/// - the act ended at 0 by that ending, a `repeat` naming `agent/bo`, its one address, of a count
+///   of 1;
 /// - an `ending` is served to ana's seat;
 /// - the draw is closed, and `parent-1` has none of it allotted.
 #[test]
@@ -217,7 +218,10 @@ fn a_pass_read_again_ends_at_a_capacity_gone_or_a_repeat_and_releases_its_draw()
     let repeat = Ending::Refused(Refusal {
         code: name("repeat"),
         rule: Some(name("repeats")),
-        values: Values::None,
+        values: Values::Unattended {
+            address: Box::new(seat("agent", "bo")),
+            count: 1,
+        },
     });
     for (held, counted, ending, word) in [
         (gone, 0, Ending::CapacityGone, "capacity_gone"),

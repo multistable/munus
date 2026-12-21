@@ -47,10 +47,43 @@ pub(super) const ALSO: &[(Reason, &[(&str, &str)])] = &[
     ),
     (
         Reason::Undeclared,
+        &[
+            (
+                "nearest",
+                "The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near.",
+            ),
+            (
+                "address",
+                "The first address of a send whose role the space does not declare, in the order the send states its addresses, as `<role>/<key>`: a text, carried for a send, and left out for any other act.",
+            ),
+        ],
+    ),
+    (
+        Reason::SelectionRepeats,
         &[(
-            "nearest",
-            "The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near.",
+            "address",
+            "The first address the act names twice: of those it names more than once, the one whose second mention comes first in the order it states them, as `<role>/<key>`: a text, always carried.",
         )],
+    ),
+    (
+        Reason::SelectionCap,
+        &[(
+            "line",
+            "The line in force, the most addresses one act may name, as `charter.limits` writes it under `selections`, such as `10000`: a whole number as a text, always carried.",
+        )],
+    ),
+    (
+        Reason::Repeat,
+        &[
+            (
+                "address",
+                "The first of the send's addresses, in the order it states them, to which the seat the send is made as already said the same, still unattended or still waiting at its gate, as `<role>/<key>`: a text, always carried.",
+            ),
+            (
+                "count",
+                "How many of the send's addresses that is true of, `address` among them, whether one earlier send or several said the same: a whole number as a text, always carried.",
+            ),
+        ],
     ),
     (
         Reason::Full,

@@ -3,6 +3,7 @@
 //! addresses, then the rate, the burst and the limit for a pair, which count what is said; and at a
 //! plan's pass the same but `hops`, repeats leaving the plan out (§5).
 
+use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use crate::admit::entry::{refusal, refused};
@@ -11,6 +12,7 @@ use crate::rules::messages::{self, Sent};
 use crate::saying::send::{self as said, Send, Topic};
 use crate::shape::ask::{Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Grouped, Id, Measure, Time};
+use crate::shape::machine::Values;
 use crate::shape::rules::Clause;
 use crate::shape::seats::Seat;
 use crate::shape::task::Task;
@@ -55,8 +57,10 @@ pub fn guarded(
         {
             return Ok(Some(refusal));
         }
-        if guard == Guard::Repeats && repeated(counting.from, send, reading, now, round)? {
-            return Ok(Some(refused("repeat", Some(Guard::Repeats.name()))));
+        if guard == Guard::Repeats
+            && let Some(values) = repeated(counting.from, send, reading, now, round)?
+        {
+            return Ok(Some(refusal("repeat", Some(Guard::Repeats.name()), values)));
         }
         if let Some(refusal) = on_messages(counting, guard, rules, now, round)? {
             return Ok(Some(refusal));
@@ -100,9 +104,11 @@ pub fn hops(rules: &[Clause], parent: Option<&Task>) -> Result<Option<Verdict>, 
         .then(|| refused("hops", Some(Guard::Hops.name()))))
 }
 
-/// Returns whether the send is past the repeats guard at any of its addresses: the same message,
-/// from the seat it is made as to that address, still unattended there (§6.7); at a plan's pass,
-/// the plan itself left out (§5).
+/// Returns what a send past the repeats guard names, where it is past it at any of its addresses:
+/// the same message, from the seat it is made as to that address, still unattended there (§6.7);
+/// at a plan's pass, the plan itself left out (§5). It names the first such address in the order
+/// stated, and how many of its addresses are past it, each count one the send's reads name; none
+/// where none is.
 ///
 /// # Errors
 ///
@@ -113,7 +119,9 @@ fn repeated(
     reading: Reading<'_>,
     now: Time,
     round: &mut Round<'_>,
-) -> Result<bool, Stop> {
+) -> Result<Option<Values>, Stop> {
+    let mut first = None;
+    let mut count: u32 = 0;
     for to in said::addresses(&send.to) {
         let counted = match reading {
             Reading::Made(_) => *round.need::<kind::Measure>(repeats(seat, to, send, now))?,
@@ -122,10 +130,14 @@ fn repeated(
             }
         };
         if guards::past(counted) {
-            return Ok(true);
+            first.get_or_insert(to);
+            count = count.saturating_add(1);
         }
     }
-    Ok(false)
+    Ok(first.map(|address| Values::Unattended {
+        address: Box::new(address.clone()),
+        count,
+    }))
 }
 
 /// The key of the send's group of the repeats guard at the address `to`, at `now`: what it says,

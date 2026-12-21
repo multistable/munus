@@ -126,6 +126,44 @@ fn each_kind_of_a_refusal_s_values_is_written_under_its_key() {
     );
 }
 
+/// What a refusal of a send to several addresses names beside §13's values is not written, and
+/// the nearest names of an address whose role is not declared are written as a missed name's.
+///
+/// Scenario: the values of an undeclared address, with nearest names and with none; of an address
+/// named twice; of the line on a selection's size; of the first of two addresses that hold an
+/// unattended copy.
+///
+/// Expected behavior:
+/// - the undeclared address writes `nearest`, with its names, and nothing where none is near, as
+///   a missed name does;
+/// - the address named twice, the line and the address with its count write nothing.
+#[test]
+fn what_a_refusal_of_a_send_to_several_addresses_names_is_written_as_section_13_observes() {
+    let names = |listed: &[&str]| listed.iter().map(|name| Name((*name).to_owned())).collect();
+    let missed = |nearest| Values::Missed {
+        address: Box::new(seat("agnet", "bo")),
+        nearest,
+    };
+
+    assert_eq!(
+        values(&missed(names(&["agent"]))),
+        Some(("nearest", json!(["agent"])))
+    );
+    assert_eq!(values(&missed(Vec::new())), None);
+    assert_eq!(
+        values(&Values::Address(Box::new(seat("agent", "bo")))),
+        None
+    );
+    assert_eq!(values(&Values::Most(2)), None);
+    assert_eq!(
+        values(&Values::Unattended {
+            address: Box::new(seat("agent", "bo")),
+            count: 2,
+        }),
+        None
+    );
+}
+
 /// What an act stated is written as the kit writes it: a name and a number bare, a seat as
 /// `<role>/<point>`.
 ///

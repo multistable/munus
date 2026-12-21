@@ -116,7 +116,8 @@ fn spoken(kept: &Ended) -> Result<wire::Ended, Failed> {
 /// Returns `refusal`, the check that failed at a plan's pass, as the pass says it: a rate or burst
 /// line with no time it next admits. The kernel judges a pass adding nothing to the window, so that
 /// time is when the ended plan's own count leaves it; but that plan is never applied again, and a
-/// plan made again counts its list again, and is told its own time, if any, at its making.
+/// plan made again counts its list again, and is told its own time, if any, at its making. Every
+/// other value a pass says as a send does, since none of them carries a time.
 fn at_a_pass(refusal: &Refused) -> Refused {
     match &refusal.values {
         Values::Past {
@@ -132,6 +133,10 @@ fn at_a_pass(refusal: &Refused) -> Refused {
         Values::Past { until: None, .. }
         | Values::None
         | Values::Nearest(_)
+        | Values::Missed { .. }
+        | Values::Address(_)
+        | Values::Most(_)
+        | Values::Unattended { .. }
         | Values::Recorded(_)
         | Values::Left(_)
         | Values::Holders(_)

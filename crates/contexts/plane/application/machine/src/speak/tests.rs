@@ -7,6 +7,7 @@
 use kernel::shape::ledger::{Amount, Id, Name, Outcome, Space, Time};
 use kernel::shape::machine::{Decision, Receipt as Answered, Referred, Refusal, Values};
 use kernel::shape::rules::Bound;
+use kernel::shape::seats::Seat;
 use kernel::shape::task::Deferral;
 use wire::{Act, ActOutcome, Fact, FactKind, Open, Reason, Text};
 
@@ -102,8 +103,9 @@ fn a_receipt_says_each_wake_decided_with_its_reason() {
 ///
 /// Scenario: for each code the machine finds a reason for, the kernel's refusal of that code, once
 /// by no guard and once by a guard, each carrying the values its code carries: an `id_conflict` the
-/// fact recorded, an `over_budget` what is left, a `plan_ended` how the plan stopped, as the
-/// kernel's do. `not_held` and `fetch_unnamed`
+/// fact recorded, an `over_budget` what is left, a `plan_ended` how the plan stopped, a `repeat` its
+/// first address and its count, a `selection_cap` its line and a `selection_repeats` the address
+/// named twice, as the kernel's do. `not_held` and `fetch_unnamed`
 /// are the kernel's refusals of a pull, `not_a_registration` a door's, and the others an act's
 /// (§8.1).
 ///
@@ -169,8 +171,23 @@ fn kernel_refusal(code: &str, rule: Option<&str>) -> Refusal {
             "rate" | "burst" => past(Some(Time(120))),
             "pair" => past(None),
             "plan_ended" => Values::State(Name("passed".to_owned())),
+            "repeat" => Values::Unattended {
+                address: Box::new(bo()),
+                count: 2,
+            },
+            "selection_cap" => Values::Most(2),
+            "selection_repeats" => Values::Address(Box::new(bo())),
             _ => Values::None,
         },
+    }
+}
+
+/// The seat `agent/bo`, of the space `work`.
+fn bo() -> Seat {
+    Seat {
+        space: Space(Name("work".to_owned())),
+        role: Name("agent".to_owned()),
+        point: Name("bo".to_owned()),
     }
 }
 
@@ -222,6 +239,78 @@ fn a_refusal_by_a_guard_on_messages_says_its_line_and_from_when() {
         Err(Failed::Fault(
             "the kernel refused a message past a line that it does not say".to_owned()
         ))
+    );
+}
+
+/// The details of the wire's refusal that the machine answers for the kernel's refusal `code`, by
+/// no guard, carrying `values`.
+fn spelled(code: &str, values: Values) -> Result<serde_json::Value, Failed> {
+    let kernel = Refusal {
+        code: Name(code.to_owned()),
+        rule: None,
+        values,
+    };
+    Ok(match refused(&kernel)? {
+        Acted::Refused { refusal, .. } => serde_json::Value::Object(refusal.details().clone()),
+        Acted::Receipt(_) => serde_json::Value::Null,
+    })
+}
+
+/// A refusal of a send to several addresses carries what it turned on, as the kernel's refusal names
+/// it, each address as `<role>/<key>`; the kernel's refusal that names none of what its code
+/// carries is a fault.
+///
+/// Scenario: the kernel's refusal `undeclared` of a send at `agnet/bo`, naming `agent` as nearest;
+/// `selection_repeats` naming `agent/bo`; `selection_cap` under a line of 2; `repeat` naming
+/// `agent/bo`, of a count of 3; and each of the last three carrying no values (§4.7, §6.7, §8.1).
+///
+/// Expected behavior:
+/// - `undeclared` carries `{"nearest":["agent"],"address":"agnet/bo"}`;
+/// - `selection_repeats` carries `{"address":"agent/bo"}`, `selection_cap` `{"line":"2"}`, and
+///   `repeat` `{"address":"agent/bo","count":"3"}`;
+/// - each of the three carrying no values stops as a fault, naming what it lacks.
+#[test]
+fn a_refusal_of_a_send_to_several_addresses_carries_what_it_turned_on() {
+    let missed = Values::Missed {
+        address: Box::new(Seat {
+            role: Name("agnet".to_owned()),
+            ..bo()
+        }),
+        nearest: vec![Name("agent".to_owned())],
+    };
+    let unattended = Values::Unattended {
+        address: Box::new(bo()),
+        count: 3,
+    };
+    let fault = |what: &str| Err(Failed::Fault(what.to_owned()));
+
+    assert_eq!(
+        spelled("undeclared", missed),
+        Ok(serde_json::json!({ "nearest": ["agent"], "address": "agnet/bo" }))
+    );
+    assert_eq!(
+        spelled("selection_repeats", Values::Address(Box::new(bo()))),
+        Ok(serde_json::json!({ "address": "agent/bo" }))
+    );
+    assert_eq!(
+        spelled("selection_cap", Values::Most(2)),
+        Ok(serde_json::json!({ "line": "2" }))
+    );
+    assert_eq!(
+        spelled("repeat", unattended),
+        Ok(serde_json::json!({ "address": "agent/bo", "count": "3" }))
+    );
+    assert_eq!(
+        spelled("selection_repeats", Values::None),
+        fault("the kernel refused a list `selection_repeats` that names no address")
+    );
+    assert_eq!(
+        spelled("selection_cap", Values::None),
+        fault("the kernel refused a list `selection_cap` that says no line")
+    );
+    assert_eq!(
+        spelled("repeat", Values::None),
+        fault("the kernel refused a send `repeat` that names no address")
     );
 }
 

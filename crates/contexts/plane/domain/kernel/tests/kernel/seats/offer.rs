@@ -340,6 +340,16 @@ fn ordered(world: &mut World, made: &Made) -> (Result<String, NotBuilt>, Vec<Act
         Err(refusal) => match refusal.values {
             Values::Nearest(names) => format!("{} {names:?}", refusal.code.0),
             Values::None
+            | Values::Missed {
+                address: _,
+                nearest: _,
+            }
+            | Values::Address(_)
+            | Values::Most(_)
+            | Values::Unattended {
+                address: _,
+                count: _,
+            }
             | Values::Recorded(_)
             | Values::Left(_)
             | Values::Holders(_)
