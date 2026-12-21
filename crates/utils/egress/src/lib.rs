@@ -8,7 +8,7 @@
 //!    a host and no user or password ([`Unanswered::Address`], [`Unanswered::Scheme`]);
 //! 2. its host is resolved, by the [`Resolve`] given, once; an address written in the URL, in any
 //!    spelling the system's resolver reads as one, is read here as the address it is, and never
-//!    resolved;
+//!    resolved, but IPv6 with a zone, which the resolver alone reads into a scope;
 //! 3. each address it resolved to is checked against the [`Policy`] the host gives, and the first
 //!    the policy allows is the one called ([`Unanswered::Forbidden`] where none is);
 //!    A secured egress calls `http` only to an address of this machine or of a private network
@@ -289,7 +289,7 @@ impl<R: Resolve> Egress<R> {
     /// Returns the address of `target` to call: its host resolved once, and the first address the
     /// policy allows.
     async fn checked(&self, target: &call::Target) -> Result<SocketAddr, Unanswered> {
-        let found = match written::written(&target.host) {
+        let found = match written::whole(&target.host) {
             Some(ip) => vec![SocketAddr::new(ip, target.port)],
             None => (self.resolver.resolve(&target.host, target.port).await)
                 .map_err(|_| Unanswered::Unresolved)?,
