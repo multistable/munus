@@ -177,7 +177,7 @@ where
 async fn connected(server: &Server) -> Result<TcpStream, Class> {
     let resolved = (tokio::net::lookup_host(server.authority()).await)
         .map_err(|error| Class::Transport(unconnected(&error)))?;
-    first(reachable(resolved, server.secured()).map_err(Class::Withheld)?).await
+    first(reachable(resolved, server).map_err(Class::Withheld)?).await
 }
 
 /// Returns a connection to the first of `addresses` that takes one, tried in turn. It is given

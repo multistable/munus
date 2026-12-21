@@ -12,6 +12,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use crate::failure::Withheld;
+use crate::server::Server;
 
 /// The first octet of IPv4's shared range, 100.64.0.0/10.
 const SHARED: u8 = 100;
@@ -19,8 +20,8 @@ const SHARED: u8 = 100;
 /// The second octets of IPv4's shared range, 100.64.0.0/10: 64 to 127.
 const SHARED_SECOND: std::ops::Range<u8> = 64..128;
 
-/// Returns the addresses of `resolved` that a call may connect to, chosen from the list alone:
-/// each, for a server written `https` (`secured`); for one written `http`, those of this machine or
+/// Returns the addresses of `resolved` that a call to `server` may connect to, chosen from the
+/// list alone: each, for a server written `https`; for one written `http`, those of this machine or
 /// a private network, in their order.
 ///
 /// # Errors
@@ -28,8 +29,9 @@ const SHARED_SECOND: std::ops::Range<u8> = 64..128;
 /// [`Withheld::InClear`] where the server is written `http` and none of `resolved` is private.
 pub(crate) fn reachable(
     resolved: impl IntoIterator<Item = SocketAddr>,
-    secured: bool,
+    server: &Server,
 ) -> Result<Vec<SocketAddr>, Withheld> {
+    let secured = server.secured();
     let kept: Vec<SocketAddr> = (resolved.into_iter())
         .filter(|address| secured || private(address.ip()))
         .collect();
@@ -67,6 +69,7 @@ const fn private_v6(address: Ipv6Addr) -> bool {
 mod tests {
     use super::{private, reachable};
     use crate::failure::Withheld;
+    use crate::server::Server;
 
     /// An address of this machine or of a private network is private, and one of the internet is
     /// not, an IPv4 address written inside IPv6 judged as the IPv4 address it is.
@@ -142,8 +145,13 @@ mod tests {
         let mixed = ["93.184.215.14:80", "10.0.0.1:80", "8.8.8.8:80"].map(|at| at.parse().unwrap());
         let public = ["93.184.215.14:80"].map(|at| at.parse().unwrap());
 
-        let plain = (reachable(mixed, false), reachable(public, false));
-        let secured = (reachable(mixed, true), reachable(public, true));
+        let (http, https): (Server, Server) = (
+            "http://munus.example".parse().unwrap(),
+            "https://munus.example".parse().unwrap(),
+        );
+
+        let plain = (reachable(mixed, &http), reachable(public, &http));
+        let secured = (reachable(mixed, &https), reachable(public, &https));
 
         assert_eq!(plain, (Ok(vec![mixed[1]]), Err(Withheld::InClear)));
         assert_eq!(secured, (Ok(mixed.to_vec()), Ok(public.to_vec())));
