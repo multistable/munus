@@ -28,6 +28,23 @@ const OF_A_PAIR: &[(&str, &str)] = &[LINE];
 /// the reasons that have any: a list or a null is never declared, since a declared key is a text
 /// that is not empty, and a key is never declared after its reason is added.
 pub(super) const ALSO: &[(Reason, &[(&str, &str)])] = &[
+    (
+        Reason::InvalidUsage,
+        &[
+            (
+                "option",
+                "The option the call gave that its form does not take beside the rest of the call, as the line spells it, such as `--wake` beside a list of addresses; of several, the first the command's template names: a text, carried where an option is the cause, and left out otherwise.",
+            ),
+            (
+                "words",
+                "The most words a line holds after the program's name, which the line passed, such as `64`: a whole number as a text, carried where that is the cause, and left out otherwise.",
+            ),
+            (
+                "characters",
+                "The most characters one word of the command's line holds, which a word of the line passed, such as `128`: a whole number as a text, carried where that is the cause, and left out otherwise, as where the line also passes `words`, which is counted first.",
+            ),
+        ],
+    ),
     (Reason::Rate, IN_A_WINDOW),
     (Reason::Burst, IN_A_WINDOW),
     (Reason::Pair, OF_A_PAIR),

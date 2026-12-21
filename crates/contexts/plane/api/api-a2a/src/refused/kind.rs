@@ -260,6 +260,7 @@ pub(crate) const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::NoSession,
             Reason::NotRunning,
             Reason::NothingToWaitOn,
+            Reason::NothingToSendAgain,
             Reason::Unsure,
             Reason::TokenUnreadable,
             Reason::KeyUnusable,

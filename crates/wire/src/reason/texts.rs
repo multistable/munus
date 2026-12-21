@@ -127,6 +127,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::NothingToWaitOn => {
             "The wait's id names no task that the session sees, and no message it sees that opened one."
         }
+        Reason::NothingToSendAgain => {
+            "The session keeps no act under this id whose answer was lost."
+        }
         Reason::Unsure => "The act's answer was lost, so the act may or may not have landed.",
         Reason::TokenUnreadable => {
             "The token at the path that the session names is missing, or this user cannot read it."
@@ -229,7 +232,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The value has another type, lies outside the option's range, or is not one of the values that the option allows."
         }
         Reason::InvalidUsage => {
-            "Two options that exclude each other are given together, an option is given twice, or a value is given where the command takes none."
+            "Two options that exclude each other are given together, an option is given twice, a value is given where the command takes none, a send to a list of addresses is given an option that names what one address is owed, such as `--wake`, or the line holds more words than a line may, or a word longer than one may, as a list of many addresses given word by word does."
         }
         Reason::UnknownName => {
             "The name or the path is misspelt, or it belongs to another version of `munus`."
@@ -291,6 +294,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::NoSession => session::NO_SESSION,
         Reason::NotRunning => session::NOT_RUNNING,
         Reason::NothingToWaitOn => session::NOTHING_TO_WAIT_ON,
+        Reason::NothingToSendAgain => session::NOTHING_TO_SEND_AGAIN,
         Reason::Unsure => session::UNSURE,
         Reason::TokenUnreadable => session::TOKEN_UNREADABLE,
         Reason::KeyUnusable => session::KEY_UNUSABLE,
@@ -373,6 +377,8 @@ mod session {
     pub(super) const NOT_RUNNING: &str = "The server the session was registered at has stopped, or was never started on this machine; or it listens at another port than the session names, as one started with another `--port` does; or the address's host has no address or no route to it, or answered no attempt to connect.";
     /// The usual causes of `nothing_to_wait_on`.
     pub(super) const NOTHING_TO_WAIT_ON: &str = "The id is a send's own, the receipt's `id`, which names the act and not the task it opened; it names a message that opened no task, as an answer or a reply, which joined the task its `about` names; it is misspelt; or it names a task or a message that the session may not see, which is answered alike, so that the session learns nothing of what it may not read (§8.3).";
+    /// The usual causes of `nothing_to_send_again`.
+    pub(super) const NOTHING_TO_SEND_AGAIN: &str = "The act's answer came, a receipt or a refusal, so the session keeps it no longer, as after an `again` that was answered; the id is another session's, whose file keeps its own acts, or a space's owner's, which `--owner` names; a start anew at the key dropped what the session before it left; or it is no act's id, such as a task's or a message's, or is misspelt.";
     /// The usual causes of `token_unreadable`.
     pub(super) const TOKEN_UNREADABLE: &str = "No `munus serve --data` has kept a token in the data directory that the session names, as one served in memory keeps none; or its file is another user's, open to group or others, a link, or holds no token.";
     /// The usual causes of `key_unusable`.

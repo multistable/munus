@@ -117,6 +117,8 @@ pub enum Reason {
     NotRunning,
     /// The wait's id names no task that the session sees, and no message it sees that opened one.
     NothingToWaitOn,
+    /// The session keeps no act under this id whose answer was lost.
+    NothingToSendAgain,
     /// The act's answer was lost, so the act may or may not have landed.
     Unsure,
     /// The token at the path that the session names is missing, or this user cannot read it.
@@ -304,6 +306,7 @@ impl Reason {
         Self::NoSession,
         Self::NotRunning,
         Self::NothingToWaitOn,
+        Self::NothingToSendAgain,
         Self::Unsure,
         Self::TokenUnreadable,
         Self::KeyUnusable,

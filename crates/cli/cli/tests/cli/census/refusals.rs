@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census's checks of what a refusal offers and of what a leaf refuses.
 
+use munus_cli::bound::{ARGUMENT, WORDS};
 use munus_cli::{Settings, SystemClock, Tree};
 use wire::{Code, Description, Open, Outcome, Output, Reason};
 
@@ -73,11 +74,17 @@ fn broken(
     let answered = munus_cli::answer(tree, &given, &Settings::default(), &SystemClock).ok()?;
     let refused = match answered.output().outcome() {
         Outcome::Refusal { refusal, .. } => {
-            refusal.code() == Code::Usage || refusal.reason() == &Open::Known(Reason::UnknownName)
+            refusal.code() == Code::Usage
+                || matches!(
+                    refusal.reason(),
+                    Open::Known(Reason::UnknownName | Reason::NothingToSendAgain)
+                )
         }
         Outcome::Result { .. } => false,
     };
-    refused.then(|| "is itself refused for usage or as an unknown name".to_owned())
+    refused.then(|| {
+        "is itself refused for usage, as an unknown name or as nothing to send again".to_owned()
+    })
 }
 
 /// Returns the words a next action of `output` may hold as the program's own: the id of an act
@@ -100,7 +107,8 @@ fn acted(output: &Output) -> Vec<String> {
 /// the registry and the words, and never from the caller's text, but the
 /// literal retry of `timed_out` and `internal_error`, and the act's id that
 /// `unsure` gives, which `munus again <id>` carries; run back, none is
-/// refused for usage or as an unknown name; every refusal offers one, but a
+/// refused for usage, as an unknown name, or, of `again`, as nothing to send
+/// again; every refusal offers one, but a
 /// refusal about a setting, which offers none.
 pub(super) fn next_actions(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let vocabulary = vocabulary(tree);
@@ -147,7 +155,51 @@ pub(super) fn next_actions(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
 pub(super) fn refusals(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let mut findings = listed(tree);
     findings.extend(given(tree, runs));
+    findings.extend(runs.iter().filter_map(|run| bounded(tree, run)));
     findings
+}
+
+/// Returns the bound that a census line made to pass one passes, and its value, as its refusal names
+/// it: `words` for a line of more words than a line holds, and `characters` for a word longer than
+/// a word holds where its leaf declares no wider one.
+fn passed(tree: &Tree, run: &Run) -> Option<(&'static str, usize)> {
+    let wider = |command: &munus_cli::Command| {
+        let properties = command.leaf().parameters.get("properties");
+        (properties
+            .and_then(serde_json::Value::as_object)
+            .into_iter())
+        .flat_map(|properties| properties.values())
+        .filter_map(|property| property.get("maxLength")?.as_u64())
+        .any(|most| most > ARGUMENT as u64)
+    };
+    if run.words.len() > WORDS {
+        Some(("words", WORDS))
+    } else if run.words.iter().any(|word| word.chars().count() > ARGUMENT)
+        && !tree.command(&run.leaf).is_some_and(wider)
+    {
+        Some(("characters", ARGUMENT))
+    } else {
+        None
+    }
+}
+
+/// Returns the finding of a census line made to pass a bound whose refusal does not
+/// name that bound and its value.
+fn bounded(tree: &Tree, run: &Run) -> Option<Finding> {
+    let (key, most) = passed(tree, run).filter(|_| run.given == Given::Reader)?;
+    let Outcome::Refusal { refusal, .. } = run.output.as_ref()?.outcome() else {
+        return None;
+    };
+    let named = refusal
+        .details()
+        .get(key)
+        .and_then(serde_json::Value::as_str);
+    (named != Some(most.to_string().as_str())).then(|| {
+        let line = run.words.join(" ");
+        let what =
+            format!("`munus {line}` passes `{key}`, {most}, and its refusal names {named:?}");
+        found("refusals", &run.leaf, what)
+    })
 }
 
 /// Returns the leaves of `tree` that do not list the shared reasons, list
