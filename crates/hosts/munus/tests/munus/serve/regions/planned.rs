@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use client::{Class, Client, Failure};
 use serde_json::{Value, json};
-use wire::{MadeAs, Open, Position, Read, Receipt, Seen, Signal, Text, Thing, Waited};
+use wire::{MadeAs, Open, Position, Read, Receipt, Seen, Signal, TaskSeen, Text, Thing, Waited};
 
 use super::super::drain::eventually;
 use super::super::running::{RULE, Running, act, dev, registration};
@@ -101,8 +101,23 @@ pub fn listed(client: &Client, who: &str) -> Vec<(String, String)> {
     let Seen::Task(first) = read(client, who, Thing::Task(Text::new("task-1").unwrap())) else {
         panic!("{who} sees no task-1");
     };
+    let spelt = |position: &Open<Position>| {
+        let spelt = serde_json::to_value(position).unwrap();
+        spelt.as_str().unwrap_or_default().to_owned()
+    };
+    (tasks_of(client, who, first.message.unwrap()).iter())
+        .map(|task| {
+            let to = task.to.as_ref().map_or("", Text::as_str);
+            (to.to_owned(), spelt(&task.position))
+        })
+        .collect()
+}
+
+/// What `who` sees, as `agent/<who>`, on a wait of no second on `message`, answered within
+/// [`LISTING`]: each task it lists, in its order.
+fn tasks_of(client: &Client, who: &str, message: Text) -> Vec<TaskSeen> {
     let made_as = MadeAs::Seat(Text::new(&format!("agent/{who}")).unwrap());
-    let wait = Read::new(made_as, Thing::Message(first.message.unwrap()));
+    let wait = Read::new(made_as, Thing::Message(message));
     let seen = match client
         .clone()
         .deadline(LISTING)
@@ -117,17 +132,12 @@ pub fn listed(client: &Client, who: &str) -> Vec<(String, String)> {
         | Waited::Unknown(_, seen) => seen,
         Waited::Nothing | _ => Vec::new(),
     };
-    let spelt = |position: &Open<Position>| {
-        let spelt = serde_json::to_value(position).unwrap();
-        spelt.as_str().unwrap_or_default().to_owned()
-    };
-    (seen.iter())
+    (seen.into_iter())
         .filter_map(|seen| {
             let Seen::Task(task) = seen else {
                 return None;
             };
-            let to = task.to.as_ref().map_or("", Text::as_str);
-            Some((to.to_owned(), spelt(&task.position)))
+            Some(task)
         })
         .collect()
 }
@@ -221,18 +231,13 @@ pub fn as_planned() -> Value {
     })
 }
 
-/// Returns each pair of a task the plan's apply opened and the address it is at, as ana reads it,
-/// sorted: `task-1` to `task-<count>`, as the plane numbers them in a space where no task was
-/// opened before, since the apply's receipt names their message.
-fn opened_at(ana: &Client, count: usize) -> Vec<(String, String)> {
-    let mut pairs: Vec<(String, String)> = (1..=count)
-        .map(|n| {
-            let task = Text::new(&format!("task-{n}")).unwrap();
-            let Seen::Task(seen) = read(ana, "ana", Thing::Task(task.clone())) else {
-                panic!("ana sees no {}", task.as_str());
-            };
-            let to = seen.to.as_ref().map_or("", Text::as_str).to_owned();
-            (task.as_str().to_owned(), to)
+/// Returns each pair of a task the plan's apply opened and the address it is at, as ana's wait on
+/// `message`, which the apply's receipt names, lists them, each by its id; sorted.
+fn opened_at(ana: &Client, message: &Text) -> Vec<(String, String)> {
+    let mut pairs: Vec<(String, String)> = (tasks_of(ana, "ana", message.clone()).iter())
+        .map(|task| {
+            let id = task.id.as_ref().map_or("", Text::as_str).to_owned();
+            (id, task.to.as_ref().map_or("", Text::as_str).to_owned())
         })
         .collect();
     pairs.sort();
@@ -264,6 +269,8 @@ fn rung_at_apply(start: impl Fn() -> Running) -> Value {
     let applied = acted(&ana, &apply("a1", "ana", &digest)).unwrap();
     let bells = rung(&door, RUNG);
     let waited = listed(&ana, "ana");
+    let message = applied.opened.first().map(|opened| opened.fact.clone());
+    let opened = opened_at(&ana, &message.unwrap());
     let again = refused(acted(&ana, &apply("a2", "ana", &digest)));
     let more = quiet(&door, QUIET);
 
@@ -273,7 +280,7 @@ fn rung_at_apply(start: impl Fn() -> Running) -> Value {
     addresses.sort_unstable();
     json!({
         "opened": serde_json::to_value(&applied.opened).unwrap(),
-        "rung": [bells.len(), addresses == keys, rung_at(&bells) == opened_at(&ana, RUNG)],
+        "rung": [bells.len(), addresses == keys, rung_at(&bells) == opened],
         "by_bo": by_bo,
         "waited": waited.len(),
         "again": again,
@@ -355,7 +362,7 @@ fn a_plan_of_120_keys_is_applied_by_its_author_alone_and_each_key_holds_its_task
 /// Expected behavior:
 /// - ana's apply is answered a receipt naming `message-1`, the root of its 20 tasks (§4.7);
 /// - the door is rung 20 times, the bells' addresses, sorted, the plan's 20 keys, and each bell's
-///   task the task opened at its address, `task-1` to `task-20`;
+///   task the task that ana's wait on that message lists, by its id, at the bell's address;
 /// - bo's apply is refused `plan_digest`; ana's wait lists 20 tasks; her second apply is refused
 ///   `plan_ended`, `passed`;
 /// - no bell more comes.

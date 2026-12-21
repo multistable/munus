@@ -54,6 +54,12 @@ const ANSWERED: &str = r#"{"waited":"ended","seen":[{"task":{"position":"closed"
 /// Ana's wait on `message-1`, as `agent/ana`, as the wire writes it.
 const ON_THE_MESSAGE: &str = r#"{"as":{"seat":"agent/ana"},"of":{"message":"message-1"}}"#;
 
+/// The line `line` of a wait that sees `task-1` as a wait on `message-1` gives it, which names
+/// the task it lists by its id, first (§1.3).
+fn by_its_id(line: &str) -> String {
+    line.replacen(r#"{"task":{"#, r#"{"task":{"id":"task-1","#, 1)
+}
+
 /// A wait in the wire's words that ends is answered `ended`, with what the waiter sees, when the
 /// kernel's wait is.
 ///
@@ -64,9 +70,9 @@ const ON_THE_MESSAGE: &str = r#"{"as":{"seat":"agent/ana"},"of":{"message":"mess
 ///
 /// Expected behavior:
 /// - both are held after they begin and after the take;
-/// - after the answer, the wire's is answered `ended`, seeing `task-1` closed, completed by
-///   `answer`, and naming the answer, `message-2`, the one message that joined it; and the kernel's
-///   ended: `task-1` closed, ended `completed` by `answer`.
+/// - after the answer, the wire's is answered `ended`, seeing `task-1`, by its id, closed,
+///   completed by `answer`, and naming the answer, `message-2`, the one message that joined it; and
+///   the kernel's ended: `task-1` closed, ended `completed` by `answer`.
 #[test]
 fn a_wait_in_the_wire_s_words_that_ends_is_answered_ended() {
     let (_world, machine, bells) = sent("spoken wait ends", None);
@@ -102,7 +108,7 @@ fn a_wait_in_the_wire_s_words_that_ends_is_answered_ended() {
     assert_eq!(
         after_the_answer,
         (
-            Some(Ok(ANSWERED.to_owned())),
+            Some(Ok(by_its_id(ANSWERED))),
             Told::Ended(vec![task_1(
                 Position::Closed,
                 Some(Ending::Completed(By::Answer))
@@ -120,8 +126,8 @@ fn a_wait_in_the_wire_s_words_that_ends_is_answered_ended() {
 ///
 /// Expected behavior:
 /// - both are held at 0 and at 30;
-/// - at 31 the wire's is answered `not_ended`, seeing `task-1` waiting, unattended, of `message-1`,
-///   and naming no answer; and the kernel's not ended: `task-1` waiting.
+/// - at 31 the wire's is answered `not_ended`, seeing `task-1`, by its id, waiting, unattended, of
+///   `message-1`, and naming no answer; and the kernel's not ended: `task-1` waiting.
 #[test]
 fn a_wait_in_the_wire_s_words_past_its_deadline_is_answered_not_ended() {
     let (world, machine, bells) = sent("spoken wait not ended", None);
@@ -144,7 +150,7 @@ fn a_wait_in_the_wire_s_words_past_its_deadline_is_answered_not_ended() {
     assert_eq!(
         at_its_deadline,
         (
-            Some(Ok(r#"{"waited":"not_ended","seen":[{"task":{"position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600"}}]}"#.to_owned())),
+            Some(Ok(r#"{"waited":"not_ended","seen":[{"task":{"id":"task-1","position":"waiting","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600"}}]}"#.to_owned())),
             Told::NotEnded(vec![task_1(Position::Waiting, None)])
         )
     );
@@ -348,8 +354,8 @@ fn a_wait_is_made_as_a_seat_and_one_on_a_set_stops() {
 /// Expected behavior:
 /// - all three are held after they begin and after the take;
 /// - after the question, both waits until asked are answered `asked`, seeing `task-1`
-///   input-required, the question joined to it and its reply due by 3600; the wait until the end
-///   is still held.
+///   input-required, the question joined to it and its reply due by 3600, the wait on the message
+///   naming the task by its id; the wait until the end is still held.
 #[test]
 fn a_wait_in_the_wire_s_words_until_asked_is_answered_asked_once_its_task_asks() {
     let (_world, machine, bells) = sent("spoken wait asked", None);
@@ -400,6 +406,6 @@ fn a_wait_in_the_wire_s_words_until_asked_is_answered_asked_once_its_task_asks()
     let asked = r#"{"waited":"asked","seen":[{"task":{"position":"input_required","unattended":false,"message":"message-1","joined_messages":["message-2"],"from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600","reply_by":"3600","taken_on_at":"0"}}]}"#.to_owned();
     assert_eq!(
         after_the_question,
-        [Some(Ok(asked.clone())), Some(Ok(asked)), None]
+        [Some(Ok(asked.clone())), Some(Ok(by_its_id(&asked))), None]
     );
 }
