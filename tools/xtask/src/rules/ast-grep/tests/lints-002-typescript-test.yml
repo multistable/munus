@@ -14,6 +14,15 @@ valid:
     // @ts-expect-error the old signature takes no second argument
     call(1, 2);
   - |
+    /* @ts-expect-error the old signature takes no second argument */
+    call(1, 2);
+  - |
+    // @ts-ignore the generated type lags the schema by one field
+    read(value.extra);
+  - |
+    // @ts-nocheck the vendored file is checked where it is made
+    export const kept = 1;
+  - |
     // A comment that says oxlint-disable in a sentence is no suppression.
     run();
 invalid:
@@ -35,3 +44,15 @@ invalid:
   - |
     // @ts-expect-error
     call(1, 2);
+  - |
+    /* @ts-expect-error */
+    call(1, 2);
+  - |
+    // @ts-ignore
+    read(value.extra);
+  - |
+    /* @ts-ignore */
+    read(value.extra);
+  - |
+    // @ts-nocheck
+    export const kept = 1;

@@ -4,15 +4,16 @@
 # reads `// oxlint-disable-next-line <rule> -- <reason>` (or `-line`); one
 # that names no rule or gives no reason after ` -- ` is refused, and so is an
 # `oxlint-disable` that silences the rest of a file or a block, an
-# `eslint-disable` of any form, since the member runs no ESLint, and a
-# `@ts-expect-error` that says no reason. ast-grep holds one rule to one id,
-# so this rule's id is its own, and its findings carry the lint its `metadata`
-# names, as `rules/structural.rs` reads it.
+# `eslint-disable` of any form, since the member runs no ESLint, and each of
+# TypeScript's own, `@ts-expect-error`, `@ts-ignore` and `@ts-nocheck`, in a
+# line comment or a block, that says no reason after its name. ast-grep holds
+# one rule to one id, so this rule's id is its own, and its findings carry the
+# lint its `metadata` names, as `rules/structural.rs` reads it.
 id: LINTS-002-typescript
 language: TypeScript
 severity: error
 message: The suppression names no rule or no reason in place, or silences more than the line where a rule fires.
-note: 'Write `// oxlint-disable-next-line <rule> -- <reason>` on the line before the one where the rule fires, or `// @ts-expect-error <reason>`; remove an `eslint-disable`.'
+note: 'Write `// oxlint-disable-next-line <rule> -- <reason>` on the line before the one where the rule fires, or `// @ts-expect-error <reason>`; give `@ts-ignore` and `@ts-nocheck` their reason too; remove an `eslint-disable`.'
 metadata:
   lint: LINTS-002
 rule:
@@ -24,4 +25,4 @@ rule:
             regex: ^/[/*]\s*oxlint-disable-(next-)?line\s+[^\s,-][^\s,]*(\s*,\s*[^\s,]+)*\s+--\s+\S
     - regex: ^/[/*]\s*oxlint-disable(\s|\*/|$)
     - regex: ^/[/*]\s*eslint-disable
-    - regex: ^//\s*@ts-expect-error\s*$
+    - regex: ^/[/*]\s*@ts-(expect-error|ignore|nocheck)\s*(\*/)?$

@@ -98,14 +98,17 @@ fn a_typescript_test_with_no_doc_or_a_doc_missing_a_part_is_a_finding_at_its_tes
 /// Scenario: the recorded case's `silenced.test.ts` holds, in one test, an
 /// `oxlint-disable-next-line` that names its rule and its reason, one that
 /// names no reason, a file-wide `oxlint-disable`, an `eslint-disable-next-line`
-/// with a reason, a bare `@ts-expect-error`, one with a reason,
-/// and an `ast-grep-ignore`.
+/// with a reason, a bare `@ts-expect-error`, one with a reason, and an
+/// `ast-grep-ignore`; in another, a bare `// @ts-ignore`, a bare `/*
+/// @ts-expect-error */` and a `// @ts-ignore` with a reason; and after it a
+/// bare `// @ts-nocheck`.
 ///
 /// Expected behavior:
-/// - `verify --fast` gives one `LINTS-002` each at lines 15, 17, 18, 20 and
-///   24 of `silenced.test.ts`, and none at the two with their reasons;
-/// - each of the first four says what the TypeScript rule says, and the last
-///   what a comment that silences ast-grep says;
+/// - `verify --fast` gives one `LINTS-002` each at lines 15, 17, 18, 20, 24,
+///   37, 39 and 46 of `silenced.test.ts`, and none at the three with their
+///   reasons;
+/// - each says what the TypeScript rule says, but the one at line 24, which
+///   says what a comment that silences ast-grep says;
 /// - the rules in the case are the tree's.
 #[test]
 fn a_typescript_suppression_with_no_rule_or_reason_or_too_wide_is_lints_002() {
@@ -123,6 +126,9 @@ fn a_typescript_suppression_with_no_rule_or_reason_or_too_wide_is_lints_002() {
         ),
         (20, "// @ts-expect-error"),
         (24, "// ast-grep-ignore"),
+        (37, "// @ts-ignore"),
+        (39, "/* @ts-expect-error */"),
+        (46, "// @ts-nocheck"),
     ];
     assert_eq!(found.len(), comments.len(), "{found:#?}");
     for (line, (at_line, comment)) in found.iter().zip(comments) {
@@ -132,7 +138,7 @@ fn a_typescript_suppression_with_no_rule_or_reason_or_too_wide_is_lints_002() {
         );
         assert_eq!(line_of(&fake, SILENCED, at_line as usize).trim(), comment);
     }
-    for line in &found[..4] {
+    for line in found[..4].iter().chain(&found[5..]) {
         assert!(
             line.contains("names no rule or no reason in place"),
             "{line}"

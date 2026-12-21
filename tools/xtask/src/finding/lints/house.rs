@@ -70,7 +70,7 @@ registered! {
         /// `LINTS-002`.
         Lints002 => Entry {
             id: "LINTS-002",
-            rule: "No inner `#![allow]` and no `ast-grep-ignore` comment silences a lint: a suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires; in TypeScript, `// oxlint-disable-next-line <rule> -- <reason>` on the line before it, or `// @ts-expect-error <reason>`, and no `oxlint-disable` of a whole file or block and no `eslint-disable`.",
+            rule: "No inner `#![allow]` and no `ast-grep-ignore` comment silences a lint: a suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires; in TypeScript, `// oxlint-disable-next-line <rule> -- <reason>` on the line before it, or `// @ts-expect-error <reason>`, and no `oxlint-disable` of a whole file or block and no `eslint-disable`; a `@ts-ignore` or `@ts-nocheck`, and a `@ts-expect-error` in a line comment or a block, each says its reason after its name.",
             reason: "so that a suppression is judged where it sits and fails once it is stale",
             fix: Fix::Said("Put `#[expect(lint, reason = \"...\")]` on the item where the lint fires, or in TypeScript `// oxlint-disable-next-line <rule> -- <reason>` on the line before it; remove an inner `allow`, a whole file's `oxlint-disable` and an `eslint-disable`."),
             held: &[
