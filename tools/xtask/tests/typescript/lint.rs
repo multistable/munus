@@ -121,6 +121,34 @@ fn an_option_the_compiler_does_not_know_is_a_finding_at_its_line() {
     );
 }
 
+/// An error of the compiler that names no file is the configuration's, a finding at line 1 of
+/// the member's `tsconfig.json`.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; `tsc` exits 1, printing `TS5058`
+/// with no file before it, as TypeScript 7.0.2 did when the configuration given by path was
+/// missing.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1, with the one finding `TS5058` at `sdk/typescript/tsconfig.json:1`,
+///   saying what the compiler said.
+#[test]
+fn an_error_of_the_compiler_at_no_file_is_a_finding_at_its_configuration() {
+    let fake = member().answering("exec tsc", exits(1, include_str!("cases/tsc/noconfig.txt")));
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    let lines = found(&run.out);
+    assert_eq!(lines.len(), 1);
+    assert!(
+        lines[0].starts_with(
+            "[TS5058] sdk/typescript/tsconfig.json:1: The specified path does not exist: '/r/sdk/typescript/tsconfig.json'."
+        ),
+        "{}",
+        lines[0]
+    );
+}
+
 /// Each diagnostic of the linter is a finding under its rule, at the line its label marks, with
 /// what the label says, and the rule's help as its fix.
 ///
