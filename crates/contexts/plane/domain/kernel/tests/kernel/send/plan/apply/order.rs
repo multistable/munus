@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The order of an apply's refusals where two hold at once (§5; §8.1): whose plan it is before the
-//! seat it is made as, and the seat before how the plan stands; and the property that an apply
-//! opens exactly its plan's addresses, in their order, or none.
+//! The order of an apply's refusals where two hold at once (§5; §8.1, "Which refusal"): the seat it
+//! is made as before the plan it names, and the plan before how it stands; and the property that
+//! an apply opens exactly its plan's addresses, in their order, or none.
 
+use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task;
+use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ledger::{Digest, Id, Time};
 use munus_kernel::shape::machine::Referred;
 use munus_kernel::shape::seats::Seat;
@@ -13,6 +15,7 @@ use super::{applied, ended, made_plan, released, to};
 use crate::saying::acts::{AGENTS, refusal};
 use crate::saying::world::World;
 use crate::send::selection::seats;
+use crate::talk::seat;
 
 /// The points of the seats a property's selections are drawn from.
 const POOL: [&str; 5] = ["bo", "cy", "di", "eve", "fay"];
@@ -101,17 +104,18 @@ fn an_apply_opens_exactly_its_plans_addresses_in_order_or_none() {
     }
 }
 
-/// Whose plan an apply finds comes before the seat it is made as: a digest its author never made,
-/// or another's plan, is refused `plan_digest` by an author that holds the seat no longer.
+/// The seat an apply is made as comes before whose plan it finds, as before any lookup: an author
+/// that does not hold the seat is refused `not_holder`, whether it applies a digest it never made
+/// or another's plan.
 ///
 /// Scenario: ana plans `x` to `agent/bo` and releases her registration; she applies a digest she
 /// never made as `agent/ana`; bo, who holds `agent/ana` neither, applies ana's plan as `agent/ana`
-/// (§5; §8.1).
+/// (§5; §8.1, "Which refusal").
 ///
 /// Expected behavior:
-/// - both are refused `plan_digest`, not `not_holder`.
+/// - both are refused `not_holder`, not `plan_digest`.
 #[test]
-fn whose_plan_it_is_comes_before_the_seat_it_is_applied_as() {
+fn the_seat_an_apply_is_made_as_comes_before_whose_plan_it_is() {
     let mut world = World::new(&AGENTS, &[]);
     let plan = made_plan(&mut world, to(&["bo"], "x"));
     released(&mut world, "ana");
@@ -119,8 +123,8 @@ fn whose_plan_it_is_comes_before_the_seat_it_is_applied_as() {
     let never = applied(&mut world, "ana", "ana", &Digest("sha:none".to_owned()));
     let anothers = applied(&mut world, "bo", "ana", &plan);
 
-    assert_eq!(never, Ok(Err(refusal("plan_digest"))));
-    assert_eq!(anothers, Ok(Err(refusal("plan_digest"))));
+    assert_eq!(never, Ok(Err(refusal("not_holder"))));
+    assert_eq!(anothers, Ok(Err(refusal("not_holder"))));
 }
 
 /// The seat an apply is made as comes before how its plan stands: an author that holds the seat no
@@ -158,25 +162,36 @@ fn the_seat_an_apply_is_made_as_comes_before_how_its_plan_stands() {
     assert_eq!(after_expiry, Ok(Err(refusal("not_holder"))));
 }
 
-/// Whose plan an apply finds comes before how the plan stands: another principal's apply of a
-/// plan that passed is refused `plan_digest`, and its author's `plan_ended`.
+/// The plan an apply finds comes before how the plan stands: an apply of a plan that passed, made
+/// as a seat its author holds that did not make it, is refused `plan_digest`, and its author's as
+/// the seat that made it `plan_ended`; another principal's, as a seat it does not hold, is refused
+/// for the seat first.
 ///
-/// Scenario: ana plans `x` to `agent/bo` and applies it; bo applies it as `agent/ana`; ana applies
-/// it again (§5; §8.1).
+/// Scenario: ana registers `agent/eve` beside her own seat, plans `x` to `agent/bo` as `agent/ana`
+/// and applies it; bo applies it as `agent/ana`; ana applies it as `agent/eve`, then as
+/// `agent/ana` again (§5; §8.1).
 ///
 /// Expected behavior:
-/// - bo's apply is refused `plan_digest`; ana's `plan_ended`, carrying the state `passed`.
+/// - bo's apply is refused `not_holder`; ana's as `agent/eve` `plan_digest`; ana's as `agent/ana`
+///   `plan_ended`, carrying the state `passed`.
 #[test]
-fn whose_plan_it_is_comes_before_how_it_stands() {
+fn the_plan_an_apply_finds_comes_before_how_it_stands() {
     let mut world = World::new(&AGENTS, &[]);
+    let eve = Take {
+        seat: seat("agent", "eve"),
+        incarnation: None,
+    };
+    world.must("ana", None, Stated::Take(Taking::Seat(eve)));
     let plan = made_plan(&mut world, to(&["bo"], "x"));
     applied(&mut world, "ana", "ana", &plan)
         .expect("built")
         .expect("admitted");
 
     let anothers = applied(&mut world, "bo", "ana", &plan);
+    let elsewhere = applied(&mut world, "ana", "eve", &plan);
     let own = applied(&mut world, "ana", "ana", &plan);
 
-    assert_eq!(anothers, Ok(Err(refusal("plan_digest"))));
+    assert_eq!(anothers, Ok(Err(refusal("not_holder"))));
+    assert_eq!(elsewhere, Ok(Err(refusal("plan_digest"))));
     assert_eq!(own, Ok(Err(ended("passed"))));
 }

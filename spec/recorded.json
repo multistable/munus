@@ -10664,6 +10664,13 @@
   }
  },
  {
+  "test": "tests/test_which_refusal.py::test_an_apply_that_names_no_seat_is_refused_for_the_seat_before_the_plan_it_names",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_apply_that_names_no_seat_is_refused_for_the_seat_before_the_plan_it_names": 10
+  }
+ },
+ {
   "test": "tests/test_which_refusal.py::test_an_approval_of_an_id_that_names_nothing_leaves_what_an_approval_of_a_hidden_act_leaves[its own chain current]",
   "status": "recorded",
   "vectors": {
@@ -10808,6 +10815,13 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_the_seat_acted_as_comes_before_anything_falls_due": 9
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_the_seat_an_apply_is_made_as_comes_before_the_plan_it_names",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_the_seat_an_apply_is_made_as_comes_before_the_plan_it_names": 10
   }
  },
  {

@@ -1500,13 +1500,16 @@ def plan_capacity(w, principal, as_seat, digest):
 def apply_plan(w, principal, as_seat, digest):
     """The author's own `apply` of exactly that digest. A plan's record stays once it no longer waits, and an apply
     after that is told how it stopped: `passed`, `expired`, or the code it ended with (§5)."""
-    p = getattr(w, "plans", {}).get((as_seat, digest))
-    if p is None or p["principal"] != principal:
-        w.refuse("plan_digest", digest=digest)
     w = w.clone()
-    p = w.plans[(as_seat, digest)]
-    _made_as_attended(w, principal, as_seat, p.get("gid"))   # §8.1 step 3 before step 4: an expiry due is not
-    g = w.gated.get(p.get("gid"))                     # recorded for it; then the seat again, the apply its author's act
+    p = getattr(w, "plans", {}).get((as_seat, digest))
+    if p is not None and p["principal"] != principal:  # another's plan is as none (§8.1, "Whose before what")
+        p = None
+    # §8.1, "Which refusal": the seat it is made as before any lookup. Step 3 before step 4, where an expiry due is not
+    # recorded for the plan; then the seat again, the apply its author's act; then the plan it names (step 5)
+    _made_as_attended(w, principal, as_seat, p and p.get("gid"))
+    if p is None:
+        w.refuse("plan_digest", digest=digest)
+    g = w.gated.get(p.get("gid"))
     if g is not None and g["state"] != "waiting":     # what it held was released, or given to its tasks
         w.refuse("plan_ended", state=p.get("code") if g["state"] == "ended" else g["state"])
     if g is not None and not read_again(w, g, p["gid"], repeats=False):   # §5: its capacity, as at any gated act's pass

@@ -83,7 +83,9 @@ pub(super) fn released(world: &mut World, who: &str) {
 }
 
 /// An apply finds a plan by the seat it is made as and the digest it states, of its author's own
-/// principal: any other is refused `plan_digest`, carrying nothing, and records nothing.
+/// principal: any other, made as a seat its author holds, is refused `plan_digest`, carrying
+/// nothing, and records nothing; one made as a seat its author does not hold is refused for the
+/// seat first.
 ///
 /// Scenario: ana registers `agent/eve` beside her own seat and plans `the notice` to the selection
 /// of `agent/bo` and `agent/cy` as `agent/ana`; then ana applies a digest she never made as
@@ -91,7 +93,8 @@ pub(super) fn released(world: &mut World, who: &str) {
 /// and as `agent/bo` (§5; §8.1).
 ///
 /// Expected behavior:
-/// - each of the four is refused `plan_digest`, under no rule, carrying nothing;
+/// - bo's apply as `agent/ana`, which he does not hold, is refused `not_holder`; each of the other
+///   three `plan_digest`, under no rule, carrying nothing;
 /// - nothing is recorded, and the plan still waits as it was made.
 #[test]
 fn an_apply_of_a_digest_its_author_did_not_plan_as_that_seat_is_refused_plan_digest() {
@@ -114,7 +117,8 @@ fn an_apply_of_a_digest_its_author_did_not_plan_as_that_seat_is_refused_plan_dig
 
     assert_eq!(
         refused,
-        [0, 1, 2, 3].map(|_| Ok(Err(refusal("plan_digest"))))
+        ["plan_digest", "plan_digest", "not_holder", "plan_digest"]
+            .map(|code| Ok(Err(refusal(code))))
     );
     assert_eq!(world.state.entries.len(), before);
     assert_eq!(waiting(&world, "gated act-1"), made);
