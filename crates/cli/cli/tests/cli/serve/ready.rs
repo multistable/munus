@@ -25,25 +25,29 @@ fn offered(args: &Value, token: &str, port: u16) -> Result<Value, Failed> {
 /// The ready line of a server that keeps its token in a data directory offers the start of a
 /// session at that server, which, run as printed, starts one there.
 ///
-/// Scenario: a place of the test's own, whose data directory keeps a token and whose shell sets
-/// `MUNUS_KEY` to `walk`; `server.ready` for a start on that directory, given by its whole path,
-/// with `--port 0`, in the space `kit`, that listens at the port the system chose, `7117`, where
-/// the place's plane answers; its one next action, read as a shell reads it, then run as it stands
-/// in the place.
+/// Scenario: a place of the test's own, whose data directory, named `da ta's` with a space and a
+/// quote, keeps a token, and whose shell sets `MUNUS_KEY` to `walk`; `server.ready` for a start on
+/// that directory, given by its whole path, with `--port 0`, in the space `kit`, that listens at
+/// the port the system chose, `7117`, where the place's plane answers; its one next action, read as
+/// a shell reads it, then run as it stands in the place.
 ///
 /// Expected behavior:
 /// - the ready line offers, asserted whole, `munus register --data <the directory> --port 7117
-///   --space kit`, described `Start a session at this server`: the port it listens at, not `0`;
+///   --space kit`, the directory in single quotes, its quote written `'\''`, described `Start a
+///   session at this server`: the port it listens at, not `0`;
 /// - run as printed, it starts the session `walk`, at `agent/walk`, at `http://127.0.0.1:7117`,
 ///   in the space `kit`.
 #[test]
 fn a_kept_server_s_ready_line_offers_a_start_that_runs_as_printed() -> Result<(), Failed> {
     let place = Place::new("ready-kept")?;
-    let data = place.root().join("data").to_string_lossy().into_owned();
+    let quoted = place.root().join("da ta's");
+    std::fs::rename(place.root().join("data"), &quoted)?;
+    let data = quoted.to_string_lossy().into_owned();
     let args = json!({ "data": data, "port": 0, "space": "kit" });
 
     let next = offered(&args, TOKEN, 7_117)?;
-    let command = format!("munus register --data {data} --port 7117 --space kit");
+    let written = format!("'{}'", data.replace('\'', r"'\''"));
+    let command = format!("munus register --data {written} --port 7117 --space kit");
     assert_eq!(
         next,
         json!([{ "command": command, "description": "Start a session at this server" }])
