@@ -2,7 +2,9 @@
 //! An `apply` of a plan (§5; §8.1): its author's own word on a plan's digest, which is the plan's
 //! pass. Its checks in order, the seat before any lookup (§8.1, "Which refusal"): the seat it is
 //! made as, which it names, or refused `not_holder`, recording nothing, and again after what fell
-//! due on its author's own chain (`not_holder`, which leaves the plan waiting); then the plan that
+//! due on its author's own chain (`not_holder`, which leaves the plan waiting); the hold it says it
+//! is made under, judged among the registrations that survive as a send's is (`not_holder`,
+//! `superseded`, with what fell due; §3.3, rule 3), which leaves the plan waiting; then the plan that
 //! seat last made under that digest, made by its own principal, or refused `plan_digest`, with
 //! what fell due on its author's chain; then how the plan stands: one that passed, ended, or
 //! whose expiry has come is refused `plan_ended`, with how it stopped waiting. An expiry come is
@@ -30,6 +32,7 @@ use crate::admit::send::guarded::{self, Reading};
 use crate::admit::send::opens::{self, MESSAGE, TASK};
 use crate::admit::send::{doors, looked_up, pass, undeclared, wake};
 use crate::admit::task::Order;
+use crate::parties::acting;
 use crate::rules::caps;
 use crate::rules::messages::Sent;
 use crate::saying::send::{self as said, Send};
@@ -39,7 +42,7 @@ use crate::shape::ledger::{Bookmark, Digest, Fact, Id, Name, Time};
 use crate::shape::machine::{Refusal, Values};
 use crate::shape::parties::Principal;
 use crate::shape::rules::Scope;
-use crate::shape::seats::Seat;
+use crate::shape::seats::{Live, Seat};
 use crate::time::{expiry, gated};
 
 /// The code of an apply of a digest that names no plan of its author's own as that seat (§5).
@@ -135,10 +138,17 @@ pub fn checks(
         Ok(seated) => seated,
         Err(not_holder) => return Ok(not_holder),
     };
-    let (at, fallen) = match due::survived(Some(&(seat, registrations)), now, round)? {
+    let attends = (seat, registrations);
+    let (at, fallen) = match due::survived(Some(&attends), now, round)? {
         Ok(survived) => survived,
         Err(not_holder) => return Ok(not_holder),
     };
+    let lives: Vec<&Live> = (attends.1.iter())
+        .filter(|live| !fallen.ended(&live.id))
+        .collect();
+    if let Err(code) = acting::held_under(&lives, made.under.as_ref()) {
+        return Ok(fallen.carried(refused(code, None)));
+    }
     let found = round.need::<kind::Plan>((seat.clone(), digest.clone()))?;
     let Some(found) = found
         .as_ref()
