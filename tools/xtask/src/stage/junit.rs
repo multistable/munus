@@ -209,6 +209,8 @@ pub struct Timed {
     pub class: String,
     /// The case's `name`.
     pub name: String,
+    /// The file that the report names in `file`.
+    pub file: Option<String>,
     /// The case's `time`, which the report gives in seconds.
     pub took: Duration,
 }
@@ -247,6 +249,7 @@ pub fn timed(xml: &str) -> Result<Vec<Timed>, String> {
             found.push(Timed {
                 class: attribute(&tag, "classname")?.unwrap_or_default(),
                 name: attribute(&tag, "name")?.unwrap_or_default(),
+                file: attribute(&tag, "file")?,
                 took,
             });
         }

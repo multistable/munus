@@ -2,6 +2,8 @@
 //! The rules that ast-grep runs to read the facts of [`super`], each
 //! `<language>-<fact>`, in a module of their own.
 
+use std::borrow::Cow;
+
 /// The rules that ast-grep runs to read the facts, each `<language>-<fact>`.
 /// A test is read by the text by which `TEST-005` and `TEST-017` read one,
 /// which `tests/verify/weakened.rs` holds equal: under an attribute whose
@@ -286,3 +288,74 @@ rule:
           regex: (^|\.)(raises|warns)$
 "#;
 // jscpd:ignore-end
+
+/// The rules that read a TypeScript file's facts, given to ast-grep beside
+/// [`RULES`] only for a scan of a TypeScript file ([`over`]).
+// jscpd:ignore-start: as for `RULES`
+pub const TYPESCRIPT: &str = r#"id: typescript-file
+language: TypeScript
+rule:
+  kind: program
+---
+id: typescript-test
+language: TypeScript
+rule:
+  kind: call_expression
+  inside:
+    kind: expression_statement
+    inside:
+      kind: program
+  all:
+    - has: { field: function, regex: '^test(\.(skip|todo|only))?$' }
+    - has:
+        field: arguments
+        has: { nthChild: 1, kind: string, pattern: $NAME }
+---
+id: typescript-skip
+language: TypeScript
+rule:
+  kind: call_expression
+  any:
+    - has: { field: function, regex: '^test\.(skip|todo|only)$' }
+    - all:
+        - has: { field: function, regex: ^test$ }
+        - has:
+            field: arguments
+            has:
+              kind: object
+              has:
+                any:
+                  - kind: pair
+                    has: { field: key, regex: '^(skip|todo|expectFailure)$' }
+                    not: { has: { field: value, kind: 'false' } }
+                  - kind: shorthand_property_identifier
+                    regex: '^(skip|todo|expectFailure)$'
+    - all:
+        - has: { field: function, regex: '^\w+\.(skip|todo)$' }
+        - inside: { kind: expression_statement }
+---
+id: typescript-oracle
+language: TypeScript
+rule:
+  kind: call_expression
+  has: { field: function, regex: '(^|\.)assert(\.\w+)*$' }
+---
+id: typescript-ignored
+language: TypeScript
+rule:
+  kind: comment
+  regex: ^[^\p{Alphabetic}]*ast-grep-ign0re
+"#;
+// jscpd:ignore-end
+
+/// The rules for a scan of `files`: [`RULES`], and [`TYPESCRIPT`] beside them
+/// when one of the files is a TypeScript file. A scan of no TypeScript file
+/// is given [`RULES`] alone, the command that its recorded cases hold.
+#[must_use]
+pub fn over(files: &[String]) -> Cow<'static, str> {
+    if files.iter().any(|file| file.ends_with(".ts")) {
+        Cow::Owned(format!("{RULES}---\n{TYPESCRIPT}"))
+    } else {
+        Cow::Borrowed(RULES)
+    }
+}

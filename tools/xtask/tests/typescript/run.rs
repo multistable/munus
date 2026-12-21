@@ -22,6 +22,13 @@ const FAILED: &str = include_str!("cases/node/fail.xml");
 /// Node exited 0 and printed nothing.
 const SKIPPED: &str = include_str!("cases/node/skip.xml");
 
+/// Node's report of a run in which `tests/load.test.ts` threw while it loaded, before its one test,
+/// beside the two cases of `tests/pass.test.ts` that passed; Node exited 1.
+const LOADED: &str = include_str!("cases/node/load.xml");
+
+/// What ast-grep 0.51.3 printed for the facts' rules over the two files of [`LOADED`]'s run.
+const LOADED_SCAN: &str = include_str!("cases/node/load-scan.txt");
+
 /// The tree in git with the member, a change of one of its files, the program built, and Node
 /// writing `report`.
 fn member(report: &str) -> Fake {
@@ -133,6 +140,40 @@ fn a_case_skipped_or_left_to_do_is_a_finding_at_its_file() {
             at("`a case skipped by its call` is skipped"),
             at("`a case skipped by its options` is skipped"),
             at("`a case that skips itself` is skipped, saying `not here`"),
+        ]
+    );
+}
+
+/// A test of the source that the report holds no case of is a finding at its line, beside the
+/// failure that kept it out.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`, whose `tests/` holds
+/// `load.test.ts`, which throws before its test `a case never reached` at line 6, and
+/// `pass.test.ts`, whose two tests pass; Node exits 1, its report as Node 26.15.1 wrote it, with
+/// one failed case named by the file that threw and the two cases that passed; ast-grep reads the
+/// two files as 0.51.3 did.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 1;
+/// - it gives two findings: the file that threw, at its line 1, and the test it holds, at line 6,
+///   named `a_case_never_reached`, which the run did not run; none for the tests of
+///   `pass.test.ts`, which the report holds by their names.
+#[test]
+fn a_test_of_the_source_that_the_report_holds_no_case_of_is_a_finding_at_its_line() {
+    let fake = member(LOADED)
+        .answering("node --test", exits(1, ""))
+        .answering("id: rust-test", exits(0, LOADED_SCAN))
+        .with_file("/r/sdk/typescript/tests/load.test.ts", "")
+        .with_file("/r/sdk/typescript/tests/pass.test.ts", "");
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[node] sdk/typescript/tests/load.test.ts:1: The test `tests/load.test.ts` failed: test failed. — fix: Run `node --test tests/load.test.ts` in `sdk/typescript` to read its output, and correct the test or the code.",
+            "[node] sdk/typescript/tests/load.test.ts:6: The suite of `sdk/typescript` holds the test `a_case_never_reached`, and the run did not run it. — fix: Run `node --test tests/load.test.ts` in `sdk/typescript` to read what keeps it out, and let it run; a test that must go is removed, with a `Test-Change` trailer that names it.",
         ]
     );
 }

@@ -9,7 +9,10 @@
 //! Node is started with the stage's own arguments alone, never a script of the member's
 //! `package.json`, and without the variables of [`UNSET`], so that no variable of the caller's
 //! chooses what it runs; a file that holds a test marked `only` fails. A case the run skipped or
-//! left to do is a finding, as a failed one is: the run holds no result of it.
+//! left to do is a finding, as a failed one is: the run holds no result of it; and so is a test of
+//! the source that the report holds no case of ([`held`]).
+
+pub mod held;
 
 use crate::context::Context;
 use crate::finding::lints::Staged;
@@ -109,7 +112,7 @@ impl Node {
     /// since Node's report names no case's line, else at the member's `package.json`. A reason
     /// the test gave is said; Node's report holds `true` for a call that gave none.
     #[must_use]
-    pub fn unrun(&self, context: &Context, case: &Skipped) -> Finding {
+    pub fn skipped(&self, context: &Context, case: &Skipped) -> Finding {
         let path = case.file.as_deref().map_or_else(
             || format!("{}/package.json", self.project),
             |file| relative(file, &context.root),
@@ -201,16 +204,38 @@ impl Stage for Node {
             Ok(output) => output,
             Err(failed) => return failed,
         };
-        let (failed, unrun) = match (
-            tool.cases(system, &report),
-            tool.report(system, &report, junit::skipped),
-        ) {
-            (Ok(failed), Ok(unrun)) => (failed, unrun),
-            (Err(failure), _) | (_, Err(failure)) => return Outcome::failed(failure),
+        // No report is no case: Node stopped before it wrote one, and its exit decides.
+        let Ok(xml) = system.read(&report) else {
+            return tool.judge(&invocation, &output, Vec::new());
         };
-        let failed = failed.iter().map(|case| self.finding(context, case));
-        let unrun = unrun.iter().map(|case| self.unrun(context, case));
-        let findings = failed.chain(unrun).collect();
-        tool.judge(&invocation, &output, findings)
+        let (failed, skipped) = match (junit::failed(&xml), junit::skipped(&xml)) {
+            (Ok(failed), Ok(skipped)) => (failed, skipped),
+            (Err(why), _) | (_, Err(why)) => {
+                return Outcome::failed(ToolFailure::new(
+                    "node",
+                    &format!("The report `{}` cannot be read: {why}", report.display()),
+                    &format!(
+                        "Read `{}` by hand, and run `cargo xtask verify` again.",
+                        report.display()
+                    ),
+                ));
+            }
+        };
+        let mut findings: Vec<Finding> = (failed.iter())
+            .map(|case| self.finding(context, case))
+            .chain(skipped.iter().map(|case| self.skipped(context, case)))
+            .collect();
+        let unscanned = match held::unrun(context, system, &self.project, &xml) {
+            Ok(unrun) => {
+                findings.extend(unrun);
+                None
+            }
+            Err(failed) => Some(failed),
+        };
+        let mut outcome = tool.judge(&invocation, &output, findings);
+        if let Some(failed) = unscanned {
+            outcome.absorb(failed);
+        }
+        outcome
     }
 }

@@ -177,7 +177,10 @@ registered! {
             rule: "Every test of a TypeScript member's suite runs and passes: none fails, is skipped, left to do, expected to fail or marked `only`, and each test of the source is a case of the report.",
             reason: "so that the oracle the code is tested against is itself tested",
             fix: Fix::Said("Run the test the finding names in its member's folder with `node --test`, and correct the test or the code."),
-            held: &["tools/xtask/src/stages/suites/node.rs"],
+            held: &[
+                "tools/xtask/src/stages/suites/node.rs",
+                "tools/xtask/src/stages/suites/node/held.rs",
+            ],
             case: "tools/xtask/tests/typescript/run.rs::a_failed_case_is_a_finding_at_the_line_of_its_file_where_it_threw",
             shown: None,
         },
