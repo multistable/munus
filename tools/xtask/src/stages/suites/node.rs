@@ -307,6 +307,7 @@ impl Stage for Node {
         let mut findings: Vec<Finding> = (failed.iter())
             .map(|case| self.finding(context, case))
             .chain(skipped.iter().map(|case| self.skipped(context, case)))
+            .chain(held::misplaced(context, system, &self.project))
             .collect();
         let (lines, unscanned) = match held::unrun(context, system, &self.project, &xml) {
             Ok((unrun, lines)) => {

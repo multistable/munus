@@ -104,6 +104,54 @@ pub fn files(context: &Context, system: &dyn System, project: &str) -> Vec<Strin
     files
 }
 
+/// Returns a finding for each test file of the member at `project` that is not directly in its
+/// `tests/`, where the stage's pattern finds the tests ([`super::TESTS`]): the run does not run
+/// it. The member is walked whole but for `node_modules`, which holds other packages' files.
+#[must_use]
+pub fn misplaced(context: &Context, system: &dyn System, project: &str) -> Vec<Finding> {
+    let (folder, pattern) = super::TESTS.split_once('/').unwrap_or(("", super::TESTS));
+    let ending = pattern.trim_start_matches('*');
+    let home = context.root.join(project).join(folder);
+    let mut found = Vec::new();
+    let mut folders = vec![context.root.join(project)];
+    while let Some(walked) = folders.pop() {
+        for entry in system.list(&walked) {
+            let name = entry
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned());
+            match name.as_deref() {
+                Some(name) if name.ends_with(ending) => {
+                    if entry.parent() != Some(home.as_path()) {
+                        let file = relative(&entry.to_string_lossy(), &context.root);
+                        found.push(outside(project, folder, &file));
+                    }
+                }
+                Some("node_modules") | None => {}
+                Some(_) => folders.push(entry),
+            }
+        }
+    }
+    found.sort_by(|one, other| one.path.cmp(&other.path));
+    found
+}
+
+/// The finding for the test file `file`, which is not directly in the folder `folder` of
+/// `project`.
+fn outside(project: &str, folder: &str, file: &str) -> Finding {
+    Finding::new(
+        Staged::Node,
+        file,
+        1,
+        &format!(
+            "The test file is not directly in `{project}/{folder}/`, where the member's tests live, so the run does not run it"
+        ),
+        &format!(
+            "Move it into `{project}/{folder}/`, beside the member's other test files and in no folder of its own: the stage runs `{}` there",
+            super::TESTS
+        ),
+    )
+}
+
 /// The finding for the test `name` at `line` of `file`, which its source marks to be skipped or
 /// expected to fail, and whose case passed.
 fn marked(file: &str, line: u32, name: &str) -> Finding {

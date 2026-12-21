@@ -321,3 +321,42 @@ fn a_run_that_passed_and_wrote_no_report_is_a_failed_tool() {
         ]
     );
 }
+
+/// A test file of the member that is not directly in its `tests/` is a finding at that file: the
+/// run does not run it; one under `node_modules` is another package's.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`, which holds
+/// `tests/pass.test.ts`, `tests/sub/deep.test.ts`, `src/beside.test.ts` and
+/// `node_modules/other/kept.test.ts`; Node's two cases of `tests/pass.test.ts` pass.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 1;
+/// - it gives two findings, in order, each the whole line ``[node] <file>:1: The test file is not
+///   directly in `sdk/typescript/tests/`, where the member's tests live, so the run does not run
+///   it. — fix: Move it into `sdk/typescript/tests/`, beside the member's other test files and in
+///   no folder of its own: the stage runs `tests/*.test.ts` there.``, at
+///   `sdk/typescript/src/beside.test.ts` and at `sdk/typescript/tests/sub/deep.test.ts`.
+#[test]
+fn a_test_file_not_directly_in_tests_is_a_finding_at_that_file() {
+    let fake = member(PASSED)
+        .with_file("/r/sdk/typescript/tests/pass.test.ts", "")
+        .with_file("/r/sdk/typescript/tests/sub/deep.test.ts", "")
+        .with_file("/r/sdk/typescript/src/beside.test.ts", "")
+        .with_file("/r/sdk/typescript/node_modules/other/kept.test.ts", "");
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    let line = |file: &str| {
+        format!(
+            "[node] sdk/typescript/{file}:1: The test file is not directly in `sdk/typescript/tests/`, where the member's tests live, so the run does not run it. — fix: Move it into `sdk/typescript/tests/`, beside the member's other test files and in no folder of its own: the stage runs `tests/*.test.ts` there."
+        )
+    };
+    let found: Vec<&String> = (run.out.iter())
+        .filter(|found| found.starts_with('['))
+        .collect();
+    assert_eq!(
+        found,
+        [&line("src/beside.test.ts"), &line("tests/sub/deep.test.ts")]
+    );
+}
