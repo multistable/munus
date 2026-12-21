@@ -18,7 +18,7 @@ use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Kind, Stage};
-use crate::stages::pnpm::site;
+use crate::stages::pnpm;
 use crate::system::{Invocation, System};
 
 /// The variable that names git's own folder to every git that a program runs.
@@ -82,14 +82,15 @@ impl Stage for Reuse {
 
 /// Returns every file a checkout would hold, from the root: in git, what git
 /// tracks or would track; outside git, the tree less the build folder and the
-/// folders that the stage `site` writes. A tree of which git lists nothing lies
+/// folders that the stages of the pnpm projects write ([`pnpm::written`]). A tree of which git lists nothing lies
 /// in a folder that another repository ignores, and so outside git too.
 #[must_use]
 pub fn files(context: &Context, system: &dyn System) -> Vec<String> {
     let inside = context.target.strip_prefix(&context.root).ok();
     let build = inside.map(|folder| format!("{}/", folder.to_string_lossy().replace('\\', "/")));
+    let written = pnpm::written(context);
     let checkout = |mut listed: Vec<String>| {
-        listed.retain(|path| kept(path, build.as_deref()));
+        listed.retain(|path| kept(path, build.as_deref(), &written));
         listed
     };
     let in_git = tracked(context, system).map(checkout);
@@ -99,11 +100,13 @@ pub fn files(context: &Context, system: &dyn System) -> Vec<String> {
 }
 
 /// Whether a path is one a checkout would hold: under neither the build folder,
-/// where the tree holds it, nor a folder that the stage `site` writes, nor
-/// git's own.
-fn kept(path: &str, build: Option<&str>) -> bool {
+/// where the tree holds it, nor a folder of `written`, which a stage writes,
+/// nor git's own.
+fn kept(path: &str, build: Option<&str>, written: &[String]) -> bool {
     !build.is_some_and(|build| path.starts_with(build))
-        && !site::WRITTEN.iter().any(|folder| path.starts_with(folder))
+        && !written
+            .iter()
+            .any(|folder| path.starts_with(folder.as_str()))
         && !path.split('/').any(|part| part == ".git")
 }
 
@@ -226,31 +229,42 @@ mod tests {
         assert_eq!(package("6.3.0"), "reuse[charset-normalizer]==6.3.0");
     }
 
-    /// A path under the build folder, the site's output or git's own folder is
-    /// not read, and any other is.
+    /// A path under the build folder, a folder a stage writes or git's own folder is not read,
+    /// and any other is.
     ///
-    /// Scenario: the build folder `target/`, and paths under it, under the
-    /// site's packages and its build cache, and under a folder of git's own;
-    /// then a source of the wire, a page whose name begins with `target`, and
-    /// the site's manifest; and, where the build folder lies outside the tree,
-    /// a path under a folder of the tree's own named `target`.
+    /// Scenario: the build folder `target/`, and the folders the pnpm projects' stages write:
+    /// the site's packages and its build cache, and a TypeScript member's packages; paths under
+    /// each, and under a folder of git's own; then a source of the wire, a page whose name begins
+    /// with `target`, the site's manifest and the member's source; and, where the build folder
+    /// lies outside the tree, a path under a folder of the tree's own named `target`.
     ///
     /// Expected behavior:
-    /// - none of the first four is read;
-    /// - the next three are each read, and so is the last.
+    /// - none of the first five is read;
+    /// - the next four are each read, and so is the last.
     #[test]
     fn a_path_under_the_build_folder_the_site_s_output_or_git_s_own_is_not_read() {
+        let written = [
+            "site/node_modules/".to_owned(),
+            "site/.docusaurus/".to_owned(),
+            "sdk/typescript/node_modules/".to_owned(),
+        ];
         for path in [
             "target/debug/a.d",
             "site/node_modules/x/index.js",
             "site/.docusaurus/a.json",
+            "sdk/typescript/node_modules/.bin/tsc",
             "crates/.git/HEAD",
         ] {
-            assert!(!kept(path, Some("target/")), "{path}");
+            assert!(!kept(path, Some("target/"), &written), "{path}");
         }
-        for path in ["crates/wire/src/lib.rs", "targets.md", "site/package.json"] {
-            assert!(kept(path, Some("target/")), "{path}");
+        for path in [
+            "crates/wire/src/lib.rs",
+            "targets.md",
+            "site/package.json",
+            "sdk/typescript/src/index.ts",
+        ] {
+            assert!(kept(path, Some("target/"), &written), "{path}");
         }
-        assert!(kept("target/a.md", None));
+        assert!(kept("target/a.md", None, &written));
     }
 }

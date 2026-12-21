@@ -23,8 +23,11 @@ mod unread;
 
 use fake::{Fake, exits};
 
-/// The member's manifest, which is all the fake tree holds of the member.
+/// The member's manifest.
 const MANIFEST: &str = "/r/sdk/typescript/package.json";
+
+/// The member's tools that its install links, each at `node_modules/.bin/<tool>`.
+const LINKED: [&str; 3] = ["tsc", "oxlint", "prettier"];
 
 /// cargo's message for the program in the build of the workspace's tests, cut to the fields the
 /// stage reads.
@@ -34,8 +37,11 @@ const PROGRAM: &str = r#"{"reason":"compiler-artifact","target":{"name":"munus",
 /// Whether the fake tree holds the member `sdk/typescript`.
 #[derive(Clone, Copy, Debug)]
 enum Member {
-    /// The tree holds it, its `package.json` among its files.
+    /// The tree holds it: its `package.json`, and the link of each of its tools that its install
+    /// makes.
     Held,
+    /// The tree holds it, and its install linked each of its tools but the one named.
+    Unlinked(&'static str),
     /// No folder under `sdk/` holds a `package.json`.
     Absent,
 }
@@ -47,8 +53,16 @@ fn tree(tracked: &str, member: Member) -> Fake {
         "--no-run --workspace --message-format json",
         exits(0, PROGRAM),
     );
+    let linked = |fake: Fake, missing: Option<&str>| {
+        (LINKED.iter())
+            .filter(|tool| Some(**tool) != missing)
+            .fold(fake.with_file(MANIFEST, "{}\n"), |fake, tool| {
+                fake.with_file(&format!("/r/sdk/typescript/node_modules/.bin/{tool}"), "")
+            })
+    };
     match member {
-        Member::Held => fake.with_file(MANIFEST, "{}\n"),
+        Member::Held => linked(fake, None),
+        Member::Unlinked(tool) => linked(fake, Some(tool)),
         Member::Absent => fake,
     }
 }

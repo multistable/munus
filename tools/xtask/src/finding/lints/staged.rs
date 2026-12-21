@@ -197,7 +197,7 @@ registered! {
         /// `pnpm`.
         Pnpm => Entry {
             id: "pnpm",
-            rule: "Each pnpm project's lock file matches its `package.json` and the settings it gives, and pnpm reads every setting it is given.",
+            rule: "Each pnpm project has a lock file, which matches its `package.json` and the settings it gives, and pnpm reads every setting it is given.",
             reason: "so that a project builds from the packages and under the settings it names",
             fix: Fix::Said("Run `pnpm install` in the project's folder, and keep the lock in the change; name each setting where pnpm reads it."),
             held: &["tools/xtask/src/stages/pnpm/mod.rs"],
@@ -207,7 +207,7 @@ registered! {
         /// `prettier`.
         Prettier => Entry {
             id: "prettier",
-            rule: "Every file of a TypeScript member is laid out as Prettier lays it out under the member's `.prettierrc.json`.",
+            rule: "Every file of a TypeScript member is laid out as Prettier lays it out under the member's `.prettierrc.json`, every option of which Prettier reads.",
             reason: "so that a diff shows only what changed",
             fix: Fix::Said("Run `pnpm exec prettier --config .prettierrc.json --write .` in the member's folder, and keep what it writes."),
             held: &["tools/xtask/src/stages/pnpm/typescript/report.rs"],

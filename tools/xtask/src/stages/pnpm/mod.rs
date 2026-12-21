@@ -3,11 +3,13 @@
 //! member's checks, [`typescript`]. Each starts with one install from the project's lock,
 //! [`install`], read here for every project alike.
 //!
-//! A lock that does not match the project's `package.json`, or that pnpm wrote under other
-//! settings than the project gives, is the change's finding at the lock. A setting that pnpm does
-//! not read, which it names in a warning and then installs as if the setting were not there, is a
-//! finding at the setting's line. Any other refusal is pnpm's failure, which quotes pnpm's code
-//! and its reason.
+//! A lock that is missing, that does not match the project's `package.json`, or that pnpm wrote
+//! under other settings than the project gives, is the change's finding at the lock. A setting
+//! that pnpm does not read, which it names in a warning and then installs as if the setting were
+//! not there, is a finding at the setting's line. Any other refusal is pnpm's failure, which
+//! quotes pnpm's code and its first cause, and whose fix is the install run in the project, where
+//! pnpm prints its whole message. pnpm and every tool it runs start without the variables of
+//! [`NODE_UNSET`], which would preload a module into each run of Node.
 //!
 //! Node and pnpm are pinned in `[package.metadata.pins]` of the tool's manifest, their one home,
 //! which `cargo xtask doctor` checks; pnpm's own settings for a project stand in its
@@ -22,6 +24,7 @@ use crate::context::Context;
 use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::stage::tool::{Tool, at_file};
+use crate::stages::NODE_UNSET;
 use crate::system::{Invocation, Output, System};
 
 /// How to install the projects' toolchain, as an instruction.
@@ -33,18 +36,55 @@ const OUTDATED: &str = "ERR_PNPM_OUTDATED_LOCKFILE";
 /// pnpm's code for a lockfile written under other settings than the project gives.
 const MISMATCH: &str = "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH";
 
+/// pnpm's code for a project with no lockfile, which a frozen install refuses.
+const NO_LOCKFILE: &str = "ERR_PNPM_NO_LOCKFILE";
+
 /// What pnpm says of the settings of a file that it does not know, before it names them.
 const UNKNOWN: &str = "are not recognized by this version of pnpm and were ignored:";
 
 /// What pnpm says of the `pnpm` field of `package.json`, which it no longer reads.
 const FIELD: &str = "The \"pnpm\" field in package.json is no longer read by pnpm";
 
-/// An invocation of pnpm in `folder`, with colour and the update notice turned off.
+/// An invocation of pnpm in `folder`, with colour and the update notice turned off, and without
+/// the variables of [`NODE_UNSET`].
 #[must_use]
 pub fn invocation(args: &[&str], folder: &Path) -> Invocation {
-    Invocation::new("pnpm", args, folder)
+    let invocation = Invocation::new("pnpm", args, folder)
         .with_env("NO_COLOR", "1")
-        .with_env("NO_UPDATE_NOTIFIER", "1")
+        .with_env("NO_UPDATE_NOTIFIER", "1");
+    NODE_UNSET
+        .iter()
+        .fold(invocation, |invocation, name| invocation.without_env(name))
+}
+
+/// The folders under the root that each pnpm project's stage writes, which no checkout holds:
+/// those of the portal's build, and each TypeScript member's `node_modules/`.
+#[must_use]
+pub fn written(context: &Context) -> Vec<String> {
+    let mut written: Vec<String> = site::WRITTEN
+        .iter()
+        .map(|&folder| folder.to_owned())
+        .collect();
+    written
+        .extend((context.node_projects.iter()).map(|project| format!("{project}/node_modules/")));
+    written
+}
+
+/// A path that a tool run in `project` prints from the project's folder, made a path from the
+/// root: each `.` left out, and each `..` taking back the part before it.
+#[must_use]
+pub fn from_project(project: &str, file: &str) -> String {
+    let mut parts: Vec<&str> = project.split('/').collect();
+    for part in file.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
 }
 
 /// Runs `pnpm` with `args`, an install, in the project at `project`, from the root. Returns the
@@ -71,9 +111,10 @@ pub fn install(
     Ok(dropped(project, &printed, &read))
 }
 
-/// What an install that pnpm refused says: a lock that does not match the manifest or the
-/// settings is the change's finding; anything else is pnpm's failure, which quotes pnpm's code
-/// and its reason.
+/// What an install that pnpm refused says: a lock that is missing, or that does not match the
+/// manifest or the settings, is the change's finding; anything else is pnpm's failure, which
+/// quotes pnpm's code and its first cause, and whose fix runs the install where pnpm prints its
+/// whole message.
 fn refused(project: &str, output: &Output, install: &Invocation) -> Outcome {
     let lock = format!("{project}/pnpm-lock.yaml");
     let (error, reason) = said(output);
@@ -87,6 +128,16 @@ fn refused(project: &str, output: &Output, install: &Invocation) -> Outcome {
             "The lockfile does not match `package.json`",
             &format!(
                 "Run `pnpm install` in `{project}/` and commit `pnpm-lock.yaml` with `package.json`"
+            ),
+        )]);
+    }
+    if code == Some(NO_LOCKFILE) {
+        return Outcome::found(vec![at_file(
+            Staged::Pnpm,
+            &lock,
+            "The project has no lockfile, from which alone its install runs",
+            &format!(
+                "Run `pnpm install` in `{project}/` and commit the `pnpm-lock.yaml` it writes with `package.json`"
             ),
         )]);
     }
@@ -117,13 +168,18 @@ fn refused(project: &str, output: &Output, install: &Invocation) -> Outcome {
             "`{}` ended with {ended}. It printed: {said}",
             install.short()
         ),
-        INSTALL,
+        &format!(
+            "Run `{}` in `{project}/` to read pnpm's whole message, and correct what it names",
+            install.shown()
+        ),
     ))
 }
 
 /// pnpm's line that opens with its code, `ERR_PNPM_…`, and its reason on a later line, where
-/// `output` gives them. pnpm 12 prints its code on standard error as `Error: ERR_PNPM_…`, and its
-/// reason on a later line after `╰─▶`; pnpm 10 printed both on the code's line of standard output.
+/// `output` gives them. pnpm 12 prints its code on standard error as `Error: ERR_PNPM_…`, then
+/// its causes, each on a line after `├─▶`, the last after `╰─▶`: the reason is the first, which
+/// names what failed, where the last names only the deepest cause. pnpm 10 printed both on the
+/// code's line of standard output.
 fn said(output: &Output) -> (Option<String>, Option<String>) {
     let mut lines = (output.stdout.lines())
         .chain(output.stderr.lines())
@@ -134,7 +190,8 @@ fn said(output: &Output) -> (Option<String>, Option<String>) {
     });
     let reason = error.is_some().then(|| {
         lines.find_map(|line| {
-            line.strip_prefix("╰─▶")
+            (line.strip_prefix("├─▶"))
+                .or_else(|| line.strip_prefix("╰─▶"))
                 .map(|reason| reason.trim().to_owned())
         })
     });

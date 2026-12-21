@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The member's install, which the stage `typescript` runs first, as the portal's stage runs its
-//! own: from the lock alone, with no script, and its refusals read for every pnpm project alike.
-//! Each output here is what pnpm 12.26.0 printed for a scratch member installed from the same
-//! lock, offline, with the network refused (`cases/pnpm/`).
+//! own: from the lock alone, with no script and no `.pnpmfile.mjs`, without the variables that
+//! would preload a module into each run of Node, and its refusals read for every pnpm project
+//! alike. Each output here is what pnpm 12.26.0 printed for a scratch member installed from the
+//! same lock, offline, with the network refused (`cases/pnpm/`).
 
 use xtask::finding::Exit;
 
-use crate::fake::{Answer, Fake, run, tool_lines};
+use crate::fake::{Answer, Fake, exits, run, tool_lines};
 use crate::{Member, tree};
 
 /// The tree in git with a change of the member's module, and the member held.
@@ -22,6 +23,15 @@ fn found(out: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// pnpm's refusal, printed on standard error, as an install's answer.
+fn refused(printed: &str) -> Answer {
+    Answer::Exits(1, String::new(), printed.to_owned())
+}
+
+/// The member's install, as the stage runs it.
+const INSTALL: &str =
+    "pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --ignore-pnpmfile";
+
 /// A lock that does not match the member's manifest, or that pnpm wrote under other settings,
 /// is a finding at the lock, and no tool runs.
 ///
@@ -36,7 +46,6 @@ fn found(out: &[String]) -> Vec<String> {
 /// - the second finds the lock written under other settings, quoting pnpm's reason.
 #[test]
 fn a_lock_that_does_not_match_the_manifest_or_the_settings_is_a_finding_at_the_lock() {
-    let refused = |printed: &str| Answer::Exits(1, String::new(), printed.to_owned());
     let stale = member().answering(
         "pnpm install",
         refused(include_str!("cases/pnpm/stale.txt")),
@@ -227,4 +236,136 @@ fn the_portal_s_install_finds_the_settings_pnpm_does_not_read() {
         ]
     );
     assert!(fake.ran("pnpm run build"));
+}
+
+/// A project with no lock is a finding at the lock, and no tool runs.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; the install exits 1, printing on
+/// standard error what pnpm 12.26.0 printed for a member whose `pnpm-lock.yaml` was removed:
+/// `ERR_PNPM_NO_LOCKFILE`.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1, with the one finding ``[pnpm] sdk/typescript/pnpm-lock.yaml:1: The
+///   project has no lockfile, from which alone its install runs.``, whose fix writes the lock;
+/// - no tool of the member runs, and no tool failed.
+#[test]
+fn a_project_with_no_lock_is_a_finding_at_the_lock() {
+    let fake = member().answering(
+        "pnpm install",
+        refused(include_str!("cases/pnpm/nolock.txt")),
+    );
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        found(&run.out),
+        [
+            "[pnpm] sdk/typescript/pnpm-lock.yaml:1: The project has no lockfile, from which alone its install runs. — fix: Run `pnpm install` in `sdk/typescript/` and commit the `pnpm-lock.yaml` it writes with `package.json`."
+        ]
+    );
+    assert_eq!(fake.lines("pnpm exec"), Vec::<String>::new());
+    assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
+}
+
+/// Any other refusal of pnpm is its failure, which quotes pnpm's code and its first cause, and
+/// whose fix runs the install where pnpm prints its whole message.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; the install exits 1, printing on
+/// standard error what pnpm 12.26.0 printed with an empty store and the network refused:
+/// `ERR_PNPM_TARBALL_FETCH_TARBALL`, then six causes, the first naming the package it failed to
+/// fetch and the last only the lookup of an address.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 2, with one tool line: `pnpm` failed, quoting the code and the first
+///   cause, `Failed to fetch https://registry.npmjs.org/skin-tone/-/skin-tone-2.0.0.tgz: …`;
+/// - its fix is to run the stage's install in `sdk/typescript/` to read pnpm's whole message, and
+///   says nothing of installing Node and pnpm;
+/// - no tool of the member runs.
+#[test]
+fn any_other_refusal_of_pnpm_says_its_first_cause_and_how_to_read_it_whole() {
+    let fake = member().answering(
+        "pnpm install",
+        refused(include_str!("cases/pnpm/nonet.txt")),
+    );
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    let lines = tool_lines(&run.err);
+    assert_eq!(lines.len(), 1, "{lines:#?}");
+    assert!(
+        lines[0].starts_with(
+            "tool `pnpm` failed: `pnpm install` ended with code 1. It printed: ERR_PNPM_TARBALL_FETCH_TARBALL Failed to fetch https://registry.npmjs.org/skin-tone/-/skin-tone-2.0.0.tgz: error sending request"
+        ) && lines[0].ends_with(&format!(
+            " — fix: Run `{INSTALL}` in `sdk/typescript/` to read pnpm's whole message, and correct what it names."
+        )),
+        "{}",
+        lines[0]
+    );
+    assert!(
+        !lines[0].contains("Install the Node and pnpm"),
+        "{}",
+        lines[0]
+    );
+    assert_eq!(fake.lines("pnpm exec"), Vec::<String>::new());
+}
+
+/// pnpm, and each tool it runs, starts without the variables that would preload a module into
+/// each run of Node, and with colour turned off.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; the caller's environment sets
+/// `NODE_OPTIONS` to a module to preload and `NODE_TEST_CONTEXT` to `child`; every tool passes.
+///
+/// Expected behavior:
+/// - the install and each of the three tools runs, four runs of pnpm;
+/// - none finds `NODE_OPTIONS` or `NODE_TEST_CONTEXT` set;
+/// - each finds `NO_COLOR` set to `1`.
+#[test]
+fn pnpm_and_each_tool_start_without_node_s_options_and_with_no_colour() {
+    let fake = member()
+        .with_var("NODE_OPTIONS", "--require=/r/exits.js")
+        .with_var("NODE_TEST_CONTEXT", "child")
+        .answering(
+            "exec oxlint",
+            exits(0, include_str!("cases/oxlint/clean.txt")),
+        );
+
+    run("verify --fast", &fake);
+
+    assert_eq!(fake.lines("pnpm ").len(), 4);
+    assert_eq!(fake.found("pnpm ", "NODE_OPTIONS"), vec![None; 4]);
+    assert_eq!(fake.found("pnpm ", "NODE_TEST_CONTEXT"), vec![None; 4]);
+    assert_eq!(
+        fake.found("pnpm ", "NO_COLOR"),
+        vec![Some("1".to_owned()); 4]
+    );
+}
+
+/// Outside git, the licence stage leaves out the packages that the member's install wrote, as it
+/// leaves out the portal's.
+///
+/// Scenario: outside git, where git lists no file, the tree holds the member's `package.json`, its
+/// `src/index.ts`, and a link that its install wrote, `node_modules/.bin/tsc`, with no licence.
+///
+/// Expected behavior:
+/// - `reuse` is given the member's `package.json` and `src/index.ts` to read, and nothing under
+///   its `node_modules/`.
+#[test]
+fn outside_git_the_licence_check_leaves_out_what_the_member_s_install_wrote() {
+    let fake = Fake::clean()
+        .answering("git ls-files", exits(128, ""))
+        .with_file("/r/sdk/typescript/package.json", "{}\n")
+        .with_file("/r/sdk/typescript/src/index.ts", "")
+        .with_file("/r/sdk/typescript/node_modules/.bin/tsc", "");
+
+    run("verify --fast", &fake);
+
+    let given: Vec<String> = (fake.copied().into_iter().flat_map(|(_, files)| files))
+        .filter(|file| file.starts_with("sdk/typescript/"))
+        .collect();
+    assert_eq!(
+        given,
+        ["sdk/typescript/package.json", "sdk/typescript/src/index.ts"]
+    );
 }

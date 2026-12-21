@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The member's checks, the stage named `typescript`, after its install (`install`): `tsc`,
-//! oxlint and Prettier, each the member's own, run by pnpm. Each output here is what TypeScript
-//! 7.0.2, oxlint 1.96.0 with oxlint-tsgolint 7.0.2009, or Prettier 3.10.2 printed for a scratch
-//! member installed by pnpm 12.26.0 from the same lock, offline, with the network refused
-//! (`cases/{pnpm,tsc,oxlint,prettier}/`).
+//! oxlint and Prettier, each the member's own, linked by its install and run by pnpm. Each output
+//! here is what TypeScript 7.0.2, oxlint 1.96.0 with oxlint-tsgolint 7.0.2009, or Prettier 3.10.2
+//! printed for a scratch member installed by pnpm 12.26.0 from the same lock, offline, with the
+//! network refused (`cases/{tsc,oxlint,prettier}/`).
 
 use xtask::finding::Exit;
 
@@ -14,6 +14,9 @@ use crate::{Member, tree};
 fn member() -> Fake {
     tree("M\0sdk/typescript/src/index.ts\0", Member::Held)
 }
+
+/// The fix of an error of the compiler at the member's configuration.
+const CONFIGURATION_FIX: &str = " — fix: Correct the member's configuration, `tsconfig.json`, or the path it is given by; `pnpm exec tsc --project tsconfig.json --noEmit` in `sdk/typescript` prints the compiler's whole message.";
 
 /// The lines that the stage printed of its own: each finding whose path is in the member.
 fn found(out: &[String]) -> Vec<String> {
@@ -31,7 +34,7 @@ fn found(out: &[String]) -> Vec<String> {
 ///
 /// Expected behavior:
 /// - pnpm runs, in `/r/sdk/typescript`: `pnpm install --frozen-lockfile --prefer-offline
-///   --ignore-scripts`, then `pnpm exec tsc --project /r/sdk/typescript/tsconfig.json --noEmit
+///   --ignore-scripts --ignore-pnpmfile`, then `pnpm exec tsc --project /r/sdk/typescript/tsconfig.json --noEmit
 ///   --pretty false`, `pnpm exec oxlint --config /r/sdk/typescript/.oxlintrc.json --type-aware
 ///   --format json --deny-warnings .` and `pnpm exec prettier --config
 ///   /r/sdk/typescript/.prettierrc.json --list-different .`, in that order;
@@ -48,7 +51,7 @@ fn the_member_is_installed_from_its_lock_then_each_tool_runs_with_its_configurat
     assert_eq!(
         fake.lines("pnpm "),
         [
-            "pnpm install --frozen-lockfile --prefer-offline --ignore-scripts",
+            "pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --ignore-pnpmfile",
             "pnpm exec tsc --project /r/sdk/typescript/tsconfig.json --noEmit --pretty false",
             "pnpm exec oxlint --config /r/sdk/typescript/.oxlintrc.json --type-aware --format json --deny-warnings .",
             "pnpm exec prettier --config /r/sdk/typescript/.prettierrc.json --list-different .",
@@ -102,7 +105,8 @@ fn each_error_of_the_compiler_is_a_finding_under_its_code_at_its_line() {
 /// at line 3 of `tsconfig.json`, as TypeScript 7.0.2 did for an option named `strictt`.
 ///
 /// Expected behavior:
-/// - `verify --fast` exits 1, with the one finding `TS5023` at `sdk/typescript/tsconfig.json:3`.
+/// - `verify --fast` exits 1, with the one finding `TS5023` at `sdk/typescript/tsconfig.json:3`,
+///   whose fix speaks of the member's configuration, not of a type.
 #[test]
 fn an_option_the_compiler_does_not_know_is_a_finding_at_its_line() {
     let fake = member().answering("exec tsc", exits(1, include_str!("cases/tsc/config.txt")));
@@ -115,7 +119,7 @@ fn an_option_the_compiler_does_not_know_is_a_finding_at_its_line() {
     assert!(
         lines[0].starts_with(
             "[TS5023] sdk/typescript/tsconfig.json:3: Unknown compiler option 'strictt'."
-        ),
+        ) && lines[0].ends_with(CONFIGURATION_FIX),
         "{}",
         lines[0]
     );
@@ -130,7 +134,8 @@ fn an_option_the_compiler_does_not_know_is_a_finding_at_its_line() {
 ///
 /// Expected behavior:
 /// - `verify --fast` exits 1, with the one finding `TS5058` at `sdk/typescript/tsconfig.json:1`,
-///   saying what the compiler said.
+///   saying what the compiler said, whose fix speaks of the member's configuration, not of a
+///   type.
 #[test]
 fn an_error_of_the_compiler_at_no_file_is_a_finding_at_its_configuration() {
     let fake = member().answering("exec tsc", exits(1, include_str!("cases/tsc/noconfig.txt")));
@@ -143,7 +148,7 @@ fn an_error_of_the_compiler_at_no_file_is_a_finding_at_its_configuration() {
     assert!(
         lines[0].starts_with(
             "[TS5058] sdk/typescript/tsconfig.json:1: The specified path does not exist: '/r/sdk/typescript/tsconfig.json'."
-        ),
+        ) && lines[0].ends_with(CONFIGURATION_FIX),
         "{}",
         lines[0]
     );
@@ -272,19 +277,28 @@ fn a_change_outside_the_member_does_not_run_its_checks() {
     );
 }
 
-/// A tool that the member's install did not bring is a failed tool that names its package.
+/// A tool that the member's install did not link is a failed tool that names its package, and no
+/// program of its name elsewhere runs in its place.
 ///
-/// Scenario: in git, a change of the member's `src/index.ts`; `pnpm exec prettier` exits 1,
-/// printing on standard error what pnpm 12.26.0 printed for a command no package of the member
-/// brings: `Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL`, then `Command "…" not found`.
+/// Scenario: in git, a change of the member's `src/index.ts`; the member's install linked `tsc`
+/// and `oxlint` but no `prettier`; a program that `pnpm exec prettier` would find on `PATH`
+/// passes, listing no file.
 ///
 /// Expected behavior:
-/// - `verify --fast` exits 2, with one tool line: `prettier` failed, found in no package of the
-///   member, and its fix names `prettier` in the member's `devDependencies`.
+/// - `verify --fast` exits 2, with one tool line: `prettier` failed, not linked by the install,
+///   and its fix names `prettier` in the member's `devDependencies`;
+/// - `pnpm exec prettier` does not run, and the member's two other tools do.
 #[test]
-fn a_tool_the_install_did_not_bring_is_a_failed_tool_naming_its_package() {
-    let missing = include_str!("cases/pnpm/exec-missing.txt").replace("no-such-tool", "prettier");
-    let fake = member().answering("exec prettier", Answer::Exits(1, String::new(), missing));
+fn a_tool_the_install_did_not_link_is_a_failed_tool_and_nothing_runs_in_its_place() {
+    let fake = tree(
+        "M\0sdk/typescript/src/index.ts\0",
+        Member::Unlinked("prettier"),
+    )
+    .answering(
+        "exec oxlint",
+        exits(0, include_str!("cases/oxlint/clean.txt")),
+    )
+    .answering("exec prettier", exits(0, ""));
 
     let run = run("verify --fast", &fake);
 
@@ -292,7 +306,162 @@ fn a_tool_the_install_did_not_bring_is_a_failed_tool_naming_its_package() {
     assert_eq!(
         tool_lines(&run.err),
         [
-            "tool `prettier` failed: `pnpm exec prettier` found no `prettier` in `sdk/typescript`, which the install did not bring. — fix: Name `prettier` in the `devDependencies` of `sdk/typescript/package.json`, run `pnpm install` there, and keep the lock in the change."
+            "tool `prettier` failed: The install of `sdk/typescript` linked no `node_modules/.bin/prettier`: it did not bring `prettier`, and no program of that name elsewhere is run in its place. — fix: Name `prettier` in the `devDependencies` of `sdk/typescript/package.json`, run `pnpm install` there, and keep the lock in the change."
+        ]
+    );
+    assert_eq!(fake.lines("exec prettier"), Vec::<String>::new());
+    assert_eq!(fake.lines("pnpm exec").len(), 2);
+}
+
+/// A warning of the linter is a finding, as an error is.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; oxlint exits 1, its JSON report as
+/// oxlint 1.96.0 wrote it under `--deny-warnings` for a configuration that names
+/// `eslint/no-debugger` a warning: a `debugger` at line 2 of `src/debug.ts`, of severity
+/// `warning`.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1, with the one finding `eslint(no-debugger)` at
+///   `sdk/typescript/src/debug.ts:2`, and no tool failed.
+#[test]
+fn a_warning_of_the_linter_is_a_finding_as_an_error_is() {
+    let fake = member().answering(
+        "exec oxlint",
+        exits(1, include_str!("cases/oxlint/warn.txt")),
+    );
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        found(&run.out),
+        [
+            "[eslint(no-debugger)] sdk/typescript/src/debug.ts:2: `debugger` statement is not allowed. — fix: Remove the debugger statement."
+        ]
+    );
+    assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
+}
+
+/// An option of the formatter's configuration that it does not know is a finding at the
+/// configuration, and any other warning it prints is one at the member, each said once.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; Prettier exits 0, listing no file,
+/// printing on standard error what Prettier 3.10.2 printed for a configuration naming
+/// `printWidht`, once for each file it read; in a second run, what it printed for a
+/// configuration naming `jsxBracketSameLine`, an option it no longer reads.
+///
+/// Expected behavior:
+/// - the first run exits 1, with the one finding `prettier` at
+///   `sdk/typescript/.prettierrc.json:1`, quoting `Ignored unknown option { printWidht: 100 }`;
+/// - the second exits 1, with the one finding `prettier` at `sdk/typescript:1`, quoting
+///   `jsxBracketSameLine is deprecated.`.
+#[test]
+fn an_option_the_formatter_does_not_know_is_a_finding_at_its_configuration() {
+    let warned = |printed: &str| Answer::Exits(0, String::new(), printed.to_owned());
+    let unknown = member().answering(
+        "exec prettier",
+        warned(include_str!("cases/prettier/unknown.txt")),
+    );
+    let deprecated = member().answering(
+        "exec prettier",
+        warned(include_str!("cases/prettier/deprecated.txt")),
+    );
+
+    let (unknown_run, deprecated_run) = (
+        run("verify --fast", &unknown),
+        run("verify --fast", &deprecated),
+    );
+
+    assert_eq!(unknown_run.exit, Exit::Findings);
+    assert_eq!(
+        found(&unknown_run.out),
+        [
+            "[prettier] sdk/typescript/.prettierrc.json:1: Prettier does not know an option of the configuration, and formats as if it were not there. It printed: Ignored unknown option { printWidht: 100 }. Did you mean printWidth? — fix: Name an option that Prettier reads, as its line says, or remove it."
+        ]
+    );
+    assert_eq!(deprecated_run.exit, Exit::Findings);
+    let said: Vec<&String> = (deprecated_run.out.iter())
+        .filter(|line| line.starts_with("[prettier] sdk/typescript:1: "))
+        .collect();
+    assert_eq!(said.len(), 1, "{:#?}", deprecated_run.out);
+    assert!(
+        said[0].starts_with(
+            "[prettier] sdk/typescript:1: Prettier printed: jsxBracketSameLine is deprecated."
+        ),
+        "{}",
+        said[0]
+    );
+}
+
+/// A formatter that ends with the code by which it says it could not do its work is a failed
+/// tool, beside the files it listed.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; Prettier exits 2, as Prettier
+/// 3.10.2 did, listing `src/ugly.ts` and printing on standard error that it could not parse
+/// `src/syntax.ts`.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1, as a run with a finding does, whatever tool failed beside it;
+/// - its one `prettier` finding is at `sdk/typescript/src/ugly.ts:1`: the error is not said twice;
+/// - one tool line says that `prettier` failed with code 2, quoting its first error, the syntax
+///   error of `src/syntax.ts`.
+#[test]
+fn a_formatter_that_could_not_do_its_work_is_a_failed_tool_beside_its_list() {
+    let fake = member().answering(
+        "exec prettier",
+        Answer::Exits(
+            2,
+            include_str!("cases/prettier/syntax-out.txt").to_owned(),
+            include_str!("cases/prettier/syntax.txt").to_owned(),
+        ),
+    );
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    let found: Vec<&String> = (run.out.iter())
+        .filter(|line| line.starts_with("[prettier]"))
+        .collect();
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(
+        found[0].starts_with("[prettier] sdk/typescript/src/ugly.ts:1: "),
+        "{}",
+        found[0]
+    );
+    let lines = tool_lines(&run.err);
+    assert_eq!(lines.len(), 1, "{lines:#?}");
+    assert!(
+        lines[0].starts_with("tool `prettier` failed: `pnpm exec prettier")
+            && lines[0].contains("ended with code 2, by which it says it could not do its work. It printed: src/syntax.ts: SyntaxError: Variable declaration expected. (1:14)"),
+        "{}",
+        lines[0]
+    );
+}
+
+/// An error of the compiler in a file outside the member is a finding at that file's own path.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`, whose configuration takes in
+/// `../shared/*.ts`; `tsc` exits 1, printing two errors at line 1 of `../shared/far.ts`, as
+/// TypeScript 7.0.2 did.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1, with `TS1287` and `TS2322`, each at `sdk/shared/far.ts:1`.
+#[test]
+fn an_error_of_the_compiler_outside_the_member_is_a_finding_at_its_own_path() {
+    let fake = member().answering("exec tsc", exits(1, include_str!("cases/tsc/far.txt")));
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    let heads: Vec<String> = (run.out.iter())
+        .filter(|line| line.starts_with("[TS"))
+        .filter_map(|line| line.split(": ").next().map(str::to_owned))
+        .collect();
+    assert_eq!(
+        heads,
+        [
+            "[TS1287] sdk/shared/far.ts:1",
+            "[TS2322] sdk/shared/far.ts:1"
         ]
     );
 }
