@@ -10,7 +10,7 @@ Its code is `generic`: a refusal that no other code describes. A command that me
 
 ## What to do
 
-By `cause`: `in_clear`, write the server `https://<host>`; `certificate`, add the authority that issued its certificate where this machine trusts certificates, or tell whoever runs the server; `handshake`, name its `https` port. Never write `http://` to get past it.
+By `cause`: `in_clear`, name the server `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register` again; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.
 
 ## Details
 

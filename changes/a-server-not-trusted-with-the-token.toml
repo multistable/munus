@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 kind = "added"
 breaks = false
-surfaces = ["munus-wire", "output.v1", "description.v1", "registry.v1"]
-text = "The registry holds `server_untrusted`, under the code `generic`, with one key, `cause`: `in_clear`, a server written `http://` whose host is on the public internet; `certificate`, a certificate this machine does not trust for the server's host; or `handshake`, no TLS the client speaks; in each, nothing was sent. The command line refuses so a call it did not make because it cannot trust the server with the token, and every leaf that calls a server lists it."
+surfaces = ["munus-wire", "output.v1", "description.v1", "registry.v1", "munus front"]
+text = "The registry holds `server_untrusted`, under the code `generic`, with one key, `cause`: `in_clear`, a server written `http://` whose host is on the public internet; `certificate`, a certificate this machine does not trust for the server's host; or `handshake`, no TLS the client speaks; in each, nothing was sent. The command line refuses so a call it did not make because it cannot trust the server with the token, every leaf that calls a server lists it and offers `munus describe server_untrusted` after it, and `munus front` lives through it as through a munus out of reach, trying again from a second to thirty apart and saying its cause once."

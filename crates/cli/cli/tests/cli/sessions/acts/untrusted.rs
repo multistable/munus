@@ -60,6 +60,8 @@ fn sent_to(place: &Place, server: &str) -> Result<(Value, u8), Failed> {
 /// - the first is refused `server_untrusted`, its cause `certificate`, exit class 1; the server
 ///   took one connection and heard no request;
 /// - the second is refused so, its cause `in_clear`, exit class 1;
+/// - each offers `munus describe server_untrusted` as what may follow, which says each cause's
+///   move;
 /// - neither session keeps an act.
 #[test]
 fn an_act_at_a_server_not_trusted_with_the_token_is_refused_server_untrusted() -> Result<(), Failed>
@@ -75,6 +77,8 @@ fn an_act_at_a_server_not_trusted_with_the_token_is_refused_server_untrusted() -
         assert_eq!(output["error"]["reason"], "server_untrusted", "{output}");
         assert_eq!(output["error"]["details"]["cause"], cause, "{output}");
         assert_eq!(*exit, 1, "{output}");
+        let next = &output["next_actions"][0]["command"];
+        assert_eq!(next, "munus describe server_untrusted", "{output}");
     }
     assert_eq!((server.taken(), server.rest().len()), (1, 0));
     for place in [&secured, &in_clear] {
