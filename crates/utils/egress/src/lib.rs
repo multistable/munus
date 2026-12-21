@@ -21,8 +21,8 @@
 //!    its body. An answer of any status is the call's answer, a redirect among them, whose
 //!    `Location` is never followed.
 //!
-//! An egress calls `http` alone unless it is secured: the doors' egress is never, so a bell is
-//! rung in `http` alone, as before.
+//! An egress calls `http` alone unless it is secured, as the A2A front's is: then
+//! a public address is called over `https` alone, whatever range the policy names.
 //!
 //! What the crate caps ([`Caps`]): the time to connect, the handshake of `https` among it, the size
 //! of the answer's body, and the calls made at once by one `Egress`; and the whole call,
@@ -95,8 +95,8 @@ pub enum Unanswered {
     /// The URL's scheme is one this egress does not call: `https`, where it was not secured, and
     /// every other but `http`.
     Scheme(String),
-    /// A secured egress was asked to call `http` to an address outside every range its policy
-    /// names: a public address is called over `https` alone.
+    /// A secured egress was asked to call `http` to an address its policy does not name: a public
+    /// address, whatever range holds it, is called over `https` alone.
     Unencrypted(IpAddr),
     /// The handshake over `https` failed: the server's certificate is not one the trust holds for
     /// the URL's host, or no TLS both ends speak was found.
@@ -173,8 +173,9 @@ impl<R: Resolve> Egress<R> {
     }
 
     /// Returns why a call to `url` is refused before any resolution, where it is: a URL the crate
-    /// does not call, or a host written as an address the policy does not allow; none where only
-    /// a call can tell, as for a name, which may resolve to another address at each call.
+    /// does not call, a host written as an address the policy does not allow, or, for a secured
+    /// egress, `http` to a host written as an address its policy does not name; none where only a
+    /// call can tell, as for a name, which may resolve to another address at each call.
     #[must_use]
     pub fn refuses(&self, url: &str) -> Option<Unanswered> {
         let target = match self.target(url) {
@@ -183,6 +184,9 @@ impl<R: Resolve> Egress<R> {
         };
         match target.host.parse::<IpAddr>() {
             Ok(address) if !self.policy.allows(address) => Some(Unanswered::Forbidden(address)),
+            Ok(address) if self.unencrypted(&target, address) => {
+                Some(Unanswered::Unencrypted(address))
+            }
             Ok(_) | Err(_) => None,
         }
     }
@@ -230,6 +234,12 @@ impl<R: Resolve> Egress<R> {
         Ok(target)
     }
 
+    /// Whether a call to `target` at `address` is one this egress, secured, never makes in plain:
+    /// `http` to an address its policy does not name.
+    fn unencrypted(&self, target: &call::Target, address: IpAddr) -> bool {
+        target.scheme == Scheme::Http && self.tls.is_some() && !self.policy.names(address)
+    }
+
     /// Makes the call `request` says to `url`, with no cap on the whole time.
     async fn called(
         &self,
@@ -239,7 +249,7 @@ impl<R: Resolve> Egress<R> {
         let target = self.target(url)?;
         let _slot = (self.slots.acquire().await).map_err(|_| Unanswered::Unreached)?;
         let address = self.checked(&target).await?;
-        if target.scheme == Scheme::Http && self.tls.is_some() && !self.policy.names(address.ip()) {
+        if self.unencrypted(&target, address.ip()) {
             return Err(Unanswered::Unencrypted(address.ip()));
         }
         let late = |_| Unanswered::TimedOut;

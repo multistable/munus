@@ -225,3 +225,79 @@ fn a_secured_egress_calls_http_only_to_a_range_its_policy_names() {
     assert_eq!(asked[0].body, Vec::<u8>::new());
     assert_eq!(outside, Err(Unanswered::Unencrypted(public.ip())));
 }
+
+/// A range that holds public addresses lets a secured egress call none of them over `http`: a
+/// public address is called over `https` alone, whatever its policy names.
+///
+/// Scenario: an egress secured, whose policy names `93.184.0.0/16`, `0.0.0.0/0` and `::/0`, and
+/// whose scripted resolver gives `agent.example` a public address, gets
+/// `http://93.184.215.14/card` and `http://agent.example/card`.
+///
+/// Expected behavior:
+/// - each fails `Unencrypted`, naming the public address, as for one no range names.
+#[test]
+fn a_range_naming_public_addresses_lets_no_http_reach_them() {
+    let public: SocketAddr = "93.184.215.14:80".parse().unwrap();
+    let resolver = Scripted {
+        answers: BTreeMap::from([("agent.example".to_owned(), vec![vec![public]])]),
+        ..Scripted::default()
+    };
+    let policy = Policy::read(&["93.184.0.0/16", "0.0.0.0/0", "::/0"]).unwrap();
+    let wide = (Egress::resolving(policy, Caps::STANDARD, resolver))
+        .secured(&Trust::Bundle(authority().pem().into_bytes()))
+        .unwrap();
+
+    let answered = run(async {
+        [
+            wide.get("http://93.184.215.14/card", &[], WITHIN).await,
+            wide.get("http://agent.example/card", &[], WITHIN).await,
+        ]
+    });
+
+    let unencrypted = Err(Unanswered::Unencrypted(public.ip()));
+    assert_eq!(answered, [unencrypted.clone(), unencrypted]);
+}
+
+/// A secured egress refuses, before any resolution, an `http` URL whose host is written as a
+/// public address, since no call can ever be made there; a name is left to the call.
+///
+/// Scenario: an egress secured, whose policy names `127.0.0.1` and `0.0.0.0/0`, asked of
+/// `http://93.184.215.14/bell`, `http://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/bell`,
+/// `http://[::ffff:93.184.215.14]/bell`, `http://127.0.0.1/bell`, `http://door.example/bell` and
+/// `https://93.184.215.14/bell`.
+///
+/// Expected behavior:
+/// - the three public addresses in `http` are refused `Unencrypted`, each naming its address;
+/// - the named address, the name and the public address in `https` are refused nothing.
+#[test]
+fn a_secured_egress_refuses_http_written_at_a_public_address() {
+    let egress = (Egress::new(
+        Policy::read(&["127.0.0.1", "0.0.0.0/0"]).unwrap(),
+        Caps::STANDARD,
+    ))
+    .secured(&Trust::Bundle(authority().pem().into_bytes()))
+    .unwrap();
+    let urls = [
+        "http://93.184.215.14/bell",
+        "http://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/bell",
+        "http://[::ffff:93.184.215.14]/bell",
+        "http://127.0.0.1/bell",
+        "http://door.example/bell",
+        "https://93.184.215.14/bell",
+    ];
+
+    let refused = urls.map(|url| egress.refuses(url));
+
+    let unencrypted = |address: &str| Some(Unanswered::Unencrypted(address.parse().unwrap()));
+    assert_eq!(
+        refused,
+        [
+            unencrypted("93.184.215.14"),
+            unencrypted("2606:2800:21f:cb07:6820:80da:af6b:8b2c"),
+            unencrypted("::ffff:93.184.215.14"),
+            None,
+            None,
+            None,
+        ]
+    );
+}

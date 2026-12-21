@@ -106,3 +106,35 @@ fn an_ipv4_address_inside_ipv6_is_read_as_itself_in_every_form() {
         [false, false, false, false, true, true, true, true, true]
     );
 }
+
+/// A policy names an address that is not public in a range it names, and never a public one,
+/// whatever range holds it, so that a secured egress calls a public address over `https` alone.
+///
+/// Scenario: a policy that names `93.184.0.0/16`, `0.0.0.0/0`, `::/0` and `10.0.0.0/8`, asked of a
+/// public IPv4 and IPv6 address, the public IPv4 address written inside IPv6, and a private
+/// address; and the empty policy, asked of the same.
+///
+/// Expected behavior:
+/// - the policy names the private address alone;
+/// - both allow every address but the private one, which only the first allows.
+#[test]
+fn a_policy_names_no_public_address_whatever_range_holds_it() {
+    let addresses = [
+        "93.184.215.14",
+        "2606:2800:21f:cb07:6820:80da:af6b:8b2c",
+        "::ffff:93.184.215.14",
+        "10.0.0.1",
+    ]
+    .map(|text| text.parse::<IpAddr>().unwrap());
+    let named = Policy::read(&["93.184.0.0/16", "0.0.0.0/0", "::/0", "10.0.0.0/8"]).unwrap();
+    let empty = Policy::default();
+
+    let names = addresses.map(|address| named.names(address));
+    let allows = addresses.map(|address| (named.allows(address), empty.allows(address)));
+
+    assert_eq!(names, [false, false, false, true]);
+    assert_eq!(
+        allows,
+        [(true, true), (true, true), (true, true), (true, false)]
+    );
+}

@@ -56,7 +56,9 @@ const METADATA: [IpAddr; 6] = [
     IpAddr::V6(Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x23)),
 ];
 
-/// What a host allows of the addresses that are not public: the ranges it names.
+/// What a host allows of the addresses that are not public: the ranges it names. A range names
+/// the addresses it holds that are not public; a public address needs no naming, and a range that
+/// holds one lets a secured egress call it over `https` alone.
 ///
 /// # Examples
 ///
@@ -68,6 +70,7 @@ const METADATA: [IpAddr; 6] = [
 /// assert!(!policy.allows("10.0.0.1".parse().unwrap()));
 /// assert!(policy.allows("93.184.215.14".parse().unwrap()));
 /// assert!(!Policy::read(&["169.254.0.0/16"]).unwrap().allows("169.254.169.254".parse().unwrap()));
+/// assert!(!Policy::read(&["0.0.0.0/0"]).unwrap().names("93.184.215.14".parse().unwrap()));
 /// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Policy {
@@ -121,12 +124,15 @@ impl Policy {
         self
     }
 
-    /// Whether `address` is in a range the policy names: one the host allowed beside the public
-    /// addresses, which a secured egress may call over `http`.
+    /// Whether `address` is one that is not public, in a range the policy names: one the host
+    /// allowed beside the public addresses, which a secured egress may call over `http`. A public
+    /// address needs no naming, and is never named, whatever range holds it.
     #[must_use]
     pub fn names(&self, address: IpAddr) -> bool {
         let address = unwrapped(address);
-        self.allows(address) && self.allowed.iter().any(|range| range.contains(&address))
+        special(address)
+            && self.allows(address)
+            && self.allowed.iter().any(|range| range.contains(&address))
     }
 
     /// Whether a call may reach `address`.

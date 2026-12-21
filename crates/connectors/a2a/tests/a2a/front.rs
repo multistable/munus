@@ -213,29 +213,32 @@ fn what_an_https_card_earned_is_not_good_for_http() {
 }
 
 /// An interface over plain `http` on a public address is refused at start, though its card is
-/// read over `http` from the machine itself, before anything is sent to the interface.
+/// read over `http` from the machine itself, before anything is sent to the interface, and though
+/// `--allow` names a range that holds it: a range names the addresses that are not public.
 ///
 /// Scenario: a card at `card.test`, resolved to 127.0.0.1, whose interface is at
-/// `http://public.test/rpc`, resolved to 93.184.216.34; started with no `--allow`.
+/// `http://public.test/rpc`, resolved to 93.184.216.34; started with no `--allow`, then with
+/// `--allow 93.184.0.0/16,0.0.0.0/0`.
 ///
 /// Expected behavior:
-/// - `agent_unfit`, `address`, naming 93.184.216.34.
+/// - each `agent_unfit`, `address`, naming 93.184.216.34.
 #[test]
 fn an_interface_over_plain_http_on_a_public_address_is_refused_at_start() {
-    let agent = Scripted::answering(vec![(200, card("http://public.test/rpc"))]);
+    let agent = Scripted::answering(vec![(200, card("http://public.test/rpc")); 2]);
     let resolver = Scripting::default();
     resolver.set("card.test", vec!["127.0.0.1"]);
     resolver.set("public.test", vec!["93.184.216.34"]);
     let at = format!("http://card.test:{}/card.json", agent.at.port());
+    let public = ["93.184.0.0/16".to_owned(), "0.0.0.0/0".to_owned()];
 
-    let refused = run(reached(&at, &[], Some(token("interface-plain")), resolver))
-        .err()
-        .unwrap();
+    let refused = [&[][..], &public[..]].map(|allow| {
+        let started = reached(&at, allow, Some(token("interface-plain")), resolver.clone());
+        let refused = run(started).err().unwrap();
+        (refused.details()["why"].clone(), refused.details()["named"].clone())
+    });
 
-    assert_eq!(
-        (&refused.details()["why"], &refused.details()["named"]),
-        (&json!("address"), &json!("93.184.216.34"))
-    );
+    let named = (json!("address"), json!("93.184.216.34"));
+    assert_eq!(refused, [named.clone(), named]);
 }
 
 /// The interface's host resolving to another address after start is refused at the call, since

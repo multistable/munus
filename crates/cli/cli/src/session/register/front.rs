@@ -234,7 +234,7 @@ fn parameters() -> Value {
                 "default": session::ROLE
             },
             "allow": {
-                "description": "Ranges that are not public that a call to the agent may reach, beside the addresses the card's host resolves to at start, separated by commas, each in CIDR or one address; a cloud's metadata service is never reached.",
+                "description": "Ranges that are not public that a call to the agent may reach, in `http` too, beside the addresses the card's host resolves to at start, separated by commas, each in CIDR or one address; a public address needs no naming and is never called in clear, and a cloud's metadata service is never reached.",
                 "type": "string",
                 "pattern": "^[0-9A-Fa-f:./,]+$",
                 "maxLength": ARGUMENT
