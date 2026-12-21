@@ -21,7 +21,7 @@ use crate::bound::{ARGUMENT, cut};
 pub(super) const TO_FILE: &str = "to_file";
 
 /// The form a send to a list takes: [`SEND`] without the options that name what one address is owed.
-const LISTED: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--as <as>]";
+const LISTED: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--context <context>] [--within <within>] [--deadline <deadline>] [--plan [--expires-in <expires_in>]] [--turn <turn>] [--as <as>]";
 
 /// The options of a send that name what one address is owed, which no send to a list says: the task
 /// it is about, and what rests on it; the thread it is in; and a wake at its seat (§4.7; §8.4, rule 7).
@@ -72,8 +72,12 @@ pub(super) fn addressed(
     let owed = |name: &&str| {
         (args.get(*name)).is_some_and(|value| !matches!(value, Value::Null | Value::Bool(false)))
     };
-    if listed && ONE_ADDRESS.iter().any(owed) {
-        return Err(usage(LISTED));
+    if let Some(option) = ONE_ADDRESS
+        .iter()
+        .find(|name| owed(name))
+        .filter(|_| listed)
+    {
+        return Err(beside(option));
     }
     let Some(file) = file else {
         if let Some(words) = words.and_then(Value::as_array) {
@@ -98,6 +102,19 @@ fn usage(usage: &str) -> Stopped {
     Text::new(usage).map_or_else(Stopped::from, |usage| {
         Stopped::Refused(Box::new(Refusal::invalid_usage(&usage)))
     })
+}
+
+/// Returns the refusal of a list given with `option`, an argument's name, which names what one
+/// address is owed: the form a list takes, and the option as the line spells it.
+fn beside(option: &str) -> Stopped {
+    let made = || -> Result<Refusal, wire::Error> {
+        let spelled = format!("--{}", option.replace('_', "-"));
+        Ok(Refusal::invalid_usage_with(
+            &Text::new(LISTED)?,
+            &Text::new(&spelled)?,
+        ))
+    };
+    made().map_or_else(Stopped::from, |refusal| Stopped::Refused(Box::new(refusal)))
 }
 
 /// Returns the refusal of `value`, given to `option`, which is not what `expected` says.

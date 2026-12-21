@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from .retry import Retry
     from .turn import Turn
+    from .wire.receipt import Receipt
     from .wire.signalled import Shown
 
 
@@ -30,6 +31,10 @@ class Refused(MunusError):
 
     #: The reason this class is raised for; none for a reason the registry does not know.
     reason: str | None = None
+
+    #: The receipt of an act the plane recorded though it refuses what the act asked, as an apply
+    #: whose plan's pass failed (`Client.apply`); none for an act it did not record.
+    receipt: Receipt | None = None
 
     def __init__(self, problem: dict[str, Any]) -> None:
         self.problem = problem

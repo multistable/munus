@@ -26,7 +26,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Give the option a value of the type that the command's `--help` states for it."
         }
         Reason::InvalidUsage => {
-            "Call the command in the form that its template shows, which its `--help` prints."
+            "Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words; give a long list in a file with `send --to-file`."
         }
         Reason::UnknownName => {
             "Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists."
@@ -110,6 +110,9 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         }
         Reason::NothingToWaitOn => {
             "Wait on the id the send's receipt names in `opened`: its task, or its message where it stated a list. An answer or reply opened no task: wait on the task its `about` names, as `munus read` shows it."
+        }
+        Reason::NothingToSendAgain => {
+            "Send again only an act whose answer was lost, which the session lists under `unsure`; an act that landed is done: read what it opened."
         }
         Reason::NotRunning => {
             "Give the act up, and tell the person who runs munus that no server answers at the session's address."

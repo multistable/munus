@@ -81,6 +81,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`not_owed`](reasons/not_owed.md) | `refused` | The principal did not send the task that the act would cancel. |
 | [`not_running`](reasons/not_running.md) | `generic` | No server answers at the address that the session names. |
 | [`not_set_aside`](reasons/not_set_aside.md) | `refused` | The act would offer again a task that is not set aside. |
+| [`nothing_to_send_again`](reasons/nothing_to_send_again.md) | `not_found` | The session keeps no act under this id whose answer was lost. |
 | [`nothing_to_wait_on`](reasons/nothing_to_wait_on.md) | `not_found` | The wait's id names no task that the session sees, and no message it sees that opened one. |
 | [`one_copy_each`](reasons/one_copy_each.md) | `refused` | The take would give one principal a second copy of what was said at one seat. |
 | [`over_budget`](reasons/over_budget.md) | `refused` | The send would give more than is left of the budget it draws on. |

@@ -227,6 +227,7 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::NoSession => Some(Refusal::no_session(&one)),
             Reason::NotRunning => Some(Refusal::not_running(&one)),
             Reason::NothingToWaitOn => Some(Refusal::nothing_to_wait_on(&one)),
+            Reason::NothingToSendAgain => Some(Refusal::nothing_to_send_again(&one)),
             Reason::Unsure => Some(Refusal::unsure(&one)),
             Reason::TokenUnreadable => Some(Refusal::token_unreadable(&one)),
             Reason::KeyUnusable => Some(Refusal::key_unusable(&one)),

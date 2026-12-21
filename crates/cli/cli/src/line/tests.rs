@@ -261,7 +261,8 @@ fn a_line_that_names_no_leaf_is_offered_the_help_of_each_near_path_or_the_listin
 /// - the command it is refused for is 129 characters, the bound's 128 and the mark;
 /// - the command in its details ends with `…`;
 /// - `describe` with the long word is refused `invalid_usage` for `describe`;
-/// - its details are asserted whole: the template, `munus describe [<key>] [<name>]`.
+/// - its details are asserted whole: the template, `munus describe [<key>] [<name>]`, and the
+///   bound its word passed, `characters`, 128.
 #[test]
 fn a_word_past_the_bound_is_never_searched_for_and_is_cut_where_it_is_shown() {
     let tree = tree().unwrap();
@@ -285,8 +286,43 @@ fn a_word_past_the_bound_is_never_searched_for_and_is_cut_where_it_is_shown() {
     );
     assert_eq!(
         details,
-        json!({ "usage": "munus describe [<key>] [<name>]" })
+        json!({ "usage": "munus describe [<key>] [<name>]", "characters": "128" })
     );
+}
+
+/// A line of as many words as a line holds is read, and one word more is refused naming that
+/// bound and its value, so that its caller knows what to make smaller.
+///
+/// Scenario: the program's tree; `send` to 61 addresses `agent/k0` to `agent/k60` with `--text x`,
+/// 64 words after the program's name, as many as a line holds; and the same to 62 addresses.
+///
+/// Expected behavior:
+/// - the first is read as a call of `send` to the 61 addresses;
+/// - the second is refused `invalid_usage` for `send`, its details the template and `words`, 64.
+#[test]
+fn a_line_one_word_past_its_bound_is_refused_naming_the_bound() {
+    let tree = tree().unwrap();
+    let line = |addresses: usize| {
+        let mut line = vec!["send".to_owned()];
+        line.extend((0..addresses).map(|key| format!("agent/k{key}")));
+        line.extend(["--text".to_owned(), "x".to_owned()]);
+        line
+    };
+
+    let (path, args) = call_of(&tree, &line(61));
+    let (command, reason, details, _) = refused_of(&tree, &line(62));
+
+    let to = args["to"].as_array().map(Vec::len);
+    assert_eq!((path.as_str(), to), ("send", Some(61)));
+    assert_eq!(
+        (command.as_str(), reason.as_str()),
+        ("send", "invalid_usage")
+    );
+    assert_eq!(details["words"], json!("64"));
+    let keys: Vec<&String> = details
+        .as_object()
+        .map_or_else(Vec::new, |map| map.keys().collect());
+    assert_eq!(keys, ["usage", "words"]);
 }
 
 /// An empty word where a path goes is named as a shell writes it.

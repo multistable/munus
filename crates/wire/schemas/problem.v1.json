@@ -1040,6 +1040,36 @@
       "if": {
         "properties": {
           "reason": {
+            "const": "nothing_to_send_again"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "not_found"
+          },
+          "details": {
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
             "const": "unsure"
           }
         },
@@ -3079,6 +3109,11 @@
           "type": "string",
           "const": "nothing_to_wait_on",
           "description": "The wait's id names no task that the session sees, and no message it sees that opened one."
+        },
+        {
+          "type": "string",
+          "const": "nothing_to_send_again",
+          "description": "The session keeps no act under this id whose answer was lost."
         },
         {
           "type": "string",

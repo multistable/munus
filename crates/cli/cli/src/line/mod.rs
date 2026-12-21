@@ -25,9 +25,9 @@ use options::{Broken, Takes, check, declared, listed, spelt, typed, widest};
 pub(crate) use refused::help;
 use refused::{misread, unknown_command, unknown_option};
 use serde_json::{Map, Value};
-use wire::{NextAction, Refusal, Text};
+use wire::{Natural, NextAction, Refusal, Text};
 
-use crate::bound::{cut, past_for};
+use crate::bound::{Passed, cut, passed};
 use crate::{Command, Error, Form, Tree, describe, shell};
 
 /// The flag that asks for a leaf's description in place of running it.
@@ -191,6 +191,16 @@ fn positionals<'w>(tree: &Tree, words: &[&'w str]) -> Vec<&'w str> {
     found
 }
 
+/// Returns the refusal of a line in the form `usage` that passed the bound `passed`, naming it and
+/// its value.
+fn past(usage: &Text, passed: Passed) -> Refusal {
+    let most = |bound: usize| Natural::from(u64::try_from(bound).unwrap_or(u64::MAX));
+    match passed {
+        Passed::Words(bound) => Refusal::invalid_usage_past_words(usage, &most(bound)),
+        Passed::Characters(bound) => Refusal::invalid_usage_past_characters(usage, &most(bound)),
+    }
+}
+
 /// Reads `words` on `tree`.
 fn reading<'t>(tree: &'t Tree, words: &[&str]) -> Result<Reading<'t>, Error> {
     let positionals = positionals(tree, words);
@@ -211,8 +221,8 @@ fn reading<'t>(tree: &'t Tree, words: &[&str]) -> Result<Reading<'t>, Error> {
         return unknown_command(tree, &positionals, words);
     };
     let leaf = command.leaf();
-    if past_for(words, widest(leaf)) {
-        return misread(command, Refusal::invalid_usage(&leaf.template));
+    if let Some(passed) = passed(words, widest(leaf)) {
+        return misread(command, past(&leaf.template, passed));
     }
     let (rest, options, help) = match split(command, words, taken)? {
         Ok(split) => split,

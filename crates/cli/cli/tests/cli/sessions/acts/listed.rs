@@ -14,7 +14,7 @@ use super::{given, refused};
 use crate::sessions::{Failed, KEY, Place, answered};
 
 /// The form a send to a list takes, as a refusal of a list's usage names it.
-const LISTED: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--as <as>]";
+const LISTED: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--context <context>] [--within <within>] [--deadline <deadline>] [--plan [--expires-in <expires_in>]] [--turn <turn>] [--as <as>]";
 
 /// Returns the program in `place`, whose session is `ana`'s, with no turn open, beside the files
 /// `files`, each by its name with what it holds.
@@ -152,7 +152,7 @@ fn what_a_list_cannot_be_is_refused_before_any_call() -> Result<(), Failed> {
     };
     let usage = (
         json!("invalid_usage"),
-        json!({ "usage": "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--wake] [--as <as>]" }),
+        json!({ "usage": "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--plan [--expires-in <expires_in>]] [--turn <turn>] [--wake] [--as <as>]" }),
     );
     let repeats = |at: &str| (json!("selection_repeats"), json!({ "address": at }));
     assert_eq!(
@@ -175,28 +175,34 @@ fn what_a_list_cannot_be_is_refused_before_any_call() -> Result<(), Failed> {
 }
 
 /// A list beside an option that names what one address is owed, its task, its thread or its wake,
-/// is refused for its usage before any call: a send to more than one address wakes no one in this
-/// version (§4.7; §8.4, rule 7).
+/// is refused for its usage before any call, naming the option: a send to more than one address
+/// wakes no one in this version (§4.7; §8.4, rule 7).
 ///
 /// Scenario: in a place whose session is `ana`'s, `munus send agent/bo agent/cy --text status`
 /// with `--wake`; with `--about task-1`; with that and `--reply-by 7200`; with that and `--joins`;
-/// and with `--thread message-1`; then `--to-file one.txt --wake`, a list of one line.
+/// with `--reply-by 7200` alone; with `--thread message-1`; and with `--wake` then `--thread
+/// message-1`; then `--to-file one.txt --wake`, a list of one line.
 ///
 /// Expected behavior:
 /// - each is refused `invalid_usage`, its usage the form a send to a list takes, which names none
 ///   of those options;
+/// - each names its `option` as the line spells it: `--wake`, `--about` thrice, beside
+///   `--reply-by` and `--joins` too, `--reply-by`, `--thread`, `--thread` again, which the template
+///   names before `--wake`, and `--wake`;
 /// - the plane is given nothing.
 #[test]
 fn a_list_beside_what_one_address_is_owed_is_refused_for_its_usage() -> Result<(), Failed> {
     let place = Place::new("owed")?;
     let tree = held(&place, &[("one.txt", "agent/bo\n")])?;
     let two = ["agent/bo", "agent/cy"];
-    let lines: [Vec<&str>; 6] = [
+    let lines: [Vec<&str>; 8] = [
         [&two[..], &["--wake"]].concat(),
         [&two[..], &["--about", "task-1"]].concat(),
         [&two[..], &["--about", "task-1", "--reply-by", "7200"]].concat(),
         [&two[..], &["--about", "task-1", "--joins"]].concat(),
+        [&two[..], &["--reply-by", "7200"]].concat(),
         [&two[..], &["--thread", "message-1"]].concat(),
+        [&two[..], &["--wake", "--thread", "message-1"]].concat(),
         vec!["--to-file", "one.txt", "--wake"],
     ];
 
@@ -205,8 +211,21 @@ fn a_list_beside_what_one_address_is_owed_is_refused_for_its_usage() -> Result<(
         seen.push(refused(&answered(&tree, &send(words))?));
     }
 
-    let usage = (json!("invalid_usage"), json!({ "usage": LISTED }));
-    assert_eq!(seen, vec![usage; 6]);
+    let options = [
+        "--wake",
+        "--about",
+        "--about",
+        "--about",
+        "--reply-by",
+        "--thread",
+        "--thread",
+        "--wake",
+    ];
+    let usage = |option: &str| {
+        let details = json!({ "usage": LISTED, "option": option });
+        (json!("invalid_usage"), details)
+    };
+    assert_eq!(seen, options.map(usage).to_vec());
     assert_eq!(given(&place)?, Vec::<Value>::new());
     Ok(())
 }
@@ -323,5 +342,41 @@ fn a_send_to_a_list_sent_again_is_offered_the_read_now_of_its_message() -> Resul
         }]),
         "{again}"
     );
+    Ok(())
+}
+
+/// A send to more addresses than a line holds as words is refused before any call, naming the bound
+/// on a line's words and its value, and its next action is `send`'s help, whose template names
+/// `--to-file`; the same list in a file is sent.
+///
+/// Scenario: in a place whose session is `ana`'s, `munus send` to 62 addresses, `agent/k0` to
+/// `agent/k61`, with `--text status`, 65 words after the program's name; then `--to-file
+/// many.txt`, the file holding the same 62 addresses.
+///
+/// Expected behavior:
+/// - the first is refused `invalid_usage`, its details `send`'s template and `words`, 64;
+/// - its one next action is `munus send --help`;
+/// - the plane is given one act, the second's, stating the 62 addresses in their order.
+#[test]
+fn a_send_to_more_addresses_than_a_line_holds_says_the_bound() -> Result<(), Failed> {
+    let place = Place::new("many")?;
+    let addresses: Vec<String> = (0..62).map(|key| format!("agent/k{key}")).collect();
+    let tree = held(&place, &[("many.txt", &addresses.join("\n"))])?;
+    let words: Vec<&str> = addresses.iter().map(String::as_str).collect();
+
+    let worded = answered(&tree, &send(&words))?;
+    answered(&tree, &send(&["--to-file", "many.txt"]))?;
+
+    assert_eq!(
+        refused(&worded),
+        (
+            json!("invalid_usage"),
+            json!({ "usage": "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--plan [--expires-in <expires_in>]] [--turn <turn>] [--wake] [--as <as>]", "words": "64" })
+        )
+    );
+    assert_eq!(worded["next_actions"][0]["command"], "munus send --help");
+    let given = given(&place)?;
+    assert_eq!(given.len(), 1);
+    assert_eq!(given[0]["declared"][0], json!(addresses));
     Ok(())
 }

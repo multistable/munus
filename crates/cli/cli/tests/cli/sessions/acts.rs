@@ -13,7 +13,9 @@
 pub mod scripted;
 
 mod about;
+mod again;
 mod listed;
+mod planned;
 mod starts;
 mod unreached;
 
@@ -349,7 +351,7 @@ fn a_leaf_cut_at_its_limit_leaves_its_retry() -> Result<(), Failed> {
 ///
 /// Expected behavior:
 /// - `bo`'s line sends an act of its own, under another id, as never sent;
-/// - `again` as `bo` answers `unknown_name` with `ana`'s id, offering `munus session`;
+/// - `again` as `bo` answers `nothing_to_send_again` with `ana`'s id, offering `munus session`;
 /// - `ana`'s session keeps her act, and `bo`'s keeps his own alone.
 #[test]
 fn two_sessions_retries_never_mix() -> Result<(), Failed> {
@@ -370,7 +372,7 @@ fn two_sessions_retries_never_mix() -> Result<(), Failed> {
     );
     assert_eq!(
         refused(&again),
-        (json!("unknown_name"), json!({ "name": id }))
+        (json!("nothing_to_send_again"), json!({ "id": id }))
     );
     assert_eq!(again["next_actions"][0]["command"], "munus session");
     let theirs = |key: &str| -> Result<Vec<String>, Failed> {

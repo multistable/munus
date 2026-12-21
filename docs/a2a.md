@@ -394,7 +394,7 @@ Its first line says what it fronts, then it serves until `SIGINT` or `SIGTERM`, 
 {"event":"front.ready","card":"Translator","binding":"JSONRPC","seat":"agent/translator","at_once":"4"}
 ```
 
-Any sender of munus then works with the agent as with any session: `munus send agent/translator --text "translate 'bonjour'"`, then `munus wait <task>`. `munus front` is a runtime like any other. munus's server never calls the agent: `munus front` waits on its seat, takes what waits there, and carries each task to the agent and back.
+Any sender of munus then works with the agent as with any session: `munus send agent/translator --text "translate 'bonjour'"`, then `munus wait <id>` of the task its receipt names. `munus front` is a runtime like any other. munus's server never calls the agent: `munus front` waits on its seat, takes what waits there, and carries each task to the agent and back.
 
 | The agent's task | `munus front` does at munus |
 |---|---|

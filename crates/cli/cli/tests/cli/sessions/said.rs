@@ -112,8 +112,9 @@ fn a_wait_that_an_answer_ended_prints_what_the_answer_says() -> Result<(), Faile
 /// own id, `0123456789abcdef0123456789abcdef`.
 ///
 /// Expected behavior:
-/// - the first prints the ending, led by its counts, one task closed and completed, and the
-///   answer, having asked the server to wait on the task `message-1`, then on the message
+/// - the first echoes the id it was given as `id`, since it names a task or a message alike, and
+///   prints the ending, led by its counts, one task closed and completed, and the answer, having
+///   asked the server to wait on the task `message-1`, then on the message
 ///   `message-1`, then read `message-2`;
 /// - the second is refused `nothing_to_wait_on`, of the code `not_found`, its `id` the one given,
 ///   its fix naming the receipt's `opened`, its task, or its message where the send stated a list,
@@ -133,6 +134,7 @@ fn a_wait_takes_a_message_and_refuses_an_id_that_names_nothing() -> Result<(), F
     let printed = json!({
         "waited": "ended", "counts": counts, "seen": [answered_task()], "answer": message()
     });
+    assert_eq!(line["args"], json!({ "id": "message-1" }), "{line}");
     assert_eq!(line["result"], printed, "{line}");
     let asked: Vec<Value> = (heard(&server)?.into_iter())
         .map(|(_, body)| body["of"].clone())
