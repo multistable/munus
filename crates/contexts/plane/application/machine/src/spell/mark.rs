@@ -10,7 +10,7 @@
 //! refused for its clock never raises the mark of a store it did not serve.
 //!
 //! Its form is for ever, since an older build must read what any later one writes: the spelling's
-//! number in ASCII decimal digits, `6`, and nothing else; not a value in a spelling, whose form a
+//! number in ASCII decimal digits, `7`, and nothing else; not a value in a spelling, whose form a
 //! later build may change. A kept mark that is not such a number is read as ahead: only a build
 //! that writes the mark in another form could have written it, and that is a later one.
 //!

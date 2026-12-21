@@ -136,7 +136,7 @@ fn the_mark_s_bytes_are_the_spelling_s_number_and_never_change() {
 ///
 /// Expected behavior:
 /// - each is `Served`;
-/// - the mark is `6`, kept at the time of the first, which the second left as it was.
+/// - the mark is `7`, kept at the time of the first, which the second left as it was.
 #[test]
 fn a_fresh_store_is_marked_once_and_an_ordinary_start_writes_nothing() {
     let (_place, store) = store("mark-fresh");
@@ -148,7 +148,7 @@ fn a_fresh_store_is_marked_once_and_an_ordinary_start_writes_nothing() {
     assert_eq!((first, second), (Marked::Served, Marked::Served));
     assert_eq!(
         after_first.as_ref().map(|(_, value)| value.as_slice()),
-        Some(&b"6"[..])
+        Some(&b"7"[..])
     );
     assert_eq!(mark(&store), after_first);
 }
@@ -156,29 +156,29 @@ fn a_fresh_store_is_marked_once_and_an_ordinary_start_writes_nothing() {
 /// A store a later release started on and left a mark in, whatever else it did or did not do
 /// after, is ahead, and its mark is left as it was.
 ///
-/// Scenario: two stores: one where a later release marked `7` and kept a heartbeat alone; one
-/// where it marked `7` and served nothing, as when it was killed just after its mark.
+/// Scenario: two stores: one where a later release marked `8` and kept a heartbeat alone; one
+/// where it marked `8` and served nothing, as when it was killed just after its mark.
 ///
 /// Expected behavior:
-/// - each is `Ahead` at 7;
-/// - each mark is still `7`, at the time it was kept.
+/// - each is `Ahead` at 8;
+/// - each mark is still `8`, at the time it was kept.
 #[test]
 fn a_store_a_later_release_marked_is_ahead_whatever_it_did_after() {
     let (_beat_place, beaten) = store("mark-beats");
-    kept_mark(&beaten, b"7");
+    kept_mark(&beaten, b"8");
     let beat = Kept {
         at: Time(2),
-        value: b"{\"spelling\":7,\"heartbeat\":2}".to_vec(),
+        value: b"{\"spelling\":8,\"heartbeat\":2}".to_vec(),
         due: None,
     };
     let hold = Id("hold-1".to_owned());
     ready(beaten.keep(&space(), Signal::Heartbeat, &hold, beat, nowhere())).unwrap();
     let (_idle_place, idle) = store("mark-idle");
-    kept_mark(&idle, b"7");
+    kept_mark(&idle, b"8");
 
     for store in [&beaten, &idle] {
-        assert_eq!(ready(marked(store)).unwrap(), Marked::Ahead(Some(7)));
-        assert_eq!(mark(store), Some((Time(1), b"7".to_vec())));
+        assert_eq!(ready(marked(store)).unwrap(), Marked::Ahead(Some(8)));
+        assert_eq!(mark(store), Some((Time(1), b"8".to_vec())));
     }
 }
 
@@ -189,7 +189,7 @@ fn a_store_a_later_release_marked_is_ahead_whatever_it_did_after() {
 /// marked `5`.
 ///
 /// Expected behavior:
-/// - each is `Served`, and its mark is `6`.
+/// - each is `Served`, and its mark is `7`.
 #[test]
 fn a_store_unmarked_or_marked_lower_is_raised_to_this_build() {
     let (_none_place, unmarked) = store("mark-none");
@@ -198,7 +198,7 @@ fn a_store_unmarked_or_marked_lower_is_raised_to_this_build() {
 
     for store in [&unmarked, &lower] {
         assert_eq!(ready(marked(store)).unwrap(), Marked::Served);
-        assert_eq!(mark(store).map(|(_, value)| value), Some(b"6".to_vec()));
+        assert_eq!(mark(store).map(|(_, value)| value), Some(b"7".to_vec()));
     }
 }
 
@@ -233,17 +233,17 @@ fn a_mark_this_build_cannot_read_is_ahead_and_left() {
 /// decided again.
 ///
 /// Scenario: two empty stores, on each of which another writer keeps its mark between this
-/// build's read and its raise: `7` on the first, as a later release starting at once; `6` on the
+/// build's read and its raise: `8` on the first, as a later release starting at once; `7` on the
 /// second, as this build's own.
 ///
 /// Expected behavior:
-/// - the first is `Ahead` at 7, its mark still the other writer's `7`;
-/// - the second is `Served`, its mark the other writer's `6` at its time, nothing more written.
+/// - the first is `Ahead` at 8, its mark still the other writer's `8`;
+/// - the second is `Served`, its mark the other writer's `7` at its time, nothing more written.
 #[test]
 fn a_mark_kept_between_the_read_and_the_raise_is_never_written_over() {
     for (name, value, expected) in [
-        ("mark-between-later", &b"7"[..], Marked::Ahead(Some(7))),
-        ("mark-between-same", &b"6"[..], Marked::Served),
+        ("mark-between-later", &b"8"[..], Marked::Ahead(Some(8))),
+        ("mark-between-same", &b"7"[..], Marked::Served),
     ] {
         let writer = Arc::new(Writer {
             handle: OnceLock::new(),

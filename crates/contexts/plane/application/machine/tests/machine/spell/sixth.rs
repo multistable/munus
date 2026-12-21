@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Spelling 6, read under this build: the bytes written before a gated act and a plan's index were
+//! spelled, pinned beside the test as they were, read back as the values they were written from.
+
+use munus_machine::spell::{self, Unread};
+
+/// Returns what this build reads of `line`, a value of the round trip's file, as the reader of its
+/// kind, the kind its spelling names first: a fact, an entry, a turn, a cursor's position, a
+/// heartbeat, or a row of a door; written again by this build.
+fn written_again(line: &str) -> Result<Vec<u8>, Unread> {
+    let bytes = line.as_bytes();
+    match spell::kind(bytes) {
+        Some("entry") => spell::read_entry(bytes).map(|entry| spell::entry(&entry)),
+        Some("turn") => spell::read_turn(bytes).map(|turn| spell::turn(&turn).written),
+        Some("cursor") => spell::read_position(bytes).map(spell::position),
+        Some("heartbeat") => spell::read_beat(bytes).map(spell::beat),
+        Some("card") => spell::door::read_card(bytes).map(|card| spell::door::card(&card)),
+        Some("carded") => spell::door::read_carded(bytes)
+            .map(|(card, says)| spell::door::carded(&card, says.as_deref().unwrap_or_default())),
+        _ => spell::read_fact(bytes).and_then(|fact| {
+            let keys = super::values::keys();
+            spell::fact(&fact, keys)
+                .map(|fact| fact.written)
+                .map_err(|spell::NotSpelled(kind)| Unread(kind.to_owned()))
+        }),
+    }
+}
+
+/// Spelling 6's pinned bytes read under this build as what they were written from: each value
+/// written again is the line of spelling 7 for it, its number aside, as spelling 7 spells every
+/// value spelling 6 held alike.
+///
+/// Scenario: every line of `spell/spelling-6.txt`, the round trip's values as the build before this
+/// one wrote them, read by the reader of its kind and written again; beside the same lines of
+/// `spell/spelling-7.txt`, which goes on with the gated acts and the plan's index no store of
+/// spelling 6 holds.
+///
+/// Expected behavior:
+/// - each of the 39 lines reads, and written again is the line of spelling 7 in its place;
+/// - with its number changed to 7, each line is that line of spelling 7 already;
+/// - spelling 7's file holds those 39 lines and then 9 more.
+#[test]
+fn spelling_six_s_pinned_bytes_read_as_what_they_were_written_from() {
+    let sixth: Vec<&str> = include_str!("spelling-6.txt").lines().collect();
+    let seventh: Vec<&str> = include_str!("spelling-7.txt").lines().collect();
+
+    let again: Vec<Result<String, Unread>> = sixth
+        .iter()
+        .map(|line| written_again(line).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
+        .collect();
+    let renumbered: Vec<String> = (sixth.iter())
+        .map(|line| line.replacen("{\"spelling\":6,", "{\"spelling\":7,", 1))
+        .collect();
+
+    assert_eq!(sixth.len(), 39);
+    assert_eq!(
+        again,
+        seventh[..39]
+            .iter()
+            .map(|line| Ok((*line).to_owned()))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(renumbered, seventh[..39]);
+    assert_eq!(seventh.len(), 48);
+}

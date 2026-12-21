@@ -5,7 +5,8 @@
 //! opened and one sent after; a replica joining the live incarnation it read; a new start fencing
 //! the former; a release of a registration that the wrong principal took, whose tasks wait again and
 //! whose seat the right one takes; a wake that a send asks for, called at such a door, which
-//! answers it `ok` (`woken`); and one send to fifty keys under it (`selected`). Its door is the one
+//! answers it `ok` (`woken`); one send to fifty keys under it (`selected`); and a plan of a send
+//! to a hundred and twenty keys under it, applied by its author (`planned`). Its door is the one
 //! the runtime's path on Postgres rings too (`postgres/journey.rs`).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -21,6 +22,7 @@ use wire::{MadeAs, Open, Position, Read, Reason, Receipt, Seen, Signal, Text, Th
 use super::drain::eventually;
 use super::running::{RULE, Running, WITHIN, act, dev, registration};
 
+pub(super) mod planned;
 mod selected;
 mod woken;
 

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees: of a task (`seen/task.rs`), a message (`signalled.rs`) and the selection it is to (`signalled/selection.rs`), a seat, a seat's head, a hold it holds or an address's card (`seen/card.rs`); or nothing there.
+//! What a reader sees: of a task (`seen/task.rs`), a message (`signalled.rs`) and the selection it is to (`signalled/selection.rs`), a seat, a seat's head, a hold it holds, an address's card (`seen/card.rs`) or a gated act of its own, with the plan it may be (`seen/gated.rs`); or nothing there.
 
 mod card;
+mod gated;
 mod task;
 
 pub use card::CardSeen;
+pub use gated::{GatedSeen, GatedState, Plan, PlanSeen};
 pub use task::TaskSeen;
 
 use schemars::JsonSchema;
@@ -13,7 +15,7 @@ use serde_json::Value;
 
 use crate::{Item, MessageSeen, Natural, Open, Text, Unknown, expect};
 
-/// What a reader sees of what it read (§8.3): a task, a message, a seat, a seat's head or a hold it holds, each with the fields of §13's read of it that this version carries; an address's card; or nothing there.
+/// What a reader sees of what it read (§8.3): a task, a message, a seat, a seat's head, a hold it holds or a gated act of its own, each with the fields of §13's read of it that this version carries; an address's card; or nothing there.
 ///
 /// On the wire it is an object of one key, which names what was read. A
 /// later version may answer another thing, such as a set: this one keeps a
@@ -46,6 +48,8 @@ pub enum Seen {
     Hold(HoldSeen),
     /// An address's card (§12).
     Card(CardSeen),
+    /// A gated act, which its author alone sees until it passes (§5; §13, the read `{gated}`).
+    Gated(GatedSeen),
     /// Nothing there: no fact has the id, or its reader may not see it; one answer for both.
     Nothing(NothingSeen),
     /// What this version does not know, by its key, with its value as it came.
@@ -65,16 +69,19 @@ impl Seen {
     pub const HOLD: &'static str = "hold";
     /// The key of a card seen.
     pub const CARD: &'static str = "card";
+    /// The key of a gated act seen.
+    pub const GATED: &'static str = "gated";
     /// The key of nothing there.
     pub const NOTHING: &'static str = "nothing";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 7] = [
+    pub const KEYS: [&'static str; 8] = [
         Self::TASK,
         Self::MESSAGE,
         Self::SEAT,
         Self::HEAD,
         Self::HOLD,
         Self::CARD,
+        Self::GATED,
         Self::NOTHING,
     ];
 }
@@ -83,8 +90,8 @@ crate::open::keyed_sum!(
     Seen,
     Sights,
     "what is seen, which is a JSON object of one key",
-    "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold`, `card` or `nothing`",
-    "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold`, `card` or `nothing`.",
+    "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated` or `nothing`",
+    "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated` or `nothing`.",
     [
         Task(TaskSeen) = TASK,
         Message(MessageSeen) = MESSAGE,
@@ -92,6 +99,7 @@ crate::open::keyed_sum!(
         Head(HeadSeen) = HEAD,
         Hold(HoldSeen) = HOLD,
         Card(CardSeen) = CARD,
+        Gated(GatedSeen) = GATED,
         Nothing(NothingSeen) = NOTHING,
     ]
 );

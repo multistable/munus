@@ -7,8 +7,8 @@
 //! ECMAScript writes a double. A digest is SHA-256 of that form's bytes,
 //! written `sha256:` and 64 lower-case hexadecimal digits. Each value is
 //! wrapped, before it is hashed, in an object of one key that names what it
-//! is, so that an act, a content and a selection that hold the same JSON
-//! never share a digest.
+//! is, so that an act, a content, a selection and a plan that hold the
+//! same JSON never share a digest.
 
 // jscpd:ignore-start: a text typed by a sum it never holds needs the imports that `Unknown<T>` needs
 use std::borrow::Cow;
@@ -32,8 +32,9 @@ const LARGEST: u64 = (1 << 53) - 1;
 /// `T` is what it is the digest of: an [`Act`](crate::Act), whose digest an
 /// id is bound to (§8.1, step 2; §9, clause 3), a
 /// [`Content`](crate::Content), whose digest the guard on repeats compares
-/// (§6.7), or a [`Selection`](crate::Selection), the seats a send is to,
-/// whose digest its entry records (§4.7). The kernel compares digests and
+/// (§6.7), a [`Selection`](crate::Selection), the seats a send is to,
+/// whose digest its entry records (§4.7), or a [`Plan`](crate::Plan), the
+/// form a plan's digest is made of, which its author's `apply` names (§5). The kernel compares digests and
 /// never makes one; the type keeps an act's from standing where a content's
 /// is expected.
 ///

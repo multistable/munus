@@ -7,6 +7,7 @@
 
 mod doors;
 mod holds;
+pub(crate) mod planned;
 mod reads;
 mod rules;
 mod turns;
@@ -111,6 +112,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 known.put::<kind::Made>(key.clone(), id);
             }
             Question::Roles(()) => self.roles(asking, known).await?,
+            Question::PlanDigest(form) => planned::digest(form, known)?,
+            Question::Plan(key) => self.plan(asking, key, known).await?,
             Question::Epochs(_)
             | Question::Authorization(_)
             | Question::Members(_)
@@ -121,8 +124,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Question::Live(_)
             | Question::Nearest(_)
             | Question::Condition(_)
-            | Question::PlanDigest(_)
-            | Question::Plan(_)
             | Question::Draw(_) => return Ok(false),
         }
         Ok(true)
@@ -316,13 +317,40 @@ fn made(asking: &mut Asking<'_>, space: &Space, (word, n): &(Name, u32)) -> Id {
 /// wire's, SHA-256 of the seats, each written `<role>/<key>`, in their order, under the key
 /// `selection` (§4.7).
 fn selected(seats: &[Seat]) -> Result<Digest, Halt> {
-    let spelled: Result<Vec<Text>, _> = (seats.iter())
-        .map(|seat| Text::new(&format!("{}/{}", seat.role.0, seat.point.0)))
+    let written: Result<Vec<Text>, _> = (seats.iter())
+        .map(|seat| Text::new(&spelled(seat)))
         .collect();
-    let digest = spelled
+    let digest = written
         .and_then(|seats| Selection::new(seats).digest())
         .map_err(|error| Halt::fault(format!("the digest of a selection: {error}")))?;
     Ok(Digest(digest.as_str().to_owned()))
+}
+
+/// Returns a seat written as the wire writes it, `<role>/<key>`.
+pub(crate) fn spelled(seat: &Seat) -> String {
+    format!("{}/{}", seat.role.0, seat.point.0)
+}
+
+/// Returns `value` as the wire's text.
+///
+/// # Errors
+///
+/// A fault, for a value the wire does not write as a text.
+pub(crate) fn text(value: &str) -> Result<Text, Failed> {
+    Text::new(value).map_err(|error| Failed::Fault(format!("a text `{value}`: {error}")))
+}
+
+/// Returns the wire's digest of `text` as a content: what the wire writes for a text that the
+/// kernel holds where the wire would have written a content's digest, which the machine computes
+/// from that text, as it is computable.
+///
+/// # Errors
+///
+/// A fault, where the wire gives the text no digest, which it does every text.
+pub(crate) fn text_digest(text: &str) -> Result<wire::Digest<wire::Content>, Failed> {
+    wire::Content::new(serde_json::Value::String(text.to_owned()))
+        .digest()
+        .map_err(|error| Failed::Fault(format!("the wire's digest of the text `{text}`: {error}")))
 }
 
 // jscpd:ignore-start: a projection of the closed sum of facts, matched in full as the workspace
