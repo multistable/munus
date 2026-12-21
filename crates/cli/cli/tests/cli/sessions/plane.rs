@@ -45,6 +45,24 @@ pub const ENDED_PLAN: &str =
 pub const BURST_PLAN: &str =
     "sha256:5555555555555555555555555555555555555555555555555555555555555555";
 
+/// The digests of plans that no longer wait, each with the state a test world's plane refuses
+/// their apply `plan_ended` with: one that expired, one whose pass a lookup failed, and one that
+/// passed.
+pub const SPENT_PLANS: [(&str, &str); 3] = [
+    (
+        "expired",
+        "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    ),
+    (
+        "undeclared",
+        "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    ),
+    (
+        "passed",
+        "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+    ),
+];
+
 /// The digest of a plan whose apply's answer a test world's plane loses the first time it hears
 /// its id, and whose pass it then fails as it fails [`ENDED_PLAN`]'s.
 pub const ENDED_ONCE: &str =
@@ -76,7 +94,8 @@ impl Drop for Root {
 /// into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`
 /// or of [`GONE_PLAN`]; answers a plan with its gated act alone, [`GATED`], and its plan; an apply
 /// of [`ENDED_PLAN`] or [`ENDED_ONCE`] with how its plan ended, [`GATED`] `undeclared`, the
-/// nearest role `agent`, an apply of [`BURST_PLAN`] with its plan ended `burst` at `2/1m`, and any
+/// nearest role `agent`, refuses an apply of each of [`SPENT_PLANS`] `plan_ended` with its state,
+/// an apply of [`BURST_PLAN`] with its plan ended `burst` at `2/1m`, and any
 /// other apply with the root of its copies alone, `message-1`;
 /// answers a read of a gated act as [`GATED_SEEN`] says, `ended`, `expired` or `passed` where its
 /// id names one, else `waiting`; and
@@ -191,6 +210,13 @@ impl Answering {
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(act.id.as_str().to_owned());
             return Err(Unanswered::Unsure);
+        }
+        if let Some((state, _)) = SPENT_PLANS.iter().find(|(_, digest)| on.contains(digest)) {
+            let state = Text::new(state).map_err(|said| Unanswered::Fault(said.to_string()))?;
+            return Err(Unanswered::Refused {
+                refusal: Box::new(wire::Refusal::plan_ended(&state)),
+                kept: false,
+            });
         }
         let number = self.answered.fetch_add(1, Ordering::SeqCst) + 1;
         let mut receipt = Receipt::new(act).map_err(|said| Unanswered::Fault(said.to_string()))?;

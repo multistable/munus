@@ -119,13 +119,15 @@ fn a_plan_leads_by_its_next_actions_to_its_read_its_apply_and_each_address() {
 ///
 /// Scenario: a running munus whose owner declares the role `agent`; `ana` and `bo` start sessions;
 /// `ana` plans `status` to `agent/k1` and `agnet/k2`, a role no one declared, and runs the lines
-/// offered: the read, the apply, then the line the apply's refusal offers. `bo` runs the read and
-/// the apply `ana` was offered (§5).
+/// offered: the read, the apply, then the line the apply's refusal offers, then the apply again.
+/// `bo` runs the read and the apply `ana` was offered (§5).
 ///
 /// Expected behavior:
 /// - the apply is refused `plan_ended`, its details the state `undeclared` and the nearest role,
 ///   `agent`, and offers the read of its gated act;
 /// - that read shows the plan ended `undeclared`, and offers nothing;
+/// - the apply again is refused `plan_ended` by the server, its `state` `undeclared` alone, and
+///   offers to make the plan again, `munus send --help`, the plan never being applied again;
 /// - bo's read shows nothing, and bo's apply is refused `plan_digest`.
 #[test]
 fn an_apply_whose_pass_failed_is_refused_with_its_values_and_leads_to_its_plan_s_read() {
@@ -141,6 +143,7 @@ fn an_apply_whose_pass_failed_is_refused_with_its_values_and_leads_to_its_plan_s
     let applied = ran(&place, "ana", &to_apply);
     let to_ended = next(&applied);
     let ended = ran(&place, "ana", &to_ended);
+    let again = ran(&place, "ana", &to_apply);
     let bo_read = ran(&place, "bo", &to_read);
     let bo_applied = ran(&place, "bo", &to_apply);
 
@@ -151,6 +154,12 @@ fn an_apply_whose_pass_failed_is_refused_with_its_values_and_leads_to_its_plan_s
     assert_eq!(ended["result"]["gated"]["state"], "ended", "{ended}");
     assert_eq!(ended["result"]["gated"]["ending"], "undeclared", "{ended}");
     assert_eq!(ended["next_actions"], json!([]), "{ended}");
+    assert_eq!(
+        again["error"]["details"],
+        json!({ "state": "undeclared" }),
+        "{again}"
+    );
+    assert_eq!(next(&again), ["send", "--help"], "{again}");
     assert_eq!(bo_read["result"], json!({ "nothing": {} }), "{bo_read}");
     assert_eq!(bo_applied["error"]["reason"], "plan_digest", "{bo_applied}");
 }

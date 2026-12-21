@@ -1,4 +1,4 @@
-# Planning a send to a group
+# Plans
 
 A send to a list of addresses opens a task at each of them at once ([install](install.md#ask-another-session-and-read-its-answer)). A **plan** is the same send held back: munus records it and sends nothing until its author has read it and applied it (§5 of the [specification](spec/kernel.md)). Use one when a send reaches many addresses and someone, or something, should look at what it holds first.
 
@@ -58,9 +58,9 @@ The Python client raises `PlanEnded` for the same answer, its `details` the same
 | `invalid_value`, an apply of no plan's digest | the command line, before any call | apply the digest a read of the plan offers |
 | `not_built`, a plan to one address that asks for a wake, with `--wake` | the server, whose `stop` names the wake | drop `--wake` |
 | `plan_digest`, a digest of no plan the session's seat made | the server | read the plan from its own author's session |
-| `plan_ended`, a plan that no longer waits | the server | read the plan, as the refusal offers where its pass failed, or make it again where a rate or burst line failed it; give the apply up |
+| `plan_ended`, a plan that no longer waits | the server | read the plan, as the refusal offers where its pass failed, then make it again; make it again at once where a rate or burst line failed it, or where the plan expired; give the apply up where it passed |
 
-An apply made again under the same id is answered as it was first. A new apply of a plan that ended is refused `plan_ended` with its `state` alone.
+An apply made again under the same id is answered as it was first. A new apply of a plan that ended is refused `plan_ended` with its `state` alone. A plan that did not pass is never applied again, so that refusal offers to make the plan again, `munus send --help`, as the receipt of a rate or burst line does; one that passed offers the apply's help.
 
 ## A plan's digest by hand
 

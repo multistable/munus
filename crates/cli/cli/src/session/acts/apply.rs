@@ -7,7 +7,8 @@
 //! `plan_ended`, with the failed check's values, and offers the read of the gated act the plan
 //! waited as, which shows the form to make it again; or, where a rate or burst line failed it, the
 //! making of the plan again, whose answer says when that line admits it. `again` answers it the
-//! same.
+//! same. The server's own `plan_ended`, at a later apply, offers what the same function offers of
+//! its `state` with no read: the making again, save for a plan that passed.
 
 use serde_json::{Map, Value, json};
 use wire::{Digest, Leaf, NextAction, Plan, Reason, Refusal, Text};
@@ -116,7 +117,7 @@ pub(in crate::session) fn ended(
     let Some(ended) = &receipt.ended else {
         return Ok(None);
     };
-    let next = waits::after_ended(ended.gated.as_str(), ended.ending.as_str())?;
+    let next = waits::after_ended(Some(ended.gated.as_str()), ended.ending.as_str())?;
     Ok(Some((
         Refusal::plan_ended_as(&ended.ending, &ended.details),
         next,

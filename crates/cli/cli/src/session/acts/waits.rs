@@ -83,26 +83,39 @@ pub(in crate::session) const PLANNED: &str = "Read what the plan holds before yo
 pub(in crate::session) const ENDED: &str =
     "Read how the plan ended and what it held, to make it again once that is fixed";
 
-/// Why an apply whose plan's pass a rate or burst line failed offers to make the plan again: nothing
-/// in it is to be fixed, and the time its line next admits it is the making's to say (§5; §6.7).
-pub(in crate::session) const MADE_AGAIN: &str = "Make the plan again with `--plan`: its making counts its list again, and is told when the line admits it, if it ever does";
+/// Why `plan_ended` of a plan that did not pass offers to make the plan again: the plan is never
+/// applied again, and what stops it now, a line's time among it, is the making's to say (§5; §6.7).
+pub(in crate::session) const MADE_AGAIN: &str = "Make the plan again with `--plan`: a plan that ended is never applied again, and its making is told what stops it now, if anything does";
 
-/// Returns the one next action of an apply whose plan's pass failed by the check `ending`: where
-/// a rate or burst line failed it, the making of a plan again, by the send's form and options;
-/// else the read of the gated act `gated`, as [`read_gated`] offers it, `why` [`ENDED`].
+/// Returns the one next action after `plan_ended` of a plan whose `state` is how it ended, for the
+/// receipt's `ended` and the server's refusal alike, so that one state is offered one move: none
+/// for `passed`, whose leaf's help stands; the read of the gated act `gated`, where there is one
+/// to offer, as [`read_gated`] offers it, `why` [`ENDED`], for a check that failed at the pass save
+/// a rate or burst line, since its read shows the form to make again once that is fixed; and else
+/// the making of the plan again, by the send's form and options, `why` [`MADE_AGAIN`]: after a rate
+/// or burst line, which a pass says with no time, nothing in the plan is to be fixed.
 ///
 /// # Errors
 ///
 /// [`Error`] where a next action is no text, a fault of the program.
-pub(in crate::session) fn after_ended(gated: &str, ending: &str) -> Result<Vec<NextAction>, Error> {
-    if matches!(ending, "rate" | "burst") {
-        let line = shell::line(["send", "--help"]);
-        return Ok(vec![NextAction::new(
-            Text::new(&line)?,
-            Text::new(MADE_AGAIN)?,
-        )]);
+pub(in crate::session) fn after_ended(
+    gated: Option<&str>,
+    state: &str,
+) -> Result<Vec<NextAction>, Error> {
+    if state == "passed" {
+        return Ok(Vec::new());
     }
-    read_gated(gated, ENDED)
+    if let Some(gated) = gated.filter(|_| !matches!(state, "rate" | "burst")) {
+        let read = read_gated(gated, ENDED)?;
+        if !read.is_empty() {
+            return Ok(read);
+        }
+    }
+    let line = shell::line(["send", "--help"]);
+    Ok(vec![NextAction::new(
+        Text::new(&line)?,
+        Text::new(MADE_AGAIN)?,
+    )])
 }
 
 /// Returns the read of the gated act `gated`, where its id is a word a line takes, offered as `why`

@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 
 use super::{given, refused};
 use crate::census::words_of;
-use crate::sessions::plane::{BURST_PLAN, ENDED_ONCE, ENDED_PLAN, FORM_DIGEST, GATED, Shared};
+use crate::sessions::plane::{
+    BURST_PLAN, ENDED_ONCE, ENDED_PLAN, FORM_DIGEST, GATED, SPENT_PLANS, Shared,
+};
 use crate::sessions::{Failed, KEY, Place, answered};
 
 /// The instant a world's clock holds in these tests.
@@ -278,8 +280,8 @@ fn an_apply_whose_pass_failed_is_refused_with_its_values_and_offers_its_plan_s_r
 ///
 /// Expected behavior:
 /// - the line is refused `plan_ended`, its details `state` `burst` and `line` `2/1m`;
-/// - it offers one next action, `munus send --help`, "Make the plan again with `--plan`: its making
-///   counts its list again, and is told when the line admits it, if it ever does";
+/// - it offers one next action, `munus send --help`, "Make the plan again with `--plan`: a plan that
+///   ended is never applied again, and its making is told what stops it now, if anything does";
 /// - that next action runs as it is printed.
 #[test]
 fn an_apply_whose_pass_a_burst_line_failed_offers_to_make_the_plan_again() -> Result<(), Failed> {
@@ -302,11 +304,59 @@ fn an_apply_whose_pass_a_burst_line_failed_offers_to_make_the_plan_again() -> Re
         words_of(&command),
         Some(vec!["send".to_owned(), "--help".to_owned()])
     );
-    assert_eq!(
-        why,
-        "Make the plan again with `--plan`: its making counts its list again, and is told when the line admits it, if it ever does"
-    );
+    assert_eq!(why, MADE_AGAIN);
     assert_eq!(help["ok"], true, "{help}");
+    Ok(())
+}
+
+/// Why the making of a plan again is offered after a plan that did not pass.
+const MADE_AGAIN: &str = "Make the plan again with `--plan`: a plan that ended is never applied again, and its making is told what stops it now, if anything does";
+
+/// The server's own `plan_ended`, at an apply of a plan that no longer waits, offers what the
+/// receipt of a failed pass offers of the same state, with no read to offer: the making again for
+/// a plan that did not pass, and the apply's help for one that passed.
+///
+/// Scenario: ana runs `munus apply` of three plans the plane refuses `plan_ended`: one that
+/// expired, one whose pass a lookup failed, `undeclared`, and one that passed (§5); then each next
+/// action, as printed.
+///
+/// Expected behavior:
+/// - each is refused `plan_ended`, its details `state` the plan's state alone;
+/// - the expired plan and the one ended `undeclared` each offer one next action, `munus send
+///   --help`, "Make the plan again with `--plan`: a plan that ended is never applied again, and its
+///   making is told what stops it now, if anything does";
+/// - the plan that passed offers one next action, `munus apply --help`;
+/// - each next action runs as it is printed.
+#[test]
+fn the_server_s_plan_ended_offers_the_making_again_save_for_a_plan_that_passed()
+-> Result<(), Failed> {
+    let place = Place::new("planned-spent")?;
+    let tree = held(&place)?;
+
+    for (state, digest) in SPENT_PLANS {
+        let applied = answered(&tree, &["apply", digest])?;
+        let next = followed(&tree, &applied)?;
+
+        let details = json!({ "state": state });
+        assert_eq!(
+            refused(&applied),
+            (json!("plan_ended"), details),
+            "{applied}"
+        );
+        let [(command, why)] = offered(&applied)
+            .try_into()
+            .map_err(|_| "one next action")?;
+        let leaf = if state == "passed" { "apply" } else { "send" };
+        assert_eq!(
+            words_of(&command),
+            Some(vec![leaf.to_owned(), "--help".to_owned()]),
+            "{state}"
+        );
+        if state != "passed" {
+            assert_eq!(why, MADE_AGAIN, "{state}");
+        }
+        assert_eq!(next["ok"], true, "{next}");
+    }
     Ok(())
 }
 
