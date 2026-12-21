@@ -180,8 +180,7 @@ impl Fake {
                 exits(0, &format!("{TARGET_LIBDIR}\n")),
             ),
         ];
-        answers.extend(release::answers());
-        answers.extend(chart::answers());
+        answers.extend(release::answers().into_iter().chain(chart::answers()));
         // Anything else succeeds and prints nothing; it stays last.
         answers.push(("", exits(0, "")));
         Self {

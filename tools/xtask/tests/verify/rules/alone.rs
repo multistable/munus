@@ -9,13 +9,14 @@ use crate::fake::{Fake, heads, run};
 
 /// A report of the tool's tests `cases`, each named in `finding::tests` with its seconds.
 fn timed(cases: &[(&str, &str)]) -> String {
-    let cases: String = (cases.iter())
+    let cases: Vec<String> = (cases.iter())
         .map(|(name, seconds)| {
             format!(
                 r#"<testcase name="finding::tests::{name}" classname="xtask" time="{seconds}"/>"#
             )
         })
         .collect();
+    let cases = cases.concat();
     format!(r#"<testsuites><testsuite name="xtask">{cases}</testsuite></testsuites>"#)
 }
 
