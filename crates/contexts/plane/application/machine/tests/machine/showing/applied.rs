@@ -130,11 +130,11 @@ fn an_apply_whose_pass_fails_ends_its_plan_with_the_failed_check_s_code_told_to_
 ///
 /// Scenario: a space where ana and bo are registered; ana plans the pause notice to cy, bo and dee;
 /// then the owner lets a selection hold two seats at most; ana applies the plan's digest under
-/// `a1`, then again under `a1`; ana reads `gated act-1` (§5; §6.7; §8.1, step 2).
+/// `a1`, then again under `a1`; ana reads `gated-act-1` (§5; §6.7; §8.1, step 2).
 ///
 /// Expected behavior:
 /// - the apply's receipt says `ended`,
-///   `{"gated":"gated act-1","ending":"selection_cap","details":{"line":"2"}}`;
+///   `{"gated":"gated-act-1","ending":"selection_cap","details":{"line":"2"}}`;
 /// - its retry's receipt says the same, and is the same receipt, byte for byte;
 /// - the ending is the word ana's read of the plan shows as `ending`.
 #[test]
@@ -145,9 +145,9 @@ fn an_apply_whose_pass_fails_is_answered_how_its_plan_ended_and_its_retry_the_sa
 
     let first = serde_json::to_value(receipt(acted(&world, "ana", &line))).unwrap();
     let again = serde_json::to_value(receipt(acted(&world, "ana", &line))).unwrap();
-    let (_, read) = standing(&world, "gated act-1");
+    let (_, read) = standing(&world, "gated-act-1");
 
-    let said = json!({"gated": "gated act-1", "ending": "selection_cap", "details": {"line": "2"}});
+    let said = json!({"gated": "gated-act-1", "ending": "selection_cap", "details": {"line": "2"}});
     assert_eq!(first["ended"], said);
     assert_eq!(again, first);
     assert_eq!(read.as_deref(), first["ended"]["ending"].as_str());
@@ -162,7 +162,7 @@ fn an_apply_whose_pass_fails_is_answered_how_its_plan_ended_and_its_retry_the_sa
 /// plan's digest; then she sends `status?` to the same two seats (§3.1; §5; §8.1).
 ///
 /// Expected behavior:
-/// - the apply's receipt says the plan `gated act-1` ended `undeclared`, with the address it
+/// - the apply's receipt says the plan `gated-act-1` ended `undeclared`, with the address it
 ///   missed, `agnet/cy`, and the nearest declared role, `agent`, as its details;
 /// - the send is refused `undeclared`, and its details are those the receipt gives.
 #[test]
@@ -181,7 +181,7 @@ fn a_check_that_fails_at_a_pass_gives_its_values_as_its_refusal_of_a_send_gives_
     let refused = acted(&world, "ana", &sent);
 
     let details = json!({"address": "agnet/cy", "nearest": ["agent"]});
-    let said = json!({"gated": "gated act-1", "ending": "undeclared", "details": details});
+    let said = json!({"gated": "gated-act-1", "ending": "undeclared", "details": details});
     assert_eq!(applied["ended"], said);
     let Ok(Acted::Refused { refusal, .. }) = refused else {
         panic!("the send was not refused: {refused:?}");
@@ -227,7 +227,7 @@ fn refused_details(acted: Result<Acted, Failed>, reason: Reason) -> Value {
 /// again under `a1`; then she sends `status?` to the same three seats (§5; §6.7; §8.1, step 2).
 ///
 /// Expected behavior:
-/// - the apply's receipt says the plan `gated act-1` ended by the guard's code, its details the
+/// - the apply's receipt says the plan `gated-act-1` ended by the guard's code, its details the
 ///   line alone, with no `until`;
 /// - its retry's receipt is the same, byte for byte;
 /// - the send is refused by the same code, and its details are those the receipt gives.
@@ -247,7 +247,7 @@ fn a_pass_that_a_rate_or_burst_line_fails_says_the_line_and_no_time() {
         let to = r#"["agent/cy","agent/bo","agent/dee"]"#;
         let sent = acted(&world, "ana", &to_list("s1", to, "status?", ""));
 
-        let said = json!({"gated": "gated act-1", "ending": guard, "details": {"line": line}});
+        let said = json!({"gated": "gated-act-1", "ending": guard, "details": {"line": line}});
         assert_eq!(first["ended"], said, "{guard}");
         assert_eq!(again, first, "{guard}");
         assert_eq!(refused_details(sent, reason), said["details"], "{guard}");
@@ -285,7 +285,7 @@ fn a_pass_says_no_time_where_a_send_of_its_list_is_told_one() {
     let applied = serde_json::to_value(receipt(acted(&world, "ana", &applying))).unwrap();
     let sent = acted(&world, "ana", &to_list("s1", to, "status?", ""));
 
-    let said = json!({"gated": "gated act-1", "ending": "burst", "details": {"line": "2/1m"}});
+    let said = json!({"gated": "gated-act-1", "ending": "burst", "details": {"line": "2/1m"}});
     assert_eq!(applied["ended"], said);
     let told = refused_details(sent, Reason::Burst);
     assert_eq!(told["line"], "2/1m", "{told}");
