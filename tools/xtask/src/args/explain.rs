@@ -12,7 +12,10 @@
 //! the least number of edits of one character, letters' case aside, every
 //! tie among them in the registry's order; and none where even those are
 //! more than half the id's length away. Another tool's own code has no
-//! entry, and the refusal says that it is that tool's to explain.
+//! entry, and the refusal says that it is that tool's to explain; a code of a
+//! tool that a stage runs, the Rust compiler's `E0425`, a lint of Clippy's,
+//! TypeScript's `TS2322` or a rule of oxlint's such as `eslint(no-debugger)`,
+//! is refused naming whose code it is and what explains it ([`foreign`]).
 
 use super::joined;
 use crate::finding::lints::Lint;
@@ -64,17 +67,25 @@ fn said(lint: Lint) -> Finding {
     )
 }
 
-/// Returns the refusal of an id that no entry holds, naming the nearest.
+/// Returns the refusal of an id that no entry holds: whose code it is and what
+/// explains it, where it is another tool's; else naming the nearest.
 fn missed(id: &str) -> ToolFailure {
-    let near = nearest(id);
     let missed = format!("`{id}` names no lint of `cargo xtask explain`");
+    if let Some((whose, explains)) = foreign(id) {
+        return ToolFailure::new(
+            "xtask",
+            &format!("{missed}: it is {whose}."),
+            &format!("{explains}; `cargo xtask explain` alone lists every id of the house"),
+        );
+    }
+    let near = nearest(id);
     let quoted: Vec<String> = near.iter().map(|near| format!("`{near}`")).collect();
     let message = match quoted.as_slice() {
         [] => format!("{missed}, and no id is near it."),
         [one] => format!("{missed}; {one} is nearest."),
         several => format!("{missed}; {} are nearest.", joined(several, "and")),
     };
-    let elsewhere = "another tool's own code, such as the compiler's `E0425` or one of Clippy's, is that tool's to explain";
+    let elsewhere = "another tool's own code, such as the Rust compiler's `E0425`, a lint of Clippy's, TypeScript's `TS2322` or oxlint's `eslint(no-debugger)`, is that tool's to explain";
     let fix = if near.is_empty() {
         format!("Run `cargo xtask explain` to list every id; {elsewhere}")
     } else {
@@ -88,6 +99,50 @@ fn missed(id: &str) -> ToolFailure {
         )
     };
     ToolFailure::new("xtask", &message, &fix)
+}
+
+/// Whose code `id` is, where it is the code of a tool that a stage runs and
+/// reports under the tool's own code, and what explains it: the Rust
+/// compiler's `E` and four digits; Clippy's `clippy::` and a lint's name;
+/// TypeScript's compiler's `TS` and digits; and oxlint's `<plugin>(<rule>)`.
+fn foreign(id: &str) -> Option<(String, String)> {
+    let digits = |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_digit());
+    let word = |text: &str| {
+        !text.is_empty()
+            && (text.chars())
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "_-/".contains(c))
+    };
+    if id
+        .strip_prefix('E')
+        .is_some_and(|number| number.len() == 4 && digits(number))
+    {
+        return Some((
+            "a code of the Rust compiler, under which a stage of `verify` reports the compiler's error".to_owned(),
+            format!("Run `rustc --explain {id}`, which explains it"),
+        ));
+    }
+    if let Some(name) = id.strip_prefix("clippy::").filter(|name| word(name)) {
+        return Some((
+            "a lint of Clippy's, under which a stage of `verify` reports what the lint finds"
+                .to_owned(),
+            format!(
+                "Clippy's page for the lint explains it: `https://rust-lang.github.io/rust-clippy/master/index.html#{name}`"
+            ),
+        ));
+    }
+    if id.strip_prefix("TS").is_some_and(digits) {
+        return Some((
+            "a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error".to_owned(),
+            "The finding quotes the compiler's message, which explains it; `pnpm exec tsc --project tsconfig.json --noEmit` in the member's folder prints it whole".to_owned(),
+        ));
+    }
+    let (plugin, rule) = id.strip_suffix(')')?.split_once('(')?;
+    (word(plugin) && word(rule)).then(|| {
+        (
+            format!("a rule of oxlint's, `{rule}` of its plugin `{plugin}`, under which the stage of a TypeScript member reports what the linter finds"),
+            format!("oxlint's page for the rule explains it: `https://oxc.rs/docs/guide/usage/linter/rules/{plugin}/{rule}.html`; `pnpm exec oxlint --rules` in the member's folder lists every rule"),
+        )
+    })
 }
 
 /// Returns the ids at the least distance from `id`, letters' case aside,
@@ -310,35 +365,98 @@ mod tests {
     ///
     /// Scenario: `MAP-01`, which three ids tie nearest; `TEST-17`, which one
     /// id is nearest; `pin-001`, which differs from `PIN-001` only in its
-    /// letters' case; and `E0425`, the compiler's code, near no id.
+    /// letters' case; and `frobnicate`, near no id.
     ///
     /// Expected behavior:
     /// - `MAP-01` is refused by `xtask` with
-    ///   ``tool `xtask` failed: `MAP-01` names no lint of `cargo xtask explain`; `MAP-001`, `MAP-011` and `MAP-012` are nearest. — fix: Run `cargo xtask explain MAP-001`, `cargo xtask explain MAP-011` or `cargo xtask explain MAP-012`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the compiler's `E0425` or one of Clippy's, is that tool's to explain.``;
+    ///   ``tool `xtask` failed: `MAP-01` names no lint of `cargo xtask explain`; `MAP-001`, `MAP-011` and `MAP-012` are nearest. — fix: Run `cargo xtask explain MAP-001`, `cargo xtask explain MAP-011` or `cargo xtask explain MAP-012`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the Rust compiler's `E0425`, a lint of Clippy's, TypeScript's `TS2322` or oxlint's `eslint(no-debugger)`, is that tool's to explain.``;
     /// - `TEST-17` is refused naming `TEST-017` alone, with the fix to run
     ///   `cargo xtask explain TEST-017`;
     /// - `pin-001` is refused, not answered, naming `PIN-001` alone;
-    /// - `E0425` is refused with
-    ///   ``tool `xtask` failed: `E0425` names no lint of `cargo xtask explain`, and no id is near it. — fix: Run `cargo xtask explain` to list every id; another tool's own code, such as the compiler's `E0425` or one of Clippy's, is that tool's to explain.``.
+    /// - `frobnicate` is refused with
+    ///   ``tool `xtask` failed: `frobnicate` names no lint of `cargo xtask explain`, and no id is near it. — fix: Run `cargo xtask explain` to list every id; another tool's own code, such as the Rust compiler's `E0425`, a lint of Clippy's, TypeScript's `TS2322` or oxlint's `eslint(no-debugger)`, is that tool's to explain.``.
     #[test]
     fn an_id_no_entry_holds_is_refused_with_the_nearest_every_tie_or_none() {
         let refused = |id: &str| answer(id).map_err(|refused| refused.to_string());
 
         assert_eq!(
             refused("MAP-01"),
-            Err("tool `xtask` failed: `MAP-01` names no lint of `cargo xtask explain`; `MAP-001`, `MAP-011` and `MAP-012` are nearest. — fix: Run `cargo xtask explain MAP-001`, `cargo xtask explain MAP-011` or `cargo xtask explain MAP-012`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the compiler's `E0425` or one of Clippy's, is that tool's to explain.".to_owned())
+            Err("tool `xtask` failed: `MAP-01` names no lint of `cargo xtask explain`; `MAP-001`, `MAP-011` and `MAP-012` are nearest. — fix: Run `cargo xtask explain MAP-001`, `cargo xtask explain MAP-011` or `cargo xtask explain MAP-012`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the Rust compiler's `E0425`, a lint of Clippy's, TypeScript's `TS2322` or oxlint's `eslint(no-debugger)`, is that tool's to explain.".to_owned())
         );
         assert_eq!(
             refused("TEST-17"),
-            Err("tool `xtask` failed: `TEST-17` names no lint of `cargo xtask explain`; `TEST-017` is nearest. — fix: Run `cargo xtask explain TEST-017`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the compiler's `E0425` or one of Clippy's, is that tool's to explain.".to_owned())
+            Err("tool `xtask` failed: `TEST-17` names no lint of `cargo xtask explain`; `TEST-017` is nearest. — fix: Run `cargo xtask explain TEST-017`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the Rust compiler's `E0425`, a lint of Clippy's, TypeScript's `TS2322` or oxlint's `eslint(no-debugger)`, is that tool's to explain.".to_owned())
         );
         assert_eq!(
             refused("pin-001"),
-            Err("tool `xtask` failed: `pin-001` names no lint of `cargo xtask explain`; `PIN-001` is nearest. — fix: Run `cargo xtask explain PIN-001`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the compiler's `E0425` or one of Clippy's, is that tool's to explain.".to_owned())
+            Err("tool `xtask` failed: `pin-001` names no lint of `cargo xtask explain`; `PIN-001` is nearest. — fix: Run `cargo xtask explain PIN-001`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the Rust compiler's `E0425`, a lint of Clippy's, TypeScript's `TS2322` or oxlint's `eslint(no-debugger)`, is that tool's to explain.".to_owned())
         );
         assert_eq!(
-            refused("E0425"),
-            Err("tool `xtask` failed: `E0425` names no lint of `cargo xtask explain`, and no id is near it. — fix: Run `cargo xtask explain` to list every id; another tool's own code, such as the compiler's `E0425` or one of Clippy's, is that tool's to explain.".to_owned())
+            refused("frobnicate"),
+            Err("tool `xtask` failed: `frobnicate` names no lint of `cargo xtask explain`, and no id is near it. — fix: Run `cargo xtask explain` to list every id; another tool's own code, such as the Rust compiler's `E0425`, a lint of Clippy's, TypeScript's `TS2322` or oxlint's `eslint(no-debugger)`, is that tool's to explain.".to_owned())
+        );
+    }
+
+    /// A code of a tool that a stage runs is refused naming whose code it is and what explains it.
+    ///
+    /// Scenario: the Rust compiler's `E0425`; Clippy's `clippy::map_identity`, which no entry
+    /// shows; TypeScript's `TS2322`; oxlint's `eslint(no-debugger)` and
+    /// `typescript(no-floating-promises)`; and `TS23x`, which is none of them.
+    ///
+    /// Expected behavior:
+    /// - `E0425` is refused as a code of the Rust compiler, its fix `rustc --explain E0425`;
+    /// - `clippy::map_identity` is refused as a lint of Clippy's, its fix the lint's page;
+    /// - `TS2322` is refused with
+    ///   ``tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `pnpm exec tsc --project tsconfig.json --noEmit` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.``;
+    /// - each rule of oxlint is refused as that rule of its plugin, its fix the rule's page;
+    /// - `TS23x` is refused as any id no entry holds, naming no tool.
+    #[test]
+    fn a_code_of_a_tool_a_stage_runs_is_refused_naming_whose_it_is_and_what_explains_it() {
+        let refused = |id: &str| answer(id).map_err(|refused| refused.to_string());
+
+        let rust = refused("E0425");
+        let clippy = refused("clippy::map_identity");
+        let debugger = refused("eslint(no-debugger)");
+        let promise = refused("typescript(no-floating-promises)");
+        let other = refused("TS23x");
+
+        assert!(
+            rust.as_ref()
+                .is_err_and(|line| line.contains(": it is a code of the Rust compiler,")
+                    && line.contains("fix: Run `rustc --explain E0425`, which explains it;")),
+            "{rust:?}"
+        );
+        assert!(
+            clippy
+                .as_ref()
+                .is_err_and(|line| line.contains(": it is a lint of Clippy's,")
+                    && line.contains(
+                        "`https://rust-lang.github.io/rust-clippy/master/index.html#map_identity`"
+                    )),
+            "{clippy:?}"
+        );
+        assert_eq!(
+            refused("TS2322"),
+            Err("tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `pnpm exec tsc --project tsconfig.json --noEmit` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.".to_owned())
+        );
+        assert!(
+            debugger.as_ref().is_err_and(|line| line
+                .contains(": it is a rule of oxlint's, `no-debugger` of its plugin `eslint`,")
+                && line.contains(
+                    "`https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-debugger.html`"
+                )),
+            "{debugger:?}"
+        );
+        assert!(
+            promise.as_ref().is_err_and(|line| line.contains(
+                "`https://oxc.rs/docs/guide/usage/linter/rules/typescript/no-floating-promises.html`"
+            )),
+            "{promise:?}"
+        );
+        assert!(
+            other.as_ref().is_err_and(|line| !line.contains(": it is ")
+                && line.contains("names no lint of `cargo xtask explain`")),
+            "{other:?}"
         );
     }
 }

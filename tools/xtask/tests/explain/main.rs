@@ -211,7 +211,7 @@ fn an_id_is_answered_in_the_finding_s_form_in_the_format_asked_and_exits_zero() 
 /// Expected behavior:
 /// - it exits 2 and prints nothing on standard output;
 /// - its one line on standard error is
-///   ``tool `xtask` failed: `MAP-01` names no lint of `cargo xtask explain`; `MAP-001`, `MAP-011` and `MAP-012` are nearest. — fix: Run `cargo xtask explain MAP-001`, `cargo xtask explain MAP-011` or `cargo xtask explain MAP-012`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the compiler's `E0425` or one of Clippy's, is that tool's to explain.``;
+///   ``tool `xtask` failed: `MAP-01` names no lint of `cargo xtask explain`; `MAP-001`, `MAP-011` and `MAP-012` are nearest. — fix: Run `cargo xtask explain MAP-001`, `cargo xtask explain MAP-011` or `cargo xtask explain MAP-012`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the Rust compiler's `E0425`, a lint of Clippy's, TypeScript's `TS2322` or oxlint's `eslint(no-debugger)`, is that tool's to explain.``;
 /// - it asks the machine nothing.
 #[test]
 fn an_id_that_names_no_lint_exits_two_with_the_nearest_named() {
@@ -224,7 +224,7 @@ fn an_id_that_names_no_lint_exits_two_with_the_nearest_named() {
     assert_eq!(
         run.err,
         [
-            "tool `xtask` failed: `MAP-01` names no lint of `cargo xtask explain`; `MAP-001`, `MAP-011` and `MAP-012` are nearest. — fix: Run `cargo xtask explain MAP-001`, `cargo xtask explain MAP-011` or `cargo xtask explain MAP-012`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the compiler's `E0425` or one of Clippy's, is that tool's to explain."
+            "tool `xtask` failed: `MAP-01` names no lint of `cargo xtask explain`; `MAP-001`, `MAP-011` and `MAP-012` are nearest. — fix: Run `cargo xtask explain MAP-001`, `cargo xtask explain MAP-011` or `cargo xtask explain MAP-012`; `cargo xtask explain` alone lists every id, and another tool's own code, such as the Rust compiler's `E0425`, a lint of Clippy's, TypeScript's `TS2322` or oxlint's `eslint(no-debugger)`, is that tool's to explain."
         ]
     );
     assert_eq!(machine.asked(), Vec::<String>::new());
