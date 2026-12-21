@@ -336,3 +336,37 @@ fn a_start_at_the_shell_s_key_offers_its_session_by_its_key_and_no_more() -> Res
     }
     Ok(())
 }
+
+/// A start at a key that begins with `-` offers its session with the key joined to its option, so
+/// that the next action runs as printed and is not read as an option of its own.
+///
+/// Scenario: a place whose `MUNUS_KEY` names `walk`; `munus register --data data --key=-k`; its
+/// next action, read as a shell reads it, then run as it stands in the same place.
+///
+/// Expected behavior:
+/// - the start offers, asserted whole, `munus session '--key=-k'`, described "Show the session at
+///   `-k`; the commands that act find it only where `MUNUS_KEY` is `-k`";
+/// - run as printed, it shows the session `-k`.
+#[test]
+fn a_start_at_a_key_that_begins_with_a_dash_offers_a_session_that_runs_as_printed()
+-> Result<(), Failed> {
+    let place = Place::new("key-dash")?;
+    let tree = place.tree(&[("MUNUS_KEY", Some("walk"))])?;
+
+    let started = answered(&tree, &["register", "--data", "data", "--key=-k"])?;
+    let command = "munus session '--key=-k'";
+    assert_eq!(
+        started["next_actions"],
+        serde_json::json!([{
+            "command": command,
+            "description": "Show the session at `-k`; the commands that act find it only where `MUNUS_KEY` is `-k`",
+        }]),
+        "{started}"
+    );
+    let words = crate::census::words_of(command).ok_or("a line")?;
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let shown = answered(&tree, &words)?;
+
+    assert_eq!(shown["result"]["session"]["key"], "-k", "{shown}");
+    Ok(())
+}

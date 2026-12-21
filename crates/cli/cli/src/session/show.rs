@@ -12,7 +12,7 @@ use super::file::{Sessions, state_directory};
 use super::key::{KEY_LONGEST, key, own};
 use super::{Stopped, ran};
 use crate::command::options_alone;
-use crate::{Command, Error, Ran, Tree, World};
+use crate::{Command, Error, Ran, Tree, World, shell};
 
 /// The leaf's path.
 const PATH: &str = "session";
@@ -161,7 +161,11 @@ pub(crate) fn at(world: &World, started: &str) -> Result<NextAction, Error> {
         )
     };
     Ok(NextAction::new(
-        Text::new(&crate::shell::line(["session", "--key", started]))?,
+        Text::new(&shell::line(
+            ["session".to_owned()]
+                .into_iter()
+                .chain(shell::option("key", started)),
+        ))?,
         Text::new(&description)?,
     ))
 }

@@ -11,7 +11,7 @@ use crate::serve::settings::Mode;
 use crate::serve::start::api;
 use crate::serve::store::{shown, stored};
 use crate::serve::{Identity, Serve};
-use crate::shell::line;
+use crate::shell::{line, option};
 
 /// What `server.ready` warns of, in every start in development: a development server is for this
 /// machine alone.
@@ -116,10 +116,18 @@ impl Ready {
         let (command, description) = match start.storage().directory() {
             Some(directory) => {
                 let port = start.address().port().to_string();
-                let whole = whole(directory);
-                let words = ["register", "--data", &shown(&whole), "--port", &port];
-                let space = ["--space", start.space()];
-                (line(words.into_iter().chain(space)), STARTED)
+                let data = shown(&whole(directory));
+                let words = [
+                    ("data", data.as_str()),
+                    ("port", &port),
+                    ("space", start.space()),
+                ];
+                let options = words
+                    .into_iter()
+                    .flat_map(|(name, value)| option(name, value));
+                let words: Vec<String> =
+                    ["register".to_owned()].into_iter().chain(options).collect();
+                (line(words), STARTED)
             }
             None => (line(["serve", HELP]), UNKEPT),
         };

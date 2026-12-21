@@ -112,6 +112,48 @@ fn a_kept_server_s_start_runs_as_printed_from_another_folder() -> Result<(), Fai
     Ok(())
 }
 
+/// A kept server's start whose space begins with `-` names it joined to its option, so that it
+/// runs as printed; and a data directory given as `-lead` is named whole, so that it begins with
+/// `/` and is read as no option.
+///
+/// Scenario: a place of the test's own, whose data directory keeps a token and whose shell sets
+/// `MUNUS_KEY` to `walk`; `server.ready` for a start on that directory in the space `-s`,
+/// listening at `7117`, its next action read as a shell reads it, then run as it stands in the
+/// place; and `server.ready` for a start on the directory `-lead`, given as it is.
+///
+/// Expected behavior:
+/// - the first offers `munus register --data <the directory> --port 7117 '--space=-s'`, which,
+///   run as printed, starts the session `walk` in the space `-s`;
+/// - the second names the directory by a whole path, which ends with `-lead`.
+#[test]
+fn a_kept_server_s_values_that_begin_with_a_dash_run_as_printed() -> Result<(), Failed> {
+    let place = Place::new("ready-dash")?;
+    let data = place.root().join("data").to_string_lossy().into_owned();
+    let args = json!({ "data": data, "port": 0, "space": "-s" });
+
+    let next = offered(&args, TOKEN, 7_117)?;
+    let command = next[0]["command"].as_str().ok_or("a command")?;
+    assert_eq!(
+        command,
+        format!("munus register --data {data} --port 7117 '--space=-s'")
+    );
+    let words = words_of(command).ok_or("a line")?;
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let started = answered(&place.tree(&[("MUNUS_KEY", Some("walk"))])?, &words)?;
+    let register = &started["result"]["register"];
+    assert_eq!(
+        (&register["key"], &register["space"]),
+        (&json!("walk"), &json!("-s")),
+        "{started}"
+    );
+    let lead = offered(&json!({ "data": "-lead", "port": 0 }), TOKEN, 7_117)?;
+    let lead = words_of(lead[0]["command"].as_str().ok_or("a command")?).ok_or("a line")?;
+    let named = Path::new(lead.get(2).ok_or("a folder")?);
+
+    assert!(named.is_absolute() && named.ends_with("-lead"), "{lead:?}");
+    Ok(())
+}
+
 /// The ready line of a server that keeps its token nowhere offers the help of `serve`, which
 /// shows `--data`, and says what to do to act from the command line, then why.
 ///
