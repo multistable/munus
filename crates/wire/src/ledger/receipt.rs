@@ -3,13 +3,14 @@
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::{
     Act, ActOutcome, Digest, Ending, Error, Fact, Natural, Open, PlanSeen, Text, WakeDecision,
     expect,
 };
 
-/// What a write returns: its outcome, what it opened or holds, a wake's decision and whether it came too late; and what a retry under its id is answered with (§13, Observations).
+/// What a write returns: its outcome, what it opened or holds, a wake's decision, whether it came too late and, for an `apply`, how its plan ended where its pass failed; and what a retry under its id is answered with (§13, Observations).
 ///
 /// Its outcome is that of a send to one seat, for the task or the set of
 /// copies it opened, or of the gated act it made; none for what a selection
@@ -18,7 +19,9 @@ use crate::{
 /// `opened`, and what the plan is in `plan` (§5). Its signature awaits the model (§10), and is not yet a
 /// field. An `answer`, or a `report` that completes, of a task that had
 /// already ended is recorded as late and counts for nothing (§4.5): its
-/// receipt says how the task ended, as `late`.
+/// receipt says how the task ended, as `late`. An `apply` whose plan's pass
+/// failed is admitted, opens nothing and ends the plan (§5): its receipt says
+/// how, as `ended`.
 ///
 /// # Examples
 ///
@@ -65,6 +68,10 @@ pub struct Receipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "PlanSeen")]
     pub plan: Option<Box<PlanSeen>>,
+    /// For an `apply` whose plan's pass failed, so that nothing the plan held was sent: the gated act the plan waited as, how it ended and the failed check's values (§5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Ended")]
+    pub ended: Option<Box<Ended>>,
 }
 
 /// How a receipt's fields are read.
@@ -93,12 +100,15 @@ struct ReceiptFields {
     /// What the plan is, where its act made one.
     #[serde(default, deserialize_with = "expect::present")]
     plan: Option<Box<PlanSeen>>,
+    /// How the plan ended, where its apply's pass failed.
+    #[serde(default, deserialize_with = "expect::present")]
+    ended: Option<Box<Ended>>,
 }
 
 expect::own_object!(Receipt, fields ReceiptFields, "a receipt, which is a JSON object");
 
 impl Receipt {
-    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake, no incarnation, not late, and no plan.
+    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake, no incarnation, not late, no plan, and no plan ended.
     ///
     /// # Errors
     ///
@@ -123,7 +133,73 @@ impl Receipt {
             incarnation: None,
             late: None,
             plan: None,
+            ended: None,
         })
+    }
+}
+
+/// How the plan an `apply` named ended at its pass, where a check failed there (§5): the gated act
+/// the plan waited as, the word a read of that act shows as its `ending`, and the failed check's
+/// values, as the refusal of that check's reason carries them, so that one check reads the same
+/// at a plan's pass and at a send.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::{Ended, Text};
+///
+/// let ended = Ended::new(Text::new("gated act-1")?, Text::new("selection_cap")?);
+/// let line = serde_json::to_string(&ended)?;
+/// assert_eq!(line, r#"{"gated":"gated act-1","ending":"selection_cap","details":{}}"#);
+/// assert_eq!(serde_json::from_str::<Ended>(&line)?, ended);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[non_exhaustive]
+pub struct Ended {
+    /// The gated act the plan waited as, by its id, which a read of a gated act takes (§5).
+    pub gated: Text,
+    /// How it ended: the code of the check that failed at its pass, as a read of the gated act shows it in `ending` (§1.1).
+    pub ending: Text,
+    /// The failed check's values, by name, as the refusal of that check's reason carries them in its `details`; `{}` where it carries none (§8.1).
+    pub details: Map<String, Value>,
+}
+
+/// How the fields of a plan's end are read.
+#[derive(Deserialize)]
+#[serde(remote = "Ended")]
+struct EndedFields {
+    /// The gated act.
+    gated: Text,
+    /// How it ended.
+    ending: Text,
+    /// The failed check's values, from an object.
+    #[serde(deserialize_with = "expect::object")]
+    details: Map<String, Value>,
+}
+
+expect::own_object!(Ended, fields EndedFields, "how a plan ended, which is a JSON object");
+
+impl Ended {
+    /// Returns how the plan that waited as the gated act `gated` ended, by `ending`, with no
+    /// values; a check's values go in `details`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Ended, Text};
+    ///
+    /// let ended = Ended::new(Text::new("gated act-1")?, Text::new("selection_cap")?);
+    /// assert!(ended.details.is_empty());
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn new(gated: Text, ending: Text) -> Self {
+        Self {
+            gated,
+            ending,
+            details: Map::new(),
+        }
     }
 }
 

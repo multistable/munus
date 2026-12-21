@@ -5,12 +5,14 @@
 //! its author's read of the plan says the code of the check that failed, which no plan that waits,
 //! passed or expired says; and one where a card at an address says arrivals wake stops as not
 //! built, as the kernel stops it, the plan still waiting. Where two authors made their plans under
-//! one act id, an apply sends what its own author's plan said.
+//! one act id, an apply sends what its own author's plan said. The receipt of an apply whose pass
+//! failed says how its plan ended, `ended`: the gated act, the code its read shows, and the failed
+//! check's values as its refusal of a send carries them; no other receipt says it.
 
 use kernel::shape::turn::Item;
-use munus_machine::Failed;
-use serde_json::Value;
-use wire::{GatedState, Open, Seen, Signal};
+use munus_machine::{Acted, Failed};
+use serde_json::{Value, json};
+use wire::{GatedState, Open, Reason, Seen, Signal};
 
 use super::planned::{PAUSE, gated, plan, receipt};
 use super::selected::{acted, seen, text, world};
@@ -119,6 +121,95 @@ fn an_apply_whose_pass_fails_ends_its_plan_with_the_failed_check_s_code_told_to_
     assert_eq!(read, ended);
     assert_eq!(told, [to_ana(Item::Ending, "gated act-1")]);
     assert_eq!(task, None);
+}
+
+/// An apply whose pass fails is answered how its plan ended: the gated act the plan waited as, the
+/// code of the check that failed, which is the word the read of that act shows as `ending`, and
+/// no values, as that check's refusal carries none; its retry is answered the same.
+///
+/// Scenario: a space where ana and bo are registered; ana plans the pause notice to cy, bo and dee;
+/// then the owner lets a selection hold two seats at most; ana applies the plan's digest under
+/// `a1`, then again under `a1`; ana reads `gated act-1` (§5; §6.7; §8.1, step 2).
+///
+/// Expected behavior:
+/// - the apply's receipt says `ended`, `{"gated":"gated act-1","ending":"selection_cap","details":{}}`;
+/// - its retry's receipt says the same, and is the same receipt, byte for byte;
+/// - the ending is the word ana's read of the plan shows as `ending`.
+#[test]
+fn an_apply_whose_pass_fails_is_answered_how_its_plan_ended_and_its_retry_the_same() {
+    let world = world("applied-ended-said", 10, &["ana", "bo"]);
+    let line = apply("a1", "ana", &planned(&world, "ana", PAUSE));
+    assert!(acted(&world, "owner", TWO).is_ok(), "{TWO}");
+
+    let first = serde_json::to_value(receipt(acted(&world, "ana", &line))).unwrap();
+    let again = serde_json::to_value(receipt(acted(&world, "ana", &line))).unwrap();
+    let (_, read) = standing(&world, "gated act-1");
+
+    let said = json!({"gated": "gated act-1", "ending": "selection_cap", "details": {}});
+    assert_eq!(first["ended"], said);
+    assert_eq!(again, first);
+    assert_eq!(read.as_deref(), first["ended"]["ending"].as_str());
+}
+
+/// A check that fails at a plan's pass gives its values with the ending, as its refusal of a send
+/// gives them: a lookup of a role that no one declared names the nearest declared roles.
+///
+/// Scenario: a space where ana and bo are registered; ana plans `status?` to `agent/bo` and
+/// `agnet/cy`, a role no one declared, which a plan's making does not look up; she applies the
+/// plan's digest; then she sends `status?` to the same two seats (§3.1; §5; §8.1).
+///
+/// Expected behavior:
+/// - the apply's receipt says the plan `gated act-1` ended `undeclared`, with the nearest declared
+///   role, `agent`, as its details;
+/// - the send is refused `undeclared`, and its details are those the receipt gives.
+#[test]
+fn a_check_that_fails_at_a_pass_gives_its_values_as_its_refusal_of_a_send_gives_them() {
+    let world = world("applied-ended-values", 10, &["ana", "bo"]);
+    let to = r#"["agent/bo","agnet/cy"]"#;
+    let made = format!(
+        r#"{{"id":"p1","act":"send","as":{{"seat":"agent/ana"}},"declared":[{to},["plan",true]],"content":"status?"}}"#
+    );
+    let sent = format!(
+        r#"{{"id":"s1","act":"send","as":{{"seat":"agent/ana"}},"declared":[{to}],"content":"status?"}}"#
+    );
+    let line = apply("a1", "ana", &planned(&world, "ana", &made));
+
+    let applied = serde_json::to_value(receipt(acted(&world, "ana", &line))).unwrap();
+    let refused = acted(&world, "ana", &sent);
+
+    let said =
+        json!({"gated": "gated act-1", "ending": "undeclared", "details": {"nearest": ["agent"]}});
+    assert_eq!(applied["ended"], said);
+    let Ok(Acted::Refused { refusal, .. }) = refused else {
+        panic!("the send was not refused: {refused:?}");
+    };
+    assert_eq!(refusal.reason(), &Open::Known(Reason::Undeclared));
+    assert_eq!(Value::Object(refusal.details().clone()), said["details"]);
+}
+
+/// Only an apply whose pass failed says how its plan ended: a plan's answer, an apply whose pass
+/// holds and that apply's retry carry no `ended`.
+///
+/// Scenario: a space where ana and bo are registered; ana plans the pause notice to cy, bo and
+/// dee; she applies its digest under `a1`, then again under `a1` (§5; §8.1, step 2).
+///
+/// Expected behavior:
+/// - the plan's answer, the apply's receipt and its retry's, as the wire writes each, carry no
+///   `ended`.
+#[test]
+fn only_an_apply_whose_pass_failed_says_how_its_plan_ended() {
+    let world = world("applied-not-ended", 10, &["ana", "bo"]);
+    let made = receipt(acted(&world, "ana", PAUSE));
+    let line = apply("a1", "ana", made.plan.as_ref().unwrap().digest.as_str());
+
+    let first = receipt(acted(&world, "ana", &line));
+    let again = receipt(acted(&world, "ana", &line));
+
+    let written = [made, first, again].map(|receipt| serde_json::to_value(receipt).unwrap());
+    let ended = written
+        .each_ref()
+        .map(|receipt| receipt.get("ended").cloned());
+    assert_eq!(ended, [None, None, None], "{written:?}");
 }
 
 /// An apply where a card at an address of its plan says arrivals wake stops as not built, as the

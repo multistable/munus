@@ -39,6 +39,10 @@
     "plan": {
       "$ref": "#/$defs/PlanSeen",
       "description": "For a `send` made as a plan, what the plan is: its digest, which its author's `apply` names, how many tasks it would open, its selection's digest, the epoch it was made against and when it expires (§5)."
+    },
+    "ended": {
+      "$ref": "#/$defs/Ended",
+      "description": "For an `apply` whose plan's pass failed, so that nothing the plan held was sent: the gated act the plan waited as, how it ended and the failed check's values (§5)."
     }
   },
   "required": [
@@ -46,7 +50,7 @@
     "digest",
     "opened"
   ],
-  "description": "What a write returns: its outcome, what it opened or holds, a wake's decision and whether it came too late; and what a retry under its id is answered with (§13, Observations).",
+  "description": "What a write returns: its outcome, what it opened or holds, a wake's decision, whether it came too late and, for an `apply`, how its plan ended where its pass failed; and what a retry under its id is answered with (§13, Observations).",
   "title": "Receipt",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
@@ -415,6 +419,32 @@
           "const": "owner"
         }
       ]
+    },
+    "Ended": {
+      "type": "object",
+      "properties": {
+        "gated": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The gated act the plan waited as, by its id, which a read of a gated act takes (§5)."
+        },
+        "ending": {
+          "type": "string",
+          "minLength": 1,
+          "description": "How it ended: the code of the check that failed at its pass, as a read of the gated act shows it in `ending` (§1.1)."
+        },
+        "details": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The failed check's values, by name, as the refusal of that check's reason carries them in its `details`; `{}` where it carries none (§8.1)."
+        }
+      },
+      "required": [
+        "gated",
+        "ending",
+        "details"
+      ],
+      "description": "How the plan an `apply` named ended at its pass, where a check failed there (§5): the gated act the plan waited as, the word a read of that act shows as its `ending`, and the failed check's values, as the refusal of that check's reason carries them, so that one check reads the same at a plan's pass and at a send."
     }
   }
 }

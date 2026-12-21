@@ -42,11 +42,21 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if let Some(ending) = ending(&verdict.facts, &named) {
             return Ok(Some(ending));
         }
-        let read = (self
-            .store
-            .read(&self.setting.space, By::Facts(named.clone())))
-        .await
-        .map_err(Failed::Store)?;
+        let facts = self.read_back(named.clone()).await?;
+        Ok(ending(&facts, &named))
+    }
+
+    /// Returns the facts that `named` names as the store keeps them, as a retry, whose verdict
+    /// holds its entry alone, reads back what that entry named.
+    ///
+    /// # Errors
+    ///
+    /// The store's error, where its read fails; and a fault, where a row it holds does not read
+    /// back.
+    pub(super) async fn read_back(&self, named: Vec<Id>) -> Result<Vec<Fact>, Failed> {
+        let read = (self.store.read(&self.setting.space, By::Facts(named)))
+            .await
+            .map_err(Failed::Store)?;
         let mut facts = Vec::with_capacity(read.rows.len());
         for row in &read.rows {
             match spell::door::read_row(&row.written) {
@@ -57,7 +67,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 }
             }
         }
-        Ok(ending(&facts, &named))
+        Ok(facts)
     }
 }
 
