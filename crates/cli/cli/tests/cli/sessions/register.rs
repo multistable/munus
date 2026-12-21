@@ -268,8 +268,8 @@ fn a_key_no_session_can_be_kept_at_is_refused_before_the_take() -> Result<(), Fa
 /// stands there, and again under `MUNUS_KEY` set to `ana`.
 ///
 /// Expected behavior:
-/// - the start offers, asserted whole, `munus session --key bo`, described `Show the session at
-///   `bo`; the commands that act find it only where `MUNUS_KEY` is `bo``;
+/// - the start offers, asserted whole, `munus session --key bo`, described "Show the session at
+///   `bo`; the commands that act find it only where `MUNUS_KEY` is `bo`";
 /// - run as printed, under either `MUNUS_KEY`, it shows the session `bo`, at `agent/bo`.
 #[test]
 fn a_start_the_shell_s_key_misses_offers_its_session_by_its_key() -> Result<(), Failed> {
@@ -312,8 +312,8 @@ fn a_start_the_shell_s_key_misses_offers_its_session_by_its_key() -> Result<(), 
 /// `MUNUS_KEY`'s, then `munus register --data data --key cy`, the same key given on the line.
 ///
 /// Expected behavior:
-/// - each start offers, asserted whole, `munus session --key cy`, described `Show the session at
-///   `cy``.
+/// - each start offers, asserted whole, `munus session --key cy`, described "Show the session at
+///   `cy`".
 #[test]
 fn a_start_at_the_shell_s_key_offers_its_session_by_its_key_and_no_more() -> Result<(), Failed> {
     let place = Place::new("key-found")?;

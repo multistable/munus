@@ -85,7 +85,7 @@ pub(crate) fn ran(
         {
             Ok(crate::answer::followed(Some(args), *refusal, Vec::new()))
         }
-        Err(Stopped::Refused(refusal)) => match following(path, &refusal)? {
+        Err(Stopped::Refused(refusal)) => match following(path, &args, &refusal)? {
             Some(next) => Ok(crate::answer::followed(Some(args), *refusal, vec![next])),
             None => crate::answer::helped(path, Some(args), *refusal),
         },
@@ -93,14 +93,19 @@ pub(crate) fn ran(
     }
 }
 
-/// Returns what follows `refusal` of the leaf at `path` where it is not the leaf's help as it
-/// stands: `munus again <id>` for an act left unsure, which sends it again under its id; `munus
-/// session`, which lists the unsure acts, for an id that `again` finds no act kept under
-/// (`nothing_to_send_again`); and, for
+/// Returns what follows `refusal` of the leaf at `path`, called with `args`, where it is not the
+/// leaf's help as it stands: `munus again <id>` for an act left unsure, which sends it again under
+/// its id; `munus session`, which lists the session's unsure acts, for an id that `again` finds no
+/// act kept under (`nothing_to_send_again`), but where `--owner` named the owner's file, which no
+/// command lists, so that the leaf's help follows; and, for
 /// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
 /// saying that instant; and for `plan_ended`, what [`acts::waits::after_ended`] offers of its
 /// `state`, with no read of a gated act to offer.
-fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error> {
+fn following(
+    path: &str,
+    args: &serde_json::Map<String, serde_json::Value>,
+    refusal: &Refusal,
+) -> Result<Option<NextAction>, Error> {
     let detail = |key: &str| {
         refusal
             .details()
@@ -112,6 +117,7 @@ fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error>
             Text::new(&format!("munus again {id}"))?,
             Text::new("Send the same act again under its id")?,
         )),
+        (wire::Open::Known(Reason::NothingToSendAgain), _) if args.contains_key("owner") => None,
         (wire::Open::Known(Reason::NothingToSendAgain), _) => Some(NextAction::new(
             Text::new("munus session")?,
             Text::new("List the session's acts whose answer was lost")?,

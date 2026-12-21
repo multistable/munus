@@ -90,6 +90,10 @@ pub(crate) fn command() -> Result<Command, Error> {
             "munus again ffffffffffffffffffffffffffffffff",
         ),
         (
+            Reason::NothingToSendAgain,
+            "munus again ffffffffffffffffffffffffffffffff --owner owner",
+        ),
+        (
             Reason::Unsure,
             "munus again 11111111111111111111111111111111",
         ),
