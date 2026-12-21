@@ -7,7 +7,7 @@ description: >-
   lint, snapshots, and what changing a test costs. Use when planning or
   writing a test, adding a lint, changing or removing a test, or when verify
   reports TEST-002, TEST-005, TEST-016, TEST-017, TEST-027, TEST-028,
-  [rewrite] or a failing test.
+  TEST-029, [rewrite] or a failing test.
 metadata:
   globs: "crates/**/tests/** crates/**/src/**/tests.rs tools/**/tests/** tools/xtask/src/rules/ast-grep/tests/** models/**/tests/**"
 ---
@@ -54,6 +54,7 @@ test on `main` for each pattern. Load
 | `TEST-017` | a test that asserts nothing | `tools/xtask/src/rules/ast-grep/tests/test-017-test.yml` |
 | `TEST-027` | a test that runs past its time allowance | `tools/xtask/tests/verify/rules.rs` |
 | `TEST-028` | a test that names a path outside its crate, as a literal, in a form `verify` cannot see the file it reads by | `tools/xtask/src/rules/ast-grep/tests/test-028-test.yml` |
+| `TEST-029` | a TypeScript test of any shape but a top-level `test("<name>", …)` named by a plain string | `tools/xtask/src/rules/ast-grep/tests/test-029-*-test.yml` |
 | `[rewrite]` | a cargo configuration that tells tests to write their snapshots again | `tools/xtask/tests/verify/selection/rewrite.rs` |
 
 ## Running tests

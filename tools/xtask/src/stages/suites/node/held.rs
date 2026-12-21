@@ -2,11 +2,11 @@
 //! What a TypeScript member's suite holds, read from its source rather than from what Node ran.
 //!
 //! The suite holds every test, as `TEST-016` reads them ([`crate::known::facts`]), in each file
-//! that the stage's pattern names ([`super::TESTS`]). Each must be a case of the run's report, at
-//! its file's top level and by its name: a test that the report does not hold did not run,
-//! whatever kept it out (its file threw while it loaded, a test beside it was marked `only`), and
-//! is a finding that names it. A test with subtests is reported as a suite, not a case, and so is
-//! one too; the member writes none.
+//! that the stage's pattern names ([`super::TESTS`]). Each must be a case of the run's report, by
+//! its file and its name: a test that the report does not hold did not run, whatever kept it out
+//! (its file threw while it loaded, a test beside it was marked `only`), and is a finding that
+//! names it. A test with subtests is reported as a suite, not a case, and so is one too; `TEST-029`
+//! refuses a subtest, and every other shape of a test but the one the facts read.
 //!
 //! A test that its source marks to be skipped or expected to fail counts as a skip, as the facts
 //! read it: one whose case passed is a finding too, since a test expected to fail that fails is
@@ -24,9 +24,6 @@ use crate::known::facts;
 use crate::known::weakened::{given, scanned};
 use crate::system::System;
 // jscpd:ignore-end
-
-/// The `classname` that Node's report gives a case at its file's top level.
-const TOP: &str = "test";
 
 /// The line of each test of the source, by its file from the root and its name as Node's report
 /// gives it ([`key`]).
@@ -68,15 +65,14 @@ pub fn unrun(
     };
     let at = |file: Option<String>, name: &str| Some((relative(&file?, &context.root), key(name)));
     let ran: BTreeSet<(String, String)> = (junit::timed(xml).map_err(unreadable)?.into_iter())
-        .filter(|case| case.class == TOP)
         .filter_map(|case| at(case.file, &case.name))
         .collect();
     let failed = junit::failed(xml).map_err(unreadable)?.into_iter();
     let skipped = junit::skipped(xml).map_err(unreadable)?.into_iter();
-    let left_out: BTreeSet<(String, String)> = (failed.filter(|case| case.class == TOP))
-        .filter_map(|case| at(case.file, &case.name))
-        .chain(skipped.filter_map(|case| at(case.file, &case.name)))
-        .collect();
+    let left_out: BTreeSet<(String, String)> = (failed
+        .filter_map(|case| at(case.file, &case.name)))
+    .chain(skipped.filter_map(|case| at(case.file, &case.name)))
+    .collect();
     let stdout = scanned(context, system, &facts::rules::over(&files), &files)?;
     let mut found = Vec::new();
     let mut lines = Lines::new();

@@ -359,5 +359,20 @@ registered! {
             case: rule_cases!("test-028"),
             shown: None,
         },
+        /// `TEST-029`.
+        Test029 => Entry {
+            id: "TEST-029",
+            rule: "A TypeScript member's test is a call of `test`, or of `test.skip`, `test.todo` or `test.only`, standing as a statement at its file's top level and named by a plain string: no `describe`, `it` or `suite`, no subtest, no test behind a condition, in a function or a group or within an expression, and no test named by a template or a value.",
+            reason: "because the stage, `TEST-016` and `TEST-005` read a test of that shape alone, and a test of another that never ran would be reported by nothing",
+            fix: Fix::Said("Write each test as `test(\"<name>\", …)`, a statement at its file's top level named by a plain string: no `describe`, `it` or subtest, and no test behind a condition or in a function."),
+            held: &[
+                rule!("test-029-groups"),
+                rule!("test-029-nested"),
+                rule!("test-029-subtest"),
+                rule!("test-029-name"),
+            ],
+            case: rule_cases!("test-029-nested"),
+            shown: None,
+        },
     }
 }
