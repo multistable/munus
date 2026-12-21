@@ -30,7 +30,10 @@ result:
         description: Declares a role, as the space's owner, at the server whose `--data` it names or at a served munus: a fleet's setup, before its sessions start.
       -
         path: send
-        description: Sends a message to a seat, or to each seat of a list as one selection, naming the open turn unless `--turn none`.
+        description: Sends a message to a seat, or to each seat of a list as one selection, naming the open turn unless `--turn none`; `--plan` makes it a plan, applied by `apply`.
+      -
+        path: apply
+        description: Applies a plan of the session's seat by its digest, as `munus read gated` offers it, so that what the plan holds is sent.
       -
         path: answer
         description: Answers a task the session's seat holds, with its content.
@@ -66,7 +69,7 @@ result:
         description: Says what the session's address is for: its whole card, from a JSON file.
       -
         path: read
-        description: Reads a task, a message and what it says, the session's seat, its head, a hold it holds or an address's card; `--as owner` reads as the scope's owner.
+        description: Reads a task, a message and what it says, the session's seat, its head, a hold it holds, an address's card or a gated act; `--as owner` reads as the scope's owner.
       -
         path: wait
         description: Waits until a task, or each a message opened, ends, or asks with `--until asked`, or one waits at `seat`, or 60 seconds pass; one answered task prints its answer.
@@ -92,6 +95,8 @@ next:
     Describe `rule`: its form, its options and its refusals
   munus describe send
     Describe `send`: its form, its options and its refusals
+  munus describe apply
+    Describe `apply`: its form, its options and its refusals
   munus describe answer
     Describe `answer`: its form, its options and its refusals
   munus describe report

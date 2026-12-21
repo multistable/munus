@@ -70,7 +70,7 @@ from urllib.parse import quote, urlsplit
 
 from . import digest
 from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure
-from .reasons import REFUSALS, EmptySelection, SelectionRepeats
+from .reasons import REFUSALS, EmptySelection, PlanEnded, SelectionRepeats
 from .retry import Retry
 from .turn import Turn
 from .wire.receipt import Receipt
@@ -374,6 +374,8 @@ class Client:
         deadline: int | None = None,
         turn: str | None = None,
         wake: bool = False,
+        plan: bool = False,
+        expires: int | None = None,
         id: str | None = None,
     ) -> Receipt:
         """Sends `content` to the seat `to`, made as `as_`, with a deadline, an instant of the
@@ -400,9 +402,14 @@ class Client:
         send about neither starts a conversation, which `context` names in its sender's own words,
         256 characters at most, shown to whoever is shown what it says (§4.1).
 
+        `plan` makes the send a plan, which is recorded and sends nothing until its author applies
+        it (`apply_read`, `apply`): its receipt's `opened` names the gated act it waits as, which
+        `read_gated` reads, and its `plan` the digest an apply names. `expires`, an instant of the
+        ledger's time, is when it expires unapplied, else the plane's own term (§5).
+
         Raises `ValueError`, before anything is sent, where two of these say what no one send does:
-        `about` with `thread`, `context` with either, `reply_by` or `joins` without `about`, or
-        `joins` with a deadline."""
+        `about` with `thread`, `context` with either, `reply_by` or `joins` without `about`,
+        `joins` with a deadline, or `expires` without `plan`."""
         if about is not None and thread is not None:
             raise ValueError("a send is about a task, or in the thread of a message, one of the two")
         if context is not None and (about is not None or thread is not None):
@@ -411,6 +418,8 @@ class Client:
             raise ValueError("a send that waits for a reply, or may only join, says what task it is about")
         if joins and deadline is not None:
             raise ValueError("a send that may only join opens no task for a deadline to end")
+        if expires is not None and not plan:
+            raise ValueError("a send expires unapplied only as a plan")
         declared: list[Any] = [to if isinstance(to, str) else list(to)]
         if not isinstance(to, str) and not to:
             raise EmptySelection(digest.problem("empty_selection", {}))
@@ -425,14 +434,45 @@ class Client:
             declared.append(["context", context])
         if deadline is not None:
             declared.append(["deadline", str(deadline)])
+        if expires is not None:
+            declared.append(["expires", str(expires)])
         if joins:
             declared.append(["joins", True])
+        if plan:
+            declared.append(["plan", True])
         if reply_by is not None:
             declared.append(["reply_by", str(reply_by)])
         if turn is not None:
             declared.append(["turn", turn])
         asks: dict[str, Any] = {"wake": True} if wake else {}
         return self.act(self._act("send", as_, declared, id, content=content, **asks))
+
+    def apply(self, as_: str, plan: str, *, id: str | None = None) -> Receipt:
+        """Applies the plan whose digest is `plan`, made as `as_`, the seat that made it: its pass
+        sends what it holds, and the receipt names what that opened (§5).
+
+        Raises `PlanEnded` where the plan no longer waits, as where its pass failed, which ends it:
+        its `details` hold the `state` a read of its gated act shows, and the failed check's
+        values, and its `receipt` the apply's own, which the plane recorded and a retry is answered
+        with."""
+        receipt = self.act(self._act("apply", as_, [["plan", plan]], id))
+        ended = receipt.get("ended")
+        if ended is None:
+            return receipt
+        refused = PlanEnded(digest.problem("plan_ended", {**ended["details"], "state": ended["ending"]}))
+        refused.receipt = receipt
+        raise refused
+
+    def apply_read(self, as_: str, seen: Seen, *, id: str | None = None) -> Receipt:
+        """Applies the plan that `seen`, a read of its gated act (`read_gated`), shows, made as
+        `as_`: by the digest of the form it shows, which this client computes (`digest.plan`), so
+        that what is applied is what was read; a plan the plane knows by another digest refuses it
+        `plan_digest`. Raises `ValueError`, before anything is sent, where `seen` shows no plan's
+        form."""
+        form = seen.get("gated", {}).get("plan", {}).get("form")  # type: ignore[union-attr]
+        if form is None:
+            raise ValueError("an apply of a read needs the read of a gated act that shows its plan")
+        return self.apply(as_, digest.plan(form), id=id)
 
     def answer(self, as_: str, task: str, content: Any, *, id: str | None = None) -> Receipt:
         """Answers `task` with `content`, made as `as_` (§4.3)."""
@@ -595,6 +635,12 @@ class Client:
         said it, and its `text`, what it says (§8.3). The `answer` of a task an answer ended names
         one; any other reader sees `nothing`, as of an id that names nothing."""
         return self.read(as_, {"message": message})
+
+    def read_gated(self, as_: str, gated: str) -> Seen:
+        """Reads the gated act `gated`, made as `as_`, the seat that made it: where it stands, and
+        for a plan its form, of which an apply names the digest (`apply_read`), and what it says;
+        any other reader sees `nothing` (§5, §8.3)."""
+        return self.read(as_, {"gated": gated})
 
     def read_hold(self, as_: str, hold: str) -> Seen:
         """Reads the hold `hold`, made as `as_`: a replica learns the live incarnation so (§3.3)."""

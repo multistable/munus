@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaves that write nothing a retry keeps: `cursor`, the signal that reports a task shown;
 //! `card`, the signal that says what the session's address is for (`reads/card.rs`); `read`, of a
-//! task, a message, the session's seat or its head, or an address's card, made as the session's
+//! task, a message, the session's seat or its head, an address's card or a gated act, a plan's
+//! read offering its apply while it waits (`reads/gated.rs`), made as the session's
 //! seat or, with `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names
 //! has ended, or, for `seat`, until a task waits at the session's seat, or its seconds have passed,
 //! then a read of the answer that ended it (`reads/said.rs`); a wait on a message leads with the
@@ -10,6 +11,7 @@
 
 mod card;
 mod counts;
+mod gated;
 mod said;
 
 use std::cell::OnceCell;
@@ -125,13 +127,13 @@ fn cursor() -> Result<Command, Error> {
 /// Returns the leaf `read`.
 fn read() -> Result<Command, Error> {
     let properties = json!({
-        "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, a hold its principal holds, whose incarnation a replica presents to join it, or an address's card, what it says it is for.", "enum": ["task", "message", "seat", "head", "hold", "card"] },
-        "id": text("The task's id, for a read of a task; the message's or the hold's, for a read of one; the address, `<role>/<key>`, for a read of its card."),
+        "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, a hold its principal holds, whose incarnation a replica presents to join it, an address's card, what it says it is for, or a gated act of the seat's own, a plan among them, and what it holds.", "enum": ["task", "message", "seat", "head", "hold", "card", "gated"] },
+        "id": text("The task's id, for a read of a task; the message's, the hold's or the gated act's, for a read of one, as the plane names it; the address, `<role>/<key>`, for a read of its card."),
         "as": { "description": "`owner`, for a read made as the scope's owner.", "enum": ["owner"] }
     });
     declared(
         ("read", Effect::Read),
-        "Reads a task, a message and what it says, the session's seat, its head, a hold it holds or an address's card; `--as owner` reads as the scope's owner.",
+        "Reads a task, a message and what it says, the session's seat, its head, a hold it holds, an address's card or a gated act; `--as owner` reads as the scope's owner.",
         "munus read <thing> [<id>] [--as <as>]",
         (properties, &["thing"]),
         (serde_json::from_str(wire::SEEN_SCHEMA)?, READS),
@@ -142,6 +144,7 @@ fn read() -> Result<Command, Error> {
             "munus read head --as owner",
             "munus read hold hold-1",
             "munus read card agent/bo",
+            "munus read gated 'gated act-1'",
         ],
         &[
             (Reason::Unavailable, "munus read task task-lost"),
@@ -158,15 +161,15 @@ fn read() -> Result<Command, Error> {
 /// Returns the leaf `wait`.
 fn wait() -> Result<Command, Error> {
     let properties = json!({
-        "task": text("What is waited on, by its id: a task, or a message that opened tasks, whose tasks are waited on, as a send's receipt names either in `opened`; or `seat`, the session's seat, waited on until a task waits there for a holder, answered `waiting`."),
+        "id": text("What is waited on, by its id: a task, or a message that opened tasks, whose tasks are waited on, as a send's receipt names either in `opened`; or `seat`, the session's seat, waited on until a task waits there for a holder, answered `waiting`."),
         "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT },
         "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question open on it, whoever asked it, answered `asked`. A wait on `seat` takes none, and is refused one.", "enum": ["ended", "asked"], "default": "ended" }
     });
     declared(
         ("wait", Effect::Read),
         "Waits until a task, or each a message opened, ends, or asks with `--until asked`, or one waits at `seat`, or 60 seconds pass; one answered task prints its answer.",
-        "munus wait <task> [--seconds <seconds>] [--until <until>]",
-        (properties, &["task"]),
+        "munus wait <id> [--seconds <seconds>] [--until <until>]",
+        (properties, &["id"]),
         (waited()?, WAITS),
         &[
             "munus wait task-1",
@@ -182,7 +185,7 @@ fn wait() -> Result<Command, Error> {
             (Reason::UnknownOption, "munus wait task-1 --text ready"),
         ],
         &[Reason::Busy, Reason::NothingToWaitOn],
-        (task_word, run_wait),
+        (super::again::id_word, run_wait),
     )
 }
 
@@ -194,12 +197,12 @@ pub(super) fn task_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value
     }
 }
 
-/// Reads what `read` reads: `task <id>`, `message <id>`, `hold <id>`, `card <seat>`, `seat` or
-/// `head`.
+/// Reads what `read` reads: `task <id>`, `message <id>`, `hold <id>`, `card <seat>`, `gated <id>`,
+/// `seat` or `head`.
 fn thing_words(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
     let thing = |thing: &str| ("thing".to_owned(), Value::from(thing));
     match words {
-        [one @ ("task" | "message" | "hold" | "card"), id] => Ok(Map::from_iter([
+        [one @ ("task" | "message" | "hold" | "card" | "gated"), id] => Ok(Map::from_iter([
             thing(one),
             ("id".to_owned(), Value::from(*id)),
         ])),
@@ -250,8 +253,8 @@ fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Runs `read`. A task that an answer ended is followed by the read of that message, which the
-/// scope's owner is not shown; and a task that the session's seat sent, by the wait on the message
-/// it copies ([`said::sent`]).
+/// scope's owner is not shown; a task that the session's seat sent, by the wait on the message
+/// it copies ([`said::sent`]); and a plan that waits, by its apply ([`gated::applies`]).
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
     let reader = OnceCell::new();
     let came = answered(tree.world(), &args, |world, session, args, call| {
@@ -262,6 +265,7 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
         Ok(seen) if arg(&args, "as") != MadeAs::OWNER => {
             let mut next = said::following(seen.pointer("/task/answer"))?;
             next.extend(said::sent(seen.get("task"), reader.get())?);
+            next.extend(gated::applies(seen.get("gated"))?);
             next
         }
         Ok(_) | Err(_) => Vec::new(),
@@ -281,7 +285,7 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
             .and_then(|seconds| u16::try_from(seconds).ok())
             .unwrap_or(WAIT);
         let until = Until::named(&arg(args, "until")).unwrap_or_default();
-        let id = arg(args, "task");
+        let id = arg(args, "id");
         if id == "seat" {
             let of = Map::from_iter([("thing".to_owned(), Value::from("seat"))]);
             return valued(
@@ -315,7 +319,7 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
     });
     let (came, next) = match came {
         Ok(waited) if nothing(&waited) => {
-            let id = Text::new(&crate::bound::cut(&arg(&args, "task")))?;
+            let id = Text::new(&crate::bound::cut(&arg(&args, "id")))?;
             let refused = Stopped::Refused(Box::new(Refusal::nothing_to_wait_on(&id)));
             (Err(refused), Vec::new())
         }
@@ -375,6 +379,7 @@ fn made(session: &Session, args: &Map<String, Value>) -> Result<Read, crate::Una
         "message" => Thing::Message(text(&arg(args, "id"))?),
         "hold" => Thing::Hold(text(&arg(args, "id"))?),
         "card" => Thing::Card(text(&arg(args, "id"))?),
+        "gated" => Thing::Gated(text(&arg(args, "id"))?),
         "head" => Thing::Head(seat.clone()),
         _ => Thing::Seat(seat.clone()),
     };

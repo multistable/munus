@@ -25,6 +25,64 @@ const SAID: &str = r#"{"message":{"author":"agent/bo","kind":"answer","text":"4"
 /// What a test world's plane answers a read of an address's card.
 pub const CARD: &str = r#"{"card":{"name":"Sums","summary":"Answers sums."}}"#;
 
+/// The gated act a test world's plane says each plan waits as, and each pass that failed ended.
+pub const GATED: &str = "gated act-1";
+
+/// The digest of a plan whose apply's answer a test world's plane loses.
+pub const LOST_PLAN: &str =
+    "sha256:1111111111111111111111111111111111111111111111111111111111111111";
+
+/// The digest of a plan whose apply a test world's plane is unreached for.
+pub const GONE_PLAN: &str =
+    "sha256:2222222222222222222222222222222222222222222222222222222222222222";
+
+/// The digest of a plan whose pass a test world's plane fails, `undeclared`, the nearest declared
+/// role `agent`.
+pub const ENDED_PLAN: &str =
+    "sha256:3333333333333333333333333333333333333333333333333333333333333333";
+
+/// The digest of a plan whose pass a test world's plane fails `burst`, at the line `2/1m`.
+pub const BURST_PLAN: &str =
+    "sha256:5555555555555555555555555555555555555555555555555555555555555555";
+
+/// The digest of a plan whose apply's answer a test world's plane loses the first time it hears
+/// its id, and whose pass it then fails as it fails [`BURST_PLAN`]'s.
+pub const BURST_ONCE: &str =
+    "sha256:9999999999999999999999999999999999999999999999999999999999999999";
+
+/// The digests of plans that no longer wait, each with the state a test world's plane refuses
+/// their apply `plan_ended` with: one that expired, one whose pass a lookup failed, and one that
+/// passed.
+pub const SPENT_PLANS: [(&str, &str); 3] = [
+    (
+        "expired",
+        "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+    ),
+    (
+        "undeclared",
+        "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+    ),
+    (
+        "passed",
+        "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+    ),
+];
+
+/// The digest of a plan whose apply's answer a test world's plane loses the first time it hears
+/// its id, and whose pass it then fails as it fails [`ENDED_PLAN`]'s.
+pub const ENDED_ONCE: &str =
+    "sha256:4444444444444444444444444444444444444444444444444444444444444444";
+
+/// What a test world's plane shows at a read of a gated act: the form of the wire's example
+/// (`crates/wire/fixtures/seen/valid.ndjson`), whose digest is [`FORM_DIGEST`], and beside it a
+/// stated digest that is another.
+const GATED_SEEN: &str = r#"{"gated":{"state":"STATE","waits":"apply","expires":"3600","plan":{"digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","count":"2","selection":"sha256:0000000000000000000000000000000000000000000000000000000000000000","epoch":"1","form":{"as":{"seat":"person/ana"},"to":["agent/bo","agent/cy"],"content":"sha256:c9747f4933931b56de4bf58895601db9f2cae3146803477a78f9f8da62949e7b","epoch":"1","stated":[["context","pause"]]}},"text":"Pause new work until Monday."}}"#;
+
+/// The digest of the form a test world's plane shows, that of the wire's own example of a gated
+/// act's read, which `munus apply` shows as its example.
+pub const FORM_DIGEST: &str =
+    "sha256:cf828983a068fe8689526106cac36a8d43635bdd697ddd35d6a6bbac590e75d4";
+
 /// A place's directory, removed once nothing holds it: neither its place nor a world made of it.
 #[derive(Debug)]
 struct Root(PathBuf);
@@ -36,8 +94,16 @@ impl Drop for Root {
 }
 
 /// A plane with no server, at `http://127.0.0.1:7117` alone, unreached at any other address. It
-/// loses the answer of every act on `agent/lost` or `task-lost`, and of an act naming `once` the
-/// first time it hears its id; refuses a pull of `task-late` into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`; and
+/// loses the answer of every act on `agent/lost` or `task-lost` or of [`LOST_PLAN`], and of an act
+/// naming `once`, [`ENDED_ONCE`] or [`BURST_ONCE`] the first time it hears its id; refuses a pull of `task-late`
+/// into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`
+/// or of [`GONE_PLAN`]; answers a plan with its gated act alone, [`GATED`], and its plan; an apply
+/// of [`ENDED_PLAN`] or [`ENDED_ONCE`] with how its plan ended, [`GATED`] `undeclared`, the
+/// nearest role `agent`, refuses an apply of each of [`SPENT_PLANS`] `plan_ended` with its state,
+/// an apply of [`BURST_PLAN`] or [`BURST_ONCE`] with its plan ended `burst` at `2/1m`, and any
+/// other apply with the root of its copies alone, `message-1`;
+/// answers a read of a gated act as [`GATED_SEEN`] says, `ended`, `expired` or `passed` where its
+/// id names one, else `waiting`; and
 /// answers every other with a receipt of the next hold, `hold-1` first, a take of a seat's at the
 /// incarnation of the same number; save a send to a list, answered as a server answers it, with
 /// its one task alone, `task-1`, where it lists one address, and else with the root of its copies
@@ -134,7 +200,7 @@ impl Answering {
     /// Answers `act`, at `server`, as the plane says it does.
     fn answered(&self, server: &str, act: &Act) -> Result<Receipt, Unanswered> {
         let on = serde_json::to_string(&act.declared).unwrap_or_default();
-        if server != "http://127.0.0.1:7117" || on.contains("gone") {
+        if server != "http://127.0.0.1:7117" || on.contains("gone") || on.contains(GONE_PLAN) {
             return Err(Unanswered::Unreached);
         }
         let first = !self
@@ -142,12 +208,20 @@ impl Answering {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(&act.id.as_str().to_owned());
-        if on.contains("lost") || (on.contains("once") && first) {
+        let once = on.contains("once") || on.contains(ENDED_ONCE) || on.contains(BURST_ONCE);
+        if on.contains("lost") || on.contains(LOST_PLAN) || (once && first) {
             self.lost
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(act.id.as_str().to_owned());
             return Err(Unanswered::Unsure);
+        }
+        if let Some((state, _)) = SPENT_PLANS.iter().find(|(_, digest)| on.contains(digest)) {
+            let state = Text::new(state).map_err(|said| Unanswered::Fault(said.to_string()))?;
+            return Err(Unanswered::Refused {
+                refusal: Box::new(wire::Refusal::plan_ended(&state)),
+                kept: false,
+            });
         }
         let number = self.answered.fetch_add(1, Ordering::SeqCst) + 1;
         let mut receipt = Receipt::new(act).map_err(|said| Unanswered::Fault(said.to_string()))?;
@@ -156,6 +230,12 @@ impl Answering {
         receipt.opened.push(wire::Fact::new(FactKind::Hold, hold));
         if word(act) == "take" && act.declared.iter().any(Value::is_string) {
             receipt.incarnation = Some(Natural::from(number as u64));
+        }
+        if let Some(planned) = planned(act, &on) {
+            receipt.opened = planned.0;
+            receipt.plan = planned.1;
+            receipt.ended = planned.2;
+            return Ok(receipt);
         }
         if on.contains("opens") {
             let task = Text::new("task-1").map_err(|said| Unanswered::Fault(said.to_string()))?;
@@ -173,6 +253,71 @@ impl Answering {
         }
         Ok(receipt)
     }
+}
+
+/// What a test world's plane answers a plan, `act`, stating `on`, or its apply: what it opens, the
+/// plan, and how the plan ended; none for any other act.
+type Planned = (
+    Vec<wire::Fact>,
+    Option<Box<wire::PlanSeen>>,
+    Option<Box<wire::Ended>>,
+);
+
+/// Returns what a test world's plane answers `act`, stating `on`, where it is a plan or an apply:
+/// a plan's gated act and its plan, which expires where it says; an apply's message, or, of a plan
+/// whose pass fails, how it ended.
+fn planned(act: &Act, on: &str) -> Option<Planned> {
+    let text = |word: &str| Text::new(word).ok();
+    if word(act) == "apply" {
+        if on.contains(ENDED_PLAN) || on.contains(ENDED_ONCE) {
+            let mut ended = wire::Ended::new(text(GATED)?, text("undeclared")?);
+            ended
+                .details
+                .insert("nearest".to_owned(), serde_json::json!(["agent"]));
+            return Some((Vec::new(), None, Some(Box::new(ended))));
+        }
+        if on.contains(BURST_PLAN) || on.contains(BURST_ONCE) {
+            let mut ended = wire::Ended::new(text(GATED)?, text("burst")?);
+            ended
+                .details
+                .insert("line".to_owned(), serde_json::json!("2/1m"));
+            return Some((Vec::new(), None, Some(Box::new(ended))));
+        }
+        let message = wire::Fact::new(FactKind::Message, text("message-1")?);
+        return Some((vec![message], None, None));
+    }
+    if !act.declared.contains(&serde_json::json!(["plan", true])) {
+        return None;
+    }
+    let expires = (act.declared.iter())
+        .find_map(|pair| {
+            (pair.get(0)? == "expires")
+                .then(|| pair.get(1)?.as_str())
+                .flatten()
+        })
+        .unwrap_or("0");
+    let zero = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
+    let plan = serde_json::json!({ "digest": zero, "count": "2", "selection": zero, "epoch": "1", "expires": expires });
+    let plan: wire::PlanSeen = serde_json::from_value(plan).ok()?;
+    let gated = wire::Fact::new(FactKind::GatedAct, text(GATED)?);
+    Some((vec![gated], Some(Box::new(plan)), None))
+}
+
+/// Returns what a test world's plane shows of the gated act `id`: `ended`, `expired` or `passed`
+/// where its id names one, else `waiting`, as [`GATED_SEEN`] says.
+fn gated_seen(id: &str) -> Seen {
+    let state = ["ended", "expired", "passed"]
+        .into_iter()
+        .find(|state| id.contains(state))
+        .unwrap_or("waiting");
+    let mut seen = GATED_SEEN.replace("STATE", state);
+    if state == "ended" {
+        seen = seen.replace(
+            r#""state":"ended","#,
+            r#""state":"ended","ending":"undeclared","#,
+        );
+    }
+    serde_json::from_str(&seen).unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new())))
 }
 
 /// Returns the word of `act`, as the wire writes it.
@@ -254,6 +399,7 @@ impl Plane for Shared {
                     .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
                 Thing::Message(_) => serde_json::from_str(SAID)
                     .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
+                Thing::Gated(id) => gated_seen(id.as_str()),
                 Thing::Task(_) | Thing::Set(_) | Thing::Unknown(..) | _ => {
                     Seen::Task(TaskSeen::new(Position::Waiting))
                 }

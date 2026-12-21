@@ -14,7 +14,7 @@ use super::{given, refused};
 use crate::sessions::{Failed, KEY, Place, answered};
 
 /// The form a send to a list takes, as a refusal of a list's usage names it.
-const LISTED: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--as <as>]";
+const LISTED: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--context <context>] [--within <within>] [--deadline <deadline>] [--plan [--expires-in <expires_in>]] [--turn <turn>] [--as <as>]";
 
 /// Returns the program in `place`, whose session is `ana`'s, with no turn open, beside the files
 /// `files`, each by its name with what it holds.
@@ -152,7 +152,7 @@ fn what_a_list_cannot_be_is_refused_before_any_call() -> Result<(), Failed> {
     };
     let usage = (
         json!("invalid_usage"),
-        json!({ "usage": "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--wake] [--as <as>]" }),
+        json!({ "usage": "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--plan [--expires-in <expires_in>]] [--turn <turn>] [--wake] [--as <as>]" }),
     );
     let repeats = |at: &str| (json!("selection_repeats"), json!({ "address": at }));
     assert_eq!(
