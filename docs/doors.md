@@ -107,7 +107,7 @@ For each call of a granted wake, munus sends a `POST` to the door's URL, the sam
 - `attempt` counts the wake's calls, from 1.
 - `counts_until` is the time by which an answer counts, in the store's seconds.
 
-A door tells a call from a bell by its body alone, since the URL and the headers are the same: a call names `wake` and no `hand`, and a bell names `hand` and `task` and no `wake`.
+A door tells a call from a bell by its body alone, since the URL and the headers are the same: a call names `wake` and no `hand`, and a bell names `hand` and `task` and no `wake`. It reads the body only after the token and the digest pass. The Python client's `Door.came` makes the checks in that order and returns a bell or a call; a body that is neither, or names both `wake` and `hand`, is refused as a malformed bell.
 
 The call carries nothing that was said. The door answers status 200 with a body of the wire's shape `called`:
 
