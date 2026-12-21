@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a door moves of the tasks under its registration's region (§8.4, rule 2): its opening
+//! wakes each task there waiting to be handed, and its registration's end moves the next hand of
+//! each, to when another door at its seat may hand it. Both find them by one read, by overlap of
+//! regions, and the read answers waiting tasks alone: none that the seat's runtime has taken, none
+//! that the plane set aside, and none at a seat the region does not cover.
+
+use munus_kernel::acts::rule::Rule;
+use munus_kernel::acts::{Releasing, Stated, Taking};
+use munus_kernel::doors::open::Open;
+use munus_kernel::saying::task::{self, Position};
+use munus_kernel::seats::declare::Declaration;
+use munus_kernel::seats::door::Opening;
+use munus_kernel::seats::end::Release;
+use munus_kernel::seats::take::Take;
+use munus_kernel::shape::hand::Carries;
+use munus_kernel::shape::ledger::{Digest, Fact, Id, Signalled, Time};
+use munus_kernel::shape::parties::Credential;
+use munus_kernel::shape::seats::{Hold, Holder, Places, Region, Seat};
+use munus_kernel::shape::task::{Task, Waiting};
+
+use crate::saying::acts::{AGENTS, send};
+use crate::saying::world::World;
+use crate::saying::world::facts::as_hold;
+use crate::send::wakes::registration;
+use crate::talk::{declaration, name, principal, seat};
+
+/// The id of the `n`th task opened.
+fn numbered(n: u32) -> Id {
+    Id(format!("task-{n}"))
+}
+
+/// Puts in `world` four tasks that ana sends, `task-1` to `task-4`: the first three to `at`, the
+/// fourth to `agent/cy`. `taker`, acting as `at`, takes `task-2`, and `task-3` is put back set
+/// aside, as the plane sets a task aside at its line (§4.5).
+fn four(world: &mut World, at: &Seat, taker: &str) {
+    let addresses = [at.clone(), at.clone(), at.clone(), seat("agent", "cy")];
+    for (n, to) in addresses.iter().enumerate() {
+        let mut stated = send(to, Vec::new());
+        stated.content = Digest(format!("x {n}"));
+        world.must("ana", Some(seat("agent", "ana")), Stated::Send(stated));
+    }
+    world.must(
+        taker,
+        Some(at.clone()),
+        Stated::Take(Taking::Task(numbered(2))),
+    );
+    let Some(Fact::Task(Task::Waiting(waiting))) = world.state.facts.get(&numbered(3)).cloned()
+    else {
+        panic!("task-3 does not wait");
+    };
+    let aside = Task::Waiting(Waiting {
+        aside: Some(world.now),
+        ..waiting
+    });
+    world.state.facts.insert(numbered(3), Fact::Task(aside));
+}
+
+/// The position each of the four tasks reads as.
+fn positions(world: &World) -> Vec<Position> {
+    (1..=4)
+        .map(|n| task::position(world.task(&numbered(n)).expect("a task")))
+        .collect()
+}
+
+/// When each of the four tasks is next to be handed.
+fn nexts(world: &World) -> Vec<Option<Time>> {
+    (1..=4)
+        .map(|n| {
+            task::history(world.task(&numbered(n)).expect("a task"))
+                .hands
+                .next
+        })
+        .collect()
+}
+
+/// `who`'s registration of `at`.
+fn registered(world: &World, who: &str, at: &Seat) -> Id {
+    let holder = Holder::Principal(principal(who));
+    (world.state.facts.values())
+        .filter_map(as_hold)
+        .filter_map(|hold| match hold {
+            Hold::Live(live) => Some(live),
+            Hold::Ended(_) => None,
+        })
+        .find(|live| live.region == Region::Seat(at.clone()) && live.holder == holder)
+        .map(|live| live.id.clone())
+        .expect("a registration")
+}
+
+/// A door opened over a registration wakes each task waiting under its region, and no other: the
+/// opening wakes none that its seat's runtime has taken, none that the plane set aside, and none
+/// at a seat its region does not cover.
+///
+/// Scenario: ana sends four tasks: three to `agent/bo`, one to `agent/cy`. bo takes the second,
+/// and the third is set aside. At 10, bo opens a door over its registration of `agent/bo` (§8.4,
+/// rule 2).
+///
+/// Expected behavior:
+/// - the four read as waiting, taken, set aside and waiting;
+/// - the opening wakes `task-1` alone, due at 10.
+#[test]
+fn a_door_s_opening_wakes_the_tasks_waiting_under_its_region_and_no_other() {
+    let mut world = World::new(&AGENTS, &AGENTS[..2]);
+    four(&mut world, &seat("agent", "bo"), "bo");
+    world.now = Time(10);
+    let at = registration(&world, "bo");
+    world.doors.push(at.clone());
+    let opening = Opening {
+        credential: Credential("bo".to_owned()),
+        registration: at,
+        address: name("http://127.0.0.1/door"),
+        carries: Carries::Bell,
+        wait: None,
+        at_once: None,
+    };
+
+    let heard = world.signal::<Open>(&opening).expect("a door that rings");
+
+    assert_eq!(
+        positions(&world),
+        [
+            Position::Waiting,
+            Position::Taken,
+            Position::SetAside,
+            Position::Waiting
+        ]
+    );
+    match heard.kept {
+        Ok(Some(Signalled::Door { wakes, .. })) => {
+            assert_eq!(wakes, [(numbered(1), Time(10))]);
+        }
+        other => panic!("no door kept: {other:?}"),
+    }
+}
+
+/// A registration's end moves the next hand of each task waiting under its region to when another
+/// door at its seat may hand it, and no other: it moves none that the seat's runtime has taken,
+/// none that the plane set aside, and none at a seat its region does not cover.
+///
+/// Scenario: `desk`, a role of two places, and bo and cy each register `desk/front`. ana sends
+/// four tasks: three to `desk/front`, one to `agent/cy`. cy takes the second, and the third is set
+/// aside. Then doors open on both registrations of `desk/front` and on cy's of `agent/cy`, and at
+/// 20 bo releases its registration of `desk/front` (§3.3, rule 4; §8.4, rule 2).
+///
+/// Expected behavior:
+/// - the four read as waiting, taken, set aside and waiting;
+/// - before the release no task is due to be handed;
+/// - after it `task-1` is due at 20, when cy's door may hand it, and the other three are not due.
+#[test]
+fn a_registration_s_end_moves_the_next_hand_of_the_tasks_waiting_under_its_region_and_no_other() {
+    let mut world = World::new(&AGENTS, &AGENTS[..2]);
+    let desk = Declaration {
+        places: Some(Places {
+            lower: 1,
+            upper: Some(2),
+        }),
+        ..declaration()
+    };
+    world.must(
+        "owner",
+        None,
+        Stated::Rule(Rule::Role {
+            name: name("desk"),
+            declaration: desk,
+        }),
+    );
+    let front = seat("desk", "front");
+    for who in ["bo", "cy"] {
+        let take = Take {
+            seat: front.clone(),
+            incarnation: None,
+        };
+        world.must(who, None, Stated::Take(Taking::Seat(take)));
+    }
+    four(&mut world, &front, "cy");
+    let gone = registered(&world, "bo", &front);
+    let kept = registered(&world, "cy", &front);
+    world
+        .doors
+        .extend([gone.clone(), kept, registration(&world, "cy")]);
+
+    let before = nexts(&world);
+    world.now = Time(20);
+    world.must(
+        "bo",
+        Some(front.clone()),
+        Stated::Release(Releasing::Hold(Release { hold: gone })),
+    );
+    let after = nexts(&world);
+
+    assert_eq!(
+        positions(&world),
+        [
+            Position::Waiting,
+            Position::Taken,
+            Position::SetAside,
+            Position::Waiting
+        ]
+    );
+    assert_eq!(before, [None; 4]);
+    assert_eq!(after, [Some(Time(20)), None, None, None]);
+}
