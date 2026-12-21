@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The machine itself, where a stage rests on what it does with files: a copy
 //! of some of a tree's files, which the licence check reads, and the lock on it,
-//! held while that check runs (`licence.rs`); and where `land` and `remainder`
-//! rest on what git does: a merge judged by plain git, whatever the machine's
-//! git is given, and the fetch of a commit (`plain.rs`), and on the names of
-//! the machine's environment, which plain git starts without some of. These
-//! tests touch
-//! files, and those of git start git, each in a folder of its own under the
-//! build folder.
+//! held while that check runs (`licence.rs`); the script that copies CI's
+//! images, run by bash against a fake `skopeo` (`ci_images.rs`); and where
+//! `land` and `remainder` rest on what git does: a merge judged by plain git,
+//! whatever the machine's git is given, and the fetch of a commit
+//! (`plain.rs`), and on the names of the machine's environment, which plain
+//! git starts without some of. These tests touch files, those of the script
+//! start bash and those of git start git, each in a folder of its own under
+//! the build folder.
 
+mod ci_images;
 mod licence;
 mod plain;
 

@@ -167,12 +167,15 @@ fn when_the_sources_cannot_be_read_a_change_affects_every_crate() {
 
 /// Each read of the tree's crates outside their folders, by crate and path,
 /// sorted by path: a new one is added here as it is written.
-const TREE_READS: [(&str, &str); 71] = [
+const TREE_READS: [(&str, &str); 75] = [
     ("xtask", ".cargo/config.toml"),
     ("xtask", ".claude/settings.json"),
     ("xtask", ".env"),
     ("xtask", ".github/CODEOWNERS"),
     ("xtask", ".github/actions/release-tool/action.yml"),
+    ("xtask", ".github/ci-images.sh"),
+    ("xtask", ".github/ci-images.txt"),
+    ("xtask", ".github/workflows/ci-images.yml"),
     ("xtask", ".github/workflows/ci.yml"),
     ("xtask", ".github/workflows/image.yml"),
     ("xtask", ".github/workflows/release.yml"),
@@ -287,6 +290,7 @@ const TREE_READS: [(&str, &str); 71] = [
         "replay",
         "spec/vectors/test_rules_held_by_one_test_each__test_taking_on_or_completing_a_task_one_does_not_hold_is_refused.jsonl",
     ),
+    ("xtask", "tools/a2a-kit/src/run.rs"),
 ];
 
 /// The rules that find what a crate's source reads find each read of the
