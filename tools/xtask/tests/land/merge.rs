@@ -210,7 +210,7 @@ fn a_landing_starts_gh_with_these_words_in_this_order() {
             "gh api repos/{owner}/{repo}/actions/runs/101/jobs?filter=latest&per_page=100 --paginate --jq .jobs[] | {name, conclusion}".to_owned(),
             format!("gh api repos/{{owner}}/{{repo}}/compare/main...{HEAD} --jq .behind_by"),
             "gh api graphql -F owner={owner} -F name={repo} -F number=12 -f query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { totalCount nodes { isResolved path line } } } } }".to_owned(),
-            "gh api repos/{owner}/{repo}/pulls/12/commits?per_page=100 --paginate --jq .[] | {sha, message: .commit.message}".to_owned(),
+            "gh api repos/{owner}/{repo}/pulls/12/commits?per_page=100 --paginate --jq .[] | {sha, message: .commit.message, tree: .commit.tree.sha, parents: [.parents[].sha]}".to_owned(),
             merge_line(""),
             "gh pr view 12 --json state,mergeCommit".to_owned(),
         ]

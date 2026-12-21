@@ -421,6 +421,10 @@ impl System for Fake {
     fn now(&self) -> Instant {
         self.clock
     }
+
+    fn names(&self) -> Vec<String> {
+        self.vars.iter().map(|(name, _)| name.clone()).collect()
+    }
 }
 
 /// The folders of the models, and the project file of two of them.

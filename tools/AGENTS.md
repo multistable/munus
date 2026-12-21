@@ -29,7 +29,7 @@ What each may import: `crates/map.toml`.
 - **`replay` follows the kit's page, and holds a run to `../spec/passed.txt`, which a pass leaves only as `../docs/kit.md` says,** so that no pass ends unseen. Held by `replay/tests/` and the stage `replay`.
 - **`cargo xtask ci` makes every decision of `.github/workflows/ci.yml`,** so that each is code with tests. Held by `xtask/tests/ci/` and `ci`.
 - **`cargo xtask semantic` asks perch the rules of `../.perch/rules/` of a pull request's code, reports each break, and judges each rule over its labelled cases in `../.perch/cases/`,** so that no rule is trusted on the model's own confidence; none gates until its owner approves it. Held by `xtask/tests/semantic/`.
-- **`cargo xtask land` runs `main`'s own code and reads a pull request from GitHub alone, through `gh`,** so that no change lands itself; a refusal is a `land` finding. Held by `xtask/tests/land/`; nothing holds that a merge goes by `land`.
+- **`cargo xtask land` runs `main`'s own code and reads a pull request from GitHub alone, through `gh`,** so that no change lands itself; a refusal is a `land` finding; a note names each merge plain git did not make. Held by `xtask/tests/land/`; nothing holds that a merge goes by `land`.
 - **`cargo xtask hook` answers an agent's session and always exits `0`,** so that its own failure never reads as a refusal; it holds nothing, and `xtask/src/args/hook.rs` says what it does. Held by `xtask/tests/hook/`.
 - **A message says what happened, and its fix what to do, each in full sentences with identifiers in backticks,** so that a finding needs nothing beside it. No "please", "sorry", "illegal", "bad", "soon", "new" or "currently".
 

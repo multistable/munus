@@ -13,7 +13,7 @@
 use xtask::finding::Exit;
 
 use crate::fake::{exits, run};
-use crate::{LAND, MAIN, git, key, landable, refusal};
+use crate::{LAND, MAIN, git, key, landable, refusal, straight};
 
 /// The move that clears a checkout at another commit, or with other paths.
 const MOVE: &str = "Run it from a clean checkout of `main`: `git switch main`, then `git pull --ff-only`; keep the merge's message in a file outside the checkout.";
@@ -119,9 +119,9 @@ fn a_checkout_that_holds_a_tracked_file_git_is_told_to_pass_over_is_refused() {
 
 /// The commit of `main` is GitHub's answer, and git is asked three things of the checkout, in these words.
 ///
-/// Scenario: the machine on which the pull request merges; its checkout's
-/// own remote-tracking branch, were it asked, would name another commit
-/// than GitHub does.
+/// Scenario: the machine on which the pull request merges, of commits with
+/// no merge; its checkout's own remote-tracking branch, were it asked, would
+/// name another commit than GitHub does.
 ///
 /// Expected behavior:
 /// - `land` exits 0, having merged;
@@ -131,10 +131,12 @@ fn a_checkout_that_holds_a_tracked_file_git_is_told_to_pass_over_is_refused() {
 ///   difference of the checkout is read.
 #[test]
 fn the_commit_of_main_is_github_s_and_git_is_asked_three_things_of_the_checkout_in_these_words() {
-    let fake = landable().answering(
-        "origin/main",
-        exits(0, "9999999999999999999999999999999999999999\n"),
-    );
+    let fake = landable()
+        .answering(key::COMMITS, exits(0, &straight()))
+        .answering(
+            "origin/main",
+            exits(0, "9999999999999999999999999999999999999999\n"),
+        );
 
     let run = run(LAND, &fake);
 
@@ -151,7 +153,8 @@ fn the_commit_of_main_is_github_s_and_git_is_asked_three_things_of_the_checkout_
 
 /// The checkout is read by a git that is only asked.
 ///
-/// Scenario: the machine on which the pull request merges.
+/// Scenario: the machine on which the pull request merges, of commits with
+/// no merge.
 ///
 /// Expected behavior:
 /// - `land` exits 0, having merged;
@@ -159,7 +162,7 @@ fn the_commit_of_main_is_github_s_and_git_is_asked_three_things_of_the_checkout_
 ///   with git's optional locks off, so that none writes the index back.
 #[test]
 fn the_checkout_is_read_by_a_git_that_is_only_asked() {
-    let fake = landable();
+    let fake = landable().answering(key::COMMITS, exits(0, &straight()));
 
     let run = run(LAND, &fake);
 

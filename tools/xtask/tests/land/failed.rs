@@ -90,7 +90,8 @@ fn a_read_that_fails_is_a_tool_s_failure_whichever_read_it_is_and_never_a_pass()
 /// for the pull request; no file, where the pull request changes two; an
 /// empty object for a run; text that is no JSON for the jobs; nothing for
 /// how far the head is behind; an empty object for the threads; one thread
-/// listed of two; and commits that do not end at the head.
+/// listed of two; commits that do not end at the head; and a commit with no
+/// parents listed.
 ///
 /// Expected behavior:
 /// - each exits 2, with no line on standard output and one line of a
@@ -99,8 +100,8 @@ fn a_read_that_fails_is_a_tool_s_failure_whichever_read_it_is_and_never_a_pass()
 #[test]
 fn an_answer_that_is_empty_or_not_the_call_s_is_a_tool_s_failure_and_never_a_pass() {
     let cut = "{\"data\":{\"repository\":{\"pullRequest\":{\"reviewThreads\":{\"totalCount\":2,\"nodes\":[{\"isResolved\":true,\"path\":\"docs/kit.md\",\"line\":1}]}}}}}";
-    let elsewhere =
-        "{\"message\":\"fix: one\",\"sha\":\"4444444444444444444444444444444444444444\"}\n";
+    let elsewhere = "{\"message\":\"fix: one\",\"parents\":[\"6666666666666666666666666666666666666666\"],\"sha\":\"4444444444444444444444444444444444444444\",\"tree\":\"4ee4444444444444444444444444444444444444\"}\n";
+    let parentless = "{\"message\":\"fix: one\",\"sha\":\"2222222222222222222222222222222222222222\",\"tree\":\"2ee2222222222222222222222222222222222222\"}\n";
     for (read, answer) in [
         (key::MAIN, ""),
         (key::VIEW, "{}"),
@@ -112,6 +113,7 @@ fn an_answer_that_is_empty_or_not_the_call_s_is_a_tool_s_failure_and_never_a_pas
         (key::THREADS, cut),
         (key::COMMITS, ""),
         (key::COMMITS, elsewhere),
+        (key::COMMITS, parentless),
     ] {
         let fake = landable().answering(read, exits(0, answer));
 
