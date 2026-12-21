@@ -98,10 +98,10 @@ fn a_typescript_test_with_no_doc_or_a_doc_missing_a_part_is_a_finding_at_its_tes
 /// Scenario: the recorded case's `silenced.test.ts` holds, in one test, an
 /// `oxlint-disable-next-line` that names its rule and its reason, one that
 /// names no reason, a file-wide `oxlint-disable`, an `eslint-disable-next-line`
-/// with a reason, a bare `@ts-expect-error`, one with a reason, and an
-/// `ast-grep-ignore`; in another, a bare `// @ts-ignore`, a bare `/*
-/// @ts-expect-error */` and a `// @ts-ignore` with a reason; and after it a
-/// bare `// @ts-nocheck`.
+/// with a reason, a bare `@ts-expect-error`, one with a reason, and a
+/// comment `ast-grep-ignore`; in another, a bare `// @ts-ignore`, a bare
+/// `/* @ts-expect-error */` and a `// @ts-ignore` with a reason; and after it
+/// a bare `// @ts-nocheck`.
 ///
 /// Expected behavior:
 /// - `verify --fast` gives one `LINTS-002` each at lines 15, 17, 18, 20, 24,

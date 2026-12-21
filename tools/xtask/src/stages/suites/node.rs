@@ -54,7 +54,7 @@ pub fn by_hand(target: &str) -> String {
 }
 
 /// How long the run of the whole suite may take before it is killed: five of Node's minutes for
-/// a case ([`HANG`]). A suite whose cases each end within the allowance of `TEST-027` ends in
+/// a case (`HANG`). A suite whose cases each end within the allowance of `TEST-027` ends in
 /// seconds, and one that holds a case Node ends at its minute ends a minute later; a run still
 /// going at five holds something that does not end.
 pub const RUN: Duration = Duration::from_secs(300);
