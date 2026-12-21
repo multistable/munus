@@ -61,7 +61,7 @@ fn id(text: &str) -> Id {
 }
 
 /// A send of copies opens its message and a task for each copy at its one seat, in one entry,
-/// each served to the seat's head, and answers the copies in order.
+/// each served to the seat's head, and answers the message, their root (§4.7).
 ///
 /// Scenario: in a space where ana and bo bind `review/space`, a seat of two places, cy sends `x`
 /// there in two copies, with no line (§4.7).
@@ -72,7 +72,7 @@ fn id(text: &str) -> Id {
 /// - it makes the message, and `task-1` and `task-2`, each waiting at `review/space` as a copy of
 ///   `message-1`, under one deadline;
 /// - it serves `task-1` and then `task-2` to the seat's head as a `task`;
-/// - its receipt refers to `task-1` and `task-2`, in order, with no outcome.
+/// - its receipt refers to `message-1`, the copies' root, with no outcome.
 #[test]
 fn a_send_of_copies_opens_a_task_for_each_at_its_seat_in_one_entry() {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
@@ -116,7 +116,7 @@ fn a_send_of_copies_opens_a_task_for_each_at_its_seat_in_one_entry() {
     assert_eq!(
         verdict.receipt,
         Some(Receipt {
-            refers: Referred::Several(vec![id("task-1"), id("task-2")]),
+            refers: Referred::Message(id("message-1")),
             outcome: None,
             wake: None,
             incarnation: None,

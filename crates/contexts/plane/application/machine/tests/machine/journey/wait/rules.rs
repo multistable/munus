@@ -187,7 +187,7 @@ fn only_the_waits_on_a_fact_an_entry_names_are_woken() {
 /// and answers `task-1`; then at 5 the courier passes, and `task-2` expires.
 ///
 /// Expected behavior:
-/// - the send refers to its two copies;
+/// - the send refers to `message-1`, the root of its two copies;
 /// - the wait is held once `task-1` has ended and `task-2` has not;
 /// - after the expiry it ends, telling both, in the send's order: `task-1` closed by `answer`,
 ///   `task-2` closed `expired`.
@@ -243,7 +243,7 @@ fn a_wait_on_a_message_with_two_copies_has_ended_once_each_copy_has() {
 
     assert_eq!(
         opened.receipt.map(|receipt| receipt.refers),
-        Some(Referred::Several(vec![id("task-1"), id("task-2")]))
+        Some(Referred::Message(id("message-1")))
     );
     assert_eq!(one_ended, Told::Held);
     assert_eq!(
