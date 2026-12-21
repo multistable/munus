@@ -5,7 +5,10 @@
 //! a read of the message lists the seats, which a seat outside the list cannot read; a list that
 //! names a seat twice, one past the burst counting each seat, one past the line on selections, one
 //! that asks for a wake, an empty list, a list about a fact and, as the machine reads no copies
-//! yet, one stating copies are not admitted; and a thousand seats are admitted in one act.
+//! yet, one stating copies are not admitted; and a thousand seats are admitted in one act. A wait
+//! on the message names each task it opened by its id (`selected/waited.rs`).
+
+mod waited;
 
 use std::collections::BTreeMap;
 

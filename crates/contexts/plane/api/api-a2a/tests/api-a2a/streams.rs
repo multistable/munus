@@ -52,13 +52,14 @@ fn read_at(
         .map(|(said, at)| (said.id.clone().unwrap(), Natural::from(*at)))
         .collect();
     TaskWithMessages {
-        task,
         messages: messages.iter().map(|(said, _)| said.clone()).collect(),
         at: Natural::from(at),
         positions: (positions.iter())
             .map(|(at, position)| (Natural::from(*at), *position))
             .collect(),
         said_at,
+        taken_on: task.taken_on_at.clone(),
+        task,
     }
 }
 

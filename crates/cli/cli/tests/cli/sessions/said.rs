@@ -112,10 +112,12 @@ fn a_wait_that_an_answer_ended_prints_what_the_answer_says() -> Result<(), Faile
 /// own id, `0123456789abcdef0123456789abcdef`.
 ///
 /// Expected behavior:
-/// - the first prints the ending and the answer, having asked the server to wait on the task
-///   `message-1`, then on the message `message-1`, then read `message-2`;
+/// - the first prints the ending, led by its counts, one task closed and completed, and the
+///   answer, having asked the server to wait on the task `message-1`, then on the message
+///   `message-1`, then read `message-2`;
 /// - the second is refused `nothing_to_wait_on`, of the code `not_found`, its `id` the one given,
-///   its fix naming the receipt's `opened` and `munus wait <task>`, after a wait on each kind.
+///   its fix naming the receipt's `opened`, its task, or its message where the send stated a list,
+///   after a wait on each kind.
 #[test]
 fn a_wait_takes_a_message_and_refuses_an_id_that_names_nothing() -> Result<(), Failed> {
     let nothing = json!({ "waited": "nothing", "seen": [] });
@@ -127,7 +129,10 @@ fn a_wait_takes_a_message_and_refuses_an_id_that_names_nothing() -> Result<(), F
     let (_place, tree) = at(&server, (&[], &[], false))?;
     let line = answered(&tree, &["wait", "message-1"])?;
 
-    let printed = json!({ "waited": "ended", "seen": [answered_task()], "answer": message() });
+    let counts = json!({ "tasks": 1, "position": { "closed": 1 }, "ending": { "completed": 1 } });
+    let printed = json!({
+        "waited": "ended", "counts": counts, "seen": [answered_task()], "answer": message()
+    });
     assert_eq!(line["result"], printed, "{line}");
     let asked: Vec<Value> = (heard(&server)?.into_iter())
         .map(|(_, body)| body["of"].clone())
@@ -154,7 +159,7 @@ fn a_wait_takes_a_message_and_refuses_an_id_that_names_nothing() -> Result<(), F
     assert_eq!(refused["error"]["details"]["id"], id, "{refused}");
     let fix = refused["fix"].as_str().unwrap_or_default();
     assert!(
-        fix.contains("`opened`") && fix.contains("`munus wait <task>`"),
+        fix.contains("names in `opened`") && fix.contains("its message where it stated a list"),
         "{fix}"
     );
     assert_eq!(heard(&server)?.len(), 2, "{refused}");
@@ -238,7 +243,8 @@ fn a_message_that_opened_no_task_is_refused_as_one_not_shown() -> Result<(), Fai
 /// another client made is seen; `munus wait message-1`.
 ///
 /// Expected behavior:
-/// - the line prints the two tasks as the server saw them, and no `answer`;
+/// - the line prints the two tasks as the server saw them, led by their counts, both closed and
+///   completed, and no `answer`;
 /// - the server heard two waits and no read of a message.
 #[test]
 fn a_message_that_opened_several_tasks_prints_each_ending_and_no_answer() -> Result<(), Failed> {
@@ -255,8 +261,96 @@ fn a_message_that_opened_several_tasks_prints_each_ending_and_no_answer() -> Res
 
     let line = answered(&tree, &["wait", "message-1"])?;
 
-    assert_eq!(line["result"], both, "{line}");
+    let counts = json!({ "tasks": 2, "position": { "closed": 2 }, "ending": { "completed": 2 } });
+    let printed = json!({ "waited": "ended", "counts": counts, "seen": both["seen"] });
+    assert_eq!(line["result"], printed, "{line}");
     assert_eq!(heard(&server)?.len(), 2, "{line}");
+    Ok(())
+}
+
+/// A wait on a message leads with the counts of what it lists, so that its reader need not count
+/// the rows: how many tasks, how many at each position, and of those closed how many by each
+/// ending; they are counted from the rows the line prints, and its readable form gives them first.
+///
+/// Scenario: the client's scripted server, which answers a wait on a task of the id as nothing, then
+/// the wait on `message-1` as four tasks by their ids: two completed by an answer, one refused, one
+/// waiting; `ana`'s session at its address; `munus wait message-1`, then the same with `--human`.
+///
+/// Expected behavior:
+/// - the line prints `waited`, then `counts`, then `seen` as the server answered it: 4 tasks, 3
+///   closed and 1 waiting, 2 completed and 1 refused, each count the number of rows that say so;
+/// - its readable form gives `counts:` before `seen:`;
+/// - that is what the leaf's schema describes.
+#[test]
+fn a_wait_on_a_message_leads_with_the_counts_of_what_it_lists() -> Result<(), Failed> {
+    let task = |id: &str, position: &str, ending: Option<&str>| {
+        let mut task =
+            json!({ "id": id, "position": position, "unattended": false, "to": "agent/bo" });
+        if let Some(ending) = ending {
+            task["ending"] = json!(ending);
+        }
+        json!({ "task": task })
+    };
+    let seen = json!([
+        task("task-1", "closed", Some("completed")),
+        task("task-2", "closed", Some("refused")),
+        task("task-3", "waiting", None),
+        task("task-4", "closed", Some("completed")),
+    ]);
+    let waited = json!({ "waited": "not_ended", "seen": seen });
+    let nothing = says(&json!({ "waited": "nothing", "seen": [] }));
+    let server = Scripted::start(vec![nothing.clone(), says(&waited), nothing, says(&waited)]);
+    let (_place, tree) = at(&server, (&[], &[], false))?;
+
+    let line = answered(&tree, &["wait", "message-1"])?;
+    let words = ["wait", "message-1", "--human"].map(str::to_owned);
+    let settings = munus_cli::Settings::default();
+    let human = munus_cli::answer(&tree, &words, &settings, &munus_cli::SystemClock)?;
+    let mut out = Vec::new();
+    let off = munus_cli::Colour::Off;
+    munus_cli::print(
+        &human,
+        &mut munus_cli::Streams::new((&mut out, off), (&mut Vec::new(), off)),
+    )?;
+    let human = String::from_utf8(out)?;
+
+    let result = &line["result"];
+    let keys: Vec<&String> = result
+        .as_object()
+        .into_iter()
+        .flat_map(|result| result.keys())
+        .collect();
+    assert_eq!(keys, ["waited", "counts", "seen"], "{line}");
+    let counts = json!({ "tasks": 4, "position": { "closed": 3, "waiting": 1 }, "ending": { "completed": 2, "refused": 1 } });
+    assert_eq!(result["counts"], counts, "{line}");
+    assert_eq!(result["seen"], seen, "{line}");
+    let rows = |key: &str, word: &str| {
+        (seen.as_array().into_iter().flatten())
+            .filter(|one| one["task"][key] == word)
+            .count()
+    };
+    for (key, counted) in [
+        ("position", &counts["position"]),
+        ("ending", &counts["ending"]),
+    ] {
+        for (word, count) in counted.as_object().into_iter().flatten() {
+            assert_eq!(count.as_u64(), Some(rows(key, word) as u64), "{key} {word}");
+        }
+    }
+    let at = |key: &str| human.find(&format!("{key}:"));
+    assert!(
+        at("counts").is_some() && at("counts") < at("seen"),
+        "{human}"
+    );
+    let wait = (tree.commands().iter())
+        .map(munus_cli::Command::leaf)
+        .find(|leaf| leaf.path.as_str() == "wait")
+        .ok_or("the leaf `wait`")?;
+    let schema = jsonschema::validator_for(&Value::Object(wait.result.clone()))?;
+    assert!(schema.is_valid(result), "{line}");
+    let mut miscounted = result.clone();
+    miscounted["counts"]["tasks"] = json!("4");
+    assert!(!schema.is_valid(&miscounted), "{miscounted}");
     Ok(())
 }
 
@@ -487,14 +581,15 @@ fn a_read_of_an_answered_task_leads_to_what_the_answer_says() -> Result<(), Fail
 ///
 /// Scenario: a server that answers a read of `task-1` as waiting, sent by `agent/ana` and copying
 /// `message-1`; a wait on a task of that id as nothing, then one on the message as its two tasks,
-/// to `agent/bo` and `agent/cy`; then a read of `task-1` sent by `agent/bo`, and the first read
-/// again. `munus read task task-1` in ana's session, the line it names, then the same read twice,
-/// the second made `--as owner`.
+/// `task-1` to `agent/bo` and `task-2` to `agent/cy`, each by its id; then a read of `task-1` sent
+/// by `agent/bo`, and the first read again. `munus read task task-1` in ana's session, the line it
+/// names, then the same read twice, the second made `--as owner`.
 ///
 /// Expected behavior:
-/// - the read names one next action, `munus wait message-1 --seconds 0`, saying it reads what
-///   became of each address the message was sent to;
-/// - that line prints the wait on the message, both tasks in their order;
+/// - the read names one next action, `munus wait message-1 --seconds 0`, saying it reads now what
+///   became of each address: its task, by its id, and where it stands, as a send to a list does;
+/// - that line prints the wait on the message, both tasks in their order, each by its id, led by
+///   their counts: two tasks, both waiting, none ended;
 /// - the read of bo's task and the owner's name none.
 #[test]
 fn a_read_of_a_task_its_seat_sent_leads_to_the_wait_on_its_message() -> Result<(), Failed> {
@@ -504,9 +599,9 @@ fn a_read_of_a_task_its_seat_sent_leads_to_the_wait_on_its_message() -> Result<(
             "to": "agent/bo", "opened_at": "0", "deadline": "1209600"
         } })
     };
-    let to =
-        |seat: &str| json!({ "task": { "position": "waiting", "unattended": true, "to": seat } });
-    let waited = json!({ "waited": "not_ended", "seen": [to("agent/bo"), to("agent/cy")] });
+    let to = |task: &str, seat: &str| json!({ "task": { "id": task, "position": "waiting", "unattended": true, "to": seat } });
+    let seen = json!([to("task-1", "agent/bo"), to("task-2", "agent/cy")]);
+    let waited = json!({ "waited": "not_ended", "seen": seen });
     let server = Scripted::start(vec![
         says(&sent("agent/ana")),
         says(&json!({ "waited": "nothing", "seen": [] })),
@@ -530,11 +625,13 @@ fn a_read_of_a_task_its_seat_sent_leads_to_the_wait_on_its_message() -> Result<(
         task["next_actions"],
         json!([{
             "command": "munus wait message-1 --seconds 0",
-            "description": "Read what became of each address the message was sent to"
+            "description": "Read now what became of each address: its task, by its id, and where it stands"
         }]),
         "{task}"
     );
-    assert_eq!(listed["result"], waited, "{listed}");
+    let counts = json!({ "tasks": 2, "position": { "waiting": 2 }, "ending": {} });
+    let printed = json!({ "waited": "not_ended", "counts": counts, "seen": seen });
+    assert_eq!(listed["result"], printed, "{listed}");
     assert_eq!(theirs["next_actions"], json!([]), "{theirs}");
     assert_eq!(owner["next_actions"], json!([]), "{owner}");
     Ok(())

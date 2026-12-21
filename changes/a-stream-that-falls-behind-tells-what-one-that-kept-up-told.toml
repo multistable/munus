@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["a2a"]
+text = "A stream of A2A that read a working step of a task only once the task had ended told `TASK_STATE_WORKING` as of when the task was opened, where `GetTask` during that step, and a stream that kept up, said as of when its seat took it on; every stream now says the time its seat took it on, whatever its pace."

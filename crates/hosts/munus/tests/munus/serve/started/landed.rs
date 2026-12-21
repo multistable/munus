@@ -181,6 +181,37 @@ fn a_server_that_starts_again_says_nothing_of_what_its_ledger_holds() {
     assert_eq!(landed(&second), [line("take", Some("r-bo"), 3, &taken)]);
 }
 
+/// A send to a list is said by what its receipt names, its message, however many tasks it opened.
+///
+/// Scenario: the built program in memory with `--clock held`, where the owner declared `agent` and
+/// ana registered; ana sends `status?` to `agent/bo`, `agent/cy` and `agent/dee`, in that order, in
+/// one act; then the server is sent `SIGTERM` (§4.7, §13).
+///
+/// Expected behavior:
+/// - the log's last line about the ledger is, asserted whole, ana's send to the role `agent` three
+///   times, its id by its digest, at the revision 3, naming in `opened` its message, `message-1`,
+///   and no task.
+#[test]
+fn a_send_to_a_list_is_said_by_the_message_its_receipt_names() {
+    let mut running = Running::start(&["--port", "0", "--clock", "held"]);
+    running.client("owner").act(&dev(), &act(RULE)).unwrap();
+    let ana = running.client("ana");
+    ana.act(&dev(), &registration("ana")).unwrap();
+    let listed = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":[["agent/bo","agent/cy","agent/dee"]],"content":"status?"}"#;
+    let receipt = ana.act(&dev(), &act(listed)).unwrap();
+    running.signalled("TERM").unwrap();
+
+    let said = landed(&running);
+    let opened = json!([{ "kind": "message", "fact": "message-1" }]);
+    assert_eq!(serde_json::to_value(&receipt.opened).unwrap(), opened);
+    let to = json!({ "as": "agent", "to": ["agent", "agent", "agent"], "opened": ["message-1"] });
+    assert_eq!(
+        said.last(),
+        Some(&line("send", Some("a1"), 3, &to)),
+        "{said:?}"
+    );
+}
+
 /// A task whose deadline passes is said to have expired, once, however the clock moves on.
 ///
 /// Scenario: the built program in memory with `--clock held`, where the owner declared `agent` and
