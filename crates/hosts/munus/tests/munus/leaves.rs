@@ -9,11 +9,13 @@
 //! each session is kept at, as an agent runs it. What a session that starts again is shown of what
 //! its address still holds is in `leaves/started_again.rs`, what a replica that joins another is,
 //! in `leaves/replicas.rs`, and what the acts of one that a newer start replaced are answered, in
-//! `leaves/replaced.rs`; where a send to a list leads by its next actions, in `leaves/listed.rs`.
+//! `leaves/replaced.rs`; where a send to a list leads by its next actions, in `leaves/listed.rs`,
+//! and where a plan does, in `leaves/planned.rs`.
 
 mod kept;
 mod late;
 mod listed;
+mod planned;
 mod replaced;
 mod replicas;
 mod started_again;

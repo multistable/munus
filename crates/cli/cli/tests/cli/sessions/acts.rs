@@ -14,6 +14,7 @@ pub mod scripted;
 
 mod about;
 mod listed;
+mod planned;
 mod starts;
 mod unreached;
 

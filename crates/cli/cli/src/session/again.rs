@@ -3,7 +3,8 @@
 //! id, again, through its literal retry, its digest the same, and the start it is made under its
 //! session's latest where that session started anew since: the server answers it as it was recorded,
 //! or, where it never landed, decides it now. It prints the act's receipt, and offers what follows
-//! it, as the act's leaf would have; and a start that lands begins its session.
+//! it, as the act's leaf would have, an apply whose plan's pass failed answered as its leaf answers
+//! it; and a start that lands begins its session.
 
 use std::num::NonZeroU32;
 
@@ -11,7 +12,7 @@ use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 
 use super::act::{Sent, Through, credential, send, settled, through};
-use super::acts::{RELAYED, WORLDLY, waits};
+use super::acts::{RELAYED, WORLDLY, apply, waits};
 use super::file::{Session, Sessions, state_directory};
 use super::kept::Kept;
 use super::key::{KEY_LONGEST, Key, key};
@@ -27,7 +28,9 @@ pub(crate) const KEPT: &str = "0123456789abcdef0123456789abcdef";
 
 /// The reasons only a running server relays about the act sent again, beside [`RELAYED`]: those
 /// of every act's leaf, and of a start's take.
-const RELAYED_TOO: [Reason; 10] = [
+const RELAYED_TOO: [Reason; 12] = [
+    Reason::PlanDigest,
+    Reason::PlanEnded,
     Reason::Repeat,
     Reason::Pair,
     Reason::TurnEnded,
@@ -115,13 +118,18 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
 }
 
 /// Sends the act kept under the id again, and gives its receipt, with what the act's leaf offers:
-/// the read of its task where it came too late, and, for a send, what the send offers by what its
-/// receipt names.
+/// the read of its task where it came too late, and, for a send or an apply, what it offers by what
+/// its receipt names; or, for an apply whose plan's pass failed, the refusal its leaf answers.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let (came, says) = match sent_again(tree.world(), &args) {
         Ok((receipt, kept)) => (Ok(receipt), kept.says),
         Err(stopped) => (Err(stopped), String::new()),
     };
+    if let Ok(receipt) = &came
+        && let Some((refusal, next)) = apply::ended(receipt)?
+    {
+        return Ok(crate::answer::followed(Some(args), refusal, next));
+    }
     let task = task(&says);
     receipted_then(PATH, args, came, |receipt| {
         let mut next: Vec<_> = late(receipt, task.as_deref())?.into_iter().collect();

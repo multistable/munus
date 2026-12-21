@@ -87,7 +87,22 @@ fn sending() -> Map<String, Value> {
         ),
     ]
     .into_iter()
+    .chain(planning())
     .collect()
+}
+
+/// Returns the options that make a `send` a plan, and say when it expires (§5).
+fn planning() -> [(String, Value); 2] {
+    [
+        (
+            "plan".to_owned(),
+            json!({ "description": "Makes the send a plan, which sends nothing until the seat applies it by its digest: `munus read gated` shows what it holds and offers the apply.", "type": "boolean" }),
+        ),
+        (
+            "expires_in".to_owned(),
+            json!({ "description": "With `--plan`, how long the plan waits to be applied, in seconds from now on this machine's clock: an hour where none is given.", "type": "integer", "minimum": 1, "maximum": 9_007_199_254_740_991_u64 }),
+        ),
+    ]
 }
 
 /// Returns `send`'s declaration.
@@ -95,7 +110,7 @@ pub(super) fn send_leaf() -> Declared {
     let line = |rest: &str| format!("munus send agent/bo --text status{rest}");
     Declared {
         path: "send",
-        summary: "Sends a message to a seat, or to each seat of a list as one selection, naming the open turn unless `--turn none`.",
+        summary: "Sends a message to a seat, or to each seat of a list as one selection, naming the open turn unless `--turn none`; `--plan` makes it a plan, applied by `apply`.",
         template: SEND.to_owned(),
         options: sending(),
         required: &["text"],
@@ -103,6 +118,8 @@ pub(super) fn send_leaf() -> Declared {
             line(""),
             "munus send agent/bo agent/cy --text status".to_owned(),
             "munus send --to-file seats.txt --text status".to_owned(),
+            "munus send agent/bo agent/cy --text status --plan".to_owned(),
+            "munus send agent/bo agent/cy --text status --plan --expires-in 600".to_owned(),
             line(" --deadline 7200 --turn none"),
             line(" --wake"),
             line(" --about task-1 --reply-by 7200"),

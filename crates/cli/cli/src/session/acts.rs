@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The act leaves, flat, in the specification's words: `send`, `answer`, `report`, `refuse`,
-//! `release`, `cancel` and `take`: their declarations, and how each runs. Each makes its act as
-//! `made` says, keeps its retry before its first attempt ([`super::act`]), and prints the act's
-//! receipt as one line. `send` is declared and run in `send`, which reads a list's addresses as
-//! `listed` says.
+//! The act leaves, flat, in the specification's words: `send`, `apply`, `answer`, `report`,
+//! `refuse`, `release`, `cancel` and `take`: their declarations, and how each runs. Each makes its
+//! act as `made` says, keeps its retry before its first attempt ([`super::act`]), and prints the
+//! act's receipt as one line. `send` is declared and run in `send`, which reads a list's addresses
+//! as `listed` says, and `apply` in `apply`, which answers a plan whose pass failed as refused.
 
+pub(super) mod apply;
 mod listed;
 mod send;
 pub(super) mod waits;
@@ -88,6 +89,7 @@ struct Declared {
 pub(crate) fn commands() -> Result<Vec<Command>, Error> {
     [
         send::send_leaf(),
+        apply::apply_leaf(),
         answer_leaf(),
         report_leaf(),
         tasked(

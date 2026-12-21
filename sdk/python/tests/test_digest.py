@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""An act's digest as the wire computes it: the known answers that every language reproduces, read
-from the wire's own file; a number written as ECMAScript writes a double; a whole number judged by
+"""An act's digest and a plan's as the wire computes them: the known answers that every language
+reproduces, read from the wire's own file; a number written as ECMAScript writes a double; a whole number judged by
 the wire's rule, refused as the wire refuses it or read as the double the wire reads; of several
 numbers the reader refuses, the one it names first named; and, live, an act that holds such numbers
 known by its receipt at its first attempt, and one the wire refuses refused as the server refuses
@@ -100,6 +100,24 @@ def test_every_act_of_the_known_answers_has_the_digests_every_language_reproduce
         assert digest.of(act) == answer["digest"] == digest.sha256(answer["hashed"]), answer["act"]
         content = digest.sha256(hashed(act["content"])) if "content" in act else None
         assert content == answer["content_digest"], answer["act"]
+
+
+def test_every_plan_of_the_known_answers_has_the_digest_every_language_reproduces():
+    """Every plan of the known answers has its digest, computed from its form alone.
+
+    Scenario: the known answers' four plans, each form read as `json` reads it, with its hashed form
+    and its digest: a plan to three seats, the same with its seats in another order, one that states
+    nothing, and one to a seat whose name is not ASCII.
+
+    Expected behavior:
+    - each plan's digest is the answer's, which is the digest of the answer's hashed form, so that the
+      two plans whose seats differ in order differ.
+    """
+    digests = [digest.plan(answer["plan"]) for answer in ANSWERS["plans"]]
+
+    for answer, computed in zip(ANSWERS["plans"], digests, strict=True):
+        assert computed == answer["digest"] == digest.sha256(answer["hashed"]), answer
+    assert digests[0] != digests[1]
 
 
 def test_a_double_is_written_as_ecmascript_writes_it_whatever_python_writes():

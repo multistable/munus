@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a send offers next, by what its receipt names: the wait on its one task, or the read now
-//! of its message where it stated a list (§4.7). The read now of a message is made here alone, for
-//! a send, for `again` of a send and for the read of a task its reader sent, so that its words
-//! cannot drift.
+//! What a send offers next, by what its receipt names: the wait on its one task, the read now of
+//! its message where it stated a list (§4.7), or, for a plan, the read of the gated act it waits as
+//! (§5). An apply offers what a send to a list does. The read now of a message and the read of a
+//! gated act are made here alone, for a send, an apply, `again` of either and the read of a task
+//! its reader sent, so that their words cannot drift.
 
 use serde_json::Value;
 use wire::{FactKind, NextAction, Open, Text};
@@ -12,7 +13,8 @@ use crate::bound::ARGUMENT;
 use crate::{Error, shell};
 
 /// Returns what a send whose receipt is `receipt` offers next, by what it names, where that id is a
-/// word a line takes: the wait on the task it names, whatever the send stated; or, where it names a
+/// word a line takes: for a plan, the read of the gated act it waits as, and not yet its apply
+/// ([`read_gated`]); the wait on the task it names, whatever the send stated; or, where it names a
 /// message and the send stated a list (`stated`), the root of the list's copies, the read now of
 /// what became of each address ([`read_now`]), as long a line for a thousand addresses as for two.
 /// A message that joined a task is the root of nothing, and is offered nothing; nor is the act's
@@ -27,6 +29,9 @@ pub(in crate::session) fn waits(
             .map(|opened| opened.fact.as_str())
             .collect()
     };
+    if let (Some(_), [gated]) = (&receipt.plan, &named(FactKind::GatedAct)[..]) {
+        return read_gated(gated, PLANNED);
+    }
     if let [task] = named(FactKind::Task)[..] {
         if task.chars().count() > ARGUMENT {
             return Ok(Vec::new());
@@ -42,8 +47,8 @@ pub(in crate::session) fn waits(
 }
 
 /// Returns what `again` of the act kept as `says` offers once it is answered `receipt`: what the
-/// send offered ([`waits`]), where the act is a send; nothing for any other act, whose leaf offers
-/// what it came too late to.
+/// send or the apply offered ([`waits`]), where the act is one; nothing for any other act, whose
+/// leaf offers what it came too late to.
 pub(in crate::session) fn again(
     receipt: &wire::Receipt,
     says: &str,
@@ -54,6 +59,7 @@ pub(in crate::session) fn again(
         says.get("args").and_then(Value::as_object),
     ) {
         (Some("send"), Some(args)) => waits(receipt, listed::Stated::of(args)),
+        (Some("apply"), Some(_)) => waits(receipt, listed::Stated::List),
         _ => Ok(Vec::new()),
     }
 }
@@ -67,5 +73,23 @@ pub(in crate::session) fn read_now(message: &str) -> Result<Vec<NextAction>, Err
     }
     let line = shell::line(["wait", message, "--seconds", "0"]);
     let why = "Read now what became of each address: its task, by its id, and where it stands";
+    Ok(vec![NextAction::new(Text::new(&line)?, Text::new(why)?)])
+}
+
+/// Why a plan's answer offers the read of its gated act, and not its apply (§5).
+pub(in crate::session) const PLANNED: &str = "Read what the plan holds before you apply it";
+
+/// Why an apply whose plan's pass failed offers the read of the plan's gated act.
+pub(in crate::session) const ENDED: &str =
+    "Read how the plan ended and what it held, to make it again once that is fixed";
+
+/// Returns the read of the gated act `gated`, where its id is a word a line takes, offered as `why`
+/// says: by its id as the plane names it, one word of the line, quoted where a shell would read it
+/// otherwise.
+pub(in crate::session) fn read_gated(gated: &str, why: &str) -> Result<Vec<NextAction>, Error> {
+    if gated.chars().count() > ARGUMENT {
+        return Ok(Vec::new());
+    }
+    let line = shell::line(["read", "gated", gated]);
     Ok(vec![NextAction::new(Text::new(&line)?, Text::new(why)?)])
 }
