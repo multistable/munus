@@ -29,7 +29,7 @@ pub const CRATE: &str = "munus-store-postgres";
 const NEEDS: &[&str] = &[CRATE, "munus"];
 
 /// The server, as the stage starts it.
-const POSTGRES: Kind = Kind {
+pub const POSTGRES: Kind = Kind {
     word: "postgres",
     server: "Postgres",
     needs: NEEDS,
