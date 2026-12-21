@@ -384,9 +384,11 @@ class Client:
         `to` may be a list of seats, any sequence but a text, stated first as a list in its order:
         the plane reads it as one selection and opens a task at each of its seats, its receipt's
         `opened` naming their message, the root of the copies, or the one task of a list of one, and
-        giving no outcome (§4.7, §13). A list that names no seat raises `EmptySelection`, and one
-        that names a seat twice `SelectionRepeats`, its `address` the seat whose second mention
-        comes first, before anything is sent, as the plane refuses each; the plane refuses a list beside `about` or `thread`, `about_on_a_selection`.
+        giving no outcome (§4.7, §13); `wait` on that message lists each task by its `id`. A list
+        that names no seat raises `EmptySelection`, and one that names a seat twice
+        `SelectionRepeats`, its `address` the seat whose second mention comes first, before
+        anything is sent, as the plane refuses each; the plane refuses a list beside `about` or
+        `thread`, `about_on_a_selection`.
 
         `about` names a task: from one of its two seats to the other, what is sent joins the task
         while it is open, and the receipt's `opened` names the message; else it opens a new one.
@@ -615,7 +617,7 @@ class Client:
     ) -> WaitedWithAnswer:
         """Waits, made as `as_`, until `of`, a task or a message, has ended or `seconds` have
         passed, the server's 60 where none are given, 0 answered at once (§1.3): answers `ended`,
-        `not_ended` or `nothing`, with what the waiter sees. Where `of` is the waiter's own seat,
+        `not_ended` or `nothing`, with what the waiter sees, each task a message opened by its `id`. Where `of` is the waiter's own seat,
         it waits until a task waits there for a holder, and answers that `waiting` (`wait_seat`). Where `until` is `asked`, it waits
         until `of` has ended or has a question open, whoever asked it, a task `input_required`, or for a
         message each task it opened ended or asking and one asking, and answers that `asked`. And,

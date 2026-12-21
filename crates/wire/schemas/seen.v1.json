@@ -128,6 +128,11 @@
     "TaskSeen": {
       "type": "object",
       "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The task, by its id, where a wait on a message lists it; absent where its reader named it (§1.3; §13, the read `{task}`)."
+        },
         "position": {
           "$ref": "#/$defs/OpenPosition",
           "description": "Its position (§4.5)."
@@ -207,7 +212,7 @@
         "position",
         "unattended"
       ],
-      "description": "What a reader sees of a task: its position, how it ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5; §13, the read `{task}`)."
+      "description": "What a reader sees of a task: its id where a wait on a message lists it, its position, how it ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5; §13, the read `{task}`)."
     },
     "OpenPosition": {
       "description": "A member, or the text of a member that this version does not know.",

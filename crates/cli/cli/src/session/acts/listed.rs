@@ -29,7 +29,7 @@ const ONE_ADDRESS: [&str; 5] = ["about", "reply_by", "joins", "thread", "wake"];
 
 /// What a send states it is to, which its next action follows: one address, or a list (§4.7).
 #[derive(Clone, Copy)]
-pub(super) enum Stated {
+pub(in crate::session) enum Stated {
     /// One address, its word.
     One,
     /// A list of addresses, as words or a file's lines: answered with the root of their copies, and
