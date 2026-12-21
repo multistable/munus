@@ -2,13 +2,13 @@
 """What a call to munus fails with: the plane's refusal, as the wire's problem says it, one
 subclass for each reason of the registry (`reasons.REFUSALS`); an act left unsure, which hands back
 its retry; a call the server did not let in; an answer that is not the call's shape; a read or a
-signal that came to no answer by the client's deadline; at a door, a bell or a wake's call its
-checks refuse, each named for what it refuses; and a turn whose end found tasks its caller was never
-shown."""
+signal that came to no answer by the client's deadline; a server the client does not trust with
+its token; at a door, a bell or a wake's call its checks refuse, each named for what it refuses;
+and a turn whose end found tasks its caller was never shown."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from .retry import Retry
@@ -75,6 +75,28 @@ class NotTheShape(MunusError):
 class Unreachable(MunusError):
     """A read or a signal that came to no whole answer by the client's deadline, or at once from a
     host whose name has no address or to which no route leads: why."""
+
+
+class Untrusted(MunusError):
+    """A server the client does not trust with the call's token, to which it sent nothing and does
+    not send again: `cause` says why, as the reason `server_untrusted` names it. `in_clear`, a
+    server written `http` whose host has no address of this machine or a private network, to which
+    no connection was made; `certificate`, a certificate the context does not trust for the
+    server's host; `handshake`, a server that answered no TLS handshake the client takes."""
+
+    #: The words of each cause.
+    WORDS = {
+        "in_clear": (
+            "the server is written `http://`, and its host has no address on this machine or a private network, "
+            "so its token would cross the internet in clear: write it `https://`"
+        ),
+        "certificate": "The server's certificate is not one this client trusts for its host.",
+        "handshake": "The server answered no TLS handshake this client takes.",
+    }
+
+    def __init__(self, cause: Literal["in_clear", "certificate", "handshake"]) -> None:
+        self.cause = cause
+        super().__init__(self.WORDS[cause])
 
 
 class DoorRefused(MunusError):

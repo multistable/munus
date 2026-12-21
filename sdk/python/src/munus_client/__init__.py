@@ -28,6 +28,7 @@ from .errors import (
     UnseenTasks,
     Unreachable,
     Unsure,
+    Untrusted,
 )
 from .reasons import REASONS, REFUSALS
 from .retry import Retry
@@ -62,6 +63,7 @@ __all__ = [
     "UnseenTasks",
     "Unreachable",
     "Unsure",
+    "Untrusted",
     "WaitedWithAnswer",
     "called",
     "reply",

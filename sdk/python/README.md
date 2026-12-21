@@ -6,6 +6,8 @@ The Python client of [munus](https://github.com/multistable/munus) over its HTTP
 pip install munus-client
 ```
 
+A server is `https://<host>[:<port>]`, its certificate checked against the system's roots, or against the `ssl.SSLContext` given as `Client(..., context=...)`; or `http://<host>[:<port>]` for a server on this machine or a private network, whose token would otherwise cross the internet in clear. A server the client does not trust with its token raises `Untrusted`, its `cause` saying why. Python from python.org on macOS reads no roots until its `Install Certificates.command` has run.
+
 `Client` sends the acts, signals and reads of one principal in one space of a server; `munus_client.wire` holds the wire's shapes, generated from its published schemas; a refusal raises the class of its reason (`munus_client.reasons`), carrying the problem's code, details and fix; and an act left unsure raises `Unsure` with the `Retry` that sends it again, byte for byte. A wait on a task that an answer ended gives that message beside the ending, its `text` what the answer says:
 
 ```python
