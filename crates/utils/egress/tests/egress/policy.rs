@@ -9,9 +9,10 @@ use munus_egress::{Policy, Unread};
 /// A policy refuses each address that is not public unless it names it, and the metadata
 /// services whatever it names.
 ///
-/// Scenario: the empty policy, and one that names `127.0.0.1`, `10.0.0.0/8` and
-/// `169.254.0.0/16`, each asked of public and special addresses, an IPv4 address written in
-/// IPv6, and the metadata services; and a policy naming a text that is no range.
+/// Scenario: the empty policy, and one that names `127.0.0.1`, `10.0.0.0/8`, `169.254.0.0/16`
+/// and `fd20:ce::/32`, each asked of public and special addresses, an IPv4 address written in
+/// IPv6, and the metadata services, Google Cloud's over IPv6 beside an address next to it; and a
+/// policy naming a text that is no range.
 ///
 /// Expected behavior:
 /// - the empty policy allows the public addresses alone;
@@ -35,10 +36,13 @@ fn a_policy_allows_the_public_addresses_and_what_it_names_never_a_metadata_servi
         "169.254.169.254",
         "fd00:ec2::254",
         "169.254.170.23",
+        "fd20:ce::254",
+        "fd20:ce::253",
     ]
     .map(|text| text.parse::<IpAddr>().unwrap());
     let empty = Policy::default();
-    let named = Policy::read(&["127.0.0.1", "10.0.0.0/8", "169.254.0.0/16"]).unwrap();
+    let named =
+        Policy::read(&["127.0.0.1", "10.0.0.0/8", "169.254.0.0/16", "fd20:ce::/32"]).unwrap();
 
     let by_empty = addresses.map(|address| empty.allows(address));
     let by_named = addresses.map(|address| named.allows(address));
@@ -47,14 +51,14 @@ fn a_policy_allows_the_public_addresses_and_what_it_names_never_a_metadata_servi
         by_empty,
         [
             true, true, false, false, false, false, false, false, false, false, false, false,
-            false, false
+            false, false, false, false
         ]
     );
     assert_eq!(
         by_named,
         [
             true, true, true, false, true, false, false, true, false, true, false, false, false,
-            false
+            false, false, true
         ]
     );
     assert_eq!(

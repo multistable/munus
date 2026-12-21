@@ -45,15 +45,16 @@ const SPECIAL: [&str; 27] = [
 ];
 
 /// The addresses of clouds' metadata services and credential agents, which no call reaches
-/// whatever the policy allows: AWS's instance metadata, its container and pod credentials, and
-/// Alibaba's metadata.
-const METADATA: [IpAddr; 6] = [
+/// whatever the policy allows: AWS's instance metadata, its container and pod credentials,
+/// Alibaba's metadata, and Google Cloud's metadata over IPv6.
+const METADATA: [IpAddr; 7] = [
     IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254)),
     IpAddr::V4(Ipv4Addr::new(169, 254, 170, 2)),
     IpAddr::V4(Ipv4Addr::new(169, 254, 170, 23)),
     IpAddr::V4(Ipv4Addr::new(100, 100, 100, 200)),
     IpAddr::V6(Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254)),
     IpAddr::V6(Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x23)),
+    IpAddr::V6(Ipv6Addr::new(0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254)),
 ];
 
 /// What a host allows of the addresses that are not public: the ranges it names. A range names
