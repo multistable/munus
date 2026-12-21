@@ -5,7 +5,7 @@
 
 use xtask::finding::Exit;
 
-use crate::fake::{Fake, exits, run};
+use crate::fake::{Answer, Fake, exits, run, tool_lines};
 use crate::tree;
 
 /// Where the stage has Node write its report.
@@ -268,6 +268,52 @@ fn a_case_past_its_allowance_is_timed_again_alone_and_is_test_027_at_its_line() 
         run.out,
         [
             "[TEST-027] sdk/typescript/tests/slow.test.ts:5: The test `a case past four seconds` took 4.50 s, and 4.50 s timed again alone, past the 4 s a test may take. — fix: Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once."
+        ]
+    );
+}
+
+/// Node missing is a failed tool, whose fix names the pinned version.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`; no program `node` is on
+/// `PATH`.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 2, with the one failed tool `node`, which was not found, and whose fix
+///   is to install Node 26.15.1, the pin, and to read `cargo xtask doctor`.
+#[test]
+fn node_missing_is_a_failed_tool_whose_fix_names_its_pin() {
+    let fake = member(PASSED).answering("node --test", Answer::Missing);
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(
+        tool_lines(&run.err),
+        [
+            "tool `node` failed: The program `node` was not found on `PATH`. — fix: Install Node 26.15.1 and put it on `PATH`; `cargo xtask doctor` shows the version."
+        ]
+    );
+}
+
+/// A run that passed and wrote no report is a failed tool: what the suite ran is unknown.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`; Node exits 0 and prints
+/// nothing, as a run that passed does, and writes no report.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 2, with the one failed tool `node`, which wrote no report, and whose
+///   fix is to run the suite in `sdk/typescript` and remove what keeps it from writing one.
+#[test]
+fn a_run_that_passed_and_wrote_no_report_is_a_failed_tool() {
+    let fake = tree("M\0sdk/typescript/src/index.ts\0", true);
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(
+        tool_lines(&run.err),
+        [
+            "tool `node` failed: `node --test` wrote no report, so what the suite of `sdk/typescript` ran is unknown. — fix: Run `node --test --test-reporter=junit --test-reporter-destination=report.xml tests/*.test.ts` in `sdk/typescript`, and remove what keeps it from writing its report."
         ]
     );
 }

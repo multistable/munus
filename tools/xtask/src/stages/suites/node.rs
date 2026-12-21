@@ -39,9 +39,6 @@ pub const TESTS: &str = "tests/*.test.ts";
 /// past the allowance of `TEST-027` is not ended by Node, but timed again alone.
 const HANG: u32 = 60_000;
 
-/// What to do when Node is missing.
-const INSTALL: &str = "Install the Node that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names, and put it on `PATH`; `cargo xtask doctor` shows the version.";
-
 /// One TypeScript member's tests.
 #[derive(Clone, Debug)]
 pub struct Node {
@@ -233,7 +230,13 @@ impl Stage for Node {
     }
 
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
-        let tool = Tool::new("node", INSTALL);
+        let pin = context.pin("node").unwrap_or("its pinned version");
+        let tool = Tool::new(
+            "node",
+            &format!(
+                "Install Node {pin} and put it on `PATH`; `cargo xtask doctor` shows the version."
+            ),
+        );
         let report = context.scratch("node").join(format!("{}.xml", self.key()));
         if let Err(why) = system.remove(&report) {
             let message = format!(
@@ -255,8 +258,22 @@ impl Stage for Node {
             Ok(output) => output,
             Err(failed) => return failed,
         };
-        // No report is no case: Node stopped before it wrote one, and its exit decides.
+        // No report is no case: Node stopped before it wrote one, and its exit decides, unless it
+        // passed, which leaves what it ran unknown.
         let Ok(xml) = system.read(&report) else {
+            if output.succeeded() {
+                return Outcome::failed(ToolFailure::new(
+                    "node",
+                    &format!(
+                        "`node --test` wrote no report, so what the suite of `{}` ran is unknown.",
+                        self.project
+                    ),
+                    &format!(
+                        "Run `node --test --test-reporter=junit --test-reporter-destination=report.xml {TESTS}` in `{}`, and remove what keeps it from writing its report.",
+                        self.project
+                    ),
+                ));
+            }
             return tool.judge(&invocation, &output, Vec::new());
         };
         let (failed, skipped) = match (junit::failed(&xml), junit::skipped(&xml)) {
