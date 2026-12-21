@@ -18,37 +18,23 @@
 use serde_json::{Map, Value, json};
 use wire::{Outcome, Output, Text};
 
-use super::settings::{Issuer, Mode};
-use super::start::api;
-use super::store::stored;
-use super::{Identity, PATH, Serve};
+use super::PATH;
+use super::settings::Issuer;
 use crate::Error;
 
 mod charter;
 mod failed;
 mod front;
 mod landed;
+mod ready;
 mod why;
 
 pub use charter::{Applied, Change, Limit, LimitApplied};
 pub use failed::{Failed, Failure};
 pub use front::{FrontReady, FrontThrough};
 pub use landed::{ActLanded, TaskEnded};
+pub use ready::Ready;
 pub use why::Why;
-
-/// What `server.ready` warns of, in every start in development: a development server is for this
-/// machine alone.
-const WARNING: &str = "DEVELOPMENT MODE: never expose this server";
-
-/// What `server.ready` warns of in production where A2A's clients call an address of plain HTTP.
-const PLAIN: &str = "A2A's clients call `a2a.public_url` over plain HTTP: the token each call carries can be read on the way";
-
-/// Who a server with development's identity takes a caller to be: the principal its call states,
-/// believed in development alone.
-const IDENTITY: &str = "stated by the caller: development";
-
-/// Who a server with `oidc` takes a caller to be: the principal an issuer's token names.
-const ISSUED: &str = "named by an issuer's token: oidc";
 
 /// An event of a development server's log.
 ///
@@ -265,72 +251,6 @@ impl Event {
             .and_then(|rest| rest.strip_suffix(r#","next_actions":[]}"#))
             .map(str::to_owned)
             .ok_or(Error::Json)
-    }
-}
-
-/// What `server.ready` says: the mode and its warning, the address a client
-/// calls, the one A2A's clients call where it serves A2A, the space and its owner, where what is served is kept, the clock,
-/// who a caller is taken to be, and the token.
-///
-/// # Examples
-///
-/// ```
-/// use munus_cli::serve::{Event, Ready, Serve, Token};
-///
-/// let token = Token::read("dev_0123456789abcdef0123456789abcdef").ok_or("a token")?;
-/// let serve = Serve::read(&serde_json::Map::new(), |_| Ok(token.clone()))?;
-/// let ready = Event::Ready(Ready::new(&serve, 7117, Some(7118)));
-/// assert_eq!(ready.value()["api"], "http://127.0.0.1:7117");
-/// assert_eq!(ready.value()["a2a"], "http://127.0.0.1:7118");
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ready {
-    /// The start, at the ports it listens on.
-    start: Box<Serve>,
-}
-
-impl Ready {
-    /// Returns what `server.ready` says of `serve`, listening at `port`, and serving A2A at `a2a`
-    /// where it does: the start's own, or the one the system chose for `0`.
-    #[must_use]
-    pub fn new(serve: &Serve, port: u16, a2a: Option<u16>) -> Self {
-        Self {
-            start: Box::new(serve.at(port, a2a)),
-        }
-    }
-
-    /// Writes the event's fields into `value`, in their order: its warning in development, and in
-    /// production where A2A's clients call over plain HTTP; the address they call where it serves
-    /// A2A; and its token or its issuers as its identity has.
-    fn fields(&self, value: &mut Map<String, Value>) {
-        let start = &self.start;
-        value.insert("mode".to_owned(), json!(start.mode().word()));
-        let warning = match (start.mode(), start.a2a()) {
-            (Mode::Development, _) => Some(WARNING),
-            (Mode::Production, Some(a2a)) if a2a.plain() => Some(PLAIN),
-            (Mode::Production, Some(_) | None) => None,
-        };
-        if let Some(warning) = warning {
-            value.insert("warning".to_owned(), json!(warning));
-        }
-        value.insert("api".to_owned(), json!(api(start.address())));
-        if let Some(a2a) = start.a2a() {
-            value.insert("a2a".to_owned(), json!(a2a.base(a2a.port)));
-        }
-        value.insert("space".to_owned(), json!(start.space()));
-        value.insert("owner".to_owned(), json!(start.owner()));
-        stored(value, start.storage());
-        value.insert("clock".to_owned(), json!(start.clock().name()));
-        let identity = match start.identity() {
-            Identity::Development(_) => IDENTITY,
-            Identity::Issuers(_) => ISSUED,
-        };
-        value.insert("identity".to_owned(), json!(identity));
-        start.identity().written(value);
-        if !start.charter().is_empty() {
-            value.insert("charter".to_owned(), json!(start.charter().digest()));
-        }
     }
 }
 
