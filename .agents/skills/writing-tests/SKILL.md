@@ -49,7 +49,7 @@ test on `main` for each pattern. Load
 | Id | What it refuses | Its cases |
 |---|---|---|
 | `TEST-002` | a unit test that names the file system, the network, a process or the environment | `tools/xtask/src/rules/ast-grep/tests/test-002-test.yml` |
-| `TEST-005` | a test whose docstring is missing, lacks a part of the form, or states `Expected behavior:` before `Scenario:` | `tools/xtask/tests/verify/rules/docstring.rs` |
+| `TEST-005` | a test whose docstring is missing, lacks a part of the form, or states `Expected behavior:` before `Scenario:` | `tools/xtask/tests/verify/rules/docstring.rs`, `typescript.rs` |
 | `TEST-016` | a test removed, skipped, loosened or unhooked with no `Test-Change` trailer that gives a reason | `tools/xtask/tests/verify/weakened.rs` |
 | `TEST-017` | a test that asserts nothing | `tools/xtask/src/rules/ast-grep/tests/test-017-test.yml` |
 | `TEST-027` | a test that runs past its time allowance | `tools/xtask/tests/verify/rules.rs` |
