@@ -199,14 +199,15 @@ def bearer(authorization: str | None) -> str | None:
 
 
 def digested(header: str | None, body: bytes) -> bool:
-    """Whether `header`, a `content-digest`, holds the SHA-256 of `body`, among any others."""
+    """Whether `header`, a `content-digest`, holds the SHA-256 of `body`, among any others. A value
+    that is not ASCII is no text of base64, so it holds no digest."""
     if header is None:
         return False
     expected = base64.b64encode(hashlib.sha256(body).digest()).decode()
     for member in header.split(","):
         name, _, value = member.strip().partition("=")
         if name.strip().lower() == "sha-256" and value.startswith(":") and value.endswith(":"):
-            return hmac.compare_digest(value[1:-1], expected)
+            return value.isascii() and hmac.compare_digest(value[1:-1], expected)
     return False
 
 
