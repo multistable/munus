@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SelectionSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenNothing", "NothingSeen"]
+__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SelectionSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenGated", "GatedSeen", "OpenGatedState", "GatedState", "PlanSeen", "Plan", "MadeAs", "MadeAsSeat", "SeenNothing", "NothingSeen"]
 
 # What a wait answers, once what it names has ended, asked where it waits for that too, a task waits
 # at the seat it names, the task it names changed where it waits for that, or its deadline has
@@ -27,8 +27,8 @@ OpenWaitedName: TypeAlias = Union["WaitedName", str]
 WaitedName: TypeAlias = Literal["ended", "asked", "waiting", "changed", "not_ended", "nothing"]
 
 # What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`,
-# `hold`, `card` or `nothing`.
-Seen: TypeAlias = Union[Union["SeenTask", "SeenMessage", "SeenSeat", "SeenHead", "SeenHold", "SeenCard", "SeenNothing"], dict[str, Any]]
+# `hold`, `card`, `gated` or `nothing`.
+Seen: TypeAlias = Union[Union["SeenTask", "SeenMessage", "SeenSeat", "SeenHead", "SeenHold", "SeenCard", "SeenGated", "SeenNothing"], dict[str, Any]]
 
 SeenTask = TypedDict(
     "SeenTask",
@@ -225,6 +225,75 @@ Skill = TypedDict(
         "name": NotRequired[str],
         "tags": NotRequired[list[str]],
         "examples": NotRequired[list[str]],
+    },
+)
+
+SeenGated = TypedDict(
+    "SeenGated",
+    {
+        "gated": "GatedSeen",
+    },
+)
+
+# What a gated act's author sees of it (§5; §13, the read `{gated}`): where it stands, and how it
+# ended where it is `ended`, what it waits for, when it expires, and, for a plan, the plan with the
+# form its digest is made of and what its author said.
+GatedSeen = TypedDict(
+    "GatedSeen",
+    {
+        "state": "OpenGatedState",
+        "ending": NotRequired[str],
+        "waits": str,
+        "expires": str,
+        "plan": NotRequired["PlanSeen"],
+        "text": NotRequired[Any],
+    },
+)
+
+# A member, or the text of a member that this version does not know.
+OpenGatedState: TypeAlias = Union["GatedState", str]
+
+# Where a gated act stands (§5; §13, the read `{gated}` `state`).
+GatedState: TypeAlias = Literal["waiting", "passed", "ended", "expired"]
+
+# What a plan's answer and a read of the plan say of it (§5): its digest, how many tasks it would
+# open, its selection's digest and the epoch it was made against; with when it expires on its
+# answer, and the very form its digest is made of on a read.
+PlanSeen = TypedDict(
+    "PlanSeen",
+    {
+        "digest": str,
+        "count": str,
+        "selection": str,
+        "epoch": str,
+        "expires": NotRequired[str],
+        "form": NotRequired["Plan"],
+    },
+)
+
+# What a plan's digest covers, its form (§5): the seat it is made as, its seats in the order stated,
+# the digest of its content, the epoch of the rules it is made against, and each other pair it
+# states, by its name and its value, in the order of their names; so that the same send stating any
+# of them otherwise is another plan.
+Plan = TypedDict(
+    "Plan",
+    {
+        "as": "MadeAs",
+        "to": list[str],
+        "content": str,
+        "epoch": str,
+        "stated": list[list[Any]],
+    },
+)
+
+# What an act or a read is made as: an object of one key, `seat`, whose value is an agent's seat
+# that its principal attends, or the text `owner`, for the scope's owner; no other form.
+MadeAs: TypeAlias = Union["MadeAsSeat", Literal["owner"]]
+
+MadeAsSeat = TypedDict(
+    "MadeAsSeat",
+    {
+        "seat": str,
     },
 )
 

@@ -50,7 +50,7 @@ pub fn upgraded(mut object: Map<String, Value>) -> Map<String, Value> {
         history.insert("positions".to_owned(), Value::Array(Vec::new()));
     }
     if let Some(spelling) = object.get_mut("spelling") {
-        *spelling = Value::from(super::SPELLING);
+        *spelling = Value::from(super::sixth::SIXTH);
     }
     object
 }

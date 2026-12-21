@@ -5,15 +5,17 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Act, ActOutcome, Digest, Ending, Error, Fact, Natural, Open, Text, WakeDecision, expect,
+    Act, ActOutcome, Digest, Ending, Error, Fact, Natural, Open, PlanSeen, Text, WakeDecision,
+    expect,
 };
 
 /// What a write returns: its outcome, what it opened or holds, a wake's decision and whether it came too late; and what a retry under its id is answered with (§13, Observations).
 ///
 /// Its outcome is that of a send to one seat, for the task or the set of
 /// copies it opened, or of the gated act it made; none for what a selection
-/// opened, an ask, a joined message or a copy under a line (§13, the read
-/// `{receipt}`). Its signature awaits the model (§10), and is not yet a
+/// opened, a plan, an ask, a joined message or a copy under a line (§13, the
+/// read `{receipt}`). A plan's receipt names the gated act it made in
+/// `opened`, and what the plan is in `plan` (§5). Its signature awaits the model (§10), and is not yet a
 /// field. An `answer`, or a `report` that completes, of a task that had
 /// already ended is recorded as late and counts for nothing (§4.5): its
 /// receipt says how the task ended, as `late`.
@@ -57,6 +59,10 @@ pub struct Receipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Open<Ending>")]
     pub late: Option<Open<Ending>>,
+    /// For a `send` made as a plan, what the plan is: its digest, which its author's `apply` names, how many tasks it would open, its selection's digest, the epoch it was made against and when it expires (§5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "PlanSeen")]
+    pub plan: Option<Box<PlanSeen>>,
 }
 
 /// How a receipt's fields are read.
@@ -82,12 +88,15 @@ struct ReceiptFields {
     /// How its task had already ended, where it came too late.
     #[serde(default, deserialize_with = "expect::present")]
     late: Option<Open<Ending>>,
+    /// What the plan is, where its act made one.
+    #[serde(default, deserialize_with = "expect::present")]
+    plan: Option<Box<PlanSeen>>,
 }
 
 expect::own_object!(Receipt, fields ReceiptFields, "a receipt, which is a JSON object");
 
 impl Receipt {
-    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake, no incarnation, and not late.
+    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake, no incarnation, not late, and no plan.
     ///
     /// # Errors
     ///
@@ -111,6 +120,7 @@ impl Receipt {
             wake: None,
             incarnation: None,
             late: None,
+            plan: None,
         })
     }
 }
