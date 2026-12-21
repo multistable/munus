@@ -131,8 +131,9 @@ fn a_plan_leads_by_its_next_actions_to_its_read_its_apply_and_each_address() {
 /// `bo` runs the read and the apply `ana` was offered (§5).
 ///
 /// Expected behavior:
-/// - the apply is refused `plan_ended`, its details the state `undeclared` and the nearest role,
-///   `agent`, and offers the read of its gated act;
+/// - the apply is refused `plan_ended`, its details the state `undeclared`, the nearest role,
+///   `agent`, and the address that names no declared role, `agnet/k2`, and offers the read of its
+///   gated act;
 /// - that read shows the plan ended `undeclared`, and offers nothing;
 /// - the apply again is refused `plan_ended` by the server, its `state` `undeclared` alone, and
 ///   offers to make the plan again, `munus send --help`, the plan never being applied again;
@@ -156,7 +157,7 @@ fn an_apply_whose_pass_failed_is_refused_with_its_values_and_leads_to_its_plan_s
     let bo_applied = ran(&place, "bo", &to_apply);
 
     assert_eq!(applied["error"]["reason"], "plan_ended", "{applied}");
-    let details = json!({ "state": "undeclared", "nearest": ["agent"] });
+    let details = json!({ "state": "undeclared", "nearest": ["agent"], "address": "agnet/k2" });
     assert_eq!(applied["error"]["details"], details, "{applied}");
     assert_eq!(to_ended, ["read", "gated", gated(&planned)], "{applied}");
     assert_eq!(ended["result"]["gated"]["state"], "ended", "{ended}");

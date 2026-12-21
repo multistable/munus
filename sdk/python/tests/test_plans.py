@@ -81,8 +81,9 @@ def test_an_apply_whose_pass_failed_raises_plan_ended_with_its_values_and_its_re
     anew; and reads its gated act (§5).
 
     Expected behavior:
-    - the apply raises `PlanEnded`, its details the state `undeclared` and the nearest role,
-      `agent`, and its receipt names the plan's gated act and how it ended;
+    - the apply raises `PlanEnded`, its details the state `undeclared`, the nearest role, `agent`,
+      and the address that names no declared role, `agnet/k2`, and its receipt names the plan's
+      gated act and how it ended;
     - its retry raises the same details and the same receipt;
     - the new apply raises `PlanEnded` with the state `undeclared` alone, and no receipt;
     - the read shows the plan ended `undeclared`.
@@ -100,7 +101,7 @@ def test_an_apply_whose_pass_failed_raises_plan_ended_with_its_values_and_its_re
         ana.apply(from_, plan)
     seen = ana.read_gated(from_, gated_of(planned))
 
-    assert first.value.details == {"state": "undeclared", "nearest": ["agent"]}
+    assert first.value.details == {"state": "undeclared", "nearest": ["agent"], "address": "agnet/k2"}
     receipt = first.value.receipt
     assert receipt is not None and receipt["ended"]["gated"] == gated_of(planned), receipt
     assert receipt["ended"]["ending"] == "undeclared"
