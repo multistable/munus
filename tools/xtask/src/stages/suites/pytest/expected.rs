@@ -9,12 +9,9 @@
 //! though expected to fail as any passing case, so those are counted from
 //! pytest's last line of counts.
 
-use quick_xml::Reader;
-use quick_xml::XmlVersion;
-use quick_xml::events::{BytesStart, Event};
-
 use crate::finding::Finding;
 use crate::finding::lints::Staged;
+use crate::junit;
 use crate::stage::tool::at_file;
 
 /// The type of a `<skipped>` that pytest writes for an expected failure.
@@ -31,64 +28,22 @@ pub struct Expected {
     pub name: String,
 }
 
-/// Returns each case of `xml` that pytest holds as expected to fail.
+/// Returns each case of `xml` that pytest holds as expected to fail: each whose `<skipped>` has
+/// the type `pytest.xfail`.
 ///
 /// # Errors
 ///
 /// Returns the reader's reason when `xml` is not well formed.
 pub fn xfailed(xml: &str) -> Result<Vec<Expected>, String> {
-    let mut reader = Reader::from_str(xml);
-    let mut found = Vec::new();
-    let mut case: Option<Expected> = None;
-    loop {
-        let event = reader.read_event().map_err(|error| {
-            format!(
-                "the report is not well formed at byte {}: {error}",
-                reader.error_position()
-            )
-        })?;
-        match event {
-            Event::Eof => return Ok(found),
-            Event::Start(tag) if tag.name().as_ref() == "testcase" => {
-                case = Some(Expected {
-                    file: attribute(&tag, "file"),
-                    // pytest counts a case's line from 0.
-                    line: attribute(&tag, "line")
-                        .and_then(|line| line.parse::<u32>().ok())
-                        .map(|line| line.saturating_add(1)),
-                    name: attribute(&tag, "name").unwrap_or_default(),
-                });
-            }
-            Event::End(tag) if tag.name().as_ref() == "testcase" => case = None,
-            Event::Start(tag) | Event::Empty(tag)
-                if tag.name().as_ref() == "skipped"
-                    && attribute(&tag, "type").as_deref() == Some(XFAIL) =>
-            {
-                if let Some(expected) = case.take() {
-                    found.push(expected);
-                }
-            }
-            Event::Start(_)
-            | Event::End(_)
-            | Event::Empty(_)
-            | Event::Text(_)
-            | Event::CData(_)
-            | Event::Comment(_)
-            | Event::Decl(_)
-            | Event::PI(_)
-            | Event::DocType(_)
-            | Event::GeneralRef(_) => {}
-        }
-    }
-}
-
-/// The value of `name` on `tag`, its entities resolved.
-fn attribute(tag: &BytesStart<'_>, name: &str) -> Option<String> {
-    let found = tag.try_get_attribute(name).ok()??;
-    found
-        .normalized_value(XmlVersion::Implicit1_0)
-        .ok()
-        .map(std::borrow::Cow::into_owned)
+    Ok((junit::skipped(xml)?.into_iter())
+        .filter(|skipped| skipped.kind == XFAIL)
+        .map(|skipped| Expected {
+            file: skipped.file,
+            // pytest counts a case's line from 0.
+            line: skipped.line.map(|line| line.saturating_add(1)),
+            name: skipped.name,
+        })
+        .collect())
 }
 
 /// Returns how many tests pytest's last line of counts says passed though

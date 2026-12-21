@@ -13,6 +13,7 @@
 //! reported as passing, and the run holds no result of it. One whose case was skipped or failed
 //! is the stage's finding already.
 
+// jscpd:ignore-start: imports alone, as the reader of pytest's suite takes them, since both read the facts of `TEST-016`
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::context::Context;
@@ -22,6 +23,7 @@ use crate::junit;
 use crate::known::facts;
 use crate::known::weakened::{given, scanned};
 use crate::system::System;
+// jscpd:ignore-end
 
 /// The `classname` that Node's report gives a case at its file's top level.
 const TOP: &str = "test";

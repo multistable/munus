@@ -22,10 +22,10 @@ use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use std::time::Duration;
 
 use crate::junit::{self, Failed, Skipped, Timed};
+use crate::rules::time;
 use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
-use crate::rules::time;
-use crate::stages::suites::program;
+use crate::stages::suites::{launched, program};
 use crate::system::{Invocation, System};
 
 /// The variables that would add options to every run of Node, `--test-only` among them, or
@@ -198,7 +198,10 @@ fn thrown(text: &str, file: &str) -> Option<u32> {
 /// What a failure's message says, on one line: its first line, and the next when the first ends
 /// with a colon, as Node's assertions write the values they compared.
 fn said(message: &str) -> String {
-    let mut lines = message.lines().map(str::trim).filter(|line| !line.is_empty());
+    let mut lines = message
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
     let first = lines.next().unwrap_or_default();
     match lines.next() {
         Some(next) if first.ends_with(':') => format!("{first} {next}"),
@@ -238,26 +241,14 @@ impl Stage for Node {
             ),
         );
         let report = context.scratch("node").join(format!("{}.xml", self.key()));
-        if let Err(why) = system.remove(&report) {
-            let message = format!(
-                "The old report `{}` cannot be removed: {why}",
-                report.display()
-            );
-            return Outcome::failed(ToolFailure::new(
-                "node",
-                &message,
-                "Remove the file by hand, and run `cargo xtask verify` again.",
-            ));
-        }
+        // jscpd:ignore-start: each suite starts through the one `launched`, and calls it as pytest's does
         let invocation = self.invocation(context, &report.to_string_lossy(), &[TESTS]);
-        let invocation = match program::given(context, system, &self.project, invocation) {
-            Ok(invocation) => invocation,
+        let suite = (self.project.as_str(), report.as_path());
+        let (invocation, output) = match launched(context, system, &tool, suite, invocation) {
+            Ok(ran) => ran,
             Err(failed) => return failed,
         };
-        let output = match tool.launch(system, &invocation) {
-            Ok(output) => output,
-            Err(failed) => return failed,
-        };
+        // jscpd:ignore-end
         // No report is no case: Node stopped before it wrote one, and its exit decides, unless it
         // passed, which leaves what it ran unknown.
         let Ok(xml) = system.read(&report) else {

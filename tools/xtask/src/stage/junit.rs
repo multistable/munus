@@ -146,6 +146,8 @@ pub struct Skipped {
     pub name: String,
     /// The file that the report names in `file`.
     pub file: Option<String>,
+    /// The case's `line`, as the report gives it: pytest counts from 0, and Node gives none.
+    pub line: Option<u32>,
     /// The `<skipped>`'s `type`, such as Node's `skipped` or `todo`.
     pub kind: String,
     /// The `<skipped>`'s `message`.
@@ -175,6 +177,7 @@ pub fn skipped(xml: &str) -> Result<Vec<Skipped>, String> {
                 case = Some(Skipped {
                     name: attribute(&tag, "name")?.unwrap_or_default(),
                     file: attribute(&tag, "file")?,
+                    line: attribute(&tag, "line")?.and_then(|line| line.parse().ok()),
                     ..Skipped::default()
                 });
             }

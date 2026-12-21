@@ -39,7 +39,7 @@ use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::junit::Failed;
 use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::suites::program;
+use crate::stages::suites::{launched, program};
 use crate::system::{Invocation, Output, System};
 
 /// pytest's exit code when it collected no test.
@@ -210,24 +210,10 @@ impl Stage for Pytest {
         let report = context
             .scratch("pytest")
             .join(format!("{}.xml", self.key()));
-        if let Err(why) = system.remove(&report) {
-            let message = format!(
-                "The old report `{}` cannot be removed: {why}",
-                report.display()
-            );
-            return Outcome::failed(ToolFailure::new(
-                "uv",
-                &message,
-                "Remove the file by hand, and run `cargo xtask verify` again.",
-            ));
-        }
         let invocation = self.invocation(context, &report.to_string_lossy());
-        let invocation = match program::given(context, system, &self.model, invocation) {
-            Ok(invocation) => invocation,
-            Err(failed) => return failed,
-        };
-        let output = match tool.launch(system, &invocation) {
-            Ok(output) => output,
+        let suite = (self.model.as_str(), report.as_path());
+        let (invocation, output) = match launched(context, system, &tool, suite, invocation) {
+            Ok(ran) => ran,
             Err(failed) => return failed,
         };
         let counted = counts(&output.stdout);
