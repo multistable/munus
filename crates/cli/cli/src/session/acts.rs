@@ -430,24 +430,29 @@ fn run(tree: &Tree, args: Map<String, Value>, path: &str, make: Make) -> Ran {
 fn run_send(tree: &Tree, args: Map<String, Value>) -> Ran {
     let world = tree.world();
     let sent = listed::addressed(world, &args);
-    let list = (sent.as_ref()).is_ok_and(|sent| sent.get("to").is_some_and(Value::is_array));
+    let stated = (sent.as_ref()).map_or(listed::Stated::One, listed::Stated::of);
     let came = sent.and_then(|sent| acted(world, "send", &sent, send));
-    receipted_then("send", args, came, |receipt| waits(receipt, list))
+    receipted_then("send", args, came, |receipt| waits(receipt, stated))
 }
 
 /// Returns what a send whose receipt is `receipt` offers next, by the id it names, where that id is
-/// a word a line takes: the wait on its one task; or, where the send stated a list (`list`), the
+/// a word a line takes: the wait on its one task; or, where the send stated a list, `stated`, the
 /// read now of the message its receipt names, the root of its copies, whose wait lists what became
 /// of each address (§4.7), so that the line is as long for a thousand addresses as for two. A
 /// message that joined a task is the root of nothing, and is offered nothing. The receipt's own
 /// `id` is the act's, which no wait takes.
-fn waits(receipt: &wire::Receipt, list: bool) -> Result<Vec<NextAction>, Error> {
-    let (kind, more, why): (_, &[&str], _) = if list {
-        let why = "Read now what became of each address: its task, by its id, and where it stands";
-        (FactKind::Message, &["--seconds", "0"], why)
-    } else {
-        let why = "Wait until the task has ended, and read its answer";
-        (FactKind::Task, &[], why)
+fn waits(receipt: &wire::Receipt, stated: listed::Stated) -> Result<Vec<NextAction>, Error> {
+    let (kind, more, why): (_, &[&str], _) = match stated {
+        listed::Stated::List => (
+            FactKind::Message,
+            &["--seconds", "0"],
+            "Read now what became of each address: its task, by its id, and where it stands",
+        ),
+        listed::Stated::One => (
+            FactKind::Task,
+            &[],
+            "Wait until the task has ended, and read its answer",
+        ),
     };
     let named: Vec<&str> = (receipt.opened.iter())
         .filter(|opened| opened.kind == Open::Known(kind))
