@@ -309,7 +309,10 @@ pub fn converse<D: Decider>(
 /// The two are written in two places from two things, so a fault that loses or doubles a question
 /// in the transcript, at reads, at steps or in a take, leaves the count as it was, and a listener
 /// that puts the one beside the other sees it. An answer already in `known` is put with no
-/// question asked, so neither holds it: only `Rules` is put so, by a gate.
+/// question asked, so neither holds it: only `Rules` is put so, by a gate. The count and the
+/// transcript share one listener, the one the space carries, so a space that no longer carries it
+/// loses a question from both alike, and only a listener that holds each space a step hands back
+/// to the one it gave ([`Transcript::is`]) sees it.
 ///
 /// # Errors
 ///

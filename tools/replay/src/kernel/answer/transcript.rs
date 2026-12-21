@@ -79,6 +79,16 @@ impl Transcript {
         }
     }
 
+    /// Whether this is `other`'s own listener, the one it was given, and not merely one that
+    /// listens: what a test holds each space to, so that a space that stops carrying it is seen.
+    #[must_use]
+    pub fn is(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(this), Some(other)) => Rc::ptr_eq(&this.kept, &other.kept),
+            _ => false,
+        }
+    }
+
     /// Keeps `question` and its answer in `answers`, where it listens to its kind.
     pub(super) fn keep(&self, question: &Question, answers: &Answers) {
         if let Some(listener) = &self.0

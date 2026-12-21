@@ -10,34 +10,7 @@ use std::mem::{Discriminant, discriminant};
 use kernel::shape::ask::Question;
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::seats::{Region, Seat};
-use replay::kernel::answer::{Asked, Questioned};
-
-use super::{Agreeing, Keyed};
-
-/// Where the transcript was taken: after a step, or after a read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Took {
-    /// After a step.
-    Step,
-    /// After a read.
-    Read,
-}
-
-/// Changes nothing that the transcript gave: what the parts compare.
-pub const fn as_taken(_: &mut Questioned, _: Took) {}
-
-impl Agreeing {
-    /// Takes the transcript, taken where `took` says, puts each question it gave beside the
-    /// keys' answer from `keyed`, and adds how many of each kind it compared beside how many the
-    /// driver counted asked.
-    pub(super) fn take(&mut self, keyed: &Keyed, took: Took) {
-        let mut questioned = self.transcript.take();
-        (self.alter)(&mut questioned, took);
-        let compared = self.agree(keyed, &questioned);
-        let asked = self.transcript.take_asked();
-        add(&mut self.tallies, &self.variants, &compared, &asked);
-    }
-}
+use replay::kernel::answer::Asked;
 
 /// What the comparison came to for one kind: the questions asked and compared, and the takes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -76,15 +49,22 @@ pub fn variants() -> Variants {
     ]
 }
 
-/// Adds one take to `tallies`: how many of each of `variants` were `compared`, by name, and `asked`.
-fn add(
+/// Adds one take to `tallies`: how many of each of `variants` were `compared`, by name, and `asked`;
+/// and of each kind `compared` names that `variants` does not, none asked, so that a kind compared
+/// and never counted is miscounted wherever it is compared.
+pub(super) fn add(
     tallies: &mut Tallies,
     variants: &Variants,
     compared: &BTreeMap<&'static str, usize>,
     asked: &Asked,
 ) {
-    for &(name, kind) in variants {
-        let asked = asked.get(&kind).copied().unwrap_or_default();
+    let counted = variants
+        .iter()
+        .map(|&(name, kind)| (name, asked.get(&kind).copied()));
+    let unknown =
+        (compared.keys()).filter(|name| !variants.iter().any(|(known, _)| known == *name));
+    for (name, asked) in counted.chain(unknown.map(|&name| (name, None))) {
+        let asked = asked.unwrap_or_default();
         let compared = compared.get(name).copied().unwrap_or_default();
         let tally = tallies.entry(name).or_default();
         tally.asked += asked;
