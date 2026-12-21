@@ -41,8 +41,8 @@ pub fn key(name: &str) -> String {
 }
 
 /// Returns a finding for each test of the source of the member at `project` that the report `xml`
-/// holds no case of, or that its source marks to be skipped though its case passed, and the line
-/// of each test. A case is matched to a test by its file and its name as its string says it
+/// holds no case of, or that its source marks to be skipped though its case passed, or that
+/// another test of its file has the name of, and the line of each test. A case is matched to a test by its file and its name as its string says it
 /// ([`key`]).
 ///
 /// # Errors
@@ -85,7 +85,11 @@ pub fn unrun(
         for test in tests {
             let said = test.said.as_deref().unwrap_or(&test.name);
             let case = (file.clone(), key(said));
-            lines.insert(case.clone(), test.line);
+            if let Some(first) = lines.insert(case.clone(), test.line) {
+                // The first keeps its line, so that a finding by the name is at the first.
+                lines.insert(case.clone(), first);
+                found.push(twin(&file, (first, test.line), said));
+            }
             if !ran.contains(&case) {
                 found.push(finding(project, &file, test.line, said));
             } else if test.skipped && !left_out.contains(&case) {
@@ -157,6 +161,20 @@ fn outside(project: &str, folder: &str, file: &str) -> Finding {
             "Move it into `{project}/{folder}/`, beside the member's other test files and in no folder of its own: the stage runs `{}` there",
             super::TESTS
         ),
+    )
+}
+
+/// The finding for the test `name` at the second of `lines` of `file`, whose first is a test of
+/// the same name.
+fn twin(file: &str, (first, line): (u32, u32), name: &str) -> Finding {
+    Finding::new(
+        Staged::Node,
+        file,
+        line,
+        &format!(
+            "The test `{name}` has the name of the test at line {first} of its file, so the run cannot tell their cases apart"
+        ),
+        "Rename one of them, so that each test of a file has its own name",
     )
 }
 

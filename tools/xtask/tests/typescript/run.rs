@@ -442,3 +442,39 @@ fn a_case_that_failed_is_not_timed_again_alone() {
         run.out
     );
 }
+
+/// Node's report of a run of `tests/twins.test.ts`, whose two tests, at lines 4 and 8, are each
+/// named `twin` and pass; Node exited 0.
+const TWINS: &str = include_str!("cases/node/twins.xml");
+
+/// What ast-grep 0.51.3 printed for the facts' rules over `tests/twins.test.ts`.
+const TWINS_SCAN: &str = include_str!("cases/node/twins-scan.txt");
+
+/// Two tests of one name in one file are a finding at the second: the run cannot tell their cases
+/// apart.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`, whose
+/// `tests/twins.test.ts` holds a test named `twin` at line 4 and another at line 8; Node's run
+/// passes both, its report as Node 26.15.1 wrote it; ast-grep reads the file as 0.51.3 did.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 1;
+/// - its one finding is the whole line ``[node] sdk/typescript/tests/twins.test.ts:8: The test
+///   `twin` has the name of the test at line 4 of its file, so the run cannot tell their cases
+///   apart. — fix: Rename one of them, so that each test of a file has its own name.``
+#[test]
+fn two_tests_of_one_name_in_a_file_are_a_finding_at_the_second() {
+    let fake = member(TWINS)
+        .answering("id: rust-test", exits(0, TWINS_SCAN))
+        .with_file("/r/sdk/typescript/tests/twins.test.ts", "");
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[node] sdk/typescript/tests/twins.test.ts:8: The test `twin` has the name of the test at line 4 of its file, so the run cannot tell their cases apart. — fix: Rename one of them, so that each test of a file has its own name."
+        ]
+    );
+}
