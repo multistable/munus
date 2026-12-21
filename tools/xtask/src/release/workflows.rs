@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Nothing but the release's workflow publishes. The stage reads every
+//! Nothing but the release's workflow publishes, beside the image of `main`
+//! and the copies of CI's images, each held whole. The stage reads every
 //! workflow under `.github/workflows/` and every action under
 //! `.github/actions/`, through the one `System`, and holds each to forms it
 //! admits, never to a list of refused spellings, since what lets a job
@@ -9,7 +10,8 @@
 //! - every workflow states `permissions: {}` at its top, and every job its
 //!   own `permissions` as a mapping whose every grant is `read` or `none`, so
 //!   that no job takes the repository's default; the release's stated jobs
-//!   hold their grants as `guarded/stated.yml` states them;
+//!   hold their grants as `guarded/stated.yml` states them, and the jobs of
+//!   `image.yml` and `ci-images.yml` theirs as their whole forms state;
 //! - no job but the release's four publishing jobs and the rehearsal of its
 //!   tag names an environment, and theirs is held as stated;
 //! - no expression of any workflow or action reaches the context `secrets`,
@@ -202,9 +204,12 @@ pub fn publish_only_in_the_release(files: &[(String, String)]) -> Vec<Finding> {
         let release = path == WORKFLOW;
         let image = path == crate::release::guarded::main_image::IMAGE_WORKFLOW;
         let image_jobs = crate::release::guarded::main_image::names();
+        let copies = path == crate::release::guarded::ci_images::COPIES_WORKFLOW;
+        let copies_jobs = crate::release::guarded::ci_images::names();
         for (name, job) in parsed::jobs(&document) {
             let stated = (release && stated.iter().any(|one| one == name))
-                || (image && image_jobs.iter().any(|one| one == name));
+                || (image && image_jobs.iter().any(|one| one == name))
+                || (copies && copies_jobs.iter().any(|one| one == name));
             jobs(&mut found, (path, text, release, stated), name, job);
         }
     }
@@ -225,7 +230,7 @@ fn jobs(
         found.push(at(
             path,
             line,
-            &format!("The job `{name}` of `{path}` states its `permissions` otherwise than as a mapping of `read` or `none`, and every job states them so but the release's stated jobs and those of the image of `main`: a job that states none takes the repository's default, and one that may write can make a release or push a tag"),
+            &format!("The job `{name}` of `{path}` states its `permissions` otherwise than as a mapping of `read` or `none`, and every job states them so but the release's stated jobs, those of the image of `main` and that of the copies of CI's images: a job that states none takes the repository's default, and one that may write can make a release or push a tag"),
             "Give the job `permissions:` with each grant it needs as `read`, or do the work in a publishing job of the release's workflow.",
         ));
     }
@@ -318,7 +323,7 @@ mod tests {
     fn only_the_release_s_stated_jobs_may_write_or_name_an_environment_and_none_reaches_a_secret() {
         let other = ".github/workflows/extra.yml";
         assert_eq!(said(other, OTHER), Vec::<String>::new());
-        let grants = "The job `test` of `.github/workflows/extra.yml` states its `permissions` otherwise than as a mapping of `read` or `none`, and every job states them so but the release's stated jobs and those of the image of `main`: a job that states none takes the repository's default, and one that may write can make a release or push a tag.";
+        let grants = "The job `test` of `.github/workflows/extra.yml` states its `permissions` otherwise than as a mapping of `read` or `none`, and every job states them so but the release's stated jobs, those of the image of `main` and that of the copies of CI's images: a job that states none takes the repository's default, and one that may write can make a release or push a tag.";
         let top = "`.github/workflows/extra.yml` does not state `permissions: {}` at its top, and every workflow does, so that no job takes the repository's default.";
         let environment = "The job `test` of `.github/workflows/extra.yml` names an environment, and no job but the release's five publishing jobs and the rehearsal of its tag names one, since a registry's trusted publisher matches the environment.";
         let literal = "The job `test` of `.github/workflows/extra.yml` names its environment otherwise than by a plain literal, and every environment is named by one, so that the stage reads which it is.";
