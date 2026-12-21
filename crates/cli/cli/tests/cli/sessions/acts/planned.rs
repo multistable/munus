@@ -14,12 +14,33 @@ use serde_json::{Value, json};
 use super::{given, refused};
 use crate::census::words_of;
 use crate::sessions::plane::{
-    BURST_PLAN, ENDED_ONCE, ENDED_PLAN, FORM_DIGEST, GATED, SPENT_PLANS, Shared,
+    BURST_ONCE, BURST_PLAN, ENDED_ONCE, ENDED_PLAN, FORM_DIGEST, GATED, SPENT_PLANS, Shared,
 };
 use crate::sessions::{Failed, KEY, Place, answered};
 
 /// The instant a world's clock holds in these tests.
 const NOW: u64 = 1000;
+
+/// The readable form of an apply whose pass the plane fails `undeclared`, as the renderer writes it,
+/// line by line.
+const APPLIED_READABLY: [&str; 16] = [
+    "ok: false",
+    "command: apply",
+    "args:",
+    "  plan: sha256:3333333333333333333333333333333333333333333333333333333333333333",
+    "error:",
+    "  code: refused",
+    "  reason: plan_ended",
+    "  message: The apply names a plan that no longer waits.",
+    "  details:",
+    "    state: undeclared",
+    "    nearest:",
+    "      - agent",
+    "fix: Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.",
+    "next:",
+    "  munus read gated 'gated act-1'",
+    "    Read how the plan ended and what it held, to make it again once that is fixed",
+];
 
 /// Returns the program in `place`, whose session is `ana`'s with no turn open, in a world whose
 /// clock holds [`NOW`].
@@ -55,6 +76,23 @@ fn followed(tree: &Tree, line: &Value) -> Result<Value, Failed> {
     let words = words_of(&command).ok_or("a line of the program")?;
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     answered(tree, &words)
+}
+
+/// Runs `words` with `--human`, and returns the readable form it printed, with no colour: on its
+/// standard output, then on its standard error, where a refusal goes.
+fn readable(tree: &Tree, words: &[&str]) -> Result<String, Failed> {
+    let words: Vec<String> = (words.iter().chain(&["--human"]))
+        .map(|word| (*word).to_owned())
+        .collect();
+    let settings = munus_cli::Settings::default();
+    let answered = munus_cli::answer(tree, &words, &settings, &munus_cli::SystemClock)?;
+    let (mut out, mut err, off) = (Vec::new(), Vec::new(), munus_cli::Colour::Off);
+    munus_cli::print(
+        &answered,
+        &mut munus_cli::Streams::new((&mut out, off), (&mut err, off)),
+    )?;
+    out.extend(err);
+    Ok(String::from_utf8(out)?)
 }
 
 /// A plan states when it expires, an hour on by the world's clock unless `--expires-in` says how
@@ -160,6 +198,7 @@ fn an_expiry_without_a_plan_and_no_plan_s_digest_are_refused_before_any_call() -
 /// of the known answers' third plan beside a digest that is another (§5).
 ///
 /// Expected behavior:
+/// - the plan's answer says, beside its plan, that it wakes no one, `"wakes":"none"`;
 /// - the plan offers one next action, the read of the gated act its receipt names, "Read what the
 ///   plan holds before you apply it";
 /// - the read offers one next action, `munus apply` of the known answer's digest of that form;
@@ -180,6 +219,7 @@ fn a_plan_offers_its_read_and_its_read_the_apply_of_the_form_it_shows() -> Resul
         .map_err(|_| "one next action")?;
     let gated = planned["result"]["opened"][0]["fact"].as_str();
     assert_eq!(gated, Some(GATED), "{planned}");
+    assert_eq!(planned["result"]["wakes"], "none", "{planned}");
     assert_eq!(
         words_of(&command),
         Some(vec![
@@ -360,29 +400,95 @@ fn the_server_s_plan_ended_offers_the_making_again_save_for_a_plan_that_passed()
     Ok(())
 }
 
-/// An apply whose answer was lost, sent again by `again`, is answered as its first answer would
-/// have been: the same refusal, with the same next action.
+/// The readable form of a plan's answer says, as a line of its own, that the plan wakes no one; that
+/// of an apply whose pass failed says the refusal, its values and the read it offers.
 ///
-/// Scenario: ana runs `munus apply` of a plan whose pass the plane fails, and whose first answer
-/// it loses; then the one next action that offers, `munus again <id>`, as printed; then `munus
-/// apply` of another such plan, answered at once (§5; §8.1, step 2).
+/// Scenario: ana runs `munus send agent/bo agent/cy --text status --plan --human`; then `munus apply`
+/// of a plan whose pass the plane fails `undeclared`, with `--human` (§5).
 ///
 /// Expected behavior:
-/// - the apply is answered `unsure`;
-/// - `again` is refused `plan_ended`, with the details and the next action of the apply answered
-///   at once.
+/// - the plan's readable form holds, within its result, the line `wakes: none`;
+/// - the apply's readable form is the snapshot below, line for line.
+#[test]
+fn the_readable_forms_of_a_plan_and_of_a_failed_pass_say_what_the_lines_say() -> Result<(), Failed>
+{
+    let place = Place::new("planned-readable")?;
+    let tree = held(&place)?;
+
+    let planned = readable(
+        &tree,
+        &["send", "agent/bo", "agent/cy", "--text", "status", "--plan"],
+    )?;
+    let applied = readable(&tree, &["apply", ENDED_PLAN])?;
+
+    assert!(planned.contains("\n  wakes: none\n"), "{planned}");
+    assert_eq!(
+        applied.lines().collect::<Vec<_>>(),
+        APPLIED_READABLY,
+        "{applied}"
+    );
+    Ok(())
+}
+
+/// An apply whose answer was lost, sent again by `again`, is answered as its first answer would
+/// have been: the same refusal, with the same next action, whether a lookup or a burst line failed
+/// its pass.
+///
+/// Scenario: ana runs `munus apply` of a plan whose pass the plane fails `undeclared`, and whose
+/// first answer it loses; then the one next action that offers, `munus again <id>`, as printed;
+/// then `munus apply` of another such plan, answered at once. Then the same for plans whose pass a
+/// burst line fails (§5; §8.1, step 2).
+///
+/// Expected behavior:
+/// - each apply is answered `unsure`;
+/// - each `again` is refused `plan_ended`, with the details and the next action of the apply
+///   answered at once: the read of the plan after `undeclared`, the making again after `burst`.
 #[test]
 fn an_apply_sent_again_is_answered_as_its_first_answer_would_have_been() -> Result<(), Failed> {
     let place = Place::new("planned-again")?;
     let tree = held(&place)?;
 
-    let lost = answered(&tree, &["apply", ENDED_ONCE])?;
-    let again = followed(&tree, &lost)?;
-    let first = answered(&tree, &["apply", ENDED_PLAN])?;
+    for (once, plan, leaf) in [
+        (ENDED_ONCE, ENDED_PLAN, "read"),
+        (BURST_ONCE, BURST_PLAN, "send"),
+    ] {
+        let lost = answered(&tree, &["apply", once])?;
+        let again = followed(&tree, &lost)?;
+        let first = answered(&tree, &["apply", plan])?;
 
-    assert_eq!(refused(&lost).0, "unsure", "{lost}");
-    assert_eq!(again["error"], first["error"], "{again}");
-    assert_eq!(offered(&again), offered(&first));
+        assert_eq!(refused(&lost).0, "unsure", "{lost}");
+        assert_eq!(again["error"], first["error"], "{again}");
+        assert_eq!(offered(&again), offered(&first));
+        let [(command, _)] = offered(&again).try_into().map_err(|_| "one next action")?;
+        assert_eq!(
+            words_of(&command)
+                .and_then(|words| words.first().cloned())
+                .as_deref(),
+            Some(leaf)
+        );
+    }
+    Ok(())
+}
+
+/// An apply is made under the hold the session's start began at its seat, as every act made as
+/// the seat is, so that a newer start fences it.
+///
+/// Scenario: ana runs `munus apply` of a plan whose pass the plane answers with the root of its
+/// copies (§3.3, rule 3; §5).
+///
+/// Expected behavior:
+/// - the plane is given one apply, as ana's seat, of the plan's digest, under the hold `hold-0` at
+///   the incarnation `1`.
+#[test]
+fn an_apply_is_made_under_the_hold_of_the_session_s_seat() -> Result<(), Failed> {
+    let place = Place::new("planned-under")?;
+    let tree = held(&place)?;
+
+    answered(&tree, &["apply", FORM_DIGEST])?;
+
+    let under = json!({ "hold": "hold-0", "incarnation": "1" });
+    let applied = json!({ "act": "apply", "as": { "seat": "agent/ana" }, "declared": [["plan", FORM_DIGEST]], "under": under });
+    assert_eq!(given(&place)?, [applied]);
     Ok(())
 }
 

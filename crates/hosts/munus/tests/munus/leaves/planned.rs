@@ -2,14 +2,16 @@
 //! A plan through the built program against a running munus (§5), each next action taken as a
 //! shell reads the line printed: the plan's read, the apply its read offers, what became of each
 //! address; an apply whose pass failed refused with how the plan ended and leading to its read; a
-//! plan another seat reads and applies as nothing of its own; and a plan that asks for a wake left
-//! to the server, which names the wake.
+//! plan another seat reads and applies as nothing of its own; a plan that expired, refused at its
+//! apply and leading to its making again, on a server whose clock only a call moves; and a plan
+//! that asks for a wake left to the server, which names the wake.
 
 use std::process::Command;
 
 use serde_json::{Value, json};
+use wire::{Advance, Natural};
 
-use super::{Place, leaf, rule_of, served};
+use super::{Place, leaf, rule_of, served, served_with};
 use crate::serve::running::Running;
 
 /// Returns the words after `munus` of the one next action `line` offers, as a shell reads them.
@@ -44,7 +46,13 @@ fn ran<W: AsRef<str>>(place: &Place, who: &str, words: &[W]) -> Value {
 /// A running munus in `place` whose owner declares the role `agent`, open to any principal and
 /// keyed by seat, where `who` each start a session; and its port.
 fn started(place: &Place, who: &[&str]) -> (Running, String) {
-    let (running, port) = served(place);
+    seated(place, who, served(place))
+}
+
+/// The running munus `serving` in `place`, as [`started`] makes it: its owner declares the role
+/// `agent`, and `who` each start a session; and its port.
+fn seated(place: &Place, who: &[&str], serving: (Running, u16)) -> (Running, String) {
+    let (running, port) = serving;
     let port = port.to_string();
     let setup = leaf(place, "setup", &rule_of(&port, &["agent"]));
     assert_eq!(setup["ok"], true, "{setup}");
@@ -162,6 +170,68 @@ fn an_apply_whose_pass_failed_is_refused_with_its_values_and_leads_to_its_plan_s
     assert_eq!(next(&again), ["send", "--help"], "{again}");
     assert_eq!(bo_read["result"], json!({ "nothing": {} }), "{bo_read}");
     assert_eq!(bo_applied["error"]["reason"], "plan_digest", "{bo_applied}");
+}
+
+/// A plan that expired is refused at its first apply with its state alone, and leads to its making
+/// again, since it is never applied again; its read shows it expired and offers nothing.
+///
+/// Scenario: a running munus whose clock only a call moves, whose owner declares the role `agent`;
+/// `ana` starts a session and plans `status` to `agent/k1` and `agent/k2`, expiring a second on;
+/// she runs the read it offers, and keeps the apply that read offers; the owner moves the clock a
+/// second past the plan's expiry; then `ana` runs that apply, and the line its refusal offers (§5).
+///
+/// Expected behavior:
+/// - the apply is refused `plan_ended`, its details the state `expired` alone;
+/// - it offers to make the plan again, `munus send --help`, which runs;
+/// - the read of the plan shows it expired, and offers nothing.
+#[test]
+fn a_plan_that_expired_is_refused_at_its_apply_and_leads_to_its_making_again() {
+    let place = Place::made("expired");
+    let (running, _port) = seated(
+        &place,
+        &["ana"],
+        served_with(&place, 0, &["--clock", "held"]),
+    );
+    let planned = ran(
+        &place,
+        "ana",
+        &[
+            "send",
+            "agent/k1",
+            "agent/k2",
+            "--text",
+            "status",
+            "--plan",
+            "--expires-in",
+            "1",
+        ],
+    );
+    let to_read = next(&planned);
+    let to_apply = next(&ran(&place, "ana", &to_read));
+    let expires: u64 = (planned["result"]["plan"]["expires"].as_str())
+        .and_then(|expires| expires.parse().ok())
+        .unwrap();
+    let past = Advance::new(Natural::from(expires + 1));
+    assert!(
+        running.client("owner").clock(&past).is_ok(),
+        "the clock moved"
+    );
+
+    let applied = ran(&place, "ana", &to_apply);
+    let to_make = next(&applied);
+    let made = ran(&place, "ana", &to_make);
+    let read = ran(&place, "ana", &to_read);
+
+    assert_eq!(applied["error"]["reason"], "plan_ended", "{applied}");
+    assert_eq!(
+        applied["error"]["details"],
+        json!({ "state": "expired" }),
+        "{applied}"
+    );
+    assert_eq!(to_make, ["send", "--help"], "{applied}");
+    assert_eq!(made["ok"], true, "{made}");
+    assert_eq!(read["result"]["gated"]["state"], "expired", "{read}");
+    assert_eq!(read["next_actions"], json!([]), "{read}");
 }
 
 /// A plan to one address that asks for a wake is left to the server, which builds no such plan:

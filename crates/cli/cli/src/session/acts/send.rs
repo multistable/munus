@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaf `send`: its options, its declaration, the words it reads and how it runs. It reads its
-//! addresses as `listed` says, and offers what `waits` makes of its receipt.
+//! addresses as `listed` says, and offers what `waits` makes of its receipt. A plan's answer says,
+//! beside its plan, that it wakes no one, `"wakes":"none"`, as [`super::super::receipted_then`]
+//! prints every plan's answer.
 
 use serde_json::{Map, Value, json};
 use wire::{Act, Leaf, Reason, Refusal};
@@ -96,7 +98,7 @@ fn planning() -> [(String, Value); 2] {
     [
         (
             "plan".to_owned(),
-            json!({ "description": "Makes the send a plan, which sends nothing until the seat applies it by its digest: `munus read gated` shows what it holds and offers the apply.", "type": "boolean" }),
+            json!({ "description": "Makes the send a plan, which sends nothing until the seat applies it by its digest: `munus read gated` shows what it holds and offers the apply. A plan wakes no one: each address reads it at its next turn.", "type": "boolean" }),
         ),
         (
             "expires_in".to_owned(),

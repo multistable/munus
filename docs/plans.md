@@ -11,10 +11,10 @@ munus send agent/k1 agent/k2 agent/k3 --text "status?" --plan
 ```
 
 ```json
-{"ok":true,"command":"send","args":{"to":["agent/k1","agent/k2","agent/k3"],"text":"status?","plan":true},"result":{"id":"c810a3c8…","digest":"sha256:a4517a73…","opened":[{"kind":"gated_act","fact":"gated act-1"}],"plan":{"digest":"sha256:407c0675…","count":"3","selection":"sha256:09d58429…","epoch":"1","expires":"1797856412"}},"next_actions":[{"command":"munus read gated 'gated act-1'","description":"Read what the plan holds before you apply it"}]}
+{"ok":true,"command":"send","args":{"to":["agent/k1","agent/k2","agent/k3"],"text":"status?","plan":true},"result":{"id":"c810a3c8…","digest":"sha256:a4517a73…","opened":[{"kind":"gated_act","fact":"gated act-1"}],"plan":{"digest":"sha256:407c0675…","count":"3","selection":"sha256:09d58429…","epoch":"1","expires":"1797856412"},"wakes":"none"},"next_actions":[{"command":"munus read gated 'gated act-1'","description":"Read what the plan holds before you apply it"}]}
 ```
 
-The plan waits as a gated act, whose id holds a space, so the line quotes it. It expires unapplied an hour on, unless `--expires-in <seconds>` says otherwise; the time is counted from the clock of the machine that runs the command, as `--within` is.
+The plan waits as a gated act, whose id holds a space, so the line quotes it. A plan wakes no one: each address reads it at its next turn, as the answer's `"wakes":"none"` says beside the plan. It expires unapplied an hour on, unless `--expires-in <seconds>` says otherwise; the time is counted from the clock of the machine that runs the command, as `--within` is.
 
 ```sh
 munus read gated 'gated act-1'

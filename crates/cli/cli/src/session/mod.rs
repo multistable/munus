@@ -164,7 +164,10 @@ pub(crate) fn receipted(
 }
 
 /// Returns what the leaf at `path` ran to with `args`, as [`receipted`] does, with what `then`
-/// makes of its receipt as what may follow it.
+/// makes of its receipt as what may follow it. A receipt that answers a plan, of a send or of
+/// `again` of one, says beside its plan `"wakes":"none"`: the command line's own word, not the
+/// wire's, since an admitted plan wakes no one, and each address reads what it sends at its next
+/// turn (§5).
 pub(crate) fn receipted_then(
     path: &str,
     args: serde_json::Map<String, serde_json::Value>,
@@ -176,7 +179,12 @@ pub(crate) fn receipted_then(
         Err(_) => Vec::new(),
     };
     let came = came.and_then(|receipt| {
-        serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))
+        let mut written =
+            serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))?;
+        if let (Some(_), Some(fields)) = (&receipt.plan, written.as_object_mut()) {
+            fields.insert("wakes".to_owned(), serde_json::json!("none"));
+        }
+        Ok(written)
     });
     ran(path, args, came, next)
 }

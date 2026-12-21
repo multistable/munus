@@ -3,7 +3,8 @@
 act that sends nothing; its read, which shows its form; its apply by the digest of that form, which
 this client computes, sending what it holds; an apply whose pass failed raised `PlanEnded` with how
 the plan ended and the apply's receipt, and a retry of it raised the same; and an expiry stated on
-a send that is no plan refused before it is sent."""
+a send that is no plan refused before it is sent; and an apply made under the hold of its seat,
+which a newer start at that seat fences."""
 
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from typing import Any
 import pytest
 
 from munus_client import Client, digest
-from munus_client.reasons import PlanEnded
+from munus_client.reasons import PlanEnded, Superseded
 
 
 def registered(server: Any, name: str) -> tuple[Client, str]:
@@ -125,5 +126,27 @@ def test_an_expiry_on_a_send_that_is_no_plan_and_a_read_with_no_form_are_refused
         ana.send(from_, bo, "status?", expires=4600)
     with pytest.raises(ValueError, match="shows its plan"):
         ana.apply_read(from_, {"nothing": {}})
+
+    assert server.unattended(bo) == "0"
+
+
+def test_an_apply_is_made_under_its_seat_s_hold_which_a_newer_start_fences(server):
+    """An apply is made under the hold this client began at its seat, as a send is: once another
+    start at that seat replaced it, the apply is refused, and the plan sends nothing.
+
+    Scenario: ana and bo register; ana plans `status?` to bo; another client of ana's starts anew at
+    her seat; ana's first client applies the plan's digest (§3.3, rule 3; §5).
+
+    Expected behavior:
+    - the apply raises `Superseded`;
+    - nothing waits at bo's seat.
+    """
+    ana, from_ = registered(server, "ana")
+    _, bo = registered(server, "bo")
+    planned = ana.send(from_, [bo], "status?", plan=True, expires=int(time.time()) + 3600)
+    server.client(from_.removeprefix("agent/")).register(from_)
+
+    with pytest.raises(Superseded):
+        ana.apply(from_, planned["plan"]["digest"])
 
     assert server.unattended(bo) == "0"

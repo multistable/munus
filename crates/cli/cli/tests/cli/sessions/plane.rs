@@ -45,6 +45,11 @@ pub const ENDED_PLAN: &str =
 pub const BURST_PLAN: &str =
     "sha256:5555555555555555555555555555555555555555555555555555555555555555";
 
+/// The digest of a plan whose apply's answer a test world's plane loses the first time it hears
+/// its id, and whose pass it then fails as it fails [`BURST_PLAN`]'s.
+pub const BURST_ONCE: &str =
+    "sha256:9999999999999999999999999999999999999999999999999999999999999999";
+
 /// The digests of plans that no longer wait, each with the state a test world's plane refuses
 /// their apply `plan_ended` with: one that expired, one whose pass a lookup failed, and one that
 /// passed.
@@ -90,12 +95,12 @@ impl Drop for Root {
 
 /// A plane with no server, at `http://127.0.0.1:7117` alone, unreached at any other address. It
 /// loses the answer of every act on `agent/lost` or `task-lost` or of [`LOST_PLAN`], and of an act
-/// naming `once` or [`ENDED_ONCE`] the first time it hears its id; refuses a pull of `task-late`
+/// naming `once`, [`ENDED_ONCE`] or [`BURST_ONCE`] the first time it hears its id; refuses a pull of `task-late`
 /// into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`
 /// or of [`GONE_PLAN`]; answers a plan with its gated act alone, [`GATED`], and its plan; an apply
 /// of [`ENDED_PLAN`] or [`ENDED_ONCE`] with how its plan ended, [`GATED`] `undeclared`, the
 /// nearest role `agent`, refuses an apply of each of [`SPENT_PLANS`] `plan_ended` with its state,
-/// an apply of [`BURST_PLAN`] with its plan ended `burst` at `2/1m`, and any
+/// an apply of [`BURST_PLAN`] or [`BURST_ONCE`] with its plan ended `burst` at `2/1m`, and any
 /// other apply with the root of its copies alone, `message-1`;
 /// answers a read of a gated act as [`GATED_SEEN`] says, `ended`, `expired` or `passed` where its
 /// id names one, else `waiting`; and
@@ -203,7 +208,7 @@ impl Answering {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(&act.id.as_str().to_owned());
-        let once = on.contains("once") || on.contains(ENDED_ONCE);
+        let once = on.contains("once") || on.contains(ENDED_ONCE) || on.contains(BURST_ONCE);
         if on.contains("lost") || on.contains(LOST_PLAN) || (once && first) {
             self.lost
                 .lock()
@@ -271,7 +276,7 @@ fn planned(act: &Act, on: &str) -> Option<Planned> {
                 .insert("nearest".to_owned(), serde_json::json!(["agent"]));
             return Some((Vec::new(), None, Some(Box::new(ended))));
         }
-        if on.contains(BURST_PLAN) {
+        if on.contains(BURST_PLAN) || on.contains(BURST_ONCE) {
             let mut ended = wire::Ended::new(text(GATED)?, text("burst")?);
             ended
                 .details

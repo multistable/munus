@@ -67,6 +67,11 @@ fn served(place: &Place) -> (Running, u16) {
 /// Starts `munus serve` as [`served`] does, at `port`, `0` for one the system chooses, and returns
 /// it with the port it listens on.
 fn served_at(place: &Place, port: u16) -> (Running, u16) {
+    served_with(place, port, &[])
+}
+
+/// Starts `munus serve` as [`served_at`] does, with `more` words after its own, as `--clock held`.
+fn served_with(place: &Place, port: u16, more: &[&str]) -> (Running, u16) {
     let data = place.path().join("data");
     let port = port.to_string();
     let words = [
@@ -79,6 +84,7 @@ fn served_at(place: &Place, port: u16) -> (Running, u16) {
         "--owner",
         "owner",
     ];
+    let words: Vec<&str> = words.iter().copied().chain(more.iter().copied()).collect();
     let running = Running::start_in(place.path(), &words);
     let port = running.address().port();
     (running, port)
