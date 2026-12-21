@@ -21,7 +21,7 @@ pulldown-cmark = { version = "=0.13.6", default-features = false }
 quick-xml = "0.42.0"
 # The parser of the workflows that `cargo xtask ci shape` judges: maintained,
 # panic-free by design, refusing a key given twice; MIT OR Apache-2.0.
-serde-saphyr = { version = "2.1.1", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "3.0.0", default-features = false, features = ["deserialize"] }
 # `preserve_order` keeps a map's keys in the order they were written, a
 # workflow's among them, and the tool states it itself, so that its maps read
 # in one order whichever crates a build holds beside it.
