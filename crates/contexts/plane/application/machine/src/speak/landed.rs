@@ -18,7 +18,6 @@ use kernel::shape::parties::{Author, Party};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Closed;
-use serde_json::Value;
 use wire::{ActName, Content, Detail, Digest, Ending};
 
 use super::reads;
@@ -38,7 +37,8 @@ pub struct Landed {
     pub made_as: Option<String>,
     /// The role of each address a send is to, in the order it names them; none for any other act.
     pub to: Vec<String>,
-    /// The ids of what it opened or holds, as its receipt names them.
+    /// The ids of what it opened or holds: each task of a send, with their set, where its receipt
+    /// names several copies with no line by their message alone.
     pub opened: Vec<String>,
     /// Each task it ended, in the order it names them.
     pub ended: Vec<TaskEnded>,
@@ -71,8 +71,7 @@ pub(crate) fn landed(
     let id = if derived(entry) {
         None
     } else {
-        let id = Content::new(Value::String(entry.id.0.clone())).digest();
-        Some(id.map_err(|error| Failed::Fault(format!("the digest of an entry's id: {error}")))?)
+        Some(crate::answer::text_digest(&entry.id.0)?)
     };
     Ok(Landed {
         act: word(entry.act),
@@ -109,9 +108,10 @@ fn to(entry: &Entry, joined: Option<&Message>) -> Vec<String> {
     seats.into_iter().map(|seat| seat.role.0.clone()).collect()
 }
 
-/// Returns the ids of what `entry` opened or holds, as its receipt names them (§13): what a take
-/// took; the tasks a send opened, which its entry names after its message, with their set; the
-/// message by which a send joined a task; and none for any other act.
+/// Returns the ids of what `entry` opened or holds (§13): what a take took; the tasks a send
+/// opened, which its entry names after its message, with their set, where its receipt names
+/// several copies with no line by that message alone; the message by which a send joined a task;
+/// and none for any other act.
 fn opened(entry: &Entry, joined: Option<&Message>) -> Vec<String> {
     let named = match (joined, entry.effects.as_slice()) {
         (Some(message), _) => return vec![message.id.0.clone()],

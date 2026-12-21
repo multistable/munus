@@ -14,7 +14,9 @@
 //! message with what it says where its reader reads it at the grade of content
 //! (`speak/message.rs`), and a hold with its incarnation, which a replica presents to join it
 //! (§3.3); an address's card is the machine's own read, which the projection has no part in
-//! (`speak/cards.rs`), so it is shown whatever its read is made as; a read of a set, which the wire's `Seen` names no word for in this version, stops as not
+//! (`speak/cards.rs`), so it is shown whatever its read is made as; a gated act is shown to its
+//! author alone, with its plan and what its act said (`speak/planned.rs`), as the kernel decides,
+//! and another seat reads a plan as no such act, as the kernel answers it (§5, §8.1); a read of a set, which the wire's `Seen` names no word for in this version, stops as not
 //! built before anything is read, and so does a wait on one. A wait on a message is answered each
 //! task it opened that the waiter sees (§4.7), and a wait says which message is a task's answer as
 //! a read of the task does. A wait on its waiter's own seat is answered `waiting` once a task waits
@@ -39,11 +41,13 @@ use kernel::shape::seats::Seat;
 use kernel::shape::turn::{Item as Word, Served as Given};
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    HeadSeen, HoldSeen, Item, MadeAs, Natural, Refusal, SeatSeen, Seen, Served, Text, Thing, Waited,
+    Content, HeadSeen, HoldSeen, Item, MadeAs, Natural, Refusal, SeatSeen, Seen, Served, Text,
+    Thing, Waited,
 };
 
 use super::forms;
 use super::message::{Viewed, message_seen};
+use super::planned;
 use crate::machine::{Failed, Machine};
 use crate::project::Told;
 use crate::wait;
@@ -72,8 +76,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let of = named(&self.setting.space, &read.of)?;
         if let Named::Set(_) = &of {
             return Err(Failed::NotBuilt(
-                "the wire's `Seen` names a task, a message, a seat, a seat's head or a hold; a \
-                 set is a later version's"
+                "the wire's `Seen` names a task, a message, a seat, a seat's head, a hold, a \
+                 gated act or an address's card; a set is a later version's"
                     .to_owned(),
             ));
         }
@@ -327,6 +331,9 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
     if let Thing::Hold(hold) = thing {
         return Ok(Named::Hold(id(hold)));
     }
+    if let Thing::Gated(gated) = thing {
+        return Ok(Named::Gated(id(gated)));
+    }
     if let Thing::Card(_) = thing {
         return Err(Failed::NotBuilt(
             "a wait names a message, a task or a set (§1.3), and never an address's card"
@@ -334,8 +341,8 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
         ));
     }
     Err(Failed::NotBuilt(format!(
-        "the machine reads a task, a message, a set, a seat, a seat's head, a hold or an address's \
-         card from the wire, and no other thing: {thing:?}"
+        "the machine reads a task, a message, a set, a seat, a seat's head, a hold, a gated act or \
+         an address's card from the wire, and no other thing: {thing:?}"
     )))
 }
 
@@ -373,9 +380,9 @@ fn seen(seen: &Shown, told: Option<&Told>) -> Result<Option<Seen>, Failed> {
             served.iter().map(given).collect::<Result<_, _>>()?,
         )),
         Shown::Hold { hold, tokens: _ } => Seen::Hold(held(hold)?),
+        Shown::Gated(gated) => Seen::Gated(planned::seen(gated, said(gated, told)?)?),
         other @ (Shown::Budget(_)
         | Shown::Turn { .. }
-        | Shown::Gated(_)
         | Shown::Set(_)
         | Shown::Door { .. }
         | Shown::Wakes(_)) => {
@@ -384,6 +391,24 @@ fn seen(seen: &Shown, told: Option<&Told>) -> Result<Option<Seen>, Failed> {
             )));
         }
     }))
+}
+
+/// Returns what the gated act `gated` says, as the wire's `text`, from what its act `told` its
+/// author; none where nothing is told.
+///
+/// # Errors
+///
+/// Not built, where the content kept with its act's entry is no JSON text the wire carries.
+fn said(gated: &kernel::shape::act::Gated, told: Option<&Told>) -> Result<Option<Content>, Failed> {
+    let Some(told) = told else {
+        return Ok(None);
+    };
+    serde_json::from_slice(&told.content).map(Some).map_err(|error| {
+        Failed::NotBuilt(format!(
+            "the content kept with the gated act `{}` is no JSON text the wire carries: {error}",
+            kernel::time::gated::id(gated).0
+        ))
+    })
 }
 
 /// Returns what is seen of `hold` in the wire's words: the seat its take named, whether it

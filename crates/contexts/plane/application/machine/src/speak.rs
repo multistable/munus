@@ -38,6 +38,7 @@ pub(crate) mod landed;
 mod late;
 mod limits;
 mod message;
+pub(crate) mod planned;
 mod reads;
 mod signals;
 #[cfg(test)]
@@ -185,7 +186,7 @@ fn made_as(space: &Space, made_as: &MadeAs, stated: &Stated) -> Result<Option<Se
 fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> {
     match admission {
         Admission::Landed { verdict, .. } | Admission::Retried { verdict } => {
-            receipt(act, made, verdict.receipt.as_ref()).map(Acted::Receipt)
+            receipt(act, made, verdict.receipt.as_ref(), &verdict.facts).map(Acted::Receipt)
         }
         Admission::Chartered { role } => Ok(Acted::Refused {
             refusal: Refusal::chartered(
@@ -212,29 +213,41 @@ fn acted(act: &Act, made: &Made, admission: Admission) -> Result<Acted, Failed> 
 }
 
 /// Returns the wire's receipt of `act`, read as `made`, from what the kernel answered it: its id
-/// and its digest, the outcome recorded with what it opened, each fact it opened or holds, of the
-/// kind its act opens, or the message that joined a task, the decision on the wake it asked for or owed, where it decided one, and the incarnation of the hold a take of a seat began or joined.
-fn receipt(act: &Act, made: &Made, answered: Option<&machine::Receipt>) -> Result<Receipt, Failed> {
+/// and its digest, the outcome recorded with what it opened, the one fact it opened or holds, of
+/// the kind its act opens, or a message, one that joined a task or the root of the copies a send
+/// opened (§4.7), the decision on the wake it asked for or owed, where it decided one, and the
+/// incarnation of the hold a take of a seat began or joined; and a plan's answer, from the gated
+/// act among `facts`, its verdict's (`speak/planned.rs`).
+fn receipt(
+    act: &Act,
+    made: &Made,
+    answered: Option<&machine::Receipt>,
+    facts: &[kernel::shape::ledger::Fact],
+) -> Result<Receipt, Failed> {
     let mut receipt = Receipt::new(act).map_err(|error| Failed::NotBuilt(error.to_string()))?;
     let Some(answered) = answered else {
         return Ok(receipt);
     };
+    if let Referred::Plan(planned) = &answered.refers {
+        return planned::answered(receipt, planned, facts);
+    }
     let Some(kind) = opens(&made.stated, answered.outcome) else {
         return Err(Failed::Fault(
             "the kernel answered a receipt for an act that opens and holds nothing".to_owned(),
         ));
     };
-    let (kind, ids) = match &answered.refers {
-        Referred::One(id) => (kind, std::slice::from_ref(id)),
-        Referred::Message(id) => (FactKind::Message, std::slice::from_ref(id)),
-        Referred::Several(ids) => (kind, ids.as_slice()),
-        Referred::Plan(_) => return Err(Failed::NotBuilt("the answer of a plan".to_owned())),
+    let (kind, id) = match &answered.refers {
+        Referred::One(id) => (kind, id),
+        Referred::Message(id) => (FactKind::Message, id),
+        Referred::Plan(_) => {
+            return Err(Failed::Fault(
+                "a plan's answer, read as another's".to_owned(),
+            ));
+        }
     };
-    for id in ids {
-        let fact = Text::new(&id.0)
-            .map_err(|error| Failed::Fault(format!("a fact's id `{}`: {error}", id.0)))?;
-        receipt.opened.push(Fact::new(kind, fact));
-    }
+    let fact = Text::new(&id.0)
+        .map_err(|error| Failed::Fault(format!("a fact's id `{}`: {error}", id.0)))?;
+    receipt.opened.push(Fact::new(kind, fact));
     receipt.outcome = answered.outcome.map(|outcome| {
         Open::Known(match outcome {
             Outcome::Admitted => ActOutcome::Admitted,
@@ -266,15 +279,16 @@ fn wake(decision: Decision) -> Wake {
 
 /// Returns the kind of what an act that states `stated` and was recorded with `outcome` opens or
 /// holds, which its receipt refers to: the gated act a send gated at its admission waits as (§5);
-/// a send's tasks, or its set where it states a line; the hold a take of a seat begins; the task a
-/// take of one takes; none for any other act (§13).
+/// a send's one task, or its set where it states a line, and the one task of the send an apply
+/// makes of its plan, a send of several copies being named by its message instead (§4.7); the hold
+/// a take of a seat begins; the task a take of one takes; none for any other act (§13).
 const fn opens(stated: &Stated, outcome: Option<Outcome>) -> Option<FactKind> {
     match stated {
         Stated::Send(_) if matches!(outcome, Some(Outcome::Gated)) => Some(FactKind::GatedAct),
         Stated::Send(send) if send.set.is_some() => Some(FactKind::Set),
-        Stated::Send(_) | Stated::Take(Taking::Task(_) | Taking::Amendment(_)) => {
-            Some(FactKind::Task)
-        }
+        Stated::Send(_)
+        | Stated::Apply(_)
+        | Stated::Take(Taking::Task(_) | Taking::Amendment(_)) => Some(FactKind::Task),
         Stated::Take(Taking::Seat(_)) => Some(FactKind::Hold),
         Stated::Amend(_)
         | Stated::Answer(_)
@@ -287,8 +301,7 @@ const fn opens(stated: &Stated, outcome: Option<Outcome>) -> Option<FactKind> {
         | Stated::Report(_)
         | Stated::Revoke(_)
         | Stated::Rule(_)
-        | Stated::Witness(_)
-        | Stated::Apply(_) => None,
+        | Stated::Witness(_) => None,
     }
 }
 

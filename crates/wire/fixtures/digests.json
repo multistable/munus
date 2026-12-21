@@ -197,5 +197,96 @@
       "hashed": "{\"selection\":[\"deals/é-1\",\"agent/cy\"]}",
       "digest": "sha256:29c1d553a38ab568e46b3a9cc1338ac382612e4d9f839f6701c6249c82e8d17e"
     }
+  ],
+  "plans": [
+    {
+      "plan": {
+        "as": {
+          "seat": "person/ana"
+        },
+        "to": [
+          "deals/d-101",
+          "deals/d-102",
+          "deals/d-103"
+        ],
+        "content": "sha256:eb0f0c7e8f2e4659c8d8bcf9d048325763ffbfc67c6e3091c32436a08178ec5a",
+        "epoch": "1",
+        "stated": [
+          [
+            "context",
+            "pause-notice"
+          ],
+          [
+            "deadline",
+            "1209600"
+          ]
+        ]
+      },
+      "hashed": "{\"plan\":{\"as\":{\"seat\":\"person/ana\"},\"content\":\"sha256:eb0f0c7e8f2e4659c8d8bcf9d048325763ffbfc67c6e3091c32436a08178ec5a\",\"epoch\":\"1\",\"stated\":[[\"context\",\"pause-notice\"],[\"deadline\",\"1209600\"]],\"to\":[\"deals/d-101\",\"deals/d-102\",\"deals/d-103\"]}}",
+      "digest": "sha256:d9250ca422367c5ca320ce18f18f88675020342d956cb1187d91cbc52649ed83"
+    },
+    {
+      "plan": {
+        "as": {
+          "seat": "person/ana"
+        },
+        "to": [
+          "deals/d-103",
+          "deals/d-101",
+          "deals/d-102"
+        ],
+        "content": "sha256:eb0f0c7e8f2e4659c8d8bcf9d048325763ffbfc67c6e3091c32436a08178ec5a",
+        "epoch": "1",
+        "stated": [
+          [
+            "context",
+            "pause-notice"
+          ],
+          [
+            "deadline",
+            "1209600"
+          ]
+        ]
+      },
+      "hashed": "{\"plan\":{\"as\":{\"seat\":\"person/ana\"},\"content\":\"sha256:eb0f0c7e8f2e4659c8d8bcf9d048325763ffbfc67c6e3091c32436a08178ec5a\",\"epoch\":\"1\",\"stated\":[[\"context\",\"pause-notice\"],[\"deadline\",\"1209600\"]],\"to\":[\"deals/d-103\",\"deals/d-101\",\"deals/d-102\"]}}",
+      "digest": "sha256:47e6527249f9fd8186e78f1797f55a26c4aa02128d61c56d2b38f29dd878aa2f"
+    },
+    {
+      "plan": {
+        "as": {
+          "seat": "person/ana"
+        },
+        "to": [
+          "deals/d-101",
+          "deals/d-102",
+          "deals/d-103"
+        ],
+        "content": "sha256:eb0f0c7e8f2e4659c8d8bcf9d048325763ffbfc67c6e3091c32436a08178ec5a",
+        "epoch": "1",
+        "stated": []
+      },
+      "hashed": "{\"plan\":{\"as\":{\"seat\":\"person/ana\"},\"content\":\"sha256:eb0f0c7e8f2e4659c8d8bcf9d048325763ffbfc67c6e3091c32436a08178ec5a\",\"epoch\":\"1\",\"stated\":[],\"to\":[\"deals/d-101\",\"deals/d-102\",\"deals/d-103\"]}}",
+      "digest": "sha256:1d69e2303cfa91031106e987900a71004eb41670d8285fc5b6f39a03d6572b98"
+    },
+    {
+      "plan": {
+        "as": {
+          "seat": "agent/bo"
+        },
+        "to": [
+          "deals/é-1"
+        ],
+        "content": "sha256:eb0f0c7e8f2e4659c8d8bcf9d048325763ffbfc67c6e3091c32436a08178ec5a",
+        "epoch": "1",
+        "stated": [
+          [
+            "about",
+            "t1"
+          ]
+        ]
+      },
+      "hashed": "{\"plan\":{\"as\":{\"seat\":\"agent/bo\"},\"content\":\"sha256:eb0f0c7e8f2e4659c8d8bcf9d048325763ffbfc67c6e3091c32436a08178ec5a\",\"epoch\":\"1\",\"stated\":[[\"about\",\"t1\"]],\"to\":[\"deals/é-1\"]}}",
+      "digest": "sha256:63d2b52e3c2dbe7f3b91ca6e598e21f2d41cafe7ae22506c92b6761ab324f5e0"
+    }
   ]
 }

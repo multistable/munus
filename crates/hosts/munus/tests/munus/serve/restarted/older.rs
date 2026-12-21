@@ -3,12 +3,14 @@
 //! that were at work as it was upgraded go on with the turn they had open.
 //!
 //! `older/` keeps, for each release whose spelling this build reads and no longer writes, the
-//! `ledger` and the `anchor` its program left, byte for byte, and not the directory's token. It was
+//! `ledger` and the `anchor` its program left, byte for byte, and not the directory's token: that
+//! of 0.1.0-alpha.4, spelling 4, and of 0.1.0-alpha.6, spelling 6, which 0.1.0-alpha.5 wrote too. It was
 //! written over HTTP by `munus serve --data <dir> --clock held`, its clock moved to 4,102,444,800,
 //! the first second of 2100, before the first act, so that a start on a held clock, which is never
 //! behind the time the directory kept, finds its turn within its hour whenever the test runs; and
 //! stopped by `SIGTERM`.
 
+use serde_json::{Value, json};
 use wire::{AgentSeat, Cursor, Pull, Signal, Text};
 
 use crate::serve::kept_folder_named;
@@ -18,6 +20,12 @@ use crate::serve::running::{Running, act, dev};
 const ALPHA_4: [(&str, &[u8]); 2] = [
     ("ledger", include_bytes!("older/0.1.0-alpha.4/ledger")),
     ("anchor", include_bytes!("older/0.1.0-alpha.4/anchor")),
+];
+
+/// What the program of 0.1.0-alpha.6 left: its store and its anchor.
+const ALPHA_6: [(&str, &[u8]); 2] = [
+    ("ledger", include_bytes!("older/0.1.0-alpha.6/ledger")),
+    ("anchor", include_bytes!("older/0.1.0-alpha.6/anchor")),
 ];
 
 /// The text `text`.
@@ -35,6 +43,79 @@ fn holds(bytes: &[u8], wanted: &str) -> bool {
     bytes
         .windows(wanted.len())
         .any(|window| window == wanted.as_bytes())
+}
+
+/// What going on with bo's turn gave: whether the release's ledger keeps the turn and the cursor in
+/// its spelling, the task and the text the first pull showed, what each act came to, the task the
+/// second pull showed, and the cursor kept.
+#[derive(Debug, PartialEq)]
+struct Went {
+    spelled: [bool; 2],
+    first: [Value; 2],
+    landed: Vec<Result<(), String>>,
+    second: Value,
+    cursor: Value,
+}
+
+/// What going on with bo's turn gives, whichever release left the directory: the turn and the
+/// cursor kept in its spelling, `task-1` shown with ana's `status?`, each act landed, `task-2`
+/// shown, and the cursor kept at 2, over the 1 that the release kept.
+fn went_on() -> Went {
+    Went {
+        spelled: [true, true],
+        first: [json!("task-1"), json!("status?")],
+        landed: vec![Ok(()); 4],
+        second: json!("task-2"),
+        cursor: json!("2"),
+    }
+}
+
+/// Starts this build's program on the directory that a release's program left, `release`, in the
+/// folder `name`, where bo's turn `u1` was open, its turn and its cursor kept in the spelling
+/// `spelling`; and goes on with that turn as the agent at work would, giving what each step gave.
+fn goes_on(name: &str, release: [(&str, &[u8]); 2], spelling: u64) -> Went {
+    let folder = kept_folder_named(name);
+    for (file, bytes) in release {
+        std::fs::write(folder.join("kept").join(file), bytes).unwrap();
+    }
+    let words = ["--port", "0", "--clock", "held", "--data", "kept"];
+    let running = Running::start_in(&folder, &words);
+    let agent = running.client("bo");
+    let pull = |turn: &str, task: &str| {
+        let pull = Signal::Pull(Pull::new(bo(), text(turn), vec![text(task)]));
+        serde_json::to_value(agent.signal(&dev(), &pull).unwrap()).unwrap()
+    };
+    let lands = |line: &str| {
+        (agent.act(&dev(), &act(line)))
+            .map(|_| ())
+            .map_err(|error| format!("{error:?}"))
+    };
+
+    let again = pull("u1", "task-1");
+    let landed = [
+        r#"{"id":"b3","act":"answer","as":{"seat":"agent/bo"},"declared":[["task","task-1"]],"content":"green"}"#,
+        r#"{"id":"b4","act":"release","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#,
+        r#"{"id":"b5","act":"attend","as":{"seat":"agent/bo"},"declared":["u1"]}"#,
+        r#"{"id":"b6","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#,
+    ]
+    .map(lands);
+    let next = pull("u2", "task-2");
+    let cursor = Signal::Cursor(Cursor::new(bo(), text("task-2")));
+    let reported = serde_json::to_value(agent.signal(&dev(), &cursor).unwrap()).unwrap();
+
+    let spelled = [
+        format!(r#"{{"spelling":{spelling},"turn":{{"Open""#),
+        format!(r#"{{"spelling":{spelling},"cursor":1}}"#),
+    ]
+    .map(|written| holds(release[0].1, &written));
+    let shown = &again["pull"]["shown"][0];
+    Went {
+        spelled,
+        first: [shown["task"].clone(), shown["message"]["text"].clone()],
+        landed: landed.to_vec(),
+        second: next["pull"]["shown"][0]["task"].clone(),
+        cursor: reported["cursor"]["kept"].clone(),
+    }
 }
 
 /// A turn that was open as the release 0.1.0-alpha.4 was upgraded goes on under this build: its
@@ -55,41 +136,23 @@ fn holds(bytes: &[u8], wanted: &str) -> bool {
 /// - the cursor is kept at 2, over the 1 that the earlier release kept.
 #[test]
 fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
-    let folder = kept_folder_named("munus-older");
-    for (file, bytes) in ALPHA_4 {
-        std::fs::write(folder.join("kept").join(file), bytes).unwrap();
-    }
-    let words = ["--port", "0", "--clock", "held", "--data", "kept"];
-    let running = Running::start_in(&folder, &words);
-    let agent = running.client("bo");
-    let pull = |turn: &str, task: &str| {
-        let pull = Signal::Pull(Pull::new(bo(), text(turn), vec![text(task)]));
-        serde_json::to_value(agent.signal(&dev(), &pull).unwrap()).unwrap()
-    };
-    let lands = |line: &str| agent.act(&dev(), &act(line)).map(|_| ());
+    assert_eq!(goes_on("munus-older", ALPHA_4, 4), went_on());
+}
 
-    let again = pull("u1", "task-1");
-    let landed = [
-        r#"{"id":"b3","act":"answer","as":{"seat":"agent/bo"},"declared":[["task","task-1"]],"content":"green"}"#,
-        r#"{"id":"b4","act":"release","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#,
-        r#"{"id":"b5","act":"attend","as":{"seat":"agent/bo"},"declared":["u1"]}"#,
-        r#"{"id":"b6","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-2"]]}"#,
-    ]
-    .map(lands);
-    let next = pull("u2", "task-2");
-    let cursor = Signal::Cursor(Cursor::new(bo(), text("task-2")));
-    let reported = serde_json::to_value(agent.signal(&dev(), &cursor).unwrap()).unwrap();
-
-    for written in [
-        r#"{"spelling":4,"turn":{"Open""#,
-        r#"{"spelling":4,"cursor":1}"#,
-    ] {
-        assert!(holds(ALPHA_4[0].1, written), "{written}");
-    }
-    let shown = &again["pull"]["shown"][0];
-    assert_eq!(shown["task"], "task-1", "{again}");
-    assert_eq!(shown["message"]["text"], "status?", "{again}");
-    assert!(landed.iter().all(Result::is_ok), "{landed:?}");
-    assert_eq!(next["pull"]["shown"][0]["task"], "task-2", "{next}");
-    assert_eq!(reported["cursor"]["kept"], "2", "{reported}");
+/// A turn that was open as the release 0.1.0-alpha.6 was upgraded goes on under this build, which
+/// spells two kinds more, as one open as 0.1.0-alpha.4 was upgraded does.
+///
+/// Scenario: the directory that 0.1.0-alpha.6's program left, where the owner had declared `agent`,
+/// ana and bo had registered, ana had sent bo `status?` and `and the other?`, and bo had taken
+/// both, pulled them into the turn `u1` and reported `task-1` shown: the turn and the cursor are
+/// kept in that release's spelling, 6. This build's program starts on the directory with the held
+/// clock, and bo goes on as in the case of 0.1.0-alpha.4 (§4.6).
+///
+/// Expected behavior:
+/// - the first pull shows `task-1` with ana's message, and the second `task-2`;
+/// - each act lands, the attend among them;
+/// - the cursor is kept at 2, over the 1 that the earlier release kept.
+#[test]
+fn a_turn_open_as_0_1_0_alpha_6_was_upgraded_goes_on_and_ends() {
+    assert_eq!(goes_on("munus-older-6", ALPHA_6, 6), went_on());
 }

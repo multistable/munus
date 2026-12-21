@@ -9,6 +9,7 @@ use kernel::shape::seats::{Region, Seat};
 use store::{By, Fact, Keys, Ledger};
 
 mod many;
+mod planned;
 mod selected;
 mod starts;
 
@@ -204,8 +205,8 @@ where
 /// what came to it. A read by a party and the start of an id finds, of what the party's read
 /// finds, those whose ids begin with it, in the order of their ids: `f` finds all of one's, `f3`
 /// the one, `f2x` and `g` none, the empty start all, another party's none; the edges
-/// `starts::edges` holds; and, as `selected::many_seats` holds, a fact that names a selection of
-/// a thousand seats is kept, and found by that selection alone.
+/// `starts::edges` holds; a fact naming a thousand seats' selection, found by it alone
+/// (`selected::many_seats`); and a plan's two facts (`planned::plans`).
 ///
 /// # Errors
 ///
@@ -254,6 +255,7 @@ where
             found(&store, &s, starting(&three, "f"), &[]).await?;
             starts::edges(&store, (&s, era, &p), &one).await?;
             selected::many_seats(&store, (&s, era, &p)).await?;
+            planned::plans(&store, (&s, era, &p)).await?;
             Ok(Ran::Held)
         }
         .await,

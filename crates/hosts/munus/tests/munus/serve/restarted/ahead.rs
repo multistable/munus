@@ -7,7 +7,7 @@
 //! Each case starts from the directory that 0.1.0-alpha.4's program left (`older/`), served once
 //! by this build, which moves its schema forward at the opening and marks the store with its
 //! spelling, and stopped by `SIGINT`, which leaves the store whole in its file. A later release is
-//! then stood in for by the store's mark given the next spelling, 7, in place, or the file's
+//! then stood in for by the store's mark given the next spelling, 8, in place, or the file's
 //! schema the next version, 14: what a later release's start leaves there, as this build cannot
 //! write it.
 
@@ -133,7 +133,7 @@ fn a_store_this_build_left_starts_again() {
     running.killed();
 }
 
-/// The offset of the store's mark's value in the bytes of `ledger`: the first `6` within the ten
+/// The offset of the store's mark's value in the bytes of `ledger`: the first `7` within the ten
 /// bytes after its key, past the time it was kept at.
 fn the_mark(ledger: &[u8]) -> usize {
     let key = b"spelling mark";
@@ -145,19 +145,19 @@ fn the_mark(ledger: &[u8]) -> usize {
     after
         + ledger[after..after + 10]
             .iter()
-            .position(|byte| *byte == b'6')
-            .expect("the mark is 6")
+            .position(|byte| *byte == b'7')
+            .expect("the mark is 7")
 }
 
 /// A store a later release started on, which left its mark at its own spelling, is refused
 /// `store_ahead`, whatever else that release did after, and left as it was.
 ///
-/// Scenario: the directory served once by this build, its mark given the spelling 7 in place;
+/// Scenario: the directory served once by this build, its mark given the spelling 8 in place;
 /// started on the system's clock more than a second after the store last gave its time, so that a
 /// read of the store's time before the mark would move the store's clock, and so its bytes.
 ///
 /// Expected behavior:
-/// - the start prints one line, the refusal `store_ahead` of `serve`, of `spelling`, at 7 where 6
+/// - the start prints one line, the refusal `store_ahead` of `serve`, of `spelling`, at 8 where 7
 ///   is read, and exits `1` without saying it is ready;
 /// - its note says that a later release wrote the store;
 /// - the store, its log and the anchor hold what they held before the start.
@@ -167,7 +167,7 @@ fn a_store_a_later_release_marked_is_refused_and_left_as_it_was() {
     let path = folder.join("kept/ledger");
     let mut bytes = std::fs::read(&path).unwrap();
     let at = the_mark(&bytes);
-    bytes[at] = b'7';
+    bytes[at] = b'8';
     std::fs::write(&path, bytes).unwrap();
     let before = kept(&folder);
     // A channel no one sends on waits out the second, as the tests' starts pace their looks.
@@ -176,7 +176,7 @@ fn a_store_a_later_release_marked_is_refused_and_left_as_it_was() {
 
     let (refusal, err) = refused_with(&folder, &["--port", "0", "--data", "kept"]);
 
-    is_ahead(&refusal, ("spelling", "7", "6"));
+    is_ahead(&refusal, ("spelling", "8", "7"));
     assert!(
         err.contains("a later release of munus wrote this store"),
         "{err}"
