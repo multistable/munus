@@ -5,7 +5,7 @@
 //! there.
 
 use munus_cli::{Answered, Settings, SystemClock, Tree};
-use wire::{Open, Output, Reason};
+use wire::{Code, Open, Outcome, Output, Reason};
 
 use super::checks::{found, reason_of};
 use super::{Finding, Given, Run, words_of};
@@ -18,13 +18,16 @@ const CHECK: &str = "next actions under another key";
 const ELSEWHERE: &str = "walk";
 
 /// Next actions under another key: each line that a leaf states, its examples and the lines it
-/// states will refuse, is run in a place of its own whose `MUNUS_KEY` names a key that keeps no
+/// states will refuse but for usage, which are refused as they are read, is run in a place of its own whose `MUNUS_KEY` names a key that keeps no
 /// session; where the line is not itself refused for having no session there, no next action it
 /// offers, run back as printed in that place, is refused for having no session or no usable key.
 /// What a next action answers in the census's own world, a refusal for usage among it, is
 /// `next actions`'.
 pub(super) fn under_another_key(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
-    let stated = |run: &&Run| matches!(run.given, Given::Example | Given::Refusing(_));
+    let stated = |run: &&Run| {
+        matches!(run.given, Given::Example | Given::Refusing(_))
+            && !(run.output.as_ref()).is_some_and(misread)
+    };
     let mut findings = Vec::new();
     for run in runs.iter().filter(stated) {
         let line = run.words.join(" ");
@@ -79,6 +82,12 @@ fn shell(tree: &Tree) -> Result<(Place, Tree), crate::sessions::Failed> {
 /// Returns what `words` answer in `tree`; none where the program faulted, which other checks find.
 fn answered(tree: &Tree, words: &[String]) -> Option<Answered> {
     munus_cli::answer(tree, words, &Settings::default(), &SystemClock).ok()
+}
+
+/// Returns whether `output` was refused for usage: its line was refused as it was read, before
+/// any session was looked for, so it answers alike in every shell.
+fn misread(output: &Output) -> bool {
+    matches!(output.outcome(), Outcome::Refusal { refusal, .. } if refusal.code() == Code::Usage)
 }
 
 /// Returns the reason `output` was refused for where it found no session, or no key one can be
