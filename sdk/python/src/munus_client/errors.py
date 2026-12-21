@@ -82,10 +82,11 @@ class Untrusted(MunusError):
     not send again: `cause` says why, as the reason `server_untrusted` names it. `in_clear`, a
     server written `http` whose host has no address of this machine or a private network, to which
     no connection was made; `certificate`, a certificate the context does not trust for the
-    server's host; `handshake`, a server that answered no TLS handshake the client takes. Python
-    reads its own bundle of authorities, not the system's keychain or store: a certificate it does
-    not trust is answered by naming the authority's bundle in `SSL_CERT_FILE`, or by giving the
-    client a context that trusts it (`context=`), never by writing the server `http://`."""
+    server's host; `handshake`, a server that answered no TLS handshake the client takes. By
+    default Python trusts the bundle it reads or `SSL_CERT_FILE` names, and on Windows the
+    certificate store as well, never the keychain on macOS: a certificate it does not trust is
+    answered by naming the authority's bundle in `SSL_CERT_FILE`, or by giving the client a context
+    that trusts it (`context=`), never by writing the server `http://`."""
 
     #: The words of each cause.
     WORDS = {
