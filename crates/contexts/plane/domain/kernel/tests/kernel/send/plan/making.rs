@@ -125,7 +125,7 @@ fn a_plans_shape_is_not_read_when_it_is_made() {
             panic!("{what}: no plan answered");
         };
         assert_eq!(answered.count, count, "{what}");
-        let Opens::Plan(opened) = waiting(&world, "gated act-1").opens else {
+        let Opens::Plan(opened) = waiting(&world, "gated-act-1").opens else {
             panic!("{what}: the act opens no plan");
         };
         assert_eq!(opened.form.copies, stated.copies, "{what}");

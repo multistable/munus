@@ -57,9 +57,9 @@ fn planned_under(world: &mut World, who: &str, id: &str, content: &str, expires:
         .expect("a plan made")
 }
 
-/// The id `gated act-n`.
+/// The id `gated-act-n`.
 fn gated(n: u32) -> Id {
-    Id(format!("gated act-{n}"))
+    Id(format!("gated-act-{n}"))
 }
 
 /// How the gated act `id` ended, and when, where it has.
@@ -78,7 +78,7 @@ fn ended(world: &World, id: &Id) -> Option<(Ending, Time)> {
 ///
 /// Expected behavior:
 /// - the pass at 86,399 records nothing, and the plan still waits as it was made;
-/// - the pass at 90,000 records one `end`, `expired`, due at 86,400, naming `gated act-1`; the act
+/// - the pass at 90,000 records one `end`, `expired`, due at 86,400, naming `gated-act-1`; the act
 ///   ends `expired` at 86,400; `agent/ana` is served an `ending` of it, and no address is served;
 /// - ana may then plan it again: the plan that ended counts no more for the repeats guard.
 #[test]
@@ -124,7 +124,7 @@ fn a_waiting_plan_ends_expired_at_the_first_pass_at_its_expiry() {
 /// 1,000 (§8.2, steps 2 and 4).
 ///
 /// Expected behavior:
-/// - it records, in order: the end of `gated act-1`, due at 300; of `gated act-2`, due at 200; and
+/// - it records, in order: the end of `gated-act-1`, due at 300; of `gated-act-2`, due at 200; and
 ///   then of `task-1`, due at 100, each `expired`.
 #[test]
 fn gated_acts_expire_in_the_order_they_were_admitted_before_tasks() {
@@ -156,7 +156,7 @@ fn gated_acts_expire_in_the_order_they_were_admitted_before_tasks() {
 /// bo `x`, which waits; the courier passes at 86,400 (§5; §8.2, step 2).
 ///
 /// Expected behavior:
-/// - it records one `end`, `expired`, due at 86,400, naming `gated act-1`, which waited for an
+/// - it records one `end`, `expired`, due at 86,400, naming `gated-act-1`, which waited for an
 ///   approval and ends `expired` at 86,400; `agent/ana` is served its `ending`.
 #[test]
 fn a_send_that_waits_on_an_approval_expires_at_the_couriers_pass() {
@@ -206,8 +206,8 @@ fn a_send_that_waits_on_an_approval_expires_at_the_couriers_pass() {
 /// passes at 1,000 (§8.2, step 2; §9, clause 3).
 ///
 /// Expected behavior:
-/// - it records, in order: the end of `gated act-1`, due at 300; of `gated act-2`, due at 250; and
-///   of `gated act-3`, due at 200, each `expired`.
+/// - it records, in order: the end of `gated-act-1`, due at 300; of `gated-act-2`, due at 250; and
+///   of `gated-act-3`, due at 200, each `expired`.
 #[test]
 fn gated_acts_whose_authors_shared_an_id_expire_in_the_order_they_were_admitted() {
     let mut world = World::new(&AGENTS, &[]);
@@ -236,7 +236,7 @@ fn gated_acts_whose_authors_shared_an_id_expire_in_the_order_they_were_admitted(
 /// expires at 200 and a deadline of 500; the courier passes at 1,000 (§5; §8.2, step 2).
 ///
 /// Expected behavior:
-/// - it records one `end`, `expired`, due at 200, naming `gated act-1`.
+/// - it records one `end`, `expired`, due at 200, naming `gated-act-1`.
 #[test]
 fn a_plan_that_states_its_expiry_and_a_deadline_expires_at_what_it_states() {
     let mut world = World::new(&AGENTS, &[]);
@@ -266,7 +266,7 @@ fn a_plan_that_states_its_expiry_and_a_deadline_expires_at_what_it_states() {
 /// 500; the courier passes at 1,000 (§5; §8.2, step 2).
 ///
 /// Expected behavior:
-/// - it records one `end`, `expired`, due at 500, naming `gated act-1`.
+/// - it records one `end`, `expired`, due at 500, naming `gated-act-1`.
 #[test]
 fn a_plan_that_states_a_deadline_alone_expires_at_its_deadline() {
     let mut world = World::new(&AGENTS, &[]);
@@ -296,7 +296,7 @@ fn a_plan_that_states_a_deadline_alone_expires_at_its_deadline() {
 ///
 /// Expected behavior:
 /// - it records, in order: ana's registration's `end`, `lapsed`, due at 10; bo's, the same; and
-///   then the end of `gated act-1`, `expired`, due at 5.
+///   then the end of `gated-act-1`, `expired`, due at 5.
 #[test]
 fn a_gated_acts_expiry_comes_after_the_ends_of_holds() {
     let mut world = leased(10, None, &["ana", "bo"]);

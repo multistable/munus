@@ -67,9 +67,9 @@ pub(super) fn ended(state: &str) -> Refusal {
     }
 }
 
-/// The id `gated act-<n>`.
+/// The id `gated-act-<n>`.
 pub(super) fn gated(n: u32) -> Id {
-    Id(format!("gated act-{n}"))
+    Id(format!("gated-act-{n}"))
 }
 
 /// `who`'s release of its own registration, as its agent's seat.
@@ -105,7 +105,7 @@ fn an_apply_of_a_digest_its_author_did_not_plan_as_that_seat_is_refused_plan_dig
     };
     world.must("ana", None, Stated::Take(Taking::Seat(take)));
     let digest = made_plan(&mut world, to(&["bo", "cy"], "the notice"));
-    let made = waiting(&world, "gated act-1");
+    let made = waiting(&world, "gated-act-1");
     let before = world.state.entries.len();
 
     let refused = [
@@ -121,7 +121,7 @@ fn an_apply_of_a_digest_its_author_did_not_plan_as_that_seat_is_refused_plan_dig
             .map(|code| Ok(Err(refusal(code))))
     );
     assert_eq!(world.state.entries.len(), before);
-    assert_eq!(waiting(&world, "gated act-1"), made);
+    assert_eq!(waiting(&world, "gated-act-1"), made);
 }
 
 /// An apply made as a seat its author no longer holds is refused `not_holder` before its plan's
@@ -147,7 +147,7 @@ fn an_apply_as_a_seat_its_author_no_longer_holds_is_refused_not_holder_before_it
             ..to(&["bo"], "x")
         },
     );
-    let made = waiting(&world, "gated act-1");
+    let made = waiting(&world, "gated-act-1");
     released(&mut world, "ana");
     let before = world.state.entries.len();
     world.now = Time(100);
@@ -158,7 +158,7 @@ fn an_apply_as_a_seat_its_author_no_longer_holds_is_refused_not_holder_before_it
     lapsing.now = Time(100);
 
     let refused = applied(&mut world, "ana", "ana", &digest);
-    let still = waiting(&world, "gated act-1");
+    let still = waiting(&world, "gated-act-1");
     world.react().expect("a pass built");
     let lapsed = applied(&mut lapsing, "ana", "ana", &lapsing_digest);
 
@@ -174,7 +174,7 @@ fn an_apply_as_a_seat_its_author_no_longer_holds_is_refused_not_holder_before_it
     assert_eq!(
         lapsing.state.facts.get(&gated(1)),
         Some(&Fact::Gated(munus_kernel::shape::act::Gated::Waiting(
-            waiting(&lapsing, "gated act-1")
+            waiting(&lapsing, "gated-act-1")
         )))
     );
 }
@@ -201,13 +201,13 @@ fn an_apply_after_its_plans_expiry_is_refused_plan_ended_and_records_nothing_of_
             ..to(&["bo"], "x")
         },
     );
-    let made = waiting(&world, "gated act-1");
+    let made = waiting(&world, "gated-act-1");
     let before = world.state.entries.len();
     world.now = Time(10);
 
     let first = applied(&mut world, "ana", "ana", &digest);
     let recorded = world.state.entries.len();
-    let still = waiting(&world, "gated act-1");
+    let still = waiting(&world, "gated-act-1");
     world.react().expect("a pass built");
     let again = applied(&mut world, "ana", "ana", &digest);
 
@@ -299,7 +299,7 @@ fn a_retry_of_an_apply_that_passed_is_answered_with_its_first_answer() {
 /// A plan cannot be withdrawn: a cancel that names its gated act is not admitted and changes nothing
 /// of it, and it ends at its expiry, after which an apply is refused.
 ///
-/// Scenario: ana plans `x` to `agent/bo`, expiring at 50; she cancels `gated act-1`; the courier
+/// Scenario: ana plans `x` to `agent/bo`, expiring at 50; she cancels `gated-act-1`; the courier
 /// passes at 60; she applies the plan (§5; §7).
 ///
 /// Expected behavior:
@@ -316,12 +316,12 @@ fn a_plan_cannot_be_withdrawn_and_ends_at_its_expiry() {
             ..to(&["bo"], "x")
         },
     );
-    let made = waiting(&world, "gated act-1");
+    let made = waiting(&world, "gated-act-1");
     let before = world.state.entries.len();
     let cancel = Stated::Cancel(munus_kernel::acts::Canceling::Task(gated(1)));
 
     let canceled = world.act("ana", Some(seat("agent", "ana")), cancel);
-    let still = waiting(&world, "gated act-1");
+    let still = waiting(&world, "gated-act-1");
     world.now = Time(60);
     world.react().expect("a pass built");
     let apply = applied(&mut world, "ana", "ana", &digest);
@@ -339,9 +339,9 @@ fn a_plan_cannot_be_withdrawn_and_ends_at_its_expiry() {
 /// courier passes at 300; she plans it again, with no expiry, and applies it (§5).
 ///
 /// Expected behavior:
-/// - the plan made again waits as `gated act-2`, under the same digest;
+/// - the plan made again waits as `gated-act-2`, under the same digest;
 /// - the apply is admitted, opening `task-1` and `task-2`, and names their message, `message-1`;
-///   `gated act-2` has passed while `gated act-1` stays ended.
+///   `gated-act-2` has passed while `gated-act-1` stays ended.
 #[test]
 fn a_plan_made_again_after_it_ended_is_found_anew() {
     let mut world = World::new(&AGENTS, &[]);
@@ -356,7 +356,7 @@ fn a_plan_made_again_after_it_ended_is_found_anew() {
     world.react().expect("a pass built");
 
     let again = made_plan(&mut world, to(&["bo", "cy"], "x"));
-    let remade = waiting(&world, "gated act-2");
+    let remade = waiting(&world, "gated-act-2");
     let apply = applied(&mut world, "ana", "ana", &again);
 
     assert_eq!((&again, &remade.id), (&first, &gated(2)));

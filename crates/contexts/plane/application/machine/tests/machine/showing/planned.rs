@@ -114,10 +114,10 @@ pub(super) const PAUSE: &str = r#"{"id":"p1","act":"send","as":{"seat":"agent/an
 /// reads `{receipt}` and `{gated}`).
 ///
 /// Expected behavior:
-/// - the answer names `gated act-1`, a gated act, with no outcome, and its plan: the digest of the
+/// - the answer names `gated-act-1`, a gated act, with no outcome, and its plan: the digest of the
 ///   form the test writes from the wire's words alone, 3 tasks, the selection's digest of the
 ///   three seats in their order, the epoch 1 and the expiry 90000;
-/// - ana's read shows `gated act-1` waiting for `apply`, expiring at 90000, with the same plan and
+/// - ana's read shows `gated-act-1` waiting for `apply`, expiring at 90000, with the same plan and
 ///   its form, whose digest it is, and what it says; the epoch is 1 in the answer, the read and
 ///   the form;
 /// - bo sees no `task-1`: the plan opened nothing.
@@ -128,13 +128,13 @@ fn a_plan_is_answered_with_its_gated_act_and_its_plan_and_shows_its_author_its_f
     let form = form_of(PAUSE, "ana", &to, &[("context", "pause-notice")]);
 
     let answer = receipt(acted(&world, "ana", PAUSE));
-    let read = gated(&world, "ana", "gated act-1");
+    let read = gated(&world, "ana", "gated-act-1");
     let task = super::selected::seen(&world, "bo", r#"{"task":"task-1"}"#);
 
     let mut answered_plan = plan_seen(&form);
     answered_plan.expires = Some(Natural::from(90_000));
     assert_eq!(answer.outcome, None);
-    let opened = vec![Fact::new(FactKind::GatedAct, text("gated act-1"))];
+    let opened = vec![Fact::new(FactKind::GatedAct, text("gated-act-1"))];
     assert_eq!(answer.opened, opened);
     assert_eq!(answer.plan.as_deref(), Some(&answered_plan));
     let mut read_plan = plan_seen(&form);
@@ -157,23 +157,23 @@ fn a_plan_is_answered_with_its_gated_act_and_its_plan_and_shows_its_author_its_f
 /// as the owner stops as not built, as the kernel stops it.
 ///
 /// Scenario: a space where ana and bo are registered; ana plans the pause notice to cy, bo and
-/// dee; then bo, one of its addresses, reads `gated act-1` and `gated act-9`, which names nothing,
-/// as `agent/bo`; the owner reads `gated act-1` as the owner; and ana reads `gated act-9` (§5,
+/// dee; then bo, one of its addresses, reads `gated-act-1` and `gated-act-9`, which names nothing,
+/// as `agent/bo`; the owner reads `gated-act-1` as the owner; and ana reads `gated-act-9` (§5,
 /// §8.1, §8.3).
 ///
 /// Expected behavior:
-/// - bo sees nothing of `gated act-1`, as of `gated act-9`;
+/// - bo sees nothing of `gated-act-1`, as of `gated-act-9`;
 /// - the owner's read stops as not built: a gated act read as the owner;
-/// - ana's read of `gated act-9` sees nothing.
+/// - ana's read of `gated-act-9` sees nothing.
 #[test]
 fn a_plan_is_shown_its_author_alone_and_another_seat_reads_it_as_no_such_act() {
     let world = world("planned-reach", 10, &["ana", "bo"]);
     receipt(acted(&world, "ana", PAUSE));
 
-    let by_an_address = gated(&world, "bo", "gated act-1");
-    let of_nothing_by_bo = gated(&world, "bo", "gated act-9");
-    let by_the_owner = gated(&world, "owner", "gated act-1");
-    let of_nothing = gated(&world, "ana", "gated act-9");
+    let by_an_address = gated(&world, "bo", "gated-act-1");
+    let of_nothing_by_bo = gated(&world, "bo", "gated-act-9");
+    let by_the_owner = gated(&world, "owner", "gated-act-1");
+    let of_nothing = gated(&world, "ana", "gated-act-9");
 
     let not_built = |what: &str| Err(Failed::NotBuilt(what.to_owned()));
     assert_eq!((by_an_address, of_nothing_by_bo), (Ok(None), Ok(None)));
@@ -195,7 +195,7 @@ fn a_plan_is_shown_its_author_alone_and_another_seat_reads_it_as_no_such_act() {
 /// gated act their own plan's answer names (§5; §9, clause 3).
 ///
 /// Expected behavior:
-/// - ana's plan waits as `gated act-1` and bo's as `gated act-2`;
+/// - ana's plan waits as `gated-act-1` and bo's as `gated-act-2`;
 /// - ana is shown `ana's notice`, and bo `bo's notice`.
 #[test]
 fn what_a_plan_says_is_read_by_its_author_s_key_where_two_authors_used_one_act_id() {
@@ -212,9 +212,9 @@ fn what_a_plan_says_is_read_by_its_author_s_key_where_two_authors_used_one_act_i
     };
 
     let gated_act = |id: &str| vec![Fact::new(FactKind::GatedAct, text(id))];
-    assert_eq!(opened, [gated_act("gated act-1"), gated_act("gated act-2")]);
+    assert_eq!(opened, [gated_act("gated-act-1"), gated_act("gated-act-2")]);
     assert_eq!(
-        [said("ana", "gated act-1"), said("bo", "gated act-2")],
+        [said("ana", "gated-act-1"), said("bo", "gated-act-2")],
         [r#""ana's notice""#, r#""bo's notice""#]
     );
 }
@@ -251,7 +251,7 @@ fn a_plan_expires_when_it_says_else_at_its_deadline_else_a_day_after_it_is_made(
                 .and_then(|plan| plan.expires)
         })
         .collect();
-    let read: Vec<Natural> = ["gated act-1", "gated act-2", "gated act-3"]
+    let read: Vec<Natural> = ["gated-act-1", "gated-act-2", "gated-act-3"]
         .map(|id| state(&gated(&world, "ana", id)).1)
         .into();
 
@@ -271,7 +271,7 @@ fn a_plan_expires_when_it_says_else_at_its_deadline_else_a_day_after_it_is_made(
 /// - the plan is answered, as made, expiring at 500;
 /// - the first read says it waits, expiring at 500, and her head has been served nothing;
 /// - after the courier's pass, the read says it expired, at 500, and her head is served `ending`
-///   of `gated act-1`, alone.
+///   of `gated-act-1`, alone.
 #[test]
 fn a_plan_whose_expiry_is_past_when_it_is_made_is_made_and_ends_expired_at_the_next_pass() {
     let world = world("planned-past", 10, &["ana", "bo"]);
@@ -279,10 +279,10 @@ fn a_plan_whose_expiry_is_past_when_it_is_made_is_made_and_ends_expired_at_the_n
     let line = plan("x1", "ana", &["bo"], r#",["expires","500"]"#, "too late");
 
     let answer = receipt(acted(&world, "ana", &line));
-    let before = state(&gated(&world, "ana", "gated act-1"));
+    let before = state(&gated(&world, "ana", "gated-act-1"));
     let told_before = head(&world);
     world.react().unwrap();
-    let after = state(&gated(&world, "ana", "gated act-1"));
+    let after = state(&gated(&world, "ana", "gated-act-1"));
     let told_after = head(&world);
 
     let expires = Natural::from(500);
@@ -291,7 +291,7 @@ fn a_plan_whose_expiry_is_past_when_it_is_made_is_made_and_ends_expired_at_the_n
     assert_eq!(before, (Open::Known(GatedState::Waiting), expires.clone()));
     assert_eq!(after, (Open::Known(GatedState::Expired), expires));
     assert_eq!(told_before, []);
-    assert_eq!(told_after, [to_ana(Item::Ending, "gated act-1")]);
+    assert_eq!(told_after, [to_ana(Item::Ending, "gated-act-1")]);
 }
 
 /// A plan's content is shown as the wire's digest of a content: one the wire wrote, as every act it
@@ -301,8 +301,8 @@ fn a_plan_whose_expiry_is_past_when_it_is_made_is_made_and_ends_expired_at_the_n
 ///
 /// Scenario: a space where ana and bo are registered; ana plans `first notice` to `agent/bo`
 /// through the wire; then plans to `agent/bo`, in the kernel's words, a send whose content is the
-/// text `second notice`, carrying that text as its content; ana reads `gated act-1` and
-/// `gated act-2` (§5).
+/// text `second notice`, carrying that text as its content; ana reads `gated-act-1` and
+/// `gated-act-2` (§5).
 ///
 /// Expected behavior:
 /// - the first form's content is the digest the wire wrote of the content `first notice`;
@@ -325,8 +325,8 @@ fn a_plan_s_content_is_shown_as_the_wire_s_digest_whether_its_act_gave_one_or_it
             .machine
             .admit(&principal("ana"), &second, br#""second notice""#),
     );
-    let firsts = form_seen(&gated(&world, "ana", "gated act-1"));
-    let seconds = form_seen(&gated(&world, "ana", "gated act-2"));
+    let firsts = form_seen(&gated(&world, "ana", "gated-act-1"));
+    let seconds = form_seen(&gated(&world, "ana", "gated-act-2"));
 
     let digest_of = |said: &str| {
         Content::new(Value::String(said.to_owned()))
@@ -362,7 +362,7 @@ fn form_seen(seen: &Result<Option<Seen>, Failed>) -> Plan {
 ///
 /// Scenario: a space where ana and bo are registered; ana plans `first` to bo stating `context`
 /// `pause` and `deadline` 70000, then `second` to bo stating `about` `task-9` and `deadline` 70000;
-/// she reads `gated act-1` and `gated act-2` (§5; §13, the read `{gated}`).
+/// she reads `gated-act-1` and `gated-act-2` (§5; §13, the read `{gated}`).
 ///
 /// Expected behavior:
 /// - the first form states `context`, then `deadline`;
@@ -385,8 +385,8 @@ fn a_plan_s_form_states_its_pairs_in_the_order_of_their_names_about_among_them()
     let stated = |id: &str| serde_json::to_value(form_seen(&gated(&world, "ana", id)).stated);
     assert_eq!(
         (
-            stated("gated act-1").unwrap(),
-            stated("gated act-2").unwrap()
+            stated("gated-act-1").unwrap(),
+            stated("gated-act-2").unwrap()
         ),
         (
             serde_json::json!([["context", "pause"], ["deadline", "70000"]]),

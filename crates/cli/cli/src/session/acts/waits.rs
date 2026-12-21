@@ -119,8 +119,7 @@ pub(in crate::session) fn after_ended(
 }
 
 /// Returns the read of the gated act `gated`, where its id is a word a line takes, offered as `why`
-/// says: by its id as the plane names it, one word of the line, quoted where a shell would read it
-/// otherwise.
+/// says: by its id as the plane names it, one word of the line, which a shell reads as it is.
 pub(in crate::session) fn read_gated(gated: &str, why: &str) -> Result<Vec<NextAction>, Error> {
     if gated.chars().count() > ARGUMENT {
         return Ok(Vec::new());

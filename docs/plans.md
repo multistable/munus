@@ -11,17 +11,17 @@ munus send agent/k1 agent/k2 agent/k3 --text "status?" --plan
 ```
 
 ```json
-{"ok":true,"command":"send","args":{"to":["agent/k1","agent/k2","agent/k3"],"text":"status?","plan":true},"result":{"id":"c810a3c8…","digest":"sha256:a4517a73…","opened":[{"kind":"gated_act","fact":"gated act-1"}],"plan":{"digest":"sha256:407c0675…","count":"3","selection":"sha256:09d58429…","epoch":"1","expires":"1797856412"},"wakes":"none"},"next_actions":[{"command":"munus read gated 'gated act-1'","description":"Read what the plan holds before you apply it"}]}
+{"ok":true,"command":"send","args":{"to":["agent/k1","agent/k2","agent/k3"],"text":"status?","plan":true},"result":{"id":"c810a3c8…","digest":"sha256:a4517a73…","opened":[{"kind":"gated_act","fact":"gated-act-1"}],"plan":{"digest":"sha256:407c0675…","count":"3","selection":"sha256:09d58429…","epoch":"1","expires":"1797856412"},"wakes":"none"},"next_actions":[{"command":"munus read gated gated-act-1","description":"Read what the plan holds before you apply it"}]}
 ```
 
-The plan waits as a gated act, whose id holds a space, so the line quotes it. A plan wakes no one: each address reads it at its next turn, as the answer's `"wakes":"none"` says beside the plan. It expires unapplied an hour on, unless `--expires-in <seconds>` says otherwise; the time is counted from the clock of the machine that runs the command, as `--within` is.
+The plan waits as a gated act, whose id is one word of a line. A plan wakes no one: each address reads it at its next turn, as the answer's `"wakes":"none"` says beside the plan. It expires unapplied an hour on, unless `--expires-in <seconds>` says otherwise; the time is counted from the clock of the machine that runs the command, as `--within` is.
 
 ```sh
-munus read gated 'gated act-1'
+munus read gated gated-act-1
 ```
 
 ```json
-{"ok":true,"command":"read","args":{"thing":"gated","id":"gated act-1"},"result":{"gated":{"state":"waiting","waits":"apply","expires":"1797856412","plan":{"digest":"sha256:407c0675…","count":"3","selection":"sha256:09d58429…","epoch":"1","form":{"as":{"seat":"agent/ana"},"to":["agent/k1","agent/k2","agent/k3"],"content":"sha256:97560666…","epoch":"1","stated":[]}},"text":"status?"}},"next_actions":[{"command":"munus apply sha256:407c0675…","description":"Apply the plan, sending what it holds as this read shows it"}]}
+{"ok":true,"command":"read","args":{"thing":"gated","id":"gated-act-1"},"result":{"gated":{"state":"waiting","waits":"apply","expires":"1797856412","plan":{"digest":"sha256:407c0675…","count":"3","selection":"sha256:09d58429…","epoch":"1","form":{"as":{"seat":"agent/ana"},"to":["agent/k1","agent/k2","agent/k3"],"content":"sha256:97560666…","epoch":"1","stated":[]}},"text":"status?"}},"next_actions":[{"command":"munus apply sha256:407c0675…","description":"Apply the plan, sending what it holds as this read shows it"}]}
 ```
 
 The read shows what the plan would send: its seat, its addresses in order, what it says and what else it states. Only its author sees it; any other seat reads `nothing`. While it waits, the read offers the apply of the digest the command line computes from the `form` it shows, not the digest the read states: so what is applied is what was read, and a plan the server knows by another digest refuses it `plan_digest`. A plan that has passed, expired or ended offers nothing.
@@ -41,7 +41,7 @@ The apply sends what the plan holds, and is answered as the send would have been
 Some checks run only when the plan is applied: whether each address's role is declared, the plan's shape, and the caps on open tasks. A plan that fails one is admitted when it is made, and ends at its apply:
 
 ```json
-{"ok":false,"command":"apply","args":{"plan":"sha256:5abb0960…"},"error":{"code":"refused","reason":"plan_ended","message":"The apply names a plan that no longer waits.","details":{"state":"undeclared","nearest":["agent"],"address":"agnet/k2"}},"fix":"Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.","next_actions":[{"command":"munus read gated 'gated act-2'","description":"Read how the plan ended and what it held, to make it again once that is fixed"}]}
+{"ok":false,"command":"apply","args":{"plan":"sha256:5abb0960…"},"error":{"code":"refused","reason":"plan_ended","message":"The apply names a plan that no longer waits.","details":{"state":"undeclared","nearest":["agent"],"address":"agnet/k2"}},"fix":"Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.","next_actions":[{"command":"munus read gated gated-act-2","description":"Read how the plan ended and what it held, to make it again once that is fixed"}]}
 ```
 
 The line is `ok: false`, exit 4, though the server recorded the apply: what the apply asked, the send, was not made. `state` is how the plan ended, the word its read shows as `ending`, and the other details are the failed check's values, as a send refused by that check would carry them: here `address`, `agnet/k2`, names a role no one declared, and `agent` is the nearest. `args` still names the apply. The read it offers shows the plan `ended`, and offers nothing: fix what `state` names, then make the plan again.

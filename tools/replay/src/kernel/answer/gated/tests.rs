@@ -50,18 +50,18 @@ fn group(now: u64) -> (Measure, Vec<Grouped>, Time) {
 /// A message that waits at its gate counts for the repeats guard from its admission, within the
 /// window, and the count besides it leaves it out.
 ///
-/// Scenario: in the space where ana's send of `x` to bo waits at its gate as `gated act-1`,
+/// Scenario: in the space where ana's send of `x` to bo waits at its gate as `gated-act-1`,
 /// admitted at 0, the driver counts ana's group of the repeats guard to bo at 0 and a day later,
-/// and at 0 besides `gated act-1` and besides another id (§6.7: a message counts while it waits
+/// and at 0 besides `gated-act-1` and besides another id (§6.7: a message counts while it waits
 /// at its gate; §5: the repeats guard leaves the act itself out).
 ///
 /// Expected behavior:
 /// - at 0 the count is 1, and a day later, at the window's length, it is 0;
-/// - besides `gated act-1` the count is 0, and besides any other id it is 1.
+/// - besides `gated-act-1` the count is 0, and besides any other id it is 1.
 #[test]
 fn a_message_waiting_at_its_gate_counts_for_repeats_and_the_count_besides_it_leaves_it_out() {
     let space = waiting();
-    let id = Id("gated act-1".to_owned());
+    let id = Id("gated-act-1".to_owned());
     let count = |now: u64| {
         *answered(&space, &Question::Measure(group(now)))
             .get::<kind::Measure>(&group(now))
@@ -77,7 +77,7 @@ fn a_message_waiting_at_its_gate_counts_for_repeats_and_the_count_besides_it_lea
 
     assert_eq!((count(0), count(86_400)), (1, 0));
     assert_eq!(
-        (besides(&id), besides(&Id("gated act-9".to_owned()))),
+        (besides(&id), besides(&Id("gated-act-9".to_owned()))),
         (0, 1)
     );
 }
@@ -85,18 +85,18 @@ fn a_message_waiting_at_its_gate_counts_for_repeats_and_the_count_besides_it_lea
 /// A gated act is answered by the id the plane made for it, and read by its author as the seat it
 /// acted as.
 ///
-/// Scenario: in the space where ana's send of `x` to bo waits at its gate as `gated act-1`, the
-/// driver answers the gated act `gated act-1` and `gated act-9`, which no act made, and reads
-/// `gated act-1` (§5, §8.3).
+/// Scenario: in the space where ana's send of `x` to bo waits at its gate as `gated-act-1`, the
+/// driver answers the gated act `gated-act-1` and `gated-act-9`, which no act made, and reads
+/// `gated-act-1` (§5, §8.3).
 ///
 /// Expected behavior:
-/// - `gated act-1` is the act that waits, and `gated act-9` is none;
+/// - `gated-act-1` is the act that waits, and `gated-act-9` is none;
 /// - its read is its state, `waiting`, its expiry a day after its admission, and no set.
 #[test]
 fn a_gated_act_is_answered_by_its_id_and_read_by_its_author() {
     let space = waiting();
-    let id = Id("gated act-1".to_owned());
-    let missing = Id("gated act-9".to_owned());
+    let id = Id("gated-act-1".to_owned());
+    let missing = Id("gated-act-9".to_owned());
 
     let found = answered(&space, &Question::Gated(id.clone()));
     let none = answered(&space, &Question::Gated(missing.clone()));
@@ -160,7 +160,7 @@ fn a_step_that_states_a_gate_is_answered_with_one_charter_s_clause_that_gates_so
 }
 
 /// A space whose guards have no line but repeats, in which ana and bo registered their agents'
-/// seats and ana planned `x` to `agent/bo`, waiting as `gated act-1`.
+/// seats and ana planned `x` to `agent/bo`, waiting as `gated-act-1`.
 fn planned() -> Kernel {
     let mut steps = agents(&["ana", "bo"]);
     steps.push(json!({"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo", "content": "x", "plan": true}));
@@ -170,12 +170,12 @@ fn planned() -> Kernel {
 /// A plan is answered by the seat it was made as and its digest: the plan that seat last made
 /// under it; another seat finds none under the same digest.
 ///
-/// Scenario: in the space where ana's plan of `x` to `agent/bo` waits as `gated act-1`, the driver
+/// Scenario: in the space where ana's plan of `x` to `agent/bo` waits as `gated-act-1`, the driver
 /// answers the plan under `agent/ana` and its digest, and under `agent/bo` and the same digest
 /// (§5).
 ///
 /// Expected behavior:
-/// - under `agent/ana` it is `gated act-1`, which waits, opening a plan of that digest;
+/// - under `agent/ana` it is `gated-act-1`, which waits, opening a plan of that digest;
 /// - under `agent/bo` it is none.
 #[test]
 fn a_plan_is_answered_by_its_seat_and_digest_and_not_for_another_seat() {
@@ -199,9 +199,9 @@ fn a_plan_is_answered_by_its_seat_and_digest_and_not_for_another_seat() {
     assert_eq!(none.get::<kind::Plan>(&other), Some(&None));
 }
 
-/// Returns the gated act `gated act-1` of `space`.
+/// Returns the gated act `gated-act-1` of `space`.
 fn found_waiting(space: &Kernel) -> Option<Gated> {
-    super::found(space, &Id("gated act-1".to_owned()))
+    super::found(space, &Id("gated-act-1".to_owned()))
 }
 
 /// A plan's digest covers every part of its form: one form has one digest, and forms that differ
