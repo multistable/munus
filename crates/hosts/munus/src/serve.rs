@@ -44,7 +44,7 @@ use cli::serve::{
     Why,
 };
 use cli::{Ahead, AheadOf, Database, Error, Unstarted};
-use door_http::{Caps, DoorHttp, Policy, Unread};
+use door_http::{Caps, DoorHttp, Policy, Trust};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
 use listen::Stop;
@@ -230,7 +230,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         Space(Name(start.space().to_owned())),
         Principal(Name(start.owner().to_owned())),
     );
-    let door = Arc::new(rung(start.doors()).map_err(|_| Error::Unstarted(Unstarted::Unrun))?);
+    let door = Arc::new(rung(start.doors()).ok_or(Error::Unstarted(Unstarted::Unrun))?);
     let chartering = (start.charter().names().into_iter()).map(Name).collect();
     let machine = Machine::new(store, anchor, setting)
         .nudging(seam.clone())
@@ -434,18 +434,13 @@ fn unmade(storage: &Storage, error: &store::Error) -> Error {
 }
 
 /// Returns the door's adapter over HTTP that `doors` say: the addresses that are not public which
-/// a bell may reach, under the standard caps, each bell carrying the token in `doors`' file.
-///
-/// # Errors
-///
-/// The range that is no range, which the settings' check has refused before.
-fn rung(doors: &Doors) -> Result<DoorHttp, Unread> {
+/// a bell may reach, in `http` too, a door over `https` trusted by the platform's roots, under the
+/// standard caps, each bell carrying the token in `doors`' file; none where a range is no range,
+/// which the settings' check has refused before, or the platform's roots cannot be read.
+fn rung(doors: &Doors) -> Option<DoorHttp> {
     let allow: Vec<&str> = doors.allow.iter().map(String::as_str).collect();
-    Ok(DoorHttp::new(
-        Policy::read(&allow)?,
-        Caps::STANDARD,
-        doors.token.clone(),
-    ))
+    let policy = Policy::read(&allow).ok()?;
+    DoorHttp::new(policy, Caps::STANDARD, doors.token.clone(), &Trust::Platform).ok()
 }
 
 /// Returns the listener that `bind` gives at `address`, on `runtime`, and the port it holds.

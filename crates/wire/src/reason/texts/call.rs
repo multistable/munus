@@ -29,9 +29,9 @@ pub(super) const UNAVAILABLE: &str =
 /// The usual causes of `busy`.
 pub(super) const BUSY: &str = "Many agents wait at once on one server, each wait holding a connection until what it names ends or its seconds pass, and the server keeps the rest of its connections for acts, signals and reads; or the server is stopping: it answered the waits it held when its drain began, and holds no new one until it has stopped.";
 /// The usual causes of `door_unreachable`.
-pub(super) const DOOR_UNREACHABLE: &str = "The URL is in `https`, which this version does not ring yet, or in a scheme other than `http`; it names a user or a password, or no host; or its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name.";
+pub(super) const DOOR_UNREACHABLE: &str = "The URL is in a scheme other than `http` and `https`; it names a user or a password, or no host; its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name; or it is in `http` at a public address, where a bell is rung in `https` alone.";
 /// What to do about `door_unreachable`.
-pub(super) const DOOR_UNREACHABLE_FIX: &str = "Open the door again at an `http` URL with no user or password, at a public address or one the server's `doors.allow` names; for a door inside the server's network, ask whoever runs the server to name its range there.";
+pub(super) const DOOR_UNREACHABLE_FIX: &str = "Open the door again at an `https` URL with no user or password, or in `http` within a range the server's `doors.allow` names; for a door inside its network, ask whoever runs the server to name the range there.";
 /// What `token_refused` says.
 pub(super) const TOKEN_REFUSED_MESSAGE: &str =
     "The server did not take the call's token as one that an issuer it trusts made for it.";

@@ -28,7 +28,7 @@ A server of `0.1.0-alpha.4` or earlier keeps such a card without its words and a
 
 The card of an address is read by its seat, `{"card": "review/c7"}`, by whoever the server lets in, whatever the read is made as. It is the card of the registration that serves the address, as a wake reads it (below): a prefix's serves every key under it, and where the registrations of several principals serve one address it has no card. Where there is none, the read answers `nothing`, whatever the cause. It says neither whose registration it is nor who holds it, but a card read does say that one principal's live registration serves the address now, and `nothing` where a card was read before, that this is no longer so. A card given before cards said what their address is for, to declare how its runtime is woken, is read the same way, by anyone. Who reads a card is munus's own rule, as this page is: the specification's says who is told of an agent, the scope, and awaits its model.
 
-A door at a URL where no bell can ever be rung is refused as it opens, `door_unreachable`, naming the URL and why: a scheme other than `http`, a user or a password, or a host written as an address the server does not allow (below). A host given as a name is held to the same rule at each bell, since it may resolve to another address each time.
+A door at a URL where no bell can ever be rung is refused as it opens, `door_unreachable`, naming the URL and why: a scheme other than `http` and `https`, a user or a password, a host written as an address the server does not allow, or `http` at a host written as a public address (below). A host given as a name is held to the same rule at each bell, since it may resolve to another address each time.
 
 ## A bell
 
@@ -48,7 +48,7 @@ The bell carries nothing the task says. The request carries:
 - `content-digest: sha-256=:<base64>:`, the SHA-256 of the body, in RFC 9530's form;
 - `authorization: Bearer <token>`, the workload's token, where the server's `doors.token` names its file. The file is read again at every bell, since a projected token is rotated. A start whose `doors.token` names a file it cannot read, or one that holds no token, is refused `settings_refused`.
 
-A bell refused before it leaves, because the name resolved to an address the server does not allow or the token's file is gone, is never sent: the server's log says it as `bell.refused`, naming the door's registration, its URL and why, never the token. Its hand runs out at the door's wait, as any unanswered hand does.
+A bell refused before it leaves, because the name resolved to an address the server does not allow, or in `http` to a public one, because the door's server is not trusted, or because the token's file is gone, is never sent: the server's log says it as `bell.refused`, naming the door's registration, its URL and why, never the token. Its hand runs out at the door's wait, as any unanswered hand does.
 
 ## The reply
 
@@ -126,9 +126,9 @@ A pass of the courier records at most 32 hands. What it leaves stays due, and th
 munus rings a door's URL through its guarded outbound call:
 
 - The host is resolved once for each bell, and the connection is made to the address checked, so a name whose answer changes between the check and the connection reaches nothing it was not allowed.
-- Every public address may be rung. An address that is not public is rung only where the server's `doors.allow` names a range that holds it. That covers this machine, private networks, link-local and shared addresses, and the ranges that carry IPv4 inside IPv6: NAT64's and 6to4's. Development allows `127.0.0.1`. Production allows none, so a door inside the cluster's network is named there, as `10.0.0.0/8`.
+- Every public address may be rung, over `https`. An address that is not public is rung only where the server's `doors.allow` names a range that holds it, in `http` or `https`. That covers this machine, private networks, link-local and shared addresses, and the ranges that carry IPv4 inside IPv6: NAT64's and 6to4's. A range names the addresses it holds that are not public: a public address needs no naming, and a range that holds one never lets a bell reach it in `http`. Development allows `127.0.0.1`. Production allows none, so a door inside the cluster's network is named there, as `10.0.0.0/8`.
 - An IPv4 address written inside IPv6, mapped (`::ffff:a.b.c.d`), translated (`::ffff:0:a.b.c.d`) or compatible (`::a.b.c.d`), is read as the IPv4 address it is.
 - A cloud's metadata service is never rung, whatever `doors.allow` names, in any of those forms, nor in NAT64's or 6to4's.
-- Only `http` is rung. `https` comes with the plane's signature, before production.
+- A door over `https` is rung only where its server's certificate is one the platform trusts for the URL's host; a server it does not trust, or one that speaks no TLS, is never rung, and the log says `bell.refused` or `wake.refused` with why. A door in `http` at a public address is never rung: a bell carries the workload's token, which never crosses a public network in clear.
 
 The settings are in [the settings' reference](settings.md).

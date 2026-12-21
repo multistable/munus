@@ -1,12 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A door on the loopback address that answers each bell as its test scripts, and keeps what each
-//! bell carried.
+//! A door on the loopback address, in `http` or over TLS, that answers each bell as its test
+//! scripts, and keeps what each bell carried; and the authority that signs a door's certificate.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, Read, Write};
 use std::net::TcpListener;
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
+
+use munus_door_http::Trust;
+use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
+use rustls::crypto::aws_lc_rs::default_provider;
+use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
+
+/// A certificate authority made for one test run, which signs doors' certificates.
+pub struct Authority(CertifiedIssuer<'static, KeyPair>);
+
+impl Authority {
+    /// Makes one.
+    pub fn new() -> Self {
+        let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        Self(CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap())
+    }
+
+    /// The trust that holds it alone.
+    pub fn trust(&self) -> Trust {
+        Trust::Bundle(self.0.pem().into_bytes())
+    }
+
+    /// The server's side of TLS for a door whose certificate it signed for `host`.
+    pub fn served(&self, host: &str) -> Arc<ServerConfig> {
+        let key = KeyPair::generate().unwrap();
+        let signed = (CertificateParams::new(vec![host.to_owned()]).unwrap())
+            .signed_by(&key, &self.0)
+            .unwrap();
+        let der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der()));
+        let builder = ServerConfig::builder_with_provider(Arc::new(default_provider()));
+        Arc::new(
+            (builder.with_safe_default_protocol_versions().unwrap())
+                .with_no_client_auth()
+                .with_single_cert(vec![signed.der().clone()], der)
+                .unwrap(),
+        )
+    }
+}
 
 /// A bell as the door read it: its request line, its headers by their names in lower case, and
 /// its body.
@@ -31,28 +70,45 @@ pub struct Scripted {
 }
 
 impl Scripted {
-    /// Returns a door that answers each bell with `status`, `headers` and `body`, or holds it
-    /// unanswered where `status` is none.
+    /// Returns a door in `http` that answers each bell with `status`, `headers` and `body`, or
+    /// holds it unanswered where `status` is none.
     pub fn answering(status: Option<u16>, headers: &str, body: &str) -> Self {
+        Self::started(None, status, headers, body)
+    }
+
+    /// Returns a door over TLS, its side of TLS `served`, that answers each bell 200 with `body`.
+    pub fn secured(served: Arc<ServerConfig>, body: &str) -> Self {
+        Self::started(Some(served), Some(200), "", body)
+    }
+
+    /// Returns the door, over TLS where `served` says, answering as [`Scripted::answering`].
+    fn started(
+        served: Option<Arc<ServerConfig>>,
+        status: Option<u16>,
+        headers: &str,
+        body: &str,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/bell", listener.local_addr().unwrap());
+        let scheme = if served.is_some() { "https" } else { "http" };
+        let url = format!("{scheme}://{}/bell", listener.local_addr().unwrap());
         let bells = Arc::new(Mutex::new(Vec::new()));
         let (release, released) = channel::<()>();
-        let released = Arc::new(Mutex::new(released));
-        let kept = Arc::clone(&bells);
-        let (headers, body) = (headers.to_owned(), body.to_owned());
+        let script = Script {
+            status,
+            headers: headers.to_owned(),
+            body: body.to_owned(),
+            kept: Arc::clone(&bells),
+            released: Mutex::new(released),
+        };
         std::thread::spawn(move || {
-            for mut stream in listener.incoming().flatten() {
-                let bell = heard(&stream);
-                kept.lock().unwrap().push(bell);
-                if let Some(status) = status {
-                    let answer = format!(
-                        "HTTP/1.1 {status} Door\r\n{headers}content-length: {}\r\nconnection: close\r\n\r\n{body}",
-                        body.len()
-                    );
-                    let _sent = stream.write_all(answer.as_bytes());
-                } else {
-                    let _released = released.lock().unwrap().recv();
+            for stream in listener.incoming().flatten() {
+                match &served {
+                    None => script.answer(stream),
+                    Some(served) => {
+                        if let Ok(connection) = ServerConnection::new(Arc::clone(served)) {
+                            script.answer(StreamOwned::new(connection, stream));
+                        }
+                    }
                 }
             }
         });
@@ -69,8 +125,46 @@ impl Scripted {
     }
 }
 
+/// How a door answers, and what it keeps.
+struct Script {
+    /// The status it answers, or none, to hold a bell unanswered.
+    status: Option<u16>,
+    /// The headers it answers with, each line ended.
+    headers: String,
+    /// The body it answers with.
+    body: String,
+    /// Each bell it read.
+    kept: Arc<Mutex<Vec<Bell>>>,
+    /// Given up when the door is dropped, which lets a bell held go.
+    released: Mutex<Receiver<()>>,
+}
+
+impl Script {
+    /// Reads a bell off `stream` and answers it, or holds it; a connection that carries no bell,
+    /// as one whose handshake failed, is kept as nothing.
+    fn answer<S: Read + Write>(&self, mut stream: S) {
+        let bell = heard(&mut stream);
+        if bell.line.is_empty() {
+            return;
+        }
+        self.kept.lock().unwrap().push(bell);
+        let Some(status) = self.status else {
+            let _released = self.released.lock().unwrap().recv();
+            return;
+        };
+        let answer = format!(
+            "HTTP/1.1 {status} Door\r\n{}content-length: {}\r\nconnection: close\r\n\r\n{}",
+            self.headers,
+            self.body.len(),
+            self.body
+        );
+        let _sent = stream.write_all(answer.as_bytes());
+        let _flushed = stream.flush();
+    }
+}
+
 /// Reads a bell off `stream`: its head, then as much body as it declares.
-fn heard(stream: &std::net::TcpStream) -> Bell {
+fn heard<S: Read>(stream: &mut S) -> Bell {
     let mut reader = BufReader::new(stream);
     let mut lines = Vec::new();
     loop {

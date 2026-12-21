@@ -21,7 +21,7 @@
 //!    its body. An answer of any status is the call's answer, a redirect among them, whose
 //!    `Location` is never followed.
 //!
-//! An egress calls `http` alone unless it is secured, as the A2A front's is: then
+//! An egress calls `http` alone unless it is secured, as the doors' and the A2A front's are: then
 //! a public address is called over `https` alone, whatever range the policy names.
 //!
 //! What the crate caps ([`Caps`]): the time to connect, the handshake of `https` among it, the size

@@ -234,7 +234,7 @@ pub const SETTINGS: [Setting; 28] = [
         production: Some("[]"),
         variable: "MUNUS_DOORS_ALLOW",
         line: Line::None,
-        about: "The addresses that are not public which a door's bell may reach, beside every public one: in the file a list of addresses and ranges in CIDR, in the variable the same list as JSON. Development allows this machine's `127.0.0.1`; production none, so a door inside its network is named here, as `10.0.0.0/8`. A cloud's metadata services are never reached, whatever this names.",
+        about: "The addresses that are not public which a door's bell may reach, beside every public one, and the only ones it is rung at in `http`: in the file a list of addresses and ranges in CIDR, in the variable the same list as JSON. A range names the addresses it holds that are not public; a public address needs no naming, and is rung over `https` alone. Development allows this machine's `127.0.0.1`; production none, so a door inside its network is named here, as `10.0.0.0/8`. A cloud's metadata services are never reached, whatever this names.",
     },
     Setting {
         path: "doors.token",
