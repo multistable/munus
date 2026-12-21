@@ -9,7 +9,7 @@
 
 use client::{Retry, Server};
 use serde_json::{Map, Value};
-use wire::{Act, Natural, Receipt, Refusal, Text};
+use wire::{Act, Receipt, Refusal, Text};
 
 use super::Stopped;
 use super::file::{Change, Reach, Session, Sessions, state_directory};
@@ -20,6 +20,10 @@ use crate::profile::credential::{self, Got, Ungot};
 use crate::profile::{Profile, Unread};
 use crate::serve::{FILE, Token};
 use crate::{Call, Error, Unanswered, World, act_id};
+
+mod ended;
+
+pub(crate) use ended::{called, joined, settled};
 
 /// What an act's leaf makes of its arguments: the act, under the id given, made as the session's
 /// seat where the arguments state nothing else, in the world given.
@@ -336,131 +340,6 @@ pub(crate) fn renewed<T>(
         Ok(None) => refused(got, kept),
         Err(Stopped::Refused(refusal)) => Err(Unanswered::Refused { refusal, kept }),
         Err(Stopped::Fault(fault)) => Err(Unanswered::Fault(fault.to_string())),
-    }
-}
-
-/// Settles what came of the act that `kept` keeps, in the session at `key`: a receipt, or a
-/// refusal that no earlier attempt can undo, removes it, and a start that landed begins its
-/// session with the hold its receipt opened, and goes on with the acts the one before it left
-/// unsure where both are the same `MUNUS_SESSION`'s ([`Session::goes_on`]); a start anew drops
-/// those another left, each recorded where it landed and refused where not, made under the start
-/// it replaced, and a rejoin keeps them as they are; a lost answer keeps it. A take of a task that landed
-/// names the task among those the session took and the open turn's pulls name, sent first or
-/// again; an answer, a refuse or a release that landed ends its task, which no pull names then. A file left with no hold and
-/// nothing kept, a start that never landed, is removed.
-///
-/// # Errors
-///
-/// [`Stopped::Refused`] with the plane's refusal, relayed; with `not_running` where no server
-/// answered at the act's address; with `unsure`, the act's id, where no answer said whether it
-/// landed. [`Error::Plane`] where the call was never sent, or a start's receipt opened no hold;
-/// [`Error::Session`] where the file cannot be written.
-pub(crate) fn settled(
-    world: &World,
-    sessions: &Sessions,
-    key: &Key,
-    kept: &Kept,
-    came: Result<Receipt, Unanswered>,
-) -> Result<Receipt, Stopped> {
-    let decided = matches!(
-        &came,
-        Ok(_)
-            | Err(Unanswered::Refused { kept: false, .. }
-                | Unanswered::Unauthenticated { kept: false }
-                | Unanswered::Fault(_))
-    );
-    if decided {
-        let opened = (came.as_ref().ok())
-            .and_then(|receipt| receipt.opened.first())
-            .map(|fact| fact.fact.as_str().to_owned());
-        let incarnation = (came.as_ref().ok())
-            .and_then(|receipt| receipt.incarnation.as_ref())
-            .map(Natural::get);
-        sessions.change(key.text.as_str(), world.random(), |found| {
-            let Some(mut session) = found else {
-                return Ok((Change::Keep, ()));
-            };
-            session.unsure.retain(|other| other.id != kept.id);
-            if let (Some(start), Ok(_)) = (&kept.start, &came) {
-                let mut begun = Session::read(start).ok_or(Error::Session)?;
-                begun.hold = Some(opened.clone().ok_or(Error::Plane)?);
-                begun.incarnation = incarnation;
-                let own = session.session == begun.session;
-                let keeps = own || !begun.inherits;
-                begun.unsure = (session.unsure.into_iter())
-                    .filter(|_| keeps)
-                    .map(|kept| if own { begun.goes_on(kept) } else { kept })
-                    .collect();
-                session = begun;
-            }
-            if let (Ok(_), Some((leaf, task))) = (&came, on_task(&kept.says)) {
-                match leaf.as_str() {
-                    "take" => session.took(&task),
-                    "answer" | "refuse" | "release" => session.named.retain(|one| *one != task),
-                    _ => {}
-                }
-            }
-            if session.hold.is_none() && session.unsure.is_empty() {
-                return Ok((Change::Remove, ()));
-            }
-            Ok((Change::Write(Box::new(session)), ()))
-        })?;
-    }
-    match came {
-        Ok(receipt) => Ok(receipt),
-        Err(Unanswered::Refused { refusal, .. }) => Err(Stopped::Refused(refusal)),
-        Err(Unanswered::Unauthenticated { kept: false }) => {
-            Err(Stopped::Refused(Box::new(Refusal::unauthenticated())))
-        }
-        Err(Unanswered::Unreached) => {
-            let server = Text::new(&kept.retry.server().to_string())?;
-            Err(Stopped::Refused(Box::new(Refusal::not_running(&server))))
-        }
-        Err(Unanswered::Unsure | Unanswered::Unauthenticated { kept: true }) => {
-            let id = Text::new(&kept.id)?;
-            Err(Stopped::Refused(Box::new(Refusal::unsure(&id))))
-        }
-        Err(Unanswered::Fault(_)) => Err(Stopped::Fault(Error::Plane)),
-    }
-}
-
-/// Returns the leaf and the task of what a kept act says, where it is an act on a task.
-fn on_task(says: &str) -> Option<(String, String)> {
-    let said: Value = serde_json::from_str(says).ok()?;
-    let leaf = said.get("leaf")?.as_str()?.to_owned();
-    let task = said.pointer("/args/task")?.as_str()?.to_owned();
-    Some((leaf, task))
-}
-
-/// Adds each of `more` to `list` that it does not hold yet.
-pub(crate) fn joined(list: &mut Vec<String>, more: &[String]) {
-    for one in more {
-        if !list.contains(one) {
-            list.push(one.clone());
-        }
-    }
-}
-
-/// Returns what came of a call that is no act, a signal, a read or a wait, made to `server`: its
-/// answer, or why it has none, as the leaf answers it.
-///
-/// # Errors
-///
-/// [`Stopped::Refused`] with the server's refusal, relayed; with `not_running` where no server
-/// answered at `server`; with `unavailable` where no whole answer came, which the same line, made
-/// again, answers as it would have. [`Error::Plane`] where the answer was of no shape.
-pub(crate) fn called<T>(server: &str, came: Result<T, Unanswered>) -> Result<T, Stopped> {
-    match came {
-        Ok(answer) => Ok(answer),
-        Err(Unanswered::Refused { refusal, .. }) => Err(Stopped::Refused(refusal)),
-        Err(Unanswered::Unauthenticated { .. }) => {
-            Err(Stopped::Refused(Box::new(Refusal::unauthenticated())))
-        }
-        Err(Unanswered::Unreached) => Err(Stopped::Refused(Box::new(Refusal::not_running(
-            &Text::new(server)?,
-        )))),
-        Err(Unanswered::Unsure) => Err(Stopped::Refused(Box::new(Refusal::unavailable()))),
-        Err(Unanswered::Fault(_)) => Err(Stopped::Fault(Error::Plane)),
     }
 }
 
