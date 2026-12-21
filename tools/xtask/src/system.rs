@@ -10,8 +10,8 @@
 //! and those of plain git there start git, in a scratch repository of their own,
 //! as they hold what git does.
 //!
-//! A program run to a deadline is killed at it with every program it
-//! started, through its process group (`system/deadline.rs`).
+//! A program run to a deadline is killed at it with every program of its
+//! process group, and so is one whose tool ends first (`system/deadline.rs`).
 //!
 //! The tool starts ast-grep, the parser of its structural scans, one way
 //! alone: [`Invocation::parser`]. The stage `ast-grep` finds what could
@@ -316,9 +316,15 @@ pub trait System: Sync {
     }
 }
 
-/// The machine itself: programs, files, the environment and the clock.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct OsSystem {}
+/// The machine itself: programs, files, the environment and the clock. It is
+/// made once, in `main`, before any program is started, and holds the pipe
+/// whose end tells each watcher of a bounded run that the tool has ended
+/// (`system/deadline.rs`).
+#[derive(Debug, Default)]
+pub struct OsSystem {
+    /// The tool's one pipe, whose writing end closes when the tool ends.
+    ending: deadline::Ending,
+}
 
 impl System for OsSystem {
     fn run(&self, invocation: &Invocation) -> Result<Output, RunError> {
@@ -396,8 +402,8 @@ impl System for OsSystem {
         if left.is_zero() {
             return Ok(Ended::Cut(Output::default()));
         }
-        let mut started =
-            deadline::Process::start(command(invocation)).map_err(|error| not_started(&error))?;
+        let mut started = deadline::Process::start(command(invocation), self.ending.watched())
+            .map_err(|error| not_started(&error))?;
         Ok(deadline::wait(&mut started, left))
     }
 
