@@ -19,7 +19,8 @@
 //! (§8.1, step 4): as the refusal of the reason its code names, where the wire's registry holds
 //! one, and as a stop as not built otherwise, naming the code and the guard that refused, where one
 //! did. Such a stop is no promise that nothing was written. A late act's receipt says how its task
-//! had ended (`speak/late.rs`).
+//! had ended (`speak/late.rs`), and an apply's, where its plan's pass failed, how the plan ended
+//! (`speak/planned.rs`).
 //!
 //! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`, by the same
 //! reasons (`speak::reason`); it brings nothing up to date, so its stop is such a promise. A read and a
@@ -115,7 +116,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         let admission = (self.admit_asserted(&acting, &asserted, &made, &content)).await?;
         let late = self.late(&admission).await?;
-        Ok(acted(act, &made, admission)?.saying(late))
+        let ended = self.ended(&admission).await?;
+        Ok(acted(act, &made, admission)?.saying(late).ending(ended))
     }
 }
 

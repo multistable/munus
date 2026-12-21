@@ -28,5 +28,10 @@
     "example": "{\"id\":\"a1\",\"digest\":\"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e\",\"opened\":[],\"late\":true}",
     "because": "A late receipt says how its task had ended, never a bare yes.",
     "rust": "expected a member's name, not `true`"
+  },
+  {
+    "example": "{\"id\":\"a16\",\"digest\":\"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e\",\"opened\":[],\"ended\":{\"gated\":\"g3\",\"ending\":\"selection_cap\"}}",
+    "because": "How a plan ended at its pass carries the failed check's details, even when they are none.",
+    "rust": "missing field `details`"
   }
 ]
