@@ -186,3 +186,36 @@ fn an_unkept_server_s_ready_line_offers_the_help_that_shows_data() -> Result<(),
     assert!(options.get("data").is_some(), "{shown}");
     Ok(())
 }
+
+/// A production server's ready line offers nothing next, whatever it keeps: a session's
+/// credential there is its issuer's, and no `munus register --data` reaches it.
+///
+/// Scenario: a place of the test's own; `server.ready` for a production start whose settings, read
+/// from a file, keep what it serves in the place's data directory and name one issuer, listening at
+/// `7117`.
+///
+/// Expected behavior:
+/// - the start is production's, and keeps its data in a directory;
+/// - its ready line has no `next_actions`.
+#[test]
+fn a_production_server_s_ready_line_offers_nothing_next() -> Result<(), Failed> {
+    let place = Place::new("ready-production")?;
+    let data = place.root().join("data").to_string_lossy().into_owned();
+    let config = place.root().join("production.toml");
+    let settings = format!(
+        "mode = \"production\"\nowner = \"app:operator:7\"\n[store]\nkind = \"directory\"\ndata = {data:?}\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"https://platform.example\"\njwks = \"https://platform.example/keys\"\naudience = \"munus\"\nprefix = \"app\"\n"
+    );
+    std::fs::write(&config, settings)?;
+    let args = json!({ "config": config.to_string_lossy() });
+    let args: Map<String, Value> = serde_json::from_value(args)?;
+    let serve = Serve::read(&args, |_| Err(munus_cli::Error::Json))?;
+    let ready = Event::Ready(Ready::new(&serve, 7_117, None)).value();
+
+    assert_eq!(
+        (&ready["mode"], &ready["storage"]),
+        (&json!("production"), &json!("directory")),
+        "{ready:?}"
+    );
+    assert!(ready.get("next_actions").is_none(), "{ready:?}");
+    Ok(())
+}
