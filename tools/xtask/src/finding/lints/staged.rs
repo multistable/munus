@@ -193,8 +193,8 @@ registered! {
             rule: "Every test of a model's suite runs and passes: none fails, is skipped, deselected or expected to fail, and the suite collects them all.",
             reason: "so that the oracle the code is tested against is itself tested",
             fix: Fix::Said("Run the test the finding names in its model's folder with `uv run pytest`, and correct the test or the model."),
-            held: &["tools/xtask/src/stages/pytest.rs", "tools/xtask/src/stages/pytest/held.rs", "tools/xtask/src/stages/pytest/expected.rs"],
-            case: "tools/xtask/src/stages/pytest.rs::a_failed_test_is_found_at_the_line_that_raised",
+            held: &["tools/xtask/src/stages/suites/pytest.rs", "tools/xtask/src/stages/suites/pytest/held.rs", "tools/xtask/src/stages/suites/pytest/expected.rs"],
+            case: "tools/xtask/src/stages/suites/pytest.rs::a_failed_test_is_found_at_the_line_that_raised",
             shown: None,
         },
         /// `release`.
@@ -273,8 +273,8 @@ registered! {
             rule: "A model's lock file matches its `pyproject.toml`.",
             reason: "so that a model's suite runs with the packages it names",
             fix: Fix::Said("Run `uv lock` in the model's folder, and keep the lock in the change."),
-            held: &["tools/xtask/src/stages/pytest.rs"],
-            case: "tools/xtask/src/stages/pytest.rs::a_lock_that_does_not_match_the_project_is_a_finding_at_the_lock",
+            held: &["tools/xtask/src/stages/suites/pytest.rs"],
+            case: "tools/xtask/src/stages/suites/pytest.rs::a_lock_that_does_not_match_the_project_is_a_finding_at_the_lock",
             shown: None,
         },
     }

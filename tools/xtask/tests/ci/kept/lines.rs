@@ -13,7 +13,7 @@ use xtask::ci::shape::required::{Held, REQUIRED};
 use xtask::context::{Change, Context, Reads};
 use xtask::stage::Stage;
 use xtask::stages::nextest::Nextest;
-use xtask::stages::pytest::Pytest;
+use xtask::stages::suites::pytest::Pytest;
 use xtask::system::{Invocation, Output, RunError, System};
 
 /// A machine that records each program it is asked to start, answers it
