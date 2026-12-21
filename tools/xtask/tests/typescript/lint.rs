@@ -426,3 +426,52 @@ fn with_no_pnpm_the_member_s_checks_are_a_failed_tool_naming_doctor() {
     );
     assert_eq!(fake.lines("pnpm exec"), Vec::<String>::new());
 }
+
+/// The portal's install reads the settings that pnpm did not read as the member's does, and its
+/// build still runs.
+///
+/// Scenario: in git, a change of `site/sidebars.js` alone, in a tree with no member; the portal's
+/// `pnpm-workspace.yaml` names `minimumReleaseAg` at line 2 and its `package.json` holds a `pnpm`
+/// field at line 24; its install exits 0, printing the two warnings that pnpm 12.26.0 printed for
+/// them.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 1, with a `pnpm` finding at `site/package.json:24` and one at
+///   `site/pnpm-workspace.yaml:2`;
+/// - the portal's build runs.
+#[test]
+fn the_portal_s_install_finds_the_settings_pnpm_does_not_read() {
+    let fake = tree("M\0site/sidebars.js\0", Member::Absent)
+        .with_file(
+            "/r/site/pnpm-workspace.yaml",
+            include_str!("cases/pnpm/dropped-workspace.txt"),
+        )
+        .with_file(
+            "/r/site/package.json",
+            include_str!("cases/pnpm/dropped-package.txt"),
+        )
+        .answering(
+            "pnpm install",
+            Answer::Exits(
+                0,
+                include_str!("cases/pnpm/dropped-out.txt").to_owned(),
+                include_str!("cases/pnpm/dropped.txt").to_owned(),
+            ),
+        );
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    let places: Vec<&str> = (run.out.iter())
+        .filter(|line| line.starts_with("[pnpm]"))
+        .filter_map(|line| line.split(": ").next())
+        .collect();
+    assert_eq!(
+        places,
+        [
+            "[pnpm] site/package.json:24",
+            "[pnpm] site/pnpm-workspace.yaml:2"
+        ]
+    );
+    assert!(fake.ran("pnpm run build"));
+}
