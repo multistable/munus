@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus serve", "munus migrate"]
+text = "A store this release serves is written in spelling 7, with which its first start, and on Postgres `munus migrate`, marks the store before writing anything else; a store an earlier release wrote is read as it stands. 0.1.0-alpha.6 refuses a store so marked, `store_ahead`, before it says it is ready or writes anything, so the one way back is a copy of the store and its anchor taken, with the server stopped, before the upgrade: take that copy first (`docs/store.md`)."

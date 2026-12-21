@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 kind = "changed"
-breaks = false
+breaks = true
 surfaces = ["problem.v1", "description.v1", "munus describe", "munus-wire", "munus-client", "munus-client (Python)"]
-text = "A refusal's problem gives as its `type` its reason's permanent address, `https://w3id.org/munus/reasons/<reason>`, which redirects to the reason's page, and `munus describe <reason>` names the same address under `page`, where both named the page's place in the repository, ending `.md`. The pages stay where they are, so an address an earlier release gave still leads to its page. A program reads a refusal's `reason`, which does not change, and never its `type`."
+text = "A refusal's problem gives as its `type` its reason's permanent address, `https://w3id.org/munus/reasons/<reason>`, which redirects to the reason's page, and `munus describe <reason>` names the same address under `page`, where both named the page's place in the repository, `https://github.com/multistable/munus/blob/main/docs/reasons/<reason>.md`. The pages stay where they are, so an address an earlier release gave still leads to its page. A program that compared a problem's `type`, or the Python client's `Refused.page`, with the address an earlier release gave stops matching: it compares the refusal's `reason`, which does not change, or the new address, which is permanent."
