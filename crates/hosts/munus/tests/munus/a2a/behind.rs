@@ -159,7 +159,11 @@ fn peopled(runtime: &Runtime, name: &str, hands: &Hands) -> (Arc<Served>, Memory
         Space(Name("dev".to_owned())),
         Principal(Name("owner".to_owned())),
     );
-    let machine = Arc::new(Machine::new(place.open().unwrap(), MemoryAnchor::new(), setting));
+    let machine = Arc::new(Machine::new(
+        place.open().unwrap(),
+        MemoryAnchor::new(),
+        setting,
+    ));
     runtime.block_on(machine.make()).unwrap();
     let acts = [
         ("owner", act(RULE)),
