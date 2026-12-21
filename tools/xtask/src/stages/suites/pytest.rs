@@ -28,7 +28,6 @@
 pub mod counts;
 pub mod expected;
 pub mod held;
-pub mod program;
 
 pub use counts::{Counts, counts};
 
@@ -40,6 +39,7 @@ use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::junit::Failed;
 use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Decision, Kind, Stage};
+use crate::stages::suites::program;
 use crate::system::{Invocation, Output, System};
 
 /// pytest's exit code when it collected no test.
