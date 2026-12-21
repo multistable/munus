@@ -371,10 +371,11 @@ class Client:
         rule 7).
 
         `to` may be a list of seats, any sequence but a text, stated first as a list in its order:
-        the plane reads it as one selection and opens a task at each of its seats, its receipt
-        giving no outcome (§4.7, §13). A list that names no seat raises `EmptySelection`, and one
-        that names a seat twice `SelectionRepeats`, before anything is sent, as the plane refuses
-        each; the plane refuses a list beside `about` or `thread`, `about_on_a_selection`.
+        the plane reads it as one selection and opens a task at each of its seats, its receipt's
+        `opened` naming their message, the root of the copies, and giving no outcome (§4.7, §13). A
+        list that names no seat raises `EmptySelection`, and one that names a seat twice
+        `SelectionRepeats`, before anything is sent, as the plane refuses each; the plane refuses a
+        list beside `about` or `thread`, `about_on_a_selection`.
 
         `about` names a task: from one of its two seats to the other, what is sent joins the task
         while it is open, and the receipt's `opened` names the message; else it opens a new one.
