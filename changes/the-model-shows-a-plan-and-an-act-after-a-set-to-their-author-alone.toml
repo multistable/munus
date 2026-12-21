@@ -2,4 +2,4 @@
 kind = "fixed"
 breaks = false
 surfaces = ["kit"]
-text = "The reference model shows a plan, and an act that waits after a set, to their author's seat alone, as the specification gives the sight of a gated act (§8.3): no approval passes either, and the model had let the scope's owner see both, though its own `approve` gave the owner no power over them. Nothing else moves: the owner still sees an act that waits on a bare approval or on a judged clause, and `approve` answers as before. The kit holds five vectors more, each a send about a gated act, which the kernel does not build yet."
+text = "The reference model shows a plan, and an act that waits after a set, to their author's seat alone, as the specification gives the sight of a gated act (§8.3): no approval passes either, and the model had let the scope's owner see both, though its own `approve` gave the owner no power over them. Nothing else moves: the owner still sees an act that waits on a bare approval or on a judged clause, and `approve` answers as before. The kit holds seven vectors more, each a send about a gated act, which the kernel does not build yet."

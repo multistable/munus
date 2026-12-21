@@ -144,7 +144,7 @@ fn read() -> Result<Command, Error> {
             "munus read head --as owner",
             "munus read hold hold-1",
             "munus read card agent/bo",
-            "munus read gated 'gated act-1'",
+            "munus read gated gated-act-1",
         ],
         &[
             (Reason::Unavailable, "munus read task task-lost"),

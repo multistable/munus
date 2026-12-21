@@ -13,6 +13,7 @@ mod budget;
 mod budgets;
 mod examples;
 mod heard;
+mod ids;
 mod keys;
 mod measure;
 mod meter;

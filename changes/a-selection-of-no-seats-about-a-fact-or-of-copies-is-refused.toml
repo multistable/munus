@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-wire", "registry.v1", "problem.v1", "output.v1", "description.v1", "munus describe"]
+text = "A send to a selection of no seats is refused `empty_selection`, one to a selection that states what it is about `about_on_a_selection`, and one to a selection that states copies other than one, none included, `copies_on_a_selection`, as the specification says, where the kernel stopped each as not built; the registry holds the three reasons, each with its page."

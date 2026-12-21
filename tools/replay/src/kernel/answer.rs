@@ -361,7 +361,7 @@ fn made(space: &Kernel, handed: &mut Handed, word: &Name, n: u32) -> Id {
     let made = space.made.get(&word.0).copied().unwrap_or_default();
     let mine = handed.entry(word.0.clone()).or_default();
     *mine = (*mine).max(n);
-    Id(format!("{}-{}", word.0, made.saturating_add(u64::from(n))))
+    Id::made(word, made.saturating_add(u64::from(n)))
 }
 
 /// The digest of a selection: the text of its seats in their order, so that two lists of the same

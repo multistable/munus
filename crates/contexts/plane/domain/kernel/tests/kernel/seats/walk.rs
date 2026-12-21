@@ -306,7 +306,7 @@ impl Walk {
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
             Question::Made((word, n)) => known.put::<kind::Made>(
                 (word.clone(), *n),
-                Id(format!("hold-{}", self.holds + u64::from(*n))),
+                Id::made(word, self.holds + u64::from(*n)),
             ),
             Question::Epochs(_)
             | Question::Authorization(_)

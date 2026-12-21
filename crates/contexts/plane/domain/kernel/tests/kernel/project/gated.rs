@@ -39,10 +39,10 @@ const OTHERS: [(&str, &str); 4] = [
 const NOT_OWNER: [(&str, &str); 4] = [("bo", "bo"), ("cy", "cy"), ("ana", "x"), ("dd", "ana")];
 
 /// The id of the first gated act a space makes.
-const FIRST: &str = "gated act-1";
+const FIRST: &str = "gated-act-1";
 
 /// An id that names no gated act.
-const NONE: &str = "gated act-9";
+const NONE: &str = "gated-act-9";
 
 /// The stop of a read by one whose record would let a gated act pass.
 const WITNESS: NotBuilt = NotBuilt("a read of a gated act by one whose record would let it pass");
@@ -140,13 +140,13 @@ fn unseen(world: &World, reader: (&str, &str), id: &str) {
 /// Scenario: ana plans `x` to `agent/bo` and `agent/cy` as `agent/ana`; the plan waits, then has
 /// passed, then has ended, refused, then has ended, expired. In each position ana reads it as
 /// `agent/ana`; and bo as `agent/bo`, the space's owner as `agent/owner`, ana as `agent/x` and dd,
-/// who attends `agent/ana` too, as `agent/ana` each read it and `gated act-9`, which names nothing
+/// who attends `agent/ana` too, as `agent/ana` each read it and `gated-act-9`, which names nothing
 /// (§5: until it passes, only its author and its witnesses can see a gated act, and a plan waits
 /// on its author's own `apply`, which no witness's record passes; §8.1, whose before what).
 ///
 /// Expected behavior:
 /// - ana, as `agent/ana`, sees the plan whole, in its position;
-/// - each other reader's read of the plan equals its read of `gated act-9`, which is nothing.
+/// - each other reader's read of the plan equals its read of `gated-act-9`, which is nothing.
 #[test]
 fn a_plan_s_other_readers_see_of_it_what_they_see_of_no_gated_act() {
     let mut world = space();
@@ -243,14 +243,14 @@ fn the_draw_of_an_act_that_waits_on_apply_is_seen_by_its_author_alone() {
 /// every position.
 ///
 /// Scenario: the charter gates a send on cy's approval; ana sends `x` to bo as `agent/ana`, which
-/// waits as `gated act-1`; it waits, has passed, has ended, refused, and has ended, expired. In
+/// waits as `gated-act-1`; it waits, has passed, has ended, refused, and has ended, expired. In
 /// each, cy reads it as `agent/cy`; and bo as `agent/bo`, the space's owner as `agent/owner`, who
 /// stands in only where the gate names nobody, ana as `agent/x` and dd as `agent/ana` each read
-/// it and `gated act-9` (§5, §6.1, §6.3).
+/// it and `gated-act-9` (§5, §6.1, §6.3).
 ///
 /// Expected behavior:
 /// - cy's read stops as not built, as one whose record would let it pass;
-/// - each other reader's read of it equals its read of `gated act-9`.
+/// - each other reader's read of it equals its read of `gated-act-9`.
 #[test]
 fn a_named_witness_stops_and_a_party_the_gate_does_not_name_sees_nothing() {
     let mut world = space();
@@ -269,14 +269,14 @@ fn a_named_witness_stops_and_a_party_the_gate_does_not_name_sees_nothing() {
 /// not built; every other party sees of it what it sees of an id that names no gated act.
 ///
 /// Scenario: the charter gates a send on an approval that names nobody; ana sends `x` to bo as
-/// `agent/ana`, which waits as `gated act-1`; it waits, has passed, has ended, refused, and has
+/// `agent/ana`, which waits as `gated-act-1`; it waits, has passed, has ended, refused, and has
 /// ended, expired. In each, the space's owner reads it as `agent/owner`; and bo as `agent/bo`, cy
-/// as `agent/cy`, ana as `agent/x` and dd as `agent/ana` each read it and `gated act-9` (§5; §6.1:
+/// as `agent/cy`, ana as `agent/x` and dd as `agent/ana` each read it and `gated-act-9` (§5; §6.1:
 /// the owner stands in; §6.3: never the act's author's principal).
 ///
 /// Expected behavior:
 /// - the owner's read stops as not built, as one whose record would let it pass;
-/// - each other reader's read of it equals its read of `gated act-9`.
+/// - each other reader's read of it equals its read of `gated-act-9`.
 #[test]
 fn where_the_gate_names_nobody_the_owner_stops_and_another_party_sees_nothing() {
     let mut world = space();
@@ -304,13 +304,13 @@ fn asked(world: &World, (who, point): (&str, &str), of: Thing) -> Vec<String> {
 /// Scenario: in three spaces, ana makes as `agent/ana` a plan of `x` to `agent/bo` and
 /// `agent/cy`; a send of `x` to bo that the charter gates on cy's approval; and one it gates on an
 /// approval that names nobody. Each act waits, has passed, has ended, refused, and has ended,
-/// expired. In each, every reader above but the act's witness reads it and `gated act-9`, and
+/// expired. In each, every reader above but the act's witness reads it and `gated-act-9`, and
 /// reads the draw on `money` of each (§5; §8.1, whose before what: a reader that may not see a
 /// fact is answered as for one that does not exist).
 ///
 /// Expected behavior:
-/// - each reader's read of the act asks, round by round, the kinds its read of `gated act-9`
-///   asks, and so does its read of the act's draw against that of `gated act-9`.
+/// - each reader's read of the act asks, round by round, the kinds its read of `gated-act-9`
+///   asks, and so does its read of the act's draw against that of `gated-act-9`.
 #[test]
 fn a_reader_that_may_not_let_a_gated_act_pass_is_asked_what_it_is_asked_of_no_gated_act() {
     let spaces = [

@@ -352,17 +352,17 @@ fn the_caps_come_after_the_guards_on_messages_and_before_the_budget() {
 ///
 /// Scenario: the caps of unattended and of gated tasks at 1, with no share, and the charter's clause
 /// `two eyes` gating every send on the owner's approval. ana sends `a`, `b` and `c` to bo, each
-/// waiting as `gated act-1` to `gated act-3`; the owner approves `gated act-1`, then `gated act-2`,
-/// then `gated act-3`; ana then sends `d` to bo (§5; §6.7; §8.1, step 5 run again at the pass; the
+/// waiting as `gated-act-1` to `gated-act-3`; the owner approves `gated-act-1`, then `gated-act-2`,
+/// then `gated-act-3`; ana then sends `d` to bo (§5; §6.7; §8.1, step 5 run again at the pass; the
 /// text's table of the places that read two ways: "a gated task that starts: its entry | `pass`
 /// naming the task").
 ///
 /// Expected behavior:
 /// - `a`, `b` and `c` are admitted, each opening no task;
-/// - the approval of `gated act-1` records the plane's `pass` and ana's `send`, `task-1` waiting;
-/// - that of `gated act-2` records the `pass`, ana's `send` and a `gate` stating `cap`, `task-2`
+/// - the approval of `gated-act-1` records the plane's `pass` and ana's `send`, `task-1` waiting;
+/// - that of `gated-act-2` records the `pass`, ana's `send` and a `gate` stating `cap`, `task-2`
 ///   gated;
-/// - that of `gated act-3` records the `pass` and the plane's `end` stating `cap`, opening nothing;
+/// - that of `gated-act-3` records the `pass` and the plane's `end` stating `cap`, opening nothing;
 /// - `d` is refused `cap` at its admission, under the rule `open tasks`;
 /// - two tasks are open, the first waiting and the second gated, and bo's head is served the
 ///   first alone.
@@ -371,7 +371,7 @@ fn a_gated_act_meets_the_caps_at_its_admission_and_again_at_its_pass() {
     let mut world = world(caps(1, Some(1), None));
     world.charter = vec![gating(&[])];
     let approve = |world: &mut World, k: usize| {
-        let approval = Witnessed::Approval(Id(format!("gated act-{k}")));
+        let approval = Witnessed::Approval(Id(format!("gated-act-{k}")));
         after_the_first(&world.act("owner", None, Stated::Witness(approval)))
     };
     let acts = |words: &[(Act, Vec<Said>)]| words.iter().map(|(act, _)| *act).collect::<Vec<_>>();

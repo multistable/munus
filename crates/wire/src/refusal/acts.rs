@@ -175,7 +175,7 @@ impl Refusal {
     /// ```
     /// use munus_wire::{Ended, Open, Reason, Refusal, Text};
     ///
-    /// let mut ended = Ended::new(Text::new("gated act-1")?, Text::new("undeclared")?);
+    /// let mut ended = Ended::new(Text::new("gated-act-1")?, Text::new("undeclared")?);
     /// ended.details.insert("nearest".to_owned(), serde_json::json!(["agent"]));
     /// let refusal = Refusal::plan_ended_as(&ended.ending, &ended.details);
     /// assert_eq!(refusal.reason(), &Open::Known(Reason::PlanEnded));
