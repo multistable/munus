@@ -24,15 +24,24 @@ const MANIFEST: &str = "/r/sdk/typescript/package.json";
 const PROGRAM: &str = r#"{"reason":"compiler-artifact","target":{"name":"munus","kind":["bin"]},"profile":{"test":false},"executable":"/r/target/debug/munus"}
 "#;
 
-/// The fake tree in git with `tracked` changed, as git writes it, the member when `member`, and
-/// the program built.
-fn tree(tracked: &str, member: bool) -> Fake {
-    let fake = Fake::clean()
-        .in_git(tracked, "")
-        .answering("--no-run --workspace --message-format json", exits(0, PROGRAM));
-    if member {
-        fake.with_file(MANIFEST, "{}\n")
-    } else {
-        fake
+/// Whether the fake tree holds the member `sdk/typescript`.
+#[derive(Clone, Copy, Debug)]
+enum Member {
+    /// The tree holds it, its `package.json` among its files.
+    Held,
+    /// No folder under `sdk/` holds a `package.json`.
+    Absent,
+}
+
+/// The fake tree in git with `tracked` changed, as git writes it, `member` held or not, and the
+/// program built.
+fn tree(tracked: &str, member: Member) -> Fake {
+    let fake = Fake::clean().in_git(tracked, "").answering(
+        "--no-run --workspace --message-format json",
+        exits(0, PROGRAM),
+    );
+    match member {
+        Member::Held => fake.with_file(MANIFEST, "{}\n"),
+        Member::Absent => fake,
     }
 }

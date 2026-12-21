@@ -55,7 +55,9 @@ pub fn holds_tests(path: &str) -> bool {
     match file.extension().and_then(|extension| extension.to_str()) {
         Some("rs") => true,
         Some("py") => stem.starts_with("test_") || stem.ends_with("_test"),
-        Some("ts") => stem.ends_with(".test"),
+        Some("ts") => Path::new(stem)
+            .extension()
+            .is_some_and(|extension| extension == "test"),
         Some(_) | None => false,
     }
 }
@@ -366,7 +368,9 @@ mod tests {
             ]
         );
         assert_eq!(
-            named("sdk/typescript/tests/digest.test.ts::a_digest_is_stable moved to the wire's tests"),
+            named(
+                "sdk/typescript/tests/digest.test.ts::a_digest_is_stable moved to the wire's tests"
+            ),
             Vec::<String>::new()
         );
     }

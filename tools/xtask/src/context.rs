@@ -210,8 +210,9 @@ impl Context {
         let mut context = Self::from_metadata(&output.stdout, &cargo).map_err(|why| {
             ToolFailure::new("cargo", &format!("`cargo metadata` printed {why}"), fix)
         })?;
-        context.models = holding(system, &context.root, &[MODELS, SDK, EXAMPLES], "pyproject.toml");
-        context.node_projects = holding(system, &context.root, &[SDK], "package.json");
+        let root = &context.root;
+        context.models = holding(system, root, &[MODELS, SDK, EXAMPLES], "pyproject.toml");
+        context.node_projects = holding(system, root, &[SDK], "package.json");
         Ok(context)
     }
 

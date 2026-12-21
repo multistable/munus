@@ -3,6 +3,7 @@
 //! `<language>-<fact>`, in a module of their own.
 
 use std::borrow::Cow;
+use std::path::Path;
 
 /// The rules that ast-grep runs to read the facts, each `<language>-<fact>`.
 /// A test is read by the text by which `TEST-005` and `TEST-017` read one,
@@ -292,7 +293,7 @@ rule:
 /// The rules that read a TypeScript file's facts, given to ast-grep beside
 /// [`RULES`] only for a scan of a TypeScript file ([`over`]).
 // jscpd:ignore-start: as for `RULES`
-pub const TYPESCRIPT: &str = r#"id: typescript-file
+pub const TYPESCRIPT: &str = r"id: typescript-file
 language: TypeScript
 rule:
   kind: program
@@ -345,7 +346,7 @@ language: TypeScript
 rule:
   kind: comment
   regex: ^[^\p{Alphabetic}]*ast-grep-ign0re
-"#;
+";
 // jscpd:ignore-end
 
 /// The rules for a scan of `files`: [`RULES`], and [`TYPESCRIPT`] beside them
@@ -353,7 +354,11 @@ rule:
 /// is given [`RULES`] alone, the command that its recorded cases hold.
 #[must_use]
 pub fn over(files: &[String]) -> Cow<'static, str> {
-    if files.iter().any(|file| file.ends_with(".ts")) {
+    if (files.iter()).any(|file| {
+        Path::new(file)
+            .extension()
+            .is_some_and(|extension| extension == "ts")
+    }) {
         Cow::Owned(format!("{RULES}---\n{TYPESCRIPT}"))
     } else {
         Cow::Borrowed(RULES)

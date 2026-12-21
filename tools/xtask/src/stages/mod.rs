@@ -17,10 +17,10 @@ pub mod graph;
 pub mod guides;
 pub mod jscpd;
 pub mod nextest;
-pub mod suites;
 pub mod replay;
 pub mod reuse;
 pub mod site;
+pub mod suites;
 
 use std::path::Path;
 

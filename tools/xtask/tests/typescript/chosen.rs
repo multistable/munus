@@ -4,11 +4,11 @@
 //! no folder under `sdk/` holds a `package.json`.
 
 use crate::fake::run;
-use crate::tree;
+use crate::{Member, tree};
 
 /// Returns whether Node's test runner ran for a change of the one path `tracked`, as git writes
-/// it, in the fake tree, with the member when `member`.
-fn tested(tracked: &str, member: bool) -> bool {
+/// it, in the fake tree, `member` held or not.
+fn tested(tracked: &str, member: Member) -> bool {
     let fake = tree(tracked, member);
     run("verify --tests", &fake);
     fake.ran("node --test")
@@ -33,8 +33,14 @@ fn the_member_s_suite_runs_for_its_folder_and_the_crates_and_none_runs_without_a
         "M\0sdk/typescript/src/index.ts\0",
     ];
 
-    let with: Vec<bool> = changes.iter().map(|path| tested(path, true)).collect();
-    let without: Vec<bool> = changes.iter().map(|path| tested(path, false)).collect();
+    let with: Vec<bool> = changes
+        .iter()
+        .map(|path| tested(path, Member::Held))
+        .collect();
+    let without: Vec<bool> = changes
+        .iter()
+        .map(|path| tested(path, Member::Absent))
+        .collect();
 
     assert_eq!(with, [true, false, true]);
     assert_eq!(without, [false, false, false]);

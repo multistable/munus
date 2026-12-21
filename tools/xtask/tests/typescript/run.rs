@@ -6,7 +6,7 @@
 use xtask::finding::Exit;
 
 use crate::fake::{Answer, Fake, exits, run, tool_lines};
-use crate::tree;
+use crate::{Member, tree};
 
 /// Where the stage has Node write its report.
 const REPORT: &str = "/r/target/xtask/node/sdk-typescript.xml";
@@ -53,7 +53,7 @@ const ALONE_REPORT: &str = "/r/target/xtask/node/sdk-typescript-alone.xml";
 /// The tree in git with the member, a change of one of its files, the program built, and Node
 /// writing `report`.
 fn member(report: &str) -> Fake {
-    tree("M\0sdk/typescript/src/index.ts\0", true).with_file(REPORT, report)
+    tree("M\0sdk/typescript/src/index.ts\0", Member::Held).with_file(REPORT, report)
 }
 
 /// The suite runs under Node's own runner with the stage's arguments alone: no variable of the
@@ -151,7 +151,11 @@ fn a_case_skipped_or_left_to_do_is_a_finding_at_its_file() {
     let run = run("verify --tests", &fake);
 
     let fix = "Remove what skips it or leaves it to do, and let it pass or fail; a test that must go is removed, with a `Test-Change` trailer that names it.";
-    let at = |said: &str| format!("[node] sdk/typescript/tests/skip.test.ts:1: The test {said}, so the run holds no result of it. — fix: {fix}");
+    let at = |said: &str| {
+        format!(
+            "[node] sdk/typescript/tests/skip.test.ts:1: The test {said}, so the run holds no result of it. — fix: {fix}"
+        )
+    };
     assert_eq!(run.exit, Exit::Findings);
     assert_eq!(
         run.out,
@@ -305,7 +309,7 @@ fn node_missing_is_a_failed_tool_whose_fix_names_its_pin() {
 ///   fix is to run the suite in `sdk/typescript` and remove what keeps it from writing one.
 #[test]
 fn a_run_that_passed_and_wrote_no_report_is_a_failed_tool() {
-    let fake = tree("M\0sdk/typescript/src/index.ts\0", true);
+    let fake = tree("M\0sdk/typescript/src/index.ts\0", Member::Held);
 
     let run = run("verify --tests", &fake);
 
