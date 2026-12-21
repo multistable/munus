@@ -12,14 +12,16 @@
 //! What `cargo xtask explain` answers from the registry of lints is
 //! [`explain`]'s, the semantic tier, `cargo xtask semantic`, is
 //! [`semantic`], the merge of a pull request, `cargo xtask land`, is
-//! [`land`], and what answers an agent's session, `cargo xtask hook`, is
-//! [`hook`].
+//! [`land`], the read of a head against git's own merge,
+//! `cargo xtask remainder`, is [`remainder`], and what answers an agent's
+//! session, `cargo xtask hook`, is [`hook`].
 
 pub mod a2a_kit;
 pub mod commands;
 pub mod explain;
 pub mod hook;
 pub mod land;
+pub mod remainder;
 pub mod semantic;
 
 pub use commands::{COMMANDS, Listed};
@@ -89,6 +91,9 @@ pub enum Command {
     },
     /// Merge a pull request, or refuse and name the move.
     Land(land::Asked),
+    /// Show how a head differs from git's own merge of the commit that was
+    /// read with `main`.
+    Remainder(remainder::Asked),
     /// Answer an agent's session at one of its moments.
     Hook(hook::Asked),
     /// Run A2A's conformance kit against the workspace's munus, and hold its result to
@@ -379,6 +384,7 @@ mod tests {
             Command::Ci(_) => Some("ci"),
             Command::Semantic { .. } => Some("semantic"),
             Command::Land(_) => Some("land"),
+            Command::Remainder(_) => Some("remainder"),
             Command::Hook(_) => Some("hook"),
             Command::A2aKit { .. } => Some("a2a-kit"),
         }
@@ -388,8 +394,8 @@ mod tests {
     ///
     /// Scenario: one command line for each kind of command the tool reads, as
     /// the hubs quote them: `verify`, `gen`, `doctor`, `explain`,
-    /// `ci shape`, `semantic`, `land 7 --message m.txt`,
-    /// `hook stop --host claude` and `a2a-kit`; each command read is named by its word through a match that names every
+    /// `ci shape`, `semantic`, `land 7 --message m.txt`, `remainder` with
+    /// two full ids, `hook stop --host claude` and `a2a-kit`; each command read is named by its word through a match that names every
     /// kind, so that a kind added later is named here before the tests build.
     ///
     /// Expected behavior:
@@ -405,6 +411,7 @@ mod tests {
             "ci shape",
             "semantic",
             "land 7 --message m.txt",
+            "remainder 1111111111111111111111111111111111111111 2222222222222222222222222222222222222222",
             "hook stop --host claude",
             "a2a-kit",
         ]
@@ -456,14 +463,14 @@ mod tests {
     /// - `fmt` is refused with
     ///   `` `fmt` names no command of `cargo xtask`, and none begins with the same letter. ``,
     ///   and the fix that names every command:
-    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.``;
+    ///   ``Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask remainder`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.``;
     /// - `Verify`, `-h` and the empty word get the fix of `fmt`;
     /// - `help` begins as `hook` does, and its fix names `hook` and still
     ///   says that `cargo xtask` lists every command.
     #[test]
     fn a_word_that_names_no_command_is_answered_with_those_that_begin_with_its_letter() {
         let refused = |args: &[String]| parse(args).expect_err("it names no command");
-        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.";
+        let every = "Run `cargo xtask verify`, `cargo xtask gen`, `cargo xtask doctor`, `cargo xtask explain`, `cargo xtask ci`, `cargo xtask semantic`, `cargo xtask land`, `cargo xtask remainder`, `cargo xtask hook` or `cargo xtask a2a-kit`; `cargo xtask` lists every command with what it does.";
 
         let verfy = refused(&words("verfy"));
         assert_eq!(

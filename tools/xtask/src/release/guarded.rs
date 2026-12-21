@@ -15,10 +15,12 @@
 //! states, [`reach`] that every job a stated job reads is stated too,
 //! [`sums`] that the sums are uploaded once, [`configured`] what
 //! configures a credentialed job from beyond `packaging/` and `.github/`,
-//! [`main_image`] the workflow of the image of each push to `main`, whole,
+//! [`main_image`] the workflow of the image of each push to `main`, and
+//! [`ci_images`] that of the copies of CI's images, each whole ([`whole`]),
 //! and [`login`] that an attestation pushed to a registry follows a login
 //! to it in Docker's own file, in every workflow.
 
+pub mod ci_images;
 pub mod configured;
 pub mod login;
 pub mod main_image;
@@ -26,6 +28,7 @@ pub mod minted;
 pub mod reach;
 pub mod stated;
 pub mod sums;
+pub mod whole;
 
 use serde_json::Value;
 

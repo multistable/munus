@@ -199,6 +199,7 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             let landed = args::land::run(&asked, &context, system);
             land(&landed, asked.format, out, err)
         }
+        Command::Remainder(asked) => remainder(&asked, &context, system, (out, err)),
         Command::A2aKit { file, munus } => {
             a2a_kit(&context, system, (file, munus.as_deref()), (out, err))
         }
@@ -214,8 +215,30 @@ fn a2a_kit(
     (out, err): (&mut dyn Write, &mut dyn Write),
 ) -> Exit {
     let (lines, outcome) = args::a2a_kit::run(context, system, file, munus);
-    match print(&lines, out) {
-        Exit::Clean => finish(&outcome, Format::Text, out, err),
+    lines_then(&lines, &outcome, out, err)
+}
+
+/// Runs `cargo xtask remainder`, prints its lines, then its outcome, and
+/// returns its exit.
+fn remainder(
+    asked: &args::remainder::Asked,
+    context: &Context,
+    system: &dyn System,
+    (out, err): (&mut dyn Write, &mut dyn Write),
+) -> Exit {
+    let (lines, outcome) = args::remainder::run(asked, context, system);
+    lines_then(&lines, &outcome, out, err)
+}
+
+/// Prints a command's lines, then its outcome, and returns its exit.
+fn lines_then(
+    lines: &[String],
+    outcome: &Outcome,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Exit {
+    match print(lines, out) {
+        Exit::Clean => finish(outcome, Format::Text, out, err),
         exit @ (Exit::Findings | Exit::ToolFailed | Exit::Unanswered) => exit,
     }
 }
