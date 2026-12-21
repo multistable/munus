@@ -2,12 +2,12 @@
 //! A plan of a send to a hundred and twenty keys behind one door, through the built program (§4.7,
 //! §5, §8.4): made, and read by its author, whose form hashes to its digest; applied by its author
 //! alone, which hands each key its task once, its sender's wait on the message listing each task in
-//! the plan's order; and a second apply refused, the plan having passed. A plan whose expiry has
-//! passed ends, its author told, and a later apply of it is refused; and one whose pass fails ends
-//! with the code of the check that failed, which its author reads. The journey is the embedded
-//! store's here, behind a door, and Postgres's in `postgres/planned.rs`, with none: each hand is an
-//! entry, and 120 of them take longer on Postgres than a test may (TEST-027). An apply whose answer
-//! was lost across a kill is `restarted/planned.rs`'s.
+//! the plan's order; and a second apply refused, the plan having passed. Apart from it, a plan
+//! whose expiry has passed ends, its author told, and a later apply of it is refused; and one whose
+//! pass fails ends with the code of the check that failed, which its author reads. Both are the
+//! embedded store's here, the journey behind a door, and Postgres's in `postgres/planned.rs`, with
+//! none: each hand is an entry, and 120 of them take longer on Postgres than a test may
+//! (TEST-027). An apply whose answer was lost across a kill is `restarted/planned.rs`'s.
 
 use std::time::Duration;
 
@@ -175,12 +175,11 @@ pub fn served(start: &impl Fn() -> Running, door: Option<&Door>) -> (Running, Cl
 
 /// Plays the journey on the server `start` starts, the runtime's door opened where `handed` is
 /// [`Handed::ByDoor`]: ana plans `status?` to the 120 keys and reads the plan; bo applies its
-/// digest; ana applies it, and a door is rung; ana waits on the message and applies it again; bo plans to ana with an expiry already past, reads his head until it is
-/// told, and applies that plan; bo plans to two keys, the owner lets a selection hold one seat, bo
-/// applies the plan and reads it. Returns what each came to.
+/// digest; ana applies it, and a door is rung; ana waits on the message and applies it again.
+/// Returns what each came to.
 pub fn planned_and_applied(start: impl Fn() -> Running, handed: Handed) -> Value {
     let door = matches!(handed, Handed::ByDoor).then(Door::open);
-    let (running, ana, bo) = served(&start, door.as_ref());
+    let (_running, ana, bo) = served(&start, door.as_ref());
     let keys = keys();
     let (digest, plan) = made(&ana, &planned("p1", "ana", &keys, &[]));
     let read_plan = gated(&ana, "ana", &plan);
@@ -200,21 +199,6 @@ pub fn planned_and_applied(start: impl Fn() -> Running, handed: Handed) -> Value
     });
     let waited = listed(&ana, "ana");
     let again = refused(acted(&ana, &apply("a2", "ana", &digest)));
-    let past = [json!(["expires", "1"])];
-    let (late, expiring) = made(&bo, &planned("q1", "bo", &["agent/ana".to_owned()], &past));
-    let ending = json!({"word": "ending", "fact": expiring});
-    let told = eventually(|| {
-        let head =
-            serde_json::to_value(read(&bo, "bo", Thing::Head(Text::new("agent/bo").unwrap())));
-        head.unwrap()["head"]["items"]
-            .as_array()
-            .is_some_and(|items| items.contains(&ending))
-    });
-    let expired = refused(acted(&bo, &apply("b2", "bo", &late)));
-    let (failing, ended) = made(&bo, &planned("q2", "bo", &keys[..2], &[]));
-    running.client("owner").act(&dev(), &act(ONE)).unwrap();
-    acted(&bo, &apply("b3", "bo", &failing)).unwrap();
-    let read_ended = gated(&bo, "bo", &ended);
 
     let tos: Vec<&str> = waited.iter().map(|(to, _)| to.as_str()).collect();
     json!({
@@ -224,8 +208,6 @@ pub fn planned_and_applied(start: impl Fn() -> Running, handed: Handed) -> Value
         "rung": bells,
         "waited": [waited.len(), tos == keys],
         "again": again,
-        "expired": [told, expired],
-        "ended": [read_ended["state"], read_ended["ending"]],
     })
 }
 
@@ -242,13 +224,48 @@ pub fn as_planned(handed: Handed) -> Value {
         "rung": rung,
         "waited": [ADDRESSES, true],
         "again": ["plan_ended", "passed"],
+    })
+}
+
+/// Plays the two ways a plan ends other than by its pass on the server `start` starts, where the
+/// runtime opens no door: bo plans to ana with an expiry already past, reads his head until it is
+/// told, and applies that plan; bo plans to two keys, the owner lets a selection hold one seat, bo
+/// applies the plan and reads it. Returns what each came to.
+pub fn ended_otherwise(start: impl Fn() -> Running) -> Value {
+    let (running, _ana, bo) = served(&start, None);
+    let past = [json!(["expires", "1"])];
+    let (late, expiring) = made(&bo, &planned("q1", "bo", &["agent/ana".to_owned()], &past));
+    let ending = json!({"word": "ending", "fact": expiring});
+    let told = eventually(|| {
+        let head =
+            serde_json::to_value(read(&bo, "bo", Thing::Head(Text::new("agent/bo").unwrap())));
+        head.unwrap()["head"]["items"]
+            .as_array()
+            .is_some_and(|items| items.contains(&ending))
+    });
+    let expired = refused(acted(&bo, &apply("b2", "bo", &late)));
+    let (failing, ended) = made(&bo, &planned("q2", "bo", &keys()[..2], &[]));
+    running.client("owner").act(&dev(), &act(ONE)).unwrap();
+    acted(&bo, &apply("b3", "bo", &failing)).unwrap();
+    let read_ended = gated(&bo, "bo", &ended);
+
+    json!({
+        "expired": [told, expired],
+        "ended": [read_ended["state"], read_ended["ending"]],
+    })
+}
+
+/// What [`ended_otherwise`] comes to: the plan whose expiry passed told and refused as expired, and
+/// the plan whose pass failed read `ended` with the code of the check that failed.
+pub fn as_ended() -> Value {
+    json!({
         "expired": [true, ["plan_ended", "expired"]],
         "ended": ["ended", "selection_cap"],
     })
 }
 
 /// A plan of 120 keys behind one door is made, read and applied by its author alone, handing each
-/// key its task once; a plan whose expiry passed, or whose pass fails, ends, as its author reads.
+/// key its task once.
 ///
 /// Scenario: the built program in memory, whose development settings let a bell reach `127.0.0.1`;
 /// a door there that answers each bell `taken`. The owner declares `agent` and `review`, whose
@@ -263,14 +280,29 @@ pub fn as_planned(handed: Handed) -> Value {
 /// - bo's apply of its digest is refused `plan_digest`, as no plan of his;
 /// - ana's apply hands each of the 120 keys its task once, and her wait on the message lists 120
 ///   tasks, each at its key in the plan's order; her second apply is refused `plan_ended`,
-///   `passed`;
-/// - bo's plan whose expiry passed ends, his head told `ending`, and his apply of it is refused
-///   `plan_ended`, `expired`;
-/// - bo's plan of two keys, applied once a selection holds one seat at most, reads `ended`, with
-///   the ending `selection_cap`.
+///   `passed`.
 #[test]
 fn a_plan_of_120_keys_is_applied_by_its_author_alone_and_each_key_is_handed_once() {
     let came = planned_and_applied(|| Running::start(&["--port", "0"]), Handed::ByDoor);
 
     assert_eq!(came, as_planned(Handed::ByDoor));
+}
+
+/// A plan whose expiry passed, and one whose pass fails, each end, and their author reads how.
+///
+/// Scenario: the built program in memory, set up as for the plan of 120 keys, but that the runtime
+/// opens no door; then [`ended_otherwise`]: bo's plan to `agent/ana` whose expiry is already past,
+/// and bo's plan to two keys, applied once the owner lets a selection hold one seat at most (§5,
+/// §6.7; §13, the read `{gated}`).
+///
+/// Expected behavior:
+/// - bo's plan whose expiry passed ends, his head told `ending`, and his apply of it is refused
+///   `plan_ended`, `expired`;
+/// - bo's plan of two keys, applied once a selection holds one seat at most, reads `ended`, with
+///   the ending `selection_cap`.
+#[test]
+fn a_plan_ends_when_its_expiry_passes_or_its_pass_fails_and_its_author_reads_how() {
+    let came = ended_otherwise(|| Running::start(&["--port", "0"]));
+
+    assert_eq!(came, as_ended());
 }

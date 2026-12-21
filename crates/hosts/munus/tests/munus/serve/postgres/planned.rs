@@ -6,7 +6,9 @@
 
 use std::path::PathBuf;
 
-use super::super::regions::planned::{Handed, as_planned, planned_and_applied};
+use super::super::regions::planned::{
+    Handed, as_ended, as_planned, ended_otherwise, planned_and_applied,
+};
 use super::super::restarted::planned::{applied_across_a_kill, applied_once};
 use super::super::running::Running;
 use super::sql::Database;
@@ -26,7 +28,7 @@ fn migrated_in(word: &str) -> PathBuf {
 }
 
 /// A plan of 120 keys is made, read and applied by its author alone on Postgres, opening each key
-/// its task once; a plan whose expiry passed, or whose pass fails, ends, as its author reads.
+/// its task once.
 ///
 /// Scenario: an empty schema, migrated; a server of development on it, where the runtime takes
 /// the keys and opens no door; then the journey [`planned_and_applied`] (§4.7, §5, §6.7; §13, the
@@ -34,8 +36,7 @@ fn migrated_in(word: &str) -> PathBuf {
 ///
 /// Expected behavior:
 /// - as on the embedded store, no door rung: the plan read and applied by ana alone, its 120 tasks
-///   listed in the plan's order, a second apply refused as passed, an expired plan told and
-///   refused as expired, and a plan whose pass failed read `ended` with `selection_cap`.
+///   listed in the plan's order, and a second apply refused as passed.
 #[test]
 fn a_plan_of_120_keys_is_applied_by_its_author_alone_on_postgres() {
     let folder = migrated_in("planned");
@@ -44,6 +45,24 @@ fn a_plan_of_120_keys_is_applied_by_its_author_alone_on_postgres() {
     let came = planned_and_applied(start, Handed::Never);
 
     assert_eq!(came, as_planned(Handed::Never));
+}
+
+/// A plan whose expiry passed, and one whose pass fails, each end on Postgres, and their author
+/// reads how.
+///
+/// Scenario: an empty schema, migrated; a server of development on it, where the runtime takes
+/// the keys and opens no door; then [`ended_otherwise`] (§5, §6.7; §13, the read `{gated}`).
+///
+/// Expected behavior:
+/// - as on the embedded store: an expired plan told and refused as expired, and a plan whose pass
+///   failed read `ended` with `selection_cap`.
+#[test]
+fn a_plan_ends_when_its_expiry_passes_or_its_pass_fails_on_postgres() {
+    let folder = migrated_in("ended");
+
+    let came = ended_otherwise(|| Running::start_in(&folder, &["--config", "munus.toml"]));
+
+    assert_eq!(came, as_ended());
 }
 
 /// An apply whose answer was lost before a kill is answered at its retries after the start again,
