@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# The rules by which ast-grep reads a TypeScript member's tests and their docs
+# for TEST-005, which `docstring.rs` beside this file judges.
+# `docstring-typescript-test` matches each test and names it by its string: a
+# call of `test` (or `test.skip`, `test.todo`, `test.only`) standing as a
+# statement at the file's top level, as the facts of `known` read one.
+# `docstring-typescript-doc` matches a `/** … */` comment that stands just
+# above such a statement, the test's doc; a test with any other comment there,
+# or none, has no doc. A test in a `describe`, which the member writes none
+# of, is not seen.
+id: docstring-typescript-test
+language: TypeScript
+rule:
+  kind: expression_statement
+  inside: { kind: program }
+  has:
+    kind: call_expression
+    all:
+      - has: { field: function, regex: '^test(\.(skip|todo|only))?$' }
+      - has:
+          field: arguments
+          has: { nthChild: 1, kind: string, pattern: $NAME }
+---
+id: docstring-typescript-doc
+language: TypeScript
+rule:
+  kind: comment
+  regex: ^/\*\*
+  inside: { kind: program }
+  precedes:
+    kind: expression_statement
+    has:
+      kind: call_expression
+      all:
+        - has: { field: function, regex: '^test(\.(skip|todo|only))?$' }
+        - has:
+            field: arguments
+            has: { nthChild: 1, kind: string }

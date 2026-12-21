@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match LINTS-002-typescript, and each of `invalid` must.
+id: LINTS-002-typescript
+valid:
+  - |
+    // oxlint-disable-next-line no-console -- the command prints its own report
+    console.log("done");
+  - |
+    const value = read(); // oxlint-disable-line typescript/no-explicit-any -- the wire's JSON is untyped here
+  - |
+    // oxlint-disable-next-line no-console, no-debugger -- a step kept to show the order
+    console.log("step");
+  - |
+    // @ts-expect-error the old signature takes no second argument
+    call(1, 2);
+  - |
+    // A comment that says oxlint-disable in a sentence is no suppression.
+    run();
+invalid:
+  - |
+    // oxlint-disable-next-line no-console
+    console.log("done");
+  - |
+    // oxlint-disable-next-line -- no rule named
+    console.log("done");
+  - |
+    /* oxlint-disable */
+    console.log("a whole file");
+  - |
+    // oxlint-disable no-console
+    console.log("the rest of the file");
+  - |
+    // eslint-disable-next-line no-console -- the member runs no ESLint
+    console.log("done");
+  - |
+    // @ts-expect-error
+    call(1, 2);

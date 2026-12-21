@@ -31,10 +31,15 @@ use serde_json::Value;
 use crate::context::Context;
 use crate::finding::lints::{House, Lint, Staged};
 use crate::finding::{Code, Finding, Outcome, relative};
-use crate::rules::{crate_folders, docstring, parser};
-use crate::stage::tool::at_file;
+use crate::rules::{crate_folders, docstring, node_folders, parser, scan};
+use crate::stage::tool::{Tool, at_file};
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, PARSER_FOLDER, Parser, System};
+
+mod silenced;
+
+use silenced::silenced;
+pub use silenced::suppressions;
 
 /// The folder of the rules' configuration, under this crate's folder.
 pub const FOLDER: &str = PARSER_FOLDER;
@@ -50,11 +55,6 @@ pub const SUPPRESSION: House = House::Lints002;
 
 /// The kinds of the syntax tree that hold a comment, a doc comment among them.
 const COMMENTS: &str = "line_comment, block_comment";
-
-/// The word that makes a comment a suppression, when it opens the comment's
-/// text: what ast-grep 0.51.3 reads as one (`is_suppression_comment` in
-/// `ast-grep-config`'s `combined.rs`).
-const IGNORE: &str = "ast-grep-ignore";
 
 /// The rules that ast-grep adds of its own, about its suppression comments:
 /// each comment they report is a finding of [`SUPPRESSION`] already.
@@ -92,24 +92,29 @@ impl Stage for Structural {
             Ok(output) => tool.judge(&test, &output, failed_cases(&output.stdout, &folder)),
             Err(failed) => failed,
         });
+        let members = node_folders(context);
+        if !members.is_empty() {
+            outcome.absorb(scanned(&tool, system, context, &folder, &members));
+            let typescript = &docstring::TYPESCRIPT;
+            outcome.absorb(docstring::judged(
+                &tool, system, context, typescript, &members,
+            ));
+            outcome.absorb(silenced(
+                &tool,
+                system,
+                context,
+                ("typescript", "comment"),
+                &members,
+            ));
+        }
         let crates = crate_folders(context);
         if crates.is_empty() {
-            return outcome.noted(parser::ALONE.to_owned());
-        }
-        let mut args = vec!["--json=stream"];
-        args.extend(crates.iter().map(String::as_str));
-        let scan = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
-        outcome.absorb(match tool.launch(system, &scan) {
-            Ok(output) => {
-                let lints = lints(system, &context.root, &folder);
-                let found = matches(&output.stdout, &context.root)
-                    .into_iter()
-                    .map(|finding| named(finding, &lints))
-                    .collect();
-                tool.judge(&scan, &output, found)
+            if members.is_empty() {
+                return outcome.noted(parser::ALONE.to_owned());
             }
-            Err(failed) => failed,
-        });
+            return outcome;
+        }
+        outcome.absorb(scanned(&tool, system, context, &folder, &crates));
         outcome.absorb(docstring::judged(
             &tool,
             system,
@@ -117,28 +122,39 @@ impl Stage for Structural {
             &docstring::RUST,
             &crates,
         ));
-        let mut args = vec!["--lang", "rust", "--kind", COMMENTS, "--json=stream"];
-        args.extend(crates.iter().map(String::as_str));
-        let comments = Invocation::parser(Parser::Run, &context.home, &args, &context.root);
-        outcome.absorb(match tool.launch(system, &comments) {
-            // `ast-grep run` exits 1 when nothing matches, as grep does, and
-            // says nothing: crates with no comment.
-            Ok(output)
-                if output.code == Some(1)
-                    && output.stdout.trim().is_empty()
-                    && output.stderr.trim().is_empty() =>
-            {
-                Outcome::default()
-            }
-            Ok(output) => tool.judge(
-                &comments,
-                &output,
-                suppressions(&output.stdout, &context.root),
-            ),
-            Err(failed) => failed,
-        });
+        outcome.absorb(silenced(
+            &tool,
+            system,
+            context,
+            ("rust", COMMENTS),
+            &crates,
+        ));
         outcome
     }
+}
+
+/// Returns the findings of the rules of the configuration under `folder` over
+/// `folders`, each under the lint its rule names.
+fn scanned(
+    tool: &Tool,
+    system: &dyn System,
+    context: &Context,
+    folder: &str,
+    folders: &[String],
+) -> Outcome {
+    scan(
+        tool,
+        system,
+        context,
+        &["--json=stream"],
+        folders,
+        |stdout| {
+            let lints = lints(system, &context.root, folder);
+            (matches(stdout, &context.root).into_iter())
+                .map(|finding| named(finding, &lints))
+                .collect()
+        },
+    )
 }
 
 /// Returns a finding for each rule under `folder` whose file of cases is
@@ -276,30 +292,6 @@ pub fn matches(stdout: &str, root: &Path) -> Vec<Finding> {
                 &text("note").unwrap_or_else(|| {
                     "Read the rule's file under `tools/xtask/src/rules/ast-grep/rules`, and change the code as it says.".to_owned()
                 }),
-            ))
-        })
-        .collect()
-}
-
-/// Returns a finding of [`SUPPRESSION`] for each comment that `ast-grep run
-/// --kind` printed whose text, from its first letter, opens with the word
-/// that `IGNORE` holds, as ast-grep reads a suppression: a comment that names the word
-/// in its prose silences nothing, and is none. Each line of a doc comment is
-/// a comment of its own, so no line here opens with the word.
-#[must_use]
-pub fn suppressions(stdout: &str, root: &Path) -> Vec<Finding> {
-    json_lines(stdout)
-        .filter_map(|found| {
-            let text = found.get("text").and_then(Value::as_str)?;
-            let from_a_letter = text.trim_start_matches(|c: char| !c.is_alphabetic());
-            from_a_letter.starts_with(IGNORE).then_some(())?;
-            let file = found.get("file").and_then(Value::as_str)?;
-            Some(Finding::new(
-                SUPPRESSION,
-                &relative(file, root),
-                start(&found),
-                "The comment silences a structural rule with `ast-grep-ignore`, and no stage judges its reason where it sits",
-                "Remove the comment, and fix the finding it silences, or record the finding in `known.toml` with its reason",
             ))
         })
         .collect()

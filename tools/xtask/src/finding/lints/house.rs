@@ -70,10 +70,14 @@ registered! {
         /// `LINTS-002`.
         Lints002 => Entry {
             id: "LINTS-002",
-            rule: "No inner `#![allow]` and no `ast-grep-ignore` comment silences a lint: a suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires.",
+            rule: "No inner `#![allow]` and no `ast-grep-ignore` comment silences a lint: a suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires; in TypeScript, `// oxlint-disable-next-line <rule> -- <reason>` on the line before it, or `// @ts-expect-error <reason>`, and no `oxlint-disable` of a whole file or block and no `eslint-disable`.",
             reason: "so that a suppression is judged where it sits and fails once it is stale",
-            fix: Fix::Note(include_str!("../../rules/ast-grep/rules/lints-002.yml")),
-            held: &[rule!("lints-002"), "tools/xtask/src/rules/structural.rs"],
+            fix: Fix::Said("Put `#[expect(lint, reason = \"...\")]` on the item where the lint fires, or in TypeScript `// oxlint-disable-next-line <rule> -- <reason>` on the line before it; remove an inner `allow`, a whole file's `oxlint-disable` and an `eslint-disable`."),
+            held: &[
+                rule!("lints-002"),
+                rule!("lints-002-typescript"),
+                "tools/xtask/src/rules/structural.rs",
+            ],
             case: case!("known/reader-suppressed.txt"),
             shown: None,
         },
