@@ -11,18 +11,18 @@
 //! into the tree. Outside a git repository nothing keeps them out of it, so the
 //! licence check leaves them out itself.
 //!
-//! Node and pnpm are pinned in `[package.metadata.pins]` of the tool's
-//! manifest, their one home, which `cargo xtask doctor` checks; pnpm's own
+//! The install is every pnpm project's, [`super::install`]; pnpm's own
 //! settings for the portal stand in `site/pnpm-workspace.yaml`.
 
 pub mod report;
 
 use crate::context::Context;
-use crate::finding::lints::Staged;
 use crate::finding::{Outcome, ToolFailure};
-use crate::stage::tool::{Tool, at_file};
+use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, Output, System};
+
+use super::INSTALL;
 
 /// The member's folder, from the root.
 pub const FOLDER: &str = "site";
@@ -33,12 +33,6 @@ pub const WRITTEN: [&str; 2] = ["site/node_modules/", "site/.docusaurus/"];
 
 /// The list of pages that the build leaves, from the member's folder.
 pub const PAGES: &str = ".docusaurus/for-agents/pages.json";
-
-/// How to install the member's toolchain, as an instruction.
-pub const INSTALL: &str = "Install the Node and pnpm that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names; `cargo xtask doctor` shows the versions";
-
-/// pnpm's code for a lockfile that does not match the manifest.
-const OUTDATED: &str = "ERR_PNPM_OUTDATED_LOCKFILE";
 
 /// The shell's exit for a program it did not find. pnpm 12 is one program
 /// that needs no Node, so the build's script, `node build.mjs`, is where a
@@ -69,19 +63,13 @@ impl Stage for Site {
     fn run(&self, context: &Context, system: &dyn System) -> Outcome {
         let folder = context.root.join(FOLDER);
         let pnpm = Tool::new("pnpm", INSTALL);
-        let install = invocation(
-            &["install", "--frozen-lockfile", "--prefer-offline"],
-            &folder,
-        );
-        let output = match pnpm.launch(system, &install) {
-            Ok(output) => output,
-            Err(failed) => return failed,
+        let args = ["install", "--frozen-lockfile", "--prefer-offline"];
+        let dropped = match super::install(context, system, FOLDER, &args) {
+            Ok(dropped) => dropped,
+            Err(stopped) => return stopped,
         };
-        if !output.succeeded() {
-            return refused(&output, &install);
-        }
         let out = context.scratch(FOLDER);
-        let build = invocation(&["run", "build", &out.to_string_lossy()], &folder);
+        let build = super::invocation(&["run", "build", &out.to_string_lossy()], &folder);
         let output = match pnpm.launch(system, &build) {
             Ok(output) => output,
             Err(failed) => return failed,
@@ -95,7 +83,9 @@ impl Stage for Site {
         let read = |path: &str| system.read(&context.root.join(path)).ok();
         let printed = format!("{}\n{}", output.stdout, output.stderr);
         let findings = report::findings(&printed, &list, &context.root, &read);
-        Tool::new("docusaurus", INSTALL).judge(&build, &output, findings)
+        let mut outcome = Tool::new("docusaurus", INSTALL).judge(&build, &output, findings);
+        outcome.absorb(Outcome::found(dropped));
+        outcome
     }
 
     fn detail(&self, _context: &Context) -> Option<String> {
@@ -103,14 +93,6 @@ impl Stage for Site {
             "It audits no package of `{FOLDER}/pnpm-lock.yaml` against the advisories, which needs the network: the job `advisories` of `.github/workflows/ci.yml` does."
         ))
     }
-}
-
-/// An invocation of pnpm in the member's folder, with colour and the update
-/// notice turned off.
-fn invocation(args: &[&str], folder: &std::path::Path) -> Invocation {
-    Invocation::new("pnpm", args, folder)
-        .with_env("NO_COLOR", "1")
-        .with_env("NO_UPDATE_NOTIFIER", "1")
 }
 
 /// The failure of a build whose shell found no program to run: Node's, with
@@ -124,48 +106,4 @@ fn missing(output: &Output, build: &Invocation) -> Outcome {
         build.short()
     );
     Outcome::failed(ToolFailure::new("node", &what, INSTALL))
-}
-
-/// What an install that pnpm refused says: a lockfile that does not match is
-/// the change's finding; anything else, a setting that pnpm stops on among
-/// it, is pnpm's failure, which quotes pnpm's code and its reason.
-fn refused(output: &Output, install: &Invocation) -> Outcome {
-    if output.stdout.contains(OUTDATED) || output.stderr.contains(OUTDATED) {
-        return Outcome::found(vec![at_file(
-            Staged::Pnpm,
-            &format!("{FOLDER}/pnpm-lock.yaml"),
-            "The lockfile does not match `package.json`",
-            "Run `pnpm install` in `site/` and commit `pnpm-lock.yaml` with `package.json`",
-        )]);
-    }
-    let code = output
-        .code
-        .map_or_else(|| "a signal".to_owned(), |code| format!("code {code}"));
-    // pnpm 12 prints its code on standard error as `Error: ERR_PNPM_…`, and
-    // its reason on a later line after `╰─▶`; pnpm 10 printed both on one line
-    // of standard output.
-    let mut lines = output
-        .stdout
-        .lines()
-        .chain(output.stderr.lines())
-        .map(str::trim);
-    let error = lines.find_map(|line| {
-        let line = line.strip_prefix("Error:").map_or(line, str::trim_start);
-        line.starts_with("ERR_PNPM_").then_some(line)
-    });
-    let said = error.map_or_else(
-        || output.last_words(),
-        |error| match lines.find_map(|line| line.strip_prefix("╰─▶")) {
-            Some(reason) => format!("{error} {}", reason.trim()),
-            None => error.to_owned(),
-        },
-    );
-    Outcome::failed(ToolFailure::new(
-        "pnpm",
-        &format!(
-            "`{}` ended with {code}. It printed: {said}",
-            install.short()
-        ),
-        INSTALL,
-    ))
 }

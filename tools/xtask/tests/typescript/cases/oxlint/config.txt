@@ -1,0 +1,4 @@
+Failed to parse oxlint configuration file.
+
+  x Rule 'no-such-rule' not found in plugin 'typescript'
+

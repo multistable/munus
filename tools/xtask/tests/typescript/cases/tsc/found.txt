@@ -1,0 +1,5 @@
+src/bad.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.
+src/chained.ts(9,27): error TS2345: Argument of type '{ x: string; }' is not assignable to parameter of type 'Point'.
+  Types of property 'x' are incompatible.
+    Type 'string' is not assignable to type 'number'.
+src/worse.ts(2,10): error TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.

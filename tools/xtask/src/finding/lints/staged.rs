@@ -197,10 +197,10 @@ registered! {
         /// `pnpm`.
         Pnpm => Entry {
             id: "pnpm",
-            rule: "The portal's lock file matches `site/package.json`.",
-            reason: "so that the portal builds from the packages it names",
-            fix: Fix::Said("Run `pnpm install` in `site/`, and keep the lock in the change."),
-            held: &["tools/xtask/src/stages/pnpm/site/mod.rs"],
+            rule: "Each pnpm project's lock file matches its `package.json` and the settings it gives, and pnpm reads every setting it is given.",
+            reason: "so that a project builds from the packages and under the settings it names",
+            fix: Fix::Said("Run `pnpm install` in the project's folder, and keep the lock in the change; name each setting where pnpm reads it."),
+            held: &["tools/xtask/src/stages/pnpm/mod.rs"],
             case: case!("site/lockfile.txt"),
             shown: None,
         },

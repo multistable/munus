@@ -1,0 +1,15 @@
+[error] Invalid configuration for file "/r/sdk/typescript/.gitignore":
+[error] JSON Error in "/r/sdk/typescript/.prettierrc.json":
+[error] Expected double-quoted property name in JSON at position 23 (line 3 column 1)
+[error] 
+[error]   1 | {
+[error]   2 |   "printWidth": 100,
+[error] > 3 |
+[error]     | ^
+[error] 
+[error] 
+[error]   1 | {
+[error]   2 |   "printWidth": 100,
+[error] > 3 |
+[error]     | ^
+[error] 

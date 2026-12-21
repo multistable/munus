@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The suite of a TypeScript member under `sdk/`, end to end through `xtask::run`, over the fake
-//! machine of `verify`'s tests: which change runs it (`chosen`), its run, read back from the
-//! report Node writes (`run`), a case timed again alone (`again`), and a run that does not end
-//! (`hung`). Each report here is what Node 26.15.1 wrote for a scratch project,
-//! its folder written as the fake tree's `/r/sdk/typescript`.
+//! A TypeScript member under `sdk/`, end to end through `xtask::run`, over the fake machine of
+//! `verify`'s tests: which change runs its suite (`chosen`), the suite's run, read back from the
+//! report Node writes (`run`), a case timed again alone (`again`), a run that does not end
+//! (`hung`), and the member's install, compiler, linter and formatter (`lint`). Each report here
+//! is what the tool wrote for a scratch project, its folder written as the fake tree's
+//! `/r/sdk/typescript`.
 
 #[expect(
     dead_code,
@@ -15,6 +16,7 @@ mod fake;
 mod again;
 mod chosen;
 mod hung;
+mod lint;
 mod run;
 
 use fake::{Fake, exits};
