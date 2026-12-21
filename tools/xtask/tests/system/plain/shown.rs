@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `remainder` and `land`'s judging show of a change on git itself:
 //! each byte of a line, a message and a file's name visibly, a conflict that
-//! git wrote into a merge's tree by its files, and the head read against the
-//! `main` it holds where `main` has moved on since, each commit's message
-//! after its id.
+//! git wrote into a merge's tree by its files, those alone, and the head read
+//! against the `main` it holds where `main` has moved on since, each
+//! commit's message after its id.
 
 use std::io;
 
@@ -116,6 +116,37 @@ fn a_merge_whose_tree_git_wrote_at_a_conflict_is_said_to_stop_at_it_in_its_files
             short(&merge.id),
             short(&side),
             short(&main)
+        )]
+    );
+}
+
+/// A conflict in a file whose name holds a tab is said by that one name,
+/// whole and once: no message of git's is read as a file in conflict.
+///
+/// Scenario: the two branches that git's own merge cannot join, the file
+/// `a<tab>b.rs` changed by each; the head is the merge of `main` into the
+/// branch whose tree is the one git writes at that conflict. git, asked for
+/// its messages, would name that file again in them, and `b.rs`, the part
+/// after the tab, would read as a file.
+///
+/// Expected behavior:
+/// - `land`'s one note says git's own merge stops at a conflict in
+///   `a<tab>b.rs`, the tab kept, and names no other file.
+#[test]
+fn a_conflict_in_a_file_whose_name_holds_a_tab_is_said_by_that_name_alone() {
+    let scratch = Scratch::new("shown-tab").unwrap();
+    let (side, main) = scratch.conflicting_in("a\tb.rs").unwrap();
+    let machine = Planted::new(&scratch.home, &[]);
+    let merge = scratch.merged_by(&machine, (&side, &main)).unwrap();
+
+    let notes = scratch.notes(&machine, &main, &merge).unwrap();
+
+    assert_eq!(
+        notes,
+        [format!(
+            "The commit `{}` merges `main` into the branch, and git's own merge of its parents, with no setting of the user's or of the system's (the checkout's own count), stops at a conflict in `a\tb.rs`, and its tree, as git wrote it at that conflict, is the merge's: nothing in it was resolved, and it is read before a record names the head; `cargo xtask remainder <the commit that was read> {}` shows it with all else added since the read.",
+            short(&merge.id),
+            merge.id
         )]
     );
 }

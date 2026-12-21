@@ -13,8 +13,10 @@
 //! - with neither parent in `main`'s history, a note: it merges no commit of
 //!   `main`;
 //! - otherwise plain git merges its two parents (`merge-tree --write-tree
-//!   -z`, which writes a tree at a conflict too, and lists each file in
-//!   conflict after it, each name as it is, ended by a NUL). Where it
+//!   --no-messages -z`, which writes a tree at a conflict too, and lists
+//!   each file in conflict after it, each name as it is, ended by a NUL;
+//!   with no messages nothing follows that list, so a message that names a
+//!   file is never read as a file in conflict). Where it
 //!   merges them with no conflict, exiting 0, and its tree's id is the
 //!   merge's own, git made the merge, and there is no note. Otherwise the
 //!   note names the files in which the two trees differ, whether a hand

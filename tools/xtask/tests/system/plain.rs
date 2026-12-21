@@ -207,17 +207,23 @@ impl Scratch {
         self.laid(&["rev-parse", "HEAD"])
     }
 
-    /// Lays out two branches that git's own merge cannot join: from a base
-    /// in which `a.txt` reads `one`, `main` makes it `main` and `side` makes
-    /// it `side`. Returns the ids of `side` and of `main`.
+    /// Lays out two branches that git's own merge cannot join in `a.txt`
+    /// ([`Self::conflicting_in`]).
     fn conflicting(&self) -> io::Result<(String, String)> {
-        self.write("a.txt", "one\n")?;
+        self.conflicting_in("a.txt")
+    }
+
+    /// Lays out two branches that git's own merge cannot join: from a base
+    /// in which `file` reads `one`, `main` makes it `main` and `side` makes
+    /// it `side`. Returns the ids of `side` and of `main`.
+    fn conflicting_in(&self, file: &str) -> io::Result<(String, String)> {
+        self.write(file, "one\n")?;
         self.commit("base")?;
         self.laid(&["switch", "--quiet", "--create", "side"])?;
-        self.write("a.txt", "side\n")?;
+        self.write(file, "side\n")?;
         let side = self.commit("side")?;
         self.laid(&["switch", "--quiet", "main"])?;
-        self.write("a.txt", "main\n")?;
+        self.write(file, "main\n")?;
         Ok((side, self.commit("main")?))
     }
 
