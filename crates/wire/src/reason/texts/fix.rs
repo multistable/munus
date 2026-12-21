@@ -109,7 +109,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Run the same command again in the session's own worktree, with `MUNUS_KEY` as its start set it; if no session is kept there either, give the act up and tell the person who runs the session."
         }
         Reason::NothingToWaitOn => {
-            "Wait on the id the send's receipt names in `opened`, which the send's next action gives: its task, or its message where it stated a list. An answer or reply opened no task: wait on the task its `about` names."
+            "Wait on the id the send's receipt names in `opened`: its task, or its message where it stated a list. An answer or reply opened no task: wait on the task its `about` names, as `munus read` shows it."
         }
         Reason::NotRunning => {
             "Give the act up, and tell the person who runs munus that no server answers at the session's address."

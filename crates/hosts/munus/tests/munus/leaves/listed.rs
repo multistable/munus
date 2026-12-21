@@ -31,7 +31,8 @@ fn ran<W: AsRef<str>>(place: &Place, words: &[W]) -> Value {
 /// program printed taken as it is: each address's task, by an id that a read takes.
 ///
 /// Scenario: a running munus whose owner declares the role `agent`, open to any principal and keyed
-/// by seat; `ana` starts a session and sends `status` to `agent/k4`, `k0`, `k3`, `k1` and `k2`, in
+/// by seat; `ana` starts a session and sends `hello` to `agent/k3` alone, which opens a task and a
+/// message before the list's; then sends `status` to `agent/k4`, `k0`, `k3`, `k1` and `k2`, in
 /// that order, in one act; then runs the line of the send's one next action; then `munus read task
 /// <id>` of each id that line lists (§1.3, §4.7).
 ///
@@ -40,7 +41,8 @@ fn ran<W: AsRef<str>>(place: &Place, words: &[W]) -> Value {
 ///   that message for no second;
 /// - that wait lists five tasks, each by an id of its own, at its address, in the order sent, led
 ///   by their counts: five tasks, five waiting, none ended;
-/// - each id, read, is a task at the address the wait listed it at.
+/// - each id, read, is a task at the address the wait listed it at, of the list's message: never
+///   the first send's task at `agent/k3`.
 #[test]
 fn a_send_to_a_list_leads_by_its_next_actions_to_what_became_of_each_address() {
     let place = Place::made("listed");
@@ -48,6 +50,7 @@ fn a_send_to_a_list_leads_by_its_next_actions_to_what_became_of_each_address() {
     let port = port.to_string();
     let setup = leaf(&place, "setup", &rule_of(&port, &["agent"]));
     ran(&place, &["register", "--data", "data", "--port", &port]);
+    ran(&place, &["send", "agent/k3", "--text", "hello"]);
     let sent = ran(
         &place,
         &[&["send"][..], &TO[..], &["--text", "status"]].concat(),
@@ -77,6 +80,7 @@ fn a_send_to_a_list_leads_by_its_next_actions_to_what_became_of_each_address() {
     for (id, at) in listed {
         let read = ran(&place, &["read", "task", id]);
         assert_eq!(read["result"]["task"]["to"], at, "{read}");
+        assert_eq!(read["result"]["task"]["message"], *message, "{read}");
     }
 }
 

@@ -296,7 +296,7 @@ REASONS: dict[str, Reason] = {
         "nothing_to_wait_on",
         "not_found",
         "The wait's id names no task that the session sees, and no message it sees that opened one.",
-        "Wait on the id the send's receipt names in `opened`, which the send's next action gives: its task, or its message where it stated a list. An answer or reply opened no task: wait on the task its `about` names.",
+        "Wait on the id the send's receipt names in `opened`: its task, or its message where it stated a list. An answer or reply opened no task: wait on the task its `about` names, as `munus read` shows it.",
         ("id",),
     ),
     "unsure": Reason(
