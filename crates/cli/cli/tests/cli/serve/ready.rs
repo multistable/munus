@@ -102,9 +102,13 @@ fn a_kept_server_s_ready_line_offers_a_start_that_runs_as_printed() -> Result<()
 fn a_kept_server_s_start_runs_as_printed_from_another_folder() -> Result<(), Failed> {
     let place = Place::new("ready-elsewhere")?;
     let here = std::env::current_dir()?;
-    let up = "../".repeat(here.components().count().saturating_sub(1));
+    let up = here.components().count().saturating_sub(1);
+    let up: std::path::PathBuf = std::iter::repeat_n(std::path::Component::ParentDir, up).collect();
     let root = place.root().join("data");
-    let data = format!("{up}{}", root.to_string_lossy().trim_start_matches('/'));
+    let data = up
+        .join(root.strip_prefix("/")?)
+        .to_string_lossy()
+        .into_owned();
     let args = json!({ "data": data, "port": 0, "space": "kit" });
 
     let next = offered(&args, TOKEN, 7_117)?;
