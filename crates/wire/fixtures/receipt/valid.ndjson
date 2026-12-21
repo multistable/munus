@@ -7,4 +7,6 @@
 {"id":"a12","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[],"late":"a_later_ending"}
 {"id":"a13","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[{"kind":"hold","fact":"hold-1"}],"incarnation":"2"}
 {"id":"a14","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[{"kind":"gated_act","fact":"g1"}],"plan":{"digest":"sha256:cf828983a068fe8689526106cac36a8d43635bdd697ddd35d6a6bbac590e75d4","count":"2","selection":"sha256:169dfacf523477021bc896ac9c8ca4565a3f03fb6fca29a45e11569d59bb19be","epoch":"1","expires":"90000"}}
+{"id":"a16","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[],"ended":{"gated":"g3","ending":"selection_cap","details":{}}}
+{"id":"a17","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[],"ended":{"gated":"g4","ending":"undeclared","details":{"nearest":["agent"]}}}
 {"id":"a15","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[{"kind":"message","fact":"m7"}]}

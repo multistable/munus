@@ -23,6 +23,7 @@ use munus_kernel::shape::turn::{Item, Served};
 
 use crate::saying::acts::{AGENTS, by, refusal, send};
 use crate::saying::world::World;
+use crate::send::selection::twice;
 use crate::talk::{kinds, made, name, principal, scope, seat};
 
 /// An ask of `content` by its author to `to`, expecting `expected`, under `line`, with no
@@ -243,7 +244,7 @@ fn an_ask_names_its_reads_in_its_first_half() {
 /// - a member, or the seat it is to, whose role is not declared is refused `undeclared`, with
 ///   `agent` as the nearest;
 /// - a seat named twice, in its expected set or across it and its escalation, is refused
-///   `selection_repeats`, before its line;
+///   `selection_repeats`, naming `agent/cy`, before its line;
 /// - a line above the expected set is refused `line_past_copies`, and one below one
 ///   `line_below_one`, each before its budget;
 /// - a budget is refused `budget_without_task`.
@@ -295,9 +296,9 @@ fn ordered() -> Vec<(&'static str, Ask, Refusal)> {
         (
             "ana",
             asking(&bo, &members(&["cy", "cy"]), ClosingRule::KOfN(3)),
-            refusal("selection_repeats"),
+            twice(seat("agent", "cy")),
         ),
-        ("ana", escalated, refusal("selection_repeats")),
+        ("ana", escalated, twice(seat("agent", "cy"))),
         (
             "ana",
             budgeted(asking(&bo, &members(&["cy", "di"]), ClosingRule::KOfN(3))),

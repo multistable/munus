@@ -6,6 +6,7 @@
 //! addresses and its shape share, in `order`.
 
 mod lined;
+mod named;
 mod order;
 
 use munus_kernel::acts::{Stated, Taking};
@@ -78,6 +79,47 @@ pub(crate) fn ruled(code: &str, rule: &str) -> Refusal {
         code: name(code),
         rule: Some(name(rule)),
         values: Values::None,
+    }
+}
+
+/// The refusal `selection_cap` under the guard `selections`, carrying the line in force, `most`.
+pub(crate) fn capped(most: u32) -> Refusal {
+    Refusal {
+        values: Values::Most(most),
+        ..ruled("selection_cap", "selections")
+    }
+}
+
+/// The refusal `repeat` under the guard `repeats`, naming `address`, the first of `count`
+/// addresses that hold an unattended copy of the message.
+pub(crate) fn repeated(address: Seat, count: u32) -> Refusal {
+    Refusal {
+        values: Values::Unattended {
+            address: Box::new(address),
+            count,
+        },
+        ..ruled("repeat", "repeats")
+    }
+}
+
+/// The refusal `undeclared` of a send, naming `address`, whose role is not declared, and the
+/// declared roles nearest it, `nearest`.
+pub(crate) fn missed_at(address: Seat, nearest: &[&str]) -> Refusal {
+    Refusal {
+        code: name("undeclared"),
+        rule: None,
+        values: Values::Missed {
+            address: Box::new(address),
+            nearest: nearest.iter().map(|near| name(near)).collect(),
+        },
+    }
+}
+
+/// The refusal `selection_repeats`, naming `address`, the first named twice.
+pub(crate) fn twice(address: Seat) -> Refusal {
+    Refusal {
+        values: Values::Address(Box::new(address)),
+        ..refusal("selection_repeats")
     }
 }
 
@@ -308,7 +350,7 @@ fn a_selection_of_one_seat_opens_one_task_and_its_receipt_records_no_outcome() {
 /// before the act's shape).
 ///
 /// Expected behavior:
-/// - it is refused `undeclared`, with the nearest declared role, `agent`;
+/// - it is refused `undeclared`, naming `agnt/cy`, with the nearest declared role, `agent`;
 /// - no task is opened, and nothing is served to `agent/bo`.
 #[test]
 fn a_selection_is_refused_at_the_first_address_whose_role_is_not_declared_before_its_repeated_seats()
@@ -318,14 +360,7 @@ fn a_selection_is_refused_at_the_first_address_whose_role_is_not_declared_before
 
     let came = by(&mut world, "ana", selected(&to, None, 0, None));
 
-    assert_eq!(
-        came,
-        Ok(Err(Refusal {
-            code: name("undeclared"),
-            rule: None,
-            values: Values::Nearest(vec![name("agent")]),
-        }))
-    );
+    assert_eq!(came, Ok(Err(missed_at(seat("agnt", "cy"), &["agent"]))));
     assert_eq!(
         world.tasks(),
         Vec::<&munus_kernel::shape::task::Task>::new()
@@ -343,8 +378,9 @@ fn a_selection_is_refused_at_the_first_address_whose_role_is_not_declared_before
 /// size; ... then its line").
 ///
 /// Expected behavior:
-/// - the seat named twice is refused `selection_repeats`, under no guard;
-/// - the 10,001 seats are refused `selection_cap`, under the guard `selections`;
+/// - the seat named twice is refused `selection_repeats`, under no guard, naming `agent/bo`;
+/// - the 10,001 seats are refused `selection_cap`, under the guard `selections`, carrying its
+///   line, 10,000;
 /// - 10,000 seats are within the line, and 10,001 past it.
 #[test]
 fn a_selection_s_repeated_seats_come_before_its_size_and_its_size_before_its_line() {
@@ -362,8 +398,8 @@ fn a_selection_s_repeated_seats_come_before_its_size_and_its_size_before_its_lin
     );
     let past = by(&mut world, "ana", selected(&many, below, 0, None));
 
-    assert_eq!(twice, Ok(Err(refusal("selection_repeats"))));
-    assert_eq!(past, Ok(Err(ruled("selection_cap", "selections"))));
+    assert_eq!(twice, Ok(Err(self::twice(seat("agent", "bo")))));
+    assert_eq!(past, Ok(Err(capped(10_000))));
     assert_eq!(
         (
             guards::past_selections(10_000, 10_000),
@@ -418,8 +454,8 @@ fn the_line_on_a_selection_s_size_is_the_count_of_the_rules_clause_on_selections
 /// selection of `agent/bo` and `agent/di` (§6.7: repeats counts from one seat to one address).
 ///
 /// Expected behavior:
-/// - the selection that names `agent/cy` is refused `repeat`, under the guard `repeats`, and opens
-///   nothing at `agent/bo`;
+/// - the selection that names `agent/cy` is refused `repeat`, under the guard `repeats`, naming
+///   `agent/cy`, the one of its addresses that holds the first, and opens nothing at `agent/bo`;
 /// - the selection of `agent/bo` and `agent/di` is admitted.
 #[test]
 fn a_selection_is_refused_whole_where_one_address_repeats_a_message_still_unattended_there() {
@@ -442,7 +478,7 @@ fn a_selection_is_refused_whole_where_one_address_repeats_a_message_still_unatte
         selected(&seats(&["bo", "di"]), None, 0, None),
     );
 
-    assert_eq!(again, Ok(Err(ruled("repeat", "repeats"))));
+    assert_eq!(again, Ok(Err(repeated(seat("agent", "cy"), 1))));
     assert_eq!(at_bo, 1);
     assert!(matches!(elsewhere, Ok(Ok(_))));
 }

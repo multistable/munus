@@ -20,8 +20,7 @@ use alloc::vec::Vec;
 use crate::acts::{Made, Stated};
 use crate::admit::custody::{self, Lands};
 use crate::admit::due::Fallen;
-use crate::admit::entry::{missed, refused, stating};
-use crate::admit::nearest::nearest;
+use crate::admit::entry::{refused, stating, undeclared_at};
 use crate::admit::send::sight::{Seated, Seer, Thread};
 use crate::admit::send::wake;
 use crate::admit::task::{self, On, Order};
@@ -233,7 +232,7 @@ fn unseen(
 ) -> Result<Option<Verdict>, Stop> {
     if round.need::<kind::Role>(to.role.clone())?.is_none() {
         let roles = round.need::<kind::Roles>(())?;
-        let refusal = missed("undeclared", nearest(&to.role, roles));
+        let refusal = undeclared_at(to, roles);
         return Ok(Some(on.fallen.carried(refusal)));
     }
     let seer = Seer {
@@ -312,7 +311,7 @@ fn other(
     }
     if round.need::<kind::Role>(to.role.clone())?.is_none() {
         let roles = round.need::<kind::Roles>(())?;
-        let refusal = missed("undeclared", nearest(&to.role, roles));
+        let refusal = undeclared_at(to, roles);
         return Ok(Decided::Verdict(Box::new(fallen.carried(refusal))));
     }
     let opens = match (&message, &set) {

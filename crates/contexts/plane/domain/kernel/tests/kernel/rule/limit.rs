@@ -20,7 +20,7 @@ use munus_kernel::shape::seats::Seat;
 use crate::saying::acts::{AGENTS, by, refusal};
 use crate::saying::world::{Came, World};
 use crate::send::hops::{asked_under_the_fourth, chain, depth, hops, task, under};
-use crate::send::selection::{ruled, seats, selected};
+use crate::send::selection::{capped, seats, selected};
 use crate::talk::{line, lined, name, principal, scope};
 
 /// A limit that sets each of `lines`, by its name, to its bound, in the order given.
@@ -376,7 +376,7 @@ fn a_later_limit_replaces_the_earlier_owner_s_line() {
 ///
 /// Expected behavior:
 /// - with no line, the selection of two is admitted;
-/// - at 1, it is refused `selection_cap`, under the guard `selections`.
+/// - at 1, it is refused `selection_cap`, under the guard `selections`, carrying its line, 1.
 #[test]
 fn the_line_on_a_selection_s_size_is_a_line_the_owner_sets() {
     let mut world = World::new(&AGENTS, &[]);
@@ -388,7 +388,7 @@ fn the_line_on_a_selection_s_size_is_a_line_the_owner_sets() {
 
     assert!(matches!(unlined, Ok(Ok(_))), "{unlined:?}");
     assert!(matches!(limited, Ok(Ok(_))), "{limited:?}");
-    assert_eq!(past, Ok(Err(ruled("selection_cap", "selections"))));
+    assert_eq!(past, Ok(Err(capped(1))));
 }
 
 /// An owner's line raised past the grammar's on a selection's size holds as many seats as it
@@ -400,7 +400,8 @@ fn the_line_on_a_selection_s_size_is_a_line_the_owner_sets() {
 ///
 /// Expected behavior:
 /// - the selection of 10,050 is admitted, opening a task at each seat;
-/// - the selection of 10,051 is refused `selection_cap`, under the guard `selections`.
+/// - the selection of 10,051 is refused `selection_cap`, under the guard `selections`, carrying
+///   its line, 10,050.
 #[test]
 fn an_owner_s_line_raised_past_the_grammar_s_holds_a_selection_up_to_it() {
     let mut world = World::new(&AGENTS, &[]);
@@ -428,5 +429,5 @@ fn an_owner_s_line_raised_past_the_grammar_s_holds_a_selection_up_to_it() {
         matches!(&at, Ok(Ok(verdict)) if verdict.facts.len() > 10_050),
         "not admitted"
     );
-    assert_eq!(past, Ok(Err(ruled("selection_cap", "selections"))));
+    assert_eq!(past, Ok(Err(capped(10_050))));
 }

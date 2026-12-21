@@ -297,7 +297,10 @@ fn slow(seconds: &str) -> String {
 fn a_test_of_the_store_timed_again_alone_runs_on_the_same_throwaway_postgres() {
     let fake = changed(STORE)
         .with_file("/r/target/nextest/verify/junit.xml", &slow("5.210"))
-        .with_file("/r/target/nextest/verify-alone/junit.xml", &slow("5.180"));
+        .with_file(
+            "/r/target/nextest/alone/1/verify-alone/junit.xml",
+            &slow("5.180"),
+        );
 
     let run = run("verify --tests", &fake);
 

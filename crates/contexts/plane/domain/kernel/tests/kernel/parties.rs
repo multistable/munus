@@ -235,8 +235,8 @@ fn a_capacity_not_held_is_refused_capacity_ended_with_the_nearest_held() {
 /// which cy does not attend (§8.1, "Which refusal").
 ///
 /// Expected behavior:
-/// - ana's send is refused `undeclared` at the address's lookup, with no role's name near
-///   `nobody`, and is not refused for its capacity;
+/// - ana's send is refused `undeclared` at the address's lookup, naming `nobody/bo`, with no
+///   role's name near `nobody`, and is not refused for its capacity;
 /// - cy's is refused `not_holder`.
 #[test]
 fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
@@ -296,7 +296,10 @@ fn the_address_is_looked_up_before_the_capacity_and_the_seat_before_both() {
         Some(Refusal {
             code: name("undeclared"),
             rule: None,
-            values: Values::Nearest(Vec::new()),
+            values: Values::Missed {
+                address: Box::new(seat("nobody", "bo")),
+                nearest: Vec::new(),
+            },
         })
     );
     assert_eq!(

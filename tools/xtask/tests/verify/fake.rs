@@ -9,12 +9,12 @@ use std::time::Instant;
 use xtask::finding::Exit;
 use xtask::system::{Invocation, Lock, Output, RunError, System};
 
+#[path = "fake/changed.rs"]
+pub mod changed;
 #[path = "fake/chart.rs"]
 pub mod chart;
 #[path = "fake/copies.rs"]
 pub mod copies;
-#[path = "fake/folders.rs"]
-pub mod folders;
 #[path = "fake/release.rs"]
 pub mod release;
 
@@ -41,8 +41,6 @@ pub struct Fake {
     pub answers: Vec<(String, Answer)>,
     pub files: Vec<(PathBuf, String)>,
     ran: Mutex<Vec<String>>,
-    /// Each folder it was asked to make.
-    folders: folders::Made,
     clock: Instant,
     /// The environment the tool was started with.
     vars: Vec<(String, String)>,
@@ -54,6 +52,8 @@ pub struct Fake {
     within: Vec<(PathBuf, String, Answer)>,
     /// The copies of files it was asked for.
     copies: copies::Copies,
+    /// The files it was asked to write or remove.
+    changed: changed::Changed,
 }
 
 pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
@@ -221,13 +221,13 @@ impl Fake {
             )
             .collect(),
             ran: Mutex::new(Vec::new()),
-            folders: folders::Made::default(),
             clock: fixed_instant(),
             vars: Vec::new(),
             started: Mutex::new(Vec::new()),
             turns: Mutex::new(Vec::new()),
             within: Vec::new(),
             copies: copies::Copies::default(),
+            changed: changed::Changed::default(),
         }
     }
 
@@ -386,11 +386,14 @@ impl System for Fake {
             .ok_or_else(|| "No such file or directory".to_owned())
     }
 
-    fn remove(&self, _path: &Path) -> Result<(), String> {
+    fn remove(&self, path: &Path) -> Result<(), String> {
+        let ran = self.ran.lock().map_or(0, |ran| ran.len());
+        self.changed.remove(path, ran);
         Ok(())
     }
 
-    fn write(&self, _path: &Path, _text: &str) -> Result<(), String> {
+    fn write(&self, path: &Path, text: &str) -> Result<(), String> {
+        self.changed.write(path, text);
         Ok(())
     }
 
@@ -424,7 +427,7 @@ impl System for Fake {
 
     fn make_folder(&self, folder: &Path) -> Result<(), String> {
         let ran = self.ran.lock().map_or(0, |ran| ran.len());
-        self.folders.make(folder, ran);
+        self.changed.make(folder, ran);
         Ok(())
     }
 

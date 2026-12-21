@@ -210,15 +210,30 @@ fn said(said: &Said) -> Value {
 const UNDECLARED: &str = "undeclared";
 
 /// The values a refusal carries, by the kit's key for their kind; none where it carries none, or
-/// no nearest name, and none for the line a message is past, which §13 does not observe (§8.1);
-/// how a plan stopped waiting as `state` (§5).
+/// no nearest name, and none for the line a message is past, nor for the address, the line and
+/// the count a refusal of a send to several addresses names, which §13 does not observe (§8.1);
+/// the nearest names of an address whose role is not declared as a missed name's; how a plan
+/// stopped waiting as `state` (§5).
 fn values(values: &Values) -> Option<(&'static str, Value)> {
     match values {
-        Values::None | Values::Past { line: _, until: _ } => None,
-        Values::Nearest(names) if names.is_empty() => None,
-        Values::Nearest(names) => {
-            Some(("nearest", names.iter().map(|name| json!(name.0)).collect()))
-        }
+        Values::None
+        | Values::Past { line: _, until: _ }
+        | Values::Address(_)
+        | Values::Most(_)
+        | Values::Unattended {
+            address: _,
+            count: _,
+        } => None,
+        Values::Nearest(names)
+        | Values::Missed {
+            address: _,
+            nearest: names,
+        } if names.is_empty() => None,
+        Values::Nearest(names)
+        | Values::Missed {
+            address: _,
+            nearest: names,
+        } => Some(("nearest", names.iter().map(|name| json!(name.0)).collect())),
         Values::Recorded(id) => Some(("recorded", json!(id.0))),
         Values::Left(left) => Some(("left", json!(left.0))),
         Values::Holders(holders) => Some(("holders", holders.iter().map(holder).collect())),

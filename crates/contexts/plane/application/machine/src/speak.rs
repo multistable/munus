@@ -19,7 +19,8 @@
 //! (§8.1, step 4): as the refusal of the reason its code names, where the wire's registry holds
 //! one, and as a stop as not built otherwise, naming the code and the guard that refused, where one
 //! did. Such a stop is no promise that nothing was written. A late act's receipt says how its task
-//! had ended (`speak/late.rs`).
+//! had ended (`speak/late.rs`), and an apply's, where its plan's pass failed, how the plan ended
+//! (`speak/planned.rs`).
 //!
 //! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`, by the same
 //! reasons (`speak::reason`); it brings nothing up to date, so its stop is such a promise. A read and a
@@ -115,7 +116,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .collect();
         let admission = (self.admit_asserted(&acting, &asserted, &made, &content)).await?;
         let late = self.late(&admission).await?;
-        Ok(acted(act, &made, admission)?.saying(late))
+        let ended = self.ended(&admission).await?;
+        Ok(acted(act, &made, admission)?.saying(late).ending(ended))
     }
 }
 
@@ -319,7 +321,7 @@ const REASONS: [Reasoned; 58] = [
     ("id_conflict", valued::conflict),
     ("pair", |values| valued::at_line(&Refusal::pair(), values)),
     ("turn_ended", |_| Ok(Refusal::turn_ended())),
-    ("repeat", |_| Ok(Refusal::repeat())),
+    ("repeat", valued::repeat),
     ("not_holder", |_| Ok(Refusal::not_holder())),
     ("not_custodian", |_| Ok(Refusal::not_custodian())),
     ("not_owed", |_| Ok(Refusal::not_owed())),
@@ -337,8 +339,8 @@ const REASONS: [Reasoned; 58] = [
     ("hops", |_| Ok(Refusal::hops())),
     ("cap", |_| Ok(Refusal::cap())),
     ("share", |_| Ok(Refusal::share())),
-    ("selection_cap", |_| Ok(Refusal::selection_cap())),
-    ("selection_repeats", |_| Ok(Refusal::selection_repeats())),
+    ("selection_cap", valued::selection_cap),
+    ("selection_repeats", valued::selection_repeats),
     ("empty_selection", |_| Ok(Refusal::empty_selection())),
     ("about_on_a_selection", |_| {
         Ok(Refusal::about_on_a_selection())

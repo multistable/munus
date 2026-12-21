@@ -281,8 +281,9 @@ fn a_message_past_the_rate_is_refused_rate_by_the_guard_rate() {
 ///
 /// Expected behavior:
 /// - the first is answered its receipt, naming `task-1`, admitted;
-/// - the second is refused `repeat`, of the code `refused`, by the guard `repeats`, with the
-///   wire's message and fix of its reason;
+/// - the second is refused `repeat`, of the code `refused`, by the guard `repeats`, naming
+///   `agent/bo`, the one address that holds the first, with the wire's message and fix of its
+///   reason;
 /// - the ledger holds the first send's entry, after the three before it, and none of the second.
 #[test]
 fn a_message_that_repeats_one_still_unattended_is_refused_repeat_by_the_guard_repeats() {
@@ -299,7 +300,7 @@ fn a_message_that_repeats_one_still_unattended_is_refused_repeat_by_the_guard_re
     assert_eq!(
         again,
         Ok(Acted::Refused {
-            refusal: Refusal::repeat(),
+            refusal: Refusal::repeat(&Text::new("agent/bo").unwrap(), &Natural::from(1)),
             rule: Some(Text::new("repeats").unwrap()),
         })
     );

@@ -10,11 +10,15 @@ A send or an `ask` to a selection names more addresses than the guard on selecti
 
 ## What to do
 
-Make the act again to fewer seats, in several acts; or tell the person who runs munus, since the space's owner may set another line on selections, in `charter.limits`.
+Make the act again to at most `line` addresses, in several acts; or tell the person who runs munus: the space's owner may set another line, as `selections` in `charter.limits`.
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `line` | The line in force, the most addresses one act may name, as `charter.limits` writes it under `selections`, such as `10000`: a whole number as a text, always carried. |
 
 ## See also
 

@@ -462,7 +462,7 @@ fn a_suite_s_report_has_its_folder_made_before_the_suite_runs() {
 
     run("verify --base main", &fake);
 
-    let pytest = fake.before("uv run --locked pytest");
+    let pytest = fake.runs("uv run --locked pytest").first().copied();
     let made = fake.made();
     assert!(
         matches!(made.as_slice(), [(folder, at)]

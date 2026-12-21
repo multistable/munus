@@ -10,7 +10,7 @@ A `take` or an `assign` names a seat of a role the charter does not declare, as 
 
 ## What to do
 
-Give the act up, and tell the person who runs munus the role; the space's owner declares it in `charter.roles` or with `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.
+Give the act up, and tell the person who runs munus the role (on sends, `address`'s); the space's owner declares it: `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.
 
 ## Details
 
@@ -19,6 +19,7 @@ A refusal for this reason declares no key, and carries these in its `details`:
 | Key | What it holds |
 |---|---|
 | `nearest` | The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near. |
+| `address` | The first address of a send whose role the space does not declare, in the order the send states its addresses, as `<role>/<key>`: a text, carried for a send, and left out for any other act. |
 
 ## See also
 
