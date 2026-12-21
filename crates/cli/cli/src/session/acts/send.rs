@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The leaf `send`: its options, its declaration, the words it reads and how it runs. It reads its
+//! addresses as `listed` says, and offers what `waits` makes of its receipt.
+
+use serde_json::{Map, Value, json};
+use wire::{Act, Leaf, Reason, Refusal};
+
+use super::super::act::acted;
+use super::super::made::{SEND, send};
+use super::super::receipted_then;
+use super::{Declared, listed, option, waits};
+use crate::bound::{ARGUMENT, DIRECTORY};
+use crate::{Ran, Tree};
+
+/// Returns `send`'s options, the addresses it is to among them.
+fn sending() -> Map<String, Value> {
+    let numbers = |what: &str, least: u64| json!({ "description": what, "type": "integer", "minimum": least, "maximum": 9_007_199_254_740_991_u64 });
+    let address = json!({ "type": "string", "minLength": 1, "maxLength": ARGUMENT });
+    [
+        (
+            "to".to_owned(),
+            json!({
+                "description": "The seat the message is to, as `agent/bo`; two or more words, a list, each of whose seats it is sent to as one selection.",
+                "anyOf": [{ "type": "string" }, { "type": "array", "items": address }],
+                "minLength": 1,
+                "maxLength": ARGUMENT
+            }),
+        ),
+        option(
+            listed::TO_FILE,
+            "A file of the list's addresses, one a line, or `-` for standard input; never beside a word.",
+            DIRECTORY,
+        ),
+        option("text", "The message's content, as text.", DIRECTORY),
+        option(
+            "about",
+            "The task the message is about: from one of the task's two seats to the other, it joins the task while it is open, and else opens a new one.",
+            ARGUMENT,
+        ),
+        (
+            "reply_by".to_owned(),
+            numbers(
+                "With `--about`, when a reply is due, an instant of the ledger's time in seconds: from the task's holder it is a question, which stops the task's clock until the reply or that time.",
+                0,
+            ),
+        ),
+        (
+            "joins".to_owned(),
+            json!({ "description": "With `--about`, that the message may only join the task: refused where it would open a new one, as `closed` once the task has ended.", "type": "boolean" }),
+        ),
+        option(
+            "thread",
+            "The first message of a conversation, by its id: the message opens a new task in that conversation.",
+            ARGUMENT,
+        ),
+        option(
+            "context",
+            "The session's own name for the conversation the message starts, shown to whoever is shown its text; never with `--about` or `--thread`, whose conversation it is in already.",
+            Act::CONTEXT,
+        ),
+        (
+            "within".to_owned(),
+            numbers(
+                "The task's deadline, in seconds from now on this machine's clock, which is the server's on one machine; against a held clock, as a test's, use `--deadline`.",
+                1,
+            ),
+        ),
+        (
+            "deadline".to_owned(),
+            numbers(
+                "The task's deadline, an instant of the ledger's time in seconds.",
+                0,
+            ),
+        ),
+        (
+            "turn".to_owned(),
+            json!({ "description": "`none`, for a message sent under no turn.", "enum": ["none"] }),
+        ),
+        (
+            "wake".to_owned(),
+            json!({ "description": "Asks for a wake at the seat, which the receipt says was granted, folded or deferred; a send to a list wakes no one in this version.", "type": "boolean" }),
+        ),
+        option(
+            "as",
+            "What the act is made as, where not the session's seat: another seat, or `owner`.",
+            ARGUMENT,
+        ),
+    ]
+    .into_iter()
+    .collect()
+}
+
+/// Returns `send`'s declaration.
+pub(super) fn send_leaf() -> Declared {
+    let line = |rest: &str| format!("munus send agent/bo --text status{rest}");
+    Declared {
+        path: "send",
+        summary: "Sends a message to a seat, or to each seat of a list as one selection, naming the open turn unless `--turn none`.",
+        template: SEND.to_owned(),
+        options: sending(),
+        required: &["text"],
+        examples: vec![
+            line(""),
+            "munus send agent/bo agent/cy --text status".to_owned(),
+            "munus send --to-file seats.txt --text status".to_owned(),
+            line(" --deadline 7200 --turn none"),
+            line(" --wake"),
+            line(" --about task-1 --reply-by 7200"),
+            line(" --about task-1 --joins"),
+            line(" --thread message-1"),
+            line(" --context release-notes"),
+        ],
+        refusing: vec![
+            (
+                Reason::Unsure,
+                "munus send agent/lost --text status".to_owned(),
+            ),
+            (
+                Reason::NotRunning,
+                "munus send agent/gone --text status".to_owned(),
+            ),
+            (Reason::MissingOption, "munus send agent/bo".to_owned()),
+            (Reason::InvalidValue, line(" --turn open")),
+            (Reason::InvalidUsage, line(" --within 60 --deadline 7200")),
+            (Reason::UnknownOption, line(" --content status")),
+            (
+                Reason::SelectionRepeats,
+                "munus send agent/bo agent/bo --text status".to_owned(),
+            ),
+            (
+                Reason::EmptySelection,
+                "munus send --to-file none.txt --text status".to_owned(),
+            ),
+        ],
+        relayed: &[
+            Reason::Repeat,
+            Reason::Pair,
+            Reason::TurnEnded,
+            Reason::NoSuchTurn,
+            Reason::Undeclared,
+            Reason::Closed,
+            Reason::NotCustodian,
+            Reason::NoSuchFact,
+            Reason::Gated,
+        ],
+        resolve: to,
+        run: run_send,
+    }
+}
+
+/// Reads the words after `send`'s path: one as the seat the message is to, two or more as a list,
+/// and none where `--to-file` gives the list, which `listed` reads.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "its signature is `cli::Resolve`'s, which a leaf that refuses words needs"
+)]
+fn to(_: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
+    let to = match words {
+        [] => return Ok(Map::new()),
+        [seat] => Value::from(*seat),
+        list => Value::from(list.to_vec()),
+    };
+    Ok(Map::from_iter([("to".to_owned(), to)]))
+}
+
+/// Runs `send` to the addresses `listed` reads, and offers what [`waits::waits`] makes of its
+/// receipt.
+fn run_send(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let world = tree.world();
+    let sent = listed::addressed(world, &args);
+    let stated = (sent.as_ref()).map_or(listed::Stated::One, listed::Stated::of);
+    let came = sent.and_then(|sent| acted(world, "send", &sent, send));
+    receipted_then("send", args, came, |receipt| waits::waits(receipt, stated))
+}
