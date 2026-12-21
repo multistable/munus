@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Waiting, witnessing, serving and reading (specification §5, §6, §8)."""
 from .holds import apply_due
-from .tasks import _binding, _custodian, _is_custodian, _open, _recorded_as, _void_records, read_again, witnesses_of
+from .tasks import _binding, _custodian, _is_custodian, _open, _recorded_as, _void_records, read_again
 from .world import PLANE, Refused
 
 
@@ -36,8 +36,10 @@ def approve(w, principal, gid, as_seat=None):
     gate = g.get("gate")
     if principal == g.get("principal") or (_mode(gate) == DISTINCT and principal == g.get("for_")):
         w.refuse("not_distinct")                      # §5, §6.3
-    if not known or principal not in witnesses_of(g):
-        w.refuse("no_power")                          # §5: no one may approve a plan, or an act after a set
+    witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}
+    if not known or g.get("kind") == "plan" or (isinstance(gate, tuple) and gate[0] != "approval") \
+            or principal not in witnesses:
+        w.refuse("no_power")
     src = getattr(w, "powers", {}).get(g.get("grant"), {}).get("source")
     apply_due(w, {("principal", principal), gid} | ({src} if src not in (None, "owner") else set()))
                                                       # the act itself and its grant's source, once its caller may see it

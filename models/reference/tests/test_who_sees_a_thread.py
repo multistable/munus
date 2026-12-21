@@ -924,6 +924,37 @@ def test_an_act_that_waits_after_a_set_is_seen_by_its_author_alone():
             code(S.send, w, "pia", PIA, RAE, "re", about=gated)] == ["no_such_fact", "not_a_thread"]
 
 
+def test_an_act_that_waits_on_a_judged_clause_is_seen_by_its_author_and_by_the_scopes_owner():
+    """An act that waits on a judged clause is seen by its author's seat and by the scope's owner, as any seat it acts
+    as; and not by another party.
+
+    Scenario: `judge` declared beside `agent`; the owner takes `agent/own`, and jo takes `judge/desk` as `agent/jo`; a
+    judged kind `safe` and a judged clause `c` over sends, raised to `enforce` once jo has recorded both planted cases;
+    pia sends quin a message as `agent/pia`, which waits on `c`. The owner as `agent/own`, pia as `agent/pia` and uma as
+    `agent/uma` each send rae a message about that gated act (§4.3; §5; §6.4; §8.3).
+
+    Expected behavior:
+    - the act waits;
+    - the owner's message and pia's are refused `not_a_thread`;
+    - uma's is refused `no_such_fact`.
+    """
+    jo = ("agent", "jo")
+    w = S.rule(space(), "owner", "role", "judge", eligible="any")
+    w, _ = S.take(w, "owner", "agent", "own")
+    w, _ = S.take(w, "jo", "agent", "jo")
+    w, _ = S.take(w, "jo", "judge", "desk", as_seat=jo)
+    w = S.rule(w, "owner", "judged kind", "safe", statement="is safe", planted=[("d1", True), ("d0", False)])
+    w = S.rule(w, "owner", "judged clause", "c", kind="safe", reads_for="gate", accepts={"m1": 0.5})
+    w = S.witness(w, "jo", jo, kind="safe", digest="d1", belief=0.9, by="m1")
+    w = S.witness(w, "jo", jo, kind="safe", digest="d0", belief=0.1, by="m1")
+    w = S.rule(w, "owner", "enforce", "c")
+    w, gated = S.send(w, "pia", PIA, QUIN, "not yet judged")
+
+    assert S.read(w, {"gated": gated})["state"] == "waiting"
+    assert [code(S.send, w, "owner", OWN, RAE, "re", about=gated), code(S.send, w, "pia", PIA, RAE, "re", about=gated),
+            code(S.send, w, "uma", UMA, RAE, "re", about=gated)] == ["not_a_thread", "not_a_thread", "no_such_fact"]
+
+
 def test_an_act_gated_on_an_approval_that_names_no_one_is_seen_by_the_scopes_owner():
     """An approval that names no one is the scope's owner's to give: an act gated on it is seen by the owner, as any
     seat it acts as, besides its author's seat; and not by another party.
@@ -943,3 +974,25 @@ def test_an_act_gated_on_an_approval_that_names_no_one_is_seen_by_the_scopes_own
     assert S.read(w, {"gated": gated})["state"] == "waiting"
     assert [code(S.send, w, "owner", OWN, RAE, "re", about=gated), code(S.send, w, "pia", PIA, RAE, "re", about=gated),
             code(S.send, w, "uma", UMA, RAE, "re", about=gated)] == ["not_a_thread", "not_a_thread", "no_such_fact"]
+
+
+def test_an_act_gated_on_an_approval_that_names_a_principal_is_seen_by_that_principal_and_not_the_scopes_owner():
+    """An approval that names a principal is that principal's to give: an act gated on it is seen by that principal, as
+    any seat it attends, besides its author's seat; and not by the scope's owner, nor by another party.
+
+    Scenario: the owner takes `agent/own`; pia sends quin a message gated on an approval that names uma, as
+    `agent/pia`. The owner as `agent/own`, pia as `agent/pia` and uma as `agent/uma` each send rae a message about that
+    gated act, and rae as `agent/rae` sends uma one (§4.3; §5; §8.3).
+
+    Expected behavior:
+    - the act waits;
+    - pia's message and uma's are refused `not_a_thread`;
+    - the owner's and rae's are refused `no_such_fact`.
+    """
+    w, _ = S.take(space(), "owner", "agent", "own")
+    w, gated = S.send(w, "pia", PIA, QUIN, "needs uma's approval", gate=("approval", {"uma"}))
+
+    assert S.read(w, {"gated": gated})["state"] == "waiting"
+    assert [code(S.send, w, "owner", OWN, RAE, "re", about=gated), code(S.send, w, "pia", PIA, RAE, "re", about=gated),
+            code(S.send, w, "uma", UMA, RAE, "re", about=gated), code(S.send, w, "rae", RAE, UMA, "re", about=gated)] \
+        == ["no_such_fact", "not_a_thread", "not_a_thread", "no_such_fact"]

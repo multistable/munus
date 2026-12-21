@@ -11119,6 +11119,13 @@
   }
  },
  {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_gated_on_an_approval_that_names_a_principal_is_seen_by_that_principal_and_not_the_scopes_owner",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_gated_on_an_approval_that_names_a_principal_is_seen_by_that_principal_and_not_the_scopes_owner": 12
+  }
+ },
+ {
   "test": "tests/test_who_sees_a_thread.py::test_an_act_gated_on_an_approval_that_names_no_one_is_seen_by_the_scopes_owner",
   "status": "recorded",
   "vectors": {
@@ -11130,6 +11137,13 @@
   "status": "recorded",
   "vectors": {
    "test_who_sees_a_thread__test_an_act_that_waits_after_a_set_is_seen_by_its_author_alone": 11
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_that_waits_on_a_judged_clause_is_seen_by_its_author_and_by_the_scopes_owner",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_that_waits_on_a_judged_clause_is_seen_by_its_author_and_by_the_scopes_owner": 19
   }
  },
  {

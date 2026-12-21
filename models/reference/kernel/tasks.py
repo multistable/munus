@@ -235,29 +235,25 @@ def sees_message(w, principal, as_seat, mid, capacity=None):
                for t in w.tasks.values())
 
 
-def witnesses_of(g):
-    """Whose approval may pass the gated act `g` (§5, §8.3): the principals an approval gate names, and the scope's
-    owner for any other gate; and no one's for a plan, which its author's `apply` alone passes, or for an act that
-    waits on a set, which the set's close passes."""
-    gate = g.get("gate")
-    if g.get("kind") == "plan" or (isinstance(gate, tuple) and gate[0] != "approval"):
-        return frozenset()
-    return gate[1] if isinstance(gate, tuple) else frozenset({"owner"})
-
-
 def _sees(w, principal, as_seat, fid):
     """A fact that is no thread is seen by the same rule, as the seat an act is made as: a hold, as the seat that holds
     it or the seat it is a registration of, the seats that may release it; a gated act, as its author's seat, which
-    may apply or revoke it, and by a principal whose approval may pass it (`witnesses_of`), as any seat it attends;
-    a grant, by its grantor and its grantee, which act on it as any seat they attend; a record, by its author, its
-    witness and its audience. None, for an id that names nothing."""
+    may apply or revoke it, and, as any seat they attend, by the principals a gate `("approval", …)` names, or else by
+    the scope's owner, an act that waits on a bare approval or on a judged clause among them; and by no one else for a
+    plan, which its author's `apply` alone passes, or for an act that waits on a set, which the set's close passes
+    (§5); a grant, by its grantor and its grantee, which act on it as any seat they attend; a record, by its author,
+    its witness and its audience. None, for an id that names nothing."""
     if fid in w.bindings:
         b = w.bindings[fid]
         return as_seat is not None and (b["holder"] == as_seat
                                         or (b["holder"] == principal and (b["role"], b["region"]) == as_seat))
     if fid in w.gated:
         g = w.gated[fid]
-        return (principal == g.get("principal") and as_seat == g.get("as_seat")) or principal in witnesses_of(g)
+        gate = g.get("gate")
+        witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}
+        if g.get("kind") == "plan" or (isinstance(gate, tuple) and gate[0] == "set"):
+            witnesses = ()                            # §5: no approval passes a plan, or an act after a set
+        return (principal == g.get("principal") and as_seat == g.get("as_seat")) or principal in witnesses
     grant = getattr(w, "powers", {}).get(fid)
     if grant is not None:
         return principal in (grant["grantor"], grant["grantee"])
