@@ -24,9 +24,9 @@
 //! spelling 3 with the wake decided for a task, and spelling 5 is spelling 4 with when a task's
 //! open question was asked and how many of its questions went unanswered, spelling 6 is spelling
 //! 5 with a wake for each arrival on a task, each named by what arrived, and spelling 7 is spelling
-//! 6 with a gated act and a plan's index; a store written in spelling 1, 2, 3, 4, 5 or 6 is still
-//! read ([`first`], [`second`], [`third`], [`fourth`], [`fifth`], [`sixth`]), and nothing writes
-//! any of them.
+//! 6 with a gated act, a plan's index and when a closed task's seat first took it on; a store
+//! written in spelling 1, 2, 3, 4, 5 or 6 is still read ([`first`], [`second`], [`third`],
+//! [`fourth`], [`fifth`], [`sixth`]), and nothing writes any of them.
 //!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published

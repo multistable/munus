@@ -280,6 +280,7 @@ impl<M: Speak + 'static> Streaming<M> {
             at,
             positions,
             said_at,
+            taken_on,
         } = found;
         let past = self.at.get();
         let mut revisions: Vec<u64> = (positions.iter().map(|(at, _)| at.get()))
@@ -299,7 +300,7 @@ impl<M: Speak + 'static> Streaming<M> {
                 .find(|(at, _)| at.get() <= revision)
                 .map(|(_, position)| *position)
                 .or(self.position);
-            let then = as_after(&task, position, revision, &said_at);
+            let then = as_after(&task, position, revision, (&said_at, taken_on.as_ref()));
             let status = self.status(&mut told, &then).await?;
             if status != self.status {
                 let ending = position == Some(Position::Closed);
@@ -383,12 +384,13 @@ impl<M: Speak + 'static> Streaming<M> {
 
 /// Returns `task`, read now, as it read after the step that ended at `revision`: at `position`,
 /// with the messages that had joined it by then, those said after it left out by `said_at`, and,
-/// where it had not ended then, with no ending and no answer.
+/// where it had not ended then, with no ending and no answer, and taken on when `taken_on` says,
+/// which a read of it once ended no longer shows.
 fn as_after(
     task: &TaskSeen,
     position: Option<Position>,
     revision: u64,
-    said_at: &std::collections::BTreeMap<Text, Natural>,
+    (said_at, taken_on): (&std::collections::BTreeMap<Text, Natural>, Option<&Natural>),
 ) -> TaskSeen {
     let mut then = task.clone();
     if let Some(position) = position {
@@ -401,6 +403,7 @@ fn as_after(
         then.detail = None;
         then.ended_at = None;
         then.answer = None;
+        then.taken_on_at = taken_on.cloned();
     }
     then
 }
