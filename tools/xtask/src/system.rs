@@ -266,8 +266,9 @@ pub trait System: Sync {
     }
 
     /// Runs a program until it ends or the clock reaches `deadline`. At the
-    /// deadline it kills the program, with every program it started, and
-    /// returns what was printed until then. By default the program runs to
+    /// deadline it kills the program, with every program of its group, and
+    /// returns what was printed until then; if the tool ends first, the group
+    /// is killed with it. By default the program runs to
     /// its end.
     ///
     /// # Errors
