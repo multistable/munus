@@ -33,7 +33,9 @@ impl System for Machine {
             ..Output::default()
         };
         if invocation.name() == "uvx" {
-            let held = OsSystem.lock(&self.lock).is_ok_and(|lock| lock.is_none());
+            let held = OsSystem::default()
+                .lock(&self.lock)
+                .is_ok_and(|lock| lock.is_none());
             if let Ok(mut seen) = self.held.lock() {
                 seen.push(held);
             }
@@ -44,19 +46,19 @@ impl System for Machine {
     }
 
     fn read(&self, path: &Path) -> Result<String, String> {
-        OsSystem.read(path)
+        OsSystem::default().read(path)
     }
 
     fn remove(&self, path: &Path) -> Result<(), String> {
-        OsSystem.remove(path)
+        OsSystem::default().remove(path)
     }
 
     fn write(&self, path: &Path, text: &str) -> Result<(), String> {
-        OsSystem.write(path, text)
+        OsSystem::default().write(path, text)
     }
 
     fn list(&self, directory: &Path) -> Vec<PathBuf> {
-        OsSystem.list(directory)
+        OsSystem::default().list(directory)
     }
 
     fn var(&self, _name: &str) -> Option<String> {
@@ -64,11 +66,11 @@ impl System for Machine {
     }
 
     fn now(&self) -> Instant {
-        OsSystem.now()
+        OsSystem::default().now()
     }
 
     fn copy(&self, root: &Path, files: &[String], folder: &Path) -> Result<Lock, String> {
-        OsSystem.copy(root, files, folder)
+        OsSystem::default().copy(root, files, folder)
     }
 }
 
@@ -119,7 +121,7 @@ fn the_copy_is_held_until_reuse_has_ended() {
 
     assert_eq!(outcome, Outcome::default());
     assert_eq!(*machine.held.lock().unwrap(), [true]);
-    assert!(OsSystem.lock(&machine.lock).unwrap().is_some());
+    assert!(OsSystem::default().lock(&machine.lock).unwrap().is_some());
 }
 
 /// A file whose name is not UTF-8 is a failure that names it, and never left out.

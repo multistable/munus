@@ -276,8 +276,9 @@ fn each_row_names_its_upstream_by_digest_and_each_reference_is_a_row_s_copy() {
         .collect();
     copies.sort();
     copies.dedup();
-    let context = Context::load(&OsSystem).unwrap_or_else(|failure| panic!("{failure:?}"));
-    let postgres = image(&context, &OsSystem, &POSTGRES);
+    let context =
+        Context::load(&OsSystem::default()).unwrap_or_else(|failure| panic!("{failure:?}"));
+    let postgres = image(&context, &OsSystem::default(), &POSTGRES);
     assert!(
         postgres.is_some(),
         "`[package.metadata.images]` of tools/xtask/Cargo.toml pins no `postgres`"
@@ -343,8 +344,9 @@ fn each_row_names_its_upstream_by_digest_and_each_reference_is_a_row_s_copy() {
 /// - no file but the list holds a row's upstream's name.
 #[test]
 fn no_tracked_file_but_the_list_names_a_row_s_upstream() {
-    let context = Context::load(&OsSystem).unwrap_or_else(|failure| panic!("{failure:?}"));
-    let files = tracked(&context, &OsSystem).unwrap_or_default();
+    let context =
+        Context::load(&OsSystem::default()).unwrap_or_else(|failure| panic!("{failure:?}"));
+    let files = tracked(&context, &OsSystem::default()).unwrap_or_default();
     let rows = read(&rows());
     let named: Vec<String> = (files.iter())
         .filter(|path| path.as_str() != LISTED)

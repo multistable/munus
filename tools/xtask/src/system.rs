@@ -318,7 +318,7 @@ pub trait System: Sync {
 
 /// The machine itself: programs, files, the environment and the clock.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct OsSystem;
+pub struct OsSystem {}
 
 impl System for OsSystem {
     fn run(&self, invocation: &Invocation) -> Result<Output, RunError> {

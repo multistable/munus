@@ -121,19 +121,19 @@ impl System for Planted {
     }
 
     fn read(&self, path: &Path) -> Result<String, String> {
-        OsSystem.read(path)
+        OsSystem::default().read(path)
     }
 
     fn remove(&self, path: &Path) -> Result<(), String> {
-        OsSystem.remove(path)
+        OsSystem::default().remove(path)
     }
 
     fn write(&self, path: &Path, text: &str) -> Result<(), String> {
-        OsSystem.write(path, text)
+        OsSystem::default().write(path, text)
     }
 
     fn list(&self, directory: &Path) -> Vec<PathBuf> {
-        OsSystem.list(directory)
+        OsSystem::default().list(directory)
     }
 
     fn var(&self, name: &str) -> Option<String> {
@@ -142,7 +142,7 @@ impl System for Planted {
     }
 
     fn now(&self) -> Instant {
-        OsSystem.now()
+        OsSystem::default().now()
     }
 
     fn names(&self) -> Vec<String> {
