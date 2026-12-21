@@ -234,7 +234,10 @@ fn an_interface_over_plain_http_on_a_public_address_is_refused_at_start() {
     let refused = [&[][..], &public[..]].map(|allow| {
         let started = reached(&at, allow, Some(token("interface-plain")), resolver.clone());
         let refused = run(started).err().unwrap();
-        (refused.details()["why"].clone(), refused.details()["named"].clone())
+        (
+            refused.details()["why"].clone(),
+            refused.details()["named"].clone(),
+        )
     });
 
     let named = (json!("address"), json!("93.184.216.34"));

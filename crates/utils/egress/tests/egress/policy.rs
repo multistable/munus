@@ -126,11 +126,11 @@ fn a_policy_names_no_public_address_whatever_range_holds_it() {
         "10.0.0.1",
     ]
     .map(|text| text.parse::<IpAddr>().unwrap());
-    let named = Policy::read(&["93.184.0.0/16", "0.0.0.0/0", "::/0", "10.0.0.0/8"]).unwrap();
+    let wide = Policy::read(&["93.184.0.0/16", "0.0.0.0/0", "::/0", "10.0.0.0/8"]).unwrap();
     let empty = Policy::default();
 
-    let names = addresses.map(|address| named.names(address));
-    let allows = addresses.map(|address| (named.allows(address), empty.allows(address)));
+    let names = addresses.map(|address| wide.names(address));
+    let allows = addresses.map(|address| (wide.allows(address), empty.allows(address)));
 
     assert_eq!(names, [false, false, false, true]);
     assert_eq!(

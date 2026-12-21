@@ -440,7 +440,13 @@ fn unmade(storage: &Storage, error: &store::Error) -> Error {
 fn rung(doors: &Doors) -> Option<DoorHttp> {
     let allow: Vec<&str> = doors.allow.iter().map(String::as_str).collect();
     let policy = Policy::read(&allow).ok()?;
-    DoorHttp::new(policy, Caps::STANDARD, doors.token.clone(), &Trust::Platform).ok()
+    DoorHttp::new(
+        policy,
+        Caps::STANDARD,
+        doors.token.clone(),
+        &Trust::Platform,
+    )
+    .ok()
 }
 
 /// Returns the listener that `bind` gives at `address`, on `runtime`, and the port it holds.

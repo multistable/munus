@@ -20,8 +20,9 @@ include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
 workspace = true
 
 [dependencies]
-# The `Content-Digest` of a bell's body, RFC 9530's `sha-256` in base64.
-base64 = { version = "0.23.1", default-features = false, features = ["alloc"] }
+# The `Content-Digest` of a bell's body, RFC 9530's `sha-256` in base64; with `std`, which the
+# tests' `rcgen` turns on, so that they run against the build that ships.
+base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 door.workspace = true
 egress.workspace = true
 # SHA-256, as the wire hashes its digests.
