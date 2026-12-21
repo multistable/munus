@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A door over `https`, rung against the adapter's trust, its certificate checked for the door's
-//! host; one whose server is not trusted never rung; and a door in `http` at a public address
-//! neither admitted nor rung, a wake's call as a bell.
+//! host; one whose server is not trusted never rung, under a test's authority or the platform's
+//! roots; and a door in `http` at a public address neither admitted nor rung, a wake's call as a
+//! bell.
 
 use std::io::Write as _;
 use std::net::TcpListener;
 use std::time::Duration;
 
 use door::{Door as _, Rang, Unrung};
-use munus_door_http::{Caps, DoorHttp, Policy, digest};
+use munus_door_http::{Caps, DoorHttp, Policy, Trust, digest};
 
 use crate::door::{Authority, Scripted};
 
@@ -112,6 +113,31 @@ fn a_door_whose_server_is_not_trusted_is_never_rung() {
     let refused = Rang::Unanswered(Unrung::Refused(UNTRUSTED.to_owned()));
     assert_eq!(rangs, [(); 5].map(|()| refused.clone()));
     assert_eq!((foreign.bells().len(), elsewhere.bells().len()), (0, 0));
+}
+
+/// An adapter that trusts the platform's roots never rings a door whose certificate an authority
+/// of a test's own signed, though it holds the door's host.
+///
+/// Scenario: a door over TLS on 127.0.0.1 answering `taken`, its certificate for `127.0.0.1`
+/// signed by an authority no platform trusts; an adapter trusting the platform's roots, under a
+/// policy naming `127.0.0.1`; rung with a bell.
+///
+/// Expected behavior:
+/// - the bell is refused, in words that say the door's server is not trusted;
+/// - the door read no bell.
+#[test]
+fn an_adapter_trusting_the_platform_never_rings_a_door_a_test_authority_signed() {
+    let door = Scripted::secured(Authority::new().served("127.0.0.1"), r#"{"reply":"taken"}"#);
+    let policy = Policy::read(&["127.0.0.1"]).unwrap();
+    let adapter = DoorHttp::new(policy, Caps::STANDARD, None, &Trust::Platform).unwrap();
+
+    let rang = rung(&adapter, &door.url, BELL);
+
+    assert_eq!(
+        rang,
+        Rang::Unanswered(Unrung::Refused(UNTRUSTED.to_owned()))
+    );
+    assert_eq!(door.bells().len(), 0);
 }
 
 /// A door in `http` at a public address is never admitted nor rung, whatever range the policy

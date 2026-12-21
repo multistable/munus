@@ -230,16 +230,23 @@ fn a_secured_egress_calls_http_only_to_a_range_its_policy_names() {
 /// public address is called over `https` alone, whatever its policy names.
 ///
 /// Scenario: an egress secured, whose policy names `93.184.0.0/16`, `0.0.0.0/0` and `::/0`, and
-/// whose scripted resolver gives `agent.example` a public address, gets
-/// `http://93.184.215.14/card` and `http://agent.example/card`.
+/// whose scripted resolver gives `agent.example` a public address, and `both.example` that public
+/// address then a server in `http` on 127.0.0.1, gets `http://93.184.215.14/card`,
+/// `http://agent.example/card` and `http://both.example/card`.
 ///
 /// Expected behavior:
-/// - each fails `Unencrypted`, naming the public address, as for one no range names.
+/// - each fails `Unencrypted`, naming the public address, as for one no range names;
+/// - the name whose first address is public is refused whole: the server on 127.0.0.1, which the
+///   policy names, read no call.
 #[test]
 fn a_range_naming_public_addresses_lets_no_http_reach_them() {
     let public: SocketAddr = "93.184.215.14:80".parse().unwrap();
+    let server = Server::answering(Answering::Whole(200, Vec::new(), b"ok".to_vec()));
     let resolver = Scripted {
-        answers: BTreeMap::from([("agent.example".to_owned(), vec![vec![public]])]),
+        answers: BTreeMap::from([
+            ("agent.example".to_owned(), vec![vec![public]]),
+            ("both.example".to_owned(), vec![vec![public, server.at]]),
+        ]),
         ..Scripted::default()
     };
     let policy = Policy::read(&["93.184.0.0/16", "0.0.0.0/0", "::/0"]).unwrap();
@@ -251,11 +258,13 @@ fn a_range_naming_public_addresses_lets_no_http_reach_them() {
         [
             wide.get("http://93.184.215.14/card", &[], WITHIN).await,
             wide.get("http://agent.example/card", &[], WITHIN).await,
+            wide.get("http://both.example/card", &[], WITHIN).await,
         ]
     });
 
     let unencrypted = Err(Unanswered::Unencrypted(public.ip()));
-    assert_eq!(answered, [unencrypted.clone(), unencrypted]);
+    assert_eq!(answered, [(); 3].map(|()| unencrypted.clone()));
+    assert_eq!(server.connections(), 0);
 }
 
 /// A secured egress refuses, before any resolution, an `http` URL whose host is written as a
