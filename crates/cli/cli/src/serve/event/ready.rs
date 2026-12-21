@@ -30,9 +30,13 @@ const ISSUED: &str = "named by an issuer's token: oidc";
 /// What the ready line's start of a session does.
 const STARTED: &str = "Start a session at this server";
 
+/// What the ready line's rule of `agent` for every key does: when it is needed, then what it
+/// means.
+const OPENED: &str = "Until the owner rules so, only the first key to start a session is admitted to `agent`: run this before a second key starts. This development server takes each caller's word, so anyone who can read its token is admitted";
+
 /// What the ready line of a server that keeps its token nowhere says of `munus serve --help`: the
-/// move first, then why.
-const UNKEPT: &str = "Start the server again with `--data <dir>` to act from the command line: a session's start reads the token kept there, and this server keeps its token nowhere, so no `munus register` reaches it";
+/// move first, with a command that runs, then why.
+const UNKEPT: &str = "Start a server that keeps its token, in the background: `munus serve --data data --port 0`; its first line offers the `munus register` that reaches it. This server keeps its token nowhere, so no `munus register` reaches it";
 
 /// What `server.ready` says: the mode and its warning, the address a client
 /// calls, the one A2A's clients call where it serves A2A, the space and its owner, where what is served is kept, the clock,
@@ -97,42 +101,58 @@ impl Ready {
         if !start.charter().is_empty() {
             value.insert("charter".to_owned(), json!(start.charter().digest()));
         }
-        if let Some(next) = self.next() {
-            value.insert("next_actions".to_owned(), json!([next]));
+        let next = self.next();
+        if !next.is_empty() {
+            value.insert("next_actions".to_owned(), json!(next));
         }
     }
 
-    /// Returns what the ready line offers next, in development: the start of a session at this
-    /// server, every value that the start would otherwise take from its shell named, where it keeps
-    /// its token in a data directory, named whole, so that the start runs from any folder; where it
-    /// keeps it nowhere, the help of `serve`, which shows `--data`, with what an agent at the
-    /// command line can and cannot do. None in production, where a session's credential is its
-    /// issuer's.
-    fn next(&self) -> Option<Value> {
+    /// Returns what the ready line offers next, in development: where it keeps its token in a
+    /// data directory, named whole so that each runs from any folder, the start of a session at
+    /// this server, every value that the start would otherwise take from its shell named; then,
+    /// where no charter declares its roles, the owner's rule that lets every key take a seat of
+    /// `agent`, which a second key's start needs. Where it keeps its token nowhere, the help of
+    /// `serve`, which shows `--data`, with what an agent at the command line can and cannot do.
+    /// Nothing in production, where a session's credential is its issuer's.
+    fn next(&self) -> Vec<Value> {
         let start = &self.start;
         if start.mode() != Mode::Development {
-            return None;
+            return Vec::new();
         }
-        let (command, description) = match start.storage().directory() {
-            Some(directory) => {
-                let port = start.address().port().to_string();
-                let data = shown(&whole(directory));
-                let words = [
-                    ("data", data.as_str()),
-                    ("port", &port),
-                    ("space", start.space()),
-                ];
-                let options = words
-                    .into_iter()
-                    .flat_map(|(name, value)| option(name, value));
-                let words: Vec<String> =
-                    ["register".to_owned()].into_iter().chain(options).collect();
-                (line(words), STARTED)
-            }
-            None => (line(["serve", HELP]), UNKEPT),
+        let Some(directory) = start.storage().directory() else {
+            return vec![offer(&line(["serve", HELP]), UNKEPT)];
         };
-        Some(json!({ "command": command, "description": description }))
+        let port = start.address().port().to_string();
+        let data = shown(&whole(directory));
+        let at = [
+            ("data", data.as_str()),
+            ("port", &port),
+            ("space", start.space()),
+        ];
+        let mut next = vec![offer(&command(&["register"], &at), STARTED)];
+        if start.charter().is_empty() {
+            let owner = [
+                ("owner", start.owner()),
+                ("eligible", "any"),
+                ("scope", "key"),
+            ];
+            let rule = command(&["rule", "agent"], &[at.as_slice(), &owner].concat());
+            next.push(offer(&rule, OPENED));
+        }
+        next
     }
+}
+
+/// Returns the literal command `munus` with `words`, then each option of `options` with its
+/// value.
+fn command(words: &[&str], options: &[(&str, &str)]) -> String {
+    let options = (options.iter()).flat_map(|(name, value)| option(name, value));
+    line(words.iter().map(|word| (*word).to_owned()).chain(options))
+}
+
+/// Returns the next action that runs `command`, as `description` says.
+fn offer(command: &str, description: &str) -> Value {
+    json!({ "command": command, "description": description })
 }
 
 /// Returns `directory` whole, against the folder the server was started in, as it was given and
