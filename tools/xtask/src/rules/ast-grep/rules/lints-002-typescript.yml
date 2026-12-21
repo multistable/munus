@@ -5,8 +5,9 @@
 # that names no rule or gives no reason after ` -- ` is refused, and so is an
 # `oxlint-disable` that silences the rest of a file or a block, an
 # `eslint-disable` of any form, since the member runs no ESLint, and each of
-# TypeScript's own, `@ts-expect-error`, `@ts-ignore` and `@ts-nocheck`, in a
-# line comment or a block, that says no reason after its name. ast-grep holds
+# TypeScript's own, `@ts-expect-error`, `@ts-ignore` and `@ts-nocheck`, in each
+# spelling the compiler reads, that says no reason after its name: a reason holds
+# a letter or a digit. ast-grep holds
 # one rule to one id, so this rule's id is its own, and its findings carry the
 # lint its `metadata` names, as `rules/structural.rs` reads it.
 id: LINTS-002-typescript
@@ -25,4 +26,12 @@ rule:
             regex: ^/[/*]\s*oxlint-disable-(next-)?line\s+[^\s,-][^\s,]*(\s*,\s*[^\s,]+)*\s+--\s+\S
     - regex: ^/[/*]\s*oxlint-disable(\s|\*/|$)
     - regex: ^/[/*]\s*eslint-disable
-    - regex: ^/[/*]\s*@ts-(expect-error|ignore|nocheck)\s*(\*/)?$
+    # `@ts-ignore` and `@ts-expect-error` as TypeScript 7 reads them: a line comment of two
+    # slashes or more, or the last line of a block after its leading `/` and `*`; the reason is
+    # what follows the name, and one with no letter or digit is none.
+    - regex: '^//+[ \t]*@ts-(expect-error|ignore)[\w-]*[^\p{L}\p{N}]*$'
+    - all:
+        - regex: '^/\*'
+        - regex: '(^|\n)[ \t]*[/*]*[ \t]*@ts-(expect-error|ignore)[\w-]*[^\p{L}\p{N}\n]*$'
+    # `@ts-nocheck`, which TypeScript reads from a comment of two or three slashes alone.
+    - regex: '^///?[ \t]*@ts-nocheck\b[^\p{L}\p{N}]*$'
