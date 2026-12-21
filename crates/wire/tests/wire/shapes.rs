@@ -166,7 +166,7 @@ fn every_valid_entry_is_written_back_byte_for_byte_and_each_form_is_there() {
     );
 }
 
-/// Every valid receipt is written back byte for byte, and each of its forms is there.
+/// Every valid receipt is written back byte for byte, and each of its outcomes and wakes is there.
 ///
 /// Scenario: the receipts that every language reads as valid, one a line: an
 /// admitted send that opened a task and was granted a wake; a write that
@@ -174,21 +174,17 @@ fn every_valid_entry_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// pass; a set whose wake was folded, with its reason; one whose outcome and
 /// decision are members this version does not know; two acts that came too
 /// late, one of a canceled task and one of a task whose ending this version does
-/// not know; a take of a seat's; a plan's, with no outcome; and a send's that
-/// opened several copies, naming their message alone, with no outcome (§13;
-/// §4.5; §4.7; §5).
+/// not know; a take of a seat's; a plan's, with no outcome; two applies whose
+/// plan's pass failed; and a send's that opened several copies, naming their
+/// message alone, with no outcome (§13; §4.5; §4.7; §5).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the outcomes are, in order, `admitted`, none, `gated`, none, the text
-///   `a_later_outcome`, and none five times;
+///   `a_later_outcome`, and none seven times;
 /// - the decisions on a wake are, in order, `granted`, none, `at_the_pass`,
-///   `folded`, the text `a_later_decision`, and none five times;
-/// - one wake carries its reason;
-/// - the sixth and the seventh alone are late, of a task `canceled` and of one
-///   that ended in the text `a_later_ending`;
-/// - the eighth alone carries its incarnation, 2;
-/// - each names one fact at most, and the last its message, `m7`.
+///   `folded`, the text `a_later_decision`, and none seven times;
+/// - one wake carries its reason.
 #[test]
 fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
     let receipts: Vec<Receipt> = written_back(RECEIPT_VALID).unwrap();
@@ -204,6 +200,8 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
             "gated",
             "",
             "a_later_outcome",
+            "",
+            "",
             "",
             "",
             "",
@@ -232,9 +230,38 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
             "",
             "",
             "",
+            "",
+            "",
             ""
         ]
     );
+    assert!(
+        receipts
+            .iter()
+            .any(|receipt| receipt.wake.as_ref().is_some_and(|wake| wake.why.is_some()))
+    );
+}
+
+/// Every valid receipt names one fact at most, and says, where it has one, the incarnation it
+/// began, how its task had ended where it came too late, and how its plan ended where its pass
+/// failed.
+///
+/// Scenario: the receipts that every language reads as valid, as above: among them two acts that
+/// came too late, a take of a seat's, two applies whose plan's pass failed, one at a check that
+/// carries no values and one at a lookup that names the nearest role, and a send's that opened
+/// several copies (§13; §3.3; §4.5; §4.7; §5).
+///
+/// Expected behavior:
+/// - the eighth alone carries its incarnation, 2;
+/// - the sixth and the seventh alone are late, of a task `canceled` and of one
+///   that ended in the text `a_later_ending`;
+/// - the tenth and the eleventh alone say how a plan ended: `g3` at
+///   `selection_cap` with no details, and `g4` at `undeclared`, its details
+///   naming the nearest role, `agent`; neither opened anything;
+/// - each names one fact at most, and the last its message, `m7`.
+#[test]
+fn every_valid_receipt_names_one_fact_at_most_and_says_what_else_became_of_its_act() {
+    let receipts: Vec<Receipt> = written_back(RECEIPT_VALID).unwrap();
     let said: Vec<Option<u64>> = (receipts.iter())
         .map(|receipt| receipt.incarnation.as_ref().map(munus_wire::Natural::get))
         .collect();
@@ -250,13 +277,10 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
             None,
             Some(2),
             None,
+            None,
+            None,
             None
         ]
-    );
-    assert!(
-        receipts
-            .iter()
-            .any(|receipt| receipt.wake.as_ref().is_some_and(|wake| wake.why.is_some()))
     );
     let late: Vec<String> = receipts
         .iter()
@@ -264,8 +288,29 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
         .collect();
     assert_eq!(
         late,
-        ["", "", "", "", "", "canceled", "a_later_ending", "", "", ""]
+        [
+            "",
+            "",
+            "",
+            "",
+            "",
+            "canceled",
+            "a_later_ending",
+            "",
+            "",
+            "",
+            "",
+            ""
+        ]
     );
+    let ended: Vec<Option<Value>> = (receipts.iter())
+        .map(|receipt| (receipt.ended.as_ref()).map(|ended| serde_json::to_value(ended).unwrap()))
+        .collect();
+    let at_cap = json!({"gated": "g3", "ending": "selection_cap", "details": {}});
+    let nearest = json!({"gated": "g4", "ending": "undeclared", "details": {"nearest": ["agent"]}});
+    assert!(ended[..9].iter().all(Option::is_none), "{ended:?}");
+    assert_eq!(ended[9..], [Some(at_cap), Some(nearest), None]);
+    assert!((receipts[9..11].iter()).all(|receipt| receipt.opened.is_empty()));
     assert!(receipts.iter().all(|receipt| receipt.opened.len() <= 1));
     let last = receipts.last().map(|receipt| &receipt.opened[..]);
     let message = munus_wire::Fact::new(FactKind::Message, munus_wire::Text::new("m7").unwrap());
@@ -345,12 +390,12 @@ fn every_newer_value_of_the_kernel_s_words_is_written_back_without_what_it_added
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 28, 14, 6 and 4.
+///   are its `rust`, as many for each shape as it holds: 28, 14, 7 and 4.
 #[test]
 fn every_invalid_value_of_the_kernel_s_words_is_refused_for_its_reason() {
     assert_eq!(refused::<Act>(ACT_INVALID), Ok(28));
     assert_eq!(refused::<Entry>(ENTRY_INVALID), Ok(14));
-    assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(6));
+    assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(7));
     assert_eq!(refused::<Field>(FIELD_INVALID), Ok(4));
 }
 

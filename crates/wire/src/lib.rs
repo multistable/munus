@@ -78,9 +78,9 @@ pub use leaf::{Effect, Leaf, LeafError};
 pub use ledger::{
     Act, ActName, ActOutcome, Advance, Advanced, AgentSeat, Answer, Author, Bell, Call, Called,
     Capacity, Card, CardKept, CardSeen, Content, Cursor, CursorKept, Detail, Digest, Door,
-    DoorKept, Ending, Entry, Fact, FactKind, Field, FieldType, GatedSeen, GatedState, HeadSeen,
-    HoldSeen, Item, MadeAs, MessageSeen, NothingSeen, Plan, PlanSeen, Position, Problem, Pull,
-    PullKept, Purpose, Read, Receipt, Reply, Rung, SeatSeen, Seen, Selection, SelectionSeen,
+    DoorKept, Ended, Ending, Entry, Fact, FactKind, Field, FieldType, GatedSeen, GatedState,
+    HeadSeen, HoldSeen, Item, MadeAs, MessageSeen, NothingSeen, Plan, PlanSeen, Position, Problem,
+    Pull, PullKept, Purpose, Read, Receipt, Reply, Rung, SeatSeen, Seen, Selection, SelectionSeen,
     Served, Shown, Signal, Signalled, Skill, Strength, TaskSeen, Thing, Under, Until, Waited, Wake,
     WakeDecision, Waking,
 };

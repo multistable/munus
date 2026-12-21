@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus-machine", "munus-wire", "receipt.v1", "munus-client (Python)"]
+text = "The receipt of an `apply` whose plan's pass failed says how the plan ended: `ended`, a new optional field, with `gated`, the gated act the plan waited as; `ending`, the code of the check that failed, the word a read of that act shows as its `ending`; and `details`, that check's values as the refusal of its reason carries them on a send, `{}` where it carries none, without the time a rate or burst line next admits: at a pass that time would be when the ended plan's own count leaves the line, and a plan made again is told its own at its making. Before, that receipt opened nothing and said nothing more, so its author could read it as a success. Its retry is answered the same. No other receipt carries the field, and a client that does not know it reads past it."
