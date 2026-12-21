@@ -90,13 +90,16 @@ pub fn owner_name(address: &str) -> Option<String> {
 /// cannot be read or states none.
 #[must_use]
 pub fn repository(system: &dyn System, root: &Path) -> Option<String> {
+    address(system, root).as_deref().and_then(owner_name)
+}
+
+/// Returns this repository's address as `repository` of the manifest at
+/// `root` states it; none where the manifest cannot be read or states none.
+#[must_use]
+pub fn address(system: &dyn System, root: &Path) -> Option<String> {
     let manifest = system.read(&root.join("Cargo.toml")).ok()?;
-    manifest
-        .lines()
-        .find_map(|line| {
-            line.trim()
-                .strip_prefix("repository = \"")?
-                .strip_suffix('"')
-        })
-        .and_then(owner_name)
+    manifest.lines().find_map(|line| {
+        let address = line.trim().strip_prefix("repository = \"")?;
+        address.strip_suffix('"').map(str::to_owned)
+    })
 }
