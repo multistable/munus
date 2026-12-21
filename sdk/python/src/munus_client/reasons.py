@@ -127,7 +127,7 @@ REASONS: dict[str, Reason] = {
         "repeat",
         "refused",
         "A message would repeat one from the same seat to the same address that is still unattended.",
-        "If `count` is every address, the earlier send already reached each: do not send again; wait on its message. If fewer, leave those addresses out, `address` the first; a wait on the earlier message lists them.",
+        "Do not send again where this seat's same message waits unattended or gated: `count` of this send's addresses hold one, `address` the first. Leave it out and send again, or wait on an earlier send's message: it lists its addresses.",
         (),
         ("address", "count"),
     ),

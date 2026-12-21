@@ -50,7 +50,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`."
         }
         Reason::Repeat => {
-            "If `count` is every address, the earlier send already reached each: do not send again; wait on its message. If fewer, leave those addresses out, `address` the first; a wait on the earlier message lists them."
+            "Do not send again where this seat's same message waits unattended or gated: `count` of this send's addresses hold one, `address` the first. Leave it out and send again, or wait on an earlier send's message: it lists its addresses."
         }
         Reason::NotHolder => {
             "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."

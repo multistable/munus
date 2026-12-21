@@ -13,8 +13,6 @@ use wire::{Natural, Refusal, Text};
 use super::written;
 use crate::machine::Failed;
 
-// jscpd:ignore-start: each reason takes its one case of the kernel's closed sum of a refusal's
-// values and names every other as a fault, matched in full as the workspace asks
 /// Returns the refusal `undeclared`, with the declared names nearest the one the act gave, which
 /// the kernel's refusal carries (§8.1), nearest first, none where it carries none; and, of a send,
 /// the address whose role is not declared, the first in the order it states its addresses.
@@ -24,6 +22,7 @@ pub(super) fn undeclared(values: &Values) -> Result<Refusal, Failed> {
             &addressed(address)?,
             &texts(nearest)?,
         )),
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Nearest(_)
         | Values::Address(_)
@@ -37,6 +36,7 @@ pub(super) fn undeclared(values: &Values) -> Result<Refusal, Failed> {
         | Values::Holders(_)
         | Values::Past { line: _, until: _ }
         | Values::State(_) => Ok(Refusal::undeclared(&named(values)?)),
+        // jscpd:ignore-end
     }
 }
 
@@ -45,6 +45,7 @@ pub(super) fn undeclared(values: &Values) -> Result<Refusal, Failed> {
 pub(super) fn selection_repeats(values: &Values) -> Result<Refusal, Failed> {
     match values {
         Values::Address(address) => Ok(Refusal::selection_repeats(&addressed(address)?)),
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Nearest(_)
         | Values::Missed {
@@ -63,6 +64,7 @@ pub(super) fn selection_repeats(values: &Values) -> Result<Refusal, Failed> {
         | Values::State(_) => Err(Failed::Fault(
             "the kernel refused a list `selection_repeats` that names no address".to_owned(),
         )),
+        // jscpd:ignore-end
     }
 }
 
@@ -73,6 +75,7 @@ pub(super) fn selection_cap(values: &Values) -> Result<Refusal, Failed> {
         Values::Most(line) => Text::new(&line.to_string())
             .map(|line| Refusal::selection_cap(&line))
             .map_err(|error| Failed::Fault(format!("a line on selections `{line}`: {error}"))),
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Nearest(_)
         | Values::Missed {
@@ -91,6 +94,7 @@ pub(super) fn selection_cap(values: &Values) -> Result<Refusal, Failed> {
         | Values::State(_) => Err(Failed::Fault(
             "the kernel refused a list `selection_cap` that says no line".to_owned(),
         )),
+        // jscpd:ignore-end
     }
 }
 
@@ -103,6 +107,7 @@ pub(super) fn repeat(values: &Values) -> Result<Refusal, Failed> {
             &addressed(address)?,
             &Natural::from(u64::from(*count)),
         )),
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Nearest(_)
         | Values::Missed {
@@ -118,6 +123,7 @@ pub(super) fn repeat(values: &Values) -> Result<Refusal, Failed> {
         | Values::State(_) => Err(Failed::Fault(
             "the kernel refused a send `repeat` that names no address".to_owned(),
         )),
+        // jscpd:ignore-end
     }
 }
 
@@ -149,6 +155,7 @@ pub(super) fn capacity_ended(values: &Values) -> Result<Refusal, Failed> {
 fn named(values: &Values) -> Result<Vec<Text>, Failed> {
     let nearest = match values {
         Values::Nearest(names) => names.as_slice(),
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Missed {
             address: _,
@@ -165,6 +172,7 @@ fn named(values: &Values) -> Result<Vec<Text>, Failed> {
         | Values::Holders(_)
         | Values::Past { line: _, until: _ }
         | Values::State(_) => &[],
+        // jscpd:ignore-end
     };
     texts(nearest)
 }
@@ -175,6 +183,7 @@ fn named(values: &Values) -> Result<Vec<Text>, Failed> {
 pub(super) fn full(values: &Values) -> Result<Refusal, Failed> {
     let holders = match values {
         Values::Holders(holders) => holders.as_slice(),
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Missed {
             address: _,
@@ -191,6 +200,7 @@ pub(super) fn full(values: &Values) -> Result<Refusal, Failed> {
         | Values::Left(_)
         | Values::Past { line: _, until: _ }
         | Values::State(_) => &[],
+        // jscpd:ignore-end
     };
     let named = (holders.iter())
         .map(|holder| {
@@ -211,6 +221,7 @@ pub(super) fn over_budget(values: &Values) -> Result<Refusal, Failed> {
         Values::Left(left) => Text::new(&left.0.to_string())
             .map(|left| Refusal::over_budget(&left))
             .map_err(|error| Failed::Fault(format!("what is left `{}`: {error}", left.0))),
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Missed {
             address: _,
@@ -229,6 +240,7 @@ pub(super) fn over_budget(values: &Values) -> Result<Refusal, Failed> {
         | Values::State(_) => Err(Failed::Fault(
             "the kernel refused a send `over_budget` that says nothing of what is left".to_owned(),
         )),
+        // jscpd:ignore-end
     }
 }
 
@@ -239,6 +251,7 @@ pub(super) fn plan_ended(values: &Values) -> Result<Refusal, Failed> {
         Values::State(state) => Text::new(&state.0)
             .map(|state| Refusal::plan_ended(&state))
             .map_err(|error| Failed::Fault(format!("how a plan stopped `{}`: {error}", state.0))),
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Missed {
             address: _,
@@ -258,6 +271,7 @@ pub(super) fn plan_ended(values: &Values) -> Result<Refusal, Failed> {
             "the kernel refused an apply `plan_ended` that says nothing of how it stopped"
                 .to_owned(),
         )),
+        // jscpd:ignore-end
     }
 }
 
@@ -268,6 +282,7 @@ pub(super) fn conflict(values: &Values) -> Result<Refusal, Failed> {
         Values::Recorded(id) => Text::new(&id.0)
             .map(|recorded| Refusal::id_conflict(Some(&recorded)))
             .map_err(|error| Failed::Fault(format!("a recorded fact's id `{}`: {error}", id.0))),
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Missed {
             address: _,
@@ -287,6 +302,7 @@ pub(super) fn conflict(values: &Values) -> Result<Refusal, Failed> {
             "the kernel refused an act `id_conflict` that names nothing recorded under its id"
                 .to_owned(),
         )),
+        // jscpd:ignore-end
     }
 }
 
@@ -300,6 +316,7 @@ pub(super) fn at_line(refusal: &Refusal, values: &Values) -> Result<Refusal, Fai
                 .map(|line| refusal.at_line(&line, until.map(|until| Natural::from(until.0))))
                 .map_err(|error| Failed::Fault(format!("a line `{line}`: {error}")))
         }
+        // jscpd:ignore-start: the kernel's other cases, each named as the workspace asks
         Values::None
         | Values::Missed {
             address: _,
@@ -318,6 +335,6 @@ pub(super) fn at_line(refusal: &Refusal, values: &Values) -> Result<Refusal, Fai
         | Values::State(_) => Err(Failed::Fault(
             "the kernel refused a message past a line that it does not say".to_owned(),
         )),
+        // jscpd:ignore-end
     }
 }
-// jscpd:ignore-end

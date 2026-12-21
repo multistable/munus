@@ -12,18 +12,18 @@ use crate::saying::world::World;
 use crate::talk::{kinds, seat};
 
 /// A selection past the repeats guard at several of its addresses names the first of them in its
-/// own order, and how many of its addresses are past it; where each is, the send is the earlier one
-/// again.
+/// own order, and how many of its addresses are past it.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, ana sends `x` to the selection of
-/// `agent/bo` and `agent/cy`, each copy unattended; then sends `x` to the selection of `agent/di`,
-/// `agent/cy` and `agent/bo`; then to the selection of `agent/bo` and `agent/cy` again (§6.7).
+/// `agent/bo` and `agent/cy`, which opens a task at each, each unattended; then sends `x` to the
+/// selection of `agent/di`, `agent/cy` and `agent/bo`; then to the selection of `agent/bo` and
+/// `agent/cy` again (§6.7).
 ///
 /// Expected behavior:
 /// - the second is refused `repeat`, under the guard `repeats`, naming `agent/cy`, the first of
 ///   its own addresses that holds a copy, of a count of 2;
-/// - the third names `agent/bo`, of a count of 2, every address it names;
-/// - neither opens a task.
+/// - the third is refused alike, naming `agent/bo`, of a count of 2, every address it names;
+/// - neither opens a task: the space holds the first send's two tasks alone.
 #[test]
 fn a_selection_past_the_repeats_guard_names_its_first_such_address_and_how_many_are() {
     let mut world = World::new(&AGENTS, &[]);

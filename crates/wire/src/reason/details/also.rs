@@ -77,11 +77,11 @@ pub(super) const ALSO: &[(Reason, &[(&str, &str)])] = &[
         &[
             (
                 "address",
-                "The first of the send's addresses, in the order it states them, that holds an unattended copy of the same message from the seat the send is made as, as `<role>/<key>`: a text, always carried.",
+                "The first of the send's addresses, in the order it states them, to which the seat the send is made as already said the same, still unattended or still waiting at its gate, as `<role>/<key>`: a text, always carried.",
             ),
             (
                 "count",
-                "How many of the send's addresses hold such a copy, `address` among them: a whole number as a text, always carried. Where it is every address the send names, the send is the earlier one again.",
+                "How many of the send's addresses that is true of, `address` among them, whether one earlier send or several said the same: a whole number as a text, always carried.",
             ),
         ],
     ),
