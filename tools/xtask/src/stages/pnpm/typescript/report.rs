@@ -72,6 +72,9 @@ pub fn tsc(output: &Output, project: &str) -> Vec<Finding> {
 /// Reads oxlint's `--format json` report on standard output into a finding for each diagnostic,
 /// an error or a warning alike, under its rule as oxlint names it, such as `eslint(no-debugger)`,
 /// at the line its first label marks; with what that label says, and the rule's help as the fix.
+/// A diagnostic that names no rule, absent or empty, is oxlint's own, such as a directive that
+/// silences nothing: it is a finding under `oxlint`, whatever its words, so that no finding is
+/// printed under an empty id; its fix is its help, or else the run that prints the whole report.
 #[must_use]
 pub fn oxlint(output: &Output, project: &str) -> Vec<Finding> {
     let Ok(report) = serde_json::from_str::<Value>(&output.stdout) else {
@@ -94,12 +97,23 @@ pub fn oxlint(output: &Output, project: &str) -> Vec<Finding> {
             {
                 message = format!("{}. {said}", message.trim_end_matches('.'));
             }
-            let fix = match text("help") {
-                "" => format!("Correct the code as the rule's page says: {}", text("url")),
-                help => help.to_owned(),
+            let (code, fix) = match (text("code"), text("help")) {
+                ("", "") => (
+                    Code::from(Staged::Oxlint),
+                    format!(
+                        "Run `pnpm exec oxlint --config {} --type-aware --deny-warnings .` in `{project}` to read oxlint's whole report",
+                        super::OXLINT
+                    ),
+                ),
+                ("", help) => (Code::from(Staged::Oxlint), help.to_owned()),
+                (code, "") => (
+                    Code::foreign(code),
+                    format!("Correct the code as the rule's page says: {}", text("url")),
+                ),
+                (code, help) => (Code::foreign(code), help.to_owned()),
             };
             Finding::new(
-                Code::foreign(text("code")),
+                code,
                 &format!("{project}/{}", text("filename")),
                 line.unwrap_or(1),
                 &message,

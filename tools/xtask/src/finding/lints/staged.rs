@@ -184,6 +184,16 @@ registered! {
             case: "tools/xtask/tests/typescript/run.rs::a_failed_case_is_a_finding_at_the_line_of_its_file_where_it_threw",
             shown: None,
         },
+        /// `oxlint`.
+        Oxlint => Entry {
+            id: "oxlint",
+            rule: "`oxlint` reports nothing of a TypeScript member under no rule: a diagnostic of its own, such as a disable directive that silences nothing, is a finding under this id.",
+            reason: "so that what the linter says of its own is read, and printed under an id",
+            fix: Fix::Said("Do as the finding's help says; where it gives none, run `pnpm exec oxlint --config .oxlintrc.json --type-aware --deny-warnings .` in the member's folder to read oxlint's whole report."),
+            held: &["tools/xtask/src/stages/pnpm/typescript/report.rs"],
+            case: "tools/xtask/tests/typescript/lint.rs::a_diagnostic_of_the_linter_under_no_rule_is_a_finding_under_oxlint",
+            shown: None,
+        },
         /// `package`.
         Package => Entry {
             id: "package",

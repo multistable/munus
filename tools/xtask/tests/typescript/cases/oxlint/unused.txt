@@ -1,0 +1,7 @@
+{ "diagnostics": [{"message": "Unused oxlint-disable directive (no problems were reported).","severity": "error","filename": "src/unused.ts","labels": [{"span": {"offset": 0,"length": 83,"line": 1,"column": 1}}]}],
+              "number_of_files": 2,
+              "number_of_rules": 155,
+              "threads_count": 18,
+              "start_time": 3.2624715
+            }
+            

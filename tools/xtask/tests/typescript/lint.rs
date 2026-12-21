@@ -313,6 +313,60 @@ fn a_tool_the_install_did_not_link_is_a_failed_tool_and_nothing_runs_in_its_plac
     assert_eq!(fake.lines("pnpm exec").len(), 2);
 }
 
+/// A diagnostic of the linter's own, under no rule, is a finding under `oxlint` at its line.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; oxlint exits 1, its JSON report as
+/// oxlint 1.96.0 wrote it under `--deny-warnings` for a disable directive at line 1 of
+/// `src/unused.ts` that silences nothing: a diagnostic with no `code` and no `help`; in a second
+/// run, the same diagnostic with an empty `code` and a `help`.
+///
+/// Expected behavior:
+/// - the first run exits 1, with the one finding `oxlint` at `sdk/typescript/src/unused.ts:1`,
+///   saying oxlint's words, whose fix runs oxlint in the member to read its whole report;
+/// - the second's one finding is under `oxlint` too, whose fix is the help;
+/// - neither prints a finding under an empty id, and no tool failed.
+#[test]
+fn a_diagnostic_of_the_linter_under_no_rule_is_a_finding_under_oxlint() {
+    let unused = include_str!("cases/oxlint/unused.txt");
+    let helped = unused.replacen(
+        "\"message\":",
+        "\"code\": \"\", \"help\": \"Remove the directive.\", \"message\":",
+        1,
+    );
+    let (first, second) = (
+        run(
+            "verify --fast",
+            &member().answering("exec oxlint", exits(1, unused)),
+        ),
+        run(
+            "verify --fast",
+            &member().answering("exec oxlint", exits(1, &helped)),
+        ),
+    );
+
+    assert_eq!(first.exit, Exit::Findings);
+    assert_eq!(
+        found(&first.out),
+        [
+            "[oxlint] sdk/typescript/src/unused.ts:1: Unused oxlint-disable directive (no problems were reported). — fix: Run `pnpm exec oxlint --config .oxlintrc.json --type-aware --deny-warnings .` in `sdk/typescript` to read oxlint's whole report."
+        ]
+    );
+    assert_eq!(
+        found(&second.out),
+        [
+            "[oxlint] sdk/typescript/src/unused.ts:1: Unused oxlint-disable directive (no problems were reported). — fix: Remove the directive."
+        ]
+    );
+    for run in [&first, &second] {
+        assert!(
+            !run.out.iter().any(|line| line.starts_with("[]")),
+            "{:#?}",
+            run.out
+        );
+        assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
+    }
+}
+
 /// A warning of the linter is a finding, as an error is.
 ///
 /// Scenario: in git, a change of the member's `src/index.ts`; oxlint exits 1, its JSON report as
