@@ -17,9 +17,10 @@ import trustme
 
 #: What a relay does with each connection: `passing`, it passes the call on and the answer back;
 #: `silent`, it shakes hands, reads what comes and answers nothing; `cut`, it reads the caller's
-#: first flight, its TLS hello, and closes with no handshake, as a server going down does. Each
-#: but `passing` passes nothing on.
-Mode = Literal["passing", "silent", "cut"]
+#: first flight, its TLS hello, and closes with no handshake, as a server going down does;
+#: `garbled`, it shakes hands, reads the call, then sends bytes that are no TLS record, and closes.
+#: Each but `passing` passes nothing on.
+Mode = Literal["passing", "silent", "cut", "garbled"]
 
 
 class Relay:
@@ -76,6 +77,11 @@ class Relay:
             with caller:
                 while caller.recv(65536):
                     pass
+            return
+        if self.mode == "garbled":
+            with caller, socket.socket(fileno=socket.dup(caller.fileno())) as raw:
+                caller.recv(65536)
+                raw.sendall(bytes(64))
             return
         try:
             upstream = socket.create_connection(self.target)

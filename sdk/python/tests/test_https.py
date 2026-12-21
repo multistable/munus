@@ -240,6 +240,36 @@ def test_a_handshake_cut_short_is_no_connection_and_is_tried_again(server, autho
     assert (reads > 1, cut.connections - reads > 1, cut.passed) == (True, True, 0)
 
 
+def test_a_tls_failure_once_the_call_was_written_is_no_whole_answer_never_untrusted(server, authority):
+    """A TLS stream that fails once the call was written is no whole answer: the call may have
+    reached the server, so a read is tried again until its deadline and an act is left unsure,
+    never said untrusted as though nothing was sent.
+
+    Scenario: a relay that shakes hands, reads the call, then sends bytes that are no TLS record and
+    closes; a client of it over `https`, trusting the module's authority, whose deadline is 300 ms,
+    reads a seat, then sends an act.
+
+    Expected behavior:
+    - the read raises `Unreachable`, saying no whole answer came;
+    - the act raises `Unsure`, handing back its retry;
+    - the relay shook hands on each connection, more than one for each call.
+    """
+    garbled = Relay(server.api, authority.issue_cert("127.0.0.1"), mode="garbled")
+    made = client(server, garbled.url, context=trusting(authority), deadline=0.3)
+
+    with pytest.raises(Unreachable) as read:
+        made.read("agent/ana", {"seat": "agent/ana"})
+    reads = garbled.connections
+    with pytest.raises(Unsure) as acted:
+        made.act({"as": {"seat": "agent/ana"}, **REGISTER})
+    garbled.close()
+
+    assert "no whole answer" in str(read.value)
+    assert acted.value.retry is not None
+    assert (reads > 1, garbled.connections - reads > 1) == (True, True)
+    assert garbled.handshakes == garbled.connections
+
+
 @pytest.fixture
 def unopened(monkeypatch: pytest.MonkeyPatch) -> list[tuple[object, ...]]:
     """Records every socket the client would open, and opens none."""
