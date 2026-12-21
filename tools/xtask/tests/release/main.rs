@@ -14,6 +14,7 @@
 mod fake;
 
 mod all;
+mod copies;
 mod doctor;
 mod forms;
 mod image;
@@ -27,19 +28,17 @@ use xtask::context::Context;
 use xtask::release::Release;
 use xtask::stage::{Decision, Stage};
 
+use copies::COPIES;
 use fake::release::{
     python, release_internal, release_listing, release_listing_at, release_manifests,
     release_manifests_at, release_version,
 };
 use fake::{Fake, ROOT_MANIFEST, exits, metadata};
+use image::IMAGE;
 
 const WORKFLOW: (&str, &str) = (
     "/r/.github/workflows/release.yml",
     include_str!("../../../../.github/workflows/release.yml"),
-);
-const IMAGE: (&str, &str) = (
-    "/r/.github/workflows/image.yml",
-    include_str!("../../../../.github/workflows/image.yml"),
 );
 const PRODUCER: (&str, &str) = (
     "/r/packaging/package.py",
@@ -94,6 +93,7 @@ fn tree() -> Fake {
     Fake::clean()
         .with_file(WORKFLOW.0, WORKFLOW.1)
         .with_file(IMAGE.0, IMAGE.1)
+        .with_file(COPIES.0, COPIES.1)
         .with_file(PRODUCER.0, PRODUCER.1)
         .with_file(PUBLISHED.0, PUBLISHED.1)
         .with_file(LAUNCHER.0, LAUNCHER.1)
@@ -131,7 +131,8 @@ fn line_of(text: &str, start: &str) -> usize {
 
 /// The stage finds nothing in the release's files as the tree holds them.
 ///
-/// Scenario: the fake machine with the release's workflow, its producer, the
+/// Scenario: the fake machine with the release's workflow, the workflows of
+/// the image of `main` and of the copies of CI's images, its producer, the
 /// script that asks the registries, the npm launcher and the two locks as the
 /// tree holds them, and every program answering as on a clean tree.
 ///
