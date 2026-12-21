@@ -236,6 +236,12 @@ def test_a_token_a_header_cannot_carry_is_refused_and_never_printed(server, seat
         "http://[planted",
         "http://127.0.0.1:7117/planted",
         "ftp://planted:7117",
+        "http://a planted:7117",
+        "http://planted:71\t17",
+        "https://planted\x01",
+        "http://planted\x7f:7117",
+        " http://planted:7117",
+        "http://planted:7117\n",
         "planted",
     ],
 )
@@ -245,7 +251,9 @@ def test_a_server_the_client_does_not_take_is_never_printed(written):
 
     Scenario: a client made with a text that holds `planted`: as the password in a URL with no port,
     with one, with no host, and after an `@` of its own; in a query; in a fragment; in an address
-    that is none; in a path; as the host of a URL of another scheme; and as the whole text.
+    that is none; in a path; as the host of a URL of another scheme; beside a space, a tab, a
+    control character or DEL in the host or the port, or white space at either end; and as the
+    whole text.
 
     Expected behavior:
     - each raises `ValueError`, saying what a server is;

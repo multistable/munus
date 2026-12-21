@@ -134,9 +134,10 @@ def _seconds(retry_after: str) -> float:
 def _address(server: str) -> tuple[bool, str, int]:
     """Whether `server` is called over TLS, and the host and the port it names: a URL
     `https://<host>[:<port>]` or `http://<host>[:<port>]`, its scheme's port where it names none
-    (`PORTS`). Raises `ValueError` for any other text, for a port that is not from 1 to 65535, and
-    for a URL with a user, a password, a path, a query or a fragment, saying what a server is and
-    nothing of the text, which may hold a secret."""
+    (`PORTS`). Raises `ValueError` for any other text, for a port that is not from 1 to 65535, for
+    a URL with a user, a password, a path, a query or a fragment, and for one with a space, a
+    control character or DEL anywhere, which the standard library would drop or quote, saying what
+    a server is and nothing of the text, which may hold a secret."""
     try:
         parts = urlsplit(server)
         host, port = parts.hostname, parts.port
@@ -145,7 +146,8 @@ def _address(server: str) -> tuple[bool, str, int]:
         host = port = None
     else:
         written = parts.scheme in PORTS and parts.path in ("", "/") and not parts.netloc.endswith(":")
-        if not written or "@" in parts.netloc or "?" in server or "#" in server:
+        blank = any(character <= " " or character == "\x7f" for character in server)
+        if not written or blank or "@" in parts.netloc or "?" in server or "#" in server:
             host = None
         elif port is None:
             port = PORTS[parts.scheme]
