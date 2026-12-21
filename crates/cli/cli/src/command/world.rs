@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use client::{Class, Failure, Retry, Server, Transport};
+use client::{Class, Distrust, Failure, Retry, Server, Transport, Withheld};
 use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Until, Waited};
 
 use super::migrating::Migrating;
@@ -61,6 +61,15 @@ pub enum Unanswered {
     /// No answer said whether the act was recorded: it may or may not have landed, and its retry
     /// is kept.
     Unsure,
+    /// The client did not call the server, as it cannot trust it with the token, for `cause`:
+    /// `in_clear`, a server written `http` whose host has no private address; `certificate`, a
+    /// certificate not trusted for its host, or a platform's trust that could not be made; or
+    /// `handshake`, no TLS it speaks. Nothing was sent, so no retry of an act is kept: where an
+    /// earlier attempt may have landed, the act is [`Unanswered::Unsure`] instead.
+    Untrusted {
+        /// Why, as the wire's `server_untrusted` names it.
+        cause: &'static str,
+    },
     /// The call was never sent, or its answer is one no reader of the wire reads: a fault, in its
     /// own words, which leaves nothing to send again.
     Fault(String),
@@ -70,9 +79,11 @@ impl Unanswered {
     /// Returns what the client's `failure` of an act says, by the client's table: a refusal where
     /// the server refused it, its retry kept where an earlier attempt may have landed, unless the
     /// refusal is the plane's own (409), which the act's id decides; unauthenticated where the
-    /// server did not take the token, its retry kept so too; unreached where no attempt reached
-    /// the server, and unsure where one may have, whatever the last met, each handing the act's
-    /// retry back; and a fault where the client sent nothing it could send again.
+    /// server did not take the token, its retry kept so too; untrusted where the client did not
+    /// call a server it cannot trust with the token, and no attempt before may have landed;
+    /// unreached where no attempt reached the server, and unsure where one may have, whatever the
+    /// last met, each handing the act's retry back; and a fault where the client sent nothing it
+    /// could send again.
     #[must_use]
     pub fn of(failure: &Failure) -> Self {
         Self::of_act(failure.class(), failure.retry(), Landed::of(failure))
@@ -87,6 +98,9 @@ impl Unanswered {
             refusal: Box::new(refusal.clone()),
             kept,
         };
+        if let (Some(cause), false) = (untrusted(class), kept) {
+            return Self::Untrusted { cause };
+        }
         match (class, kept) {
             (Class::Refused(problem), false) => refused(problem.refusal()),
             (Class::Refused(problem), true) if problem.status() == REFUSED => {
@@ -111,7 +125,8 @@ impl Unanswered {
 
 impl Unanswered {
     /// Returns what the client's `failure` of a call that is no act, a signal, a read or a wait,
-    /// says: the server's refusal; unauthenticated where it did not take the token; unreached where
+    /// says: the server's refusal; unauthenticated where it did not take the token; untrusted
+    /// where the client did not call a server it cannot trust with the token; unreached where
     /// no attempt reached the server; unsure where no whole answer came, or an attempt before
     /// the last may have reached it, which the same call, made again, answers as it would have; and
     /// a fault for an answer of no shape, or a call the client withheld.
@@ -127,6 +142,9 @@ impl Unanswered {
             refusal: Box::new(refusal.clone()),
             kept: false,
         };
+        if let Some(cause) = untrusted(class) {
+            return Self::Untrusted { cause };
+        }
         match class {
             Class::Refused(problem) => refused(problem.refusal()),
             Class::Unauthenticated => Self::Unauthenticated { kept: false },
@@ -136,6 +154,25 @@ impl Unanswered {
                 Self::Fault(format!("{class:?}"))
             }
         }
+    }
+}
+
+/// Returns the cause, as the wire's `server_untrusted` names it, of a call the client did not make
+/// as it cannot trust the server with the token; none for any other.
+const fn untrusted(class: &Class) -> Option<&'static str> {
+    match class {
+        Class::Transport(Transport::Untrusted {
+            cause: Distrust::Certificate,
+        }) => Some("certificate"),
+        Class::Transport(Transport::Untrusted {
+            cause: Distrust::Handshake,
+        }) => Some("handshake"),
+        Class::Withheld(Withheld::InClear) => Some("in_clear"),
+        Class::Refused(_)
+        | Class::Unauthenticated
+        | Class::Transport(_)
+        | Class::NotTheShape { .. }
+        | Class::Withheld(_) => None,
     }
 }
 

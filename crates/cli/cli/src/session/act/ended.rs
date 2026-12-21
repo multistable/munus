@@ -23,8 +23,9 @@ use crate::{Error, Unanswered, World};
 ///
 /// # Errors
 ///
-/// [`Stopped::Refused`] with the plane's refusal, relayed; with `not_running` where no server
-/// answered at the act's address; with `unsure`, the act's id, where no answer said whether it
+/// [`Stopped::Refused`] with the plane's refusal, relayed; with `server_untrusted` where the
+/// client called no server it cannot trust with the token, which removes the act, as nothing was
+/// sent; with `not_running` where no server answered at the act's address; with `unsure`, the act's id, where no answer said whether it
 /// landed. [`Error::Plane`] where the call was never sent, or a start's receipt opened no hold;
 /// [`Error::Session`] where the file cannot be written.
 pub(crate) fn settled(
@@ -39,6 +40,7 @@ pub(crate) fn settled(
         Ok(_)
             | Err(Unanswered::Refused { kept: false, .. }
                 | Unanswered::Unauthenticated { kept: false }
+                | Unanswered::Untrusted { .. }
                 | Unanswered::Fault(_))
     );
     if decided {
@@ -84,6 +86,7 @@ pub(crate) fn settled(
         Err(Unanswered::Unauthenticated { kept: false }) => {
             Err(Stopped::Refused(Box::new(Refusal::unauthenticated())))
         }
+        Err(Unanswered::Untrusted { cause }) => Err(untrusted(cause)),
         Err(Unanswered::Unreached) => {
             let server = Text::new(&kept.retry.server().to_string())?;
             Err(Stopped::Refused(Box::new(Refusal::not_running(&server))))
@@ -93,6 +96,15 @@ pub(crate) fn settled(
             Err(Stopped::Refused(Box::new(Refusal::unsure(&id))))
         }
         Err(Unanswered::Fault(_)) => Err(Stopped::Fault(Error::Plane)),
+    }
+}
+
+/// Returns the refusal `server_untrusted`, for `cause`: the client called no server it cannot
+/// trust with the token.
+fn untrusted(cause: &str) -> Stopped {
+    match Text::new(cause) {
+        Ok(cause) => Stopped::Refused(Box::new(Refusal::server_untrusted(&cause))),
+        Err(fault) => Stopped::Fault(fault.into()),
     }
 }
 
@@ -118,7 +130,8 @@ pub(crate) fn joined(list: &mut Vec<String>, more: &[String]) {
 ///
 /// # Errors
 ///
-/// [`Stopped::Refused`] with the server's refusal, relayed; with `not_running` where no server
+/// [`Stopped::Refused`] with the server's refusal, relayed; with `server_untrusted` where the
+/// client called no server it cannot trust with the token; with `not_running` where no server
 /// answered at `server`; with `unavailable` where no whole answer came, which the same line, made
 /// again, answers as it would have. [`Error::Plane`] where the answer was of no shape.
 pub(crate) fn called<T>(server: &str, came: Result<T, Unanswered>) -> Result<T, Stopped> {
@@ -128,6 +141,7 @@ pub(crate) fn called<T>(server: &str, came: Result<T, Unanswered>) -> Result<T, 
         Err(Unanswered::Unauthenticated { .. }) => {
             Err(Stopped::Refused(Box::new(Refusal::unauthenticated())))
         }
+        Err(Unanswered::Untrusted { cause }) => Err(untrusted(cause)),
         Err(Unanswered::Unreached) => Err(Stopped::Refused(Box::new(Refusal::not_running(
             &Text::new(server)?,
         )))),
