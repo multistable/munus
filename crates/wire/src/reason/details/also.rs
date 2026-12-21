@@ -41,7 +41,7 @@ pub(super) const ALSO: &[(Reason, &[(&str, &str)])] = &[
             ),
             (
                 "characters",
-                "The most characters one word of the command's line holds, which a word of the line passed, such as `128`: a whole number as a text, carried where that is the cause, and left out otherwise.",
+                "The most characters one word of the command's line holds, which a word of the line passed, such as `128`: a whole number as a text, carried where that is the cause, and left out otherwise, as where the line also passes `words`, which is counted first.",
             ),
         ],
     ),

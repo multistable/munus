@@ -462,14 +462,15 @@ fn a_made_token_carries_its_full_128_bits() -> Result<(), Failed> {
 }
 
 /// `--data` takes a directory past 128 characters, up to the 4,096 of a directory's name,
-/// and refuses one past that.
+/// and refuses one past that, naming that bound, not a word's bound of 128.
 ///
 /// Scenario: a directory of the test's own whose path is longer than 128 characters, given
 /// as `--data` to `serve`; and a `--data` of 4,097 characters.
 ///
 /// Expected behavior:
 /// - the long directory is served, its storage `directory`, its token kept in it;
-/// - the word of 4,097 characters is refused `invalid_usage`, before the leaf runs.
+/// - the word of 4,097 characters is refused `invalid_usage`, before the leaf runs, its
+///   `characters` 4096.
 #[test]
 fn data_takes_a_directory_past_128_characters_and_refuses_one_past_a_directory_s_bound()
 -> Result<(), Failed> {
@@ -485,5 +486,6 @@ fn data_takes_a_directory_past_128_characters_and_refuses_one_past_a_directory_s
     let past = "d".repeat(munus_cli::bound::DIRECTORY + 1);
     let refused = answered(&["serve", "--data", &past])?;
     assert_eq!(refused["error"]["reason"], "invalid_usage");
+    assert_eq!(refused["error"]["details"]["characters"], "4096");
     Ok(())
 }

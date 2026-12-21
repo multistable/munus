@@ -69,7 +69,7 @@ REASONS: dict[str, Reason] = {
         "invalid_usage",
         "usage",
         "The command was called in a form that it does not take.",
-        "Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words, a long list in a file where the command takes one.",
+        "Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words; give a long list in a file with `send --to-file`.",
         ("usage",),
         ("option", "words", "characters"),
     ),

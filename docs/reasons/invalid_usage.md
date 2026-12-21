@@ -10,7 +10,7 @@ Two options that exclude each other are given together, an option is given twice
 
 ## What to do
 
-Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words, a long list in a file where the command takes one.
+Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words; give a long list in a file with `send --to-file`.
 
 ## Details
 
@@ -26,7 +26,7 @@ It also carries, beyond the keys it declares:
 |---|---|
 | `option` | The option the call gave that its form does not take beside the rest of the call, as the line spells it, such as `--wake` beside a list of addresses; of several, the first the command's template names: a text, carried where an option is the cause, and left out otherwise. |
 | `words` | The most words a line holds after the program's name, which the line passed, such as `64`: a whole number as a text, carried where that is the cause, and left out otherwise. |
-| `characters` | The most characters one word of the command's line holds, which a word of the line passed, such as `128`: a whole number as a text, carried where that is the cause, and left out otherwise. |
+| `characters` | The most characters one word of the command's line holds, which a word of the line passed, such as `128`: a whole number as a text, carried where that is the cause, and left out otherwise, as where the line also passes `words`, which is counted first. |
 
 ## See also
 

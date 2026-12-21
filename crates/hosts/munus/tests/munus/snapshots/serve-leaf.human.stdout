@@ -369,7 +369,7 @@ result:
       -
         code: usage
         reason: invalid_usage
-        fix: Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words, a long list in a file where the command takes one.
+        fix: Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words; give a long list in a file with `send --to-file`.
       -
         code: generic
         reason: data_unusable
