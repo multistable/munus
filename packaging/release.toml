@@ -47,12 +47,13 @@ python = "3.14.10"
 # the program; the BuildKit that builds it, each by its digest, so that a
 # build is the same image on any runner; and the `buildx` that drives it,
 # set up at this version and checked before each build. `doctor --release`
-# checks the base. BuildKit is pulled from Google's mirror of Docker Hub, by the
-# same digest, since Docker Hub throttles the runners' anonymous pulls.
+# checks the base. BuildKit is pulled from the project's own copy of it on
+# GitHub's registry (`.github/ci-images.txt`), by the same digest, since
+# Docker Hub throttles the runners' anonymous pulls.
 [image]
 buildx = "0.39.1"
 base = "gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5"
-buildkit = "mirror.gcr.io/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
+buildkit = "ghcr.io/multistable/munus-ci/moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c"
 
 [[platform]]
 target = "aarch64-apple-darwin"

@@ -3,7 +3,14 @@
 //! plan says for the bell's task and how many bells for it the door has seen, and told to the
 //! test, as it comes and once it is answered. It goes away, its port refusing every call, and
 //! comes back at the same address, the registration's stable one: while it is away, its port is
-//! booked beside its listener, so that no other socket is given it.
+//! booked beside its listener, so that no other socket is given it. A bell whose time is before
+//! the journey's clock as it comes is late: the plane reads its clock as it starts to ring, so a
+//! bell it started before the clock moved on may reach the door only after, once the door is back.
+//! The door refuses it as a door refuses a bell whose time has passed, with the status 409, which
+//! the plane reads as no reply (the Python client's `BellStale`); it counts it against no outcome
+//! of the plan, and tells it apart. A bell at exactly the clock is in time, as at a door, and the
+//! plan answers it; no journey brings one, since a late bell comes only once every hand made while
+//! the door was away has a time at or before the journey's step before.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
@@ -27,6 +34,8 @@ const HELD: Duration = Duration::from_secs(25);
 pub enum Event {
     /// A bell came.
     Rung(Bell),
+    /// A bell came whose time is before the journey's clock, refused as stale.
+    Late(Bell),
     /// The bell of this hand was answered.
     Answered(String),
 }
@@ -77,6 +86,9 @@ struct Known {
     seen: BTreeMap<usize, usize>,
     /// The hands whose held calls may be answered.
     released: Vec<String>,
+    /// The time the journey's clock holds, in the store's seconds: a bell whose time is before it
+    /// is late.
+    now: u64,
     /// Set as the door is dropped, which lets every waiting call go.
     closing: bool,
 }
@@ -129,6 +141,11 @@ impl Door {
     pub fn known(&self, id: &str, place: usize) {
         lock(&self.shared.known).places.insert(id.to_owned(), place);
         self.shared.changed.notify_all();
+    }
+
+    /// Knows the journey's clock to hold `now`, in the store's seconds, before the plane's does.
+    pub fn moved(&self, now: u64) {
+        lock(&self.shared.known).now = now;
     }
 
     /// Lets the held call of `hand` be answered.
@@ -199,7 +216,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Reads one bell from `stream`, tells it, answers it as the plan says, and tells that.
+/// Reads one bell from `stream`, tells it, answers it as the plan says, or refuses it as stale
+/// where it is late, and tells that.
 fn answer(shared: &Shared, stream: &TcpStream) {
     let Some(body) = read(stream) else {
         return;
@@ -207,34 +225,31 @@ fn answer(shared: &Shared, stream: &TcpStream) {
     let text = |key: &str| body[key].as_str().unwrap_or_default().to_owned();
     let number = |key: &str| text(key).parse().unwrap_or_default();
     let (hand, task) = (text("hand"), text("task"));
-    let index = {
-        let known = lock(&shared.known);
-        let (mut known, _) = shared
-            .changed
-            .wait_timeout_while(known, HELD, |known| {
-                !known.closing && !known.places.contains_key(&task)
-            })
-            .unwrap_or_else(PoisonError::into_inner);
-        let index = known.places.get(&task).copied().unwrap_or(usize::MAX);
-        let seen = known.seen.entry(index).or_default();
-        let at = *seen;
-        *seen += 1;
-        (index, at)
-    };
+    let counts_until = number("counts_until");
+    let (index, late) = place(shared, &task, counts_until);
     let Some(planned) = shared.plan.tasks.get(index.0) else {
         return;
     };
-    let outcome = planned.at(index.1);
+    let outcome = if late {
+        Outcome::Stale
+    } else {
+        planned.at(index.1)
+    };
     let bell = Bell {
         hand: hand.clone(),
         task: task.clone(),
         index: index.0,
         address: text("address"),
         attempt: number("attempt"),
-        counts_until: number("counts_until"),
+        counts_until,
         outcome,
     };
-    drop(lock(&shared.tell).send(Event::Rung(bell)));
+    let event = if late {
+        Event::Late(bell)
+    } else {
+        Event::Rung(bell)
+    };
+    drop(lock(&shared.tell).send(event));
     let reply = |word: &str| (200, format!(r#"{{"reply":"{word}"}}"#));
     let (status, body) = match outcome {
         Outcome::Silent => {
@@ -262,19 +277,41 @@ fn answer(shared: &Shared, stream: &TcpStream) {
         Outcome::Taken(Report::After(_)) => reply("taken"),
         Outcome::Refused => reply("refused"),
         Outcome::Gone => reply("gone"),
+        Outcome::Stale => (409, r#"{"error":"the bell's time has passed"}"#.to_owned()),
+    };
+    let reason = match status {
+        200 => "OK",
+        409 => "Conflict",
+        _ => "Internal Server Error",
     };
     let answer = format!(
-        "HTTP/1.1 {status} {}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-        if status == 200 {
-            "OK"
-        } else {
-            "Internal Server Error"
-        },
+        "HTTP/1.1 {status} {reason}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
     );
     let mut writer = stream;
     drop(writer.write_all(answer.as_bytes()));
     drop(lock(&shared.tell).send(Event::Answered(hand)));
+}
+
+/// Waits until the task `task` is known, at most [`HELD`], and returns its place in the plan and how
+/// many bells for it the door saw before; and whether a bell for it whose time is `counts_until`
+/// is late, which the door sees in no count.
+fn place(shared: &Shared, task: &str, counts_until: u64) -> ((usize, usize), bool) {
+    let known = lock(&shared.known);
+    let (mut known, _) = shared
+        .changed
+        .wait_timeout_while(known, HELD, |known| {
+            !known.closing && !known.places.contains_key(task)
+        })
+        .unwrap_or_else(PoisonError::into_inner);
+    let index = known.places.get(task).copied().unwrap_or(usize::MAX);
+    let late = counts_until < known.now;
+    let seen = known.seen.entry(index).or_default();
+    let at = *seen;
+    if !late {
+        *seen += 1;
+    }
+    ((index, at), late)
 }
 
 /// Reads one call from `stream`, and returns its body as JSON.
@@ -319,4 +356,68 @@ fn a_door_that_is_away_holds_its_port_s_booking_and_comes_back_at_it() {
 
     assert_eq!(away, (Some(port), Some(ErrorKind::ConnectionRefused)));
     assert_eq!(back, (None, None));
+}
+
+/// Rings `door` with the bell of `hand` for `task` at the key 0, attempt 1, whose time is
+/// `counts_until`, and returns the status it answers.
+fn rang(door: &Door, hand: &str, task: &str, counts_until: u64) -> Option<u16> {
+    let body = format!(
+        r#"{{"hand":"{hand}","task":"{task}","address":"review/cases/k0","attempt":"1","counts_until":"{counts_until}"}}"#
+    );
+    let mut stream = TcpStream::connect(door.address).ok()?;
+    write!(
+        stream,
+        "POST /bell HTTP/1.1\r\nhost: {}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        door.address,
+        body.len()
+    )
+    .ok()?;
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line).ok()?;
+    line.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// A bell whose time has passed by the clock the door was told is late: answered as a door
+/// answers a stale bell, told apart, and counted against no outcome of the plan; one at exactly
+/// the clock is in time.
+///
+/// Scenario: a door opened on the plan of the seed 1, knowing the task `t` as the first of the
+/// plan's tasks whose first two outcomes differ, told that the clock holds 1050, and letting the
+/// held calls of `h1` and `h2` be answered; a bell of `h1` for `t` whose time is 1049, one second
+/// before the clock, then one of `h2` whose time is 1050, the clock's own.
+///
+/// Expected behavior:
+/// - the first is answered with the status 409, and told late;
+/// - the second is told rung, with the outcome the plan gives the task's first bell.
+#[test]
+fn a_bell_whose_time_has_passed_is_refused_as_stale_and_uses_up_no_outcome() {
+    let plan = Plan::new(1);
+    let place = (0..plan.tasks.len())
+        .find(|&place| plan.tasks[place].at(0) != plan.tasks[place].at(1))
+        .unwrap();
+    let first = plan.tasks[place].at(0);
+    let door = Door::open(plan, |_, _| ());
+    door.known("t", place);
+    door.moved(1_050);
+    door.release("h1");
+    door.release("h2");
+
+    let status = rang(&door, "h1", "t", 1_049);
+    rang(&door, "h2", "t", 1_050);
+    let told: Vec<(&str, String, Outcome)> = (0..4)
+        .filter_map(|_| match door.next(Duration::from_secs(3))? {
+            Event::Late(bell) => Some(("late", bell.hand, bell.outcome)),
+            Event::Rung(bell) => Some(("rung", bell.hand, bell.outcome)),
+            Event::Answered(_) => None,
+        })
+        .collect();
+
+    assert_eq!(status, Some(409));
+    assert_eq!(
+        told,
+        [
+            ("late", "h1".to_owned(), Outcome::Stale),
+            ("rung", "h2".to_owned(), first)
+        ]
+    );
 }

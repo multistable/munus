@@ -42,6 +42,9 @@ pub enum Outcome {
     Refused,
     /// It answers `gone`.
     Gone,
+    /// It answers with the status 409, as a door refuses a bell whose time has passed: the plan
+    /// never gives it, and the door gives it to a late bell alone.
+    Stale,
 }
 
 impl Outcome {
@@ -49,7 +52,7 @@ impl Outcome {
     pub const fn counts(self) -> bool {
         match self {
             Self::Slow | Self::Taken(_) | Self::Refused | Self::Gone => true,
-            Self::Silent | Self::Status | Self::Garbled | Self::Oversized => false,
+            Self::Silent | Self::Status | Self::Garbled | Self::Oversized | Self::Stale => false,
         }
     }
 }
