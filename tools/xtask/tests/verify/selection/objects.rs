@@ -337,3 +337,34 @@ fn a_change_to_both_starts_both_and_the_second_s_failure_removes_the_first() {
         ]
     );
 }
+
+/// A failed pull of versitygw's image, which the project does not copy, names no list of copies.
+///
+/// Scenario: the change touches the anchor's root; Docker holds no such image, and the registry
+/// answers that it holds no such digest.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 2;
+/// - the failure names the image's pull, and not `.github/ci-images.txt`.
+#[test]
+fn a_failed_pull_of_an_image_the_project_does_not_copy_names_no_list_of_copies() {
+    let refused = |error: &str| Answer::Exits(1, String::new(), error.to_owned());
+    let fake = changed(ANCHOR)
+        .answering("docker image inspect", refused("Error: No such image\n"))
+        .answering(
+            "docker pull",
+            refused("Error response from daemon: manifest unknown\n"),
+        );
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    let said = tool_lines(&run.err).join("\n");
+    assert!(
+        said.contains(
+            "`docker pull --quiet ghcr.io/versity/versitygw:v1.11.0@sha256:def` failed in 1 of 3 tries"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("ci-images.txt"), "{said}");
+}
