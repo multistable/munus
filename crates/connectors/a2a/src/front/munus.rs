@@ -438,7 +438,7 @@ mod tests {
             causes.map(
                 |cause| match missed(&Class::Transport(Transport::Untrusted { cause })) {
                     Missed::Later(after, why) => Some((after, why)),
-                    _ => None,
+                    Missed::Refused(_) | Missed::Unmade(_) | Missed::Ended(_) => None,
                 },
             );
 
