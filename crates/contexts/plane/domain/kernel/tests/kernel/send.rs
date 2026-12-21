@@ -6,7 +6,7 @@
 use munus_kernel::acts::Stated;
 use munus_kernel::admit::Admit;
 use munus_kernel::saying::send::{Addressed, Send};
-use munus_kernel::shape::ask::{Answers, NotBuilt, kind};
+use munus_kernel::shape::ask::{Answers, NotBuilt, Verdict, kind};
 use munus_kernel::shape::envelope::{Declared, End, Said};
 use munus_kernel::shape::ledger::{
     Digest, Effect, Entry, Fact, Generation, Grouped, Id, Measure, Outcome, Revision, Signal, Time,
@@ -156,7 +156,8 @@ fn a_send_to_one_seat_is_admitted_in_four_rounds_and_opens_a_message_and_its_tas
 /// repeats guard (§6.7).
 ///
 /// Expected behavior:
-/// - it is refused `repeat`, under the rule `repeats`, with no nearest names;
+/// - it is refused `repeat`, under the rule `repeats`, naming `agent/bo`, the one address that
+///   holds the first, of a count of 1;
 /// - it makes no fact, serves nothing and answers no receipt.
 #[test]
 fn a_message_said_again_while_the_first_counts_is_refused_under_the_guard_s_name() {
@@ -168,7 +169,10 @@ fn a_message_said_again_while_the_first_counts_is_refused_under_the_guard_s_name
         Err(Refusal {
             code: name("repeat"),
             rule: Some(name("repeats")),
-            values: Values::None,
+            values: Values::Unattended {
+                address: Box::new(seat("agent", "bo")),
+                count: 1,
+            },
         })
     );
     assert!(verdict.facts.is_empty() && verdict.heads.is_empty() && verdict.receipt.is_none());
@@ -227,7 +231,8 @@ fn each_check_a_send_meets_and_that_is_not_built_stops_it_and_never_passes_it() 
 /// `nobodies` are (§3.1; §8.1, "Which refusal").
 ///
 /// Expected behavior:
-/// - it is refused `undeclared`, with no rule, naming `nobodies` as the nearest valid name.
+/// - it is refused `undeclared`, with no rule, naming the address `nobody/bo` and `nobodies` as
+///   the nearest valid name.
 #[test]
 fn a_send_to_a_role_not_declared_is_refused_undeclared_with_the_nearest_names() {
     let (verdict, _) = converse::<Admit>(&to_nobody(), &with(nobody));
@@ -237,7 +242,10 @@ fn a_send_to_a_role_not_declared_is_refused_undeclared_with_the_nearest_names() 
         Some(Refusal {
             code: name("undeclared"),
             rule: None,
-            values: Values::Nearest(vec![name("nobodies")]),
+            values: Values::Missed {
+                address: Box::new(seat("nobody", "bo")),
+                nearest: vec![name("nobodies")],
+            },
         })
     );
 }
@@ -327,15 +335,26 @@ fn to_nobody() -> munus_kernel::acts::Made {
 /// cy's, made as `agent/ana`, which cy does not attend (§2). What varies is the refusal (§1.1).
 ///
 /// Expected behavior:
-/// - each verdict is its refusal whole, `repeat` under `repeats` and `not_holder` under no
-///   rule: no entry, and no fact, budget, measure, head, receipt or signal.
+/// - each verdict is its refusal whole, `repeat` under `repeats`, naming `agent/bo` of a count
+///   of 1, and `not_holder` under no rule: no entry, and no fact, budget, measure, head, receipt or
+///   signal.
 #[test]
 fn a_refused_send_s_verdict_carries_nothing_of_its_own() {
     let cases = [
         (
             send(),
             sending(vec![line("repeats")], 1),
-            refused_whole("repeat", Some("repeats")),
+            Verdict {
+                act: Err(Refusal {
+                    code: name("repeat"),
+                    rule: Some(name("repeats")),
+                    values: Values::Unattended {
+                        address: Box::new(seat("agent", "bo")),
+                        count: 1,
+                    },
+                }),
+                ..refused_whole("repeat", Some("repeats"))
+            },
         ),
         (
             made("cy", Some(seat("agent", "ana")), "s1", send().stated),

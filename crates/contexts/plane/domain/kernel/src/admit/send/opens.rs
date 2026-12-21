@@ -10,7 +10,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::acts::Made;
-use crate::admit::entry::{admitted, reaction, refused, stating};
+use crate::admit::entry::{admitted, named_twice, reaction, refusal, refused, stating};
 use crate::admit::task::Order;
 use crate::ledger::budget;
 use crate::ledger::order::next;
@@ -22,7 +22,7 @@ use crate::saying::{copies, selection, stamp, task};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Bookmark, Budget, Carried, Entry, Fact, Id, Name, Outcome, Time};
-use crate::shape::machine::{Reaction, Receipt, Referred};
+use crate::shape::machine::{Reaction, Receipt, Referred, Values};
 use crate::shape::parties::{Author, Selection};
 use crate::shape::rules::Clause;
 use crate::shape::seats::Seat;
@@ -78,14 +78,14 @@ pub fn shaped(
             if seats.is_empty() {
                 return Ok(Some(refused("empty_selection", None)));
             }
-            if selection::repeated(seats) {
-                return Ok(Some(refused("selection_repeats", None)));
+            if let Some(twice) = named_twice(seats) {
+                return Ok(Some(twice));
             }
-            if guards::selections(rules)?
-                .is_some_and(|line| guards::past_selections(seats.len(), line))
+            if let Some(line) = guards::selections(rules)?
+                .filter(|line| guards::past_selections(seats.len(), *line))
             {
                 let rule = Some(Guard::Selections.name());
-                return Ok(Some(refused("selection_cap", rule)));
+                return Ok(Some(refusal("selection_cap", rule, Values::Most(line))));
             }
             if send.copies != 1 {
                 return Ok(Some(refused("copies_on_a_selection", None)));

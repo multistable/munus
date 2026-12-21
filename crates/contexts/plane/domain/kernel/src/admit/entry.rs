@@ -6,6 +6,7 @@
 
 pub mod retry;
 
+use alloc::boxed::Box;
 use alloc::format;
 use alloc::vec::Vec;
 
@@ -249,6 +250,29 @@ pub fn refused(code: &str, rule: Option<&str>) -> Verdict {
 #[must_use]
 pub fn missed(code: &str, nearest: Vec<Name>) -> Verdict {
     refusal(code, None, Values::Nearest(nearest))
+}
+
+/// The verdict of a send refused `undeclared` at `address`, whose role is not declared, naming the
+/// address with the declared roles of `roles` nearest its role (§3.1, §8.1): it makes no entry,
+/// and nothing fell due on its way.
+#[must_use]
+pub fn undeclared_at(address: &Seat, roles: &[Name]) -> Verdict {
+    let values = Values::Missed {
+        address: Box::new(address.clone()),
+        nearest: crate::admit::nearest::nearest(&address.role, roles),
+    };
+    refusal("undeclared", None, values)
+}
+
+/// The verdict of an act refused `selection_repeats` where `seats` names a seat more than once,
+/// naming the one whose second mention comes first (§4.7): it makes no entry, and nothing fell due
+/// on its way; none where each is named once.
+#[must_use]
+pub fn named_twice(seats: &[Seat]) -> Option<Verdict> {
+    crate::saying::selection::repeated(seats).map(|twice| {
+        let values = Values::Address(Box::new(twice.clone()));
+        refusal("selection_repeats", None, values)
+    })
 }
 
 /// The verdict of a refusal with its code, its rule and the values its case asks for.

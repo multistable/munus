@@ -10,11 +10,15 @@ A send or an `ask` to a selection names one seat twice, or an addition to an ask
 
 ## What to do
 
-Make the act again naming each seat once, and none the set already holds.
+Make the act again naming each address once, `address` the first named twice; an addition to an ask names none the ask already names.
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `address` | The first address the act names twice: of those it names more than once, the one whose second mention comes first in the order it states them, as `<role>/<key>`: a text, always carried. |
 
 ## See also
 

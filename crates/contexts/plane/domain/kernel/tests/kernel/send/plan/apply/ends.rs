@@ -23,7 +23,7 @@ use crate::saying::acts::{AGENTS, refusal, send};
 use crate::saying::world::World;
 use crate::send::messages::past;
 use crate::send::plan::waiting;
-use crate::send::selection::ruled;
+use crate::send::selection::{capped, ruled};
 use crate::talk::{lined, name, per, seat};
 
 /// A line on a selection's copies, closing at `k` of them.
@@ -265,7 +265,7 @@ fn a_burst_lowered_between_a_plan_and_its_apply_ends_it() {
 ///
 /// Expected behavior:
 /// - the first apply ends the plan with the plane's `end` stating `selection_cap`, the plan ended
-///   refused `selection_cap` under the guard `selections`; no task is opened;
+///   refused `selection_cap` under the guard `selections`, carrying its line, 2; no task is opened;
 /// - the second is refused `plan_ended`, carrying the state `selection_cap`.
 #[test]
 fn a_line_on_selections_lowered_between_a_plan_and_its_apply_ends_it() {
@@ -278,7 +278,7 @@ fn a_line_on_selections_lowered_between_a_plan_and_its_apply_ends_it() {
     let again = applied(&mut world, "ana", "ana", &plan);
 
     assert_eq!(ending(&verdict).as_deref(), Some("selection_cap"));
-    assert_eq!(how(&verdict), Some(ruled("selection_cap", "selections")));
+    assert_eq!(how(&verdict), Some(capped(2)));
     assert_eq!(world.tasks().len(), 0);
     assert_eq!(again, Ok(Err(ended("selection_cap"))));
 }

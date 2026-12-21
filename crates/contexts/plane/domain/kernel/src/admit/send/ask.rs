@@ -16,7 +16,7 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::due;
-use crate::admit::entry::{admitted, missed, refused, stating};
+use crate::admit::entry::{admitted, missed, named_twice, refused, stating};
 use crate::admit::nearest::nearest;
 use crate::admit::owed::{Rooting, attended};
 use crate::admit::send::opens::{MESSAGE, SET};
@@ -29,7 +29,7 @@ use crate::rules::guards::{self, Guard};
 use crate::rules::messages::{self, Sent};
 use crate::saying::ask::{self, Ask, Member, Opening};
 use crate::saying::send::{self, Saying};
-use crate::saying::{selection, task};
+use crate::saying::task;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Bookmark, Fact, Id, Name, Time};
@@ -118,8 +118,8 @@ pub fn checks(
     }
     let mut members = expected.clone();
     members.extend(escalation.iter().cloned());
-    if selection::repeated(&members) {
-        return Ok(fallen.carried(refused("selection_repeats", None)));
+    if let Some(twice) = named_twice(&members) {
+        return Ok(fallen.carried(twice));
     }
     if let Some(code) = ask::refused(ask.line, expected.len()) {
         return Ok(fallen.carried(refused(code, None)));

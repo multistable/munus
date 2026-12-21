@@ -16,6 +16,7 @@ use munus_kernel::shape::seats::Seat;
 use super::{asking, id, members, set, stated};
 use crate::saying::acts::{AGENTS, bare, by, refusal, words};
 use crate::saying::world::World;
+use crate::send::selection::twice;
 use crate::talk::{name, seat};
 
 /// An addition of `added` to `set-1`.
@@ -154,7 +155,7 @@ fn an_addition_of_a_seat_already_expected_holds_it_twice_as_the_model_does() {
 /// - the addition not attended is refused `not_holder`;
 /// - bo's is refused `not_owed`;
 /// - the member that is no seat is refused `undeclared`, with no nearest value;
-/// - the seat added twice is refused `selection_repeats`;
+/// - the seat added twice is refused `selection_repeats`, naming `agent/di`;
 /// - the addition after the close is refused `closed`.
 #[test]
 fn an_addition_is_refused_in_the_text_s_order() {
@@ -176,7 +177,7 @@ fn an_addition_is_refused_in_the_text_s_order() {
             "ana",
             "ana",
             members(&["di", "di"]),
-            refusal("selection_repeats"),
+            twice(seat("agent", "di")),
         ),
     ];
     for (who, point, added, refused) in cases {
