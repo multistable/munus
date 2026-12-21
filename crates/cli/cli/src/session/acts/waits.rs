@@ -83,6 +83,28 @@ pub(in crate::session) const PLANNED: &str = "Read what the plan holds before yo
 pub(in crate::session) const ENDED: &str =
     "Read how the plan ended and what it held, to make it again once that is fixed";
 
+/// Why an apply whose plan's pass a rate or burst line failed offers to make the plan again: nothing
+/// in it is to be fixed, and the time its line next admits it is the making's to say (§5; §6.7).
+pub(in crate::session) const MADE_AGAIN: &str = "Make the plan again with `--plan`: its making counts its list again, and is told when the line admits it, if it ever does";
+
+/// Returns the one next action of an apply whose plan's pass failed by the check `ending`: where
+/// a rate or burst line failed it, the making of a plan again, by the send's form and options;
+/// else the read of the gated act `gated`, as [`read_gated`] offers it, `why` [`ENDED`].
+///
+/// # Errors
+///
+/// [`Error`] where a next action is no text, a fault of the program.
+pub(in crate::session) fn after_ended(gated: &str, ending: &str) -> Result<Vec<NextAction>, Error> {
+    if matches!(ending, "rate" | "burst") {
+        let line = shell::line(["send", "--help"]);
+        return Ok(vec![NextAction::new(
+            Text::new(&line)?,
+            Text::new(MADE_AGAIN)?,
+        )]);
+    }
+    read_gated(gated, ENDED)
+}
+
 /// Returns the read of the gated act `gated`, where its id is a word a line takes, offered as `why`
 /// says: by its id as the plane names it, one word of the line, quoted where a shell would read it
 /// otherwise.

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::{given, refused};
 use crate::census::words_of;
-use crate::sessions::plane::{ENDED_ONCE, ENDED_PLAN, FORM_DIGEST, GATED, Shared};
+use crate::sessions::plane::{BURST_PLAN, ENDED_ONCE, ENDED_PLAN, FORM_DIGEST, GATED, Shared};
 use crate::sessions::{Failed, KEY, Place, answered};
 
 /// The instant a world's clock holds in these tests.
@@ -266,6 +266,47 @@ fn an_apply_whose_pass_failed_is_refused_with_its_values_and_offers_its_plan_s_r
         "Read how the plan ended and what it held, to make it again once that is fixed"
     );
     assert_eq!(read["ok"], true, "{read}");
+    Ok(())
+}
+
+/// An apply whose plan's pass a burst line failed offers to make the plan again, not to read it:
+/// nothing in the plan is to be fixed, and the making says when the line admits it.
+///
+/// Scenario: ana runs `munus apply` of a plan whose pass the plane fails `burst`, at the line
+/// `2/1m`, with no time, as a pass says it (§5; §6.7); then the one next action it offers, as
+/// printed.
+///
+/// Expected behavior:
+/// - the line is refused `plan_ended`, its details `state` `burst` and `line` `2/1m`;
+/// - it offers one next action, `munus send --help`, "Make the plan again with `--plan`: its making
+///   counts its list again, and is told when the line admits it, if it ever does";
+/// - that next action runs as it is printed.
+#[test]
+fn an_apply_whose_pass_a_burst_line_failed_offers_to_make_the_plan_again() -> Result<(), Failed> {
+    let place = Place::new("planned-burst")?;
+    let tree = held(&place)?;
+
+    let applied = answered(&tree, &["apply", BURST_PLAN])?;
+    let help = followed(&tree, &applied)?;
+
+    let details = json!({ "state": "burst", "line": "2/1m" });
+    assert_eq!(
+        refused(&applied),
+        (json!("plan_ended"), details),
+        "{applied}"
+    );
+    let [(command, why)] = offered(&applied)
+        .try_into()
+        .map_err(|_| "one next action")?;
+    assert_eq!(
+        words_of(&command),
+        Some(vec!["send".to_owned(), "--help".to_owned()])
+    );
+    assert_eq!(
+        why,
+        "Make the plan again with `--plan`: its making counts its list again, and is told when the line admits it, if it ever does"
+    );
+    assert_eq!(help["ok"], true, "{help}");
     Ok(())
 }
 

@@ -5,7 +5,9 @@
 //! opened. A pass that failed sent nothing: the plane admits the apply and ends the plan, its
 //! receipt saying how, as `ended`. The leaf answers that as the refusal a second apply is told,
 //! `plan_ended`, with the failed check's values, and offers the read of the gated act the plan
-//! waited as, which shows the form to make it again; `again` answers it the same.
+//! waited as, which shows the form to make it again; or, where a rate or burst line failed it, the
+//! making of the plan again, whose answer says when that line admits it. `again` answers it the
+//! same.
 
 use serde_json::{Map, Value, json};
 use wire::{Digest, Leaf, NextAction, Plan, Reason, Refusal, Text};
@@ -102,7 +104,7 @@ pub(in crate::session) fn answered(
 }
 
 /// Returns the refusal that the receipt of an apply whose plan's pass failed is answered with,
-/// `plan_ended` as its `ended` says, with the read of the gated act the plan waited as; none for any
+/// `plan_ended` as its `ended` says, with what [`waits::after_ended`] offers after it; none for any
 /// other receipt.
 ///
 /// # Errors
@@ -114,7 +116,7 @@ pub(in crate::session) fn ended(
     let Some(ended) = &receipt.ended else {
         return Ok(None);
     };
-    let next = waits::read_gated(ended.gated.as_str(), waits::ENDED)?;
+    let next = waits::after_ended(ended.gated.as_str(), ended.ending.as_str())?;
     Ok(Some((
         Refusal::plan_ended_as(&ended.ending, &ended.details),
         next,

@@ -41,6 +41,10 @@ pub const GONE_PLAN: &str =
 pub const ENDED_PLAN: &str =
     "sha256:3333333333333333333333333333333333333333333333333333333333333333";
 
+/// The digest of a plan whose pass a test world's plane fails `burst`, at the line `2/1m`.
+pub const BURST_PLAN: &str =
+    "sha256:5555555555555555555555555555555555555555555555555555555555555555";
+
 /// The digest of a plan whose apply's answer a test world's plane loses the first time it hears
 /// its id, and whose pass it then fails as it fails [`ENDED_PLAN`]'s.
 pub const ENDED_ONCE: &str =
@@ -72,7 +76,8 @@ impl Drop for Root {
 /// into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`
 /// or of [`GONE_PLAN`]; answers a plan with its gated act alone, [`GATED`], and its plan; an apply
 /// of [`ENDED_PLAN`] or [`ENDED_ONCE`] with how its plan ended, [`GATED`] `undeclared`, the
-/// nearest role `agent`, and any other apply with the root of its copies alone, `message-1`;
+/// nearest role `agent`, an apply of [`BURST_PLAN`] with its plan ended `burst` at `2/1m`, and any
+/// other apply with the root of its copies alone, `message-1`;
 /// answers a read of a gated act as [`GATED_SEEN`] says, `ended`, `expired` or `passed` where its
 /// id names one, else `waiting`; and
 /// answers every other with a receipt of the next hold, `hold-1` first, a take of a seat's at the
@@ -238,6 +243,13 @@ fn planned(act: &Act, on: &str) -> Option<Planned> {
             ended
                 .details
                 .insert("nearest".to_owned(), serde_json::json!(["agent"]));
+            return Some((Vec::new(), None, Some(Box::new(ended))));
+        }
+        if on.contains(BURST_PLAN) {
+            let mut ended = wire::Ended::new(text(GATED)?, text("burst")?);
+            ended
+                .details
+                .insert("line".to_owned(), serde_json::json!("2/1m"));
             return Some((Vec::new(), None, Some(Box::new(ended))));
         }
         let message = wire::Fact::new(FactKind::Message, text("message-1")?);
