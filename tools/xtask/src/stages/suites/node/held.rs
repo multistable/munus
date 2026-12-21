@@ -7,6 +7,11 @@
 //! whatever kept it out (its file threw while it loaded, a test beside it was marked `only`), and
 //! is a finding that names it. A test with subtests is reported as a suite, not a case, and so is
 //! one too; the member writes none.
+//!
+//! A test that its source marks to be skipped or expected to fail counts as a skip, as the facts
+//! read it: one whose case passed is a finding too, since a test expected to fail that fails is
+//! reported as passing, and the run holds no result of it. One whose case was skipped or failed
+//! is the stage's finding already.
 
 use std::collections::BTreeSet;
 
@@ -45,32 +50,54 @@ pub fn unrun(
     if files.is_empty() {
         return Ok(Vec::new());
     }
-    let ran: BTreeSet<(String, String)> = junit::timed(xml)
-        .map_err(|why| {
-            Outcome::failed(ToolFailure::new(
-                "node",
-                &format!("The report of `{project}` cannot be read: {why}"),
-                &format!("Run `node --test` in `{project}`, and read its report by hand."),
-            ))
-        })?
-        .into_iter()
+    let unreadable = |why: String| {
+        Outcome::failed(ToolFailure::new(
+            "node",
+            &format!("The report of `{project}` cannot be read: {why}"),
+            &format!("Run `node --test` in `{project}`, and read its report by hand."),
+        ))
+    };
+    let at = |file: Option<String>, name: &str| {
+        Some((relative(&file?, &context.root), name.replace(' ', "_")))
+    };
+    let ran: BTreeSet<(String, String)> = (junit::timed(xml).map_err(unreadable)?.into_iter())
         .filter(|case| case.class == TOP)
-        .filter_map(|case| {
-            let file = relative(&case.file?, &context.root);
-            Some((file, case.name.replace(' ', "_")))
-        })
+        .filter_map(|case| at(case.file, &case.name))
+        .collect();
+    let failed = junit::failed(xml).map_err(unreadable)?.into_iter();
+    let skipped = junit::skipped(xml).map_err(unreadable)?.into_iter();
+    let left_out: BTreeSet<(String, String)> = (failed.filter(|case| case.class == TOP))
+        .filter_map(|case| at(case.file, &case.name))
+        .chain(skipped.filter_map(|case| at(case.file, &case.name)))
         .collect();
     let stdout = scanned(context, system, &facts::rules::over(&files), &files)?;
     let mut found = Vec::new();
     for (file, tests) in facts::tests(&stdout) {
         let file = given(file, &files, context);
         for test in tests {
-            if !ran.contains(&(file.clone(), test.name.clone())) {
+            let case = (file.clone(), test.name.clone());
+            if !ran.contains(&case) {
                 found.push(finding(project, &file, test.line, &test.name));
+            } else if test.skipped && !left_out.contains(&case) {
+                found.push(marked(&file, test.line, &test.name));
             }
         }
     }
     Ok(found)
+}
+
+/// The finding for the test `name` at `line` of `file`, which its source marks to be skipped or
+/// expected to fail, and whose case passed.
+fn marked(file: &str, line: u32, name: &str) -> Finding {
+    Finding::new(
+        Staged::Node,
+        file,
+        line,
+        &format!(
+            "The test `{name}` is marked in its source to be skipped or expected to fail, so the run holds no result of it"
+        ),
+        "Remove what marks it, and let it pass or fail; a test that must go is removed, with a `Test-Change` trailer that names it",
+    )
 }
 
 /// The finding for the test `name` at `line` of `file`, which the run of `project` did not run.

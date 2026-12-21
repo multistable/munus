@@ -29,6 +29,14 @@ const LOADED: &str = include_str!("cases/node/load.xml");
 /// What ast-grep 0.51.3 printed for the facts' rules over the two files of [`LOADED`]'s run.
 const LOADED_SCAN: &str = include_str!("cases/node/load-scan.txt");
 
+/// Node's report of a run of `tests/expect.test.ts`, whose two tests are marked `{ expectFailure:
+/// true }`: one fails as expected and is reported as passing, the other passes and is reported as
+/// failed; beside the two cases of `tests/pass.test.ts`; Node exited 1.
+const EXPECTED: &str = include_str!("cases/node/expect.xml");
+
+/// What ast-grep 0.51.3 printed for the facts' rules over the two files of [`EXPECTED`]'s run.
+const EXPECTED_SCAN: &str = include_str!("cases/node/expect-scan.txt");
+
 /// The tree in git with the member, a change of one of its files, the program built, and Node
 /// writing `report`.
 fn member(report: &str) -> Fake {
@@ -174,6 +182,39 @@ fn a_test_of_the_source_that_the_report_holds_no_case_of_is_a_finding_at_its_lin
         [
             "[node] sdk/typescript/tests/load.test.ts:1: The test `tests/load.test.ts` failed: test failed. — fix: Run `node --test tests/load.test.ts` in `sdk/typescript` to read its output, and correct the test or the code.",
             "[node] sdk/typescript/tests/load.test.ts:6: The suite of `sdk/typescript` holds the test `a_case_never_reached`, and the run did not run it. — fix: Run `node --test tests/load.test.ts` in `sdk/typescript` to read what keeps it out, and let it run; a test that must go is removed, with a `Test-Change` trailer that names it.",
+        ]
+    );
+}
+
+/// A test that its source marks expected to fail counts as a skip: the run holds no result of it,
+/// though its report holds it as a case that passed.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`, whose `tests/` holds
+/// `expect.test.ts`, with a test at line 4 and one at line 8, each marked `{ expectFailure: true
+/// }`, the first failing and the second passing, and `pass.test.ts`, whose two tests pass; Node
+/// exits 1, its report as Node 26.15.1 wrote it; ast-grep reads the two files as 0.51.3 did.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 1;
+/// - it gives two findings: the test that passed though expected to fail, as a failed case at its
+///   file's line 1, and the one that failed as expected, at its line 4, as marked in its source
+///   so that the run holds no result of it; none for the tests of `pass.test.ts`.
+#[test]
+fn a_test_its_source_marks_expected_to_fail_counts_as_a_skip() {
+    let fake = member(EXPECTED)
+        .answering("node --test", exits(1, ""))
+        .answering("id: rust-test", exits(0, EXPECTED_SCAN))
+        .with_file("/r/sdk/typescript/tests/expect.test.ts", "")
+        .with_file("/r/sdk/typescript/tests/pass.test.ts", "");
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[node] sdk/typescript/tests/expect.test.ts:1: The test `a case expected to fail that passes` failed: test was expected to fail but passed. — fix: Run `node --test tests/expect.test.ts` in `sdk/typescript` to read its output, and correct the test or the code.",
+            "[node] sdk/typescript/tests/expect.test.ts:4: The test `a_case_expected_to_fail_that_fails` is marked in its source to be skipped or expected to fail, so the run holds no result of it. — fix: Remove what marks it, and let it pass or fail; a test that must go is removed, with a `Test-Change` trailer that names it.",
         ]
     );
 }
