@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A send to a list through the built program against a running munus, each next action taken as
-//! it is printed: the send's, the read of its first task; the read's, the wait on the message the
-//! tasks copy; and that wait lists every address, in the order sent.
+//! A send to a list through the built program against a running munus, its next action taken as it
+//! is printed: the wait on the message its receipt names, the root of its copies (§4.7), which
+//! lists every address, in the order sent.
 
 use serde_json::Value;
 
@@ -27,17 +27,16 @@ fn ran<W: AsRef<str>>(place: &Place, words: &[W]) -> Value {
     line
 }
 
-/// A send to a list leads, by its next action and then the read's, to what became of each address,
-/// each line the program printed taken as it is.
+/// A send to a list leads, by its next action, to what became of each address, the line the
+/// program printed taken as it is.
 ///
 /// Scenario: a running munus whose owner declares the role `agent`, open to any principal and keyed
 /// by seat; `ana` starts a session and sends `status` to `agent/k4`, `k0`, `k3`, `k1` and `k2`, in
-/// that order, in one act; then runs the line of the send's one next action, and then the line of
-/// the read's.
+/// that order, in one act; then runs the line of the send's one next action.
 ///
 /// Expected behavior:
-/// - the send opens five tasks, and offers one next action, the read of its first task;
-/// - the read offers one, the wait on the message that task copies, for no second;
+/// - the send names one message, the root of its copies, and offers one next action, the wait on
+///   that message for no second;
 /// - that wait lists five tasks, each at its address, in the order sent.
 #[test]
 fn a_send_to_a_list_leads_by_its_next_actions_to_what_became_of_each_address() {
@@ -50,22 +49,17 @@ fn a_send_to_a_list_leads_by_its_next_actions_to_what_became_of_each_address() {
         &place,
         &[&["send"][..], &TO[..], &["--text", "status"]].concat(),
     );
-    let to_read = next(&sent);
-    let read = ran(&place, &to_read);
-    let to_wait = next(&read);
+    let to_wait = next(&sent);
     let waited = ran(&place, &to_wait);
 
-    let tasks: Vec<&str> = (sent["result"]["opened"].as_array().into_iter().flatten())
-        .filter(|fact| fact["kind"] == "task")
-        .filter_map(|fact| fact["fact"].as_str())
+    let opened: Vec<(&str, &str)> = (sent["result"]["opened"].as_array().into_iter().flatten())
+        .filter_map(|fact| Some((fact["kind"].as_str()?, fact["fact"].as_str()?)))
         .collect();
     assert_eq!(setup["ok"], true, "{setup}");
-    assert_eq!(tasks.len(), TO.len(), "{sent}");
-    assert_eq!(to_read, ["read", "task", tasks[0]]);
-    let message = read["result"]["task"]["message"]
-        .as_str()
-        .unwrap_or_default();
-    assert_eq!(to_wait, ["wait", message, "--seconds", "0"]);
+    let [("message", message)] = opened.as_slice() else {
+        panic!("the send names no one message: {sent}");
+    };
+    assert_eq!(to_wait, ["wait", *message, "--seconds", "0"]);
     let listed: Vec<&str> = (waited["result"]["seen"].as_array().into_iter().flatten())
         .filter_map(|seen| seen["task"]["to"].as_str())
         .collect();

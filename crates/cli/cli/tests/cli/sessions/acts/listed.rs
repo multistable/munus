@@ -207,19 +207,22 @@ fn a_list_beside_what_one_address_is_owed_is_refused_for_its_usage() -> Result<(
     Ok(())
 }
 
-/// A send to a long list offers one next action, the read of its first task, whatever the list's
-/// length, so that its line does not grow with the list; run back, the program takes it.
+/// A send to a long list offers one next action, the read now of the message its receipt names,
+/// whatever the list's length, so that its line does not grow with the list; run back, the program
+/// takes it.
 ///
 /// Scenario: in a place whose session `ana` holds no open turn, `munus send --to-file seats.txt
 /// --text status`, the file holding 300 addresses, `agent/k000` to `agent/k299`, which the plane
-/// answers with a task for each, `task-1` to `task-300`; then the line of its next action.
+/// answers with their message, `message-1`, the root of their copies (§4.7); then the line of its
+/// next action.
 ///
 /// Expected behavior:
-/// - the receipt names the 300 tasks, and the line one next action alone, `munus read task task-1`,
-///   saying that the first task names the message to wait on for what became of each address;
+/// - the receipt names the message alone, and the line one next action alone, `munus wait
+///   message-1 --seconds 0`, saying that it reads now what became of each address;
 /// - that line is refused neither for its usage nor as an unknown name.
 #[test]
-fn a_send_to_a_long_list_offers_one_next_action_the_read_of_its_first_task() -> Result<(), Failed> {
+fn a_send_to_a_long_list_offers_one_next_action_the_read_now_of_its_message() -> Result<(), Failed>
+{
     let place = Place::new("long")?;
     let seats = (0..300).map(|key| format!("agent/k{key:03}"));
     let seats = seats.collect::<Vec<_>>().join("\n");
@@ -234,12 +237,12 @@ fn a_send_to_a_long_list_offers_one_next_action_the_read_of_its_first_task() -> 
     let taken = refused(&answered(&tree, &words)?);
 
     let opened = sent["result"]["opened"].as_array().map(Vec::len);
-    assert_eq!(opened, Some(301), "a hold and 300 tasks: {sent}");
+    assert_eq!(opened, Some(1), "the message alone: {sent}");
     assert_eq!(
         next,
         [json!({
-            "command": "munus read task task-1",
-            "description": "Read the first task; it names the message to wait on for what became of each address"
+            "command": "munus wait message-1 --seconds 0",
+            "description": "Read now what became of each address: its task, by its id, and where it stands"
         })]
     );
     assert!(
