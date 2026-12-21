@@ -73,7 +73,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::UnknownOption => Refusal::unknown_option(&text("o")),
         Reason::MissingOption => Refusal::missing_option(&text("o")),
         Reason::InvalidValue => Refusal::invalid_value(&text("o"), &text("v"), &text("e")),
-        Reason::InvalidUsage => Refusal::invalid_usage(&text("u")),
+        Reason::InvalidUsage => Refusal::invalid_usage_with(&text("u"), &text("o")),
         Reason::UnknownName => Refusal::unknown_name(&text("n")),
         Reason::TimedOut => Refusal::timed_out(),
         Reason::InvalidSetting => Refusal::invalid_setting(&text("s"), &text("v"), &text("e")),
@@ -106,6 +106,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::NoSession => Refusal::no_session(&text("k")),
         Reason::NotRunning => Refusal::not_running(&text("s")),
         Reason::NothingToWaitOn => Refusal::nothing_to_wait_on(&text("i")),
+        Reason::NothingToSendAgain => Refusal::nothing_to_send_again(&text("i")),
         Reason::Unsure => Refusal::unsure(&text("i")),
         Reason::TokenUnreadable => Refusal::token_unreadable(&text("p")),
         Reason::KeyUnusable => Refusal::key_unusable(&text("k")),
@@ -327,6 +328,7 @@ fn each_reason_has_its_one_code() {
             ("no_session", Code::NotFound),
             ("not_running", Code::Generic),
             ("nothing_to_wait_on", Code::NotFound),
+            ("nothing_to_send_again", Code::NotFound),
             ("unsure", Code::Transient),
             ("token_unreadable", Code::Generic),
             ("key_unusable", Code::Generic),
@@ -413,6 +415,8 @@ fn each_reason_has_its_one_code() {
 ///   keys alone, as its entry's meaning of `setting` allows;
 /// - `undeclared`'s constructor for an act other than a send carries `nearest` and no
 ///   `address`, as its entry's meaning of `address` allows;
+/// - `invalid_usage`'s constructor that names no option carries `usage` alone, as its entry's
+///   meaning of `option` allows;
 /// - the refusal's code is its reason's;
 /// - the refusal's message and fix are its reason's.
 #[test]
@@ -440,6 +444,8 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
     assert_eq!(bare.details().keys().collect::<Vec<_>>(), declared);
     let other = Refusal::undeclared(&[text("agent")]);
     assert_eq!(other.details().keys().collect::<Vec<_>>(), ["nearest"]);
+    let usage = Refusal::invalid_usage(&text("u"));
+    assert_eq!(usage.details().keys().collect::<Vec<_>>(), ["usage"]);
 }
 
 /// A reason's fix never repeats its message.

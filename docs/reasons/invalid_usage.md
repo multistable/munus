@@ -6,11 +6,11 @@ Its code is `usage`: the command was called in a form it does not take. A comman
 
 ## Causes
 
-Two options that exclude each other are given together, an option is given twice, or a value is given where the command takes none.
+Two options that exclude each other are given together, an option is given twice, a value is given where the command takes none, or a send to a list of addresses is given an option that names what one address is owed, such as `--wake`.
 
 ## What to do
 
-Call the command in the form that its template shows, which its `--help` prints.
+Call the command in the form that its template shows, which its `--help` prints; where `option` is carried, a list takes no such option: send to each address alone, or leave the option out.
 
 ## Details
 
@@ -19,6 +19,12 @@ A refusal for this reason carries these keys in its `details`:
 | Key | What it holds |
 |---|---|
 | `usage` | The form that the command takes, as its template writes it. |
+
+It also carries, beyond the keys it declares:
+
+| Key | What it holds |
+|---|---|
+| `option` | The option the call gave that its form does not take beside the rest of the call, as the line spells it, such as `--wake` beside a list of addresses; of several, the first the command's template names: a text, carried where an option is the cause, and left out otherwise. |
 
 ## See also
 

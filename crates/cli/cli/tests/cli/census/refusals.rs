@@ -73,11 +73,17 @@ fn broken(
     let answered = munus_cli::answer(tree, &given, &Settings::default(), &SystemClock).ok()?;
     let refused = match answered.output().outcome() {
         Outcome::Refusal { refusal, .. } => {
-            refusal.code() == Code::Usage || refusal.reason() == &Open::Known(Reason::UnknownName)
+            refusal.code() == Code::Usage
+                || matches!(
+                    refusal.reason(),
+                    Open::Known(Reason::UnknownName | Reason::NothingToSendAgain)
+                )
         }
         Outcome::Result { .. } => false,
     };
-    refused.then(|| "is itself refused for usage or as an unknown name".to_owned())
+    refused.then(|| {
+        "is itself refused for usage, as an unknown name or as nothing to send again".to_owned()
+    })
 }
 
 /// Returns the words a next action of `output` may hold as the program's own: the id of an act
@@ -100,7 +106,8 @@ fn acted(output: &Output) -> Vec<String> {
 /// the registry and the words, and never from the caller's text, but the
 /// literal retry of `timed_out` and `internal_error`, and the act's id that
 /// `unsure` gives, which `munus again <id>` carries; run back, none is
-/// refused for usage or as an unknown name; every refusal offers one, but a
+/// refused for usage, as an unknown name, or, of `again`, as nothing to send
+/// again; every refusal offers one, but a
 /// refusal about a setting, which offers none.
 pub(super) fn next_actions(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let vocabulary = vocabulary(tree);

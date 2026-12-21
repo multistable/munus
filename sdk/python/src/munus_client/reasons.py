@@ -69,8 +69,9 @@ REASONS: dict[str, Reason] = {
         "invalid_usage",
         "usage",
         "The command was called in a form that it does not take.",
-        "Call the command in the form that its template shows, which its `--help` prints.",
+        "Call the command in the form that its template shows, which its `--help` prints; where `option` is carried, a list takes no such option: send to each address alone, or leave the option out.",
         ("usage",),
+        ("option",),
     ),
     "unknown_name": Reason(
         "unknown_name",
@@ -298,6 +299,13 @@ REASONS: dict[str, Reason] = {
         "not_found",
         "The wait's id names no task that the session sees, and no message it sees that opened one.",
         "Wait on the id the send's receipt names in `opened`: its task, or its message where it stated a list. An answer or reply opened no task: wait on the task its `about` names, as `munus read` shows it.",
+        ("id",),
+    ),
+    "nothing_to_send_again": Reason(
+        "nothing_to_send_again",
+        "not_found",
+        "The session keeps no act under this id whose answer was lost.",
+        "Send again only an act whose answer was lost, which the session lists under `unsure`; an act that landed is done: read what it opened.",
         ("id",),
     ),
     "unsure": Reason(
@@ -1015,6 +1023,12 @@ class NothingToWaitOn(Refused):
     reason = "nothing_to_wait_on"
 
 
+class NothingToSendAgain(Refused):
+    """`nothing_to_send_again`: The session keeps no act under this id whose answer was lost."""
+
+    reason = "nothing_to_send_again"
+
+
 class Unsure(Refused):
     """`unsure`: The act's answer was lost, so the act may or may not have landed."""
 
@@ -1468,6 +1482,7 @@ REFUSALS: dict[str, type[Refused]] = {
     "no_session": NoSession,
     "not_running": NotRunning,
     "nothing_to_wait_on": NothingToWaitOn,
+    "nothing_to_send_again": NothingToSendAgain,
     "unsure": Unsure,
     "token_unreadable": TokenUnreadable,
     "key_unusable": KeyUnusable,

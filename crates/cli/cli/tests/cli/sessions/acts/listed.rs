@@ -175,28 +175,34 @@ fn what_a_list_cannot_be_is_refused_before_any_call() -> Result<(), Failed> {
 }
 
 /// A list beside an option that names what one address is owed, its task, its thread or its wake,
-/// is refused for its usage before any call: a send to more than one address wakes no one in this
-/// version (§4.7; §8.4, rule 7).
+/// is refused for its usage before any call, naming the option: a send to more than one address
+/// wakes no one in this version (§4.7; §8.4, rule 7).
 ///
 /// Scenario: in a place whose session is `ana`'s, `munus send agent/bo agent/cy --text status`
 /// with `--wake`; with `--about task-1`; with that and `--reply-by 7200`; with that and `--joins`;
-/// and with `--thread message-1`; then `--to-file one.txt --wake`, a list of one line.
+/// with `--reply-by 7200` alone; with `--thread message-1`; and with `--wake` then `--thread
+/// message-1`; then `--to-file one.txt --wake`, a list of one line.
 ///
 /// Expected behavior:
 /// - each is refused `invalid_usage`, its usage the form a send to a list takes, which names none
 ///   of those options;
+/// - each names its `option` as the line spells it: `--wake`, `--about` thrice, beside
+///   `--reply-by` and `--joins` too, `--reply-by`, `--thread`, `--thread` again, which the template
+///   names before `--wake`, and `--wake`;
 /// - the plane is given nothing.
 #[test]
 fn a_list_beside_what_one_address_is_owed_is_refused_for_its_usage() -> Result<(), Failed> {
     let place = Place::new("owed")?;
     let tree = held(&place, &[("one.txt", "agent/bo\n")])?;
     let two = ["agent/bo", "agent/cy"];
-    let lines: [Vec<&str>; 6] = [
+    let lines: [Vec<&str>; 8] = [
         [&two[..], &["--wake"]].concat(),
         [&two[..], &["--about", "task-1"]].concat(),
         [&two[..], &["--about", "task-1", "--reply-by", "7200"]].concat(),
         [&two[..], &["--about", "task-1", "--joins"]].concat(),
+        [&two[..], &["--reply-by", "7200"]].concat(),
         [&two[..], &["--thread", "message-1"]].concat(),
+        [&two[..], &["--wake", "--thread", "message-1"]].concat(),
         vec!["--to-file", "one.txt", "--wake"],
     ];
 
@@ -205,8 +211,21 @@ fn a_list_beside_what_one_address_is_owed_is_refused_for_its_usage() -> Result<(
         seen.push(refused(&answered(&tree, &send(words))?));
     }
 
-    let usage = (json!("invalid_usage"), json!({ "usage": LISTED }));
-    assert_eq!(seen, vec![usage; 6]);
+    let options = [
+        "--wake",
+        "--about",
+        "--about",
+        "--about",
+        "--reply-by",
+        "--thread",
+        "--thread",
+        "--wake",
+    ];
+    let usage = |option: &str| {
+        let details = json!({ "usage": LISTED, "option": option });
+        (json!("invalid_usage"), details)
+    };
+    assert_eq!(seen, options.map(usage).to_vec());
     assert_eq!(given(&place)?, Vec::<Value>::new());
     Ok(())
 }

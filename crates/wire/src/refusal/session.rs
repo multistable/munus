@@ -62,6 +62,24 @@ impl Refusal {
         Self::new(Reason::NothingToWaitOn, &[id])
     }
 
+    /// Returns the refusal of an `again` whose id names no act that the session keeps as one whose
+    /// answer was lost, that id.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::nothing_to_send_again(&Text::new("0123456789abcdef")?);
+    /// assert_eq!(refusal.code(), Code::NotFound);
+    /// assert_eq!(refusal.details()["id"], "0123456789abcdef");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn nothing_to_send_again(id: &Text) -> Self {
+        Self::new(Reason::NothingToSendAgain, &[id])
+    }
+
     /// Returns the refusal of an act whose answer was lost, so that it may or may not have landed,
     /// its id, which `munus again` takes.
     ///

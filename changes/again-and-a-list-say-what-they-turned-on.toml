@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus again", "munus send", "munus-cli", "munus-wire", "registry.v1", "description.v1", "output.v1", "problem.v1", "docs/reasons/", "munus-client (Python)"]
+text = "`munus again <id>` of an id under which the session keeps no act whose answer was lost, such as an act whose answer came, was refused `unknown_name`, which said that no path of the tree and no registered name was the one asked about; it is now refused `nothing_to_send_again`, a new reason under the same code, `not_found`, and exit class 3, carrying the `id` it was given, whose fix says an act that landed is done, and its next action stays `munus session`. A script that matched `unknown_name` and its `name` on `again` reads `nothing_to_send_again` and `id`. `munus send` to a list beside an option that names what one address is owed, `--about`, `--reply-by`, `--joins`, `--thread` or `--wake`, is refused `invalid_usage` as before, now carrying that `option` as the line spells it, the first of several in the order the template names them."

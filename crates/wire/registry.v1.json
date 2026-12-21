@@ -83,10 +83,13 @@
       "name": "invalid_usage",
       "code": "usage",
       "message": "The command was called in a form that it does not take.",
-      "causes": "Two options that exclude each other are given together, an option is given twice, or a value is given where the command takes none.",
-      "fix": "Call the command in the form that its template shows, which its `--help` prints.",
+      "causes": "Two options that exclude each other are given together, an option is given twice, a value is given where the command takes none, or a send to a list of addresses is given an option that names what one address is owed, such as `--wake`.",
+      "fix": "Call the command in the form that its template shows, which its `--help` prints; where `option` is carried, a list takes no such option: send to each address alone, or leave the option out.",
       "details": {
         "usage": "The form that the command takes, as its template writes it."
+      },
+      "also": {
+        "option": "The option the call gave that its form does not take beside the rest of the call, as the line spells it, such as `--wake` beside a list of addresses; of several, the first the command's template names: a text, carried where an option is the cause, and left out otherwise."
       }
     },
     {
@@ -380,6 +383,16 @@
       "fix": "Wait on the id the send's receipt names in `opened`: its task, or its message where it stated a list. An answer or reply opened no task: wait on the task its `about` names, as `munus read` shows it.",
       "details": {
         "id": "The id that the wait named, as it came."
+      }
+    },
+    {
+      "name": "nothing_to_send_again",
+      "code": "not_found",
+      "message": "The session keeps no act under this id whose answer was lost.",
+      "causes": "The act's answer came, a receipt or a refusal, so the session keeps it no longer, as after an `again` that was answered; the id is another session's, whose file keeps its own acts, or a space's owner's, which `--owner` names; a start anew at the key dropped what the session before it left; or it is no act's id, such as a task's or a message's, or is misspelt.",
+      "fix": "Send again only an act whose answer was lost, which the session lists under `unsure`; an act that landed is done: read what it opened.",
+      "details": {
+        "id": "The id that `again` named, as it came."
       }
     },
     {

@@ -83,7 +83,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         .push(Text::new(&format!("munus again {KEPT}"))?);
     let refusing = [
         (
-            Reason::UnknownName,
+            Reason::NothingToSendAgain,
             "munus again ffffffffffffffffffffffffffffffff",
         ),
         (
@@ -153,7 +153,7 @@ fn sent_again(world: &World, args: &Map<String, Value>) -> Result<(wire::Receipt
     let kept = (session.as_ref())
         .and_then(|session| session.unsure.iter().find(|kept| kept.id == id).cloned())
         .ok_or_else(|| match Text::new(&crate::bound::cut(id)) {
-            Ok(id) => Stopped::Refused(Box::new(Refusal::unknown_name(&id))),
+            Ok(id) => Stopped::Refused(Box::new(Refusal::nothing_to_send_again(&id))),
             Err(fault) => Stopped::from(fault),
         })?;
     let session = session.ok_or(Error::Session)?;

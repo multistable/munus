@@ -256,6 +256,25 @@ impl Refusal {
         Self::new(Reason::InvalidUsage, &[usage])
     }
 
+    /// Returns the refusal of a command called with `option`, as the line spells it, beside what
+    /// its form does not take it with, such as `--wake` beside a list of addresses; `usage` is the
+    /// form it takes then.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Refusal, Text};
+    ///
+    /// let usage = Text::new("munus send [<to>…] --text <text>")?;
+    /// let refusal = Refusal::invalid_usage_with(&usage, &Text::new("--wake")?);
+    /// assert_eq!(refusal.details()["option"], "--wake");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn invalid_usage_with(usage: &Text, option: &Text) -> Self {
+        Self::invalid_usage(usage).carrying("option", option.as_str())
+    }
+
     /// Returns the refusal of a `describe` whose name is neither a path of the tree nor a registered name.
     ///
     /// # Examples

@@ -70,7 +70,7 @@ fn an_act_left_unsure_goes_on_under_its_session_s_new_start() -> Result<(), Fail
 ///
 /// Expected behavior:
 /// - the file keeps no act;
-/// - `again` is refused `unknown_name`, and sends nothing.
+/// - `again` is refused `nothing_to_send_again`, and sends nothing.
 #[test]
 fn a_start_anew_ends_what_another_session_left_unsure() -> Result<(), Failed> {
     let place = Place::new("another-s")?;
@@ -87,7 +87,7 @@ fn a_start_anew_ends_what_another_session_left_unsure() -> Result<(), Failed> {
 
     let kept = place.kept(KEY)?.ok_or("a session")?;
     assert!(kept.unsure.is_empty(), "{:?}", kept.unsure);
-    assert_eq!(again["error"]["reason"], "unknown_name", "{again}");
+    assert_eq!(again["error"]["reason"], "nothing_to_send_again", "{again}");
     assert_eq!(place.plane.again(), Vec::<String>::new());
     Ok(())
 }

@@ -369,7 +369,7 @@ result:
       -
         code: usage
         reason: invalid_usage
-        fix: Call the command in the form that its template shows, which its `--help` prints.
+        fix: Call the command in the form that its template shows, which its `--help` prints; where `option` is carried, a list takes no such option: send to each address alone, or leave the option out.
       -
         code: generic
         reason: data_unusable
