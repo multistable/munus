@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! When a task's deadline comes, and what the task is once it has expired (§5).
+//! When a task's deadline comes, and what the task is once it has expired (§5), or closed in any
+//! other way: it keeps when its seat first took it on (§4.4, §4.5).
 
 use munus_kernel::acts::Stated;
+use munus_kernel::saying::ending;
 use munus_kernel::shape::ask::Fault;
 use munus_kernel::shape::ledger::{Id, Time};
 use munus_kernel::shape::parties::Principal;
@@ -84,6 +86,7 @@ fn positions(waiting: &Waiting) -> ([Task; 4], [Task; 8]) {
             to: waiting.to.clone(),
             ended: Time(10),
             ending,
+            taken_on: None,
             aside: None,
             history: waiting.history.clone(),
         })
@@ -158,5 +161,64 @@ fn a_task_that_expires_is_closed_at_its_deadline_and_ends_once() {
     assert_eq!(
         again.map(|_| ()),
         Err(Fault("an ending of a task that has ended"))
+    );
+}
+
+/// A task closed from each open position where its seat took it on keeps when it first did,
+/// whichever way it closes; one never taken on closes with no such time.
+///
+/// Scenario: `task-1`, taken on by bo at 5, in the three open positions that hold that time:
+/// waiting after its custody ended, taken again under `hold-2`, and working; and waiting, never
+/// taken on; each closed at 10 as canceled, expired, refused declined and completed by a report
+/// (§4.4, §4.5). What varies is the position and the ending.
+///
+/// Expected behavior:
+/// - each of the three closes keeping 5 as when it was taken on, under each ending;
+/// - the one never taken on closes keeping none.
+#[test]
+fn a_task_closed_from_any_open_position_keeps_when_its_seat_first_took_it_on() {
+    let waiting = waiting();
+    let (open, _) = positions(&waiting);
+    let [_, never, taken, working] = open;
+    let returned = Task::Waiting(Waiting {
+        taken_on: Some(Time(5)),
+        ..waiting
+    });
+    let taken = match taken {
+        Task::Taken(taken) => Task::Taken(Taken {
+            taken_on: Some(Time(5)),
+            ..taken
+        }),
+        other @ (Task::Gated(_) | Task::Waiting(_) | Task::Working(_) | Task::Closed(_)) => {
+            panic!("not taken: {other:?}")
+        }
+    };
+    let endings = [
+        Ending::Canceled(Canceled::Party),
+        Ending::Expired,
+        Ending::Refused(Reason::Declined),
+        Ending::Completed(By::Report),
+    ];
+
+    let kept = |task: &Task| {
+        endings.map(
+            |ending| match ending::closed(task.clone(), ending, Time(10)) {
+                Ok(Task::Closed(closed)) => closed.taken_on,
+                other @ (Ok(
+                    Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_),
+                )
+                | Err(_)) => panic!("not closed: {other:?}"),
+            },
+        )
+    };
+
+    assert_eq!(
+        [&returned, &taken, &working, &never].map(kept),
+        [
+            [Some(Time(5)); 4],
+            [Some(Time(5)); 4],
+            [Some(Time(5)); 4],
+            [None; 4]
+        ]
     );
 }

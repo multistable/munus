@@ -283,6 +283,8 @@ struct ClosedFields {
     ended: u64,
     /// How it ended.
     ending: Value,
+    /// When its seat first took it on, where it had: no scan orders by it.
+    taken_on: Option<IgnoredAny>,
     /// Where the plane set it aside, where it did.
     aside: Option<IgnoredAny>,
     /// Its history.
