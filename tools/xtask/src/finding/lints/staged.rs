@@ -204,6 +204,16 @@ registered! {
             case: case!("site/lockfile.txt"),
             shown: None,
         },
+        /// `prettier`.
+        Prettier => Entry {
+            id: "prettier",
+            rule: "Every file of a TypeScript member is laid out as Prettier lays it out under the member's `.prettierrc.json`.",
+            reason: "so that a diff shows only what changed",
+            fix: Fix::Said("Run `pnpm exec prettier --config .prettierrc.json --write .` in the member's folder, and keep what it writes."),
+            held: &["tools/xtask/src/stages/pnpm/typescript/report.rs"],
+            case: "tools/xtask/tests/typescript/lint.rs::a_file_the_formatter_would_change_is_a_finding_at_the_file",
+            shown: None,
+        },
         /// `pytest`.
         Pytest => Entry {
             id: "pytest",

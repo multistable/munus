@@ -5,6 +5,7 @@
 
 use serde_json::Value;
 
+use crate::finding::lints::Staged;
 use crate::finding::{Code, Finding};
 
 /// Reads `tsc --pretty false`'s lines, `<file>(<line>,<column>): error TS<n>: <message>`, each
@@ -102,7 +103,7 @@ pub fn prettier(printed: &str, project: &str) -> Vec<Finding> {
         .filter(|line| !line.is_empty())
         .map(|file| {
             Finding::new(
-                Code::foreign("prettier"),
+                Staged::Prettier,
                 &format!("{project}/{file}"),
                 1,
                 &format!(
