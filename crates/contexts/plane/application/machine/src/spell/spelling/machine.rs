@@ -35,6 +35,10 @@ fields!(machine::Refusal { code, rule, values });
 cases!(machine::Values {
     None,
     Nearest(first),
+    Missed { address, nearest },
+    Address(first),
+    Most(first),
+    Unattended { address, count },
     Recorded(first),
     Left(first),
     Holders(first),

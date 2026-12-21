@@ -214,6 +214,16 @@ fn a_name_spec_does_not_hold_and_a_limit_by_another_than_the_owner_are_refused()
                 match &refusal.values {
                     Values::Nearest(names) => names.first().map(|first| first.0.clone()),
                     Values::None
+                    | Values::Missed {
+                        address: _,
+                        nearest: _,
+                    }
+                    | Values::Address(_)
+                    | Values::Most(_)
+                    | Values::Unattended {
+                        address: _,
+                        count: _,
+                    }
                     | Values::Recorded(_)
                     | Values::Left(_)
                     | Values::Holders(_)

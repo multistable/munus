@@ -5,7 +5,7 @@
 use serde_json::Value;
 
 use super::Refusal;
-use crate::{Reason, Text};
+use crate::{Natural, Reason, Text};
 
 /// The constructors of the plane's refusals, one for each reason, as those of a command's.
 impl Refusal {
@@ -75,7 +75,7 @@ impl Refusal {
         Self::new(Reason::TurnEnded, &[])
     }
 
-    /// Returns the plane's refusal of a message that repeats one from the same seat to the same address that is still unattended; it declares no key.
+    /// Returns the plane's refusal of a message that repeats one from the same seat to the same address that is still unattended; it declares no key, and carries `address`, the first of the act's addresses that holds such a copy, as `<role>/<key>`, and `count`, how many of them do, as a whole number.
     ///
     /// The guard that refused travels beside the refusal, by its name in
     /// §6.7, `repeats`, as a problem's `rule`.
@@ -83,13 +83,19 @@ impl Refusal {
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Code, Refusal};
+    /// use munus_wire::{Code, Natural, Refusal, Text};
     ///
-    /// assert_eq!(Refusal::repeat().code(), Code::Refused);
+    /// let refusal = Refusal::repeat(&Text::new("agent/bo")?, &Natural::from(2));
+    /// assert_eq!(refusal.code(), Code::Refused);
+    /// assert_eq!(refusal.details()["address"], "agent/bo");
+    /// assert_eq!(refusal.details()["count"], "2");
+    /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
-    pub fn repeat() -> Self {
+    pub fn repeat(address: &Text, count: &Natural) -> Self {
         Self::new(Reason::Repeat, &[])
+            .carrying("address", address.as_str())
+            .carrying("count", count.as_str())
     }
 
     /// Returns the plane's refusal of an act whose principal does not attend the seat it is made as, or that names a hold, or would take a task, that is not that seat's; it declares no key.
@@ -266,6 +272,26 @@ impl Refusal {
     #[must_use]
     pub fn undeclared(nearest: &[Text]) -> Self {
         Self::new(Reason::Undeclared, &[]).listing("nearest", nearest)
+    }
+
+    /// Returns the plane's refusal of a send to an address whose role the space does not declare:
+    /// as [`Refusal::undeclared`], with `nearest`, the declared roles nearest that role, and
+    /// `address`, the first such address in the order the send states, as `<role>/<key>`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::undeclared_at(&Text::new("agnet/bo")?, &[Text::new("agent")?]);
+    /// assert_eq!(refusal.code(), Code::Refused);
+    /// assert_eq!(refusal.details()["nearest"], serde_json::json!(["agent"]));
+    /// assert_eq!(refusal.details()["address"], "agnet/bo");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn undeclared_at(address: &Text, nearest: &[Text]) -> Self {
+        Self::undeclared(nearest).carrying("address", address.as_str())
     }
 
     /// Returns the plane's refusal of an act its principal has no power to make, as an approval by

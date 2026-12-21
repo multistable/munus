@@ -186,3 +186,86 @@ fn a_gated_act_in_each_case_and_a_plan_s_index_read_back_whole_under_its_id_or_k
         .collect();
     assert_eq!(spelled, expected);
 }
+
+/// A plan ended at its pass by a refusal of a send to several addresses reads back whole, the
+/// address, the line or the count its refusal names spelled under its case.
+///
+/// Scenario: ana's plan `g1` ended at its pass refused `undeclared` at `agnet/bo`, its nearest role
+/// `agent`; refused `selection_repeats` at `agent/bo`; refused `selection_cap` under a line of 2;
+/// and refused `repeat` at `agent/bo`, one of 2 addresses that hold an unattended copy (§5, §6.7,
+/// §8.1).
+///
+/// Expected behavior:
+/// - each is written under `g1` and reads back equal, whole;
+/// - its values are written `Missed` with the address and the nearest names, `Address` with the
+///   address, `Most` with the line, and `Unattended` with the address and the count.
+#[test]
+fn a_plan_ended_by_a_refusal_that_names_an_address_a_line_or_a_count_reads_back_whole() {
+    let bo = || Box::new(seat("agent", "bo"));
+    let refused = |code: &str, rule: Option<&str>, values| Refusal {
+        code: name(code),
+        rule: rule.map(name),
+        values,
+    };
+    let endings = [
+        refused(
+            "undeclared",
+            None,
+            Values::Missed {
+                address: Box::new(seat("agnet", "bo")),
+                nearest: vec![name("agent")],
+            },
+        ),
+        refused("selection_repeats", None, Values::Address(bo())),
+        refused("selection_cap", Some("selections"), Values::Most(2)),
+        refused(
+            "repeat",
+            Some("repeats"),
+            Values::Unattended {
+                address: bo(),
+                count: 2,
+            },
+        ),
+    ];
+    let facts: Vec<Fact> = (endings.into_iter())
+        .map(|refusal| {
+            let at = waiting(Waits::Apply, Opens::Plan(plan()));
+            Fact::Gated(Gated::Ended(Ended {
+                id: at.id,
+                act: at.act,
+                author: at.author,
+                digest: at.digest,
+                waits: at.waits,
+                expires: at.expires,
+                admitted: at.admitted,
+                opens: at.opens,
+                ended: Time(30),
+                ending: Ending::Refused(refusal),
+            }))
+        })
+        .collect();
+
+    let spelled: Vec<(String, serde_json::Value, Fact)> = (facts.iter())
+        .map(|fact| {
+            let written = spell::fact(fact, keys()).expect("spelled");
+            let read = spell::read_fact(&written.written).expect("read back");
+            let value: serde_json::Value =
+                serde_json::from_slice(&written.written).expect("a JSON value");
+            let values = value["gated"]["Ended"]["ending"]["Refused"]["values"].clone();
+            (written.id.0, values, read)
+        })
+        .collect();
+
+    let seat_of = |role: &str| serde_json::json!({"space": "work", "role": role, "point": "bo"});
+    let expected: Vec<(String, serde_json::Value, Fact)> = [
+        serde_json::json!({"Missed": {"address": seat_of("agnet"), "nearest": ["agent"]}}),
+        serde_json::json!({"Address": seat_of("agent")}),
+        serde_json::json!({"Most": 2}),
+        serde_json::json!({"Unattended": {"address": seat_of("agent"), "count": 2}}),
+    ]
+    .into_iter()
+    .zip(facts)
+    .map(|(values, fact)| ("g1".to_owned(), values, fact))
+    .collect();
+    assert_eq!(spelled, expected);
+}

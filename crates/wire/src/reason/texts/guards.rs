@@ -64,7 +64,7 @@ pub(super) const SELECTION_CAP_MESSAGE: &str =
 pub(super) const SELECTION_CAP: &str = "A send or an `ask` to a selection names more addresses than the guard on selections allows, ten thousand by default; past it the send is refused whole (§6.7).";
 
 /// What to do about `selection_cap`.
-pub(super) const SELECTION_CAP_FIX: &str = "Make the act again to fewer seats, in several acts; or tell the person who runs munus, since the space's owner may set another line on selections, in `charter.limits`.";
+pub(super) const SELECTION_CAP_FIX: &str = "Make the act again to at most `line` addresses, in several acts; or tell the person who runs munus: the space's owner may set another line, as `selections` in `charter.limits`.";
 
 /// The message of `selection_repeats`.
 pub(super) const SELECTION_REPEATS_MESSAGE: &str = "The selection names a seat more than once.";
@@ -73,8 +73,7 @@ pub(super) const SELECTION_REPEATS_MESSAGE: &str = "The selection names a seat m
 pub(super) const SELECTION_REPEATS: &str = "A send or an `ask` to a selection names one seat twice, or an addition to an ask names a seat its expected set already holds (§4.7).";
 
 /// What to do about `selection_repeats`.
-pub(super) const SELECTION_REPEATS_FIX: &str =
-    "Make the act again naming each seat once, and none the set already holds.";
+pub(super) const SELECTION_REPEATS_FIX: &str = "Make the act again naming each address once, `address` the first named twice; an addition to an ask names none the ask already names.";
 
 /// The message of `empty_selection`.
 pub(super) const EMPTY_SELECTION_MESSAGE: &str = "The send names a selection of no seats.";

@@ -15,6 +15,7 @@
 //! 7). A pass at an address a door serves is not built. An end without a pass releases the draw it
 //! held (§1.5).
 
+use alloc::boxed::Box;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -110,7 +111,7 @@ pub fn reads(waiting: &Waiting, space: &Space, now: Time, round: &mut Round<'_>)
 /// Returns what the pass of `waiting` makes at `now`, its entries taking the places after
 /// `order`'s, each budget of a chain read as `moved` leaves it (§5): its capacity read again, a
 /// hold no longer live ending it `capacity_gone`; then the repeats guard, the act itself left out,
-/// a message said again ending it `repeat`; else the plane's `pass`, then the caps on open tasks at
+/// a message said again ending it `repeat`, which names its one address; else the plane's `pass`, then the caps on open tasks at
 /// its address (§6.7): past the cap of gated tasks, or its author's share of it, the act ends
 /// refused with that line's code; else its author's `send`, its task gated past the cap of
 /// unattended tasks or the share of it, which is work under the hold it names as its capacity,
@@ -154,7 +155,10 @@ pub fn pass(
         let repeat = crate::shape::machine::Refusal {
             code: Name("repeat".into()),
             rule: Some(Name(Guard::Repeats.name().into())),
-            values: crate::shape::machine::Values::None,
+            values: crate::shape::machine::Values::Unattended {
+                address: Box::new(opens.to.clone()),
+                count: 1,
+            },
         };
         return end(
             waiting,

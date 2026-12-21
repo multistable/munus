@@ -337,6 +337,16 @@ fn held_by(values: &Values, who: &str) -> bool {
         Values::Holders(holders) => holders.contains(&Holder::Principal(principal(who))),
         Values::None
         | Values::Nearest(_)
+        | Values::Missed {
+            address: _,
+            nearest: _,
+        }
+        | Values::Address(_)
+        | Values::Most(_)
+        | Values::Unattended {
+            address: _,
+            count: _,
+        }
         | Values::Recorded(_)
         | Values::Left(_)
         | Values::Past { line: _, until: _ }

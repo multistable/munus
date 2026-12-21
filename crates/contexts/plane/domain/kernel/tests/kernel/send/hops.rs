@@ -231,7 +231,8 @@ fn the_parent_s_hold_is_checked_before_hops() {
 ///
 /// Expected behavior:
 /// - the second `y` is refused `hops`;
-/// - with no line on hops it is refused `repeat`, under `repeats`.
+/// - with no line on hops it is refused `repeat`, under `repeats`, naming `agent/cy`, of a count
+///   of 1.
 #[test]
 fn hops_is_checked_before_repeats() {
     let again = |lines: Vec<Clause>| {
@@ -253,7 +254,10 @@ fn hops_is_checked_before_repeats() {
         Ok(Err(Refusal {
             code: name("repeat"),
             rule: Some(name("repeats")),
-            values: Values::None,
+            values: Values::Unattended {
+                address: Box::new(seat("agent", "cy")),
+                count: 1,
+            },
         }))
     );
 }

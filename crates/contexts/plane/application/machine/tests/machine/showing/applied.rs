@@ -126,14 +126,15 @@ fn an_apply_whose_pass_fails_ends_its_plan_with_the_failed_check_s_code_told_to_
 
 /// An apply whose pass fails is answered how its plan ended: the gated act the plan waited as, the
 /// code of the check that failed, which is the word the read of that act shows as `ending`, and
-/// no values, as that check's refusal carries none; its retry is answered the same.
+/// the values that check's refusal carries, the line in force; its retry is answered the same.
 ///
 /// Scenario: a space where ana and bo are registered; ana plans the pause notice to cy, bo and dee;
 /// then the owner lets a selection hold two seats at most; ana applies the plan's digest under
 /// `a1`, then again under `a1`; ana reads `gated act-1` (§5; §6.7; §8.1, step 2).
 ///
 /// Expected behavior:
-/// - the apply's receipt says `ended`, `{"gated":"gated act-1","ending":"selection_cap","details":{}}`;
+/// - the apply's receipt says `ended`,
+///   `{"gated":"gated act-1","ending":"selection_cap","details":{"line":"2"}}`;
 /// - its retry's receipt says the same, and is the same receipt, byte for byte;
 /// - the ending is the word ana's read of the plan shows as `ending`.
 #[test]
@@ -146,22 +147,23 @@ fn an_apply_whose_pass_fails_is_answered_how_its_plan_ended_and_its_retry_the_sa
     let again = serde_json::to_value(receipt(acted(&world, "ana", &line))).unwrap();
     let (_, read) = standing(&world, "gated act-1");
 
-    let said = json!({"gated": "gated act-1", "ending": "selection_cap", "details": {}});
+    let said = json!({"gated": "gated act-1", "ending": "selection_cap", "details": {"line": "2"}});
     assert_eq!(first["ended"], said);
     assert_eq!(again, first);
     assert_eq!(read.as_deref(), first["ended"]["ending"].as_str());
 }
 
 /// A check that fails at a plan's pass gives its values with the ending, as its refusal of a send
-/// gives them: a lookup of a role that no one declared names the nearest declared roles.
+/// gives them: a lookup of a role that no one declared names the address it missed and the nearest
+/// declared roles.
 ///
 /// Scenario: a space where ana and bo are registered; ana plans `status?` to `agent/bo` and
 /// `agnet/cy`, a role no one declared, which a plan's making does not look up; she applies the
 /// plan's digest; then she sends `status?` to the same two seats (§3.1; §5; §8.1).
 ///
 /// Expected behavior:
-/// - the apply's receipt says the plan `gated act-1` ended `undeclared`, with the nearest declared
-///   role, `agent`, as its details;
+/// - the apply's receipt says the plan `gated act-1` ended `undeclared`, with the address it
+///   missed, `agnet/cy`, and the nearest declared role, `agent`, as its details;
 /// - the send is refused `undeclared`, and its details are those the receipt gives.
 #[test]
 fn a_check_that_fails_at_a_pass_gives_its_values_as_its_refusal_of_a_send_gives_them() {
@@ -178,8 +180,8 @@ fn a_check_that_fails_at_a_pass_gives_its_values_as_its_refusal_of_a_send_gives_
     let applied = serde_json::to_value(receipt(acted(&world, "ana", &line))).unwrap();
     let refused = acted(&world, "ana", &sent);
 
-    let said =
-        json!({"gated": "gated act-1", "ending": "undeclared", "details": {"nearest": ["agent"]}});
+    let details = json!({"address": "agnet/cy", "nearest": ["agent"]});
+    let said = json!({"gated": "gated act-1", "ending": "undeclared", "details": details});
     assert_eq!(applied["ended"], said);
     let Ok(Acted::Refused { refusal, .. }) = refused else {
         panic!("the send was not refused: {refused:?}");

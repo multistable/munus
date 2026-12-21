@@ -81,7 +81,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::IdConflict => Refusal::id_conflict(Some(&text("t"))),
         Reason::Pair => Refusal::pair().at_line(&text("l"), None),
         Reason::TurnEnded => Refusal::turn_ended(),
-        Reason::Repeat => Refusal::repeat(),
+        Reason::Repeat => Refusal::repeat(&text("r/k"), &Natural::from(2)),
         Reason::NotHolder => Refusal::not_holder(),
         Reason::NotCustodian => Refusal::not_custodian(),
         Reason::NotOwed => Refusal::not_owed(),
@@ -111,7 +111,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::KeyUnusable => Refusal::key_unusable(&text("k")),
         Reason::Closed => Refusal::closed(),
         Reason::NotEligible => Refusal::not_eligible(),
-        Reason::Undeclared => Refusal::undeclared(&[text("agent")]),
+        Reason::Undeclared => Refusal::undeclared_at(&text("r/k"), &[text("agent")]),
         Reason::NoPower => Refusal::no_power(),
         Reason::Chartered => Refusal::chartered(&text("agent")),
         Reason::LimitChartered => Refusal::limit_chartered(&text("rate")),
@@ -136,8 +136,8 @@ fn made(reason: Reason) -> Refusal {
         Reason::Hops => Refusal::hops(),
         Reason::Cap => Refusal::cap(),
         Reason::Share => Refusal::share(),
-        Reason::SelectionCap => Refusal::selection_cap(),
-        Reason::SelectionRepeats => Refusal::selection_repeats(),
+        Reason::SelectionCap => Refusal::selection_cap(&text("2")),
+        Reason::SelectionRepeats => Refusal::selection_repeats(&text("r/k")),
         Reason::LineBelowOne => Refusal::line_below_one(),
         Reason::LineOverOneCopy => Refusal::line_over_one_copy(),
         Reason::LinePastCopies => Refusal::line_past_copies(),
@@ -411,6 +411,8 @@ fn each_reason_has_its_one_code() {
 ///   those its entry says it also carries, `Reason::also`, and no other;
 /// - `port_taken`'s other constructor, which names no setting, carries its declared
 ///   keys alone, as its entry's meaning of `setting` allows;
+/// - `undeclared`'s constructor for an act other than a send carries `nearest` and no
+///   `address`, as its entry's meaning of `address` allows;
 /// - the refusal's code is its reason's;
 /// - the refusal's message and fix are its reason's.
 #[test]
@@ -436,6 +438,8 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
         .map(|(key, _)| *key)
         .collect();
     assert_eq!(bare.details().keys().collect::<Vec<_>>(), declared);
+    let other = Refusal::undeclared(&[text("agent")]);
+    assert_eq!(other.details().keys().collect::<Vec<_>>(), ["nearest"]);
 }
 
 /// A reason's fix never repeats its message.

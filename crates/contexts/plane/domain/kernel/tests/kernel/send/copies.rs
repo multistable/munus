@@ -353,8 +353,8 @@ fn every_copy_is_opened_under_one_parent_and_carries_the_budget_whose_draw_is_th
 /// then cy sends `x` to `agent/bo` (§6.7).
 ///
 /// Expected behavior:
-/// - each send again is refused `repeat`, under the guard `repeats`, while the second copy is
-///   unattended;
+/// - each send again is refused `repeat`, under the guard `repeats`, naming `review/space`, its one
+///   address, of a count of 1, while the second copy is unattended;
 /// - the same words to another address are admitted.
 #[test]
 fn a_message_of_several_copies_counts_once_for_the_repeats_guard() {
@@ -367,7 +367,10 @@ fn a_message_of_several_copies_counts_once_for_the_repeats_guard() {
     let repeat = Refusal {
         code: name("repeat"),
         rule: Some(name("repeats")),
-        values: Values::None,
+        values: Values::Unattended {
+            address: Box::new(review()),
+            count: 1,
+        },
     };
 
     let again = by(&mut world, "cy", copied(&review(), 2, 0, None));

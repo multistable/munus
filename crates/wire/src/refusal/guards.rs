@@ -114,7 +114,7 @@ impl Refusal {
         Self::new(Reason::Share, &[])
     }
 
-    /// Returns the plane's refusal for `selection_cap`: the selection names more seats than the line on selections allows; it declares no key.
+    /// Returns the plane's refusal for `selection_cap`: the selection names more seats than the line on selections allows; it declares no key, and carries `line`, the most addresses one act may name, as `charter.limits` writes it.
     ///
     /// The guard that refused travels beside the refusal, by its name in
     /// §6.7, `selections`, as a problem's `rule`.
@@ -122,27 +122,33 @@ impl Refusal {
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Code, Refusal};
+    /// use munus_wire::{Code, Refusal, Text};
     ///
-    /// assert_eq!(Refusal::selection_cap().code(), Code::Refused);
+    /// let refusal = Refusal::selection_cap(&Text::new("2")?);
+    /// assert_eq!(refusal.code(), Code::Refused);
+    /// assert_eq!(refusal.details()["line"], "2");
+    /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
-    pub fn selection_cap() -> Self {
-        Self::new(Reason::SelectionCap, &[])
+    pub fn selection_cap(line: &Text) -> Self {
+        Self::new(Reason::SelectionCap, &[]).carrying("line", line.as_str())
     }
 
-    /// Returns the plane's refusal for `selection_repeats`: the selection names a seat more than once; it declares no key.
+    /// Returns the refusal for `selection_repeats`: the selection names a seat more than once; it declares no key, and carries `address`, the first address named twice, as `<role>/<key>`: of those named more than once, the one whose second mention comes first.
     ///
     /// # Examples
     ///
     /// ```
-    /// use munus_wire::{Code, Refusal};
+    /// use munus_wire::{Code, Refusal, Text};
     ///
-    /// assert_eq!(Refusal::selection_repeats().code(), Code::InvalidInput);
+    /// let refusal = Refusal::selection_repeats(&Text::new("agent/bo")?);
+    /// assert_eq!(refusal.code(), Code::InvalidInput);
+    /// assert_eq!(refusal.details()["address"], "agent/bo");
+    /// # Ok::<(), munus_wire::Error>(())
     /// ```
     #[must_use]
-    pub fn selection_repeats() -> Self {
-        Self::new(Reason::SelectionRepeats, &[])
+    pub fn selection_repeats(address: &Text) -> Self {
+        Self::new(Reason::SelectionRepeats, &[]).carrying("address", address.as_str())
     }
 
     /// Returns the plane's refusal for `empty_selection`: the send names a selection of no seats; it declares no key.
