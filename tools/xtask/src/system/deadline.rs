@@ -12,7 +12,8 @@
 //! the tool: a shell whose standard input is a copy of the reading end of the
 //! tool's one pipe ([`Ending`]), whose writing end the tool alone holds and
 //! never writes. When the tool ends, however it ends, the system closes that
-//! end, the watcher's `read` returns, and it runs `kill` on its own group.
+//! end, the watcher's `read` returns, and the shell's own `kill` ends its
+//! group, the shell with it.
 //! When the run ends or is cut first, the tool kills the watcher alone and
 //! reaps it. A watcher that cannot join the group, the program having ended
 //! already, is none; so is one when the pipe could not be made, and the run
@@ -109,9 +110,10 @@ fn killer(id: u32) -> [String; 3] {
 
 /// The program that a watcher runs in the shell: `read` returns at the end
 /// of its standard input, the reading end of the tool's pipe, which nothing
-/// writes; then the program `kill`, the one a group is killed by at its
-/// deadline, ends the group the watcher is in, `0`.
-const WATCH: &str = "read line; exec kill -KILL 0";
+/// writes; then the shell's own `kill` ends the group the watcher is in, `0`,
+/// the shell with it. `kill` is built in to each shell a machine gives as
+/// `sh` (`dash`, `BusyBox`'s `ash`, `bash`), so the watcher needs `sh` alone.
+const WATCH: &str = "read line; kill -KILL 0";
 
 /// The shell a watcher runs in.
 const SHELL: &str = "sh";
