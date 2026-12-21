@@ -306,11 +306,7 @@ fn made(asking: &mut Asking<'_>, space: &Space, (word, n): &(Name, u32)) -> Id {
     let count = asking.count(space, word);
     let most = asking.handed.entry(word.clone()).or_default();
     *most = (*most).max(*n);
-    Id(format!(
-        "{}-{}",
-        word.0,
-        count.saturating_add(u64::from(*n))
-    ))
+    Id::made(word, count.saturating_add(u64::from(*n)))
 }
 
 /// Answers the digest of the selection of `seats`, which the kernel compares and never makes: the

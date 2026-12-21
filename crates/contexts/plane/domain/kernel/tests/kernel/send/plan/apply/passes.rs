@@ -10,7 +10,7 @@ use munus_kernel::saying::task;
 use munus_kernel::shape::act::{Act, Gated};
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::envelope::Said;
-use munus_kernel::shape::ledger::{Digest, Effect, Fact, Id, Outcome, Time};
+use munus_kernel::shape::ledger::{Digest, Effect, Fact, Id, Name, Outcome, Time};
 use munus_kernel::shape::machine::{Receipt, Referred};
 use munus_kernel::shape::seats::Waking;
 use munus_kernel::shape::turn::{Item, Served};
@@ -26,9 +26,9 @@ use crate::send::selection::seats;
 use crate::send::wakes::{card, registration};
 use crate::talk::{lined, name, per, principal, seat};
 
-/// The id `<kind>-<n>`.
+/// The id the plane makes for the `n`-th fact of the kind `kind`, as `gated-act-1`.
 fn id(kind: &str, n: u32) -> Id {
-    Id(format!("{kind}-{n}"))
+    Id::made(&Name(kind.to_owned()), u64::from(n))
 }
 
 /// A plan's pass is its author's `send` under the apply's id, stating the addresses in their
@@ -53,7 +53,7 @@ fn id(kind: &str, n: u32) -> Id {
 fn a_plans_pass_is_its_authors_send_of_what_the_plan_holds() {
     let mut world = World::new(&AGENTS, &[]);
     let plan = made_plan(&mut world, to(&["bo", "cy"], "the notice"));
-    let made = waiting(&world, "gated act-1");
+    let made = waiting(&world, "gated-act-1");
     world.now = Time(100);
     let to = seats(&["bo", "cy"]);
 
@@ -287,7 +287,7 @@ fn a_plan_to_one_seat_passes_as_a_selection_of_it_and_its_task_carries_its_deadl
 fn a_plans_pass_stops_where_a_card_at_an_address_says_arrivals_wake_it() {
     let mut world = World::new(&AGENTS, &[]);
     let plan = made_plan(&mut world, to(&["bo", "cy"], "x"));
-    let made = waiting(&world, "gated act-1");
+    let made = waiting(&world, "gated-act-1");
     let bo = registration(&world, "bo");
     world
         .state

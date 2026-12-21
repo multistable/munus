@@ -95,7 +95,8 @@ pub(crate) fn ran(
 
 /// Returns what follows `refusal` of the leaf at `path` where it is not the leaf's help as it
 /// stands: `munus again <id>` for an act left unsure, which sends it again under its id; `munus
-/// session`, which lists the unsure acts, for an id that `again` finds no act kept under; and, for
+/// session`, which lists the unsure acts, for an id that `again` finds no act kept under
+/// (`nothing_to_send_again`); and, for
 /// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
 /// saying that instant; and for `plan_ended`, what [`acts::waits::after_ended`] offers of its
 /// `state`, with no read of a gated act to offer.
@@ -111,7 +112,7 @@ fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error>
             Text::new(&format!("munus again {id}"))?,
             Text::new("Send the same act again under its id")?,
         )),
-        (wire::Open::Known(Reason::UnknownName), _) => Some(NextAction::new(
+        (wire::Open::Known(Reason::NothingToSendAgain), _) => Some(NextAction::new(
             Text::new("munus session")?,
             Text::new("List the session's acts whose answer was lost")?,
         )),

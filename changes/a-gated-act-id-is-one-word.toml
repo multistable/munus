@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus serve", "munus-kernel", "munus-machine", "munus send", "munus read", "munus apply"]
+text = "A gated act's id is one word, `gated-act-1` where it was `gated act-1`, so that `munus read gated` takes it as one argument and a next action prints it bare; its count is kept under the same word, so a store keeps counting where it was, and no release has served a gated act."

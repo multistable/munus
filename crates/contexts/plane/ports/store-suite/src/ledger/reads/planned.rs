@@ -24,7 +24,7 @@ const EXPIRES: u64 = 90_000;
 const INDEX: &str =
     "plan 1:a5:agent1:p sha256:0000000000000000000000000000000000000000000000000000000000000001";
 
-/// Returns the gated act `gated act-<n>` of `author`'s plan under the act `p<n>` to the seats `cy`
+/// Returns the gated act `gated-act-<n>` of `author`'s plan under the act `p<n>` to the seats `cy`
 /// and `bo`, waiting for its `apply` until [`EXPIRES`].
 fn waiting(author: &Author, own: &kernel::shape::seats::Seat, n: u8) -> Waiting {
     let digest = |d: u8| Digest(format!("sha256:{}", format!("{d:x}").repeat(64)));
@@ -40,7 +40,7 @@ fn waiting(author: &Author, own: &kernel::shape::seats::Seat, n: u8) -> Waiting 
         context: None,
     };
     Waiting {
-        id: id(&format!("gated act-{n}")),
+        id: id(&format!("gated-act-{n}")),
         act: id(&format!("p{n}")),
         author: author.clone(),
         digest: digest(n + 3),
@@ -69,7 +69,7 @@ fn keyed(gated: &Gated) -> Keys {
 
 /// The rows a read finds of the two gated acts, each written as given.
 fn rows<'a>(one: &'a [u8], two: &'a [u8]) -> [(&'static str, &'a [u8]); 2] {
-    [("gated act-1", one), ("gated act-2", two)]
+    [("gated-act-1", one), ("gated-act-2", two)]
 }
 
 /// Holds that two plans' gated acts land in the space `s`, beside the first's index, as the fifth
@@ -93,8 +93,8 @@ pub(super) async fn plans<L: Ledger>(
         entry(at(1, 6), 1, author, "p2", b"p2"),
     ];
     let facts = vec![
-        made("gated act-1", b"waits", waits(&first)),
-        made("gated act-2", b"waits", waits(&second)),
+        made("gated-act-1", b"waits", waits(&first)),
+        made("gated-act-2", b"waits", waits(&second)),
         made(INDEX, b"index", Keys::default()),
     ];
     let landed = commit(store, step(s, era, at(1, 4), entries, facts)).await;
@@ -102,8 +102,8 @@ pub(super) async fn plans<L: Ledger>(
     found(
         store,
         s,
-        By::Facts(vec![id("gated act-2")]),
-        &[("gated act-2", b"waits")],
+        By::Facts(vec![id("gated-act-2")]),
+        &[("gated-act-2", b"waits")],
     )
     .await?;
     found(store, s, party(), &rows(b"waits", b"waits")).await?;
@@ -112,7 +112,7 @@ pub(super) async fn plans<L: Ledger>(
     found(store, s, By::Due(Time(EXPIRES)), &rows(b"waits", b"waits")).await?;
     found(store, s, By::Facts(vec![id(INDEX)]), &[(INDEX, b"index")]).await?;
     let applied = Gated::Passed(gated::passed(second, Time(10)));
-    let moved = vec![fact("gated act-2", b"applied", keyed(&applied))];
+    let moved = vec![fact("gated-act-2", b"applied", keyed(&applied))];
     let apply = vec![entry(at(1, 7), 10, author, "a2", b"a2")];
     judge::landed(
         &commit(store, step(s, era, at(1, 6), apply, moved)).await,
@@ -121,8 +121,8 @@ pub(super) async fn plans<L: Ledger>(
     found(
         store,
         s,
-        By::Facts(vec![id("gated act-2")]),
-        &[("gated act-2", b"applied")],
+        By::Facts(vec![id("gated-act-2")]),
+        &[("gated-act-2", b"applied")],
     )
     .await?;
     found(store, s, party(), &rows(b"waits", b"applied")).await?;
@@ -130,11 +130,11 @@ pub(super) async fn plans<L: Ledger>(
         store,
         s,
         By::Due(Time(EXPIRES)),
-        &[("gated act-1", b"waits")],
+        &[("gated-act-1", b"waits")],
     )
     .await?;
     let ended = Gated::Ended(gated::ended(first, Time(EXPIRES), Ending::Expired));
-    let moved = vec![fact("gated act-1", b"expired", keyed(&ended))];
+    let moved = vec![fact("gated-act-1", b"expired", keyed(&ended))];
     let plane = vec![entry(at(1, 8), EXPIRES, author, "x1", b"x1")];
     judge::landed(
         &commit(store, step(s, era, at(1, 7), plane, moved)).await,
@@ -143,8 +143,8 @@ pub(super) async fn plans<L: Ledger>(
     found(
         store,
         s,
-        By::Facts(vec![id("gated act-1")]),
-        &[("gated act-1", b"expired")],
+        By::Facts(vec![id("gated-act-1")]),
+        &[("gated-act-1", b"expired")],
     )
     .await?;
     found(store, s, party(), &rows(b"expired", b"applied")).await?;

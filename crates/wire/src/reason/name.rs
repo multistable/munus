@@ -56,6 +56,7 @@ impl Reason {
             Self::NoSession => "no_session",
             Self::NotRunning => "not_running",
             Self::NothingToWaitOn => "nothing_to_wait_on",
+            Self::NothingToSendAgain => "nothing_to_send_again",
             Self::Unsure => "unsure",
             Self::TokenUnreadable => "token_unreadable",
             Self::KeyUnusable => "key_unusable",

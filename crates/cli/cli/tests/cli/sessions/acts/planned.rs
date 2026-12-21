@@ -38,7 +38,7 @@ const APPLIED_READABLY: [&str; 16] = [
     "      - agent",
     "fix: Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.",
     "next:",
-    "  munus read gated 'gated act-1'",
+    "  munus read gated gated-act-1",
     "    Read how the plan ended and what it held, to make it again once that is fixed",
 ];
 
