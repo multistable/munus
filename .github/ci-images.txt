@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-# The four Docker Hub images that CI pulls through public mirrors, Amazon's
-# ECR Public gallery and Google's `mirror.gcr.io`, one a line: its upstream,
-# by tag and by the digest of its index of platforms, then the name of the
-# copy of it that this project keeps on GitHub's registry, public, which
-# reads with no login. CI pulls other images, which are not copied here:
+# The four Docker Hub images whose copies CI pulls, one a line: its upstream,
+# as a public mirror serves it (Amazon's ECR Public gallery or Google's
+# `mirror.gcr.io`), by tag and by the digest of its index of platforms, then
+# the name of the copy of it that this project keeps on GitHub's registry,
+# public, which reads with no login. CI names each of the four by its copy
+# alone, at its row's tag and digest, and pulls none of them from its
+# upstream. CI pulls other images, which are not copied here:
 # uv's (`ghcr.io/astral-sh/uv`, in `a2a-kit`), versitygw's
 # (`ghcr.io/versity/versitygw`, in the stage `nextest`), the image's
 # distroless base (`gcr.io/distroless/static-debian13`) and the publish
@@ -11,14 +13,17 @@
 # upstream's image, unmodified, at the digest its row names, kept for this
 # project's CI alone; its contents are its upstream's, under their own
 # licences. `skopeo inspect --raw --no-creds` of the copy at that digest and
-# of the upstream's name at that digest print the same bytes.
+# of the upstream's name at that digest print the same bytes. A machine that
+# holds an image under its upstream's name finds it under its copy's, with no
+# network, once tagged so: `docker tag <upstream>@<digest> <copy>:<tag>`.
 #
 # A copy's name is `ghcr.io/multistable/munus-ci/` and the image's own name
 # on Docker Hub, at the upstream's tag. On each push to `main`,
 # `.github/workflows/ci-images.yml` copies each row whose copy does not read
 # at its digest with no login, every platform and the digest kept
 # (`.github/ci-images.sh`). `tools/xtask/tests/ci/images.rs` holds each
-# image's reference in the tree to a row.
+# image's reference in the tree to a row's copy at that row's tag and digest,
+# and refuses one that names an upstream.
 #
 # A version moves in two pull requests, by anyone: the first adds the new row
 # beside the old and changes nothing else, and its push to `main` copies it;

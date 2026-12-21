@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of the four Docker Hub images that CI pulls through public
-//! mirrors and of their copies, `.github/ci-images.txt`: each row an upstream
-//! by tag and by digest, and its copy's name in the project's own namespace;
-//! and each of the four references to them that the tree holds, read where
-//! each is written, one of its rows' upstreams, so that no version of the
-//! four moves without its row. The other images CI pulls, which the list's
-//! header names, are not copied, and no test here reads them.
+//! The list of the four Docker Hub images whose copies CI pulls,
+//! `.github/ci-images.txt`: each row an upstream by tag and by digest, and
+//! its copy's name in the project's own namespace; and each of the four
+//! references to them that the tree holds, read where each is written, a
+//! row's copy at that row's tag and digest, never an upstream, so that no
+//! version of the four moves without its row and nothing in CI pulls from
+//! the upstreams. The other images CI pulls, which the list's header names,
+//! are not copied, and no test here reads them.
 
 use xtask::ci::shape::findings;
 use xtask::release::workflows::publish_only_in_the_release;
@@ -95,9 +96,43 @@ fn misread(row: &[&str]) -> Option<String> {
     None
 }
 
+/// The reference to `row`'s copy, at the row's tag and digest, which the
+/// tree names: `<copy>:<tag>@sha256:<digest>`.
+fn pinned(row: &[&str]) -> Option<String> {
+    let [from, copy] = row else {
+        return None;
+    };
+    let (tagged, digest) = from.split_once('@')?;
+    let tag = tagged.rsplit_once(':')?.1;
+    Some(format!("{copy}:{tag}@{digest}"))
+}
+
+/// Why `reference` is not a copy of one of `rows` at that row's tag and
+/// digest, if it is not: it names a row's upstream, it names a copy at a
+/// tag and digest that no row of it names, or it names no copy at all.
+fn unpinned(reference: &str, rows: &[Vec<&str>]) -> Option<String> {
+    let copies: Vec<String> = rows.iter().filter_map(|row| pinned(row)).collect();
+    if copies.iter().any(|copy| copy == reference) {
+        return None;
+    }
+    let upstream = rows.iter().find(|row| row.first() == Some(&reference));
+    if let Some(copy) = upstream.and_then(|row| pinned(row)) {
+        return Some(format!(
+            "`{reference}` is the upstream of a row, which CI no longer pulls: name its copy, `{copy}`"
+        ));
+    }
+    let named = reference.split(['@', ':']).next().unwrap_or_default();
+    if rows.iter().any(|row| row.get(1) == Some(&named)) {
+        return Some(format!(
+            "`{reference}` names the copy `{named}` at a tag and digest that no row of it names: add the row first"
+        ));
+    }
+    Some(format!("`{reference}` names no copy of the list"))
+}
+
 /// Each row of the list is an upstream by tag and digest and its copy's
 /// name, and each of the tree's four references to the Docker Hub images
-/// that CI pulls is a row's upstream.
+/// that CI pulls is a row's copy at that row's tag and digest.
 ///
 /// Scenario: `.github/ci-images.txt` as committed, and the four references
 /// that the tree holds: the builder of `a2a-kit`, Postgres of the stage
@@ -108,11 +143,10 @@ fn misread(row: &[&str]) -> Option<String> {
 ///   `<registry>/<path>:<tag>@sha256:<64 hex>`, and a copy named
 ///   `ghcr.io/multistable/munus-ci/` and the upstream's path's tail;
 /// - no two rows name one copy at one digest;
-/// - each reference is, whole, the upstream of a row.
+/// - each reference is, whole, a row's copy at the row's tag and digest.
 #[test]
-fn each_row_names_its_upstream_by_digest_and_each_reference_is_a_row() {
+fn each_row_names_its_upstream_by_digest_and_each_reference_is_a_row_s_copy() {
     let rows = rows();
-    let upstreams: Vec<&str> = rows.iter().filter_map(|row| row.first().copied()).collect();
     let mut copies: Vec<String> = rows
         .iter()
         .filter_map(|row| {
@@ -129,11 +163,54 @@ fn each_row_names_its_upstream_by_digest_and_each_reference_is_a_row() {
     }
     assert_eq!(copies.len(), rows.len());
     for (place, reference) in references() {
-        assert!(
-            upstreams.contains(&reference.as_str()),
-            "{place} reads `{reference}`, which no row of .github/ci-images.txt names: add its row first"
+        assert_eq!(unpinned(&reference, &rows), None, "{place}");
+    }
+}
+
+/// The check of a reference refuses one that names an upstream of the list,
+/// and one that names a copy at a digest or a tag no row of it names, each
+/// with its reason, and lets a row's copy pass.
+///
+/// Scenario: a list of one row, Alpine's upstream on Amazon's mirror and its
+/// copy; and five references: the copy at the row's tag and digest; the
+/// row's upstream; the copy at another digest; the copy at another tag; and
+/// the project's own image.
+///
+/// Expected behavior:
+/// - the copy at the row's tag and digest passes;
+/// - each other is refused, exactly so: the upstream, with the copy to name
+///   instead; the copy at another digest and at another tag, each with the
+///   row to add first; the project's own image, as no copy of the list.
+#[test]
+fn the_check_of_a_reference_refuses_an_upstream_and_a_copy_no_row_names() {
+    let digest = format!("sha256:{}", "a".repeat(64));
+    let upstream = format!("public.ecr.aws/docker/library/alpine:3.24@{digest}");
+    let copy = "ghcr.io/multistable/munus-ci/library/alpine";
+    let rows = vec![vec![upstream.as_str(), copy]];
+    let pinned = format!("{copy}:3.24@{digest}");
+    let other_digest = format!("{copy}:3.24@sha256:{}", "b".repeat(64));
+    let other_tag = format!("{copy}:3.25@{digest}");
+    let own = format!("ghcr.io/multistable/munus:0.1.0@{digest}");
+
+    assert_eq!(unpinned(&pinned, &rows), None);
+    assert_eq!(
+        unpinned(&upstream, &rows),
+        Some(format!(
+            "`{upstream}` is the upstream of a row, which CI no longer pulls: name its copy, `{pinned}`"
+        ))
+    );
+    for reference in [&other_digest, &other_tag] {
+        assert_eq!(
+            unpinned(reference, &rows),
+            Some(format!(
+                "`{reference}` names the copy `{copy}` at a tag and digest that no row of it names: add the row first"
+            ))
         );
     }
+    assert_eq!(
+        unpinned(&own, &rows),
+        Some(format!("`{own}` names no copy of the list"))
+    );
 }
 
 /// The list's own check refuses each row that is not as the list states one,

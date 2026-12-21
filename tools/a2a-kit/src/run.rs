@@ -45,9 +45,10 @@ pub const PYTHON: &str = "3.15";
 pub const EXTENSIONS: &str = "A2A_KIT_EXTENSIONS";
 
 /// The image the tool and munus are built in, and run in, held to its digest: the toolchain's pin,
-/// from AWS's public mirror of Docker's official images, which serves the same digest with no
-/// account, since Docker Hub throttles anonymous pulls from shared addresses.
-pub const BUILDER: &str = "public.ecr.aws/docker/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126";
+/// Docker's official image, from the project's own copy of it on GitHub's registry, which reads
+/// with no account (`.github/ci-images.txt`), since Docker Hub throttles anonymous pulls from
+/// shared addresses.
+pub const BUILDER: &str = "ghcr.io/multistable/munus-ci/library/rust:1.100.0-slim-bookworm@sha256:bb875b0f8ce726053e259034848c471840e96bfe591fd52556178ae9a05e6126";
 
 /// The image the kit is installed and run in, held to its digest: uv at the release tools' pin,
 /// with the compiler the kit's `grpcio` builds with.

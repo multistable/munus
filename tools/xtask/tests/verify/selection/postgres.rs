@@ -70,7 +70,7 @@ fn changed_in(path: &str, package: (&str, &str)) -> Fake {
 const STORE: &str = "crates/contexts/plane/infrastructure/store-postgres/src/lib.rs";
 
 /// The image the stage starts, by its pin.
-const IMAGE: &str = "public.ecr.aws/docker/library/postgres:16.15@sha256:abc";
+const IMAGE: &str = "ghcr.io/multistable/munus-ci/library/postgres:16.15@sha256:abc";
 
 /// Docker's command lines when all goes well, in order: the image is held, so not pulled.
 fn started() -> Vec<String> {
@@ -117,7 +117,7 @@ fn a_change_to_the_store_on_postgres_runs_its_tests_on_a_throwaway_postgres_then
     assert!(
         run.err.iter().any(|line| line.contains(
             "The tests of `munus-store-postgres` ran on a throwaway Postgres of \
-             `public.ecr.aws/docker/library/postgres:16.15@sha256:abc`, which the stage started and then removed."
+             `ghcr.io/multistable/munus-ci/library/postgres:16.15@sha256:abc`, which the stage started and then removed."
         )),
         "{:?}",
         run.err
@@ -321,7 +321,7 @@ fn refused(error: &str) -> Answer {
 }
 
 /// What a dropped pull prints: more than one line, the cause on the first.
-const DROPPED: &str = "Error response from daemon: Head \"https://public.ecr.aws/v2/\": EOF\n\
+const DROPPED: &str = "Error response from daemon: Head \"https://ghcr.io/v2/\": EOF\n\
                        while pulling the image's index\n";
 
 /// An image Docker does not hold is pulled as a step of its own, and a dropped pull is tried
