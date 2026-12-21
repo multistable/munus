@@ -12,6 +12,17 @@ valid:
     });
   - |
     test.todo("a case left to do");
+  - |
+    const PATTERN = /^ok$/;
+    test("a pattern's test is no subtest", () => {
+      assert.ok(PATTERN.test("ok"));
+    });
+  - |
+    test("a pattern's test in a test that takes its context", (t) => {
+      const re = /x/;
+      assert.ok(re.test("x"));
+      t.diagnostic("read");
+    });
 invalid:
   - |
     test("with a subtest", async (t) => {
@@ -22,4 +33,16 @@ invalid:
   - |
     test("with a skipped subtest", async (context) => {
       await context.test.skip("inner", () => {});
+    });
+  - |
+    test("with a subtest in a function", async function (t) {
+      await t.test("inner", () => {});
+    });
+  - |
+    test("with a subtest of a bare parameter", async t => {
+      await t.test("inner", () => {});
+    });
+  - |
+    test("with a subtest of a typed context", async (t: TestContext) => {
+      await t.test.only("inner", () => {});
     });

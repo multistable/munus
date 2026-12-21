@@ -13,8 +13,31 @@ message: 'The call makes a subtest, which Node reports within its test''s suite,
 note: 'Write each test as `test("<name>", …)`, a statement at its file''s top level named by a plain string: no `describe`, `it` or subtest, and no test behind a condition or in a function.'
 files:
   - "**/*.test.ts"
+# A subtest is a call of `test` on the context that Node gives a test's function, its first
+# parameter: `t.test(…)` inside `(t) => …`, `async (t) => …` or `function (t) { … }`. A
+# `.test` of anything else, such as a pattern's `PATTERN.test(text)`, is no subtest.
 rule:
   kind: call_expression
-  has: { field: function, regex: '^\w+\.test(\.(skip|todo|only))?$' }
+  has:
+    field: function
+    regex: '^\w+\.test(\.(skip|todo|only))?$'
+    any:
+      - pattern: $T.test
+      - pattern: $T.test.$M
+  inside:
+    stopBy: end
+    any:
+      - kind: arrow_function
+        has: { field: parameter, pattern: $T }
+      - any:
+          - kind: arrow_function
+          - kind: function_expression
+          - kind: function_declaration
+        has:
+          field: parameters
+          has:
+            nthChild: 1
+            kind: required_parameter
+            has: { field: pattern, pattern: $T }
 metadata:
   lint: TEST-029
