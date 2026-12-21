@@ -259,8 +259,8 @@ fn unpinned(reference: &str, rows: &[Vec<&str>]) -> Option<String> {
 ///   `ghcr.io/multistable/munus-ci/` and the last two parts of the upstream's
 ///   path;
 /// - no two rows name one copy at one digest;
-/// - the kit declares its builder once, and the tree holds at least one
-///   `ALPINE` and one `buildkit`;
+/// - the kit declares its builder once, and that declaration is read as
+///   one reference; the tree holds at least one `ALPINE` and one `buildkit`;
 /// - each reference is, whole, a row's copy at the row's tag and digest;
 /// - the header holds one worked `docker tag` line, which tags a row's
 ///   upstream at its digest as its copy at its tag.
@@ -312,6 +312,11 @@ fn each_row_names_its_upstream_by_digest_and_each_reference_is_a_row_s_copy() {
         1,
         "tools/a2a-kit/src/run.rs declares `BUILDER` at its lines {:?}, not once",
         declarations(KIT, "BUILDER")
+    );
+    assert_eq!(
+        held("BUILDER"),
+        1,
+        "the kit's `BUILDER` is not read once as `pub const BUILDER: &str = \"…\"`: {references:?}"
     );
     assert!(held("ALPINE") > 0 && held("buildkit") > 0, "{references:?}");
     for (place, reference) in references {

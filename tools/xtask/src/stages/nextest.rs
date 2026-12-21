@@ -14,12 +14,14 @@
 //! wherever cargo builds. `verify` moves that folder under cargo's target
 //! directory with a second configuration, written for each run.
 //!
+//! A failed test is a finding that says what its panic said ([`failed`]).
 //! Each test's time allowance is judged here too, on the same report, by
 //! [`crate::rules::time`]. The tests of the store on Postgres are given a throwaway Postgres
 //! ([`postgres`]), and those of the anchor as an object a throwaway object store ([`objects`]),
 //! each a container ([`containers`]).
 
 pub mod containers;
+pub mod failed;
 pub mod objects;
 pub mod postgres;
 pub mod rewrite;
@@ -31,11 +33,11 @@ use std::time::Duration;
 use crate::affected;
 use crate::context::Context;
 use crate::finding::lints::Staged;
-use crate::finding::{Finding, Outcome, ToolFailure, relative};
-use crate::junit::{self, Failed, Timed};
+use crate::finding::{Finding, Outcome, ToolFailure};
+use crate::junit::{self, Timed};
 use crate::rules::time;
 use crate::stage::cargo_lints::cargo_findings;
-use crate::stage::cargo_messages::{Levels, compiler_findings, place};
+use crate::stage::cargo_messages::{Levels, compiler_findings};
 use crate::stage::tool::{Tool, cargo, rust_decision};
 use crate::stage::{Decision, Kind, Stage};
 use crate::system::{Invocation, Output, System};
@@ -210,7 +212,7 @@ fn failures(
     // With no report, the build or the tool stopped first; what the build
     // found is above, and a tool that found nothing is judged below.
     match tool.cases(system, report) {
-        Ok(cases) => findings.extend(cases.iter().map(|case| finding(case, context))),
+        Ok(cases) => findings.extend(cases.iter().map(|case| failed::finding(case, context))),
         Err(failure) => {
             return Outcome {
                 findings,
@@ -289,7 +291,7 @@ fn prepare(context: &Context, system: &dyn System) -> Result<(PathBuf, PathBuf),
         ))
     };
     let store = context.target.join("nextest");
-    let report = store.join(PROFILE).join("junit.xml");
+    let report = report(context);
     system.remove(&report).map_err(|why| {
         fail(format!(
             "The old report `{}` cannot be removed: {why}",
@@ -303,6 +305,16 @@ fn prepare(context: &Context, system: &dyn System) -> Result<(PathBuf, PathBuf),
     Ok((report, config))
 }
 
+/// Returns the report that nextest writes of the run, under its store in the build folder.
+#[must_use]
+pub fn report(context: &Context) -> PathBuf {
+    context
+        .target
+        .join("nextest")
+        .join(PROFILE)
+        .join("junit.xml")
+}
+
 /// Returns nextest's configuration that keeps its store at `store`.
 #[must_use]
 pub fn store_config(store: &Path) -> String {
@@ -311,56 +323,10 @@ pub fn store_config(store: &Path) -> String {
     format!("[store]\ndir = {quoted}\n")
 }
 
-/// Returns the finding for one failed test: at the line where it panicked,
-/// else at the manifest of the crate it belongs to.
-#[must_use]
-pub fn finding(case: &Failed, context: &Context) -> Finding {
-    let panic = case
-        .text
-        .lines()
-        .chain(case.message.lines())
-        .find_map(|line| line.split_once(" panicked at ").map(|(_, place)| place));
-    let crate_name = case.class.split("::").next().unwrap_or_default();
-    let (path, line) = panic.map_or_else(
-        || {
-            let manifest = context
-                .packages
-                .iter()
-                .find(|package| package.name == crate_name)
-                .map_or("Cargo.toml", |package| package.manifest.as_str());
-            (manifest.to_owned(), 1)
-        },
-        |place_text| place(place_text.trim_end_matches(':')),
-    );
-    let said = case
-        .text
-        .lines()
-        .skip_while(|line| !line.contains(" panicked at "))
-        .nth(1)
-        .map(str::trim)
-        .filter(|line| !line.is_empty());
-    let message = said.map_or_else(
-        || format!("The test `{}` failed.", case.name),
-        |said| format!("The test `{}` failed: {said}", case.name),
-    );
-    Finding::new(
-        Staged::Nextest,
-        &relative(&path, &context.root),
-        line,
-        &message,
-        &format!(
-            "Run `cargo nextest run --workspace {}` to read its output, and correct the test or the code.",
-            case.name
-        ),
-    )
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{finding, store_config};
-    use crate::context::{Context, Package};
-    use crate::junit::Failed;
-    use std::path::{Path, PathBuf};
+    use super::store_config;
+    use std::path::Path;
 
     /// The folder of nextest's store is written in its configuration as a TOML
     /// string, with its escapes.
@@ -382,74 +348,5 @@ mod tests {
             store_config(Path::new("C:\\t\"q")),
             "[store]\ndir = \"C:\\\\t\\\"q\"\n"
         );
-    }
-
-    fn context() -> Context {
-        Context {
-            root: PathBuf::from("/r"),
-            target: PathBuf::from("/r/target"),
-            cargo: "cargo".to_owned(),
-            packages: vec![Package {
-                name: "a".to_owned(),
-                manifest: "crates/a/Cargo.toml".to_owned(),
-                published: None,
-                tests_take: Vec::new(),
-            }],
-            models: Vec::new(),
-            pins: Vec::new(),
-            home: "tools/xtask".to_owned(),
-            change: crate::context::Change::Unknown(String::new()),
-            measured: None,
-            reads: crate::context::Reads::Known(Vec::new()),
-        }
-    }
-
-    /// A failed test is a finding where it panicked, with what it said.
-    ///
-    /// Scenario: a workspace of one crate `a` at `crates/a`, and its test
-    /// `tests::fails`, which panicked at line 27 of its crate's root, saying
-    /// its assertion failed.
-    ///
-    /// Expected behavior:
-    /// - the finding is the whole
-    ///   ``[nextest] crates/a/src/lib.rs:27: The test `tests::fails` failed: assertion failed: one and one. — fix: Run `cargo nextest run --workspace tests::fails` to read its output, and correct the test or the code.``.
-    #[test]
-    fn a_failed_test_is_found_where_it_panicked_with_what_it_said() {
-        let case = Failed {
-            class: "a".to_owned(),
-            name: "tests::fails".to_owned(),
-            text: "thread 'tests::fails' (7) panicked at crates/a/src/lib.rs:27:9:\nassertion failed: one and one\n".to_owned(),
-            ..Failed::default()
-        };
-
-        assert_eq!(
-            finding(&case, &context()).to_string(),
-            "[nextest] crates/a/src/lib.rs:27: The test `tests::fails` failed: assertion failed: one and one. — fix: Run `cargo nextest run --workspace tests::fails` to read its output, and correct the test or the code."
-        );
-    }
-
-    /// A failed test that did not panic is a finding at its crate's manifest.
-    ///
-    /// Scenario: the same workspace, and the test `hangs` of the binary
-    /// `a::outer`, which failed with no text.
-    ///
-    /// Expected behavior:
-    /// - the finding is at line 1 of `crates/a/Cargo.toml`;
-    /// - its message is ``The test `hangs` failed.``.
-    #[test]
-    fn a_test_that_did_not_panic_is_found_at_its_crate_s_manifest() {
-        let case = Failed {
-            class: "a::outer".to_owned(),
-            name: "hangs".to_owned(),
-            ..Failed::default()
-        };
-
-        let found = finding(&case, &context());
-
-        assert_eq!(
-            (found.path.as_str(), found.line),
-            ("crates/a/Cargo.toml", 1)
-        );
-        assert_eq!(found.message, "The test `hangs` failed.");
     }
 }

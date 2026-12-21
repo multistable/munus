@@ -163,8 +163,12 @@ registered! {
             rule: "Every test of the crates the change affects passes, and no manifest switches tests off.",
             reason: "so that a failing test stops the change",
             fix: Fix::Said("Run the test the finding names to read its output, and correct the test or the code."),
-            held: &["tools/xtask/src/stages/nextest.rs", "tools/xtask/src/stages/nextest/switched.rs"],
-            case: "tools/xtask/src/stages/nextest.rs::a_failed_test_is_found_where_it_panicked_with_what_it_said",
+            held: &[
+                "tools/xtask/src/stages/nextest.rs",
+                "tools/xtask/src/stages/nextest/failed.rs",
+                "tools/xtask/src/stages/nextest/switched.rs",
+            ],
+            case: "tools/xtask/src/stages/nextest/failed.rs::a_failed_test_is_found_where_it_panicked_with_what_it_said",
             shown: None,
         },
         /// `package`.
