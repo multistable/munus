@@ -13,7 +13,7 @@
 //! reported as passing, and the run holds no result of it. One whose case was skipped or failed
 //! is the stage's finding already.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::context::Context;
 use crate::finding::lints::Staged;
@@ -26,8 +26,13 @@ use crate::system::System;
 /// The `classname` that Node's report gives a case at its file's top level.
 const TOP: &str = "test";
 
+/// The line of each test of the source, by its file from the root and its name as the facts read
+/// it.
+pub type Lines = BTreeMap<(String, String), u32>;
+
 /// Returns a finding for each test of the source of the member at `project` that the report `xml`
-/// holds no case of. A case's name is matched as the test's is read, each space as `_`.
+/// holds no case of, or that its source marks to be skipped though its case passed, and the line
+/// of each test. A case's name is matched as the test's is read, each space as `_`.
 ///
 /// # Errors
 ///
@@ -38,7 +43,7 @@ pub fn unrun(
     system: &dyn System,
     project: &str,
     xml: &str,
-) -> Result<Vec<Finding>, Outcome> {
+) -> Result<(Vec<Finding>, Lines), Outcome> {
     let (folder, pattern) = super::TESTS.split_once('/').unwrap_or(("", super::TESTS));
     let ending = pattern.trim_start_matches('*');
     let files: Vec<String> = system
@@ -48,7 +53,7 @@ pub fn unrun(
         .filter(|file| file.ends_with(ending))
         .collect();
     if files.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Lines::new()));
     }
     let unreadable = |why: String| {
         Outcome::failed(ToolFailure::new(
@@ -72,10 +77,12 @@ pub fn unrun(
         .collect();
     let stdout = scanned(context, system, &facts::rules::over(&files), &files)?;
     let mut found = Vec::new();
+    let mut lines = Lines::new();
     for (file, tests) in facts::tests(&stdout) {
         let file = given(file, &files, context);
         for test in tests {
             let case = (file.clone(), test.name.clone());
+            lines.insert(case.clone(), test.line);
             if !ran.contains(&case) {
                 found.push(finding(project, &file, test.line, &test.name));
             } else if test.skipped && !left_out.contains(&case) {
@@ -83,7 +90,7 @@ pub fn unrun(
             }
         }
     }
-    Ok(found)
+    Ok((found, lines))
 }
 
 /// The finding for the test `name` at `line` of `file`, which its source marks to be skipped or

@@ -37,6 +37,19 @@ const EXPECTED: &str = include_str!("cases/node/expect.xml");
 /// What ast-grep 0.51.3 printed for the facts' rules over the two files of [`EXPECTED`]'s run.
 const EXPECTED_SCAN: &str = include_str!("cases/node/expect-scan.txt");
 
+/// Node's report of a run whose case `a case past four seconds`, at line 5 of `tests/slow.test.ts`,
+/// waited 4.5 seconds, beside the two cases of `tests/pass.test.ts`; Node exited 0.
+const SLOW: &str = include_str!("cases/node/slow.xml");
+
+/// What ast-grep 0.51.3 printed for the facts' rules over the two files of [`SLOW`]'s run.
+const SLOW_SCAN: &str = include_str!("cases/node/slow-scan.txt");
+
+/// Node's report of that case run alone, by its file and its whole name, as the stage runs it.
+const ALONE: &str = include_str!("cases/node/alone.xml");
+
+/// Where the stage has Node write the report of a case run alone.
+const ALONE_REPORT: &str = "/r/target/xtask/node/sdk-typescript-alone.xml";
+
 /// The tree in git with the member, a change of one of its files, the program built, and Node
 /// writing `report`.
 fn member(report: &str) -> Fake {
@@ -215,6 +228,46 @@ fn a_test_its_source_marks_expected_to_fail_counts_as_a_skip() {
         [
             "[node] sdk/typescript/tests/expect.test.ts:1: The test `a case expected to fail that passes` failed: test was expected to fail but passed. — fix: Run `node --test tests/expect.test.ts` in `sdk/typescript` to read its output, and correct the test or the code.",
             "[node] sdk/typescript/tests/expect.test.ts:4: The test `a_case_expected_to_fail_that_fails` is marked in its source to be skipped or expected to fail, so the run holds no result of it. — fix: Remove what marks it, and let it pass or fail; a test that must go is removed, with a `Test-Change` trailer that names it.",
+        ]
+    );
+}
+
+/// A case past its time allowance is timed again alone, by its file and its whole name, and is
+/// `TEST-027` at its test's line when it is still past it.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`, whose `tests/` holds
+/// `slow.test.ts`, whose test at line 5 waits 4.5 seconds, and `pass.test.ts`, whose two tests
+/// pass; Node exits 0, its report giving the slow case 4.50 seconds; run alone, as Node 26.15.1
+/// ran it, it takes 4.50 seconds again; ast-grep reads the two files as 0.51.3 did.
+///
+/// Expected behavior:
+/// - the case is run again once, alone: `node --test --test-forbid-only --test-timeout=60000
+///   --test-reporter=junit
+///   --test-reporter-destination=/r/target/xtask/node/sdk-typescript-alone.xml
+///   --test-name-pattern=^a case past four seconds$ tests/slow.test.ts`;
+/// - `verify --tests` exits 1, with the one finding `TEST-027` at line 5 of `tests/slow.test.ts`,
+///   saying both times.
+#[test]
+fn a_case_past_its_allowance_is_timed_again_alone_and_is_test_027_at_its_line() {
+    let fake = member(SLOW)
+        .answering("id: rust-test", exits(0, SLOW_SCAN))
+        .with_file("/r/sdk/typescript/tests/slow.test.ts", "")
+        .with_file("/r/sdk/typescript/tests/pass.test.ts", "")
+        .with_file(ALONE_REPORT, ALONE);
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(
+        fake.lines("--test-name-pattern"),
+        [format!(
+            "node --test --test-forbid-only --test-timeout=60000 --test-reporter=junit --test-reporter-destination={ALONE_REPORT} --test-name-pattern=^a case past four seconds$ tests/slow.test.ts"
+        )]
+    );
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(
+        run.out,
+        [
+            "[TEST-027] sdk/typescript/tests/slow.test.ts:5: The test `a case past four seconds` took 4.50 s, and 4.50 s timed again alone, past the 4 s a test may take. — fix: Make the test faster: pass the clock in as a parameter, wait on no real time, and do the work it repeats once."
         ]
     );
 }

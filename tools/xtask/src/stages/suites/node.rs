@@ -10,16 +10,21 @@
 //! `package.json`, and without the variables of [`UNSET`], so that no variable of the caller's
 //! chooses what it runs; a file that holds a test marked `only` fails. A case the run skipped or
 //! left to do is a finding, as a failed one is: the run holds no result of it; and so is a test of
-//! the source that the report holds no case of ([`held`]).
+//! the source that the report holds no case of ([`held`]). A case past the allowance of `TEST-027`
+//! is run again alone, by its file and its whole name, and judged on both times
+//! ([`crate::rules::time`]), as a test of the workspace is.
 
 pub mod held;
 
 use crate::context::Context;
 use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
-use crate::junit::{self, Failed, Skipped};
+use std::time::Duration;
+
+use crate::junit::{self, Failed, Skipped, Timed};
 use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
+use crate::rules::time;
 use crate::stages::suites::program;
 use crate::system::{Invocation, System};
 
@@ -57,20 +62,19 @@ impl Node {
         self.project.replace('/', "-")
     }
 
-    /// The command that runs the suite, its report written to `report`.
-    fn invocation(&self, context: &Context, report: &str) -> Invocation {
-        let invocation = Invocation::new(
-            "node",
-            &[
-                "--test",
-                "--test-forbid-only",
-                &format!("--test-timeout={HANG}"),
-                "--test-reporter=junit",
-                &format!("--test-reporter-destination={report}"),
-                TESTS,
-            ],
-            &context.root.join(&self.project),
-        );
+    /// The command that runs what `chosen` names of the suite, its report written to `report`.
+    fn invocation(&self, context: &Context, report: &str, chosen: &[&str]) -> Invocation {
+        let timeout = format!("--test-timeout={HANG}");
+        let destination = format!("--test-reporter-destination={report}");
+        let mut args = vec![
+            "--test",
+            "--test-forbid-only",
+            timeout.as_str(),
+            "--test-reporter=junit",
+            destination.as_str(),
+        ];
+        args.extend_from_slice(chosen);
+        let invocation = Invocation::new("node", &args, &context.root.join(&self.project));
         UNSET
             .iter()
             .fold(invocation, |invocation, name| invocation.without_env(name))
@@ -139,6 +143,53 @@ impl Node {
     }
 }
 
+impl Node {
+    /// Runs the one case `case` alone, by its file and its whole name, and returns how long it
+    /// took; `None` when it could not be run or timed.
+    fn again(&self, context: &Context, system: &dyn System, case: &Timed) -> Option<Duration> {
+        let file = relative(case.file.as_deref()?, &context.root);
+        let inner = file.strip_prefix(&format!("{}/", self.project))?;
+        let report = (context.scratch("node")).join(format!("{}-alone.xml", self.key()));
+        system.remove(&report).ok()?;
+        let pattern = format!("--test-name-pattern=^{}$", escaped(&case.name));
+        let invocation = self.invocation(context, &report.to_string_lossy(), &[&pattern, inner]);
+        let invocation = program::given(context, system, &self.project, invocation).ok()?;
+        system.run(&invocation).ok()?;
+        let xml = system.read(&report).ok()?;
+        junit::timed(&xml)
+            .ok()?
+            .into_iter()
+            .find(|again| again.name == case.name && again.file == case.file)
+            .map(|again| again.took)
+    }
+
+    /// The file and line of a case's test: its line in its file as the facts read it, else its
+    /// file's first line, else the member's `package.json`.
+    fn place(&self, context: &Context, lines: &held::Lines, case: &Timed) -> (String, u32) {
+        case.file.as_deref().map_or_else(
+            || (format!("{}/package.json", self.project), 1),
+            |file| {
+                let file = relative(file, &context.root);
+                let name = case.name.replace(' ', "_");
+                let line = lines.get(&(file.clone(), name)).copied().unwrap_or(1);
+                (file, line)
+            },
+        )
+    }
+}
+
+/// `name` as a pattern of JavaScript's regular expressions that matches its text: each character
+/// that the syntax reads as an operator, escaped.
+fn escaped(name: &str) -> String {
+    name.chars().fold(String::new(), |mut pattern, character| {
+        if "\\^$.|?*+()[]{}".contains(character) {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+        pattern
+    })
+}
+
 /// The line at which the stack of `text` first names `file`, as Node writes a frame:
 /// `file://<file>:<line>:<column>`.
 fn thrown(text: &str, file: &str) -> Option<u32> {
@@ -195,7 +246,7 @@ impl Stage for Node {
                 "Remove the file by hand, and run `cargo xtask verify` again.",
             ));
         }
-        let invocation = self.invocation(context, &report.to_string_lossy());
+        let invocation = self.invocation(context, &report.to_string_lossy(), &[TESTS]);
         let invocation = match program::given(context, system, &self.project, invocation) {
             Ok(invocation) => invocation,
             Err(failed) => return failed,
@@ -225,13 +276,19 @@ impl Stage for Node {
             .map(|case| self.finding(context, case))
             .chain(skipped.iter().map(|case| self.skipped(context, case)))
             .collect();
-        let unscanned = match held::unrun(context, system, &self.project, &xml) {
-            Ok(unrun) => {
+        let (lines, unscanned) = match held::unrun(context, system, &self.project, &xml) {
+            Ok((unrun, lines)) => {
                 findings.extend(unrun);
-                None
+                (lines, None)
             }
-            Err(failed) => Some(failed),
+            Err(failed) => (held::Lines::new(), Some(failed)),
         };
+        let cases = junit::timed(&xml).unwrap_or_default();
+        findings.extend(time::judge(
+            &cases,
+            |case| self.again(context, system, case),
+            |case| self.place(context, &lines, case),
+        ));
         let mut outcome = tool.judge(&invocation, &output, findings);
         if let Some(failed) = unscanned {
             outcome.absorb(failed);
