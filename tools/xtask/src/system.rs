@@ -6,7 +6,9 @@
 //!
 //! [`OsSystem`] is the machine itself. The crate's tests pass a fake, so that
 //! no test starts a program, touches a file or reads the time; those of the copy
-//! and its lock alone, `tests/system/`, write files, as they hold what files do.
+//! and its lock alone, `tests/system/`, write files, as they hold what files do,
+//! and those of plain git there start git, in a scratch repository of their own,
+//! as they hold what git does.
 //!
 //! A program run to a deadline is killed at it with every program it
 //! started, through its process group (`system/deadline.rs`).
@@ -16,7 +18,8 @@
 //! still change what it reads (`rules/parser.rs`), and the structural rules
 //! `parser-start`, `parser-name` and `parser-program` a start of it that goes
 //! another way. The tool asks git one way alone too, [`Invocation::git`] and
-//! [`ask_git`], which only ask (`system/git.rs`).
+//! [`ask_git`], which only ask, and judges a merge by plain git one way,
+//! [`Invocation::plain`] and [`ask_plain`] (`system/git.rs`).
 
 mod copy;
 mod deadline;
@@ -24,7 +27,7 @@ mod git;
 mod lock;
 mod output;
 
-pub use git::{OPTIONAL_LOCKS, Unanswered, ask_git};
+pub use git::{NO_USER_ATTRIBUTES, OPTIONAL_LOCKS, PLAIN, Unanswered, ask_git, ask_plain};
 pub use lock::Lock;
 pub use output::Output;
 
@@ -193,10 +196,11 @@ pub enum Ended {
 
 /// What a stage may ask of the machine. The one value that every stage gets.
 ///
-/// The last five methods, a copy and the four that only a hook asks, each have
-/// a default body: a test's machine that does not give one gets the harmless
-/// answer (nothing copied, no input, a program that runs to its end, no time,
-/// a lock that is free). The real machine, [`OsSystem`], gives all five.
+/// The last six methods, a copy, the four that only a hook asks and the names
+/// of the environment, each have a default body: a test's machine that does
+/// not give one gets the harmless answer (nothing copied, no input, a program
+/// that runs to its end, no time, a lock that is free, no name). The real
+/// machine, [`OsSystem`], gives all six.
 pub trait System: Sync {
     /// Runs a program to its end and returns what it printed.
     ///
@@ -291,6 +295,13 @@ pub trait System: Sync {
         let _ = path;
         Ok(Some(Lock::default()))
     }
+
+    /// Returns the name of each variable of the environment this program was
+    /// started with, for a program that must start without some of them
+    /// ([`Invocation::plain`]). By default, none.
+    fn names(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// The machine itself: programs, files, the environment and the clock.
@@ -382,6 +393,12 @@ impl System for OsSystem {
 
     fn lock(&self, path: &Path) -> Result<Option<Lock>, String> {
         Lock::take(path)
+    }
+
+    fn names(&self) -> Vec<String> {
+        (std::env::vars_os())
+            .map(|(name, _)| name.to_string_lossy().into_owned())
+            .collect()
     }
 }
 

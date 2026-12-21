@@ -11,7 +11,8 @@
 
 // Taken from the parent, which imports them for `Command`, so that the two
 // modules hold one list of them.
-use super::{Base, Command, Format, Mode, Scope, ToolFailure, Tools, ci, hook, land};
+use super::{Base, Command, Format, Mode, Scope, ToolFailure, Tools, ci, hook, land, remainder};
+use crate::changed::full_id;
 
 /// Holds one command as `cargo xtask` reads it and lists it: its word, what
 /// it takes, what it does, and its reader.
@@ -81,6 +82,13 @@ pub const COMMANDS: &[Listed] = &[
         options: &["--message", "--check", "--format"],
         does: "Merges the pull request N by squash once each check that the text of `tools/xtask/src/args/land.rs` tables has passed, or refuses with the move that clears the refusal; `--check` merges nothing.",
         read: land_options,
+    },
+    Listed {
+        word: "remainder",
+        takes: "READ HEAD",
+        options: &[],
+        does: "Shows all of the commit HEAD that a reader of the commit READ has not read: how HEAD differs from git's own merge, with no setting of the user's or of the system's (the checkout's own `.git/config` and `.git/info/attributes` count), of READ with the `main` that HEAD holds, or one line that says nothing does; then the message of each commit that HEAD holds and neither READ nor `main` holds.",
+        read: remainder_ids,
     },
     Listed {
         word: "hook",
@@ -303,6 +311,32 @@ fn land_options(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure
             Mode::Check => land::Act::Check,
         },
         format: given.format,
+    }))
+}
+
+/// Reads the two full ids of `remainder`: the commit that was read, then
+/// the head.
+fn remainder_ids(listed: &Listed, rest: &[String]) -> Result<Command, ToolFailure> {
+    let (options, ids) = apart(rest);
+    listed.given(&options)?;
+    let [read, head] = ids.as_slice() else {
+        return Err(listed.refused(&format!(
+            "`remainder` is given {} id(s), and takes two: the commit that was read, then the head.",
+            ids.len()
+        )));
+    };
+    if let Some(short) = [read, head].into_iter().find(|id| !full_id(id)) {
+        return Err(ToolFailure::new(
+            "xtask",
+            &format!(
+                "`{short}` is no commit's full id: `remainder` takes the forty characters git prints."
+            ),
+            "Give each commit's own full id, which `git rev-parse <name>^{commit}` prints",
+        ));
+    }
+    Ok(Command::Remainder(remainder::Asked {
+        read: (*read).clone(),
+        head: (*head).clone(),
     }))
 }
 
