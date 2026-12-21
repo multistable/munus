@@ -13,6 +13,9 @@
 //! The floor is replayed in [`PARTS`] parts, each a test of its own in `parts`, so that each is
 //! timed alone: the shares that `replay::floor::shares` gives by the vectors' sizes, each about one
 //! share of the time, a vector too long to share standing alone. Each vector is in one part.
+//!
+//! The driver's transcript keeps only the questions of the kinds compared here ([`by_keys`]), since
+//! a replay asks many more of other kinds; a test holds that it keeps each of those it is asked.
 
 mod parts;
 
@@ -26,7 +29,7 @@ use kernel::shape::seats::Hold;
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::floor;
 use replay::form::{self, Query};
-use replay::kernel::answer::{Transcript, counted, facts};
+use replay::kernel::answer::{Kinds, Questioned, Transcript, counted, facts};
 use replay::kernel::{Kernel, KernelDriver};
 use replay::replay::{Replayed, vector};
 use serde_json::{Map, Value};
@@ -88,13 +91,7 @@ impl Driver for Agreeing {
 
     fn new(&mut self, settings: &Map<String, Value>) -> Result<Built<Kernel>, Fault> {
         self.keyed = None;
-        Ok(match self.driver.new(settings)? {
-            Built::Answered(mut space) => {
-                space.transcript = self.transcript.clone();
-                Built::Answered(space)
-            }
-            Built::NotBuilt(what) => Built::NotBuilt(what),
-        })
+        Ok(listened(self.driver.new(settings)?, &self.transcript))
     }
 
     fn step(
@@ -115,6 +112,26 @@ impl Driver for Agreeing {
         self.keyed = Some(keyed);
         seen
     }
+}
+
+/// The space that `built` made, listened to by `transcript`.
+fn listened(built: Built<Kernel>, transcript: &Transcript) -> Built<Kernel> {
+    match built {
+        Built::Answered(mut space) => {
+            space.transcript = transcript.clone();
+            Built::Answered(space)
+        }
+        Built::NotBuilt(what) => Built::NotBuilt(what),
+    }
+}
+
+/// Whether `question` is of a kind that a store answers from the keys it keeps, which [`both`]
+/// answers again: the kinds the agreeing driver listens to.
+const fn by_keys(question: &Question) -> bool {
+    matches!(
+        question,
+        Question::Holders(_) | Question::Held(_) | Question::Overlapping(_)
+    )
 }
 
 /// Whether a hold is live.
@@ -232,7 +249,7 @@ fn agree_over(part: usize) -> Agreed {
         .unwrap_or_default();
     let mut agreeing = Agreeing {
         driver: KernelDriver,
-        transcript: Transcript::listening(),
+        transcript: Transcript::listening(by_keys),
         keyed: None,
         asked: BTreeMap::new(),
         differences: Vec::new(),
@@ -293,5 +310,105 @@ fn the_floor_s_heaviest_vector_is_a_part_of_its_own() {
     assert_eq!(
         shares.first(),
         heaviest.map(|(name, _)| vec![name.clone()]).as_ref()
+    );
+}
+
+/// The kernel's driver, which keeps each question its transcript was given, in order.
+#[derive(Debug)]
+struct Hearing {
+    /// The kernel's own driver.
+    driver: KernelDriver,
+    /// What the driver answered of each space it made, to the kinds it listens to.
+    transcript: Transcript,
+    /// Each question the transcript was given, with its answer, in order.
+    heard: Questioned,
+}
+
+impl Driver for Hearing {
+    type State = Kernel;
+
+    fn new(&mut self, settings: &Map<String, Value>) -> Result<Built<Kernel>, Fault> {
+        Ok(listened(self.driver.new(settings)?, &self.transcript))
+    }
+
+    fn step(
+        &mut self,
+        space: Kernel,
+        input: &Map<String, Value>,
+    ) -> Result<Built<(Kernel, Observation)>, Fault> {
+        let taken = self.driver.step(space, input);
+        self.heard.extend(self.transcript.take());
+        taken
+    }
+
+    fn read(&mut self, space: &Kernel, query: &Query) -> Result<Built<Value>, Fault> {
+        let seen = self.driver.read(space, query);
+        self.heard.extend(self.transcript.take());
+        seen
+    }
+}
+
+/// Three vectors of the floor that between them ask each kind of [`by_keys`]: `Holders` and
+/// `Overlapping` in each, and `Held` in the first two.
+const HEARD: [&str; 3] = [
+    "test_default_guards__test_members_added_to_an_ask_count_against_the_burst_when_added",
+    "test_what_the_text_states__test_an_answer_to_an_ask_is_made_as_a_member_seat_the_answerer_attends",
+    "test_seats__test_a_replica_that_presents_the_live_incarnation_joins_it_and_fences_nobody",
+];
+
+/// Replays each vector of [`HEARD`] on the kernel's driver, listened to for `kinds`, and returns
+/// each question the transcript was given, with its answer, in order; each vector must pass.
+fn heard(kinds: Kinds) -> Questioned {
+    let mut hearing = Hearing {
+        driver: KernelDriver,
+        transcript: Transcript::listening(kinds),
+        heard: Vec::new(),
+    };
+    for name in HEARD {
+        let path = vectors().join(format!("{name}.jsonl"));
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let replayed = form::read(&text).map(|read| vector(&mut hearing, &read));
+        assert!(matches!(replayed, Ok(Replayed::Passed { .. })), "{name}");
+    }
+    hearing.heard
+}
+
+/// A listener of the kinds the keys answer is given each question of them that a listener of
+/// every kind is given, in order, and no other.
+///
+/// Scenario: the three vectors of [`HEARD`], replayed once on a driver listened to for every kind
+/// of question and once on one listened to for the kinds of [`by_keys`]; the kinds it must hear,
+/// `Holders`, `Held` and `Overlapping`, are named again here, apart from [`by_keys`].
+///
+/// Expected behavior:
+/// - each vector passes both times;
+/// - the questions of every kind that are `Holders`, `Held` or `Overlapping` hold each of the
+///   three;
+/// - the listener of the keys' kinds is given exactly those, each with its answer, in their order.
+#[test]
+fn a_listener_of_the_kinds_the_keys_answer_is_given_each_question_of_them_in_order() {
+    let every = heard(|_| true);
+    let named = heard(by_keys);
+
+    let expected: Questioned = (every.into_iter())
+        .filter(|(question, _)| {
+            matches!(
+                question,
+                Question::Holders(_) | Question::Held(_) | Question::Overlapping(_)
+            )
+        })
+        .collect();
+    let holds = |of: fn(&Question) -> bool| expected.iter().any(|(question, _)| of(question));
+    assert!(holds(|question| matches!(question, Question::Holders(_))));
+    assert!(holds(|question| matches!(question, Question::Held(_))));
+    assert!(holds(|question| matches!(
+        question,
+        Question::Overlapping(_)
+    )));
+    assert!(
+        named == expected,
+        "{} heard, {} expected",
+        named.len(),
+        expected.len()
     );
 }
