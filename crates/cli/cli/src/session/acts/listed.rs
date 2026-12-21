@@ -21,7 +21,7 @@ use crate::bound::{ARGUMENT, cut};
 pub(super) const TO_FILE: &str = "to_file";
 
 /// The form a send to a list takes: [`SEND`] without the options that name what one address is owed.
-const LISTED: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--as <as>]";
+const LISTED: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--context <context>] [--within <within>] [--deadline <deadline>] [--plan [--expires-in <expires_in>]] [--turn <turn>] [--as <as>]";
 
 /// The options of a send that name what one address is owed, which no send to a list says: the task
 /// it is about, and what rests on it; the thread it is in; and a wake at its seat (§4.7; §8.4, rule 7).

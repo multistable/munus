@@ -97,7 +97,8 @@ pub(crate) fn ran(
 /// stands: `munus again <id>` for an act left unsure, which sends it again under its id; `munus
 /// session`, which lists the unsure acts, for an id that `again` finds no act kept under; and, for
 /// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
-/// saying that instant.
+/// saying that instant; and for `plan_ended`, what [`acts::waits::after_ended`] offers of its
+/// `state`, with no read of a gated act to offer.
 fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error> {
     let detail = |key: &str| {
         refusal
@@ -125,6 +126,10 @@ fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error>
                 None => None,
             }
         }
+        (wire::Open::Known(Reason::PlanEnded), _) => match detail("state") {
+            Some(state) => acts::waits::after_ended(None, state)?.into_iter().next(),
+            None => None,
+        },
         _ => None,
     })
 }
@@ -159,7 +164,10 @@ pub(crate) fn receipted(
 }
 
 /// Returns what the leaf at `path` ran to with `args`, as [`receipted`] does, with what `then`
-/// makes of its receipt as what may follow it.
+/// makes of its receipt as what may follow it. A receipt that answers a plan, of a send or of
+/// `again` of one, says beside its plan `"wakes":"none"`: the command line's own word, not the
+/// wire's, since an admitted plan wakes no one, and each address reads what it sends at its next
+/// turn (§5).
 pub(crate) fn receipted_then(
     path: &str,
     args: serde_json::Map<String, serde_json::Value>,
@@ -171,7 +179,12 @@ pub(crate) fn receipted_then(
         Err(_) => Vec::new(),
     };
     let came = came.and_then(|receipt| {
-        serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))
+        let mut written =
+            serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))?;
+        if let (Some(_), Some(fields)) = (&receipt.plan, written.as_object_mut()) {
+            fields.insert("wakes".to_owned(), serde_json::json!("none"));
+        }
+        Ok(written)
     });
     ran(path, args, came, next)
 }

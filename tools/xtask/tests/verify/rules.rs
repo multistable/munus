@@ -3,8 +3,10 @@
 //! that does not inherit the workspace's lints, the sizes, the structural
 //! rules, a comment that silences one, the time allowance, and the compiler's
 //! pin in its one home; a test's docstring in [`docstring`]; what would
-//! change what ast-grep reads in [`parser`].
+//! change what ast-grep reads in [`parser`]; what the tests timed again alone
+//! leave, in [`alone`].
 
+mod alone;
 mod docstring;
 mod parser;
 
@@ -569,7 +571,10 @@ const SLOW_SOURCE: &str = "//! A module.\n\n#[cfg(test)]\nmod tests {\n    #[tes
 fn a_test_past_4_seconds_alone_too_is_found_at_its_function() {
     let fake = Fake::clean()
         .with_file("/r/target/nextest/verify/junit.xml", &report("5.210"))
-        .with_file("/r/target/nextest/verify-alone/junit.xml", &report("5.180"))
+        .with_file(
+            "/r/target/nextest/alone/1/verify-alone/junit.xml",
+            &report("5.180"),
+        )
         .with_file(FINDING_RS, SLOW_SOURCE);
 
     let run = run("verify --tests", &fake);
@@ -600,7 +605,10 @@ fn a_test_past_4_seconds_alone_too_is_found_at_its_function() {
 fn a_test_past_4_seconds_that_fits_alone_passes() {
     let fake = Fake::clean()
         .with_file("/r/target/nextest/verify/junit.xml", &report("4.300"))
-        .with_file("/r/target/nextest/verify-alone/junit.xml", &report("0.900"))
+        .with_file(
+            "/r/target/nextest/alone/1/verify-alone/junit.xml",
+            &report("0.900"),
+        )
         .with_file(FINDING_RS, SLOW_SOURCE);
 
     let run = run("verify --tests", &fake);

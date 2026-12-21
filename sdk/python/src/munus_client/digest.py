@@ -190,3 +190,9 @@ def of(act: dict[str, Any]) -> str:
     if "content" in act:
         hashed["content_digest"] = sha256(canonical({"content": act["content"]}))
     return sha256(canonical({"act": hashed}))
+
+
+def plan(form: Any) -> str:
+    """The digest of a plan whose form is `form`, as a read of its gated act shows it (§5): the
+    digest an `apply` of that plan names."""
+    return sha256(canonical({"plan": form}))

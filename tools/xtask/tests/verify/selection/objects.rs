@@ -264,7 +264,10 @@ fn failed_and_timed_tests_run_on_the_same_container_removed_once() {
     let failing = changed(ANCHOR).answering("cargo nextest run", exits(100, ""));
     let timed = changed(ANCHOR)
         .with_file("/r/target/nextest/verify/junit.xml", &slow("5.210"))
-        .with_file("/r/target/nextest/verify-alone/junit.xml", &slow("5.180"));
+        .with_file(
+            "/r/target/nextest/alone/1/verify-alone/junit.xml",
+            &slow("5.180"),
+        );
 
     let failed = run("verify --tests", &failing);
     let again = run("verify --tests", &timed);

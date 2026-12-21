@@ -299,8 +299,8 @@ impl Command {
 /// let tree = munus_cli::tree()?;
 /// let paths: Vec<&str> = tree.commands().iter().map(|command| command.leaf().path.as_str()).collect();
 /// assert_eq!(&paths[..8], ["describe", "serve", "config check", "config show", "migrate", "register", "session", "rule"]);
-/// assert_eq!(&paths[8..16], ["send", "answer", "report", "refuse", "release", "cancel", "take", "again"]);
-/// assert_eq!(&paths[16..], ["pull", "attend", "cursor", "card", "read", "wait", "front"]);
+/// assert_eq!(&paths[8..17], ["send", "apply", "answer", "report", "refuse", "release", "cancel", "take", "again"]);
+/// assert_eq!(&paths[17..], ["pull", "attend", "cursor", "card", "read", "wait", "front"]);
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -317,7 +317,7 @@ impl Tree {
     /// ```
     /// let tree = munus_cli::tree()?;
     /// let again = munus_cli::Tree::new(tree.commands().to_vec());
-    /// assert_eq!(again.commands().len(), 23);
+    /// assert_eq!(again.commands().len(), 24);
     /// # Ok::<(), munus_cli::Error>(())
     /// ```
     #[must_use]
