@@ -10993,6 +10993,29 @@
   }
  },
  {
+  "test": "tests/test_who_sees_a_thread.py::test_a_plan_is_seen_by_its_author_alone_whether_it_waits_has_passed_or_has_ended[ended]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_a_plan_is_seen_by_its_author_alone_whether_it_waits_has_passed_or_has_ended_ended_": 13
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_plan_is_seen_by_its_author_alone_whether_it_waits_has_passed_or_has_ended[passed]",
+  "status": "unrecordable",
+  "reason": "an input names `g1`, which no observation showed before",
+  "left_out": [
+   "path 1 of 1: an input names `g1`, which no observation showed before"
+  ]
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_a_plan_is_seen_by_its_author_alone_whether_it_waits_has_passed_or_has_ended[waiting]",
+  "status": "unrecordable",
+  "reason": "an input names `g1`, which no observation showed before",
+  "left_out": [
+   "path 1 of 1: an input names `g1`, which no observation showed before"
+  ]
+ },
+ {
   "test": "tests/test_who_sees_a_thread.py::test_a_posts_audience_sees_the_post",
   "status": "recorded",
   "vectors": {
@@ -11093,6 +11116,20 @@
   "status": "recorded",
   "vectors": {
    "test_who_sees_a_thread__test_an_act_asking_sight_whose_registration_ends_on_its_way_records_the_holds_sight_rests_on_first_an_assign_of_the_task_": 16
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_gated_on_an_approval_that_names_no_one_is_seen_by_the_scopes_owner",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_gated_on_an_approval_that_names_no_one_is_seen_by_the_scopes_owner": 11
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_that_waits_after_a_set_is_seen_by_its_author_alone",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_that_waits_after_a_set_is_seen_by_its_author_alone": 11
   }
  },
  {

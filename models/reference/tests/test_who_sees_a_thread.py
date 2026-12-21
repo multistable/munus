@@ -869,3 +869,77 @@ def test_sight_of_a_message_that_joined_a_task_rests_on_the_holds_of_the_tasks_s
     assert joined in w.tasks[t]["joined"]
     assert told(S.send, w, "quin", BOT, RAE, "re", about=joined) == ("not_holder", [("end", registration, "expired"),
                                                                                   ("end", hold, "expired")])
+
+
+# ---- a gated act, by its author's seat and the seats of a principal whose approval may pass it (§5, §8.3) ----
+@pytest.mark.parametrize("stood", ["waiting", "passed", "ended"])
+def test_a_plan_is_seen_by_its_author_alone_whether_it_waits_has_passed_or_has_ended(stood):
+    """A plan passes by its author's `apply` alone, and no approval passes it: it is seen by its author's seat, and the
+    scope's owner may not tell that it exists, whether it waits, has passed or has ended.
+
+    Scenario: the owner takes `agent/own`; pia takes `desk/front` as `agent/pia` and, in the capacity of that hold,
+    plans a send to quin and rae as `agent/pia`. The plan waits; or pia applies it, and it passes; or pia releases her
+    hold and then applies it, and it ends `capacity_gone`. The owner as `agent/own`, and pia as `agent/pia`, each send
+    uma a message about the plan (§4.3: about a fact that is no thread, `not_a_thread`; §5; §8.3). What varies is how
+    the plan stands.
+
+    Expected behavior:
+    - the plan reads as it stands: `waiting`, `passed` or `ended`;
+    - the owner's message is refused `no_such_fact`, as one about an id that names nothing;
+    - pia's is refused `not_a_thread`.
+    """
+    w, _ = S.take(space(), "owner", "agent", "own")
+    w, hold = S.take(w, "pia", "desk", "front", as_seat=PIA)
+    w, plan = S.send(w, "pia", PIA, [QUIN, RAE], "planned", plan=True, capacity=hold)
+    (planned,) = w.gated
+    if stood == "ended":
+        w = S.release(w, "pia", hold, as_seat=PIA)
+    if stood != "waiting":
+        w, _ = S.apply(w, "pia", PIA, plan["plan"])
+
+    assert S.read(w, {"gated": planned})["state"] == stood
+    assert [code(S.send, w, "owner", OWN, UMA, "re", about=planned),
+            code(S.send, w, "pia", PIA, UMA, "re", about=planned)] == ["no_such_fact", "not_a_thread"]
+
+
+def test_an_act_that_waits_after_a_set_is_seen_by_its_author_alone():
+    """An act that waits after a set passes at the set's close, and no approval passes it: it is seen by its author's
+    seat, and not by the scope's owner.
+
+    Scenario: the owner takes `agent/own`; pia sends quin and rae a selection under the line `one`, and then, as
+    `agent/pia`, sends uma a message that waits after the selection's set. The owner as `agent/own`, and pia as
+    `agent/pia`, each send rae a message about that gated act (§4.3; §4.7; §5; §8.3).
+
+    Expected behavior:
+    - the act waits;
+    - the owner's message is refused `no_such_fact`;
+    - pia's is refused `not_a_thread`.
+    """
+    w, _ = S.take(space(), "owner", "agent", "own")
+    w, s = S.send(w, "pia", PIA, [QUIN, RAE], "either of you", line={"n": 1})
+    w, gated = S.send(w, "pia", PIA, UMA, "once one has", gate=("set", s))
+
+    assert S.read(w, {"gated": gated})["state"] == "waiting"
+    assert [code(S.send, w, "owner", OWN, RAE, "re", about=gated),
+            code(S.send, w, "pia", PIA, RAE, "re", about=gated)] == ["no_such_fact", "not_a_thread"]
+
+
+def test_an_act_gated_on_an_approval_that_names_no_one_is_seen_by_the_scopes_owner():
+    """An approval that names no one is the scope's owner's to give: an act gated on it is seen by the owner, as any
+    seat it acts as, besides its author's seat; and not by another party.
+
+    Scenario: the owner takes `agent/own`; pia sends quin a message gated on approval, as `agent/pia`. The owner as
+    `agent/own`, pia as `agent/pia` and uma as `agent/uma` each send rae a message about that gated act (§4.3; §5;
+    §8.3).
+
+    Expected behavior:
+    - the act waits;
+    - the owner's message and pia's are refused `not_a_thread`;
+    - uma's is refused `no_such_fact`.
+    """
+    w, _ = S.take(space(), "owner", "agent", "own")
+    w, gated = S.send(w, "pia", PIA, QUIN, "needs approval", gate="approval")
+
+    assert S.read(w, {"gated": gated})["state"] == "waiting"
+    assert [code(S.send, w, "owner", OWN, RAE, "re", about=gated), code(S.send, w, "pia", PIA, RAE, "re", about=gated),
+            code(S.send, w, "uma", UMA, RAE, "re", about=gated)] == ["not_a_thread", "not_a_thread", "no_such_fact"]

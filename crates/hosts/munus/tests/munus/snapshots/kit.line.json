@@ -396,7 +396,7 @@
   },
   "machine_floor": {
     "passed": 193,
-    "of": 2901,
+    "of": 2904,
     "first_rung": {
       "vectors": {
         "passed": 151,
@@ -410,6 +410,6 @@
   },
   "kernel_floor": {
     "passed": 1493,
-    "of": 2901
+    "of": 2904
   }
 }

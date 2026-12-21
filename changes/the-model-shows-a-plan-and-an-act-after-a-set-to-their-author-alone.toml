@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["kit"]
+text = "The reference model shows a plan, and an act that waits after a set, to their author's seat alone, as the specification gives the sight of a gated act (§8.3): no approval passes either, and the model had let the scope's owner see both, though its own `approve` gave the owner no power over them. One rule of the model now says whose approval may pass a gated act, for its sight and its `approve` alike, and the owner still sees an act gated on an approval that names no one. The kit holds three vectors more, each a send about a gated act, which the kernel does not build yet."
