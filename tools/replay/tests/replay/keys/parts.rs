@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The floor's parts, each a test of its own: each share of the floor that `floor::shares` gives
-//! by the vectors' sizes, replayed on the agreeing driver of `keys`.
+//! by the vectors' sizes, replayed on the agreeing driver of `keys`. A part also fails where the
+//! questions compared are not those the deciders asked, by kind and by take, as `keys::tally`
+//! counts them, which `keys::whole` holds.
 
 use super::{AGREED, agree_over};
 
