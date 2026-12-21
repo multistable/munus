@@ -12,7 +12,8 @@
 //! the tool: a shell whose standard input is a copy of the reading end of the
 //! tool's one pipe ([`Ending`]), whose writing end the tool alone holds and
 //! never writes. When the tool ends, however it ends, the system closes that
-//! end, the watcher's `read` returns, and it runs `kill` on its own group.
+//! end, the watcher's `read` returns, and the shell's own `kill` ends its
+//! group, the shell with it.
 //! When the run ends or is cut first, the tool kills the watcher alone and
 //! reaps it. A watcher that cannot join the group, the program having ended
 //! already, is none; so is one when the pipe could not be made, and the run
@@ -109,9 +110,10 @@ fn killer(id: u32) -> [String; 3] {
 
 /// The program that a watcher runs in the shell: `read` returns at the end
 /// of its standard input, the reading end of the tool's pipe, which nothing
-/// writes; then the program `kill`, the one a group is killed by at its
-/// deadline, ends the group the watcher is in, `0`.
-const WATCH: &str = "read line; exec kill -KILL 0";
+/// writes; then the shell's own `kill` ends the group the watcher is in, `0`,
+/// the shell with it. `kill` is built in to each shell a machine gives as
+/// `sh` (`dash`, `BusyBox`'s `ash`, `bash`), so the watcher needs `sh` alone.
+const WATCH: &str = "read line; kill -KILL 0";
 
 /// The shell a watcher runs in.
 const SHELL: &str = "sh";
@@ -119,23 +121,40 @@ const SHELL: &str = "sh";
 /// The tool's one pipe, made once with the machine before any program is
 /// started: its two ends are each closed on a program's start, so no
 /// program holds the writing end, and that end closes when the tool ends.
-/// None when the pipe could not be made.
+/// Neither when the pipe could not be made.
 #[derive(Debug)]
-pub(super) struct Ending(Option<(PipeReader, PipeWriter)>);
+pub(super) struct Ending {
+    /// The end each watcher reads.
+    reading: Option<PipeReader>,
+    /// The end the tool holds, and never writes, until it ends.
+    _writing: Option<PipeWriter>,
+}
 
 impl Default for Ending {
     fn default() -> Self {
-        Self(std::io::pipe().ok())
+        let (reading, writing) = std::io::pipe().ok().unzip();
+        Self {
+            reading,
+            _writing: writing,
+        }
     }
 }
 
 impl Ending {
+    /// The reading end of a pipe whose writing end someone else holds, as a
+    /// test does to end the tool's watchers without ending the tool.
+    pub(super) const fn read(reading: PipeReader) -> Self {
+        Self {
+            reading: Some(reading),
+            _writing: None,
+        }
+    }
+
     /// A copy of the reading end, for one watcher's standard input; none when
     /// the pipe or the copy could not be made. A reading end that reaches any
     /// other program is harmless: only a writing end holds the pipe open.
     pub(super) fn watched(&self) -> Option<PipeReader> {
-        let (reading, _) = self.0.as_ref()?;
-        reading.try_clone().ok()
+        self.reading.as_ref()?.try_clone().ok()
     }
 }
 

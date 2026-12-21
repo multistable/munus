@@ -5,7 +5,10 @@
 # by a plain string, and the other rules of TEST-029 read `describe`, `it` and `suite` by those
 # names; a test or a group called by another name, through a renamed import, the module's
 # default or its namespace, is seen by none of them, so one that never ran would be reported by
-# nothing. ast-grep holds one rule to one id, so its findings carry the lint its `metadata` names.
+# nothing. The module's default by the name `test` is `test`, and is read. A test reached by
+# `require`, by `import()` or through another file's re-export is not seen here: the stage's read
+# of the run holds it, since every case of the report that did not fail must be a test that the
+# rules read. ast-grep holds one rule to one id, so its findings carry the lint its `metadata` names.
 id: TEST-029-import
 language: TypeScript
 severity: error
@@ -21,6 +24,7 @@ rule:
         - has: { field: alias, kind: identifier }
     - kind: identifier
       inside: { kind: import_clause }
+      not: { regex: '^test$' }
     - kind: namespace_import
   inside:
     kind: import_statement

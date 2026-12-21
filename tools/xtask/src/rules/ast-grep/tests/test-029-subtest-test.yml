@@ -23,6 +23,16 @@ valid:
       assert.ok(re.test("x"));
       t.diagnostic("read");
     });
+  - |
+    const PATTERNS = [/^a/, /b$/];
+    test("a pattern given to a callback is no context", () => {
+      assert.ok(PATTERNS.every((pattern) => pattern.test("ab")));
+    });
+  - |
+    const PATTERNS = [/^a/, /b$/];
+    test("a pattern given to a function is no context", () => {
+      assert.ok(PATTERNS.some(function (p) { return p.test("ab"); }));
+    });
 invalid:
   - |
     test("with a subtest", async (t) => {
@@ -45,4 +55,10 @@ invalid:
   - |
     test("with a subtest of a typed context", async (t: TestContext) => {
       await t.test.only("inner", () => {});
+    });
+  - |
+    test("with a subtest of a subtest", async (t) => {
+      await t.test("inner", async (u) => {
+        await u.test("innermost", () => {});
+      });
     });

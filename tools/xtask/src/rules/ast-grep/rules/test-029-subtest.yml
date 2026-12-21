@@ -14,8 +14,13 @@ note: 'Write each test as `test("<name>", …)`, a statement at its file''s top 
 files:
   - "**/*.test.ts"
 # A subtest is a call of `test` on the context that Node gives a test's function, its first
-# parameter: `t.test(…)` inside `(t) => …`, `async (t) => …` or `function (t) { … }`. A
-# `.test` of anything else, such as a pattern's `PATTERN.test(text)`, is no subtest.
+# parameter: `t.test(…)` inside `(t) => …`, `async (t) => …` or `function (t) { … }` given to a
+# call of `test` (or its `skip`, `todo`, `only`), or of a subtest. A `.test` of anything else,
+# such as a pattern's `PATTERN.test(text)`, or a callback's `(pattern) => pattern.test(text)`, is
+# no subtest. A callback's parameter that has the context's name, inside a test's function, is
+# taken for the context. A subtest of another spelling, such as one by an alias of the context or
+# in a helper, is not seen here: the stage's read of the run holds it, since every case of the
+# report that did not fail must be a test this rule's siblings read.
 rule:
   kind: call_expression
   has:
@@ -32,12 +37,18 @@ rule:
       - any:
           - kind: arrow_function
           - kind: function_expression
-          - kind: function_declaration
         has:
           field: parameters
           has:
             nthChild: 1
             kind: required_parameter
             has: { field: pattern, pattern: $T }
+    inside:
+      kind: arguments
+      inside:
+        kind: call_expression
+        has:
+          field: function
+          regex: '^(test|\w+\.test)(\.(skip|todo|only))?$'
 metadata:
   lint: TEST-029
