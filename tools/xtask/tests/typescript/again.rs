@@ -153,8 +153,9 @@ fn a_case_that_failed_in_another_file_keeps_none_of_its_name_from_its_time_alone
     let failed = SLOW_FAILED
         .split_once("<testcase")
         .and_then(|(_, rest)| rest.split_once("</testcase>"))
-        .map(|(case, _)| format!("<testcase{case}</testcase>\n\t"))
-        .unwrap_or_default()
+        .map_or_else(String::new, |(case, _)| {
+            format!("<testcase{case}</testcase>\n\t")
+        })
         .replace("a slow case that fails", "a case past four seconds");
     let report = SLOW.replacen("<!-- tests 3 -->", &format!("{failed}<!-- tests 4 -->"), 1);
     let fake = slow(ALONE).with_file(REPORT, &report).answering(

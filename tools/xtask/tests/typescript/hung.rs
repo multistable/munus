@@ -144,11 +144,7 @@ fn verified(machine: &Cutting) -> Run {
 /// The time each run of Node to a deadline was given, in seconds, by what it ran: the suite's
 /// pattern, or a file.
 fn bounds(machine: &Cutting) -> Vec<(String, u64)> {
-    let given = machine
-        .given
-        .lock()
-        .map(|given| given.clone())
-        .unwrap_or_default();
+    let given = (machine.given.lock()).map_or_else(|_| Vec::new(), |given| given.clone());
     (given.into_iter())
         .filter(|(line, _)| line.contains("node --test"))
         .map(|(line, left)| {
