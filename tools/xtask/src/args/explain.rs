@@ -15,7 +15,7 @@
 //! entry, and the refusal says that it is that tool's to explain; a code of a
 //! tool that a stage runs, the Rust compiler's `E0425`, a lint of Clippy's,
 //! TypeScript's `TS2322` or a rule of oxlint's such as `eslint(no-debugger)`,
-//! is refused naming whose code it is and what explains it ([`foreign`]).
+//! is refused naming whose code it is and what explains it.
 
 use super::joined;
 use crate::finding::lints::Lint;
