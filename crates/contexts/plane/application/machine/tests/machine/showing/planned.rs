@@ -154,7 +154,7 @@ fn a_plan_is_answered_with_its_gated_act_and_its_plan_and_shows_its_author_its_f
 
 /// A plan is shown its author alone, as the kernel decides: another seat reads it as it reads an
 /// id that names no gated act, so that its read tells nothing of the plan; and a read of it made
-/// as the owner stops as not built, as the machine stops it.
+/// as the owner stops as not built, as the kernel stops it.
 ///
 /// Scenario: a space where ana and bo are registered; ana plans the pause notice to cy, bo and
 /// dee; then bo, one of its addresses, reads `gated act-1` and `gated act-9`, which names nothing,
@@ -355,4 +355,42 @@ fn form_seen(seen: &Result<Option<Seen>, Failed>) -> Plan {
             .unwrap_or_else(|| panic!("the read showed no form: {gated:?}")),
         other => panic!("the read saw no gated act: {other:?}"),
     }
+}
+
+/// A plan's form states its pairs in the order of their names, `about` among them, as the digest
+/// its author's apply names covers them.
+///
+/// Scenario: a space where ana and bo are registered; ana plans `first` to bo stating `context`
+/// `pause` and `deadline` 70000, then `second` to bo stating `about` `task-9` and `deadline` 70000;
+/// she reads `gated act-1` and `gated act-2` (§5; §13, the read `{gated}`).
+///
+/// Expected behavior:
+/// - the first form states `context`, then `deadline`;
+/// - the second states `about`, then `deadline`.
+#[test]
+fn a_plan_s_form_states_its_pairs_in_the_order_of_their_names_about_among_them() {
+    let world = world("planned-pairs", 10, &["ana", "bo"]);
+    let first = plan(
+        "r1",
+        "ana",
+        &["bo"],
+        r#",["context","pause"],["deadline","70000"]"#,
+        "first",
+    );
+    let about = r#",["about",["task","task-9"]],["deadline","70000"]"#;
+    let second = plan("r2", "ana", &["bo"], about, "second");
+    receipt(acted(&world, "ana", &first));
+    receipt(acted(&world, "ana", &second));
+
+    let stated = |id: &str| serde_json::to_value(form_seen(&gated(&world, "ana", id)).stated);
+    assert_eq!(
+        (
+            stated("gated act-1").unwrap(),
+            stated("gated act-2").unwrap()
+        ),
+        (
+            serde_json::json!([["context", "pause"], ["deadline", "70000"]]),
+            serde_json::json!([["about", "task-9"], ["deadline", "70000"]])
+        )
+    );
 }

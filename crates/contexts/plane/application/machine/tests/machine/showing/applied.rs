@@ -4,7 +4,8 @@
 //! pass fails ends the plan, is answered a receipt that opens nothing, the same at its retry, and
 //! its author's read of the plan says the code of the check that failed, which no plan that waits,
 //! passed or expired says; and one where a card at an address says arrivals wake stops as not
-//! built, as the kernel stops it, the plan still waiting.
+//! built, as the kernel stops it, the plan still waiting. Where two authors made their plans under
+//! one act id, an apply sends what its own author's plan said.
 
 use kernel::shape::turn::Item;
 use munus_machine::Failed;
@@ -197,4 +198,35 @@ fn only_a_plan_that_ended_at_its_pass_says_how_it_ended() {
             ),
         ]
     );
+}
+
+/// An apply sends what its own author's plan said, where two authors made their plans under one
+/// act id: the content is found by its author's key, never by the id alone.
+///
+/// Scenario: a space where ana and bo are registered; ana plans `ana's notice` to bo under the act
+/// id `same`, then bo plans `bo's notice` to ana under the same id; bo applies his plan's digest;
+/// ana reads `message-1` (§5; §9, clause 3).
+///
+/// Expected behavior:
+/// - the message says `bo's notice`, what bo's plan said.
+#[test]
+fn an_apply_sends_its_own_author_s_content_where_two_authors_used_one_act_id() {
+    let world = world("applied-authors", 10, &["ana", "bo"]);
+    planned(
+        &world,
+        "ana",
+        &plan("same", "ana", &["bo"], "", "ana's notice"),
+    );
+    let digest = planned(
+        &world,
+        "bo",
+        &plan("same", "bo", &["ana"], "", "bo's notice"),
+    );
+
+    receipt(acted(&world, "bo", &apply("a1", "bo", &digest)));
+    let message = seen(&world, "ana", r#"{"message":"message-1"}"#);
+
+    let said = message
+        .map(|seen| serde_json::from_str::<Value>(&seen).unwrap()["message"]["text"].clone());
+    assert_eq!(said, Some(Value::from("bo's notice")));
 }
