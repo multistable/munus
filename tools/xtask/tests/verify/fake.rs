@@ -9,6 +9,8 @@ use std::time::Instant;
 use xtask::finding::Exit;
 use xtask::system::{Invocation, Lock, Output, RunError, System};
 
+#[path = "fake/changed.rs"]
+pub mod changed;
 #[path = "fake/chart.rs"]
 pub mod chart;
 #[path = "fake/copies.rs"]
@@ -50,6 +52,8 @@ pub struct Fake {
     within: Vec<(PathBuf, String, Answer)>,
     /// The copies of files it was asked for.
     copies: copies::Copies,
+    /// The files it was asked to write or remove.
+    changed: changed::Changed,
 }
 
 pub const MANIFEST: &str = "/r/tools/xtask/Cargo.toml";
@@ -176,8 +180,7 @@ impl Fake {
                 exits(0, &format!("{TARGET_LIBDIR}\n")),
             ),
         ];
-        answers.extend(release::answers());
-        answers.extend(chart::answers());
+        answers.extend(release::answers().into_iter().chain(chart::answers()));
         // Anything else succeeds and prints nothing; it stays last.
         answers.push(("", exits(0, "")));
         Self {
@@ -224,6 +227,7 @@ impl Fake {
             turns: Mutex::new(Vec::new()),
             within: Vec::new(),
             copies: copies::Copies::default(),
+            changed: changed::Changed::default(),
         }
     }
 
@@ -382,11 +386,14 @@ impl System for Fake {
             .ok_or_else(|| "No such file or directory".to_owned())
     }
 
-    fn remove(&self, _path: &Path) -> Result<(), String> {
+    fn remove(&self, path: &Path) -> Result<(), String> {
+        let ran = self.ran.lock().map_or(0, |ran| ran.len());
+        self.changed.remove(path, ran);
         Ok(())
     }
 
-    fn write(&self, _path: &Path, _text: &str) -> Result<(), String> {
+    fn write(&self, path: &Path, text: &str) -> Result<(), String> {
+        self.changed.write(path, text);
         Ok(())
     }
 
