@@ -115,7 +115,7 @@ pub fn listed(client: &Client, who: &str) -> Vec<(String, String)> {
 }
 
 /// What `who` sees, as `agent/<who>`, on a wait of no second on `message`, answered within
-/// [`LISTING`]: each task it lists, in its order.
+/// [`PATIENT`]: each task it lists, in its order.
 fn tasks_of(client: &Client, who: &str, message: Text) -> Vec<TaskSeen> {
     let made_as = MadeAs::Seat(Text::new(&format!("agent/{who}")).unwrap());
     let wait = Read::new(made_as, Thing::Message(message));
