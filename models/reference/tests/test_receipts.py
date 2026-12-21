@@ -103,6 +103,26 @@ def test_a_retry_of_three_copies_at_one_seat_under_its_id_answers_their_message(
         3, named, named, True)
 
 
+def test_another_act_under_the_id_of_three_copies_at_one_seat_is_refused_naming_their_message():
+    """Another act under the id of three copies sent to one seat is refused `id_conflict`, and the refusal names their
+    message, as the send's receipt does.
+
+    Scenario: `review`, a role of three places, declared; bo, di and ed each hold `review/space` as their agent's seat;
+    ana sends `review/space` three copies of "thrice" under the id `c1`, then two copies of other words under `c1`
+    (§4.7: copies of one message at one seat; §8.1 step 2: another act under an id is refused, naming what the act under
+    it recorded).
+
+    Expected behavior:
+    - the second send is refused `id_conflict`, recording the first send's message.
+    """
+    w = S.rule(base(), "owner", "role", "review", places=3)
+    for p in ("bo", "di", "ed"):
+        w, _ = S.take(w, p, "review", "space", as_seat=("agent", p))
+    w, opened = S.send(w, "ana", ANA, DESK, "thrice", copies=3, id="c1")
+    r = refused(S.send, w, "ana", ANA, DESK, "other words", copies=2, id="c1")
+    assert (r.code, r.details["recorded"]) == ("id_conflict", message_of(w, opened))
+
+
 def test_an_apply_of_a_plan_to_three_seats_names_its_message():
     """The apply of a plan of a send to three seats names the message its pass opened, the root of its three copies.
 
@@ -116,6 +136,23 @@ def test_an_apply_of_a_plan_to_three_seats_names_its_message():
     w, plan = S.send(base(), "ana", ANA, [BO, DI, ED], "planned", plan=True)
     w, opened = S.apply(w, "ana", ANA, plan["plan"])
     assert (len(opened), receipt(w, opened)) == (3, {"ref": message_of(w, opened)})
+
+
+def test_another_act_under_the_id_of_an_apply_is_refused_naming_the_message_its_pass_opened():
+    """Another act under the id of the apply of a plan to three seats is refused `id_conflict`, and the refusal names
+    the message the apply's pass opened, as the apply's receipt does.
+
+    Scenario: ana plans a send of "planned" to `agent/bo`, `agent/di` and `agent/ed`, and applies it under the id `a1`;
+    she then sends `agent/bo` and `agent/di` other words under `a1` (§5: an apply opens what the plan holds, as its
+    author's send; §4.7; §8.1 step 2).
+
+    Expected behavior:
+    - the send is refused `id_conflict`, recording the message the apply opened.
+    """
+    w, plan = S.send(base(), "ana", ANA, [BO, DI, ED], "planned", plan=True)
+    w, opened = S.apply(w, "ana", ANA, plan["plan"], id="a1")
+    r = refused(S.send, w, "ana", ANA, [BO, DI], "other words", id="a1")
+    assert (r.code, r.details["recorded"]) == ("id_conflict", message_of(w, opened))
 
 
 def judged(w):

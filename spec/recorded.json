@@ -5718,10 +5718,24 @@
   }
  },
  {
+  "test": "tests/test_receipts.py::test_another_act_under_the_id_of_an_apply_is_refused_naming_the_message_its_pass_opened",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_another_act_under_the_id_of_an_apply_is_refused_naming_the_message_its_pass_opened": 9
+  }
+ },
+ {
   "test": "tests/test_receipts.py::test_another_act_under_the_id_of_an_apply_whose_pass_failed_is_refused_naming_nothing",
   "status": "recorded",
   "vectors": {
    "test_receipts__test_another_act_under_the_id_of_an_apply_whose_pass_failed_is_refused_naming_nothing": 13
+  }
+ },
+ {
+  "test": "tests/test_receipts.py::test_another_act_under_the_id_of_three_copies_at_one_seat_is_refused_naming_their_message",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_another_act_under_the_id_of_three_copies_at_one_seat_is_refused_naming_their_message": 12
   }
  },
  {
@@ -10661,6 +10675,13 @@
   "status": "recorded",
   "vectors": {
    "test_which_refusal__test_an_answer_that_would_land_its_take_is_refused_for_its_seat_where_its_registration_ends_on_its_way": 9
+  }
+ },
+ {
+  "test": "tests/test_which_refusal.py::test_an_apply_of_a_digest_its_author_never_planned_records_first_what_fell_due_on_its_own_chain",
+  "status": "recorded",
+  "vectors": {
+   "test_which_refusal__test_an_apply_of_a_digest_its_author_never_planned_records_first_what_fell_due_on_its_own_chain": 6
   }
  },
  {

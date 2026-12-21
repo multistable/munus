@@ -13,6 +13,7 @@ import pytest
 from kernel import surface as S
 from seats import set_lines, hold_seat, seat_of
 from kernel import door as D, holds as H, meters as M, tasks as T
+from kernel.entry import brief
 from kernel.world import Refused, World
 from record.driver import NO_LINES
 
@@ -443,6 +444,32 @@ def test_the_seat_acted_as_comes_before_a_plans_expiry_falls_due():
         S.apply(w, "p1", k1, plan["plan"])
     assert r.value.code == "not_holder"
     assert (r.value.world or w).entries == w.entries
+
+
+def test_an_apply_of_a_digest_its_author_never_planned_records_first_what_fell_due_on_its_own_chain():
+    """An apply of a digest its author never planned is refused `plan_digest` once what fell due on its author's own
+    chain is recorded: of the two registrations that cover the seat it is made as, one has ended, and the other still
+    holds the seat.
+
+    Scenario: `agent` declared, matched by prefix, with two places and a lease of 30; p1 registers the region `agent/p1`
+    and, 20 seconds later, its key `agent/p1/k`; at 40, with no heartbeat, past the region's lease and within the key's,
+    p1 applies the digest `sha:none`, which it never planned, as `agent/p1/k` (§3.2; §8.1, step 4, and "Which refusal":
+    the seat an act is made as, what fell due on its author's chain, and then any lookup the act needs).
+
+    Expected behavior:
+    - the apply is refused `plan_digest`;
+    - the space it leaves records the region's end, `lapsed`, and nothing else.
+    """
+    key = ("agent", "p1/k")
+    w = S.space(**NO_LINES)
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any", match="prefix", places=2, lease=30)
+    w, region = S.take(w, "p1", "agent", "p1")
+    w, _ = S.take(S.tick(w, 20), "p1", "agent", "p1/k")
+    w = S.tick(w, 20)
+    with pytest.raises(Refused) as r:
+        S.apply(w, "p1", key, "sha:none")
+    assert (r.value.code, [brief(e) for e in (r.value.world or w).entries[len(w.entries):]]) == (
+        "plan_digest", [("end", region, "lapsed")])
 
 
 def test_the_seat_acted_as_comes_before_an_overrides_reason():

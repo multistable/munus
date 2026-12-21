@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The order of an apply's refusals where two hold at once (§5; §8.1, "Which refusal"): the seat it
-//! is made as before the plan it names, and the plan before how it stands; and the property that
-//! an apply opens exactly its plan's addresses, in their order, or none.
+//! is made as before the plan it names, what fell due on its author's chain recorded before a plan
+//! is found missing, and the plan before how it stands; and the property that an apply opens
+//! exactly its plan's addresses, in their order, or none.
 
+use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Stated, Taking};
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ledger::{Digest, Id, Time};
 use munus_kernel::shape::machine::Referred;
-use munus_kernel::shape::seats::Seat;
+use munus_kernel::shape::seats::{Breaks, Lease, Match, Places, Seat};
 
 use super::{applied, ended, made_plan, released, to};
 use crate::saying::acts::{AGENTS, refusal};
 use crate::saying::world::World;
 use crate::send::selection::seats;
-use crate::talk::seat;
+use crate::talk::{declaration, name, seat};
+use crate::time::react::{end, ends, registration};
 
 /// The points of the seats a property's selections are drawn from.
 const POOL: [&str; 5] = ["bo", "cy", "di", "eve", "fay"];
@@ -194,4 +197,60 @@ fn the_plan_an_apply_finds_comes_before_how_it_stands() {
     assert_eq!(anothers, Ok(Err(refusal("not_holder"))));
     assert_eq!(elsewhere, Ok(Err(refusal("plan_digest"))));
     assert_eq!(own, Ok(Err(ended("passed"))));
+}
+
+/// An apply of a digest its author never planned is refused `plan_digest` once what fell due on
+/// its author's own chain is recorded: of the two registrations that cover the seat it is made
+/// as, one has ended, and the other still holds the seat.
+///
+/// Scenario: the owner declares `agent`, matched by prefix, with two places and a lease of 30 that
+/// work breaks; ana registers the region `agent/ana` at 0 and its key `agent/ana/k` at 20; at 40,
+/// past the region's lease and within the key's, she applies the digest `sha:none`, which she
+/// never planned, as `agent/ana/k` (§3.2; §8.1, step 4, and "Which refusal").
+///
+/// Expected behavior:
+/// - the apply is refused `plan_digest`;
+/// - all it records is the region's `end`, `lapsed`, due at 30.
+#[test]
+fn an_apply_of_a_digest_never_planned_records_first_what_fell_due_on_its_authors_chain() {
+    let mut world = World::default();
+    let mut agent = declaration();
+    agent.matching = Some(Match::Prefix);
+    agent.places = Some(Places {
+        lower: 1,
+        upper: Some(2),
+    });
+    agent.lease = Some(Lease {
+        silence: Time(30),
+        breaks: Breaks::Work,
+    });
+    agent.keepalive = Some(false);
+    world.must(
+        "owner",
+        None,
+        Stated::Rule(Rule::Role {
+            name: name("agent"),
+            declaration: agent,
+        }),
+    );
+    let region = Take {
+        seat: seat("agent", "ana"),
+        incarnation: None,
+    };
+    world.must("ana", None, Stated::Take(Taking::Seat(region)));
+    let lapsing = registration(&world, "ana");
+    world.now = Time(20);
+    let key = Take {
+        seat: seat("agent", "ana/k"),
+        incarnation: None,
+    };
+    world.must("ana", None, Stated::Take(Taking::Seat(key)));
+    world.now = Time(40);
+    let before = world.state.entries.len();
+
+    let refused = applied(&mut world, "ana", "ana/k", &Digest("sha:none".to_owned()));
+
+    assert_eq!(refused, Ok(Err(refusal("plan_digest"))));
+    assert_eq!(ends(&world, before), [end("lapsed", 30, 40, &lapsing)]);
+    assert_eq!(world.state.entries.len(), before + 1);
 }
