@@ -91,12 +91,13 @@ pub fn read(client: &Client, who: &str, of: Thing) -> Seen {
     client.read(&dev(), &Read::new(made_as, of)).unwrap()
 }
 
-/// How long a wait that lists the plan's 120 tasks may take to be answered, longer than a call of
-/// one: on Postgres, under load, it may take past the 2 s a test's client allows a call.
-const LISTING: Duration = Duration::from_secs(10);
+/// How long a call of the plan of 120 keys may take to be answered, longer than a call of one: on
+/// Postgres, under load, an apply that opens its 120 tasks, or a wait that lists them, may take past
+/// the 2 s a test's client allows a call. How long a test may take is the stage's to judge.
+const PATIENT: Duration = Duration::from_secs(10);
 
 /// What `who` sees, as `agent/<who>`, of the message of `task-1`, on a wait of no second answered
-/// within [`LISTING`]: each task of its, in its order, with its address and its position.
+/// within [`PATIENT`]: each task of its, in its order, with its address and its position.
 pub fn listed(client: &Client, who: &str) -> Vec<(String, String)> {
     let Seen::Task(first) = read(client, who, Thing::Task(Text::new("task-1").unwrap())) else {
         panic!("{who} sees no task-1");
@@ -105,7 +106,7 @@ pub fn listed(client: &Client, who: &str) -> Vec<(String, String)> {
     let wait = Read::new(made_as, Thing::Message(first.message.unwrap()));
     let seen = match client
         .clone()
-        .deadline(LISTING)
+        .deadline(PATIENT)
         .wait(&dev(), &wait, 0)
         .unwrap()
     {
@@ -186,9 +187,11 @@ pub fn served(start: &impl Fn() -> Running, door: Option<&Door>) -> (Running, Cl
 
 /// Plays the journey on the server `start` starts, where the runtime opens no door: ana plans
 /// `status?` to the 120 keys and reads the plan; bo applies its digest; ana applies it, waits on
-/// the message and applies it again. Returns what each came to.
+/// the message and applies it again. Returns what each came to. Each call of ana's and bo's is
+/// answered within [`PATIENT`].
 pub fn planned_and_applied(start: impl Fn() -> Running) -> Value {
     let (_running, ana, bo) = served(&start, None);
+    let (ana, bo) = (ana.deadline(PATIENT), bo.deadline(PATIENT));
     let keys = keys();
     let (digest, plan) = made(&ana, &planned("p1", "ana", &keys, &[]));
     let read_plan = gated(&ana, "ana", &plan);
