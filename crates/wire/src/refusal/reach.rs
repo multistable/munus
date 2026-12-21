@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The constructors of the refusals that the command line gives about how it reaches a served
-//! munus by its URL: no server named, no credential, a credential that gave no token, and a token
-//! the server did not take.
+//! munus by its URL: no server named, a server it cannot trust with the token, no credential, a
+//! credential that gave no token, and a token the server did not take.
 //!
 //! Each carries where the credential came from and why, and never the token, nor anything the
 //! credential's command printed.
@@ -24,6 +24,26 @@ impl Refusal {
     #[must_use]
     pub fn no_server() -> Self {
         Self::new(Reason::NoServer, &[])
+    }
+
+    /// Returns the refusal of a command that did not call the server it reaches by its URL, as it
+    /// cannot trust the server with the token, for `cause`: `in_clear`, a server written `http://`
+    /// whose host is on the public internet; `certificate`, a certificate this machine does not
+    /// trust for the server's host; or `handshake`, no TLS this client speaks. Nothing was sent.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::server_untrusted(&Text::new("in_clear")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["cause"], "in_clear");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn server_untrusted(cause: &Text) -> Self {
+        Self::new(Reason::ServerUntrusted, &[cause])
     }
 
     /// Returns the refusal of a command that has no credential for the server it reaches by its

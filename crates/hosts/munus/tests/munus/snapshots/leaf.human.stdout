@@ -1361,6 +1361,17 @@ result:
                 properties:
                   code:
                     const: refused
+            -
+              if:
+                properties:
+                  reason:
+                    const: server_untrusted
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
         Code:
           oneOf:
             -
@@ -1830,6 +1841,10 @@ result:
               type: string
               const: plan_ended
               description: The apply names a plan that no longer waits.
+            -
+              type: string
+              const: server_untrusted
+              description: The command did not call the server, because it cannot trust the server with the token.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -3379,6 +3394,20 @@ result:
                   details:
                     required:
                       - state
+            -
+              if:
+                properties:
+                  name:
+                    const: server_untrusted
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - cause
         CodeEntry:
           type: object
           properties:
