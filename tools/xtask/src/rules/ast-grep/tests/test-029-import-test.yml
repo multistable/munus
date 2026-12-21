@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-029-import, and each of `invalid` must.
+id: TEST-029-import
+valid:
+  - |
+    import { test } from "node:test";
+  - |
+    import { test, mock } from "node:test";
+  - |
+    import { mock as fake } from "node:test";
+  - |
+    import assert from "node:assert/strict";
+  - |
+    import * as path from "node:path";
+invalid:
+  - |
+    import { test as check } from "node:test";
+  - |
+    import { describe as group } from "node:test";
+  - |
+    import { it as example, suite as set } from 'node:test';
+  - |
+    import t2 from "node:test";
+  - |
+    import * as runner from "node:test";
+  - |
+    import run, { test } from "node:test";
