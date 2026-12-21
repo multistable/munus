@@ -95,12 +95,14 @@ fn kept_folder_named(name: &str) -> PathBuf {
     folder
 }
 
-/// Returns `printed` with each address of the loopback address written `127.0.0.1:PORT`, and the
-/// port that a next action names written `--port PORT`, since the system chooses the port.
-fn unported(printed: &str) -> String {
+/// Returns `printed` with each address of the loopback address written `127.0.0.1:PORT`, the port
+/// that a next action names written `--port PORT`, since the system chooses the port, and the
+/// test's own `folder`, which a next action names whole, written `FOLDER`.
+fn unported(printed: &str, folder: &Path) -> String {
+    let printed = printed.replace(&*folder.to_string_lossy(), "FOLDER");
     ["127.0.0.1:", "--port "]
         .into_iter()
-        .fold(printed.to_owned(), |printed, before| {
+        .fold(printed, |printed, before| {
             let mut shown = String::new();
             let mut rest = printed.as_str();
             while let Some(at) = rest.find(before) {
@@ -121,7 +123,7 @@ fn unported(printed: &str) -> String {
 /// `serve --data kept --port 0 --clock held --space kit --owner owner`, the line the kit's driver
 /// starts with, where the directory `kept` already keeps a token with the mode `0600`. Once it is
 /// ready, it is sent `SIGTERM`. What varies is the form: JSON, or the readable form asked for with
-/// `--human`. The port the system chose is written `PORT`.
+/// `--human`. The port the system chose is written `PORT`, and the test's folder `FOLDER`.
 ///
 /// Expected behavior:
 /// - the port the ready line names is not `0`;
@@ -147,7 +149,7 @@ fn a_server_s_start_lines_on_a_kept_directory_are_what_their_snapshots_hold_in_b
         let printed = [
             (
                 "stdout",
-                unported(&running.out_once(|_| false)).into_bytes(),
+                unported(&running.out_once(|_| false), &folder).into_bytes(),
             ),
             ("stderr", running.err().into_bytes()),
             ("exit", code.into_bytes()),

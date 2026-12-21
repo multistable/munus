@@ -2,6 +2,8 @@
 //! The first line of a server's log, `server.ready`: where the server listens and how, as its start
 //! says it.
 
+use std::path::{Path, PathBuf};
+
 use serde_json::{Map, Value, json};
 
 use crate::HELP;
@@ -102,9 +104,10 @@ impl Ready {
 
     /// Returns what the ready line offers next, in development: the start of a session at this
     /// server, every value that the start would otherwise take from its shell named, where it keeps
-    /// its token in a data directory; where it keeps it nowhere, the help of `serve`, which shows
-    /// `--data`, with what an agent at the command line can and cannot do. None in production,
-    /// where a session's credential is its issuer's.
+    /// its token in a data directory, named whole, so that the start runs from any folder; where it
+    /// keeps it nowhere, the help of `serve`, which shows `--data`, with what an agent at the
+    /// command line can and cannot do. None in production, where a session's credential is its
+    /// issuer's.
     fn next(&self) -> Option<Value> {
         let start = &self.start;
         if start.mode() != Mode::Development {
@@ -113,7 +116,8 @@ impl Ready {
         let (command, description) = match start.storage().directory() {
             Some(directory) => {
                 let port = start.address().port().to_string();
-                let words = ["register", "--data", &shown(directory), "--port", &port];
+                let whole = whole(directory);
+                let words = ["register", "--data", &shown(&whole), "--port", &port];
                 let space = ["--space", start.space()];
                 (line(words.into_iter().chain(space)), STARTED)
             }
@@ -121,4 +125,11 @@ impl Ready {
         };
         Some(json!({ "command": command, "description": description }))
     }
+}
+
+/// Returns `directory` whole, against the folder the server was started in, as it was given and
+/// with no link followed: a path the line gave from that folder reaches the same directory from
+/// any other; as it was given where it cannot be made whole.
+fn whole(directory: &Path) -> PathBuf {
+    std::path::absolute(directory).unwrap_or_else(|_| directory.to_owned())
 }

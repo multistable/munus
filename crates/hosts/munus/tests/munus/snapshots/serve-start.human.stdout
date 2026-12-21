@@ -11,7 +11,7 @@ server.ready
   identity: stated by the caller: development
   token: dev_0123456789abcdef0123456789abcdef
   next:
-    munus register --data kept --port PORT --space kit
+    munus register --data FOLDER/kept --port PORT --space kit
       Start a session at this server
 server.stopped
   why: terminated

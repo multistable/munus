@@ -3,6 +3,8 @@
 //! printed, where the server keeps its token in a data directory; and, where it keeps it nowhere,
 //! the help of `serve` and what an agent at the command line can do, the move first.
 
+use std::path::Path;
+
 use munus_cli::serve::{Event, Ready, Serve, Token};
 use serde_json::{Map, Value, json};
 
@@ -64,6 +66,47 @@ fn a_kept_server_s_ready_line_offers_a_start_that_runs_as_printed() -> Result<()
             &json!("http://127.0.0.1:7117"),
             &json!("kit")
         ),
+        "{started}"
+    );
+    Ok(())
+}
+
+/// The start that a kept server's ready line offers names its data directory whole, so that it
+/// runs as printed from a folder other than the one the server was started in.
+///
+/// Scenario: a place of the test's own, whose data directory keeps a token; `server.ready` for a
+/// start on that directory given by a path relative to the folder the server runs in, with
+/// `--port 0`, in the space `kit`, listening at `7117`; its one next action, read as a shell reads
+/// it, then run in the place from another folder, `elsewhere`, whose shell sets `MUNUS_KEY` to
+/// `walk`.
+///
+/// Expected behavior:
+/// - the next action names the data directory by a whole path, which ends with the relative one;
+/// - run as printed from `elsewhere`, it starts the session `walk` at `http://127.0.0.1:7117`.
+#[test]
+fn a_kept_server_s_start_runs_as_printed_from_another_folder() -> Result<(), Failed> {
+    let place = Place::new("ready-elsewhere")?;
+    let here = std::env::current_dir()?;
+    let up = "../".repeat(here.components().count().saturating_sub(1));
+    let root = place.root().join("data");
+    let data = format!("{up}{}", root.to_string_lossy().trim_start_matches('/'));
+    let args = json!({ "data": data, "port": 0, "space": "kit" });
+
+    let next = offered(&args, TOKEN, 7_117)?;
+    let command = next[0]["command"].as_str().ok_or("a command")?;
+    let words = words_of(command).ok_or("a line")?;
+    let named = Path::new(words.get(2).ok_or("a folder")?);
+    assert!(named.is_absolute() && named.ends_with(&data), "{command}");
+    let elsewhere = place.root().join("elsewhere");
+    std::fs::create_dir(&elsewhere)?;
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let tree = place.tree_from(&elsewhere, &[("MUNUS_KEY", Some("walk"))])?;
+    let started = answered(&tree, &words)?;
+    let register = &started["result"]["register"];
+
+    assert_eq!(
+        (&register["key"], &register["server"]),
+        (&json!("walk"), &json!("http://127.0.0.1:7117")),
         "{started}"
     );
     Ok(())
