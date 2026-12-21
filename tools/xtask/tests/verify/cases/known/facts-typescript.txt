@@ -26,6 +26,60 @@ test("a shorthand skip", { skip }, () => {});
 test(`a template name`, () => {});
 // ast-grep-ign0re: typescript-test
 test("a name with \"quotes\" inside", () => {});
+=== rules of TypeScript
+id: typescript-file
+language: TypeScript
+rule:
+  kind: program
+---
+id: typescript-test
+language: TypeScript
+rule:
+  kind: call_expression
+  inside:
+    kind: expression_statement
+    inside:
+      kind: program
+  all:
+    - has: { field: function, regex: '^test(\.(skip|todo|only))?$' }
+    - has:
+        field: arguments
+        has: { nthChild: 1, kind: string, pattern: $NAME }
+---
+id: typescript-skip
+language: TypeScript
+rule:
+  kind: call_expression
+  any:
+    - has: { field: function, regex: '^test\.(skip|todo|only)$' }
+    - all:
+        - has: { field: function, regex: ^test$ }
+        - has:
+            field: arguments
+            has:
+              kind: object
+              has:
+                any:
+                  - kind: pair
+                    has: { field: key, regex: '^(skip|todo|expectFailure)$' }
+                    not: { has: { field: value, kind: 'false' } }
+                  - kind: shorthand_property_identifier
+                    regex: '^(skip|todo|expectFailure)$'
+    - all:
+        - has: { field: function, regex: '^\w+\.(skip|todo)$' }
+        - inside: { kind: expression_statement }
+---
+id: typescript-oracle
+language: TypeScript
+rule:
+  kind: call_expression
+  has: { field: function, regex: '(^|\.)assert(\.\w+)*$' }
+---
+id: typescript-ignored
+language: TypeScript
+rule:
+  kind: comment
+  regex: ^[^\p{Alphabetic}]*ast-grep-ign0re
 === $ ast-grep scan --config tools/xtask/src/rules/ast-grep/sgconfig.yml --no-ignore dot --no-ignore hidden --globs !.git --inline-rules <RULES> --json=stream -- facts.test.ts
 {"text":"import assert from \"node:assert/strict\";\nimport { describe, it, test } from \"node:test\";\n\ntest(\"a plain case\", () => {\n  assert.equal(1, 1);\n  assert(true);\n});\n\ndescribe(\"a group\", () => {\n  it(\"a case in it\", (t) => {\n    t.assert.ok(true);\n  });\n  test(\"an option skip\", { skip: true }, () => {});\n  test(\"an option not skipped\", { skip: false }, () => {\n    assert.ok(true);\n  });\n});\n\ntest.skip(\"a call skip\", () => {});\ntest.todo(\"a todo\");\ntest(\"expected to fail\", { expectFailure: true }, () => { assert.equal(1, 2); });\ntest(\"skips itself\", (t) => { t.skip(\"no\"); });\nconst skip = true;\ntest(\"a shorthand skip\", { skip }, () => {});\ntest(`a template name`, () => {});\n// ast-grep-ign0re: typescript-test\ntest(\"a name with \\\"quotes\\\" inside\", () => {});\n","range":{"byteOffset":{"start":0,"end":762},"start":{"line":0,"column":0},"end":{"line":27,"column":0}},"file":"facts.test.ts","lines":"import assert from \"node:assert/strict\";\nimport { describe, it, test } from \"node:test\";\n\ntest(\"a plain case\", () => {\n  assert.equal(1, 1);\n  assert(true);\n});\n\ndescribe(\"a group\", () => {\n  it(\"a case in it\", (t) => {\n    t.assert.ok(true);\n  });\n  test(\"an option skip\", { skip: true }, () => {});\n  test(\"an option not skipped\", { skip: false }, () => {\n    assert.ok(true);\n  });\n});\n\ntest.skip(\"a call skip\", () => {});\ntest.todo(\"a todo\");\ntest(\"expected to fail\", { expectFailure: true }, () => { assert.equal(1, 2); });\ntest(\"skips itself\", (t) => { t.skip(\"no\"); });\nconst skip = true;\ntest(\"a shorthand skip\", { skip }, () => {});\ntest(`a template name`, () => {});\n// ast-grep-ign0re: typescript-test\ntest(\"a name with \\\"quotes\\\" inside\", () => {});\n","charCount":{"leading":0,"trailing":0},"language":"TypeScript","ruleId":"typescript-file","severity":"hint","note":null,"message":"","labels":[{"text":"import assert from \"node:assert/strict\";\nimport { describe, it, test } from \"node:test\";\n\ntest(\"a plain case\", () => {\n  assert.equal(1, 1);\n  assert(true);\n});\n\ndescribe(\"a group\", () => {\n  it(\"a case in it\", (t) => {\n    t.assert.ok(true);\n  });\n  test(\"an option skip\", { skip: true }, () => {});\n  test(\"an option not skipped\", { skip: false }, () => {\n    assert.ok(true);\n  });\n});\n\ntest.skip(\"a call skip\", () => {});\ntest.todo(\"a todo\");\ntest(\"expected to fail\", { expectFailure: true }, () => { assert.equal(1, 2); });\ntest(\"skips itself\", (t) => { t.skip(\"no\"); });\nconst skip = true;\ntest(\"a shorthand skip\", { skip }, () => {});\ntest(`a template name`, () => {});\n// ast-grep-ign0re: typescript-test\ntest(\"a name with \\\"quotes\\\" inside\", () => {});\n","range":{"byteOffset":{"start":0,"end":762},"start":{"line":0,"column":0},"end":{"line":27,"column":0}},"style":"primary"}]}
 {"text":"// ast-grep-ign0re: typescript-test","range":{"byteOffset":{"start":677,"end":712},"start":{"line":25,"column":0},"end":{"line":25,"column":35}},"file":"facts.test.ts","lines":"// ast-grep-ign0re: typescript-test","charCount":{"leading":0,"trailing":0},"language":"TypeScript","ruleId":"typescript-ignored","severity":"hint","note":null,"message":"","labels":[{"text":"// ast-grep-ign0re: typescript-test","range":{"byteOffset":{"start":677,"end":712},"start":{"line":25,"column":0},"end":{"line":25,"column":35}},"style":"primary"}]}

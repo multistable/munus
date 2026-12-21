@@ -9,7 +9,7 @@ use crate::fake::{Answer, Fake, exits, run, tool_lines};
 use crate::{Member, tree};
 
 /// Where the stage has Node write its report.
-const REPORT: &str = "/r/target/xtask/node/sdk-typescript.xml";
+pub const REPORT: &str = "/r/target/xtask/node/sdk-typescript.xml";
 
 /// Node's report of a run whose two cases passed.
 const PASSED: &str = include_str!("cases/node/pass.xml");
@@ -42,20 +42,20 @@ const EXPECTED_SCAN: &str = include_str!("cases/node/expect-scan.txt");
 
 /// Node's report of a run whose case `a case past four seconds`, at line 5 of `tests/slow.test.ts`,
 /// waited 4.5 seconds, beside the two cases of `tests/pass.test.ts`; Node exited 0.
-const SLOW: &str = include_str!("cases/node/slow.xml");
+pub const SLOW: &str = include_str!("cases/node/slow.xml");
 
 /// What ast-grep 0.51.3 printed for the facts' rules over the two files of [`SLOW`]'s run.
-const SLOW_SCAN: &str = include_str!("cases/node/slow-scan.txt");
+pub const SLOW_SCAN: &str = include_str!("cases/node/slow-scan.txt");
 
 /// Node's report of that case run alone, by its file and its whole name, as the stage runs it.
-const ALONE: &str = include_str!("cases/node/alone.xml");
+pub const ALONE: &str = include_str!("cases/node/alone.xml");
 
 /// Where the stage has Node write the report of a case run alone.
-const ALONE_REPORT: &str = "/r/target/xtask/node/sdk-typescript-alone.xml";
+pub const ALONE_REPORT: &str = "/r/target/xtask/node/sdk-typescript-alone.xml";
 
 /// The tree in git with the member, a change of one of its files, the program built, and Node
 /// writing `report`.
-fn member(report: &str) -> Fake {
+pub fn member(report: &str) -> Fake {
     tree("M\0sdk/typescript/src/index.ts\0", Member::Held).with_file(REPORT, report)
 }
 

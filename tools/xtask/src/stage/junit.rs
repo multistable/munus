@@ -491,6 +491,27 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
         assert_eq!(cases[0].took, Duration::from_millis(4500));
     }
 
+    /// A case whose `file` cannot be read makes its report's times unreadable, as
+    /// its name or its class does, rather than a case with no file.
+    ///
+    /// Scenario: a report of two cases of 4.5 seconds, the second naming its file
+    /// by `&nowhere;`, an entity that XML does not know.
+    ///
+    /// Expected behavior:
+    /// - the times are refused, with the reason that opens with ``the attribute
+    ///   `file` cannot be read:``.
+    #[test]
+    fn a_case_whose_file_cannot_be_read_makes_the_times_unreadable() {
+        let xml = r#"<testcase name="a" classname="b" time="4.5" file="/r/a.test.ts"/><testcase name="c" classname="d" time="4.5" file="&nowhere;"/>"#;
+
+        let refused = timed(xml).expect_err("the second file holds an unknown entity");
+
+        assert!(
+            refused.starts_with("the attribute `file` cannot be read:"),
+            "{refused}"
+        );
+    }
+
     /// A report that is not well formed is refused.
     ///
     /// Scenario: a report whose `failure` element is never closed.

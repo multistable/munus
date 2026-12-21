@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `TEST-016` in TypeScript: the facts of a member's tests that ast-grep gives, from
-//! `cases/known/facts-typescript.txt`: a sample file, and what ast-grep 0.51.3 printed for it with
-//! the rules of the facts and of TypeScript, as the reader runs it.
+//! `cases/known/facts-typescript.txt`: a sample file, the rules of the facts for TypeScript as they
+//! were when it was recorded, and what ast-grep 0.51.3 printed for it with them, as the reader runs
+//! it.
 
+use xtask::known::facts::rules::TYPESCRIPT;
 use xtask::known::facts::{Test, read};
 
 /// The test that its string names `said`, its name that text with each space as `_`.
@@ -64,4 +66,24 @@ fn each_top_level_typescript_test_has_its_name_its_oracles_and_its_skip() {
             .collect::<Vec<u32>>(),
         [26]
     );
+}
+
+/// The sample was scanned with the TypeScript rules that the reader gives today, so that a change
+/// to their text, such as the form of a skip it reads, is recorded again before its tests pass.
+///
+/// Scenario: the rules of the facts for TypeScript that the case holds, and [`TYPESCRIPT`], the
+/// text of the rules that the reader joins to the others for a scan of a TypeScript file.
+///
+/// Expected behavior:
+/// - the two are the same text, so that the reading of each form the sample holds, such as the
+///   `t.skip("no")` at line 22, is held by the case's scan.
+#[test]
+fn the_case_was_scanned_with_the_typescript_rules_that_the_reader_gives() {
+    let case = include_str!("../cases/known/facts-typescript.txt");
+    let (_, rest) = case
+        .split_once("\n=== rules of TypeScript\n")
+        .unwrap_or_default();
+    let (rules, _) = rest.split_once("=== $ ").unwrap_or_default();
+
+    assert_eq!(rules, TYPESCRIPT);
 }
