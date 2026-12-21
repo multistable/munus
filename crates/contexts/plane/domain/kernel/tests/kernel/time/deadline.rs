@@ -189,7 +189,9 @@ fn a_task_closed_from_any_open_position_keeps_when_its_seat_first_took_it_on() {
             taken_on: Some(Time(5)),
             ..taken
         }),
-        other => panic!("not taken: {other:?}"),
+        other @ (Task::Gated(_) | Task::Waiting(_) | Task::Working(_) | Task::Closed(_)) => {
+            panic!("not taken: {other:?}")
+        }
     };
     let endings = [
         Ending::Canceled(Canceled::Party),
@@ -199,7 +201,7 @@ fn a_task_closed_from_any_open_position_keeps_when_its_seat_first_took_it_on() {
     ];
 
     let kept = |task: &Task| {
-        endings.clone().map(
+        endings.map(
             |ending| match ending::closed(task.clone(), ending, Time(10)) {
                 Ok(Task::Closed(closed)) => closed.taken_on,
                 other @ (Ok(
