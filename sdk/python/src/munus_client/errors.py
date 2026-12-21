@@ -86,19 +86,23 @@ class DoorRefused(MunusError):
 
 class BellRefused(DoorRefused):
     """A door's bell that its checks refuse (`door.Door.bell`): the plane reads the refusal as no
-    reply, and rings again on its schedule."""
+    reply, and rings again on its schedule. `door.Door.came` raises it too for what came before its
+    kind is read, a bell or a wake's call alike, and for a body that is no call."""
 
 
 class BellUnsigned(BellRefused):
     """The bell's `authorization` is not a bearer token, or its token is not one the door's check
-    lets in: it may not be the plane's."""
+    lets in: it may not be the plane's. From `door.Door.came`, it is said of a bell or a call alike,
+    since the token is judged before the body is read."""
 
     status = 401
 
 
 class BellAltered(BellRefused):
     """The bell's `content-digest` is missing, or is not its body's: the body did not arrive as it
-    was sent. The digest is no signature: only the token says the bell is munus's."""
+    was sent. The digest is no signature: only the token says the bell is munus's. From
+    `door.Door.came`, it is said of a bell or a call alike, since the digest is judged before the
+    body is read."""
 
 
 class BellMalformed(BellRefused):

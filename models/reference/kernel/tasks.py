@@ -592,6 +592,24 @@ def _receipt(w, ref, outcome):
         w.__dict__.setdefault("outcomes", {}).setdefault(ref, outcome)
 
 
+def root(w, ref):
+    """§4.7, §13: the one id a receipt names for what an act opened or holds. The model holds the copies a send opened
+    with no line, at one seat, across a selection or at a plan's apply, as the list of their tasks; their root is the
+    message they carry. Any other ref is its own, and so is the list in a world that keeps no message as a kind of fact
+    (H2's), where the copies carry their content and have no root to name."""
+    if not isinstance(ref, list):
+        return ref
+    return w.tasks[ref[0]].get("message", ref)
+
+
+def _became(w, gid, ref):
+    """§8.1 step 2: a gated act, once it passed, is recorded under the id it was made under as what its pass opened,
+    `ref`, so that a retry under that id is answered with it, and another act under it is refused naming it."""
+    for key, (digest, kind, recorded) in list(w.ids.items()):
+        if recorded == gid:
+            w.ids[key] = (digest, kind, ref)
+
+
 def _said(turn):
     """§1.1, §10: what an act that opens a task said of its turn, a turn's name or `none`, is in its entry's
     `declared`; an act that said nothing of it states nothing."""
@@ -698,19 +716,21 @@ def _open_now(w, v, seats=None, for_=None):
         + ([dict(kind="set", id=sid)] if sid else [])    # §1.1: every fact the entry made
     if sid:
         w.sets[sid]["copies"] = tids
-    ref = sid or tids[0]
+    opened = sid or (tids[0] if len(tids) == 1 else tids)   # its set under a line, its one task, or its copies
+    ref = root(w, opened)                             # by one id: the root of several copies (§4.7)
     if v.get("id_"):                                  # §8.1 step 2: what a gated act became carries its recorded outcome
         _receipt(w, ref, "gated")
+        _became(w, v["id_"], ref)
     if v.get("id_") and v.get("wake_asked"):          # §8.4 rule 7: a wake asked on a gated send is decided at its pass
         from .wakes import decide_at_pass
-        decide_at_pass(w, v, ref)
+        decide_at_pass(w, v, sid or tids[0])
     if v["id"]:
         w.ids[(v["principal"], v["as_seat"], v["id"])] = (v.get("act_digest", v["digest"]), "task", ref)
         w.outside["task_ids"].setdefault((v["principal"], v["as_seat"], v["id"]), []).append(ref)
     if v["capacity"]:
         work(w, v["capacity"])
-    w.outside["took_effect"].append(dict(act="send", task=ref, capacity_live=(not v["capacity"]) or w.bindings[v["capacity"]]["live"]))
-    return ref if (sid or len(tids) == 1) else tids
+    w.outside["took_effect"].append(dict(act="send", task=sid or tids[0], capacity_live=(not v["capacity"]) or w.bindings[v["capacity"]]["live"]))
+    return opened
 
 
 def _join(w, v):
@@ -1484,13 +1504,16 @@ def plan_capacity(w, principal, as_seat, digest):
 def apply_plan(w, principal, as_seat, digest):
     """The author's own `apply` of exactly that digest. A plan's record stays once it no longer waits, and an apply
     after that is told how it stopped: `passed`, `expired`, or the code it ended with (§5)."""
-    p = getattr(w, "plans", {}).get((as_seat, digest))
-    if p is None or p["principal"] != principal:
-        w.refuse("plan_digest", digest=digest)
     w = w.clone()
-    p = w.plans[(as_seat, digest)]
-    _made_as_attended(w, principal, as_seat, p.get("gid"))   # §8.1 step 3 before step 4: an expiry due is not
-    g = w.gated.get(p.get("gid"))                     # recorded for it; then the seat again, the apply its author's act
+    p = getattr(w, "plans", {}).get((as_seat, digest))
+    if p is not None and p["principal"] != principal:  # another's plan is as none (§8.1, "Whose before what")
+        p = None
+    # §8.1, "Which refusal": the seat it is made as before any lookup. Step 3 before step 4, where an expiry due is not
+    # recorded for the plan; then the seat again, the apply its author's act; then the plan it names (step 5)
+    _made_as_attended(w, principal, as_seat, p and p.get("gid"))
+    if p is None:
+        w.refuse("plan_digest", digest=digest)
+    g = w.gated.get(p.get("gid"))
     if g is not None and g["state"] != "waiting":     # what it held was released, or given to its tasks
         w.refuse("plan_ended", state=p.get("code") if g["state"] == "ended" else g["state"])
     if g is not None and not read_again(w, g, p["gid"], repeats=False):   # §5: its capacity, as at any gated act's pass

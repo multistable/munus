@@ -46,6 +46,9 @@ const GATED: &str = "a retry of a gated act, which may have passed since (§8.1,
 const NOTHING: &str = "another act under the id of an act that answered with no fact, whose \
                        refusal names what that act refers to";
 
+/// The words of another act under the id of a send under a line, whose refusal would name its set.
+const LINED: &str = "a refusal of another act under the id of a send under a line";
+
 /// The fault of a send recorded as making nothing.
 const NAMELESS: Fault = Fault("a send recorded of no fact");
 
@@ -157,13 +160,16 @@ fn failed(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Verdict, St
 }
 
 /// Returns what the act whose own entry is `own` refers to, as its answer named it: the hold or
-/// the task a take took, the task a send to one seat opened or the message that joined one; none
-/// for an act that answered with nothing (§8.1, step 2).
+/// the task a take took; the task a send to one seat opened, the message of the several copies a
+/// send opened with no line, their root (§4.7), or the message that joined one; none for an act
+/// that answered with nothing (§8.1, step 2). A send's entry names its message, each task, then
+/// its set (§1.1), so a send that opened more than one fact is under a line where the last of
+/// them is a set.
 ///
 /// # Errors
 ///
-/// [`Stop::NotBuilt`] for a send whose entry does not say which one fact it answered with, or an
-/// ask; [`Stop::Fault`] for an entry of the plane's; as [`joined`].
+/// [`Stop::Ask`] where whether a send's last fact is a set is not known; [`Stop::NotBuilt`] for a
+/// send under a line, or an ask; [`Stop::Fault`] for an entry of the plane's; as [`joined`].
 fn refers(own: &Entry, round: &mut Round<'_>) -> Result<Option<Id>, Stop> {
     match own.act {
         Act::Take => Ok(own.effects.first().map(|effect| effect.fact.clone())),
@@ -171,9 +177,10 @@ fn refers(own: &Entry, round: &mut Round<'_>) -> Result<Option<Id>, Stop> {
             [_message, task] => Ok(Some(task.fact.clone())),
             [] => Err(Stop::Fault(NAMELESS)),
             [task] => joined(own, &task.fact, round).map(|(message, _)| Some(message)),
-            [_, _, _, ..] => Err(Stop::NotBuilt(NotBuilt(
-                "a refusal of another act under the id of a send that opened several tasks",
-            ))),
+            [message, _, .., last] => match round.need::<kind::Set>(last.fact.clone())? {
+                Some(_) => Err(Stop::NotBuilt(NotBuilt(LINED))),
+                None => Ok(Some(message.fact.clone())),
+            },
         },
         Act::Ask => Err(Stop::NotBuilt(NotBuilt(ASKED))),
         Act::Hand
@@ -288,7 +295,7 @@ fn answered(made: &Made, own: &Entry, round: &mut Round<'_>) -> Result<Option<Re
 ///
 /// As [`answered`] for a send.
 fn sent(send: &Send, own: &Entry, round: &mut Round<'_>) -> Result<Option<Receipt>, Stop> {
-    let made_facts = match own.effects.as_slice() {
+    let (message, made_facts) = match own.effects.as_slice() {
         [] => return Err(Stop::Fault(NAMELESS)),
         [task] => {
             let (message, wake) = joined(own, &task.fact, round)?;
@@ -299,11 +306,11 @@ fn sent(send: &Send, own: &Entry, round: &mut Round<'_>) -> Result<Option<Receip
                 incarnation: None,
             }));
         }
-        [_message, made_facts @ ..] => made_facts,
+        [message, made_facts @ ..] => (&message.fact, made_facts),
     };
     let mut ids: Vec<Id> = made_facts.iter().map(|made| made.fact.clone()).collect();
     let set = send.set.as_ref().and_then(|_| ids.pop());
-    let mut receipt = opens::receipt(&ids, set.as_ref(), &send.to);
+    let mut receipt = opens::receipt(message, &ids, set.as_ref(), &send.to);
     if let ([task], None, Addressed::Seat(_)) = (ids.as_slice(), &set, &send.to) {
         let found = round.need::<kind::Task>(task.clone())?;
         receipt.wake = found.as_ref().and_then(|found| woken(found, task));

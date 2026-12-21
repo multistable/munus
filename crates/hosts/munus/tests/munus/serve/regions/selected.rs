@@ -13,7 +13,9 @@ use std::time::Duration;
 
 use client::Client;
 use serde_json::{Value, json};
-use wire::{MadeAs, Open, Position, Read, Seen, Selection, Signal, Signalled, Text, Thing, Waited};
+use wire::{
+    FactKind, MadeAs, Open, Position, Read, Seen, Selection, Signal, Signalled, Text, Thing, Waited,
+};
 
 use super::super::drain::eventually;
 use super::super::running::{RULE, Running, WITHIN, act, dev, registration};
@@ -184,14 +186,26 @@ fn keys() -> Vec<String> {
         .collect()
 }
 
-/// Returns ana's one send of `status?` to each of `keys`, and the tasks its receipt opened.
-fn sent(ana: &Client, keys: &[String]) -> Vec<String> {
+/// Returns ana's one send of `status?` to each of `keys`: what its receipt opened, by kind and id;
+/// and the tasks it opened, one at each key in the send's order, `task-1` first, as the plane numbers
+/// them in a space where nothing was opened before.
+fn sent(ana: &Client, keys: &[String]) -> (Vec<(Open<FactKind>, String)>, Vec<String>) {
     let send = json!({"id": "a1", "act": "send", "as": {"seat": "agent/ana"},
         "declared": [keys], "content": "status?"});
     let receipt = ana.act(&dev(), &act(&send.to_string())).unwrap();
-    (receipt.opened.iter())
-        .map(|opened| opened.fact.as_str().to_owned())
-        .collect()
+    let opened = (receipt.opened.iter())
+        .map(|opened| (opened.kind.clone(), opened.fact.as_str().to_owned()))
+        .collect();
+    (
+        opened,
+        (1..=keys.len()).map(|n| format!("task-{n}")).collect(),
+    )
+}
+
+/// What a send to several keys opened, as its receipt names it: `message-1`, the root of its
+/// copies (§4.7).
+fn root() -> Vec<(Open<FactKind>, String)> {
+    vec![(Open::Known(FactKind::Message), "message-1".to_owned())]
 }
 
 /// Returns each pair of a bell's task and its address, sorted.
@@ -247,8 +261,9 @@ fn addresses(seen: &[Seen]) -> Vec<Option<&str>> {
 /// the message (§3.4, §4.7, §8.3, §8.4).
 ///
 /// Expected behavior:
-/// - the receipt opens twenty tasks; the door is rung each once, at the address it was opened for,
-///   and never held more than three at once, three before it answered and no fourth;
+/// - the receipt names `message-1`, the root of its twenty tasks; the door is rung each once, for
+///   `task-1` to `task-20` at the address of each in the send's order, and never held more than
+///   three at once, three before it answered and no fourth;
 /// - the wait lists twenty tasks, each with its `to`, in the send's order;
 /// - the turn shows the message with its `selection`, the digest of the twenty addresses in their
 ///   order and the count 20, and no `to`, and the read lists the twenty addresses in their order.
@@ -258,7 +273,7 @@ fn twenty_addresses_behind_one_door_are_each_rung_once_and_read_as_one_selection
     let (_running, ana, runtime) = served(&door);
     let keys = keys();
 
-    let tasks = sent(&ana, &keys);
+    let (opened, tasks) = sent(&ana, &keys);
     let (bells, past) = rung(&door);
     let pulled_taken = taken(&ana, &tasks[7]);
     let Seen::Task(first) = read(
@@ -276,7 +291,7 @@ fn twenty_addresses_behind_one_door_are_each_rung_once_and_read_as_one_selection
     let pulled = signalled(&runtime, &pull);
     let seen = read(&runtime, &keys[7], Thing::Message(message));
 
-    assert_eq!(tasks.len(), ADDRESSES);
+    assert_eq!(opened, root());
     assert_eq!(
         rung_at(&bells),
         sorted(tasks.iter().cloned().zip(keys.iter().cloned()))
@@ -314,7 +329,8 @@ fn twenty_addresses_behind_one_door_are_each_rung_once_and_read_as_one_selection
 /// in one act.
 ///
 /// Expected behavior:
-/// - each of the twenty keys is rung once, at the task opened for it, `k05` among them;
+/// - the receipt names `message-1`; each of the twenty keys is rung once, for the task opened for
+///   it in the send's order, `k05` among them;
 /// - no key is rung again within the quiet that follows.
 #[test]
 fn one_failing_hand_strands_no_other_key() {
@@ -323,10 +339,11 @@ fn one_failing_hand_strands_no_other_key() {
     let (_running, ana, _runtime) = served(&door);
     let keys = keys();
 
-    let tasks = sent(&ana, &keys);
+    let (opened, tasks) = sent(&ana, &keys);
     let bells: Vec<Value> = (0..ADDRESSES).map_while(|_| door.next(WITHIN)).collect();
     let again = door.next(QUIET);
 
+    assert_eq!(opened, root());
     assert_eq!(
         rung_at(&bells),
         sorted(tasks.iter().cloned().zip(keys.iter().cloned()))

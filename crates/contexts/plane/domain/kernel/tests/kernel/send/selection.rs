@@ -82,7 +82,8 @@ pub(crate) fn ruled(code: &str, rule: &str) -> Refusal {
 }
 
 /// A send to a selection opens, in one entry, its one message to the selection and a task at each
-/// of its seats, in the order stated, and its receipt names the tasks with no outcome.
+/// of its seats, in the order stated, and its receipt names the message, their root, with no
+/// outcome.
 ///
 /// Scenario: in a space of the agents ana, bo, cy and di, ana sends `x` to the selection of
 /// `agent/cy`, `agent/bo` and `agent/di`, in that order, with no line (§4.7; §13, the reads of a
@@ -97,7 +98,7 @@ pub(crate) fn ruled(code: &str, rule: &str) -> Refusal {
 /// - `task-1` is at `agent/cy`, `task-2` at `agent/bo` and `task-3` at `agent/di`, each a task of
 ///   `message-1` whose envelope names its own address as owing;
 /// - each is served to its own address's head as a `task`;
-/// - its receipt refers to `task-1`, `task-2` and `task-3`, in order, with no outcome.
+/// - its receipt refers to `message-1`, the copies' root, with no outcome.
 #[test]
 fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_selection() {
     let mut world = World::new(&AGENTS, &[]);
@@ -158,7 +159,7 @@ fn a_send_to_a_selection_opens_a_task_at_each_seat_and_one_message_to_the_select
     assert_eq!(
         sent.receipt,
         Some(Receipt {
-            refers: Referred::Several(vec![id("task-1"), id("task-2"), id("task-3")]),
+            refers: Referred::Message(id("message-1")),
             outcome: None,
             wake: None,
             incarnation: None,

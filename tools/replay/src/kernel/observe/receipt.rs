@@ -12,7 +12,6 @@ pub fn said(receipt: &Receipt) -> Value {
     let mut said = Map::new();
     let refers = match &receipt.refers {
         Referred::One(id) | Referred::Message(id) => json!(id.0),
-        Referred::Several(ids) => json!(ids.iter().map(|id| id.0.as_str()).collect::<Vec<_>>()),
         Referred::Plan(planned) => return plan(planned),
     };
     said.insert("ref".to_owned(), refers);

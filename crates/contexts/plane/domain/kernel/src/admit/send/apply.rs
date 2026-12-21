@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An `apply` of a plan (§5; §8.1): its author's own word on a plan's digest, which is the plan's
-//! pass. Its checks in order: the plan that the seat it is made as last made under that digest,
-//! made by its own principal, or refused `plan_digest`, recording nothing; then that seat, after
-//! what fell due on its author's own chain (`not_holder`, which leaves the plan waiting); then how
-//! the plan stands: one that passed, ended, or whose expiry has come is refused `plan_ended`, with
-//! how it stopped waiting. An expiry come is recorded by the courier alone, never on an apply's
-//! way, since a gated act is no fact of its author's own.
+//! pass. Its checks in order, the seat before any lookup (§8.1, "Which refusal"): the seat it is
+//! made as, which it names, or refused `not_holder`, recording nothing, and again after what fell
+//! due on its author's own chain (`not_holder`, which leaves the plan waiting); then the plan that
+//! seat last made under that digest, made by its own principal, or refused `plan_digest`, with
+//! what fell due on its author's chain; then how the plan stands: one that passed, ended, or
+//! whose expiry has come is refused `plan_ended`, with how it stopped waiting. An expiry come is
+//! recorded by the courier alone, never on an apply's way, since a gated act is no fact of its
+//! author's own.
 //!
 //! Then the pass: the plan read again as the selection it holds, under the turn and the parent its
 //! making fixed, which are not read again; the lookups of its addresses, its shape, the repeats
@@ -127,14 +129,7 @@ pub fn checks(
         )));
     }
     let Some(seat) = &made.seat else {
-        return Ok(refused(UNPLANNED, None));
-    };
-    let found = round.need::<kind::Plan>((seat.clone(), digest.clone()))?;
-    let Some(found) = found
-        .as_ref()
-        .filter(|found| crate::parties::principal(gated::author(found)) == Some(principal))
-    else {
-        return Ok(refused(UNPLANNED, None));
+        return Ok(refused("not_holder", None));
     };
     let (author, registrations) = match by_seat(seat, principal, round)? {
         Ok(seated) => seated,
@@ -143,6 +138,13 @@ pub fn checks(
     let (at, fallen) = match due::survived(Some(&(seat, registrations)), now, round)? {
         Ok(survived) => survived,
         Err(not_holder) => return Ok(not_holder),
+    };
+    let found = round.need::<kind::Plan>((seat.clone(), digest.clone()))?;
+    let Some(found) = found
+        .as_ref()
+        .filter(|found| crate::parties::principal(gated::author(found)) == Some(principal))
+    else {
+        return Ok(fallen.carried(refused(UNPLANNED, None)));
     };
     let waiting = match found {
         Gated::Waiting(waiting) if expiry::come(waiting, now).is_none() => waiting.clone(),
