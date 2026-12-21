@@ -9,6 +9,8 @@
 //! entry, and 120 of them take longer on Postgres than a test may (TEST-027). An apply whose answer
 //! was lost across a kill is `restarted/planned.rs`'s.
 
+use std::time::Duration;
+
 use client::{Class, Client, Failure};
 use serde_json::{Value, json};
 use wire::{MadeAs, Open, Position, Read, Receipt, Seen, Signal, Text, Thing, Waited};
@@ -40,6 +42,11 @@ const ONE: &str =
 /// each; those rung by then where fewer came.
 fn rung(door: &Door, count: usize) -> Vec<Value> {
     (0..count).map_while(|_| door.next()).collect()
+}
+
+/// Returns the body of the next bell `door` is rung within `within`; none where none came by then.
+pub fn quiet(door: &Door, within: Duration) -> Option<Value> {
+    door.bells.recv_timeout(within).ok()
 }
 
 /// Returns the keys the plan names, `review/cases/k000` first, in its order.
@@ -84,15 +91,24 @@ pub fn read(client: &Client, who: &str, of: Thing) -> Seen {
     client.read(&dev(), &Read::new(made_as, of)).unwrap()
 }
 
-/// What `who` sees, as `agent/<who>`, of the message of `task-1`, on a wait of no second: each task
-/// of its, in its order, with its address and its position.
+/// How long a wait that lists the plan's 120 tasks may take to be answered, longer than a call of
+/// one: on Postgres, under load, it may take past the 2 s a test's client allows a call.
+const LISTING: Duration = Duration::from_secs(10);
+
+/// What `who` sees, as `agent/<who>`, of the message of `task-1`, on a wait of no second answered
+/// within [`LISTING`]: each task of its, in its order, with its address and its position.
 pub fn listed(client: &Client, who: &str) -> Vec<(String, String)> {
     let Seen::Task(first) = read(client, who, Thing::Task(Text::new("task-1").unwrap())) else {
         panic!("{who} sees no task-1");
     };
     let made_as = MadeAs::Seat(Text::new(&format!("agent/{who}")).unwrap());
     let wait = Read::new(made_as, Thing::Message(first.message.unwrap()));
-    let seen = match client.wait(&dev(), &wait, 0).unwrap() {
+    let seen = match client
+        .clone()
+        .deadline(LISTING)
+        .wait(&dev(), &wait, 0)
+        .unwrap()
+    {
         Waited::Ended(seen)
         | Waited::Asked(seen)
         | Waited::Waiting(seen)

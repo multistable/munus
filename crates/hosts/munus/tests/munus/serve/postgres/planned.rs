@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A plan of a send to a hundred and twenty keys, through the built program on Postgres: the
-//! journey of `regions/planned.rs`, and the restart of `restarted/planned.rs`, on the other store,
-//! with no door: each hand is an entry, and 120 of them take longer on Postgres than a test may
-//! (TEST-027).
+//! journey of `regions/planned.rs` and the restart of `restarted/planned.rs`, on the other store,
+//! with no door. Each hand is an entry, and on Postgres even the restart's two take it past the
+//! 4 s a test may take (TEST-027).
 
 use std::path::PathBuf;
 
@@ -58,12 +58,13 @@ fn a_plan_of_120_keys_is_applied_by_its_author_alone_on_postgres() {
 /// - before the kill, the plan passed, and each of its 120 tasks waits;
 /// - after it, the two retries under the apply's id are answered the same bytes;
 /// - the wait on the message lists 120 tasks, each at its key in the plan's order, and `task-121`
-///   is nothing.
+///   is nothing; no door is rung.
 #[test]
 fn an_apply_whose_answer_was_lost_across_a_kill_opens_nothing_twice_on_postgres() {
     let folder = migrated_in("applied");
+    let start = || Running::start_in(&folder, &["--config", "munus.toml"]);
 
-    let came = applied_across_a_kill(|| Running::start_in(&folder, &["--config", "munus.toml"]));
+    let came = applied_across_a_kill(start, Handed::Never);
 
-    assert_eq!(came, applied_once());
+    assert_eq!(came, applied_once(Handed::Never));
 }
