@@ -4,5 +4,6 @@
 //! [`pytest`], for a model, a client or an example in Python. A client's
 //! suite runs the program that [`program`] builds and names to it.
 
+pub mod node;
 pub mod program;
 pub mod pytest;

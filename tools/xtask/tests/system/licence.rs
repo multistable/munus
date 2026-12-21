@@ -81,6 +81,7 @@ fn checked(root: &Path, listed: &'static str) -> (Outcome, Machine) {
         cargo: "cargo".to_owned(),
         packages: Vec::new(),
         models: Vec::new(),
+        node_projects: Vec::new(),
         pins: vec![Pin {
             tool: "reuse".to_owned(),
             version: "6.3.0".to_owned(),

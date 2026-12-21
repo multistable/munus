@@ -82,6 +82,9 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
     for model in &context.models {
         stages.push(Box::new(suites::pytest::Pytest::new(model)));
     }
+    for project in &context.node_projects {
+        stages.push(Box::new(suites::node::Node::new(project)));
+    }
     stages
 }
 

@@ -70,6 +70,7 @@ fn started(stage: &dyn Stage, program: &str) -> Option<Invocation> {
         cargo: "cargo".to_owned(),
         packages: Vec::new(),
         models: Vec::new(),
+        node_projects: Vec::new(),
         pins: Vec::new(),
         home: "tools/xtask".to_owned(),
         change: Change::Unknown(String::new()),

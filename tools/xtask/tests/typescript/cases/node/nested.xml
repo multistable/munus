@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testsuite name="a group" time="0.000987" disabled="0" errors="0" tests="2" failures="0" skipped="0" timestamp="2026-12-21T00:37:34.973Z" hostname="localhost">
+		<testcase name="a case in the group" time="0.000272" classname="a group" file="/r/sdk/typescript/tests/nested.test.ts"/>
+		<testsuite name="an inner group" time="0.000129" disabled="0" errors="0" tests="1" failures="0" skipped="0" timestamp="2026-12-21T00:37:34.970Z" hostname="localhost">
+			<testcase name="a case in the inner group" time="0.000055" classname="a group.an inner group" file="/r/sdk/typescript/tests/nested.test.ts"/>
+		</testsuite>
+	</testsuite>
+	<testsuite name="a suite" time="0.000075" disabled="0" errors="0" tests="1" failures="0" skipped="0" timestamp="2026-12-21T00:37:34.973Z" hostname="localhost">
+		<testcase name="a case in the suite" time="0.000033" classname="a suite" file="/r/sdk/typescript/tests/nested.test.ts"/>
+	</testsuite>
+	<testcase name="a skipped group" time="0.000016" classname="test" file="/r/sdk/typescript/tests/nested.test.ts">
+		<skipped type="skipped" message="true"/>
+	</testcase>
+	<testsuite name="a case with subtests" time="0.000150" disabled="0" errors="0" tests="1" failures="0" skipped="0" timestamp="2026-12-21T00:37:34.973Z" hostname="localhost">
+		<testcase name="a subtest" time="0.000044" classname="a case with subtests" file="/r/sdk/typescript/tests/nested.test.ts"/>
+	</testsuite>
+	<testcase name="a case named the same" time="0.000035" classname="test" file="/r/sdk/typescript/tests/nested.test.ts"/>
+	<testsuite name="another group" time="0.000065" disabled="0" errors="0" tests="1" failures="0" skipped="0" timestamp="2026-12-21T00:37:34.974Z" hostname="localhost">
+		<testcase name="a case named the same" time="0.000024" classname="another group" file="/r/sdk/typescript/tests/nested.test.ts"/>
+	</testsuite>
+	<!-- tests 7 -->
+	<!-- suites 5 -->
+	<!-- pass 7 -->
+	<!-- fail 0 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 69.64725 -->
+</testsuites>

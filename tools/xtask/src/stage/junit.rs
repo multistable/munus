@@ -4,7 +4,8 @@
 //!
 //! A case is a `<testcase>`; it failed when it holds a `<failure>` or an
 //! `<error>`, whose `message` and text, CDATA and references included, are
-//! kept as the report says them.
+//! kept as the report says them, and it did not run when it holds a
+//! `<skipped>`.
 
 use std::borrow::Cow;
 use std::time::Duration;
@@ -136,6 +137,69 @@ fn attribute(tag: &BytesStart<'_>, name: &str) -> Result<Option<String>, String>
                 .map_err(|error| format!("the attribute `{name}` cannot be read: {error}"))
         })
         .transpose()
+}
+
+/// Holds one case that its run skipped, or left to do.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Skipped {
+    /// The case's `name`.
+    pub name: String,
+    /// The file that the report names in `file`.
+    pub file: Option<String>,
+    /// The `<skipped>`'s `type`, such as Node's `skipped` or `todo`.
+    pub kind: String,
+    /// The `<skipped>`'s `message`.
+    pub message: String,
+}
+
+/// Returns every case of `xml` that holds a `<skipped>`, with its type and message.
+///
+/// # Errors
+///
+/// Returns the reader's reason, with its position, when `xml` is not well
+/// formed.
+pub fn skipped(xml: &str) -> Result<Vec<Skipped>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut found = Vec::new();
+    let mut case: Option<Skipped> = None;
+    loop {
+        let event = reader.read_event().map_err(|error| {
+            format!(
+                "the report is not well formed at byte {}: {error}",
+                reader.error_position()
+            )
+        })?;
+        match event {
+            Event::Eof => return Ok(found),
+            Event::Start(tag) if is(&tag, "testcase") => {
+                case = Some(Skipped {
+                    name: attribute(&tag, "name")?.unwrap_or_default(),
+                    file: attribute(&tag, "file")?,
+                    ..Skipped::default()
+                });
+            }
+            Event::End(tag) if tag.name().as_ref() == "testcase" => case = None,
+            Event::Start(tag) | Event::Empty(tag) if is(&tag, "skipped") => {
+                if let Some(mut skipped) = case.take() {
+                    skipped.kind = attribute(&tag, "type")?.unwrap_or_default();
+                    skipped.message = attribute(&tag, "message")?.unwrap_or_default();
+                    found.push(skipped);
+                }
+            }
+            // Every other event, such as a case with no `<skipped>`, carries
+            // nothing that a skipped case is read from.
+            Event::Start(_)
+            | Event::End(_)
+            | Event::Empty(_)
+            | Event::Text(_)
+            | Event::CData(_)
+            | Event::Comment(_)
+            | Event::Decl(_)
+            | Event::PI(_)
+            | Event::DocType(_)
+            | Event::GeneralRef(_) => {}
+        }
+    }
 }
 
 /// Holds how long one case of a report ran.

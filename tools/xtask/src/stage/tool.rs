@@ -62,10 +62,25 @@ impl Tool {
     ///
     /// Returns this tool's failure when the report is there and cannot be read.
     pub fn cases(&self, system: &dyn System, report: &Path) -> Result<Vec<Failed>, ToolFailure> {
+        self.report(system, report, junit::failed)
+    }
+
+    /// Returns what `read` reads of the `JUnit` report at `report`, such as
+    /// its skipped cases. No report is nothing read, as for [`Tool::cases`].
+    ///
+    /// # Errors
+    ///
+    /// Returns this tool's failure when the report is there and cannot be read.
+    pub fn report<T>(
+        &self,
+        system: &dyn System,
+        report: &Path,
+        read: fn(&str) -> Result<Vec<T>, String>,
+    ) -> Result<Vec<T>, ToolFailure> {
         let Ok(xml) = system.read(report) else {
             return Ok(Vec::new());
         };
-        junit::failed(&xml).map_err(|why| {
+        read(&xml).map_err(|why| {
             ToolFailure::new(
                 &self.name,
                 &format!("The report `{}` cannot be read: {why}", report.display()),
