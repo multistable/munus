@@ -20,7 +20,7 @@
       "items": {
         "$ref": "#/$defs/Fact"
       },
-      "description": "What it opened or holds, each fact by its kind and its id (§13)."
+      "description": "What it opened or holds, by its kind and its id: one fact at most, the message where it opened a copy at each of several addresses, with no set, which a wait on that message lists (§4.7, §13)."
     },
     "wake": {
       "$ref": "#/$defs/Wake",

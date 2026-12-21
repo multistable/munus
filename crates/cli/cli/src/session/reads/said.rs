@@ -9,6 +9,7 @@ use wire::{Code, NextAction, Outcome, Output, Text};
 
 use crate::bound::ARGUMENT;
 use crate::session::Stopped;
+use crate::session::acts::waits;
 use crate::{Error, shell};
 
 /// The key of the answer that ended a task: in what is seen of the task, its message's id; in what
@@ -113,20 +114,17 @@ pub(super) fn following(answer: Option<&Value>) -> Result<Vec<NextAction>, Error
     )])
 }
 
-/// Returns the wait on the message that `task`, as a read shows it, copies, where `reader`, the seat
-/// that read it, sent it: that wait lists what became of each address the message was sent to,
-/// and is answered to its author alone, so no other reader is offered it.
+/// Returns the read now of the message that `task`, as a read shows it, copies, where `reader`, the
+/// seat that read it, sent it, as a send to a list offers it ([`waits::read_now`]): that wait lists
+/// what became of each address the message was sent to, and is answered to its author alone, so no
+/// other reader is offered it.
 pub(super) fn sent(
     task: Option<&Value>,
     reader: Option<&String>,
 ) -> Result<Vec<NextAction>, Error> {
     let field = |name: &str| task.and_then(|task| task.get(name)).and_then(Value::as_str);
-    let message = field("message").filter(|message| message.chars().count() <= ARGUMENT);
-    match (field("from"), message, reader) {
-        (Some(from), Some(message), Some(reader)) if from == reader => Ok(vec![NextAction::new(
-            Text::new(&shell::line(["wait", message, "--seconds", "0"]))?,
-            Text::new("Read what became of each address the message was sent to")?,
-        )]),
+    match (field("from"), field("message"), reader) {
+        (Some(from), Some(message), Some(reader)) if from == reader => waits::read_now(message),
         _ => Ok(Vec::new()),
     }
 }
