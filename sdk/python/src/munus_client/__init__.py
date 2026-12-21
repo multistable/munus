@@ -4,10 +4,11 @@ reads of the wire's shapes, its typed models generated from the wire's published
 (`munus_client.wire`), and raises the wire's refusals as exceptions of their reasons
 (`munus_client.reasons`), keeping an act's id and bytes across every attempt (`Retry`); a runtime's
 `Turn`, which meets its duty before it attends; and a door's checks of a bell or a wake's call
-(`Door`), and its answers, `reply` and `called`."""
+(`Door`), what came to a door that serves both (`Came`: `BellCame` or `CallCame`), and its answers,
+`reply` and `called`."""
 
 from .client import LONGEST_TOKEN, Client, WaitedWithAnswer
-from .door import Door, called, reply
+from .door import BellCame, CallCame, Came, Door, called, reply
 from .errors import (
     BellAltered,
     BellMalformed,
@@ -37,15 +38,18 @@ __all__ = [
     "REASONS",
     "REFUSALS",
     "BellAltered",
+    "BellCame",
     "BellMalformed",
     "BellRefused",
     "BellStale",
     "BellUnsigned",
     "CallAltered",
+    "CallCame",
     "CallMalformed",
     "CallRefused",
     "CallStale",
     "CallUnsigned",
+    "Came",
     "Client",
     "Door",
     "DoorRefused",
