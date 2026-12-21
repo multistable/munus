@@ -415,8 +415,9 @@ fn each_reason_has_its_one_code() {
 ///   keys alone, as its entry's meaning of `setting` allows;
 /// - `undeclared`'s constructor for an act other than a send carries `nearest` and no
 ///   `address`, as its entry's meaning of `address` allows;
-/// - `invalid_usage`'s constructor that names no option carries `usage` alone, as its entry's
-///   meaning of `option` allows;
+/// - `invalid_usage`, which carries at most one of its keys beyond `usage`, the cause where there
+///   is one, carries `usage` and `option`, `usage` and `words`, `usage` and `characters`, or `usage`
+///   alone, by its four constructors, as its entry's meaning of each allows;
 /// - the refusal's code is its reason's;
 /// - the refusal's message and fix are its reason's.
 #[test]
@@ -427,6 +428,7 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
         let carried: Vec<&str> = (reason.details().iter())
             .chain(reason.also())
             .map(|(key, _)| *key)
+            .filter(|key| *reason != Reason::InvalidUsage || ["usage", "option"].contains(key))
             .collect();
         assert_eq!(keys, carried, "{reason:?}");
         assert_eq!(refusal.code(), reason.code());
@@ -444,8 +446,29 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
     assert_eq!(bare.details().keys().collect::<Vec<_>>(), declared);
     let other = Refusal::undeclared(&[text("agent")]);
     assert_eq!(other.details().keys().collect::<Vec<_>>(), ["nearest"]);
-    let usage = Refusal::invalid_usage(&text("u"));
-    assert_eq!(usage.details().keys().collect::<Vec<_>>(), ["usage"]);
+    let usage = [
+        Refusal::invalid_usage(&text("u")),
+        Refusal::invalid_usage_past_words(&text("u"), &Natural::from(64)),
+        Refusal::invalid_usage_past_characters(&text("u"), &Natural::from(128)),
+    ];
+    let keys = usage.map(|refusal| {
+        let keys = refusal.details().keys().cloned();
+        keys.collect::<Vec<_>>()
+    });
+    assert_eq!(
+        keys,
+        [
+            vec!["usage"],
+            vec!["usage", "words"],
+            vec!["usage", "characters"]
+        ]
+    );
+    let also: Vec<&str> = Reason::InvalidUsage
+        .also()
+        .iter()
+        .map(|(key, _)| *key)
+        .collect();
+    assert_eq!(also, ["option", "words", "characters"]);
 }
 
 /// A reason's fix never repeats its message.

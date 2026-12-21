@@ -232,7 +232,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
             "The value has another type, lies outside the option's range, or is not one of the values that the option allows."
         }
         Reason::InvalidUsage => {
-            "Two options that exclude each other are given together, an option is given twice, a value is given where the command takes none, or a send to a list of addresses is given an option that names what one address is owed, such as `--wake`."
+            "Two options that exclude each other are given together, an option is given twice, a value is given where the command takes none, a send to a list of addresses is given an option that names what one address is owed, such as `--wake`, or the line holds more words than a line may, or a word longer than one may, as a list of many addresses given word by word does."
         }
         Reason::UnknownName => {
             "The name or the path is misspelt, or it belongs to another version of `munus`."

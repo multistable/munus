@@ -11,7 +11,7 @@ mod start;
 
 use serde_json::{Map, Value};
 
-use crate::{Code, Open, Reason, Text};
+use crate::{Code, Natural, Open, Reason, Text};
 
 /// What an output carries when the command did not do what was asked: its `error`, with the code, the reason, the message and the details, and its `fix`.
 ///
@@ -273,6 +273,42 @@ impl Refusal {
     #[must_use]
     pub fn invalid_usage_with(usage: &Text, option: &Text) -> Self {
         Self::invalid_usage(usage).carrying("option", option.as_str())
+    }
+
+    /// Returns the refusal of a command called with more words than a line holds, `words`; `usage`
+    /// is the form it takes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Natural, Refusal, Text};
+    ///
+    /// let usage = Text::new("munus send [<to>…] --text <text>")?;
+    /// let refusal = Refusal::invalid_usage_past_words(&usage, &Natural::from(64));
+    /// assert_eq!(refusal.details()["words"], "64");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn invalid_usage_past_words(usage: &Text, words: &Natural) -> Self {
+        Self::invalid_usage(usage).carrying("words", words.as_str())
+    }
+
+    /// Returns the refusal of a command called with a word longer than one of its line holds,
+    /// `characters`; `usage` is the form it takes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Natural, Refusal, Text};
+    ///
+    /// let usage = Text::new("munus describe [<key>] [<name>]")?;
+    /// let refusal = Refusal::invalid_usage_past_characters(&usage, &Natural::from(128));
+    /// assert_eq!(refusal.details()["characters"], "128");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn invalid_usage_past_characters(usage: &Text, characters: &Natural) -> Self {
+        Self::invalid_usage(usage).carrying("characters", characters.as_str())
     }
 
     /// Returns the refusal of a `describe` whose name is neither a path of the tree nor a registered name.

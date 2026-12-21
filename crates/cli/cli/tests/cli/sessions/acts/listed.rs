@@ -344,3 +344,39 @@ fn a_send_to_a_list_sent_again_is_offered_the_read_now_of_its_message() -> Resul
     );
     Ok(())
 }
+
+/// A send to more addresses than a line holds as words is refused before any call, naming the bound
+/// on a line's words and its value, and its next action is `send`'s help, whose template names
+/// `--to-file`; the same list in a file is sent.
+///
+/// Scenario: in a place whose session is `ana`'s, `munus send` to 62 addresses, `agent/k0` to
+/// `agent/k61`, with `--text status`, 65 words after the program's name; then `--to-file
+/// many.txt`, the file holding the same 62 addresses.
+///
+/// Expected behavior:
+/// - the first is refused `invalid_usage`, its details `send`'s template and `words`, 64;
+/// - its one next action is `munus send --help`;
+/// - the plane is given one act, the second's, stating the 62 addresses in their order.
+#[test]
+fn a_send_to_more_addresses_than_a_line_holds_says_the_bound() -> Result<(), Failed> {
+    let place = Place::new("many")?;
+    let addresses: Vec<String> = (0..62).map(|key| format!("agent/k{key}")).collect();
+    let tree = held(&place, &[("many.txt", &addresses.join("\n"))])?;
+    let words: Vec<&str> = addresses.iter().map(String::as_str).collect();
+
+    let worded = answered(&tree, &send(&words))?;
+    answered(&tree, &send(&["--to-file", "many.txt"]))?;
+
+    assert_eq!(
+        refused(&worded),
+        (
+            json!("invalid_usage"),
+            json!({ "usage": "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--turn <turn>] [--wake] [--as <as>]", "words": "64" })
+        )
+    );
+    assert_eq!(worded["next_actions"][0]["command"], "munus send --help");
+    let given = given(&place)?;
+    assert_eq!(given.len(), 1);
+    assert_eq!(given[0]["declared"][0], json!(addresses));
+    Ok(())
+}

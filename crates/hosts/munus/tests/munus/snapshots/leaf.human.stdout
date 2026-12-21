@@ -3491,7 +3491,7 @@ result:
       -
         code: usage
         reason: invalid_usage
-        fix: Call the command in the form that its template shows, which its `--help` prints; where `option` is carried, a list takes no such option: send to each address alone, or leave the option out.
+        fix: Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words, a long list in a file where the command takes one.
       -
         code: usage
         reason: unknown_option

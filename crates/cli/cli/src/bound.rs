@@ -72,10 +72,31 @@ pub(crate) fn past(words: &[&str]) -> bool {
 /// Returns whether `words` are more than a line may hold, or one of them longer than `widest`
 /// characters, the bound of a line of a leaf that declares one up to [`DIRECTORY`].
 pub(crate) fn past_for(words: &[&str], widest: usize) -> bool {
-    words.len() > WORDS
-        || words
-            .iter()
-            .any(|word| word.chars().nth(widest.min(DIRECTORY)).is_some())
+    passed(words, widest).is_some()
+}
+
+/// A bound of a line that a line passed, with its value: the one a refusal of it names, so that its
+/// caller knows what to make smaller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Passed {
+    /// More words than a line holds after the program's name: [`WORDS`].
+    Words(usize),
+    /// A word longer than the line's leaf takes: its bound in characters, [`ARGUMENT`] or the
+    /// leaf's wider one, up to [`DIRECTORY`].
+    Characters(usize),
+}
+
+/// Returns the bound that `words` pass, where they pass one: more words than a line may hold,
+/// before a word longer than `widest` characters, up to [`DIRECTORY`]; none where they pass none.
+pub(crate) fn passed(words: &[&str], widest: usize) -> Option<Passed> {
+    let widest = widest.min(DIRECTORY);
+    if words.len() > WORDS {
+        Some(Passed::Words(WORDS))
+    } else if words.iter().any(|word| word.chars().nth(widest).is_some()) {
+        Some(Passed::Characters(widest))
+    } else {
+        None
+    }
 }
 
 /// Returns whether `word` is longer than a word of the line may be.
@@ -87,7 +108,9 @@ pub(crate) fn too_long(word: &str) -> bool {
 mod tests {
     use serde_json::json;
 
-    use super::{ARGUMENT, DIRECTORY, ECHO, WORDS, cut, echoed, past, past_for, too_long};
+    use super::{
+        ARGUMENT, DIRECTORY, ECHO, Passed, WORDS, cut, echoed, passed, past, past_for, too_long,
+    };
 
     /// A text past `ECHO` is cut and marked, and a text no longer is kept whole.
     ///
@@ -190,5 +213,43 @@ mod tests {
         assert!(!past_for(&[wide.as_str()], DIRECTORY));
         assert!(past_for(&[longer.as_str()], DIRECTORY));
         assert!(past_for(&[longer.as_str()], 2 * DIRECTORY));
+    }
+
+    /// A line names the bound it passed, with its value: the words of a line before the characters
+    /// of a word, a leaf's wider bound up to `DIRECTORY`.
+    ///
+    /// Scenario: five lines: `WORDS` words; one word more; one more again, each word of `ARGUMENT`
+    /// and one more characters; two words, the second of `ARGUMENT` and one more characters; and one
+    /// word of `DIRECTORY` and one more characters under a bound of more than `DIRECTORY`.
+    ///
+    /// Expected behavior:
+    /// - the line of `WORDS` words passes none;
+    /// - the line of one word more passes `Words(WORDS)`, and so does the one whose words are too
+    ///   long besides;
+    /// - the line with a word too long passes `Characters(ARGUMENT)`;
+    /// - the word past `DIRECTORY` passes `Characters(DIRECTORY)`.
+    #[test]
+    fn a_line_names_the_bound_it_passed_and_its_value() {
+        let long = "a".repeat(ARGUMENT + 1);
+        let longer = "a".repeat(DIRECTORY + 1);
+
+        let found = [
+            passed(&vec!["a"; WORDS], ARGUMENT),
+            passed(&vec!["a"; WORDS + 1], ARGUMENT),
+            passed(&vec![long.as_str(); WORDS + 1], ARGUMENT),
+            passed(&["a", long.as_str()], ARGUMENT),
+            passed(&[longer.as_str()], 2 * DIRECTORY),
+        ];
+
+        assert_eq!(
+            found,
+            [
+                None,
+                Some(Passed::Words(WORDS)),
+                Some(Passed::Words(WORDS)),
+                Some(Passed::Characters(ARGUMENT)),
+                Some(Passed::Characters(DIRECTORY)),
+            ]
+        );
     }
 }

@@ -26,7 +26,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Give the option a value of the type that the command's `--help` states for it."
         }
         Reason::InvalidUsage => {
-            "Call the command in the form that its template shows, which its `--help` prints; where `option` is carried, a list takes no such option: send to each address alone, or leave the option out."
+            "Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words, a long list in a file where the command takes one."
         }
         Reason::UnknownName => {
             "Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists."
