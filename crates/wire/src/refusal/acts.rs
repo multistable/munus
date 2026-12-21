@@ -3,6 +3,8 @@
 //! a capacity, a fact, a set, an ask, a witness, a send's turn and parent, and budgets and meters.
 
 use super::Refusal;
+use serde_json::{Map, Value};
+
 use crate::{Reason, Text};
 
 /// The constructors of the plane's refusals by what an act is on and who makes it, one for each reason.
@@ -159,6 +161,35 @@ impl Refusal {
     #[must_use]
     pub fn plan_ended(state: &Text) -> Self {
         Self::new(Reason::PlanEnded, &[state])
+    }
+
+    /// Returns `plan_ended` as an `apply` whose plan's pass failed is answered, by its receipt's
+    /// `ended` (§5), its `ending` and its `details`: `state` is the code the pass was refused with,
+    /// followed by each value of the
+    /// check that failed, under the key that check's own refusal gives it, so that the check reads
+    /// the same at a pass as on a send. The plane admits such an apply and sends nothing; a reader
+    /// that answers it with this refusal says what was not sent and what a second `apply` is told.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Ended, Open, Reason, Refusal, Text};
+    ///
+    /// let mut ended = Ended::new(Text::new("gated act-1")?, Text::new("undeclared")?);
+    /// ended.details.insert("nearest".to_owned(), serde_json::json!(["agent"]));
+    /// let refusal = Refusal::plan_ended_as(&ended.ending, &ended.details);
+    /// assert_eq!(refusal.reason(), &Open::Known(Reason::PlanEnded));
+    /// assert_eq!(refusal.details()["state"], "undeclared");
+    /// assert_eq!(refusal.details()["nearest"], serde_json::json!(["agent"]));
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn plan_ended_as(ending: &Text, details: &Map<String, Value>) -> Self {
+        let mut refusal = Self::plan_ended(ending);
+        for (key, value) in details {
+            (refusal.details.entry(key.clone())).or_insert_with(|| value.clone());
+        }
+        refusal
     }
 
     /// Returns the plane's refusal for `no_change`: the act would change nothing; it declares no key.
