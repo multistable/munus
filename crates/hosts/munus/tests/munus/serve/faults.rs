@@ -8,8 +8,13 @@
 //! mid-run. The journey moves the held clock to each time anything is due, and the second before
 //! each key's next attempt, and meets each bell the door sees against what the specification says
 //! the plane rings then ([`model`]), so that a bell early, late, doubled, out of order or after its
-//! task's end fails where it comes. At checkpoints and at its end it reads every task and the
-//! registration's seat back through the plane.
+//! task's end fails where it comes. The one bell that may come after its time is of a hand made
+//! while the door was away ([`met_late`]). The plane reads its clock once, as it starts to ring,
+//! and promises that a reply after a hand's time counts for nothing, not that its bell comes
+//! before that time: a ring it started before the journey moved the clock past the hand's time,
+//! whose thread the system keeps from running for a few milliseconds, reaches the door once it is
+//! back. The door refuses that bell as stale, as a door does. At checkpoints and at its end the
+//! journey reads every task and the registration's seat back through the plane.
 
 mod door;
 mod model;
@@ -65,6 +70,23 @@ struct Journey {
 /// The seat of the key `key`.
 fn seat(key: usize) -> String {
     format!("review/cases/k{key}")
+}
+
+/// Whether the late bell `bell` is of a hand that `model` made while the door was away and whose
+/// time has passed, by its task, attempt, time and address, and is no bell of `seen`, the journey
+/// having begun at the store's second `base`: the one bell that may come after its time. The plane
+/// read its clock before the journey moved it past that time, and the bell reached the door only
+/// once it was back.
+fn met_late(model: &Model, base: u64, seen: &[Bell], bell: &Bell) -> bool {
+    let away = (model.made.iter()).any(|hand| {
+        hand.outcome.is_none()
+            && hand.counts_until <= model.now
+            && hand.task == bell.index
+            && hand.attempt == bell.attempt
+            && base + hand.counts_until == bell.counts_until
+            && bell.address == seat(hand.key)
+    });
+    away && !seen.iter().any(|was| was.hand == bell.hand)
 }
 
 /// Runs the journey of the seed `seed` to its end, every bell met as expected, and returns it.
@@ -175,6 +197,7 @@ impl Journey {
 
     /// Moves the clock to `at`, and does what is due there.
     fn step(&mut self, at: u64) {
+        self.door.moved(self.base + at);
         if at == self.model.plan.away.0 {
             self.door.away();
         }
@@ -260,12 +283,25 @@ impl Journey {
                     }
                     self.seen.push(bell);
                 }
+                Event::Late(bell) => self.late(bell),
                 Event::Answered(hand) => answering.retain(|was| *was != hand),
             }
         }
         for task in counted {
             self.taken_up(task);
         }
+    }
+
+    /// Meets the late bell `bell`, which must be the one bell that may come after its time
+    /// ([`met_late`]).
+    fn late(&mut self, bell: Bell) {
+        assert!(
+            met_late(&self.model, self.base, &self.seen, &bell),
+            "seed {} at {}: a late bell of no hand made while the door was away, or one rung twice, {bell:?}",
+            self.model.plan.seed,
+            self.model.now
+        );
+        self.seen.push(bell);
     }
 
     /// The place among `expected` of the hand `bell` rings, where it is one of them.
@@ -280,11 +316,12 @@ impl Journey {
     }
 
     /// Waits until each held call of `hands` was answered.
-    fn answered(&self, hands: &[String]) {
+    fn answered(&mut self, hands: &[String]) {
         let mut answering = hands.to_vec();
         while !answering.is_empty() {
             match self.door.next(WITHIN) {
                 Some(Event::Answered(hand)) => answering.retain(|was| *was != hand),
+                Some(Event::Late(bell)) => self.late(bell),
                 other => panic!(
                     "seed {} at {}: {other:?} while the held calls {answering:?} were answered",
                     self.model.plan.seed, self.model.now
@@ -425,4 +462,70 @@ fn a_door_journey_under_the_faults_of_seed_three_holds_throughout() {
     let journey = journey(3);
 
     assert_eq!(properties::broken(&journey), Vec::<String>::new());
+}
+
+/// A late bell is met only as the bell of a hand made while the door was away whose time has
+/// passed, and only once.
+///
+/// Scenario: the model of the seed 3 at 1083, the journey having begun at the store's second
+/// 1000; it made the hand of task 0, key 0, attempt 5, at 1020 while the door was away, its time
+/// 1050, and the hand of task 3, key 3, attempt 1, at 500 while the door was there, its time 530.
+/// Bells as the door tells a late one: the away hand's; the present hand's; the away hand's with
+/// another attempt, another time, and another address; and the away hand's once already seen.
+///
+/// Expected behavior:
+/// - the away hand's bell is met;
+/// - none of the others is.
+#[test]
+fn a_late_bell_is_met_only_as_one_of_a_hand_made_while_the_door_was_away_and_only_once() {
+    let base = 1_000;
+    let mut model = Model::new(Plan::new(3));
+    let hand = |task, key, attempt, at, outcome| Hand {
+        task,
+        key,
+        attempt,
+        at,
+        counts_until: at + WAIT,
+        outcome,
+    };
+    let (away, present) = (
+        hand(0, 0, 5, 1_020, None),
+        hand(3, 3, 1, 500, Some(Outcome::Silent)),
+    );
+    model.now = 1_083;
+    model.made = vec![present, away];
+    let bell = |hand: Hand| Bell {
+        hand: format!("hand:{}:{}", hand.task, hand.attempt),
+        task: format!("task-{}", hand.task),
+        index: hand.task,
+        address: seat(hand.key),
+        attempt: hand.attempt,
+        counts_until: base + hand.counts_until,
+        outcome: Outcome::Stale,
+    };
+    let others = [
+        bell(present),
+        Bell {
+            attempt: 6,
+            ..bell(away)
+        },
+        Bell {
+            counts_until: base + 1_080,
+            ..bell(away)
+        },
+        Bell {
+            address: seat(1),
+            ..bell(away)
+        },
+    ];
+
+    let first = met_late(&model, base, &[], &bell(away));
+    let met: Vec<bool> = (others.iter())
+        .map(|other| met_late(&model, base, &[], other))
+        .collect();
+    let again = met_late(&model, base, &[bell(away)], &bell(away));
+
+    assert!(first);
+    assert_eq!(met, [false; 4]);
+    assert!(!again);
 }
