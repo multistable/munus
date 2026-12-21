@@ -446,6 +446,32 @@ fn a_passing_run_that_wrote_no_report_is_a_failed_tool() {
     );
 }
 
+/// A suite's report has its folder made before the suite runs, since a runner may make none.
+///
+/// Scenario: in git, a change to a file of the model `models/reference`, whose suite passes.
+///
+/// Expected behavior:
+/// - the one folder made is `/r/target/xtask/pytest`, the folder of the suite's report;
+/// - it is made before pytest runs, after no program that ran after pytest began.
+#[test]
+fn a_suite_s_report_has_its_folder_made_before_the_suite_runs() {
+    let fake = in_git(
+        "M\0models/reference/kernel/names.py\0",
+        "453 passed in 20.0s\n",
+    );
+
+    run("verify --base main", &fake);
+
+    let pytest = fake.before("uv run --locked pytest");
+    let made = fake.made();
+    assert!(
+        matches!(made.as_slice(), [(folder, at)]
+            if folder.as_path() == std::path::Path::new("/r/target/xtask/pytest")
+                && pytest.is_some_and(|pytest| *at <= pytest)),
+        "{made:?}, pytest after {pytest:?}"
+    );
+}
+
 /// The change that adds a conftest marking the synopsis's tests expected to
 /// fail, admitted by a trailer, beside a fault in the model. The real run
 /// passed: three of the tests passed though expected to fail, one failed as

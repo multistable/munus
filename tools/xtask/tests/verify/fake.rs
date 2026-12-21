@@ -13,6 +13,8 @@ use xtask::system::{Invocation, Lock, Output, RunError, System};
 pub mod chart;
 #[path = "fake/copies.rs"]
 pub mod copies;
+#[path = "fake/folders.rs"]
+pub mod folders;
 #[path = "fake/release.rs"]
 pub mod release;
 
@@ -39,6 +41,8 @@ pub struct Fake {
     pub answers: Vec<(String, Answer)>,
     pub files: Vec<(PathBuf, String)>,
     ran: Mutex<Vec<String>>,
+    /// Each folder it was asked to make.
+    folders: folders::Made,
     clock: Instant,
     /// The environment the tool was started with.
     vars: Vec<(String, String)>,
@@ -218,6 +222,7 @@ impl Fake {
             )
             .collect(),
             ran: Mutex::new(Vec::new()),
+            folders: folders::Made::default(),
             clock: fixed_instant(),
             vars: Vec::new(),
             started: Mutex::new(Vec::new()),
@@ -416,6 +421,12 @@ impl System for Fake {
             .rev()
             .find(|(var, _)| var == name)
             .map(|(_, value)| value.clone())
+    }
+
+    fn make_folder(&self, folder: &Path) -> Result<(), String> {
+        let ran = self.ran.lock().map_or(0, |ran| ran.len());
+        self.folders.make(folder, ran);
+        Ok(())
     }
 
     fn now(&self) -> Instant {

@@ -302,6 +302,18 @@ pub trait System: Sync {
     fn names(&self) -> Vec<String> {
         Vec::new()
     }
+
+    /// Makes the folder `folder`, with each folder above it that is missing,
+    /// for a program that writes into it and makes none. By default, nothing
+    /// is made.
+    ///
+    /// # Errors
+    ///
+    /// Returns the system's reason when a folder cannot be made.
+    fn make_folder(&self, folder: &Path) -> Result<(), String> {
+        let _ = folder;
+        Ok(())
+    }
 }
 
 /// The machine itself: programs, files, the environment and the clock.
@@ -338,6 +350,10 @@ impl System for OsSystem {
             std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
         }
         std::fs::write(path, text).map_err(|error| error.to_string())
+    }
+
+    fn make_folder(&self, folder: &Path) -> Result<(), String> {
+        std::fs::create_dir_all(folder).map_err(|error| error.to_string())
     }
 
     fn list(&self, directory: &Path) -> Vec<PathBuf> {
