@@ -46,7 +46,7 @@ use wire::{
 };
 
 use super::forms;
-use super::message::{Viewed, message_seen};
+use super::message::{Viewed, message_seen, text};
 use super::planned;
 use crate::machine::{Failed, Machine};
 use crate::project::Told;
@@ -125,18 +125,30 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(seen)
     }
 
-    /// Returns what each of `sights`, which `acting` reads, is in the wire's words, each a task.
+    /// Returns what each of `sights`, which `acting` reads by a wait on `of`, is in the wire's
+    /// words, each a task: by its id too where `of` is a message, whose tasks its reader did not
+    /// name (§1.3).
     ///
     /// # Errors
     ///
     /// A fault, where one is nothing or no task, a seat or a head.
-    async fn each(&self, acting: &Principal, sights: &[Shown]) -> Result<Vec<Seen>, Failed> {
+    async fn each(
+        &self,
+        acting: &Principal,
+        sights: &[Shown],
+        of: &Thing,
+    ) -> Result<Vec<Seen>, Failed> {
         let mut each = Vec::with_capacity(sights.len());
         for one in sights {
-            let seen = self.worded(acting, one, None).await?;
-            each.push(seen.ok_or_else(|| {
+            let mut seen = (self.worded(acting, one, None).await?).ok_or_else(|| {
                 Failed::Fault("a wait saw nothing among what it names".to_owned())
-            })?);
+            })?;
+            if let (Thing::Message(_), Seen::Task(task), Shown::Task { task: found, .. }) =
+                (of, &mut seen, one)
+            {
+                task.id = Some(text(&kernel::saying::task::id(found).0)?);
+            }
+            each.push(seen);
         }
         Ok(each)
     }
@@ -193,9 +205,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         };
         let waited = (self.wait_by(&acting, &made, (seconds.map(Time), until))).await?;
         Ok(Awaited::Answered(match waited {
-            wait::Waited::Ended(seen) => Waited::Ended(self.each(&acting, &seen).await?),
-            wait::Waited::Asked(seen) => Waited::Asked(self.each(&acting, &seen).await?),
-            wait::Waited::NotEnded(seen) => Waited::NotEnded(self.each(&acting, &seen).await?),
+            wait::Waited::Ended(seen) => Waited::Ended(self.each(&acting, &seen, &read.of).await?),
+            wait::Waited::Asked(seen) => Waited::Asked(self.each(&acting, &seen, &read.of).await?),
+            wait::Waited::NotEnded(seen) => {
+                Waited::NotEnded(self.each(&acting, &seen, &read.of).await?)
+            }
             wait::Waited::Nothing => Waited::Nothing,
         }))
     }

@@ -4,10 +4,12 @@
 //! task, a message, the session's seat or its head, or an address's card, made as the session's
 //! seat or, with `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names
 //! has ended, or, for `seat`, until a task waits at the session's seat, or its seconds have passed,
-//! then a read of the answer that ended it (`reads/said.rs`).
+//! then a read of the answer that ended it (`reads/said.rs`); a wait on a message leads with the
+//! counts of what it lists (`reads/counts.rs`).
 //! Each is the same answer when run again, so its literal retry is the line.
 
 mod card;
+mod counts;
 mod said;
 
 use std::cell::OnceCell;
@@ -156,7 +158,7 @@ fn read() -> Result<Command, Error> {
 /// Returns the leaf `wait`.
 fn wait() -> Result<Command, Error> {
     let properties = json!({
-        "task": text("The task waited on, by its id, as a send's receipt names it in `opened`; or a message that opened tasks, by its id, whose tasks are waited on; or `seat`, the session's seat, waited on until a task waits there for a holder, answered `waiting`."),
+        "task": text("What is waited on, by its id: a task, or a message that opened tasks, whose tasks are waited on, as a send's receipt names either in `opened`; or `seat`, the session's seat, waited on until a task waits there for a holder, answered `waiting`."),
         "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT },
         "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question open on it, whoever asked it, answered `asked`. A wait on `seat` takes none, and is refused one.", "enum": ["ended", "asked"], "default": "ended" }
     });
@@ -165,7 +167,7 @@ fn wait() -> Result<Command, Error> {
         "Waits until a task, or each a message opened, ends, or asks with `--until asked`, or one waits at `seat`, or 60 seconds pass; one answered task prints its answer.",
         "munus wait <task> [--seconds <seconds>] [--until <until>]",
         (properties, &["task"]),
-        (said::schema()?, WAITS),
+        (waited()?, WAITS),
         &[
             "munus wait task-1",
             "munus wait task-1 --seconds 0",
@@ -268,7 +270,7 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Runs `wait`: the wait on the task its id names, or, where the session sees no task of that id,
-/// on the message of that id, whose tasks it then waits on; then, where an answer ended the task it
+/// on the message of that id, whose tasks it then waits on, printed with their counts; then, where an answer ended the task it
 /// saw, the read of that message, a call of its own as `munus read message` makes it. An id that
 /// names neither is refused `nothing_to_wait_on`, never answered as a wait on nothing, since a
 /// send's own id, which names its act, is the one most often given.
@@ -305,7 +307,7 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
             Ok(if none {
                 json!({ "waited": "nothing", "seen": [] })
             } else {
-                waited
+                counts::counted(waited)
             })
         } else {
             Ok(waited)
@@ -323,6 +325,20 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
         Err(stopped) => (Err(stopped), Vec::new()),
     };
     ran("wait", args, came, next)
+}
+
+/// Returns the schema of what `wait` prints: the wire's answer to a wait, with the answer that
+/// ended its task beside it (`said`) and, for a message, the counts of what it lists (`counts`).
+///
+/// # Errors
+///
+/// [`Error`] when the wire's schema is no JSON object of `properties`, a fault of the program.
+fn waited() -> Result<Map<String, Value>, Error> {
+    let mut schema = said::schema()?;
+    if let Some(Value::Object(properties)) = schema.get_mut("properties") {
+        properties.insert(counts::COUNTS.to_owned(), counts::schema());
+    }
+    Ok(schema)
 }
 
 /// Says whether `waited`, what a wait answered, is that its waiter sees nothing of what it named.

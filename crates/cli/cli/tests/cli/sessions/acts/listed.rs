@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `munus send` to a list, through the line alone: one word stated as the seat it is to, as
 //! before a list could be stated; two or more words, or the lines of `--to-file`, stated first as a
-//! list (§4.7); and what the plane refuses of a list, or does not build, refused before any call.
+//! list (§4.7); what the plane refuses of a list, or does not build, refused before any call; and
+//! what a send to a list, and `again` of one, offers next.
 
 use std::io::Cursor;
 
@@ -218,7 +219,8 @@ fn a_list_beside_what_one_address_is_owed_is_refused_for_its_usage() -> Result<(
 ///
 /// Expected behavior:
 /// - the receipt names the message alone, and the line one next action alone, `munus wait
-///   message-1 --seconds 0`, saying that it reads now what became of each address;
+///   message-1 --seconds 0`, saying that it reads now what became of each address: its task, by
+///   its id, and where it stands;
 /// - that line is refused neither for its usage nor as an unknown name.
 #[test]
 fn a_send_to_a_long_list_offers_one_next_action_the_read_now_of_its_message() -> Result<(), Failed>
@@ -242,7 +244,7 @@ fn a_send_to_a_long_list_offers_one_next_action_the_read_now_of_its_message() ->
         next,
         [json!({
             "command": "munus wait message-1 --seconds 0",
-            "description": "Read now what became of each address, and where its task stands"
+            "description": "Read now what became of each address: its task, by its id, and where it stands"
         })]
     );
     assert!(
@@ -283,5 +285,40 @@ fn a_list_of_one_address_is_offered_the_wait_on_its_task_as_one_word_is() -> Res
         "description": "Wait until the task has ended, and read its answer"
     }]);
     assert_eq!(offered, [wait.clone(), wait.clone(), wait]);
+    Ok(())
+}
+
+/// A send to a list whose answer was lost, sent again by `again`, is offered what the send offers:
+/// the read now of the message its receipt names.
+///
+/// Scenario: in a place whose session `ana` holds no open turn, `munus send agent/once agent/bo
+/// --text status`, whose first answer the stand-in plane loses, so that the session keeps the act;
+/// then `munus again <id>` of that act, which the plane answers with the list's message,
+/// `message-1` (§4.7).
+///
+/// Expected behavior:
+/// - the send is refused `unsure`, naming the act's id;
+/// - `again` prints the receipt, naming `message-1`, and one next action, `munus wait message-1
+///   --seconds 0`, in the words the send offers it.
+#[test]
+fn a_send_to_a_list_sent_again_is_offered_the_read_now_of_its_message() -> Result<(), Failed> {
+    let place = Place::new("again")?;
+    let tree = held(&place, &[])?;
+
+    let lost = answered(&tree, &send(&["agent/once", "agent/bo"]))?;
+    let id = (lost["error"]["details"]["id"].as_str()).ok_or("the act's id")?;
+    let again = answered(&tree, &["again", id])?;
+
+    assert_eq!(lost["error"]["reason"], "unsure", "{lost}");
+    let opened = json!([{ "kind": "message", "fact": "message-1" }]);
+    assert_eq!(again["result"]["opened"], opened, "{again}");
+    assert_eq!(
+        again["next_actions"],
+        json!([{
+            "command": "munus wait message-1 --seconds 0",
+            "description": "Read now what became of each address: its task, by its id, and where it stands"
+        }]),
+        "{again}"
+    );
     Ok(())
 }

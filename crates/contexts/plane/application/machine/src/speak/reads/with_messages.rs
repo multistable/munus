@@ -55,6 +55,9 @@ pub struct TaskWithMessages {
     pub positions: Vec<(Natural, Position)>,
     /// The revision each of `messages` was said at, by its id: that of the entry that made it.
     pub said_at: BTreeMap<Text, Natural>,
+    /// When its seat first took it on, where it has, open or ended: what it read as at work says
+    /// since then, where a read of it once ended shows no such time (§4.4, §4.5).
+    pub taken_on: Option<Natural>,
 }
 
 /// Which of the messages that joined a task a read with its messages reads, beside the one that
@@ -134,6 +137,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     at: found.at,
                     positions: found.positions,
                     said_at,
+                    taken_on: found.taken_on,
                 };
                 return Ok(Some((with, found.listen)));
             }
@@ -298,10 +302,18 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .chain(task::custody(found).map(|custody| custody.source.clone()))
             .chain(reading)
             .collect();
+        let taken_on = match found {
+            Task::Waiting(waiting) => waiting.taken_on,
+            Task::Taken(taken) => taken.taken_on,
+            Task::Working(working) => Some(working.taken_on),
+            Task::Closed(closed) => closed.taken_on,
+            Task::Gated(_) => None,
+        };
         Ok(Some(Found {
             task: seen,
             at: Natural::from(head.revision.0),
             positions,
+            taken_on: taken_on.map(|at| Natural::from(at.0)),
             listen,
             reads,
             readers: readers.clone(),
@@ -392,6 +404,8 @@ struct Found {
     at: Natural,
     /// What it read as after each step that changed that.
     positions: Vec<(Natural, Position)>,
+    /// When its seat first took it on, where it has, open or ended.
+    taken_on: Option<Natural>,
     /// The facts an entry names where it changes the task or its reader's sight of it: the task, its
     /// custody's hold, and the holds its reader reads as its seat by.
     listen: Vec<Id>,
@@ -443,6 +457,7 @@ fn with_messages(
         at: found.at,
         positions: found.positions,
         said_at,
+        taken_on: found.taken_on,
     }
 }
 

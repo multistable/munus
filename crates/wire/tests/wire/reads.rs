@@ -320,16 +320,18 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
 /// line: a task ended by an answer; a task not ended by the deadline; nothing,
 /// with nothing seen; a message whose two copies ended, in the order its send
 /// opened them; a message that opened nothing its waiter sees; a set, a thing
-/// seen this version does not know; a task that asks; and an answer this
-/// version does not know (§1.3, §4.1, §4.3, §4.7).
+/// seen this version does not know; a task that asks; an answer this version
+/// does not know; and a message's two copies not ended, each by its id
+/// (§1.3, §4.1, §4.3, §4.7).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the answers are, in order, `ended`, `not_ended`, `nothing`, `ended`,
-///   `ended`, `ended`, `asked` and the text `a_later_answer`, each named as it
-///   came;
-/// - they see, in order, 1, 1, 0, 2, 0, 1, 1 and 1 things;
-/// - the set seen is kept under its key, `set`.
+///   `ended`, `ended`, `asked`, the text `a_later_answer` and `not_ended`, each
+///   named as it came;
+/// - they see, in order, 1, 1, 0, 2, 0, 1, 1, 1 and 2 things;
+/// - the set seen is kept under its key, `set`;
+/// - the last names its tasks `task-1` and `task-2`, and no other line names an id.
 #[test]
 fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_there() {
     let answers: Vec<Waited> = written_back(WAITED_VALID).unwrap();
@@ -344,15 +346,31 @@ fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_t
             "ended",
             "ended",
             "asked",
-            "a_later_answer"
+            "a_later_answer",
+            "not_ended"
         ]
     );
     assert!(matches!(answers[2], Waited::Nothing));
     assert!(matches!(&answers[6], Waited::Asked(..)));
     assert!(matches!(&answers[7], Waited::Unknown(..)));
     let counts: Vec<usize> = answers.iter().map(|answer| answer.seen().len()).collect();
-    assert_eq!(counts, [1, 1, 0, 2, 0, 1, 1, 1]);
+    assert_eq!(counts, [1, 1, 0, 2, 0, 1, 1, 1, 2]);
     assert_eq!(seen_key(&answers[5].seen()[0]), "set");
+    let ids: Vec<Vec<&str>> = (answers.iter())
+        .map(|answer| {
+            (answer.seen().iter())
+                .filter_map(|seen| {
+                    let Seen::Task(task) = seen else {
+                        return None;
+                    };
+                    task.id.as_ref().map(Text::as_str)
+                })
+                .collect()
+        })
+        .collect();
+    let mut by_id = vec![Vec::new(); 8];
+    by_id.push(vec!["task-1", "task-2"]);
+    assert_eq!(ids, by_id);
 }
 
 /// Every signal, read, thing seen and answer of a wait that a later version wrote is written back without what it added.
