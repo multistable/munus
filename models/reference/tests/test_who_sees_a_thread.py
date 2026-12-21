@@ -874,21 +874,25 @@ def test_sight_of_a_message_that_joined_a_task_rests_on_the_holds_of_the_tasks_s
 # ---- a gated act, by its author's seat and the seats of a principal whose approval may pass it (§5, §8.3) ----
 @pytest.mark.parametrize("stood", ["waiting", "passed", "ended"])
 def test_a_plan_is_seen_by_its_author_alone_whether_it_waits_has_passed_or_has_ended(stood):
-    """A plan passes by its author's `apply` alone, and no approval passes it: it is seen by its author's seat, and the
-    scope's owner may not tell that it exists, whether it waits, has passed or has ended.
+    """A plan passes by its author's `apply` alone, and no approval passes it: it is seen by its author's seat, the seat
+    it was made as, and neither the scope's owner nor its author as another seat may tell that it exists, whether it
+    waits, has passed or has ended.
 
-    Scenario: the owner takes `agent/own`; pia takes `desk/front` as `agent/pia` and, in the capacity of that hold,
-    plans a send to quin and rae as `agent/pia`. The plan waits; or pia applies it, and it passes; or pia releases her
-    hold and then applies it, and it ends `capacity_gone`. The owner as `agent/own`, and pia as `agent/pia`, each send
-    uma a message about the plan (§4.3: about a fact that is no thread, `not_a_thread`; §5; §8.3). What varies is how
-    the plan stands.
+    Scenario: `bot` declared beside `agent`, its seats keys; the owner takes `agent/own`, and pia `bot/pia`; pia takes
+    `desk/front` as `agent/pia` and, in the capacity of that hold, plans a send to quin and rae as `agent/pia`. The plan
+    waits; or pia applies it, and it passes; or pia releases her hold and then applies it, and it ends `capacity_gone`.
+    The owner as `agent/own`, pia as `agent/pia` and pia as `bot/pia` each send uma a message about the plan (§4.3:
+    about a fact that is no thread, `not_a_thread`; §5; §8.3). What varies is how the plan stands.
 
     Expected behavior:
     - the plan reads as it stands: `waiting`, `passed` or `ended`;
     - the owner's message is refused `no_such_fact`, as one about an id that names nothing;
-    - pia's is refused `not_a_thread`.
+    - pia's as `agent/pia` is refused `not_a_thread`;
+    - pia's as `bot/pia` is refused `no_such_fact`, as the owner's is.
     """
-    w, _ = S.take(space(), "owner", "agent", "own")
+    w = S.rule(space(), "owner", "role", "bot", scope="key", eligible="any")
+    w, _ = S.take(w, "owner", "agent", "own")
+    w, _ = S.take(w, "pia", "bot", "pia")
     w, hold = S.take(w, "pia", "desk", "front", as_seat=PIA)
     w, plan = S.send(w, "pia", PIA, [QUIN, RAE], "planned", plan=True, capacity=hold)
     (planned,) = w.gated
@@ -898,28 +902,37 @@ def test_a_plan_is_seen_by_its_author_alone_whether_it_waits_has_passed_or_has_e
         w, _ = S.apply(w, "pia", PIA, plan["plan"])
 
     assert S.read(w, {"gated": planned})["state"] == stood
-    assert [code(S.send, w, "owner", OWN, UMA, "re", about=planned),
-            code(S.send, w, "pia", PIA, UMA, "re", about=planned)] == ["no_such_fact", "not_a_thread"]
+    assert [code(S.send, w, "owner", OWN, UMA, "re", about=planned), code(S.send, w, "pia", PIA, UMA, "re", about=planned),
+            code(S.send, w, "pia", ("bot", "pia"), UMA, "re", about=planned)] \
+        == ["no_such_fact", "not_a_thread", "no_such_fact"]
 
 
-def test_an_act_that_waits_after_a_set_is_seen_by_its_author_alone():
+@pytest.mark.parametrize("stood", ["waiting", "passed", "expired"])
+def test_an_act_after_a_set_is_seen_by_its_author_alone_whether_it_waits_has_passed_or_has_expired(stood):
     """An act that waits after a set passes at the set's close, and no approval passes it: it is seen by its author's
-    seat, and not by the scope's owner.
+    seat, and the scope's owner may not tell that it exists, whether it waits, has passed or has expired.
 
     Scenario: the owner takes `agent/own`; pia sends quin and rae a selection under the line `one`, and then, as
-    `agent/pia`, sends uma a message that waits after the selection's set. The owner as `agent/own`, and pia as
-    `agent/pia`, each send rae a message about that gated act (§4.3; §4.7; §5; §8.3).
+    `agent/pia`, sends uma a message that waits after the selection's set and expires at 50. The act waits; or quin
+    answers its copy, and the set's close passes it; or the clock reaches 50 and the courier passes, and it
+    expires. The owner as `agent/own`, and pia as `agent/pia`, each send rae a message about that gated act (§4.3;
+    §4.7; §5; §8.3). What varies is how the act stands.
 
     Expected behavior:
-    - the act waits;
+    - the act reads as it stands: `waiting`, `passed` or `expired`;
     - the owner's message is refused `no_such_fact`;
     - pia's is refused `not_a_thread`.
     """
     w, _ = S.take(space(), "owner", "agent", "own")
     w, s = S.send(w, "pia", PIA, [QUIN, RAE], "either of you", line={"n": 1})
-    w, gated = S.send(w, "pia", PIA, UMA, "once one has", gate=("set", s))
+    w, gated = S.send(w, "pia", PIA, UMA, "once one has", gate=("set", s), expires=50)
+    if stood == "passed":
+        (quins,) = [t for t in w.sets[s]["copies"] if w.tasks[t]["to"] == QUIN]
+        w = S.answer(w, "quin", quins, as_seat=QUIN)
+    if stood == "expired":
+        w = S.courier(S.tick(w, 50))
 
-    assert S.read(w, {"gated": gated})["state"] == "waiting"
+    assert S.read(w, {"gated": gated})["state"] == stood
     assert [code(S.send, w, "owner", OWN, RAE, "re", about=gated),
             code(S.send, w, "pia", PIA, RAE, "re", about=gated)] == ["no_such_fact", "not_a_thread"]
 
@@ -955,12 +968,12 @@ def test_an_act_that_waits_on_a_judged_clause_is_seen_by_its_author_and_by_the_s
             code(S.send, w, "uma", UMA, RAE, "re", about=gated)] == ["not_a_thread", "not_a_thread", "no_such_fact"]
 
 
-def test_an_act_gated_on_an_approval_that_names_no_one_is_seen_by_the_scopes_owner():
-    """An approval that names no one is the scope's owner's to give: an act gated on it is seen by the owner, as any
-    seat it acts as, besides its author's seat; and not by another party.
+def test_an_act_gated_on_a_bare_approval_is_seen_by_the_scopes_owner():
+    """A bare approval, a gate of `approval` alone, is the scope's owner's to give: an act gated on it is seen by the
+    owner, as any seat it acts as, besides its author's seat; and not by another party.
 
-    Scenario: the owner takes `agent/own`; pia sends quin a message gated on approval, as `agent/pia`. The owner as
-    `agent/own`, pia as `agent/pia` and uma as `agent/uma` each send rae a message about that gated act (§4.3; §5;
+    Scenario: the owner takes `agent/own`; pia sends quin a message gated on a bare approval, as `agent/pia`. The owner
+    as `agent/own`, pia as `agent/pia` and uma as `agent/uma` each send rae a message about that gated act (§4.3; §5;
     §8.3).
 
     Expected behavior:
