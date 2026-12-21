@@ -143,14 +143,16 @@ impl Unanswered {
 /// `landed` saying whether one may have landed: the last made no connection, as its address
 /// refused it, none was made within the time to connect, its host cannot be reached, or none was
 /// made for another cause; and none before it may have landed. Not where the call was never
-/// sent, or no whole answer came; nor where an earlier attempt's answer was lost, whatever the
-/// last met.
+/// sent, or no whole answer came, or a server over `https` was reached and not trusted; nor where
+/// an earlier attempt's answer was lost, whatever the last met.
 const fn unreached(transport: Transport, landed: Landed) -> bool {
     match transport {
         Transport::Unreached | Transport::Refused | Transport::Nowhere | Transport::Unconnected => {
             matches!(landed, Landed::No)
         }
-        Transport::Unsent | Transport::Dropped | Transport::Late => false,
+        Transport::Unsent | Transport::Dropped | Transport::Late | Transport::Untrusted { .. } => {
+            false
+        }
     }
 }
 

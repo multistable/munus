@@ -20,6 +20,7 @@ use hyper::header::{
 use hyper::{Method, Request, StatusCode};
 use hyper_util::rt::TokioIo;
 use serde::de::DeserializeOwned;
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio::time::Instant;
 use wire::Problem;
@@ -27,6 +28,7 @@ use wire::Problem;
 use crate::failure::{Class, Transport, Withheld};
 use crate::private::private;
 use crate::server::Server;
+use crate::tls::{self, Tls};
 
 /// The header that states the principal a call is made by, which the server believes in development alone.
 pub(crate) const PRINCIPAL: &str = "munus-principal";
@@ -47,6 +49,8 @@ pub(crate) struct Stated {
     /// The principal the calls are made by, where the client states one: none where its token
     /// names it.
     pub(crate) principal: Option<HeaderValue>,
+    /// Whom a call over `https` trusts.
+    pub(crate) tls: Tls,
 }
 
 impl Stated {
@@ -90,25 +94,59 @@ const NO_ADDRESS: [&str; 5] = [
     "name does not resolve",
 ];
 
-/// Returns the status, the pause its `Retry-After` asks for before the next attempt, in whole seconds, where it asks one, and the whole body of the answer to `request`, sent to `server` on a connection of its own, made to each address its host resolves to until one is, by the instant `connect`; the answer is awaited for `answer` once the connection is made.
+/// Returns the status, the pause its `Retry-After` asks for before the next attempt, in whole seconds, where it asks one, and the whole body of the answer to `request`, sent to `stated`'s server on a connection of its own, made to each address its host resolves to until one is, and over `https` shaken hands on, by the instant `connect`; the answer is awaited for `answer` once the connection is made.
 ///
 /// # Errors
 ///
 /// [`Transport::Unconnected`] when no connection is made by `connect`, and the class
-/// [`connected`] gives when each attempt to connect fails; [`Transport::Late`] when the whole
-/// answer does not come within `answer`, and [`Transport::Dropped`] when the connection closes
-/// before it came.
+/// [`connected`] gives when each attempt to connect fails; [`Transport::Untrusted`] where a server
+/// called over `https` is not trusted, before anything is sent, the trust made first, so that no
+/// connection is made where none can be; [`Transport::Late`] when the whole answer does not come
+/// within `answer`, and [`Transport::Dropped`] when the connection closes before it came.
 pub(crate) async fn exchange(
-    server: &Server,
+    stated: &Stated,
     request: Request<String>,
     (connect, answer): (Instant, Duration),
 ) -> Result<(StatusCode, Option<Duration>, Vec<u8>), Class> {
-    let stream = tokio::time::timeout_at(connect, connected(server))
-        .await
-        .map_err(|_| Class::Transport(Transport::Unconnected))??;
+    let server = &stated.server;
+    let connector = if server.secured() {
+        Some(stated.tls.connector().map_err(Class::Transport)?)
+    } else {
+        None
+    };
+    let unconnected = |_| Class::Transport(Transport::Unconnected);
+    let stream =
+        (tokio::time::timeout_at(connect, connected(server)).await).map_err(unconnected)??;
+    match connector {
+        None => over(stream, request, answer).await,
+        Some(connector) => {
+            let shaken = tls::handshake(connector, server.host(), stream);
+            let stream = (tokio::time::timeout_at(connect, shaken).await)
+                .map_err(unconnected)?
+                .map_err(Class::Transport)?;
+            over(stream, request, answer).await
+        }
+    }
+}
+
+/// Returns the status, the pause its `Retry-After` asks for, and the whole body of the answer to
+/// `request`, sent on `io`, a connection made, plain or over TLS; awaited for `answer`.
+///
+/// # Errors
+///
+/// [`Transport::Late`] when the whole answer does not come within `answer`, and
+/// [`Transport::Dropped`] when the connection closes before it came.
+async fn over<S>(
+    io: S,
+    request: Request<String>,
+    answer: Duration,
+) -> Result<(StatusCode, Option<Duration>, Vec<u8>), Class>
+where
+    S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
+{
     let answered = async {
         let dropped = |_| Class::Transport(Transport::Dropped);
-        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+        let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(io))
             .await
             .map_err(dropped)?;
         // The connection moves the bytes while the answer is awaited; it ends with

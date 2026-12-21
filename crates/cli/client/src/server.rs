@@ -79,6 +79,13 @@ impl Server {
     pub(crate) const fn secured(&self) -> bool {
         self.secured
     }
+
+    /// Returns the host as a certificate names it: a name, or an address with no brackets.
+    pub(crate) fn host(&self) -> &str {
+        (self.host.strip_prefix('['))
+            .and_then(|inner| inner.strip_suffix(']'))
+            .unwrap_or(&self.host)
+    }
 }
 
 /// A text that names no server the client calls: no URL, or one of another scheme than `https` and `http`, with no host, with a port that is not digits alone from 1 to 65535, or with a user, a path, a query or a fragment.
