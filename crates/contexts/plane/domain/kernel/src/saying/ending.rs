@@ -17,27 +17,27 @@ use crate::shape::turn::{Item, Served};
 
 use crate::saying::task;
 
-/// Returns the task closed at `now` with `ending`, the custody it was under ended with it (§4.4,
-/// §4.5).
+/// Returns the task closed at `now` with `ending`, the custody it was under ended with it, and when
+/// its seat first took it on kept, where it had (§4.4, §4.5).
 ///
 /// # Errors
 ///
 /// A [`Fault`] for a task that has already ended: a task ends exactly once (§4.5).
 pub fn closed(task: Task, ending: Ending, now: Time) -> Result<Task, Fault> {
-    let (id, envelope, message, to, custody, mut history) = match task {
+    let (id, envelope, message, to, custody, taken_on, mut history) = match task {
         Task::Gated(Gated {
             id,
             envelope,
             message,
             to,
             history,
-        }) => (id, envelope, message, to, None, history),
+        }) => (id, envelope, message, to, None, None, history),
         Task::Waiting(Waiting {
             id,
             envelope,
             message,
             to,
-            taken_on: _,
+            taken_on,
             aside,
             history,
         }) => {
@@ -48,6 +48,7 @@ pub fn closed(task: Task, ending: Ending, now: Time) -> Result<Task, Fault> {
                 to,
                 ended: now,
                 ending,
+                taken_on,
                 aside,
                 history,
             }));
@@ -58,18 +59,26 @@ pub fn closed(task: Task, ending: Ending, now: Time) -> Result<Task, Fault> {
             message,
             to,
             custody,
-            taken_on: _,
+            taken_on,
             history,
-        })
-        | Task::Working(Working {
+        }) => (id, envelope, message, to, Some(custody), taken_on, history),
+        Task::Working(Working {
             id,
             envelope,
             message,
             to,
             custody,
-            taken_on: _,
+            taken_on,
             history,
-        }) => (id, envelope, message, to, Some(custody), history),
+        }) => (
+            id,
+            envelope,
+            message,
+            to,
+            Some(custody),
+            Some(taken_on),
+            history,
+        ),
         Task::Closed(_) => return Err(Fault("an ending of a task that has ended")),
     };
     if let Some(custody) = custody {
@@ -86,6 +95,7 @@ pub fn closed(task: Task, ending: Ending, now: Time) -> Result<Task, Fault> {
         to,
         ended: now,
         ending,
+        taken_on,
         aside: None,
         history,
     }))

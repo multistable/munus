@@ -168,6 +168,7 @@ impl Scripted {
                     Open::Known(position) => vec![(at.clone(), *position)],
                     Open::Unknown(_) => Vec::new(),
                 },
+                taken_on: task.taken_on_at.clone(),
                 task: task.clone(),
                 messages,
                 at,
