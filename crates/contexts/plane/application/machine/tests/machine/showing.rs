@@ -2,7 +2,8 @@
 //! The showing through the machine: a task pulled and shown before it is answered, a tell shown
 //! and attended, and a task taken and never shown; each journey's test names the invariants it
 //! holds, in the kit's words. What a shown message says, and who reads it, is `content`'s; a send
-//! to a selection, `selected`'s.
+//! to a selection, `selected`'s; a plan, its answer, its read and its expiry, `planned`'s; and
+//! its apply, `applied`'s.
 
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
@@ -15,7 +16,9 @@ use munus_machine::{Admission, Failed};
 
 use crate::space::{DAY, World, agent, answer, attend, declare, lines, register, send, take};
 
+mod applied;
 mod content;
+mod planned;
 mod selected;
 
 /// The verdict of an act that landed; a failure names what it came to.

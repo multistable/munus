@@ -6,12 +6,12 @@
 //! becomes of it. One value has one spelling: its fields are written in the order the kernel
 //! declares them, in every build (the manifest pins `serde_json`'s `preserve_order`).
 //!
-//! A fact of five kinds is spelled: a role, a hold, a message and a task, the kinds the plane's
-//! first path makes, and a clause of the space's own scope, which an owner's limit puts. A gated
-//! act, an offer and a set are refused, by their kind, and whoever spells one stops there as not
-//! built. A role and a clause have no id of their own and are written under a key made from their
-//! name, [`role`] and [`clause`], each holding a blank and so no id the plane makes, which never
-//! does.
+//! A fact of seven kinds is spelled: a role, a hold, a message and a task, the kinds the plane's
+//! first path makes, a clause of the space's own scope, which an owner's limit puts, and a gated
+//! act and a plan's index, which a plan makes. An offer and a set are refused, by their kind, and
+//! whoever spells one stops there as not built. A role, a clause and a plan's index have no id of
+//! their own and are written under a key made from what names them, [`role`], [`clause`] and
+//! [`plan`], each holding a blank and so no id the plane makes, which never does.
 //!
 //! A turn is no fact: it is spelled apart ([`turn`]), with what the store finds it by, its key,
 //! whether it is open and what it fetched, each read off it by the kernel's own functions. A cursor
@@ -22,10 +22,11 @@
 //! Spelling 2 is spelling 1 with a task's hands at doors and a closed task's set-aside time,
 //! spelling 3 is spelling 2 with what a task's message said and a door's queue, spelling 4 is
 //! spelling 3 with the wake decided for a task, and spelling 5 is spelling 4 with when a task's
-//! open question was asked and how many of its questions went unanswered, and spelling 6 is spelling
-//! 5 with a wake for each arrival on a task, each named by what arrived; a store written in spelling
-//! 1, 2, 3, 4 or 5 is still read ([`first`], [`second`], [`third`], [`fourth`], [`fifth`]), and
-//! nothing writes any of them.
+//! open question was asked and how many of its questions went unanswered, spelling 6 is spelling
+//! 5 with a wake for each arrival on a task, each named by what arrived, and spelling 7 is spelling
+//! 6 with a gated act and a plan's index; a store written in spelling 1, 2, 3, 4, 5 or 6 is still
+//! read ([`first`], [`second`], [`third`], [`fourth`], [`fifth`], [`sixth`]), and nothing writes
+//! any of them.
 //!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
@@ -39,14 +40,16 @@ pub mod mark;
 mod said;
 mod scanned;
 pub mod second;
+pub mod sixth;
 mod spelling;
 pub mod third;
 
 use kernel::saying::{task, turn as turned};
-use kernel::shape::ledger::{Entry, Fact, Id, Name, Time};
+use kernel::shape::ledger::{Digest, Entry, Fact, Id, Name, Time};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Hold, Seat};
 use kernel::shape::turn::{Head, Turn};
+use kernel::time::gated;
 use serde_json::{Map, Value};
 use store::Keys;
 
@@ -59,10 +62,24 @@ pub use spelling::Unread;
 
 use spelling::Spelling;
 
-/// The number of the spelling this module writes. It reads it and the five before it, spelling 5
-/// ([`fifth`]), spelling 4 ([`fourth`]), spelling 3 ([`third`]), spelling 2 ([`second`]) and
-/// spelling 1 ([`first`]).
-pub const SPELLING: u64 = 6;
+/// The number of the spelling this module writes. It reads it and the six before it, spelling 6
+/// ([`sixth`]), spelling 5 ([`fifth`]), spelling 4 ([`fourth`]), spelling 3 ([`third`]), spelling 2
+/// ([`second`]) and spelling 1 ([`first`]).
+pub const SPELLING: u64 = 7;
+
+/// Each spelling before [`SPELLING`] that is still read, by its number, with how its object is
+/// read as the next one's, oldest first.
+type Upgrade = (u64, fn(Map<String, Value>) -> Map<String, Value>);
+
+/// The spellings read and no longer written, oldest first, each read as the next.
+const EARLIER: [Upgrade; 6] = [
+    (first::FIRST, first::upgraded),
+    (second::SECOND, second::upgraded),
+    (third::THIRD, third::upgraded),
+    (fourth::FOURTH, fourth::upgraded),
+    (fifth::FIFTH, fifth::upgraded),
+    (sixth::SIXTH, sixth::upgraded),
+];
 
 /// Says that a fact is of a kind the machine does not spell yet, and which.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,8 +161,8 @@ pub fn read_entry(bytes: &[u8]) -> Result<Entry, Unread> {
 ///
 /// # Errors
 ///
-/// A [`NotSpelled`] naming the kind of a gated act, an offer, a set or a plan's index, and for a
-/// clause of a scope other than a space's.
+/// A [`NotSpelled`] naming the kind of an offer or a set, and for a clause of a scope other than a
+/// space's.
 pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
     let (id, kind, value) = match fact {
         Fact::Role(role) => (self::role(&role.name), "role", role.put()),
@@ -157,10 +174,10 @@ pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
             "clause",
             clause.put(),
         ),
-        Fact::Gated(_) => return Err(NotSpelled("a gated act")),
+        Fact::Gated(gated) => (gated::id(gated).clone(), "gated", gated.put()),
+        Fact::PlanIndex(index) => (plan(&index.seat, &index.digest), "plan", index.put()),
         Fact::Offer(_) => return Err(NotSpelled("an offer")),
         Fact::Set(_) => return Err(NotSpelled("a set")),
-        Fact::PlanIndex(_) => return Err(NotSpelled("a plan's index")),
     };
     Ok(store::Fact {
         id,
@@ -225,6 +242,12 @@ pub(crate) fn fact_in(object: &Map<String, Value>) -> Result<Fact, Unread> {
     }
     if let Some(clause) = object.get("clause") {
         return Spelling::get(clause).map(Fact::Clause);
+    }
+    if let Some(gated) = object.get("gated") {
+        return Spelling::get(gated).map(Fact::Gated);
+    }
+    if let Some(index) = object.get("plan") {
+        return Spelling::get(index).map(Fact::PlanIndex);
     }
     Err(Unread("a fact of no kind the machine spells".to_owned()))
 }
@@ -340,6 +363,18 @@ pub fn clause(scope: &Scope, name: &Name) -> Result<Id, NotSpelled> {
     }
 }
 
+/// Returns the key the index of the plan of digest `digest` that `seat` made is found under, which
+/// its author's `apply` reads: the seat in the store's kept form and the digest after `plan `,
+/// which holds a blank and so is no id the plane makes. A plan made again under them replaces it.
+#[must_use]
+pub fn plan(seat: &Seat, digest: &Digest) -> Id {
+    Id(format!(
+        "plan {} {}",
+        store::kept::keys::seat(seat),
+        digest.0
+    ))
+}
+
 /// A hold's id.
 const fn held(hold: &Hold) -> &Id {
     match hold {
@@ -364,32 +399,29 @@ pub(crate) fn object(bytes: &[u8]) -> Result<Map<String, Value>, Unread> {
     let Value::Object(object) = value else {
         return Err(Unread("bytes that hold no object".to_owned()));
     };
-    match object.get("spelling").and_then(Value::as_u64) {
-        Some(SPELLING) if object.len() == 2 => Ok(object),
-        Some(fifth::FIFTH) if object.len() == 2 => Ok(fifth::upgraded(object)),
-        Some(fourth::FOURTH) if object.len() == 2 => Ok(fifth::upgraded(fourth::upgraded(object))),
-        Some(third::THIRD) if object.len() == 2 => {
-            Ok(fifth::upgraded(fourth::upgraded(third::upgraded(object))))
-        }
-        Some(second::SECOND) if object.len() == 2 => Ok(fifth::upgraded(fourth::upgraded(
-            third::upgraded(second::upgraded(object)),
-        ))),
-        Some(first::FIRST) if object.len() == 2 => Ok(fifth::upgraded(fourth::upgraded(
-            third::upgraded(second::upgraded(first::upgraded(object))),
-        ))),
-        Some(
-            SPELLING | fifth::FIFTH | fourth::FOURTH | third::THIRD | second::SECOND | first::FIRST,
-        ) => Err(Unread(
+    let Some(number) = object.get("spelling").and_then(Value::as_u64) else {
+        return Err(Unread("bytes that name no spelling".to_owned()));
+    };
+    let from = if number == SPELLING {
+        EARLIER.len()
+    } else {
+        let Some(from) = EARLIER.iter().position(|(earlier, _)| *earlier == number) else {
+            let read: Vec<String> = EARLIER
+                .iter()
+                .map(|(earlier, _)| earlier.to_string())
+                .collect();
+            return Err(Unread(format!(
+                "the spelling {number}, where {} and {SPELLING} are read",
+                read.join(", ")
+            )));
+        };
+        from
+    };
+    if object.len() != 2 {
+        return Err(Unread(
             "a spelling that holds other than one value".to_owned(),
-        )),
-        Some(other) => Err(Unread(format!(
-            "the spelling {other}, where {}, {}, {}, {}, {} and {SPELLING} are read",
-            first::FIRST,
-            second::SECOND,
-            third::THIRD,
-            fourth::FOURTH,
-            fifth::FIFTH
-        ))),
-        None => Err(Unread("bytes that name no spelling".to_owned())),
+        ));
     }
+    let upgrades = EARLIER.get(from..).unwrap_or_default();
+    Ok((upgrades.iter()).fold(object, |object, (_, upgraded)| upgraded(object)))
 }

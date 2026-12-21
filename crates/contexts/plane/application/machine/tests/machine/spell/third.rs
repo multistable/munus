@@ -67,7 +67,7 @@ fn spelling_three_s_pinned_bytes_read_as_what_they_were_written_from() {
 /// Expected behavior:
 /// - it reads as a waiting task whose history is the one it was written with, field by field, no
 ///   wake, no note of what it read as, and its question at no place;
-/// - written again, it is spelled in spelling 6 and reads back the same.
+/// - written again, it is spelled in spelling 7 and reads back the same.
 #[test]
 fn a_waiting_task_of_a_spelling_three_store_reads_under_this_build_with_its_history_unchanged() {
     let line = include_str!("spelling-3.txt")
@@ -97,6 +97,6 @@ fn a_waiting_task_of_a_spelling_three_store_reads_under_this_build_with_its_hist
     let Ok((bytes, back)) = again else {
         panic!("the task read was not spelled again");
     };
-    assert!(bytes.starts_with(b"{\"spelling\":6,\"task\":{\"Waiting\":"));
+    assert!(bytes.starts_with(b"{\"spelling\":7,\"task\":{\"Waiting\":"));
     assert_eq!(back, Ok(Fact::Task(found.clone())));
 }

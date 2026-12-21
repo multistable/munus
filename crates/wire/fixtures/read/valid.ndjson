@@ -7,3 +7,4 @@
 {"as":{"seat":"agent/bo"},"of":{"budget":{"task":"t1","meter":"money"}}}
 {"as":{"seat":"review/cases"},"of":{"hold":"hold-1"}}
 {"as":{"seat":"agent/ana"},"of":{"card":"agent/bo"}}
+{"as":{"seat":"person/ana"},"of":{"gated":"g1"}}
