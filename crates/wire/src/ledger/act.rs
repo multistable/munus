@@ -76,7 +76,7 @@ pub struct Act {
     pub wake: bool,
     /// The hold its author's runtime makes it under, by which an act of a runtime that a newer start replaced is refused (§3.3, rule 3), where it says which.
     /// As `wake`, it is no field the entry declares, and the act's digest leaves it out, so that a retry under its id is answered whatever hold it names.
-    /// The plane reads it of a `send`, a `take` of a task, an `answer`, a `report`, a `refuse`, a `release`, an `attend` and a `cancel`, each made as a seat, and answers any other act that says it as not built.
+    /// The plane reads it of a `send`, a `take` of a task, an `answer`, a `report`, a `refuse`, a `release`, an `attend`, a `cancel` and an `apply`, each made as a seat, and answers any other act that says it as not built.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub under: Option<Under>,
 }
@@ -136,7 +136,7 @@ struct ActLine {
     wake: bool,
     /// The hold its author's runtime makes it under, by which an act of a runtime that a newer start replaced is refused (§3.3, rule 3), where it says which.
     /// As `wake`, it is no field the entry declares, and the act's digest leaves it out, so that a retry under its id is answered whatever hold it names.
-    /// The plane reads it of a `send`, a `take` of a task, an `answer`, a `report`, a `refuse`, a `release`, an `attend` and a `cancel`, each made as a seat, and answers any other act that says it as not built.
+    /// The plane reads it of a `send`, a `take` of a task, an `answer`, a `report`, a `refuse`, a `release`, an `attend`, a `cancel` and an `apply`, each made as a seat, and answers any other act that says it as not built.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",

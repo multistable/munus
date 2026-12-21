@@ -4,7 +4,8 @@
 //! rule 3), once it has recorded what fell due on its author's holds (§8.1, step 4).
 //!
 //! It is read of the acts a runtime makes about its work: a `send`, a `take` of a task, an
-//! `answer`, a `report`, a `refuse`, a `release`, an `attend` and a `cancel`, each made as a seat.
+//! `answer`, a `report`, a `refuse`, a `release`, an `attend`, a `cancel` and an `apply`, each made
+//! as a seat.
 //! §8.1's table orders the refusals of every other act that one of a runtime's could be, and names
 //! no such refusal there, but for a `take` of a seat, which presents its incarnation itself; the
 //! scope's owner acts under no hold. Any of those that says one stops as not built.
@@ -28,8 +29,8 @@ pub(super) fn read(act: &Act, stated: &Stated) -> Result<Option<Under>, Failed> 
     if !(reads(stated) && matches!(act.made_as, MadeAs::Seat(_))) {
         return Err(Failed::NotBuilt(
             "the machine reads the hold an act is made `under` of a `send`, a `take` of a task, an \
-             `answer`, a `report`, a `refuse`, a `release`, an `attend` and a `cancel`, each made \
-             as a seat, and of no other act"
+             `answer`, a `report`, a `refuse`, a `release`, an `attend`, a `cancel` and an \
+             `apply`, each made as a seat, and of no other act"
                 .to_owned(),
         ));
     }
@@ -49,7 +50,8 @@ const fn reads(stated: &Stated) -> bool {
         | Stated::Refuse(_)
         | Stated::Release(_)
         | Stated::Attend(_)
-        | Stated::Cancel(_) => true,
+        | Stated::Cancel(_)
+        | Stated::Apply(_) => true,
         Stated::Rule(_)
         | Stated::Take(Taking::Seat(_) | Taking::Amendment(_))
         | Stated::Answer(Answering::Set(_))
@@ -57,7 +59,6 @@ const fn reads(stated: &Stated) -> bool {
         | Stated::Amend(_)
         | Stated::Witness(_)
         | Stated::Assign(_)
-        | Stated::Revoke(_)
-        | Stated::Apply(_) => false,
+        | Stated::Revoke(_) => false,
     }
 }
