@@ -1,0 +1,3 @@
+tests/*.test.ts cut
+tests/first.test.ts ended 0
+tests/second.test.ts ended 0

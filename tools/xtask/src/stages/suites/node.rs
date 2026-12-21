@@ -13,8 +13,14 @@
 //! the source that the report holds no case of ([`held`]). A case past the allowance of `TEST-027`
 //! is run again alone, by its file and its whole name, and judged on both times
 //! ([`crate::rules::time`]), as a test of the workspace is.
+//!
+//! The run is bounded ([`RUN`]): a file whose test leaves something running, a timer, a server or
+//! a socket, keeps its process alive past the end of every test, and Node waits for it. At the
+//! bound the run is killed with every process it started, and the stage looks for the file that
+//! does not end ([`hung`]).
 
 pub mod held;
+pub mod hung;
 
 use crate::context::Context;
 use crate::finding::lints::Staged;
@@ -25,8 +31,8 @@ use crate::junit::{self, Failed, Skipped, Timed};
 use crate::rules::time;
 use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
-use crate::stages::suites::{launched, program};
-use crate::system::{Invocation, System};
+use crate::stages::suites::{prepared, program};
+use crate::system::{Ended, Invocation, System};
 
 /// The variables that would add options to every run of Node, `--test-only` among them, or
 /// make its runner report as another runner's child, which the stage starts it without.
@@ -38,6 +44,16 @@ pub const TESTS: &str = "tests/*.test.ts";
 /// How long a case may run before Node ends it, in milliseconds: nextest's end of a hang. A case
 /// past the allowance of `TEST-027` is not ended by Node, but timed again alone.
 const HANG: u32 = 60_000;
+
+/// How long the run of the whole suite may take before it is killed: five of Node's minutes for
+/// a case ([`HANG`]). A suite whose cases each end within the allowance of `TEST-027` ends in
+/// seconds, and one that holds a case Node ends at its minute ends a minute later; a run still
+/// going at five holds something that does not end.
+pub const RUN: Duration = Duration::from_secs(300);
+
+/// How long one file run alone may take before it is killed: two of Node's minutes, one for a
+/// case Node ends at its minute, and one for the rest of the file.
+pub const FILE: Duration = Duration::from_secs(120);
 
 /// One TypeScript member's tests.
 #[derive(Clone, Debug)]
@@ -151,7 +167,9 @@ impl Node {
         let pattern = format!("--test-name-pattern=^{}$", escaped(&case.name));
         let invocation = self.invocation(context, &report.to_string_lossy(), &[&pattern, inner]);
         let invocation = program::given(context, system, &self.project, invocation).ok()?;
-        system.run(&invocation).ok()?;
+        let Ended::Exited(_) = system.run_until(&invocation, system.now() + FILE).ok()? else {
+            return None;
+        };
         let xml = system.read(&report).ok()?;
         junit::timed(&xml)
             .ok()?
@@ -241,14 +259,20 @@ impl Stage for Node {
             ),
         );
         let report = context.scratch("node").join(format!("{}.xml", self.key()));
-        // jscpd:ignore-start: each suite starts through the one `launched`, and calls it as pytest's does
         let invocation = self.invocation(context, &report.to_string_lossy(), &[TESTS]);
         let suite = (self.project.as_str(), report.as_path());
-        let (invocation, output) = match launched(context, system, &tool, suite, invocation) {
-            Ok(ran) => ran,
+        let ended = prepared(context, system, &tool, suite, invocation).and_then(|invocation| {
+            let ended = tool.launch_until(system, &invocation, system.now() + RUN)?;
+            Ok((invocation, ended))
+        });
+        let (invocation, output) = match ended {
+            Ok((invocation, Ended::Exited(output))) => (invocation, output),
+            Ok((_, Ended::Cut(_))) => {
+                let files = held::files(context, system, &self.project);
+                return hung::outcome(self, context, system, &tool, &files);
+            }
             Err(failed) => return failed,
         };
-        // jscpd:ignore-end
         // No report is no case: Node stopped before it wrote one, and its exit decides, unless it
         // passed, which leaves what it ran unknown.
         let Ok(xml) = system.read(&report) else {

@@ -46,14 +46,7 @@ pub fn unrun(
     project: &str,
     xml: &str,
 ) -> Result<(Vec<Finding>, Lines), Outcome> {
-    let (folder, pattern) = super::TESTS.split_once('/').unwrap_or(("", super::TESTS));
-    let ending = pattern.trim_start_matches('*');
-    let files: Vec<String> = system
-        .list(&context.root.join(project).join(folder))
-        .iter()
-        .map(|file| relative(&file.to_string_lossy(), &context.root))
-        .filter(|file| file.ends_with(ending))
-        .collect();
+    let files = files(context, system, project);
     if files.is_empty() {
         return Ok((Vec::new(), Lines::new()));
     }
@@ -93,6 +86,22 @@ pub fn unrun(
         }
     }
     Ok((found, lines))
+}
+
+/// The test files of the member at `project` that the stage's pattern names ([`super::TESTS`]),
+/// from the root, in the order Node runs them: by name.
+#[must_use]
+pub fn files(context: &Context, system: &dyn System, project: &str) -> Vec<String> {
+    let (folder, pattern) = super::TESTS.split_once('/').unwrap_or(("", super::TESTS));
+    let ending = pattern.trim_start_matches('*');
+    let mut files: Vec<String> = system
+        .list(&context.root.join(project).join(folder))
+        .iter()
+        .map(|file| relative(&file.to_string_lossy(), &context.root))
+        .filter(|file| file.ends_with(ending))
+        .collect();
+    files.sort();
+    files
 }
 
 /// The finding for the test `name` at `line` of `file`, which its source marks to be skipped or

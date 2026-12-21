@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The suite of a TypeScript member under `sdk/`, end to end through `xtask::run`, over the fake
-//! machine of `verify`'s tests: which change runs it (`chosen`), and its run, read back from the
-//! report Node writes (`run`). Each report here is what Node 26.15.1 wrote for a scratch project,
+//! machine of `verify`'s tests: which change runs it (`chosen`), its run, read back from the
+//! report Node writes (`run`), and a run that does not end (`hung`). Each report here is what Node 26.15.1 wrote for a scratch project,
 //! its folder written as the fake tree's `/r/sdk/typescript`.
 
 #[expect(
@@ -12,6 +12,7 @@
 mod fake;
 
 mod chosen;
+mod hung;
 mod run;
 
 use fake::{Fake, exits};
