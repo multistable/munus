@@ -3,9 +3,10 @@
 //! loosens is a finding, unless a commit of the branch carries a
 //! `Test-Change` trailer that names that test and says why.
 //!
-//! Every changed Rust file is read, and every changed Python file that pytest
-//! would collect (`test_*.py`, `*_test.py`), each in the base and in the
-//! change, through [`Reader`]; [`crate::known::facts`] says what is read of each. A test is
+//! Every changed Rust file is read, every changed Python file that pytest
+//! would collect (`test_*.py`, `*_test.py`), and every changed TypeScript file
+//! of a member's tests (`*.test.ts`), each in the base and in the change,
+//! through [`Reader`]; [`crate::known::facts`] says what is read of each. A test is
 //! matched by its name in its file, two of one name in their order. One that
 //! the base holds and the change does not is removed: a test moved to another
 //! file or renamed is a removal there and an addition elsewhere. Loosened is
@@ -54,6 +55,7 @@ pub fn holds_tests(path: &str) -> bool {
     match file.extension().and_then(|extension| extension.to_str()) {
         Some("rs") => true,
         Some("py") => stem.starts_with("test_") || stem.ends_with("_test"),
+        Some("ts") => stem.ends_with(".test"),
         Some(_) | None => false,
     }
 }
@@ -308,6 +310,65 @@ mod tests {
         assert!(!holds_tests("models/reference/tests/conftest.py"));
         assert!(!holds_tests("models/reference/kernel/test.py.txt"));
         assert!(!holds_tests("models/test_dir/kernel.py"));
+    }
+
+    /// A TypeScript file is read when its name ends in `.test.ts`, as a
+    /// member's suite names its files.
+    ///
+    /// Scenario: three paths of the member `sdk/typescript`: a test file, a file
+    /// of its source, and a file of its tests named as Python names one.
+    ///
+    /// Expected behavior:
+    /// - the test file is read; the other two are not.
+    #[test]
+    fn a_typescript_file_is_read_when_its_name_ends_in_test_ts() {
+        assert!(holds_tests("sdk/typescript/tests/digest.test.ts"));
+        assert!(!holds_tests("sdk/typescript/src/digest.ts"));
+        assert!(!holds_tests("sdk/typescript/tests/test_digest.ts"));
+    }
+
+    /// A TypeScript test is named in a trailer by its file and its name as the
+    /// facts read it, each space as `_`.
+    ///
+    /// Scenario: the change removes the test `a digest is stable` at line 5 of
+    /// `sdk/typescript/tests/digest.test.ts`; a commit of the branch carries a
+    /// `Test-Change` trailer that names another file's test of that name, or
+    /// one that names it.
+    ///
+    /// Expected behavior:
+    /// - with the trailer of another file, the finding is the whole removal at
+    ///   line 5, whose fix names the trailer
+    ///   `Test-Change: sdk/typescript/tests/digest.test.ts::a_digest_is_stable
+    ///   <reason>`;
+    /// - with the trailer that names it, there is none.
+    #[test]
+    fn a_typescript_test_is_named_by_its_file_and_its_name_with_each_space_as_an_underscore() {
+        let weakened = [Weakened {
+            test: "a_digest_is_stable".to_owned(),
+            line: 5,
+            how: Weakening::Removed,
+        }];
+        let named = |value: &str| {
+            let trailers = [Trailer {
+                key: "Test-Change".to_owned(),
+                value: value.to_owned(),
+            }];
+            findings("sdk/typescript/tests/digest.test.ts", &weakened, &trailers)
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<String>>()
+        };
+
+        assert_eq!(
+            named("sdk/typescript/tests/other.test.ts::a_digest_is_stable moved there"),
+            [
+                "[TEST-016] sdk/typescript/tests/digest.test.ts:5: The change removes the test `a_digest_is_stable`, which the base holds, and no commit of the branch carries a `Test-Change` trailer that names it. — fix: Keep the test and change the code, or add the trailer `Test-Change: sdk/typescript/tests/digest.test.ts::a_digest_is_stable <reason>` to a commit of the branch."
+            ]
+        );
+        assert_eq!(
+            named("sdk/typescript/tests/digest.test.ts::a_digest_is_stable moved to the wire's tests"),
+            Vec::<String>::new()
+        );
     }
 
     /// A test that the change removes, skips or makes assert less is found, and
