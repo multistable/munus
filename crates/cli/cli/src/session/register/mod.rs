@@ -158,7 +158,7 @@ pub(crate) fn reaching() -> Map<String, Value> {
             "maxLength": DIRECTORY
         },
         "server": {
-            "description": "The URL of a served munus, `http://<host>:<port>`, whose credential the profile names: by default `MUNUS_SERVER`, else the profile's `server`. Not with `--data` or `--port`.",
+            "description": "The URL of a served munus, `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine or a private network, whose credential the profile names: by default `MUNUS_SERVER`, else the profile's `server`. Not with `--data` or `--port`.",
             "type": "string",
             "minLength": 1,
             "maxLength": ARGUMENT
