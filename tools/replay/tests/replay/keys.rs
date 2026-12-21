@@ -14,8 +14,9 @@
 //! timed alone: the shares that `replay::floor::shares` gives by the vectors' sizes, each about one
 //! share of the time, a vector too long to share standing alone. Each vector is in one part.
 //!
-//! The driver's transcript keeps only the questions of the kinds compared here ([`by_keys`]), since
-//! a replay asks many more of other kinds; a test holds that it keeps each of those it is asked.
+//! The driver's transcript keeps only the questions of the kinds compared here ([`compared`]),
+//! since a replay asks many more of other kinds; a test holds that it keeps each of those it is
+//! asked, and each that [`both`] answers again.
 
 mod parts;
 
@@ -125,13 +126,24 @@ fn listened(built: Built<Kernel>, transcript: &Transcript) -> Built<Kernel> {
     }
 }
 
-/// Whether `question` is of a kind that a store answers from the keys it keeps, which [`both`]
-/// answers again: the kinds the agreeing driver listens to.
+/// The name of `question`'s kind, where it is one that a store answers from the keys it keeps:
+/// the one list of the kinds that [`both`] answers again and the agreeing driver listens to.
+const fn compared(question: &Question) -> Option<&'static str> {
+    if matches!(question, Question::Holders(_)) {
+        Some("Holders")
+    } else if matches!(question, Question::Held(_)) {
+        Some("Held")
+    } else if matches!(question, Question::Overlapping(_)) {
+        Some("Overlapping")
+    } else {
+        None
+    }
+}
+
+/// Whether `question` is of a kind that [`compared`] names: the kinds the agreeing driver listens
+/// to.
 const fn by_keys(question: &Question) -> bool {
-    matches!(
-        question,
-        Question::Holders(_) | Question::Held(_) | Question::Overlapping(_)
-    )
+    compared(question).is_some()
 }
 
 /// Whether a hold is live.
@@ -143,12 +155,13 @@ const fn live(hold: &Hold) -> bool {
 }
 
 /// The name of `question`'s kind, and its answer from `keyed` and from the driver's `answers`,
-/// where it is one a store answers from the keys it keeps.
+/// where [`compared`] names its kind.
 fn both(
     keyed: &Keyed,
     question: &Question,
     answers: &Answers,
 ) -> Option<(&'static str, Vec<Hold>, Vec<Hold>)> {
+    let name = compared(question)?;
     let holds = |found: &Vec<Hold>| sorted(found.iter());
     let found = |keep: &dyn Fn(&Hold, &Keys) -> bool| {
         sorted(
@@ -163,18 +176,18 @@ fn both(
             live(hold) && keys.regions.iter().any(|region| covers(region, seat))
         });
         let by_driver = answers.get::<kind::Holders>(seat).map(holds)?;
-        return Some(("Holders", by_keys, by_driver));
+        return Some((name, by_keys, by_driver));
     }
     if let Question::Held(seat) = question {
         let party = Party::Seat(seat.clone());
         let by_keys = found(&|hold, keys| live(hold) && keys.parties.contains(&party));
         let by_driver = answers.get::<kind::Held>(seat).map(holds)?;
-        return Some(("Held", by_keys, by_driver));
+        return Some((name, by_keys, by_driver));
     }
     if let Question::Overlapping(at) = question {
         let by_keys = found(&|_, keys| keys.regions.iter().any(|region| overlaps(region, at)));
         let by_driver = answers.get::<kind::Overlapping>(at).map(holds)?;
-        return Some(("Overlapping", by_keys, by_driver));
+        return Some((name, by_keys, by_driver));
     }
     None
 }
@@ -374,22 +387,29 @@ fn heard(kinds: Kinds) -> Questioned {
 }
 
 /// A listener of the kinds the keys answer is given each question of them that a listener of
-/// every kind is given, in order, and no other.
+/// every kind is given, in order, and no other: each that [`both`] answers again, and no other.
 ///
 /// Scenario: the three vectors of [`HEARD`], replayed once on a driver listened to for every kind
 /// of question and once on one listened to for the kinds of [`by_keys`]; the kinds it must hear,
-/// `Holders`, `Held` and `Overlapping`, are named again here, apart from [`by_keys`].
+/// `Holders`, `Held` and `Overlapping`, are named again here, apart from [`compared`].
 ///
 /// Expected behavior:
 /// - each vector passes both times;
 /// - the questions of every kind that are `Holders`, `Held` or `Overlapping` hold each of the
 ///   three;
-/// - the listener of the keys' kinds is given exactly those, each with its answer, in their order.
+/// - the listener of the keys' kinds is given exactly those, each with its answer, in their order;
+/// - it is given exactly the questions of every kind that [`both`] answers again, so that a kind
+///   answered there and not kept, or kept and not answered there, fails here.
 #[test]
 fn a_listener_of_the_kinds_the_keys_answer_is_given_each_question_of_them_in_order() {
     let every = heard(|_| true);
     let named = heard(by_keys);
 
+    let nothing = Keyed { facts: Vec::new() };
+    let answered: Questioned = (every.iter())
+        .filter(|(question, answers)| both(&nothing, question, answers).is_some())
+        .cloned()
+        .collect();
     let expected: Questioned = (every.into_iter())
         .filter(|(question, _)| {
             matches!(
@@ -410,5 +430,11 @@ fn a_listener_of_the_kinds_the_keys_answer_is_given_each_question_of_them_in_ord
         "{} heard, {} expected",
         named.len(),
         expected.len()
+    );
+    assert!(
+        named == answered,
+        "{} heard, {} answered again",
+        named.len(),
+        answered.len()
     );
 }
