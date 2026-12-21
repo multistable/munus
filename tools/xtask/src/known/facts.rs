@@ -21,9 +21,10 @@
 //!   standing as a statement at the file's top level, whose first argument
 //!   is a string, as the member writes every test: never one in a
 //!   `describe` or another test, and never one named by a template. Its name
-//!   is its string's text between the quotes, as written, each space as
-//!   `_`, so that a trailer names it in one word; two tests whose names
-//!   differ only so are one name.
+//!   is its string's text, decoded as the language reads it ([`literal`]),
+//!   each space as `_`, so that a trailer names it in one word; two tests
+//!   whose names differ only so are one name. The text itself is kept
+//!   ([`Test::said`]), as Node names the test's case.
 //! - **An oracle** is what a test asserts with. In Rust: an `assert!`,
 //!   `assert_eq!`, `assert_ne!` or `assert_matches!` (or its `debug_` form),
 //!   named alone or by its path, in its body; `#[should_panic]`; and its
@@ -65,6 +66,7 @@ use std::collections::BTreeMap;
 
 use serde_json::Value;
 
+pub mod literal;
 pub mod rules;
 
 pub use rules::RULES;
@@ -81,6 +83,9 @@ pub struct Test {
     pub oracles: usize,
     /// Whether it is marked to be skipped.
     pub skipped: bool,
+    /// A TypeScript test's own name as its string says it, decoded; none for
+    /// a test of Rust or Python, named by its function.
+    pub said: Option<String>,
 }
 
 /// Holds one `mod <name>;` of a file.
@@ -198,13 +203,10 @@ fn matched(found: &Value) -> Option<(String, Match)> {
     ))
 }
 
-/// A TypeScript test's name: the text of its string between the quotes, as
-/// written, each space as `_`.
+/// A TypeScript test's name: the text of its string, decoded, each space as
+/// `_`.
 fn sentence(string: &str) -> String {
-    let mut text = string.chars();
-    text.next();
-    text.next_back();
-    text.as_str().replace(' ', "_")
+    literal::decoded(string).replace(' ', "_")
 }
 
 /// The facts of one file, from its matches.
@@ -261,6 +263,7 @@ fn of_file(matches: &[Match]) -> Facts {
                     })
                     .count(),
                 skipped: skipped(test),
+                said: (test.rule.starts_with("typescript")).then(|| literal::decoded(&test.name)),
             })
         })
         .collect();

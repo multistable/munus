@@ -229,6 +229,7 @@ fn test(name: &str, line: u32, oracles: usize) -> Test {
         line,
         oracles,
         skipped: false,
+        said: None,
     }
 }
 

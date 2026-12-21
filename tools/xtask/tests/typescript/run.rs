@@ -22,6 +22,9 @@ const FAILED: &str = include_str!("cases/node/fail.xml");
 /// Node exited 0 and printed nothing.
 const SKIPPED: &str = include_str!("cases/node/skip.xml");
 
+/// What ast-grep 0.51.3 printed for the facts' rules over the two files of [`SKIPPED`]'s run.
+const SKIPPED_SCAN: &str = include_str!("cases/node/skip-scan.txt");
+
 /// Node's report of a run in which `tests/load.test.ts` threw while it loaded, before its one test,
 /// beside the two cases of `tests/pass.test.ts` that passed; Node exited 1.
 const LOADED: &str = include_str!("cases/node/load.xml");
@@ -111,8 +114,8 @@ fn the_suite_runs_with_the_stage_s_arguments_alone_and_is_named_the_program() {
 /// Expected behavior:
 /// - `verify --tests` exits 1;
 /// - it gives one finding, the whole ``[node] sdk/typescript/tests/fail.test.ts:7: The test `a
-///   case that fails` failed: Expected values to be strictly equal: 2 !== 3. — fix: Run `node
-///   --test tests/fail.test.ts` in `sdk/typescript` to read its output, and correct the test or
+///   case that fails` failed: Expected values to be strictly equal: 2 !== 3. — fix: Run `node --test --test-forbid-only
+///   --test-timeout=60000 tests/fail.test.ts` in `sdk/typescript` to read its output, and correct the test or
 ///   the code.``.
 #[test]
 fn a_failed_case_is_a_finding_at_the_line_of_its_file_where_it_threw() {
@@ -124,47 +127,57 @@ fn a_failed_case_is_a_finding_at_the_line_of_its_file_where_it_threw() {
     assert_eq!(
         run.out,
         [
-            "[node] sdk/typescript/tests/fail.test.ts:7: The test `a case that fails` failed: Expected values to be strictly equal: 2 !== 3. — fix: Run `node --test tests/fail.test.ts` in `sdk/typescript` to read its output, and correct the test or the code."
+            "[node] sdk/typescript/tests/fail.test.ts:7: The test `a case that fails` failed: Expected values to be strictly equal: 2 !== 3. — fix: Run `node --test --test-forbid-only --test-timeout=60000 tests/fail.test.ts` in `sdk/typescript` to read its output, and correct the test or the code."
         ]
     );
 }
 
-/// A case the run skipped, or left to do, is a finding at its file, since the run holds no result
-/// of it.
+/// A case the run skipped, or left to do, is a finding at its test's line, as its source gives
+/// it, since the run holds no result of it and Node names no case's line.
 ///
 /// Scenario: in git, a change of a file of the member `sdk/typescript`; Node's run exits 0, its
-/// report as Node 26.15.1 wrote it for `tests/skip.test.ts`: a case skipped by `test.skip`, one
-/// left to do by `test.todo`, one skipped by `{ skip: true }`, one left to do by `{ todo: 'later'
-/// }`, and one that called `t.skip('not here')`; beside two cases of `tests/pass.test.ts` that
-/// passed.
+/// report as Node 26.15.1 wrote it for `tests/skip.test.ts`: a case skipped by `test.skip` at
+/// line 4, one left to do by `test.todo` at line 8, one skipped by `{ skip: true }` at line 12,
+/// one left to do by `{ todo: 'later' }` at line 16, and one that called `t.skip('not here')` at
+/// line 20; beside two cases of `tests/pass.test.ts` that passed; ast-grep reads the two files
+/// as 0.51.3 did.
 ///
 /// Expected behavior:
 /// - `verify --tests` exits 1;
-/// - it gives five findings, each at line 1 of `sdk/typescript/tests/skip.test.ts`, since the
-///   report names no case's line: three that say the case is skipped, one of them saying `not
-///   here` as its call did, and two that say it is left to do, one of them saying `later`; none
-///   says a reason for a call that gave none, which Node's report holds as `true`.
+/// - it gives five findings, each at its test's line of `sdk/typescript/tests/skip.test.ts`:
+///   three that say the case is skipped, one of them saying `not here` as its call did, and two
+///   that say it is left to do, one of them saying `later`; none says a reason for a call that
+///   gave none, which Node's report holds as `true`.
 #[test]
-fn a_case_skipped_or_left_to_do_is_a_finding_at_its_file() {
-    let fake = member(SKIPPED);
+fn a_case_skipped_or_left_to_do_is_a_finding_at_its_test_s_line() {
+    let fake = member(SKIPPED)
+        .answering("id: rust-test", exits(0, SKIPPED_SCAN))
+        .with_file("/r/sdk/typescript/tests/skip.test.ts", "")
+        .with_file("/r/sdk/typescript/tests/pass.test.ts", "");
 
     let run = run("verify --tests", &fake);
 
     let fix = "Remove what skips it or leaves it to do, and let it pass or fail; a test that must go is removed, with a `Test-Change` trailer that names it.";
-    let at = |said: &str| {
+    let at = |line: u32, said: &str| {
         format!(
-            "[node] sdk/typescript/tests/skip.test.ts:1: The test {said}, so the run holds no result of it. — fix: {fix}"
+            "[node] sdk/typescript/tests/skip.test.ts:{line}: The test {said}, so the run holds no result of it. — fix: {fix}"
         )
     };
     assert_eq!(run.exit, Exit::Findings);
     assert_eq!(
         run.out,
         [
-            at("`a case left to do by its call` is left to do"),
-            at("`a case left to do by its options` is left to do, saying `later`"),
-            at("`a case skipped by its call` is skipped"),
-            at("`a case skipped by its options` is skipped"),
-            at("`a case that skips itself` is skipped, saying `not here`"),
+            at(4, "`a case skipped by its call` is skipped"),
+            at(8, "`a case left to do by its call` is left to do"),
+            at(12, "`a case skipped by its options` is skipped"),
+            at(
+                16,
+                "`a case left to do by its options` is left to do, saying `later`"
+            ),
+            at(
+                20,
+                "`a case that skips itself` is skipped, saying `not here`"
+            ),
         ]
     );
 }
@@ -181,7 +194,7 @@ fn a_case_skipped_or_left_to_do_is_a_finding_at_its_file() {
 /// Expected behavior:
 /// - `verify --tests` exits 1;
 /// - it gives two findings: the file that threw, at its line 1, and the test it holds, at line 6,
-///   named `a_case_never_reached`, which the run did not run; none for the tests of
+///   named `a case never reached`, which the run did not run; none for the tests of
 ///   `pass.test.ts`, which the report holds by their names.
 #[test]
 fn a_test_of_the_source_that_the_report_holds_no_case_of_is_a_finding_at_its_line() {
@@ -197,8 +210,8 @@ fn a_test_of_the_source_that_the_report_holds_no_case_of_is_a_finding_at_its_lin
     assert_eq!(
         run.out,
         [
-            "[node] sdk/typescript/tests/load.test.ts:1: The test `tests/load.test.ts` failed: test failed. — fix: Run `node --test tests/load.test.ts` in `sdk/typescript` to read its output, and correct the test or the code.",
-            "[node] sdk/typescript/tests/load.test.ts:6: The suite of `sdk/typescript` holds the test `a_case_never_reached`, and the run did not run it. — fix: Run `node --test tests/load.test.ts` in `sdk/typescript` to read what keeps it out, and let it run; a test that must go is removed, with a `Test-Change` trailer that names it.",
+            "[node] sdk/typescript/tests/load.test.ts:1: The test `tests/load.test.ts` failed: test failed. — fix: Run `node --test --test-forbid-only --test-timeout=60000 tests/load.test.ts` in `sdk/typescript` to read its output, and correct the test or the code.",
+            "[node] sdk/typescript/tests/load.test.ts:6: The suite of `sdk/typescript` holds the test `a case never reached`, and the run did not run it. — fix: Run `node --test --test-forbid-only --test-timeout=60000 tests/load.test.ts` in `sdk/typescript` to read what keeps it out, and let it run; a test that must go is removed, with a `Test-Change` trailer that names it.",
         ]
     );
 }
@@ -213,9 +226,10 @@ fn a_test_of_the_source_that_the_report_holds_no_case_of_is_a_finding_at_its_lin
 ///
 /// Expected behavior:
 /// - `verify --tests` exits 1;
-/// - it gives two findings: the test that passed though expected to fail, as a failed case at its
-///   file's line 1, and the one that failed as expected, at its line 4, as marked in its source
-///   so that the run holds no result of it; none for the tests of `pass.test.ts`.
+/// - it gives two findings: the one that failed as expected, at its line 4, as marked in its
+///   source so that the run holds no result of it, and the test that passed though expected to
+///   fail, as a failed case at its line 8, which its source gives since Node gives none; none for
+///   the tests of `pass.test.ts`.
 #[test]
 fn a_test_its_source_marks_expected_to_fail_counts_as_a_skip() {
     let fake = member(EXPECTED)
@@ -230,8 +244,8 @@ fn a_test_its_source_marks_expected_to_fail_counts_as_a_skip() {
     assert_eq!(
         run.out,
         [
-            "[node] sdk/typescript/tests/expect.test.ts:1: The test `a case expected to fail that passes` failed: test was expected to fail but passed. — fix: Run `node --test tests/expect.test.ts` in `sdk/typescript` to read its output, and correct the test or the code.",
-            "[node] sdk/typescript/tests/expect.test.ts:4: The test `a_case_expected_to_fail_that_fails` is marked in its source to be skipped or expected to fail, so the run holds no result of it. — fix: Remove what marks it, and let it pass or fail; a test that must go is removed, with a `Test-Change` trailer that names it.",
+            "[node] sdk/typescript/tests/expect.test.ts:4: The test `a case expected to fail that fails` is marked in its source to be skipped or expected to fail, so the run holds no result of it. — fix: Remove what marks it, and let it pass or fail; a test that must go is removed, with a `Test-Change` trailer that names it.",
+            "[node] sdk/typescript/tests/expect.test.ts:8: The test `a case expected to fail that passes` failed: test was expected to fail but passed. — fix: Run `node --test --test-forbid-only --test-timeout=60000 tests/expect.test.ts` in `sdk/typescript` to read its output, and correct the test or the code.",
         ]
     );
 }
@@ -317,7 +331,7 @@ fn a_run_that_passed_and_wrote_no_report_is_a_failed_tool() {
     assert_eq!(
         tool_lines(&run.err),
         [
-            "tool `node` failed: `node --test` wrote no report, so what the suite of `sdk/typescript` ran is unknown. — fix: Run `node --test --test-reporter=junit --test-reporter-destination=report.xml tests/*.test.ts` in `sdk/typescript`, and remove what keeps it from writing its report."
+            "tool `node` failed: `node --test` wrote no report, so what the suite of `sdk/typescript` ran is unknown. — fix: Run `node --test --test-forbid-only --test-timeout=60000 --test-reporter=junit --test-reporter-destination=report.xml tests/*.test.ts` in `sdk/typescript`, and remove what keeps it from writing its report."
         ]
     );
 }
@@ -358,5 +372,73 @@ fn a_test_file_not_directly_in_tests_is_a_finding_at_that_file() {
     assert_eq!(
         found,
         [&line("src/beside.test.ts"), &line("tests/sub/deep.test.ts")]
+    );
+}
+
+/// Node's report of a run of `tests/names.test.ts`, whose seven tests are named by strings with
+/// escapes, each passing; Node exited 0.
+const NAMES: &str = include_str!("cases/node/names.xml");
+
+/// What ast-grep 0.51.3 printed for the facts' rules over `tests/names.test.ts`.
+const NAMES_SCAN: &str = include_str!("cases/node/names-scan.txt");
+
+/// A test named by a string with escapes is matched to its case by the text the string says, as
+/// Node names the case.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`, whose `tests/` holds
+/// `names.test.ts`, with seven tests named `'it\'s quoted'`, `"a \"double\" name"`, `"a
+/// tab\tname"`, `"unicode \u00e9 escape"`, `"back\\slash"`, `"literal é and \u{1F600} and
+/// \x41"` and `"a\nnew line"`; Node's run passes each, its report as Node 26.15.1 wrote it;
+/// ast-grep reads the file as 0.51.3 did.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 0, with no finding: each test is the case its string names.
+#[test]
+fn a_test_named_by_a_string_with_escapes_is_matched_to_its_case_by_the_text_it_says() {
+    let fake = member(NAMES)
+        .answering("id: rust-test", exits(0, NAMES_SCAN))
+        .with_file("/r/sdk/typescript/tests/names.test.ts", "");
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Clean, "{:?}", run.out);
+    assert!(
+        run.out.iter().all(|line| !line.starts_with('[')),
+        "{:?}",
+        run.out
+    );
+}
+
+/// Node's report of a run of `tests/slowfail.test.ts`, whose one case waited 4.5 seconds and then
+/// failed, its `assert.equal(1, 2)` at line 6; Node exited 1.
+const SLOW_FAILED: &str = include_str!("cases/node/slow-fail.xml");
+
+/// A case that failed is not timed again alone, however long it took: its failure is the finding.
+///
+/// Scenario: in git, a change of a file of the member `sdk/typescript`; Node's run exits 1, its
+/// report as Node 26.15.1 wrote it for a case that took 4.50 s and failed at line 6 of
+/// `tests/slowfail.test.ts`.
+///
+/// Expected behavior:
+/// - `verify --tests` exits 1;
+/// - Node runs once, and never with `--test-name-pattern`;
+/// - the one finding is the failed case's, at line 6, and none is `TEST-027`.
+#[test]
+fn a_case_that_failed_is_not_timed_again_alone() {
+    let fake = member(SLOW_FAILED).answering("node --test", exits(1, ""));
+
+    let run = run("verify --tests", &fake);
+
+    assert_eq!(run.exit, Exit::Findings);
+    assert_eq!(fake.lines("node --test").len(), 1);
+    assert_eq!(fake.lines("--test-name-pattern"), Vec::<String>::new());
+    let found: Vec<&str> = (run.out.iter())
+        .filter_map(|line| line.split_once(": The test").map(|(head, _)| head))
+        .collect();
+    assert_eq!(found, ["[node] sdk/typescript/tests/slowfail.test.ts:6"]);
+    assert!(
+        run.out.iter().all(|line| !line.starts_with("[TEST-027]")),
+        "{:?}",
+        run.out
     );
 }

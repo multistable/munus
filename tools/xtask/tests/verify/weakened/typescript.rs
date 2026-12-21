@@ -5,19 +5,21 @@
 
 use xtask::known::facts::{Test, read};
 
-fn test(name: &str, line: u32, oracles: usize) -> Test {
+/// The test that its string names `said`, its name that text with each space as `_`.
+fn test(said: &str, line: u32, oracles: usize) -> Test {
     Test {
-        name: name.to_owned(),
+        name: said.replace(' ', "_"),
         line,
         oracles,
         skipped: false,
+        said: Some(said.to_owned()),
     }
 }
 
-fn skipped(name: &str, line: u32, oracles: usize) -> Test {
+fn skipped(said: &str, line: u32, oracles: usize) -> Test {
     Test {
         skipped: true,
-        ..test(name, line, oracles)
+        ..test(said, line, oracles)
     }
 }
 
@@ -34,7 +36,7 @@ fn skipped(name: &str, line: u32, oracles: usize) -> Test {
 /// Expected behavior:
 /// - the tests are, in order: `a_plain_case` at line 4, with two oracles; `a_call_skip`,
 ///   `a_todo`, `expected_to_fail` (one oracle), `skips_itself` and `a_shorthand_skip`, each
-///   skipped; and `a_name_with_\"quotes\"_inside` at line 27, its name as written;
+///   skipped; and `a_name_with_"quotes"_inside` at line 27, its string decoded;
 /// - none is read in the `describe`, nor the one named by a template;
 /// - the comment at line 26 is one that would silence the reader.
 #[test]
@@ -47,13 +49,13 @@ fn each_top_level_typescript_test_has_its_name_its_oracles_and_its_skip() {
     assert_eq!(
         facts.tests,
         [
-            test("a_plain_case", 4, 2),
-            skipped("a_call_skip", 19, 0),
-            skipped("a_todo", 20, 0),
-            skipped("expected_to_fail", 21, 1),
-            skipped("skips_itself", 22, 0),
-            skipped("a_shorthand_skip", 24, 0),
-            test("a_name_with_\\\"quotes\\\"_inside", 27, 0),
+            test("a plain case", 4, 2),
+            skipped("a call skip", 19, 0),
+            skipped("a todo", 20, 0),
+            skipped("expected to fail", 21, 1),
+            skipped("skips itself", 22, 0),
+            skipped("a shorthand skip", 24, 0),
+            test("a name with \"quotes\" inside", 27, 0),
         ]
     );
     assert_eq!(

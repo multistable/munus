@@ -28,13 +28,22 @@ use crate::system::System;
 /// The `classname` that Node's report gives a case at its file's top level.
 const TOP: &str = "test";
 
-/// The line of each test of the source, by its file from the root and its name as the facts read
-/// it.
+/// The line of each test of the source, by its file from the root and its name as Node's report
+/// gives it ([`key`]).
 pub type Lines = BTreeMap<(String, String), u32>;
+
+/// A test's name as it is matched between the source and the report: its text, each tab and
+/// carriage return as a space. Node writes both into the report as they are, and a reader of XML
+/// reads each as a space in an attribute; a newline it writes as a reference, kept.
+#[must_use]
+pub fn key(name: &str) -> String {
+    name.replace(['\t', '\r'], " ")
+}
 
 /// Returns a finding for each test of the source of the member at `project` that the report `xml`
 /// holds no case of, or that its source marks to be skipped though its case passed, and the line
-/// of each test. A case's name is matched as the test's is read, each space as `_`.
+/// of each test. A case is matched to a test by its file and its name as its string says it
+/// ([`key`]).
 ///
 /// # Errors
 ///
@@ -57,9 +66,7 @@ pub fn unrun(
             &format!("Run `node --test` in `{project}`, and read its report by hand."),
         ))
     };
-    let at = |file: Option<String>, name: &str| {
-        Some((relative(&file?, &context.root), name.replace(' ', "_")))
-    };
+    let at = |file: Option<String>, name: &str| Some((relative(&file?, &context.root), key(name)));
     let ran: BTreeSet<(String, String)> = (junit::timed(xml).map_err(unreadable)?.into_iter())
         .filter(|case| case.class == TOP)
         .filter_map(|case| at(case.file, &case.name))
@@ -76,12 +83,13 @@ pub fn unrun(
     for (file, tests) in facts::tests(&stdout) {
         let file = given(file, &files, context);
         for test in tests {
-            let case = (file.clone(), test.name.clone());
+            let said = test.said.as_deref().unwrap_or(&test.name);
+            let case = (file.clone(), key(said));
             lines.insert(case.clone(), test.line);
             if !ran.contains(&case) {
-                found.push(finding(project, &file, test.line, &test.name));
+                found.push(finding(project, &file, test.line, said));
             } else if test.skipped && !left_out.contains(&case) {
-                found.push(marked(&file, test.line, &test.name));
+                found.push(marked(&file, test.line, said));
             }
         }
     }
@@ -175,7 +183,8 @@ fn finding(project: &str, file: &str, line: u32, name: &str) -> Finding {
         line,
         &format!("The suite of `{project}` holds the test `{name}`, and the run did not run it"),
         &format!(
-            "Run `node --test {inner}` in `{project}` to read what keeps it out, and let it run; a test that must go is removed, with a `Test-Change` trailer that names it"
+            "Run `{}` in `{project}` to read what keeps it out, and let it run; a test that must go is removed, with a `Test-Change` trailer that names it",
+            super::by_hand(inner)
         ),
     )
 }

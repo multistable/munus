@@ -282,6 +282,7 @@ mod tests {
             line,
             oracles,
             skipped: false,
+            said: None,
         }
     }
 

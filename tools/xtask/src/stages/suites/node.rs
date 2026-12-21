@@ -25,6 +25,7 @@ pub mod hung;
 use crate::context::Context;
 use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
+use std::path::Path;
 use std::time::Duration;
 
 use crate::junit::{self, Failed, Skipped, Timed};
@@ -32,7 +33,7 @@ use crate::rules::time;
 use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::suites::{prepared, program};
-use crate::system::{Ended, Invocation, System};
+use crate::system::{Ended, Invocation, Output, System};
 
 /// The variables that would add options to every run of Node, `--test-only` among them, or
 /// make its runner report as another runner's child, which the stage starts it without.
@@ -44,6 +45,13 @@ pub const TESTS: &str = "tests/*.test.ts";
 /// How long a case may run before Node ends it, in milliseconds: nextest's end of a hang. A case
 /// past the allowance of `TEST-027` is not ended by Node, but timed again alone.
 const HANG: u32 = 60_000;
+
+/// The command that runs `target` of the suite as the stage runs it, but that Node writes its
+/// output to the terminal: the command a fix gives to read a failure.
+#[must_use]
+pub fn by_hand(target: &str) -> String {
+    format!("node --test --test-forbid-only --test-timeout={HANG} {target}")
+}
 
 /// How long the run of the whole suite may take before it is killed: five of Node's minutes for
 /// a case ([`HANG`]). A suite whose cases each end within the allowance of `TEST-027` ends in
@@ -96,16 +104,19 @@ impl Node {
 
 impl Node {
     /// Returns the finding for one failed case: at the line of its file where it threw, else at
-    /// its file's first line, as for a file that failed to load, else at the member's
-    /// `package.json`.
+    /// its test's line as the source gives it in `lines`, as for a test expected to fail that
+    /// passed, else at its file's first line, as for a file that failed to load, else at the
+    /// member's `package.json`.
     #[must_use]
-    pub fn finding(&self, context: &Context, case: &Failed) -> Finding {
+    pub fn finding(&self, context: &Context, lines: &held::Lines, case: &Failed) -> Finding {
         let file = case.file.as_deref();
-        let line = file.and_then(|file| thrown(&case.text, file)).unwrap_or(1);
         let path = file.map_or_else(
             || format!("{}/package.json", self.project),
             |file| relative(file, &context.root),
         );
+        let line = (file.and_then(|file| thrown(&case.text, file)))
+            .or_else(|| lines.get(&(path.clone(), held::key(&case.name))).copied())
+            .unwrap_or(1);
         let said = said(&case.message);
         let message = if said.is_empty() {
             format!("The test `{}` failed.", case.name)
@@ -117,7 +128,8 @@ impl Node {
             .filter(|_| file.is_some())
             .unwrap_or(TESTS);
         let fix = format!(
-            "Run `node --test {target}` in `{}` to read its output, and correct the test or the code.",
+            "Run `{}` in `{}` to read its output, and correct the test or the code.",
+            by_hand(target),
             self.project
         );
         Finding::new(Staged::Node, &path, line, &message, &fix)
@@ -125,15 +137,17 @@ impl Node {
 }
 
 impl Node {
-    /// Returns the finding for one case the run skipped or left to do: at its file's first line,
-    /// since Node's report names no case's line, else at the member's `package.json`. A reason
-    /// the test gave is said; Node's report holds `true` for a call that gave none.
+    /// Returns the finding for one case the run skipped or left to do: at its test's line, as
+    /// the source gives it in `lines`, since Node's report names no case's line; else at its
+    /// file's first line, else at the member's `package.json`. A reason the test gave is said;
+    /// Node's report holds `true` for a call that gave none.
     #[must_use]
-    pub fn skipped(&self, context: &Context, case: &Skipped) -> Finding {
+    pub fn skipped(&self, context: &Context, lines: &held::Lines, case: &Skipped) -> Finding {
         let path = case.file.as_deref().map_or_else(
             || format!("{}/package.json", self.project),
             |file| relative(file, &context.root),
         );
+        let line = (lines.get(&(path.clone(), held::key(&case.name)))).copied();
         let state = if case.kind == "todo" {
             "is left to do"
         } else {
@@ -146,7 +160,7 @@ impl Node {
         Finding::new(
             Staged::Node,
             &path,
-            1,
+            line.unwrap_or(1),
             &format!(
                 "The test `{}` {state}{why}, so the run holds no result of it",
                 case.name
@@ -185,9 +199,8 @@ impl Node {
             || (format!("{}/package.json", self.project), 1),
             |file| {
                 let file = relative(file, &context.root);
-                let name = case.name.replace(' ', "_");
-                let line = lines.get(&(file.clone(), name)).copied().unwrap_or(1);
-                (file, line)
+                let line = (lines.get(&(file.clone(), held::key(&case.name)))).copied();
+                (file, line.unwrap_or(1))
             },
         )
     }
@@ -284,14 +297,39 @@ impl Stage for Node {
                         self.project
                     ),
                     &format!(
-                        "Run `node --test --test-reporter=junit --test-reporter-destination=report.xml {TESTS}` in `{}`, and remove what keeps it from writing its report.",
+                        "Run `{}` in `{}`, and remove what keeps it from writing its report.",
+                        by_hand(&format!(
+                            "--test-reporter=junit --test-reporter-destination=report.xml {TESTS}"
+                        )),
                         self.project
                     ),
                 ));
             }
             return tool.judge(&invocation, &output, Vec::new());
         };
-        let (failed, skipped) = match (junit::failed(&xml), junit::skipped(&xml)) {
+        self.judged(
+            context,
+            system,
+            &tool,
+            (&invocation, &output),
+            (&report, &xml),
+        )
+    }
+}
+
+impl Node {
+    /// Judges the run of `invocation`, which printed `output` and whose report at `report` holds
+    /// `xml`: its failed, skipped and unrun cases, the test files out of place, and the time of
+    /// each case that did not fail, timed again alone past the allowance.
+    fn judged(
+        &self,
+        context: &Context,
+        system: &dyn System,
+        tool: &Tool,
+        (invocation, output): (&Invocation, &Output),
+        (report, xml): (&Path, &str),
+    ) -> Outcome {
+        let (failed, skipped) = match (junit::failed(xml), junit::skipped(xml)) {
             (Ok(failed), Ok(skipped)) => (failed, skipped),
             (Err(why), _) | (_, Err(why)) => {
                 return Outcome::failed(ToolFailure::new(
@@ -304,25 +342,32 @@ impl Stage for Node {
                 ));
             }
         };
-        let mut findings: Vec<Finding> = (failed.iter())
-            .map(|case| self.finding(context, case))
-            .chain(skipped.iter().map(|case| self.skipped(context, case)))
-            .chain(held::misplaced(context, system, &self.project))
-            .collect();
-        let (lines, unscanned) = match held::unrun(context, system, &self.project, &xml) {
-            Ok((unrun, lines)) => {
-                findings.extend(unrun);
-                (lines, None)
-            }
-            Err(failed) => (held::Lines::new(), Some(failed)),
+        let (unrun, lines, unscanned) = match held::unrun(context, system, &self.project, xml) {
+            Ok((unrun, lines)) => (unrun, lines, None),
+            Err(failed) => (Vec::new(), held::Lines::new(), Some(failed)),
         };
-        let cases = junit::timed(&xml).unwrap_or_default();
+        let mut findings: Vec<Finding> = (failed.iter())
+            .map(|case| self.finding(context, &lines, case))
+            .chain(
+                skipped
+                    .iter()
+                    .map(|case| self.skipped(context, &lines, case)),
+            )
+            .chain(held::misplaced(context, system, &self.project))
+            .chain(unrun)
+            .collect();
+        // A case that failed is a finding already, and its time says nothing more.
+        let cases: Vec<Timed> = (junit::timed(xml).unwrap_or_default().into_iter())
+            .filter(|case| {
+                !(failed.iter()).any(|failed| failed.name == case.name && failed.file == case.file)
+            })
+            .collect();
         findings.extend(time::judge(
             &cases,
             |case| self.again(context, system, case),
             |case| self.place(context, &lines, case),
         ));
-        let mut outcome = tool.judge(&invocation, &output, findings);
+        let mut outcome = tool.judge(invocation, output, findings);
         if let Some(failed) = unscanned {
             outcome.absorb(failed);
         }
