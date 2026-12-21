@@ -30,17 +30,28 @@ and then landed as any other. Nobody of the project wrote its branch, so:
   ```sh
   gh pr checkout <n>          # its branch
   git merge origin/main       # never a rebase
+  git rev-parse HEAD HEAD^1   # the merge's id, then its first parent's
+  cargo xtask remainder <its first parent's id> <the merge's id>
   cargo xtask verify
   git push
   ```
 
-  Where git makes the merge with no conflict, leave its commit's message as
-  git writes it, with no `Co-Authored-By` line: the sixth step's sentence on
-  a merge of `main` says why such a commit carries none, and `land` asks the
+  `remainder` and `land` need the git that the sixth step names. Run
+  `remainder` only where `git merge` made a commit: where it says
+  "Already up to date.", `HEAD` is your own last commit, and there is no
+  merge to read. Where `remainder` says that nothing came from elsewhere,
+  git made the merge with no conflict: leave its commit's message as git
+  writes it, with no `Co-Authored-By` line. The sixth step's sentence on a
+  merge of `main` says why such a commit carries none, and `land` asks the
   merge's message to end with that line wherever a commit of the pull
-  request carries one. Where you resolve a conflict, the same sentence says
-  what that makes of you, and the table of "Who answers for a contribution",
-  in `CONTRIBUTING.md`, gives the line that your commit then ends with.
+  request carries one. Where it shows a difference, somebody resolved a
+  conflict, you or a merge driver or setting of the user's or of the
+  system's; one in the checkout's own `.git/config` or
+  `.git/info/attributes` counts as git's own, and shows nothing: the same
+  sentence says what that makes of you, the table of "Who answers for a
+  contribution", in `CONTRIBUTING.md`, gives
+  the line that the merge's commit then ends with, and that part is read
+  before a record names the head.
 
 - **A mend,** where `ci-ok` is red on it, is a commit of its own pushed to
   the same branch, in the form that "Who answers for a contribution" gives
@@ -64,11 +75,14 @@ speaks for, and what becomes of a commit added after a read.
 
 ```sh
 gh pr view <n> --json headRefOid,isDraft,mergeStateStatus
-git log <the commit that was read>..<the head> --oneline      # in a clone of the change: what was added since
+cargo xtask remainder <the commit that was read> <the head>   # all of the head that the read did not cover
 ```
 
 Have each commit added since read, a merge of `main` among them, for what it
-changed, before the record names the head.
+changed, before the record names the head: `remainder` shows what they
+changed that neither the commit read nor `main` holds, in one diff, then
+their messages, and `land` notes each merge of `main` that git's own merge
+does not make.
 
 **Review threads.** The same section says who answers a thread and who
 resolves it. `land` gives each open thread as a finding at the thread's
