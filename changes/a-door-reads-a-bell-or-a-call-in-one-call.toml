@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client (Python)"]
+text = "A door that serves bells and wakes' calls at one URL reads what came with `Door.came`, which checks the token and the digest before it reads the body, reads the body once, and returns a `BellCame` or a `CallCame`; a body it cannot read, nested past the reader's depth or holding a whole number past its digits, is refused as malformed by `Door.bell`, `Door.call` and `Door.came`, and a `content-digest` that is not ASCII as altered, never with another exception."

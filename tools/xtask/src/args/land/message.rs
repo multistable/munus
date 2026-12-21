@@ -252,6 +252,8 @@ mod tests {
         Commit {
             id: id.to_owned(),
             message: message.to_owned(),
+            tree: String::new(),
+            parents: Vec::new(),
         }
     }
 

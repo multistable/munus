@@ -4,8 +4,9 @@
 //! and nothing merges. Each check both ways, in the order the command makes
 //! them (`checkout`, `whose`, `record`, `green`, `current`, `message`), their
 //! order (`order`), the merge, the owners' bypass and GitHub's own refusal
-//! (`merge`), the walk (`walk`), a `gh` that fails (`failed`), and
-//! `doctor --land` (`doctor`).
+//! (`merge`), the walk (`walk`), a `gh` that fails (`failed`),
+//! `doctor --land` (`doctor`), and the merges judged by plain git, with
+//! `remainder` (`merges`).
 //!
 //! What `gh` answers here is what it printed in real runs of the same
 //! calls, against a repository on GitHub, cut to the fields `land` reads,
@@ -28,6 +29,7 @@ mod doctor;
 mod failed;
 mod green;
 mod merge;
+mod merges;
 mod message;
 mod order;
 mod pages;
@@ -37,7 +39,7 @@ mod repository;
 mod walk;
 mod whose;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use fake::{Answer, Fake, exits};
 
@@ -52,6 +54,19 @@ const HEAD: &str = "2222222222222222222222222222222222222222";
 
 /// The commit that the merge makes.
 const MERGE: &str = "3333333333333333333333333333333333333333";
+
+/// The commit of `main` that the branch began at.
+const BASE: &str = "6666666666666666666666666666666666666666";
+
+/// The branch's first commit.
+const FIRST: &str = "4444444444444444444444444444444444444444";
+
+/// The commit that merges `main` into the branch.
+const MERGE_OF_MAIN: &str = "5555555555555555555555555555555555555555";
+
+/// The tree of [`MERGE_OF_MAIN`], as GitHub gives it: the one plain git's own
+/// merge of its parents gives, on [`landable`].
+const MERGED_TREE: &str = "5ee55ee55ee55ee55ee55ee55ee55ee55ee55ee5";
 
 /// The pull request's title.
 const TITLE: &str = "fix(verify): a stage that did not run says why";
@@ -90,6 +105,16 @@ mod key {
     pub const MERGED: &str = "gh pr view 12 --json state";
     /// The walk.
     pub const WALK: &str = "gh workflow run";
+    /// Whether the checkout holds a commit.
+    pub const HELD: &str = "cat-file -e";
+    /// The fetch of the commits the checkout lacks.
+    pub const FETCH: &str = "git fetch";
+    /// Whether a commit is in `main`'s history.
+    pub const ON_MAIN: &str = "merge-base --is-ancestor";
+    /// Plain git's own merge of two commits.
+    pub const MERGE_TREE: &str = "merge-tree";
+    /// The files in which two trees differ.
+    pub const DIFF_TREE: &str = "diff-tree";
 }
 
 /// The runs of a head with one green run of each workflow, as the call of
@@ -121,19 +146,67 @@ const FILES: &str = r#"{"filename":"docs/kit.md","previous_filename":null}
 const NO_THREADS: &str =
     r#"{"data":{"repository":{"pullRequest":{"reviewThreads":{"totalCount":0,"nodes":[]}}}}}"#;
 
+/// One commit of the pull request, in the shape the call of
+/// [`key::COMMITS`] printed for each: its id, message, tree and parents. The
+/// tree of each but a merge is made from its id.
+fn commit(sha: &str, message: &str, parents: &[&str]) -> Value {
+    let tree: String = (sha.chars().take(1))
+        .chain("ee".chars())
+        .chain(sha.chars().skip(3))
+        .collect();
+    json!({"message": message, "parents": parents, "sha": sha, "tree": tree})
+}
+
+/// The branch's first commit, with a `Test-Change` trailer.
+fn first() -> Value {
+    commit(
+        FIRST,
+        "fix(verify): a stage that did not run says why\n\nIts note was empty.\n\nTest-Change: tools/x/tests/a.rs::a_note_is_empty the note now says why\nCo-Authored-By: A Model\n",
+        &[BASE],
+    )
+}
+
+/// The merge of `main` into the branch, whose message carries a
+/// `Test-Change` trailer for what its resolution did, and whose tree is
+/// [`MERGED_TREE`].
+fn merge_of_main() -> Value {
+    json!({
+        "message": "Merge `main` into the branch\n\nTest-Change: tools/x/tests/m.rs::two_cases the two sides' cases are one table\nCo-Authored-By: A Model\n",
+        "parents": [FIRST, MAIN],
+        "sha": MERGE_OF_MAIN,
+        "tree": MERGED_TREE,
+    })
+}
+
+/// The head, a child of `parent`.
+fn head(parent: &str) -> Value {
+    commit(
+        HEAD,
+        "fix(verify): the note names the stage\n\nCo-Authored-By: A Model\n",
+        &[parent],
+    )
+}
+
+/// What the call of [`key::COMMITS`] printed of `commits`: one object a line.
+fn printed(commits: &[Value]) -> String {
+    (commits.iter())
+        .map(|commit| [commit.to_string(), "\n".to_owned()].concat())
+        .collect()
+}
+
 /// The commits of the pull request, oldest first, in the shape the call of
 /// [`key::COMMITS`] printed for a pull request of four commits, the second
-/// a merge of `main` into the branch: here a commit with a `Test-Change`
-/// trailer, a merge of `main` whose message carries one for what its
-/// resolution did, and the head.
+/// a merge of `main` into the branch, cut to the same fields: here a commit
+/// with a `Test-Change` trailer, a merge of `main` whose message carries one
+/// for what its resolution did, and the head.
 fn commits() -> String {
-    [
-        json!({"message": "fix(verify): a stage that did not run says why\n\nIts note was empty.\n\nTest-Change: tools/x/tests/a.rs::a_note_is_empty the note now says why\nCo-Authored-By: A Model\n", "sha": "4444444444444444444444444444444444444444"}),
-        json!({"message": "Merge `main` into the branch\n\nTest-Change: tools/x/tests/m.rs::two_cases the two sides' cases are one table\nCo-Authored-By: A Model\n", "sha": "5555555555555555555555555555555555555555"}),
-        json!({"message": "fix(verify): the note names the stage\n\nCo-Authored-By: A Model\n", "sha": HEAD}),
-    ]
-    .map(|commit| format!("{commit}\n"))
-    .concat()
+    printed(&[first(), merge_of_main(), head(MERGE_OF_MAIN)])
+}
+
+/// The commits of the same pull request with no merge: its first commit and
+/// the head.
+fn straight() -> String {
+    printed(&[first(), head(FIRST)])
 }
 
 /// The merge's message as `land` composes it from [`MESSAGE`] and
@@ -259,8 +332,9 @@ const NOT_MERGED: &str = r#"{"mergeCommit":null,"state":"OPEN"}"#;
 
 /// A machine on which the pull request 12 merges: the checkout is `main`'s,
 /// clean and with no marked file, the owner opened it, a record names its head, `ci-ok` passed
-/// there, it is up to date, no thread is open, and the message ends as the
-/// commits do.
+/// there, it is up to date, no thread is open, the message ends as the
+/// commits do, and the checkout holds the head, whose one merge of `main`
+/// plain git makes.
 fn landable() -> Fake {
     Fake::clean()
         .with_file(OWNERS.0, OWNERS.1)
@@ -279,6 +353,10 @@ fn landable() -> Fake {
         .answering(key::BEHIND, exits(0, "0\n"))
         .answering(key::THREADS, exits(0, NO_THREADS))
         .answering(key::COMMITS, exits(0, &commits()))
+        .answering(key::HELD, exits(0, ""))
+        .answering(&format!("{} {FIRST}", key::ON_MAIN), exits(1, ""))
+        .answering(&format!("{} {MAIN}", key::ON_MAIN), exits(0, ""))
+        .answering(key::MERGE_TREE, exits(0, &format!("{MERGED_TREE}\0")))
         .answering(key::MERGE, exits(0, ""))
         .answering(key::MERGED, merged())
         .answering(key::WALK, exits(0, ""))
