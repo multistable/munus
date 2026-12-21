@@ -6,7 +6,7 @@ name = "munus-identity"
 description = "The identity seam: what a call presents, and the principal the seam finds it is made by, or why it finds none, with development's own adapter."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.6"
+version = "0.0.7"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
