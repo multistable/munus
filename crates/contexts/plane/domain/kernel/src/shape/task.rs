@@ -115,6 +115,9 @@ pub struct Closed {
     pub ended: Time,
     /// How it ended.
     pub ending: Ending,
+    /// When its seat first took it on, where it had before it ended: what it read as at work said
+    /// since then, after it ended as before (§4.4, §4.5).
+    pub taken_on: Option<Time>,
     /// When the plane set it aside, where it was set aside when it ended: it reads as set aside
     /// still (§4.5).
     pub aside: Option<Time>,
