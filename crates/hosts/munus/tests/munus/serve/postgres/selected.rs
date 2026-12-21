@@ -2,7 +2,7 @@
 //! A send to a selection of fifty seats through the built program on Postgres: one act, admitted
 //! whole, its message and a task for each seat committed in one step.
 
-use wire::{FactKind, Open};
+use wire::{FactKind, MadeAs, Open, Read, Seen, Text, Thing, Waited};
 
 use super::super::running::{RULE, Running, act, dev, registration};
 use super::sql::Database;
@@ -33,8 +33,10 @@ fn to_fifty() -> String {
 /// the list form (§4.7).
 ///
 /// Expected behavior:
-/// - the send lands: its receipt carries no outcome and opens a task for each of the fifty seats,
-///   `task-1` to `task-50`, in the send's order.
+/// - the send lands: its receipt carries no outcome and names `message-1`, the root of its copies
+///   (§4.7);
+/// - ana's wait on `message-1`, for no second, lists a task at each of the fifty seats, in the
+///   send's order.
 #[test]
 fn a_send_to_fifty_seats_is_admitted_whole_on_postgres() {
     let database = Database::tests();
@@ -52,14 +54,30 @@ fn a_send_to_fifty_seats_is_admitted_whole_on_postgres() {
     ana.act(&dev(), &registration("ana")).unwrap();
 
     let receipt = ana.act(&dev(), &act(&to_fifty())).unwrap();
+    let made_as = MadeAs::Seat(Text::new("agent/ana").unwrap());
+    let message = Thing::Message(Text::new("message-1").unwrap());
+    let waited = ana.wait(&dev(), &Read::new(made_as, message), 0).unwrap();
 
     let opened: Vec<_> = (receipt.opened.iter())
         .map(|opened| (&opened.kind, opened.fact.as_str()))
         .collect();
-    let tasks: Vec<String> = (1..=SEATS).map(|n| format!("task-{n}")).collect();
-    let named: Vec<_> = (tasks.iter())
-        .map(|task| (&Open::Known(FactKind::Task), task.as_str()))
+    let (Waited::NotEnded(seen) | Waited::Waiting(seen) | Waited::Ended(seen)) = waited else {
+        panic!("the wait saw nothing: {waited:?}");
+    };
+    let at: Vec<Option<&str>> = (seen.iter())
+        .map(|seen| match seen {
+            Seen::Task(task) => task.to.as_ref().map(Text::as_str),
+            _ => None,
+        })
         .collect();
+    let seats: Vec<String> = (0..SEATS).map(|n| format!("agent/k{n:02}")).collect();
     assert_eq!(receipt.outcome, None);
-    assert_eq!(opened, named);
+    assert_eq!(opened, [(&Open::Known(FactKind::Message), "message-1")]);
+    assert_eq!(
+        at,
+        seats
+            .iter()
+            .map(|seat| Some(seat.as_str()))
+            .collect::<Vec<_>>()
+    );
 }
