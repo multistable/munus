@@ -4,8 +4,9 @@
 //! A bell is rung as a `POST` of its bytes to the door's URL through `egress`, the guarded
 //! outbound call, the one way this crate reaches an address a user registered. The egress is
 //! secured: a door is rung over `https`, its server's certificate checked against the adapter's
-//! trust for the door's host, and in `http` only at an address the host's policy names, one that is
-//! not public, so that a bell's token never crosses a public network in clear.
+//! trust for the door's host, and in `http` only at an address of this machine or of a private
+//! network that the host's policy names, so that a bell's token never crosses the internet in
+//! clear.
 //!
 //! Each bell carries:
 //! - `content-type: application/json`;
@@ -20,6 +21,7 @@
 //! `egress` refuses or that comes to no answer. A token that cannot be read rings nothing.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -28,7 +30,7 @@ use door::{Door, Rang, Ringing};
 use egress::{Egress, Unanswered};
 
 pub use door::Unrung;
-pub use egress::{Caps, Policy, Trust, Unread, Untrustworthy};
+pub use egress::{Caps, Connect, Connecting, Policy, Trust, Unread, Untrustworthy};
 
 /// The door's adapter over HTTP: the guarded outbound call, and the file of the workload's token
 /// where the host names one.
@@ -57,6 +59,16 @@ impl DoorHttp {
             egress: Egress::new(policy, caps).secured(trust)?,
             token,
         })
+    }
+
+    /// Returns the same adapter, opening each bell's connection by `connector`: a test's, which
+    /// proves what was asked to be connected, or that nothing was. A host gives none.
+    #[must_use]
+    pub fn connecting(self, connector: Arc<dyn Connect>) -> Self {
+        Self {
+            egress: self.egress.connecting(connector),
+            ..self
+        }
     }
 
     /// Rings the door at `url` with `bell` within `within`.

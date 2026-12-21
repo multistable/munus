@@ -6,12 +6,13 @@
 
 use std::io::Write as _;
 use std::net::TcpListener;
+use std::sync::Arc;
 use std::time::Duration;
 
 use door::{Door as _, Rang, Unrung};
 use munus_door_http::{Caps, DoorHttp, Policy, Trust, digest};
 
-use crate::door::{Authority, Scripted};
+use crate::door::{Authority, Counting, Scripted};
 
 /// A bell's bytes, as the wire spells one.
 const BELL: &str =
@@ -140,50 +141,61 @@ fn an_adapter_trusting_the_platform_never_rings_a_door_a_test_authority_signed()
     assert_eq!(door.bells().len(), 0);
 }
 
-/// A door in `http` at a public address is never admitted nor rung, whatever range the policy
-/// names, since a bell is rung there in `https` alone; at an address the policy names it is.
+/// A door in `http` at an address of no private network is never admitted nor rung, whatever
+/// range the policy names, since a bell is rung there in `https` alone; at a private address the
+/// policy names it is.
 ///
-/// Scenario: an adapter whose policy names `127.0.0.1`, `0.0.0.0/0` and `::/0`, asked to admit
-/// `http://93.184.215.14/bell`, `http://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/bell`,
-/// `http://[::ffff:93.184.215.14]/bell`, `https://93.184.215.14/bell`, `http://door.example/bell`
-/// and `http://127.0.0.1:9/bell`; then the first rung with a bell and with a wake's call.
+/// Scenario: an adapter whose policy names `127.0.0.1`, `0.0.0.0/0` and `::/0`, with a connector
+/// that opens nothing, asked to admit `http` at a public IPv4 and IPv6 address, the IPv4 one mapped
+/// into IPv6 and written `0x5db8d70e`, and NAT64's, 6to4's and Teredo's forms of a public IPv4
+/// address; then `https://93.184.215.14/bell`, `http://door.example/bell` and
+/// `http://127.0.0.1:9/bell`; then each refused rung with a bell, and the first with a wake's call.
 ///
 /// Expected behavior:
-/// - the three public addresses in `http` are refused, in words naming each and `https`;
+/// - the seven in `http` are refused, in words naming each address and `https`;
 /// - the public address in `https`, the name and the named address are admitted;
-/// - the bell and the call are refused in the same words, before any connection.
+/// - each bell and the call are refused in the same words, and no connection was asked.
 #[test]
 fn a_door_in_http_at_a_public_address_is_neither_admitted_nor_rung() {
-    let adapter = adapter(&Authority::new(), &["127.0.0.1", "0.0.0.0/0", "::/0"]);
-    let urls = [
-        "http://93.184.215.14/bell",
-        "http://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/bell",
-        "http://[::ffff:93.184.215.14]/bell",
+    let connector = Arc::new(Counting::default());
+    let adapter = adapter(&Authority::new(), &["127.0.0.1", "0.0.0.0/0", "::/0"])
+        .connecting(connector.clone());
+    let refused = [
+        ("http://93.184.215.14/bell", "93.184.215.14"),
+        (
+            "http://[2606:2800:21f:cb07:6820:80da:af6b:8b2c]/bell",
+            "2606:2800:21f:cb07:6820:80da:af6b:8b2c",
+        ),
+        ("http://[::ffff:93.184.215.14]/bell", "::ffff:93.184.215.14"),
+        ("http://0x5db8d70e/bell", "93.184.215.14"),
+        ("http://[64:ff9b::5db8:d70e]/bell", "64:ff9b::5db8:d70e"),
+        ("http://[2002:5db8:d70e::1]/bell", "2002:5db8:d70e::1"),
+        (
+            "http://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/bell",
+            "2001:0:4136:e378:8000:63bf:3fff:fdd2",
+        ),
+    ];
+    let admitted = [
         "https://93.184.215.14/bell",
         "http://door.example/bell",
         "http://127.0.0.1:9/bell",
     ];
 
-    let admitted = urls.map(|url| adapter.admits(url));
+    let refusals = refused.map(|(url, _)| adapter.admits(url));
+    let admissions = admitted.map(|url| adapter.admits(url));
 
     let public = |address: &str| {
         format!("the door's address {address} is public, and a bell is rung there in `https` alone")
     };
     // Held before the bell, so that a door admitted in error is never rung off this machine.
-    assert_eq!(
-        admitted,
-        [
-            Err(public("93.184.215.14")),
-            Err(public("2606:2800:21f:cb07:6820:80da:af6b:8b2c")),
-            Err(public("::ffff:93.184.215.14")),
-            Ok(()),
-            Ok(()),
-            Ok(()),
-        ]
-    );
+    assert_eq!(refusals, refused.map(|(_, address)| Err(public(address))));
+    assert_eq!(admissions, [Ok(()), Ok(()), Ok(())]);
 
-    let rangs = [BELL, CALL].map(|body| rung(&adapter, urls[0], body));
+    let bells = refused.map(|(url, _)| rung(&adapter, url, BELL));
+    let called = rung(&adapter, refused[0].0, CALL);
 
-    let refused = Rang::Unanswered(Unrung::Refused(public("93.184.215.14")));
-    assert_eq!(rangs, [refused.clone(), refused]);
+    let said = |address: &str| Rang::Unanswered(Unrung::Refused(public(address)));
+    assert_eq!(bells, refused.map(|(_, address)| said(address)));
+    assert_eq!(called, said("93.184.215.14"));
+    assert_eq!(connector.asked(), []);
 }

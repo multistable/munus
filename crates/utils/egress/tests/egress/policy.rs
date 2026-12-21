@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Which addresses a policy allows: every public one, those it names, and never a metadata
-//! service.
+//! service; and which it names for `http`: the private ones alone.
 
 use std::net::IpAddr;
 
@@ -141,4 +141,44 @@ fn a_policy_names_no_public_address_whatever_range_holds_it() {
         allows,
         [(true, true), (true, true), (true, true), (true, false)]
     );
+}
+
+/// The permission for `http` is a list of what is private, never whatever is not public: a policy
+/// naming every address names those of this machine or a private network alone, by the rows
+/// `munus-client` judges a server written `http` by; and allows each of them, as before.
+///
+/// Scenario: a policy that names `0.0.0.0/0` and `::/0`, asked of each row of `private.txt`:
+/// loopback, private, shared, link-local, unique-local and mapped addresses; public ones; and the
+/// special addresses that are not private, the unspecified, broadcast, multicast, documentation,
+/// benchmarking, reserved and deprecated ones, and the forms that carry IPv4 inside IPv6,
+/// compatible, translated, NAT64's, 6to4's and Teredo's. The rows hold no metadata address.
+///
+/// Expected behavior:
+/// - it names each row marked `private`, and no other;
+/// - it allows every row.
+#[test]
+fn a_policy_names_for_http_the_private_addresses_alone_and_allows_every_other_as_before() {
+    let rows: Vec<(IpAddr, bool)> = (include_str!("private.txt").lines())
+        .map(|row| {
+            let (address, said) = row.split_once(' ').unwrap();
+            let private = match said {
+                "private" => true,
+                "not" => false,
+                other => panic!("a row says neither `private` nor `not`: {other}"),
+            };
+            (address.parse().unwrap(), private)
+        })
+        .collect();
+    let every = Policy::read(&["0.0.0.0/0", "::/0"]).unwrap();
+
+    let named: Vec<(IpAddr, bool)> = (rows.iter())
+        .map(|(address, _)| (*address, every.names(*address)))
+        .collect();
+    let refused: Vec<IpAddr> = (rows.iter())
+        .map(|(address, _)| *address)
+        .filter(|address| !every.allows(*address))
+        .collect();
+
+    assert_eq!(named, rows);
+    assert_eq!(refused, Vec::<IpAddr>::new());
 }

@@ -6,7 +6,7 @@ Its code is `invalid_input`: the input does not have the shape the command takes
 
 ## Causes
 
-The URL is in a scheme other than `http` and `https`; it names a user or a password, or no host; its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name; or it is in `http` at a public address, where a bell is rung in `https` alone.
+The URL is in a scheme other than `http` and `https`; it names a user or a password, or no host; its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name; or it is in `http` at an address of no private network, where a bell is rung in `https` alone.
 
 ## What to do
 

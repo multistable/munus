@@ -6,8 +6,8 @@ use cli::{Error, Unstarted};
 use door_http::{Caps, DoorHttp, Policy, Trust, Untrustworthy};
 
 /// Returns the door's adapter over HTTP that `doors` say: the addresses that are not public which
-/// a bell may reach, in `http` too, a door over `https` trusted by the platform's roots, under the
-/// standard caps, each bell carrying the token in `doors`' file.
+/// a bell may reach, in `http` the private ones among them alone, a door over `https` trusted by
+/// the platform's roots, under the standard caps, each bell carrying the token in `doors`' file.
 ///
 /// # Errors
 ///

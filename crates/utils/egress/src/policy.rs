@@ -8,10 +8,21 @@
 //! translated (`::ffff:0:a.b.c.d`) and compatible (`::a.b.c.d`). One carried by NAT64
 //! (`64:ff9b::a.b.c.d`) or 6to4 (`2002:aabb:ccdd::`) stays in its range, which no call reaches unless
 //! the policy names it, and is never a metadata service's, whatever the policy names.
+//!
+//! Which of them a secured egress may call in plain `http` is a narrower list: an address of this
+//! machine or of a private network, as `private.rs` lists them, in a range the policy names. The
+//! two readings differ, each the careful side of its own question. Whether a call may reach an
+//! address at all takes the wider reading, so that no form of an address escapes the ranges;
+//! whether it may carry what it carries in clear takes the narrower, so that no form leaves the
+//! private networks: a compatible or translated form, or one of NAT64's or 6to4's prefix, is judged
+//! as itself, and is never private. Naming NAT64's prefix lets its addresses be called over
+//! `https`, never `http`.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use ipnet::IpNet;
+
+use crate::private::private;
 
 /// The ranges no call reaches unless the policy allows them: each address that is not public.
 const SPECIAL: [&str; 27] = [
@@ -125,13 +136,14 @@ impl Policy {
         self
     }
 
-    /// Whether `address` is one that is not public, in a range the policy names: one the host
-    /// allowed beside the public addresses, which a secured egress may call over `http`. A public
-    /// address needs no naming, and is never named, whatever range holds it.
+    /// Whether `address` is of this machine or of a private network, in a range the policy names,
+    /// and one a call may reach: one a secured egress may call over `http`. Any other address is
+    /// called over `https` alone, whatever range holds it, an IPv4 address mapped into IPv6
+    /// (`::ffff:a.b.c.d`) read as itself and every other form judged as it is written.
     #[must_use]
     pub fn names(&self, address: IpAddr) -> bool {
-        let address = unwrapped(address);
-        special(address)
+        let address = unmapped(address);
+        private(address)
             && self.allows(address)
             && self.allowed.iter().any(|range| range.contains(&address))
     }
@@ -161,6 +173,15 @@ fn unwrapped(address: IpAddr) -> IpAddr {
         [0, 0, 0, 0, 0, 0, 0, 0 | 1] => address,
         [0, 0, 0, 0, 0, 0 | 0xffff, _, _] | [0, 0, 0, 0, 0xffff, 0, _, _] => inner,
         _ => address,
+    }
+}
+
+/// Returns `address`, an IPv4 address mapped into IPv6 (`::ffff:a.b.c.d`) read as the IPv4 address
+/// it is, and no other form.
+fn unmapped(address: IpAddr) -> IpAddr {
+    match address {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(address, IpAddr::V4),
+        IpAddr::V4(_) => address,
     }
 }
 

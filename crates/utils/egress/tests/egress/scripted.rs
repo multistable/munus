@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A server on the loopback address that answers as a test scripts it and keeps what it was
-//! asked; a resolver that answers as a test scripts it and counts its calls; and the runtime the
-//! calls are made on.
+//! asked; a resolver that answers as a test scripts it and counts its calls; what connects as a
+//! test scripts it, keeping what it was asked; and the runtime the calls are made on.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
-use munus_egress::{Resolve, Resolving};
+use munus_egress::{Connect, Connecting, Resolve, Resolving};
 
 /// How a scripted server answers each call.
 #[derive(Clone, Debug)]
@@ -182,6 +182,44 @@ impl Resolve for Scripted {
             .cloned();
         Box::pin(async move {
             found.ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no such host"))
+        })
+    }
+}
+
+/// What opens a call's connection as a test scripts it: it keeps each address it is asked, and
+/// connects to `to` in its place where one is given, else opens nothing. A test of an address off
+/// this machine gives it, so that no call can reach that address, whatever the code does.
+#[derive(Default)]
+pub struct Counting {
+    /// Each address it was asked to connect to, in order.
+    pub asked: Mutex<Vec<SocketAddr>>,
+    /// Where it connects in place of each.
+    pub to: Option<SocketAddr>,
+}
+
+impl Counting {
+    /// Returns one that connects to `to` in place of each address asked.
+    pub fn to(to: SocketAddr) -> Arc<Self> {
+        Arc::new(Self {
+            to: Some(to),
+            ..Self::default()
+        })
+    }
+
+    /// Returns each address it was asked to connect to.
+    pub fn asked(&self) -> Vec<SocketAddr> {
+        self.asked.lock().unwrap().clone()
+    }
+}
+
+impl Connect for Counting {
+    fn connect(&self, address: SocketAddr) -> Connecting<'_> {
+        self.asked.lock().unwrap().push(address);
+        let to = self.to;
+        Box::pin(async move {
+            let to =
+                to.ok_or_else(|| std::io::Error::from(std::io::ErrorKind::ConnectionRefused))?;
+            tokio::net::TcpStream::connect(to).await
         })
     }
 }

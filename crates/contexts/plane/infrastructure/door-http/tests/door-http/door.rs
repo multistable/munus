@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A door on the loopback address, in `http` or over TLS, that answers each bell as its test
-//! scripts, and keeps what each bell carried; and the authority that signs a door's certificate.
+//! scripts, and keeps what each bell carried; the authority that signs a door's certificate; and
+//! what connects in a test of an address off this machine, opening nothing.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Read, Write};
-use std::net::TcpListener;
+use std::net::{SocketAddr, TcpListener};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
-use munus_door_http::Trust;
+use munus_door_http::{Connect, Connecting, Trust};
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair};
 use rustls::crypto::aws_lc_rs::default_provider;
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
@@ -191,4 +192,23 @@ fn heard<S: Read>(stream: &mut S) -> Bell {
     let _read = reader.read_exact(&mut body);
     bell.body = String::from_utf8_lossy(&body).into_owned();
     bell
+}
+
+/// What opens a bell's connection in a test of an address off this machine: it keeps each address
+/// it is asked, and opens nothing, so that no bell can reach that address, whatever the code does.
+#[derive(Default)]
+pub struct Counting(Mutex<Vec<SocketAddr>>);
+
+impl Counting {
+    /// Returns each address it was asked to connect to.
+    pub fn asked(&self) -> Vec<SocketAddr> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl Connect for Counting {
+    fn connect(&self, address: SocketAddr) -> Connecting<'_> {
+        self.0.lock().unwrap().push(address);
+        Box::pin(async { Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused)) })
+    }
 }

@@ -499,7 +499,7 @@
       "name": "door_unreachable",
       "code": "invalid_input",
       "message": "The door names a URL at which the plane never rings a bell.",
-      "causes": "The URL is in a scheme other than `http` and `https`; it names a user or a password, or no host; its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name; or it is in `http` at a public address, where a bell is rung in `https` alone.",
+      "causes": "The URL is in a scheme other than `http` and `https`; it names a user or a password, or no host; its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name; or it is in `http` at an address of no private network, where a bell is rung in `https` alone.",
       "fix": "Open the door again at an `https` URL with no user or password, or in `http` within a range the server's `doors.allow` names; for a door inside its network, ask whoever runs the server to name the range there.",
       "details": {
         "url": "The URL the door names, as it came.",
