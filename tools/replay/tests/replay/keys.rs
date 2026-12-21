@@ -16,9 +16,14 @@
 //!
 //! The driver's transcript keeps only the questions of the kinds compared here ([`compared`]),
 //! since a replay asks many more of other kinds; a test holds that it keeps each of those it is
-//! asked, and each that [`both`] answers again.
+//! asked, and each that [`both`] answers again. Beside it, the driver counts each question its
+//! deciders asked, where it answers them, and each part holds that the questions compared of each
+//! kind are those asked (`tally`), so that a question the comparison never sees, or sees twice,
+//! fails a part (`whole`).
 
 mod parts;
+mod tally;
+mod whole;
 
 use std::collections::BTreeMap;
 
@@ -34,6 +39,7 @@ use replay::kernel::answer::{Kinds, Questioned, Transcript, counted, facts};
 use replay::kernel::{Kernel, KernelDriver};
 use replay::replay::{Replayed, vector};
 use serde_json::{Map, Value};
+use tally::{Tallies, Took, as_taken};
 
 /// The facts of a space as the keys find them: each with its id, the hold it is where it is one,
 /// and its keys.
@@ -64,26 +70,48 @@ struct Agreeing {
     transcript: Transcript,
     /// The keys of the space the reads since the last step were asked of, once one asked.
     keyed: Option<Keyed>,
-    /// How many questions of each kind were answered both ways.
-    asked: BTreeMap<&'static str, usize>,
+    /// What the transcript gave is changed by this before it is compared: the identity, but in
+    /// the tests that hold that a question lost or doubled there fails a part.
+    alter: fn(&mut Questioned, Took),
+    /// How many questions of each kind were asked, and answered both ways.
+    tallies: Tallies,
     /// Each difference, in words.
     differences: Vec<String>,
 }
 
 impl Agreeing {
-    /// Puts the keys' answer to each question of `asked` beside the driver's, from `keyed`.
-    fn agree(&mut self, keyed: &Keyed, asked: &[(Question, Answers)]) {
+    /// The agreeing driver, listening, whose transcript `alter` changes before each comparison.
+    fn altered(alter: fn(&mut Questioned, Took)) -> Self {
+        Self {
+            driver: KernelDriver,
+            transcript: Transcript::listening(by_keys),
+            keyed: None,
+            alter,
+            tallies: Tallies::new(),
+            differences: Vec::new(),
+        }
+    }
+
+    /// Puts the keys' answer to each question of `asked` beside the driver's, from `keyed`, and
+    /// returns how many of each kind it compared.
+    fn agree(
+        &mut self,
+        keyed: &Keyed,
+        asked: &[(Question, Answers)],
+    ) -> BTreeMap<&'static str, usize> {
+        let mut compared = BTreeMap::new();
         for (question, answers) in asked {
             let Some((name, by_keys, by_driver)) = both(keyed, question, answers) else {
                 continue;
             };
-            *self.asked.entry(name).or_default() += 1;
+            *compared.entry(name).or_default() += 1;
             if by_keys != by_driver {
                 self.differences.push(format!(
                     "{question:?}: the keys answer {by_keys:?}, the driver {by_driver:?}"
                 ));
             }
         }
+        compared
     }
 }
 
@@ -102,14 +130,14 @@ impl Driver for Agreeing {
     ) -> Result<Built<(Kernel, Observation)>, Fault> {
         let keyed = self.keyed.take().unwrap_or_else(|| Keyed::new(&space));
         let taken = self.driver.step(space, input);
-        self.agree(&keyed, &self.transcript.take());
+        self.take(&keyed, Took::Step);
         taken
     }
 
     fn read(&mut self, space: &Kernel, query: &Query) -> Result<Built<Value>, Fault> {
         let seen = self.driver.read(space, query);
         let keyed = self.keyed.take().unwrap_or_else(|| Keyed::new(space));
-        self.agree(&keyed, &self.transcript.take());
+        self.take(&keyed, Took::Read);
         self.keyed = Some(keyed);
         seen
     }
@@ -223,22 +251,26 @@ fn vectors() -> std::path::PathBuf {
 const PARTS: usize = 32;
 
 /// What a part of the floor came to: the vectors that did not pass, each answer from the keys
-/// that was not the driver's, and whether any question was answered both ways.
+/// that was not the driver's, each kind whose questions compared were not those asked, and
+/// whether any question was answered both ways.
 #[derive(Debug, PartialEq, Eq)]
 struct Agreed {
     /// The names of the vectors that did not pass.
     failed: Vec<String>,
     /// Each difference, in words.
     differences: Vec<String>,
+    /// Each kind whose questions compared were not those asked, in words (`tally::miscounted`).
+    miscounted: Vec<String>,
     /// Whether any question was answered both ways.
     asked: bool,
 }
 
-/// A part in which every vector passed, the keys answered each question as the driver did, and
-/// some question was asked.
+/// A part in which every vector passed, the keys answered each question as the driver did, each
+/// question asked of their kinds was compared once, and some question was asked.
 const AGREED: Agreed = Agreed {
     failed: Vec::new(),
     differences: Vec::new(),
+    miscounted: Vec::new(),
     asked: true,
 };
 
@@ -260,27 +292,30 @@ fn agree_over(part: usize) -> Agreed {
     let share = (floor::shares(&weighed(), PARTS).into_iter())
         .nth(part)
         .unwrap_or_default();
-    let mut agreeing = Agreeing {
-        driver: KernelDriver,
-        transcript: Transcript::listening(by_keys),
-        keyed: None,
-        asked: BTreeMap::new(),
-        differences: Vec::new(),
-    };
+    replayed(&share, as_taken).0
+}
+
+/// Replays the vectors `names` on the agreeing driver whose transcript `alter` changes, and says
+/// what it came to, with how many questions of each kind were asked and compared.
+fn replayed(names: &[impl AsRef<str>], alter: fn(&mut Questioned, Took)) -> (Agreed, Tallies) {
+    let mut agreeing = Agreeing::altered(alter);
     let mut failed = Vec::new();
-    for name in share {
+    for name in names {
+        let name = name.as_ref();
         let path = vectors().join(format!("{name}.jsonl"));
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let replayed = form::read(&text).map(|read| vector(&mut agreeing, &read));
         if !matches!(replayed, Ok(Replayed::Passed { .. })) {
-            failed.push(name);
+            failed.push(name.to_owned());
         }
     }
-    Agreed {
+    let agreed = Agreed {
         failed,
         differences: agreeing.differences,
-        asked: agreeing.asked.values().sum::<usize>() > 0,
-    }
+        miscounted: tally::miscounted(&agreeing.tallies),
+        asked: agreeing.tallies.values().any(|tally| tally.compared > 0),
+    };
+    (agreed, agreeing.tallies)
 }
 
 /// The parts hold every vector of the floor, each once, and none is empty.

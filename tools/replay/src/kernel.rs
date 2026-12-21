@@ -303,6 +303,14 @@ pub fn converse<D: Decider>(
 /// Calls the decider `D` as [`converse`] does, from a table that already holds `known`: what the
 /// driver answers for the input before it is asked.
 ///
+/// While the space's transcript listens, each question the decider asks is counted here
+/// ([`Transcript::asked`]), by its kind, from the decider's own list and before any answer exists;
+/// [`answer::answer`] writes the transcript after it answers, through the kinds its listener keeps.
+/// The two are written in two places from two things, so a fault that loses or doubles a question
+/// in the transcript, at reads, at steps or in a take, leaves the count as it was, and a listener
+/// that puts the one beside the other sees it. An answer already in `known` is put with no
+/// question asked, so neither holds it: only `Rules` is put so, by a gate.
+///
 /// # Errors
 ///
 /// As [`converse`].
@@ -318,6 +326,7 @@ pub fn converse_from<D: Decider>(
             Asked::NotBuilt(what) => return Ok(Built::NotBuilt(what.0.to_owned())),
             Asked::Questions(questions) => {
                 for question in &questions {
+                    space.transcript.asked(question);
                     answer::answer(space, handed, question, &mut known)?;
                 }
             }

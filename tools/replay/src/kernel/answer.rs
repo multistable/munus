@@ -432,4 +432,4 @@ pub mod transcript;
 
 use counted::counted;
 use facts::{as_hold, copies, found_task, live, message, sourced};
-pub use transcript::{Kinds, Questioned, Transcript};
+pub use transcript::{Asked, Kinds, Questioned, Transcript};
