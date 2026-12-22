@@ -7,16 +7,13 @@
  * that is not sure, or no whole answer, is sent again after a pause that doubles, no sooner than
  * its `Retry-After` asks, until the call's deadline.
  *
- * Where no answer came, Node says why in the error's `cause`, and only some causes say that
- * nothing was sent (`missed`): a connection refused, a name server's "try again", or a connection
- * that timed out; a host with no address, or no route to it, cannot be reached, and is said at
- * once. Any other failure, and each on a runtime that names no cause, may have been sent, which
- * only ever leaves an act unsure where it was refused, and `again` settles that. An attempt's own
- * time is `timeout` and what the server holds a wait; `fetch` does not say when it has connected,
- * so a server that takes no connection is waited on for both.
+ * Where no answer came, `missed` sorts what Node says of it. An attempt's own time is `timeout`
+ * and what the server holds a wait; `fetch` does not say when it has connected, so a server that
+ * takes no connection is waited on for both.
  */
 
 import { Refused, Unauthenticated, Unreachable, Unsure, NotTheShape } from "./errors.ts";
+import { Missed, missed } from "./missed.ts";
 import { REASONS } from "./reasons.ts";
 import type { Retry } from "./retry.ts";
 import type { Problem } from "./wire/problem.ts";
@@ -41,16 +38,6 @@ const PLANE = 409;
  * sent, so that an act is never left unsure by it.
  */
 export const LONGEST_TOKEN: number = 8 * 1024;
-
-/** What Node names of a connection that was never made: nothing was sent, and it is tried again. */
-const UNSENT: ReadonlySet<string> = new Set([
-  "ECONNREFUSED",
-  "EAI_AGAIN",
-  "UND_ERR_CONNECT_TIMEOUT",
-]);
-
-/** What Node names of a host that cannot be reached: nothing was sent, and it is never tried again. */
-const NOWHERE: ReadonlySet<string> = new Set(["ENOTFOUND", "EHOSTUNREACH", "ENETUNREACH"]);
 
 /**
  * The ports the Fetch standard blocks (`fetch.spec.whatwg.org/#port-blocking`), which `fetch`
@@ -89,18 +76,6 @@ interface Answered {
   readonly asked: number;
   /** The answer's body, as it came. */
   readonly text: string;
-}
-
-/** No whole answer came: `reached` where the call may have reached the server, `nowhere` where its host cannot be reached. */
-export class Missed extends Error {
-  readonly reached: boolean;
-  readonly nowhere: boolean;
-
-  constructor(why: string, reached: boolean, nowhere = false) {
-    super(why);
-    this.reached = reached;
-    this.nowhere = nowhere;
-  }
 }
 
 /**
@@ -148,42 +123,18 @@ function retryAfter(header: string | null): number {
   return header !== null && /^\d+$/u.test(header) ? Number(header) * 1000 : 0;
 }
 
-/** The codes Node names in `error`'s cause: its own, or each of an `AggregateError`'s. */
-function codes(error: unknown): string[] {
-  const cause: unknown = error instanceof Error ? error.cause : undefined;
-  const each = cause instanceof AggregateError ? cause.errors : [cause];
-  return each.map((one: unknown) => {
-    const code: unknown =
-      typeof one === "object" && one !== null ? Reflect.get(one, "code") : undefined;
-    return typeof code === "string" ? code : "";
-  });
-}
-
-/**
- * What `error`, a failed `fetch` not aborted by its caller, says of the call: nothing sent where
- * every cause Node names says no connection was made, and nowhere where each says the host cannot
- * be reached; else that it may have been sent, as where no cause is named.
- */
-export function missed(error: unknown, timeout: number): Missed {
-  if (error instanceof DOMException && error.name === "TimeoutError") {
-    return new Missed(`no whole answer within ${timeout / 1000} s`, true);
-  }
-  const named = codes(error);
-  if (named.every((code) => NOWHERE.has(code))) {
-    return new Missed(`the host cannot be reached: ${named.join(", ")}`, false, true);
-  }
-  if (named.every((code) => UNSENT.has(code) || NOWHERE.has(code))) {
-    return new Missed(`no connection: ${named.join(", ")}`, false);
-  }
-  const said = named.filter((code) => code !== "").join(", ");
-  return new Missed(said === "" ? "no whole answer" : `no whole answer: ${said}`, true);
+/** Whether the caller's `signal` has aborted, read afresh at each call. */
+function aborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
 }
 
 /**
  * One attempt of `body` on `route`, given the client's timeout and `hold`, the milliseconds the
  * server may hold it: its status, the problem or the answer it carries, and the pause asked.
- * Throws `Missed` where no whole answer came; the caller's reason where the caller aborted; and
- * `RangeError` for a token it cannot send, having sent nothing.
+ * Throws `Missed` where no whole answer came; the caller's reason where the caller aborted it once
+ * it had gone; and `Unsent` where it sent nothing: the token could not be read or sent, or the
+ * caller aborted before. A problem is the wire's alone (`isProblem`); any other answer is carried
+ * as an answer, of another shape.
  */
 async function attempted(
   calling: Calling,
@@ -192,8 +143,20 @@ async function attempted(
   hold: number,
   signal: AbortSignal | undefined,
 ): Promise<Answered> {
+  let authorization: string;
+  try {
+    authorization = bearer(await calling.token());
+  } catch (error) {
+    throw new Unsent(
+      error instanceof RangeError ? error.message : "the token could not be read",
+      error,
+    );
+  }
+  if (aborted(signal)) {
+    throw new Unsent("the caller aborted the call", signal?.reason);
+  }
   const headers: Record<string, string> = {
-    authorization: bearer(await calling.token()),
+    authorization,
     "content-type": "application/json",
     accept: ACCEPTED,
   };
@@ -213,8 +176,8 @@ async function attempted(
     });
     text = await response.text();
   } catch (error) {
-    if (signal?.aborted === true) {
-      throw signal.reason;
+    if (aborted(signal)) {
+      throw signal?.reason;
     }
     throw missed(error, limit);
   }
@@ -232,28 +195,40 @@ async function attempted(
   return { status: response.status, problem: undefined, answer: value, asked: pause, text };
 }
 
-/** Whether `value` is an object a problem's answer gives, its `status` a number. */
+/**
+ * Whether `value` is the wire's problem: an object whose `status` is a number, whose `type`,
+ * `title`, `code`, `reason` and `fix` are texts, and whose `details` is an object. A problem of
+ * another service, which has none of these but the first two, is not.
+ */
 function isProblem(value: unknown): value is Problem {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    typeof Reflect.get(value, "status") === "number"
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const texts = (["type", "title", "code", "reason", "fix"] as const).every(
+    (field) => typeof Reflect.get(value, field) === "string",
   );
+  const details: unknown = Reflect.get(value, "details");
+  const status: unknown = Reflect.get(value, "status");
+  return texts && typeof status === "number" && typeof details === "object" && details !== null;
 }
 
 /**
- * Whether `problem` is the wire's refusal, as the plane gives it: each of its fields given, a text
- * `type`, `title`, `code` and `fix` and an object `details`, and a reason the registry knows; a
- * problem of anything in front of the server is not.
+ * Whether `problem` is the plane's refusal of the act: a reason the registry knows; a problem
+ * of anything in front of the server, of a reason the client was not built with, is not.
  */
 function planes(problem: Problem): boolean {
-  const texts = (["type", "title", "code", "fix"] as const).every(
-    (field) => typeof Reflect.get(problem, field) === "string",
-  );
-  const details: unknown = Reflect.get(problem, "details");
-  const known = Object.hasOwn(REASONS, String(Reflect.get(problem, "reason")));
-  return texts && typeof details === "object" && details !== null && known;
+  return Object.hasOwn(REASONS, problem.reason);
+}
+
+/**
+ * An attempt that sent nothing: the token could not be read or sent, or the caller aborted before
+ * the call went. `cause` is what stopped it: the issuer's error, the token's `RangeError`, or the
+ * caller's reason.
+ */
+class Unsent extends Error {
+  constructor(why: string, cause: unknown) {
+    super(why, { cause });
+  }
 }
 
 /** Waits `ms`, or rejects with the caller's reason once `signal` aborts. */
@@ -328,9 +303,11 @@ function judged(retry: Retry, answered: Answered, standing: Standing): Receipt |
 
 /**
  * Where an act's call stands after an attempt that came to no answer, `error`. Throws `Unsure` where
- * the host cannot be reached, where the caller aborted the attempt, which may have reached the
- * server, and for a token it cannot send after an attempt that may have landed; and `error` itself
- * otherwise, where nothing was sent.
+ * the host cannot be reached, where the caller aborted the attempt once it had gone, which may
+ * have reached the server, and where an attempt sent nothing (`Unsent`) after one that may have
+ * landed, with what stopped it as its `cause`; and, where nothing may have landed, what stopped an
+ * attempt that sent nothing, itself: the issuer's error, the token's `RangeError`, the caller's
+ * reason.
  */
 function unanswered(
   retry: Retry,
@@ -344,11 +321,15 @@ function unanswered(
     }
     return { ...standing, maybe: standing.maybe || error.reached, why: error.message, now: false };
   }
+  if (error instanceof Unsent) {
+    if (!standing.maybe) {
+      throw error.cause;
+    }
+    const why = `${error.message}, after an attempt that may have landed`;
+    throw new Unsure(retry, why, { cause: error.cause });
+  }
   if (signal?.aborted === true) {
     throw new Unsure(retry, "the caller aborted the call", { cause: error });
-  }
-  if (error instanceof RangeError && standing.maybe) {
-    throw new Unsure(retry, `${error.message}, after an attempt that may have landed`);
   }
   throw error;
 }
@@ -472,6 +453,9 @@ export async function called(
       const answered = await attempted(calling, route, body, hold, signal);
       [said, asked] = [read(answered, renewed), answered.asked];
     } catch (error) {
+      if (error instanceof Unsent) {
+        throw error.cause;
+      }
       if (!(error instanceof Missed)) {
         throw error;
       }

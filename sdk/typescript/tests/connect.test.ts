@@ -12,9 +12,10 @@ import { createServer } from "node:net";
 import type { Server, Socket } from "node:net";
 import { test } from "node:test";
 
-import { Missed, missed } from "../src/attempt.ts";
+import { Missed, missed } from "../src/missed.ts";
 import { Client } from "../src/client.ts";
 import { unreachable, unsure } from "../src/errors.ts";
+import { listening as answering } from "./listener.ts";
 
 /** A client of `server` that pauses at most 10 ms between attempts, with the timing given. */
 function client(server: string, timing: Readonly<{ timeout?: number; deadline: number }>): Client {
@@ -188,4 +189,45 @@ test("what Node says of a failed fetch is sorted into unsent, nowhere, or perhap
     ],
   );
   assert.equal(sorted.at(-1)?.message, "no whole answer within 0.2 s");
+});
+
+/** An issuer that gives its token after 200 ms. */
+async function slow(): Promise<string> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, 200);
+  });
+  return "minted";
+}
+
+/**
+ * A caller's abort that comes before anything is sent throws the caller's own reason: no attempt
+ * may have landed, so the act is not unsure.
+ *
+ * Scenario: a listener; an issuer that gives its token after 200 ms; a client of the listener sends
+ * an act, which the caller aborts at 50 ms.
+ *
+ * Expected behavior:
+ * - the act rejects with the caller's reason itself;
+ * - the listener took no call.
+ */
+test("an abort before anything is sent throws the caller's reason", async () => {
+  const other = await answering({ status: 503, type: "text/plain", body: "busy" });
+  const reason = new Error("the caller gave up");
+  try {
+    const caller = new AbortController();
+    const sending = new Client({ server: other.url, token: slow })
+      .act(
+        { act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] },
+        { signal: caller.signal },
+      )
+      .catch((error: unknown) => error);
+    setTimeout(() => {
+      caller.abort(reason);
+    }, 50);
+
+    assert.equal(await sending, reason);
+    assert.equal(other.calls(), 0);
+  } finally {
+    await other.close();
+  }
 });

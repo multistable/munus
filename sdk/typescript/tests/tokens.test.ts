@@ -12,7 +12,8 @@ import { test } from "node:test";
 
 import { LONGEST_TOKEN } from "../src/attempt.ts";
 import { Client } from "../src/client.ts";
-import { unauthenticated } from "../src/errors.ts";
+import { unauthenticated, unsure } from "../src/errors.ts";
+import { listening } from "./listener.ts";
 import { registered, served, unattended } from "./served.ts";
 
 const server = served();
@@ -223,4 +224,55 @@ test("a token given by a promise is awaited", async () => {
   const seen = await client.read(from, { seat: from });
 
   assert.ok(seen.seat !== undefined);
+});
+
+/**
+ * An issuer that fails once an attempt may have landed leaves the act unsure, its retry held, and
+ * its own error behind; one that fails before anything was sent throws its own error as it is.
+ *
+ * Scenario: a listener that answers every call 503, which may have let an act land; an issuer that
+ * mints a token, then fails; a client of the listener sends an act. Then an issuer that fails at
+ * once; another client sends an act.
+ *
+ * Expected behavior:
+ * - the first act is `Unsure`, with its retry, saying the token could not be read after an attempt
+ *   that may have landed, the issuer's error as its `cause`; the listener took one call;
+ * - the second rejects with the issuer's own error, and the listener took no other call.
+ */
+test("an issuer that fails after an attempt that may have landed leaves the act unsure", async () => {
+  const other = await listening({ status: 503, type: "text/plain", body: "busy" });
+  const down = new Error("the issuer is down");
+  let read = 0;
+  const failing = (): string => {
+    read += 1;
+    if (read > 1) {
+      throw down;
+    }
+    return "minted";
+  };
+  const act = { act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] };
+  try {
+    const later = await new Client({ server: other.url, token: failing, pause: 10 })
+      .act(act)
+      .catch((error: unknown) => error);
+    const after = other.calls();
+    const first = await new Client({
+      server: other.url,
+      token: () => {
+        throw down;
+      },
+    })
+      .act(act)
+      .catch((error: unknown) => error);
+
+    assert.ok(unsure(later), String(later));
+    assert.notEqual(later.retry.id, "");
+    assert.match(later.why, /^the token could not be read, after an attempt that may have landed/u);
+    assert.equal(later.cause, down);
+    assert.equal(after, 1);
+    assert.equal(first, down);
+    assert.equal(other.calls(), 1);
+  } finally {
+    await other.close();
+  }
 });

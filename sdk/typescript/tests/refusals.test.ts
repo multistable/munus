@@ -9,8 +9,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Client } from "../src/client.ts";
-import { refused, unauthenticated } from "../src/errors.ts";
+import { notTheShape, refused, unauthenticated, unsure } from "../src/errors.ts";
 import { REASONS } from "../src/reasons.ts";
+import { listening } from "./listener.ts";
 import { named, registered, served } from "./served.ts";
 
 const server = served();
@@ -93,4 +94,39 @@ test("a call with a token the server does not take is unauthenticated", async ()
 
   assert.ok(unauthenticated(error));
   assert.ok(!refused(error));
+});
+
+/**
+ * A problem that is not munus's, as another service on this machine answers a call it does not
+ * serve, is no refusal of the plane: a read is `NotTheShape`, and an act, which an answer of
+ * another type may have let land, is `Unsure` once its deadline passes.
+ *
+ * Scenario: a listener that answers every call 404, typed a problem, as a framework does at a path
+ * it does not serve: a type, a title and a status, none of the wire's fields; a client of it whose
+ * deadline is 300 ms reads a task, then sends an act.
+ *
+ * Expected behavior:
+ * - the read is `NotTheShape`, of status 404, and no `Refused`;
+ * - the act is `Unsure`, holding its retry, and no `Refused`.
+ */
+test("a problem that is not munus's is not the call's shape, never a refusal", async () => {
+  const other = await listening({
+    status: 404,
+    type: "application/problem+json",
+    body: JSON.stringify({ type: "about:blank", title: "Not Found", status: 404, instance: "/v1" }),
+  });
+  try {
+    const client = new Client({ server: other.url, token: () => "t", deadline: 300, pause: 10 });
+
+    const read = await client.readTask("agent/ana", "task-1").catch((error: unknown) => error);
+    const act = await client
+      .act({ act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] })
+      .catch((error: unknown) => error);
+
+    assert.ok(notTheShape(read) && read.status === 404, String(read));
+    assert.ok(unsure(act) && act.retry.id !== "", String(act));
+    assert.ok(!refused(read) && !refused(act));
+  } finally {
+    await other.close();
+  }
 });
