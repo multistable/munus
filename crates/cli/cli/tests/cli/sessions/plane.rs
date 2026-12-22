@@ -25,6 +25,10 @@ const SAID: &str = r#"{"message":{"author":"agent/bo","kind":"answer","text":"4"
 /// What a test world's plane answers a read of an address's card.
 pub const CARD: &str = r#"{"card":{"name":"Sums","summary":"Answers sums."}}"#;
 
+/// What a test world's plane answers a read of a registration's door: one whose last hand ran out
+/// unanswered, with three tasks waiting behind it, the oldest open an hour.
+pub const DOOR: &str = r#"{"door":{"state":"unreached","outstanding":[],"wait":"30","push":false,"waiting":"3","oldest":"3600","attempt":"2","next":"1800000180"}}"#;
+
 /// The gated act a test world's plane says each plan waits as, and each pass that failed ended.
 pub const GATED: &str = "gated-act-1";
 
@@ -400,6 +404,8 @@ impl Plane for Shared {
                 Thing::Message(_) => serde_json::from_str(SAID)
                     .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
                 Thing::Gated(id) => gated_seen(id.as_str()),
+                Thing::Door(_) => serde_json::from_str(DOOR)
+                    .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
                 Thing::Task(_) | Thing::Set(_) | Thing::Unknown(..) | _ => {
                     Seen::Task(TaskSeen::new(Position::Waiting))
                 }

@@ -6,6 +6,7 @@
 
 mod cards;
 pub(super) mod changes;
+mod doors;
 mod held;
 mod sent;
 mod with_messages;
@@ -296,10 +297,10 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
         in_a_capacity,
         not_built("the machine reads no read from the wire that names a capacity")
     );
-    let no_word = "the wire's `Seen` names a task, a message, a seat, a seat's head, a hold, a gated act or an address's card; a set is a later version's";
+    let no_word = "the wire's `Seen` names a task, a message, a seat, a seat's head, a hold, a gated act, a registration's door or an address's card; a set is a later version's";
     assert_eq!(set, not_built(no_word));
     assert!(
-        matches!(&budget, Err(Failed::NotBuilt(what)) if what.starts_with("the machine reads a task, a message, a set, a seat, a seat's head, a hold, a gated act or an address's card from the wire, and no other thing")),
+        matches!(&budget, Err(Failed::NotBuilt(what)) if what.starts_with("the machine reads a task, a message, a set, a seat, a seat's head, a hold, a gated act, a registration's door or an address's card from the wire, and no other thing")),
         "{budget:?}"
     );
 }

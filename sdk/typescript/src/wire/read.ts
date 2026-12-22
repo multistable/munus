@@ -39,10 +39,10 @@ export interface CapacityGrant {
 }
 
 /**
- * What a read names: an object of one key, `task`, `message`, `set`, `hold` or `gated` with its id,
- * or `seat`, `head` or `card` with its seat.
+ * What a read names: an object of one key, `task`, `message`, `set`, `hold`, `gated` or `door` with
+ * its id, or `seat`, `head` or `card` with its seat.
  */
-export type Thing = ThingTask | ThingMessage | ThingSet | ThingSeat | ThingHead | ThingHold | ThingCard | ThingGated | { [key: string]: unknown; task?: never; message?: never; set?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; };
+export type Thing = ThingTask | ThingMessage | ThingSet | ThingSeat | ThingHead | ThingHold | ThingCard | ThingGated | ThingDoor | { [key: string]: unknown; task?: never; message?: never; set?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; door?: never; };
 
 export interface ThingTask {
   task: string;
@@ -53,6 +53,7 @@ export interface ThingTask {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
 }
 
 export interface ThingMessage {
@@ -64,6 +65,7 @@ export interface ThingMessage {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
 }
 
 export interface ThingSet {
@@ -75,6 +77,7 @@ export interface ThingSet {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
 }
 
 export interface ThingSeat {
@@ -86,6 +89,7 @@ export interface ThingSeat {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
 }
 
 export interface ThingHead {
@@ -97,6 +101,7 @@ export interface ThingHead {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
 }
 
 export interface ThingHold {
@@ -108,6 +113,7 @@ export interface ThingHold {
   head?: never;
   card?: never;
   gated?: never;
+  door?: never;
 }
 
 export interface ThingCard {
@@ -119,6 +125,7 @@ export interface ThingCard {
   head?: never;
   hold?: never;
   gated?: never;
+  door?: never;
 }
 
 export interface ThingGated {
@@ -130,4 +137,17 @@ export interface ThingGated {
   head?: never;
   hold?: never;
   card?: never;
+  door?: never;
+}
+
+export interface ThingDoor {
+  door: string;
+  task?: never;
+  message?: never;
+  set?: never;
+  seat?: never;
+  head?: never;
+  hold?: never;
+  card?: never;
+  gated?: never;
 }

@@ -222,7 +222,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         | Thing::Head(_)
         | Thing::Budget(..)
         | Thing::Turn(..)
-        | Thing::Gated(_) = read.of()
+        | Thing::Gated(_)
+        | Thing::Door(_) = read.of()
         {
             return Err(Halt::Failed(Failed::NotBuilt(
                 "a wait names a message, a task or a set (§1.3)".to_owned(),
