@@ -322,3 +322,53 @@ test("a pull shows a task and an attend ends its turn", async () => {
   assert.equal(kept.shown[0]?.message.author, from);
   assert.deepEqual(attended.opened, []);
 });
+
+/**
+ * A seat's cursor is kept on a task it holds, and what comes back says the position kept; on a
+ * task it does not hold, nothing is kept; and a cursor made as another seat than its task's is
+ * refused.
+ *
+ * Scenario: ana sends bo two tasks; bo reports a cursor of the first before he takes it; takes
+ * it, and reports one again; reports one of the second, which he has not taken; then one of the
+ * first made as ana's seat.
+ *
+ * Expected behavior:
+ * - before the take and for the task not taken, munus keeps nothing: no `kept`;
+ * - after the take, it keeps a position on the seat's head, a whole number written as text;
+ * - the cursor made as ana's seat is refused `not_built`: a cursor is kept at its task's seat.
+ */
+test("a cursor is kept on a task its seat holds, and refused as another seat", async () => {
+  const [ana, from, bo, to, task] = await sent();
+  const other = (await ana.send(from, to, `and the other? ${crypto.randomUUID()}`)).opened[0];
+
+  const untaken = await bo.cursor(to, task);
+  await bo.take(to, task);
+  const taken = await bo.cursor(to, task);
+  const notHeld = await bo.cursor(to, other?.fact ?? "");
+  const elsewhere = await bo.cursor(from, task).catch((error: unknown) => error);
+
+  assert.deepEqual([untaken, notHeld], [{}, {}]);
+  assert.match(taken.kept ?? "", /^[1-9]\d*$/u);
+  assert.ok(refused(elsewhere, "not_built"), String(elsewhere));
+});
+
+/**
+ * A signal written by hand is sent as it is written and answered whole, in the wire's shape of
+ * what was kept, as the calls that wrap it are.
+ *
+ * Scenario: ana sends bo a task and bo takes it; bo reports a cursor of it through `cursor`, then
+ * the same signal written by hand through `signal`.
+ *
+ * Expected behavior:
+ * - `signal` answers the whole of what munus kept, `{ cursor: … }`, whose position is the one
+ *   `cursor` answered.
+ */
+test("a signal written by hand is answered whole", async () => {
+  const [, , bo, to, task] = await sent();
+  await bo.take(to, task);
+  const wrapped = await bo.cursor(to, task);
+
+  const answered = await bo.signal({ cursor: { as: { seat: to }, task } });
+
+  assert.deepEqual(answered, { cursor: wrapped });
+});
