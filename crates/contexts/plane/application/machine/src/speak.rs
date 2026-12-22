@@ -24,7 +24,7 @@
 //!
 //! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`, by the same
 //! reasons (`speak::reason`); it brings nothing up to date, so its stop is such a promise. A read and a
-//! wait, which write nothing, are in `speak/reads.rs`; what is seen of a message, by a read and by
+//! wait, which write nothing, are in `speak/reads.rs`, a door's read in `speak/doors.rs`; what is seen of a message, by a read and by
 //! a pull alike, is in `speak/message.rs`.
 //!
 //! What a driving adapter asks of a machine, each of these in the wire's words alone, is [`Speak`],
@@ -34,6 +34,7 @@
 mod asks;
 mod cards;
 mod charter;
+mod doors;
 mod forms;
 pub(crate) mod landed;
 mod late;

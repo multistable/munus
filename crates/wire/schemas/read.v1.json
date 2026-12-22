@@ -94,7 +94,7 @@
       ]
     },
     "Thing": {
-      "description": "What a read names: an object of one key, `task`, `message`, `set`, `hold` or `gated` with its id, or `seat`, `head` or `card` with its seat.",
+      "description": "What a read names: an object of one key, `task`, `message`, `set`, `hold`, `gated` or `door` with its id, or `seat`, `head` or `card` with its seat.",
       "anyOf": [
         {
           "oneOf": [
@@ -201,6 +201,19 @@
                 "gated"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "door": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "door"
+              ],
+              "additionalProperties": false
             }
           ]
         },
@@ -219,7 +232,8 @@
                 "head",
                 "hold",
                 "card",
-                "gated"
+                "gated",
+                "door"
               ]
             }
           }

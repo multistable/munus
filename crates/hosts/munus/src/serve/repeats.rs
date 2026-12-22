@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The failures the server tells its log, each said once and then counted while it repeats: a
-//! failure is the same as another where its event, space, kind and note are all the same.
+//! failure is the same as another where its event, space, kind and note are all the same; and a
+//! failure that no fold could hold, written at once ([`Repeats::unfolded`]).
 //!
 //! A failure no fold holds is written at once, and a fold opens on it with a window of
 //! [`FIRST`] tick; each time it comes again it is only counted. When a window ends with a count,
@@ -109,6 +110,13 @@ impl Repeats {
         });
         drop(folds);
         self.opened.notify_one();
+    }
+
+    /// Writes `event` at once, folding nothing: what differs from one line to the next by its
+    /// fields, as each `bell.unanswered` does by its attempt, and comes no faster than its own
+    /// schedule.
+    pub fn unfolded(&self, event: &Event) {
+        let _written = self.log.event(event);
     }
 
     /// Moves every fold one tick on, writing the count of each whose window ends with one.
