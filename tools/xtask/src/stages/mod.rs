@@ -36,11 +36,11 @@ use crate::stage::tool::cargo;
 use crate::stages::graph::Graph;
 use crate::system::{Invocation, System};
 
-/// The variables of the caller's environment that would add options to every
-/// run of Node, a module preloaded or `--test-only` among them, or make its
-/// test runner report as another runner's child. Every stage that starts
-/// Node, itself or through pnpm, starts it without them, so that no variable
-/// of the caller's chooses what runs or what it says.
+/// Two variables of the caller's environment: `NODE_OPTIONS`, which adds
+/// options to every run of Node, a module preloaded or `--test-only` among
+/// them, and `NODE_TEST_CONTEXT`, which makes its test runner report as
+/// another runner's child. Every stage that starts Node, or pnpm, starts it
+/// without these two.
 pub const NODE_UNSET: [&str; 2] = ["NODE_OPTIONS", "NODE_TEST_CONTEXT"];
 
 /// Returns every stage of `verify`, in the order their notes are shown: the

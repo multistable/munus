@@ -19,15 +19,26 @@ mod hung;
 mod install;
 mod lint;
 mod run;
+mod tsgolint;
 mod unread;
 
 use fake::{Fake, exits};
+
+/// Each program that `fake` was asked to start whose path holds `key`, as its invocation named it,
+/// in order: a command line names it without its folder.
+fn programs(fake: &Fake, key: &str) -> Vec<String> {
+    let all = fake
+        .started("")
+        .into_iter()
+        .map(|invocation| invocation.program);
+    all.filter(|program| program.contains(key)).collect()
+}
 
 /// The member's manifest.
 const MANIFEST: &str = "/r/sdk/typescript/package.json";
 
 /// The member's tools that its install links, each at `node_modules/.bin/<tool>`.
-const LINKED: [&str; 3] = ["tsc", "oxlint", "prettier"];
+const LINKED: [&str; 4] = ["tsc", "oxlint", "tsgolint", "prettier"];
 
 /// cargo's message for the program in the build of the workspace's tests, cut to the fields the
 /// stage reads.

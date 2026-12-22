@@ -15,7 +15,10 @@
 //! entry, and the refusal says that it is that tool's to explain; a code of a
 //! tool that a stage runs, the Rust compiler's `E0425`, a lint of Clippy's,
 //! TypeScript's `TS2322` or a rule of oxlint's such as `eslint(no-debugger)`,
-//! is refused naming whose code it is and what explains it.
+//! is refused naming whose code it is and what explains it; and where it is
+//! near a code that an entry shows, by the same measure, naming that entry
+//! first. A code of oxlint's form is not said to be a rule: the stage prints
+//! codes of that form that are not, such as `typescript(tsconfig-error)`.
 
 use super::joined;
 use crate::finding::lints::Lint;
@@ -68,14 +71,25 @@ fn said(lint: Lint) -> Finding {
 }
 
 /// Returns the refusal of an id that no entry holds: whose code it is and what
-/// explains it, where it is another tool's; else naming the nearest.
+/// explains it, where it is another tool's, naming first the entry whose
+/// shown code is nearest it, where one is near; else naming the nearest ids.
 fn missed(id: &str) -> ToolFailure {
     let missed = format!("`{id}` names no lint of `cargo xtask explain`");
     if let Some((whose, explains)) = foreign(id) {
+        let Some((lint, code)) = nearest_shown(id) else {
+            return ToolFailure::new(
+                "xtask",
+                &format!("{missed}: it is {whose}."),
+                &format!("{explains}; `cargo xtask explain` alone lists every id of the house"),
+            );
+        };
         return ToolFailure::new(
             "xtask",
-            &format!("{missed}: it is {whose}."),
-            &format!("{explains}; `cargo xtask explain` alone lists every id of the house"),
+            &format!(
+                "{missed}; `{}` is nearest, the house's rule shown under `{code}`. Else it is {whose}.",
+                lint.id()
+            ),
+            &format!("Run `cargo xtask explain {}`. Else: {explains}", lint.id()),
         );
     }
     let near = nearest(id);
@@ -133,16 +147,29 @@ fn foreign(id: &str) -> Option<(String, String)> {
     if id.strip_prefix("TS").is_some_and(digits) {
         return Some((
             "a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error".to_owned(),
-            "The finding quotes the compiler's message, which explains it; `pnpm exec tsc --project tsconfig.json --noEmit` in the member's folder prints it whole".to_owned(),
+            "The finding quotes the compiler's message, which explains it; `node_modules/.bin/tsc --project tsconfig.json --noEmit --pretty false` in the member's folder prints it whole".to_owned(),
         ));
     }
     let (plugin, rule) = id.strip_suffix(')')?.split_once('(')?;
     (word(plugin) && word(rule)).then(|| {
         (
-            format!("a rule of oxlint's, `{rule}` of its plugin `{plugin}`, under which the stage of a TypeScript member reports what the linter finds"),
-            format!("oxlint's page for the rule explains it: `https://oxc.rs/docs/guide/usage/linter/rules/{plugin}/{rule}.html`; `pnpm exec oxlint --rules` in the member's folder lists every rule"),
+            format!("a code of oxlint's form, `{rule}` under `{plugin}`, under which the stage of a TypeScript member reports what the linter says"),
+            format!("The finding quotes oxlint's message; where the code is a rule, oxlint's page for it explains it, `https://oxc.rs/docs/guide/usage/linter/rules/{plugin}/{rule}.html`, and `node_modules/.bin/oxlint --rules` in the member's folder lists every rule"),
         )
     })
+}
+
+/// Returns the lint whose shown code, another tool's, is nearest `id`, letters'
+/// case aside, with that code: the first in the registry's order at the least
+/// distance; none when no lint shows a code, or that distance is more than
+/// half the length of `id`, as for [`nearest`].
+fn nearest_shown(id: &str) -> Option<(Lint, &'static str)> {
+    let asked = id.to_lowercase();
+    let shown = Lint::every().filter_map(|lint| Some((lint, lint.entry().shown?)));
+    let (score, lint, code) = shown
+        .map(|(lint, code)| (distance(&asked, &code.to_lowercase()), lint, code))
+        .min_by_key(|(score, _, _)| *score)?;
+    (score * 2 <= id.chars().count()).then_some((lint, code))
 }
 
 /// Returns the ids at the least distance from `id`, letters' case aside,
@@ -397,18 +424,66 @@ mod tests {
         );
     }
 
+    /// A code of another tool's that is near a code an entry shows names that entry first.
+    ///
+    /// Scenario: `clippy::disallowed_method`, one letter from `clippy::disallowed_methods`,
+    /// which `OUT-001` shows; `clippy::fn_params_excessive_bool`, one letter from the code another
+    /// entry shows; and `clippy::map_identity`, far from both.
+    ///
+    /// Expected behavior:
+    /// - the first is refused naming `OUT-001` as nearest, then as a lint of Clippy's, its fix
+    ///   `cargo xtask explain OUT-001` first, then the lint's page;
+    /// - the second names the entry that shows `clippy::fn_params_excessive_bools` first;
+    /// - the third names no entry: it is a lint of Clippy's alone.
+    #[test]
+    fn a_near_miss_of_a_code_an_entry_shows_names_that_entry_first() {
+        let refused = |id: &str| answer(id).map_err(|refused| refused.to_string());
+        let shows = |code: &str| {
+            Lint::every()
+                .find(|lint| lint.entry().shown == Some(code))
+                .map_or_default(Lint::id)
+        };
+
+        let method = refused("clippy::disallowed_method");
+        let bools = refused("clippy::fn_params_excessive_bool");
+        let far = refused("clippy::map_identity");
+
+        assert!(
+            method.as_ref().is_err_and(|line| line.contains(
+                "; `OUT-001` is nearest, the house's rule shown under `clippy::disallowed_methods`. Else it is a lint of Clippy's,"
+            ) && line.contains("— fix: Run `cargo xtask explain OUT-001`. Else: Clippy's page")),
+            "{method:?}"
+        );
+        let entry = shows("clippy::fn_params_excessive_bools");
+        assert!(
+            bools
+                .as_ref()
+                .is_err_and(|line| line.contains(&format!("; `{entry}` is nearest,"))),
+            "{bools:?}"
+        );
+        assert!(
+            far.as_ref()
+                .is_err_and(|line| !line.contains("is nearest")
+                    && line.contains(": it is a lint of Clippy's,")),
+            "{far:?}"
+        );
+    }
+
     /// A code of a tool that a stage runs is refused naming whose code it is and what explains it.
     ///
     /// Scenario: the Rust compiler's `E0425`; Clippy's `clippy::map_identity`, which no entry
     /// shows; TypeScript's `TS2322`; oxlint's `eslint(no-debugger)` and
-    /// `typescript(no-floating-promises)`; and `TS23x`, which is none of them.
+    /// `typescript(no-floating-promises)`, rules, and `typescript(tsconfig-error)`, which the
+    /// stage prints for a configuration oxlint cannot read and is no rule; and `TS23x`, which is
+    /// none of them.
     ///
     /// Expected behavior:
     /// - `E0425` is refused as a code of the Rust compiler, its fix `rustc --explain E0425`;
     /// - `clippy::map_identity` is refused as a lint of Clippy's, its fix the lint's page;
     /// - `TS2322` is refused with
-    ///   ``tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `pnpm exec tsc --project tsconfig.json --noEmit` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.``;
-    /// - each rule of oxlint is refused as that rule of its plugin, its fix the rule's page;
+    ///   ``tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `node_modules/.bin/tsc --project tsconfig.json --noEmit --pretty false` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.``;
+    /// - each code of oxlint's form is refused as a code of that form, under its plugin, never
+    ///   said to be a rule: its fix sends to the page of a rule only where the code is one;
     /// - `TS23x` is refused as any id no entry holds, naming no tool.
     #[test]
     fn a_code_of_a_tool_a_stage_runs_is_refused_naming_whose_it_is_and_what_explains_it() {
@@ -418,6 +493,7 @@ mod tests {
         let clippy = refused("clippy::map_identity");
         let debugger = refused("eslint(no-debugger)");
         let promise = refused("typescript(no-floating-promises)");
+        let configuration = refused("typescript(tsconfig-error)");
         let other = refused("TS23x");
 
         assert!(
@@ -437,13 +513,13 @@ mod tests {
         );
         assert_eq!(
             refused("TS2322"),
-            Err("tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `pnpm exec tsc --project tsconfig.json --noEmit` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.".to_owned())
+            Err("tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `node_modules/.bin/tsc --project tsconfig.json --noEmit --pretty false` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.".to_owned())
         );
         assert!(
             debugger.as_ref().is_err_and(|line| line
-                .contains(": it is a rule of oxlint's, `no-debugger` of its plugin `eslint`,")
+                .contains(": it is a code of oxlint's form, `no-debugger` under `eslint`,")
                 && line.contains(
-                    "`https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-debugger.html`"
+                    "where the code is a rule, oxlint's page for it explains it, `https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-debugger.html`"
                 )),
             "{debugger:?}"
         );
@@ -452,6 +528,16 @@ mod tests {
                 "`https://oxc.rs/docs/guide/usage/linter/rules/typescript/no-floating-promises.html`"
             )),
             "{promise:?}"
+        );
+        assert!(
+            configuration
+                .as_ref()
+                .is_err_and(|line| !line.contains("a rule of")
+                    && line.contains(
+                        ": it is a code of oxlint's form, `tsconfig-error` under `typescript`,"
+                    )
+                    && line.contains("where the code is a rule,")),
+            "{configuration:?}"
         );
         assert!(
             other.as_ref().is_err_and(|line| !line.contains(": it is ")
