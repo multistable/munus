@@ -13,9 +13,13 @@
 //! the revision and stay; a hold's id is counted with the ledger and comes back with the copy (§9,
 //! clause 3), which is its caller's to keep.
 //!
+//! A registration with a door ends as a lapse ends it, on the courier's way (`due::fallen`): its
+//! door then hands no more and keeps no queue, and a hand outstanding there stays until its reply
+//! or its wait ends it (§8.4, rule 2).
+//!
 //! A restore is decided whole: it records every end or none. So a hold whose end it has not built
-//! stops it as not built: one that names a source (§5), whose end ends what was made in it, and a
-//! registration with a door, whose end moves what waits behind the door (§8.4).
+//! stops it as not built: one that names a source (§5), whose end ends what was made in it. No
+//! path of the kernel makes one yet: a take's hold names none.
 
 use alloc::vec;
 use alloc::vec::Vec;
@@ -28,7 +32,7 @@ use crate::shape::ask::{Decider, NotBuilt, Reacted, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Bookmark, Entry, Fact, Name, Space, Time};
 use crate::shape::machine::Reaction;
-use crate::shape::seats::{Ending, Hold, Holder, Lapse, Live, Region};
+use crate::shape::seats::{Ending, Hold, Lapse, Live, Region};
 
 /// What happened: a copy of the space's ledger was put back. The space, and the place of the last
 /// entry issued before the restore, whatever the copy holds (§1.1).
@@ -45,11 +49,9 @@ pub struct Restored {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Restore;
 
-/// The words of a restore that meets a hold that names a source.
+/// The words of a restore that meets a hold that names a source, which no path of the kernel
+/// makes yet.
 const SOURCE: &str = "a restore that ends a hold made under a source (§5; §9, clause 4)";
-
-/// The words of a restore that meets a registration with a door.
-const DOOR: &str = "a restore that ends a registration with a door (§8.4; §9, clause 4)";
 
 impl Decider for Restore {
     type Happened = Restored;
@@ -65,9 +67,6 @@ impl Decider for Restore {
             };
             for live in standing(holds) {
                 round.read::<kind::Sourced>(live.id.clone());
-                if let Holder::Principal(_) = live.holder {
-                    round.read::<kind::Door>(live.id.clone());
-                }
             }
         }
     }
@@ -107,24 +106,16 @@ impl Decider for Restore {
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the roles, their holds, the tasks held under one or a registration's door
-/// are not known; [`Stop::NotBuilt`] for a hold that names a source, and for a registration with a
-/// door.
+/// [`Stop::Ask`] where the roles or their holds are not known; [`Stop::NotBuilt`] for a hold that
+/// names a source, which no path of the kernel makes yet.
 fn lives<'r>(restored: &Restored, round: &mut Round<'r>) -> Result<Vec<&'r Live>, Stop> {
     let mut lives: Vec<&'r Live> = Vec::new();
     for role in round.need::<kind::Roles>(())? {
         let holds = round.need::<kind::Overlapping>(every(&restored.space, role))?;
         lives.extend(standing(holds));
     }
-    for live in &lives {
-        if live.source.is_some() {
-            return Err(Stop::NotBuilt(NotBuilt(SOURCE)));
-        }
-        if let Holder::Principal(_) = live.holder
-            && round.need::<kind::Door>(live.id.clone())?.is_some()
-        {
-            return Err(Stop::NotBuilt(NotBuilt(DOOR)));
-        }
+    if lives.iter().any(|live| live.source.is_some()) {
+        return Err(Stop::NotBuilt(NotBuilt(SOURCE)));
     }
     lives.sort_by_key(|live| due::taken(live));
     Ok(lives)

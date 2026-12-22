@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The reaction to a restore (§1.1; §9, clause 4): the plane's own entry, one generation on and
 //! past every revision issued before it, then the end of each hold the copy holds live, in the
-//! order of the takes that began them, each returning what was in hand to its seat; its rounds; and
-//! what it has not built, which stops it whole.
+//! order of the takes that began them, each returning what was in hand to its seat; a registration
+//! with a door among them, whose door it leaves as a lapse does; and its rounds.
 
 use std::collections::BTreeMap;
 
@@ -296,14 +296,14 @@ fn a_restore_with_no_live_hold_records_its_own_entry_alone() {
     assert_eq!(done.facts, []);
 }
 
-/// A restore asks the roles, then every hold of each, then the tasks held under each live one and
-/// a registration's door, in three rounds that do not grow with the holds.
+/// A restore asks the roles, then every hold of each, then the tasks held under each live one, in
+/// three rounds that do not grow with the holds.
 ///
 /// Scenario: ana and bo registered their agents' seats and bo bound `review/space` (§9, clause 4).
 ///
 /// Expected behavior:
 /// - round 1 asks the roles; round 2 the holds of `agent` and of `review`; round 3 the tasks held
-///   under each of the three holds and the door of each of the two registrations.
+///   under each of the three holds.
 #[test]
 fn a_restore_asks_the_roles_then_their_holds_then_what_each_rests_on() {
     let mut world = three_holds();
@@ -315,31 +315,133 @@ fn a_restore_asks_the_roles_then_their_holds_then_what_each_rests_on() {
         [
             "Roles",
             "Overlapping Overlapping",
-            "Sourced Door Sourced Door Sourced"
+            "Sourced Sourced Sourced"
         ]
     );
 }
 
-/// A restore that meets a registration with a door is not built, and records nothing: it ends
-/// every hold or none.
+/// The acts and what they state of each entry of `due`: what a pass records, whatever its place.
+fn said(due: &[Entry]) -> Vec<(Act, Vec<Said>)> {
+    (due.iter())
+        .map(|entry| (entry.act, entry.declared.said.clone()))
+        .collect()
+}
+
+/// A registration whose door was opened is live at the restore and ends there, as every live
+/// hold does; its door hands no more.
 ///
-/// Scenario: ana and bo registered their agents' seats, and ana's registration has a door (§8.4;
-/// §9, clause 4).
+/// Scenario: ana and bo registered their agents' seats, and bo's registration has a door; the copy
+/// is put back; then ana takes her seat again and sends bo `task-1`, and the courier passes (§8.4,
+/// rule 2; §9, clause 4).
 ///
 /// Expected behavior:
-/// - the restore is not built, in words that name a registration with a door;
-/// - the state is as it was.
+/// - the restore ends both registrations, bo's among them, by a lapse at the restore, and moves no
+///   door's hands;
+/// - the pass after the send records no `hand`: `task-1` waits at bo's seat, handed by no door.
 #[test]
-fn a_restore_that_meets_a_door_is_not_built_and_records_nothing() {
+fn a_registration_with_a_door_ends_at_a_restore_and_its_door_hands_no_more() {
     let mut world = World::new(&["ana", "bo"], &[]);
-    world.doors.push(registration(&world, "ana"));
-    let before = world.state.clone();
+    let bo = registration(&world, "bo");
+    world.doors.push(bo.clone());
 
-    let came = restore(&mut world, 0).0;
+    let done = restore(&mut world, 0).0.unwrap();
+    world.must(
+        "ana",
+        None,
+        Stated::Take(Taking::Seat(Take {
+            seat: seat("agent", "ana"),
+            incarnation: None,
+        })),
+    );
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+    );
+    let passed = world.react().unwrap();
 
-    let Err(NotBuilt(words)) = came else {
-        panic!("a restore decided: {came:?}");
-    };
-    assert!(words.contains("with a door"), "{words}");
-    assert_eq!(world.state, before);
+    let restored = Ending::Lapse(Lapse::Restore);
+    assert!(endings(&done.facts).contains(&(bo, restored, world.now)));
+    assert_eq!(endings(&done.facts).len(), 2);
+    assert_eq!(done.doors, []);
+    assert!(
+        !said(&passed.due)
+            .iter()
+            .any(|(act, _)| *act == Act::Reaction(Reaction::Hand)),
+        "{passed:?}"
+    );
+    assert_eq!(world.task(&one()).and_then(task::custody), None);
+}
+
+/// A hand outstanding at a door whose registration a restore ends is left as a lapse of that
+/// registration leaves it: outstanding until its wait runs out, when the courier records it
+/// `unknown` and the door `unreached`, and the door hands no more.
+///
+/// Scenario: under a lease of 20, ana and bo registered their agents' seats at 0, and bo's
+/// registration has a door that waits 30; ana sent bo `task-1`, and the courier handed it at bo's
+/// door at 0. One copy of the world is restored; in the other the lease runs out, and the courier
+/// passes at 25. Each then passes at 30, when the hand's wait ran out, and at 200 (§8.2, step 1;
+/// §8.4, rules 2 and 8; §9, clause 4).
+///
+/// Expected behavior:
+/// - the restore moves no door's hands, and bo's door's hands after it are those after the lapse,
+///   the hand outstanding;
+/// - at 30 each records the plane's `hand` stating `unknown`, then the door's `change status` to
+///   `unreached`, and bo's door's hands are the same in both, none outstanding;
+/// - at 200 neither records anything, and `task-1` waits at bo's seat in both, held by no one.
+#[test]
+fn a_hand_outstanding_at_a_restore_is_left_as_a_lapse_leaves_it() {
+    let mut world = super::leased(20, None, &["ana", "bo"]);
+    let bo = registration(&world, "bo");
+    world.doors.push(bo.clone());
+    world.must(
+        "ana",
+        Some(seat("agent", "ana")),
+        Stated::Send(send(&seat("agent", "bo"), Vec::new())),
+    );
+    world.react().unwrap();
+    let mut lapsed = world.clone();
+
+    let done = restore(&mut world, 0).0.unwrap();
+    lapsed.now = Time(25);
+    lapsed.react().unwrap();
+    let after = [&world, &lapsed].map(|side| side.state.hands.get(&bo).cloned());
+    let mut at = Vec::new();
+    for side in [&mut world, &mut lapsed] {
+        side.now = Time(30);
+        let thirty = said(&side.react().unwrap().due);
+        let hands = side.state.hands.get(&bo).cloned();
+        side.now = Time(200);
+        let later = side.react().unwrap().due;
+        at.push((thirty, hands, later));
+    }
+
+    assert_eq!(done.doors, []);
+    assert_eq!(after[0], after[1]);
+    assert_eq!(
+        after[0].as_ref().map(|hands| hands.outstanding.len()),
+        Some(1)
+    );
+    assert_eq!(at[0], at[1]);
+    assert_eq!(
+        at[0].0,
+        [
+            (
+                Act::Reaction(Reaction::Hand),
+                vec![Said::Name(name("unknown"))]
+            ),
+            (
+                Act::Reaction(Reaction::ChangeStatus),
+                vec![Said::Name(name("unreached"))]
+            ),
+        ]
+    );
+    assert_eq!(
+        at[0].1.as_ref().map(|hands| hands.outstanding.len()),
+        Some(0)
+    );
+    assert_eq!(at[0].2, []);
+    for side in [&world, &lapsed] {
+        assert_eq!(side.task(&one()).and_then(task::custody), None);
+    }
 }
