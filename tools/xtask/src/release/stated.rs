@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The two homes of what a release states, and the files that may not state
 //! it again. The version is `version` of `[workspace.package]` in the root
-//! `Cargo.toml`, which every published crate inherits; the scope on npm and
-//! the projects on `PyPI`, the program's and the Python client's, are
-//! `npm-scope`, `pypi-project` and `pypi-client-project` of
-//! `packaging/release.toml`. A line of the workflow, or of a file under
+//! `Cargo.toml`, which every published crate inherits; the scope on npm, the
+//! TypeScript client's word there, and the projects on `PyPI`, the program's
+//! and the Python client's, are `npm-scope`, `npm-client`, `pypi-project` and
+//! `pypi-client-project` of `packaging/release.toml`. A line of the workflow, or of a file under
 //! `packaging/` other than the home, that spells the scope or the version is a
 //! finding at that line: that file is to read it from its home. Where else the
 //! version must be is `places`.
@@ -93,6 +93,11 @@ pub struct Stated {
     pub project: String,
     /// The Python client's project on `PyPI`.
     pub client: String,
+    /// The TypeScript client's word on npm: the package `<scope>/<word>`.
+    pub npm_client: String,
+    /// The oldest Node the TypeScript client runs on, the pin `node-floor`
+    /// of `tools/xtask/Cargo.toml`; empty where it pins none.
+    pub node_floor: String,
     /// The published crates that promise a stable interface.
     pub stable: Vec<String>,
     /// The published crates that promise nothing, each at `0.0.N`.
@@ -100,8 +105,9 @@ pub struct Stated {
 }
 
 impl Stated {
-    /// Reads the version from the root `Cargo.toml`, and the scope and the
-    /// projects from `packaging/release.toml`.
+    /// Reads the version from the root `Cargo.toml`, the scope, the
+    /// projects and the TypeScript client's word from
+    /// `packaging/release.toml`, and the Node floor from the pins.
     ///
     /// # Errors
     ///
@@ -127,6 +133,8 @@ impl Stated {
             scope: key(&home, HOME, &["npm-scope"]).map_err(found)?,
             project: key(&home, HOME, &["pypi-project"]).map_err(found)?,
             client: key(&home, HOME, &["pypi-client-project"]).map_err(found)?,
+            npm_client: key(&home, HOME, &["npm-client"]).map_err(found)?,
+            node_floor: context.pin("node-floor").unwrap_or_default().to_owned(),
             stable: list(&home, "stable-crates").map_err(found)?,
             internal: list(&home, "internal-crates").map_err(found)?,
         })
@@ -149,6 +157,8 @@ impl Stated {
             scope: "@munus".to_owned(),
             project: "munus".to_owned(),
             client: "munus-client".to_owned(),
+            npm_client: "client".to_owned(),
+            node_floor: "22.24.0".to_owned(),
             stable: vec!["munus".to_owned(), "munus-wire".to_owned()],
             internal: vec!["munus-cli".to_owned()],
         }

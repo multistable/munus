@@ -59,6 +59,10 @@ const PACKAGING: &str = "packaging/";
 /// the version and the dependencies the producer holds to the release.
 const CLIENT_PROJECT: &str = "sdk/python/pyproject.toml";
 
+/// The TypeScript client's manifest, from the root: the one home of the
+/// fields the producer writes its npm package from and holds to the release.
+const CLIENT_MANIFEST: &str = "sdk/typescript/package.json";
+
 /// Every artefact of a release takes the workspace's one version, the scope
 /// and the project are stated once, and nothing publishes but behind the
 /// gate.
@@ -83,6 +87,7 @@ impl Stage for Release {
         if manifests
             || context.change.touches(PACKAGING)
             || context.change.touches(CLIENT_PROJECT)
+            || context.change.touches(CLIENT_MANIFEST)
             || context.change.touches(WORKFLOW)
             || context.change.touches("Cargo.toml")
             || context.change.touches(".github/")
@@ -94,7 +99,7 @@ impl Stage for Release {
             Decision::Run
         } else {
             Decision::Skip(context.change.untouched(
-                "nothing of a release: not `packaging/`, the client's `sdk/python/pyproject.toml`, a file under `.github/`, its page, the root `Cargo.toml`, a published crate's manifest, or a file that configures a credentialed job (`WOKEN` of `guarded/configured.rs`)",
+                "nothing of a release: not `packaging/`, the clients' `sdk/python/pyproject.toml` and `sdk/typescript/package.json`, a file under `.github/`, its page, the root `Cargo.toml`, a published crate's manifest, or a file that configures a credentialed job (`WOKEN` of `guarded/configured.rs`)",
             ))
         }
     }

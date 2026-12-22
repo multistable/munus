@@ -12,22 +12,25 @@ Run with `uv run --no-project packaging/package.py <command>`:
   describes, all in D, as the workflow's matrix.
 - `files` prints every file a release holds, one a line, sorted.
 - `manifests` prints, as JSON, the `package.json` of each npm package, the
-  wheels' `METADATA` and the client's, which need no binary, for the stage
-  `release` to judge.
+  TypeScript client's among them, the wheels' `METADATA` and the Python
+  client's, which need no binary, for the stage `release` to judge.
 - `crates` prints the crates that are published, one a line, in the order of
   `members` of the root `Cargo.toml`.
 - `boms --out D` writes into D, with `cargo cyclonedx`, the bill of
   materials of the program on each platform and of each published crate.
-- `answer FILE` checks that FILE holds what `munus describe` answers: one
-  line of JSON, `ok` true.
+- `answer FILE [--command C]` checks that FILE holds what `munus describe`
+  answers, or `npm/client.mjs` where C is `client`: one line of JSON, `ok`
+  true.
 - `version` prints, as JSON, the workspace's version, PyPI's spelling of it,
   the release's tag `v<version>`, whether it is a pre-release, the npm package
-  that chooses, the project on PyPI and the repository.
+  that chooses, the TypeScript client's npm package, the project on PyPI and
+  the repository.
 - `npm-tag` prints the dist-tag npm stages the version under: `latest` for
   `X.Y.Z`, and `alpha`, `beta` or `rc` for a pre-release.
 - `pin TOOL` prints the version that `[package.metadata.pins]` of
   `tools/xtask/Cargo.toml` pins for TOOL, so that the workflow installs it
-  at its one pin.
+  at its one pin; `checksum TOOL` the SHA-256 that
+  `[package.metadata.checksums]` gives its archive, in hex.
 - `platform --target T --binary B --notices N --out D` writes, from the binary B built
   for T, the archive, the wheel and T's npm package into D. hatchling writes
   the wheel, so this command runs with the interpreter of an environment
@@ -50,13 +53,19 @@ Run with `uv run --no-project packaging/package.py <command>`:
   distribution, at the program's version, by hatchling, so it runs with the
   interpreter of an environment installed from `wheel/build.txt`; and the
   client's bill of materials, from `SOURCE_DATE_EPOCH`.
+- `client-npm --dist D --out O` writes into O the TypeScript client's npm
+  package, from `sdk/typescript/package.json` and D, the `dist/` its build
+  compiled, at the program's version, and its bill of materials, from
+  `SOURCE_DATE_EPOCH`.
 - `npm-order --within D` prints the npm packages in D in the order npm
-  receives them: every platform's, then the package that chooses.
+  receives them: every platform's, the package that chooses, then the
+  TypeScript client.
 - `build-licences` checks the licence of every package of the build's
   environment against `allow` of `deny.toml` and `release.toml`'s one
   exception, run by that environment's interpreter.
-- `runtime node|python` prints the exact Node or Python that `release.toml`
-  pins for the release's jobs.
+- `runtime node|python` prints the exact Node or Python of the release's
+  jobs: `node` of the pins in `tools/xtask/Cargo.toml`, the Node CI runs,
+  or `python` of `release.toml`.
 - `npm-can-publish VERSION` refuses an npm too old to publish by trusted
   publishing.
 - `notices-cover --notices F --boms D` refuses notices that do not name
@@ -139,19 +148,27 @@ from producer.archives import archive, npm_package, write_bytes
 from producer.bills import boms, notices_cover, steady_boms
 from producer.binaries import meets_tags
 from producer.client import client, client_checks, client_project, installed
+from producer.client_npm import client_npm, client_npm_manifest
 from producer.cases import self_check
 from producer.image import context as image_context, pack as image_pack, pushed as image_pushed
 from producer.licences import build_licences
 from producer.registries import NPM_PUBLISHES, answer, image_problem, npm_can_publish, npm_order
-from producer.release import LAUNCHER, PROGRAM, ROOT, Release, read_toml
+from producer.release import LAUNCHER, PROGRAM, ROOT, Release, pins, read_toml
 from producer.wheels import check_wheels, wheel
 
 
 def pin(tool: str) -> None:
-    pins = read_toml(ROOT / "tools" / "xtask" / "Cargo.toml")["package"]["metadata"]["pins"]
-    if tool not in pins:
+    pinned = pins()
+    if tool not in pinned:
         sys.exit(f"package.py: `tools/xtask/Cargo.toml` pins no `{tool}`.")
-    print(pins[tool])
+    print(pinned[tool])
+
+
+def checksum(tool: str) -> None:
+    sums = read_toml(ROOT / "tools" / "xtask" / "Cargo.toml")["package"]["metadata"]["checksums"]
+    if not sums.get(tool, "").startswith("sha256:"):
+        sys.exit(f"package.py: `tools/xtask/Cargo.toml` gives no `sha256:` checksum of `{tool}`.")
+    print(sums[tool].removeprefix("sha256:"))
 
 
 def main() -> None:
@@ -167,9 +184,12 @@ def main() -> None:
     attestations.add_argument("--name", help="one bundle's name, as `attest` makes it")
     for name in ("files", "manifests", "crates", "version", "npm-tag"):
         commands.add_parser(name)
-    commands.add_parser("answer").add_argument("file", type=Path)
+    answered = commands.add_parser("answer")
+    answered.add_argument("file", type=Path)
+    answered.add_argument("--command", dest="said", choices=["describe", "client"], default="describe")
     commands.add_parser("boms").add_argument("--out", required=True, type=Path)
     commands.add_parser("pin").add_argument("tool")
+    commands.add_parser("checksum").add_argument("tool")
     platform = commands.add_parser("platform")
     platform.add_argument("--target", required=True)
     platform.add_argument("--binary", required=True, type=Path)
@@ -183,6 +203,9 @@ def main() -> None:
     cover.add_argument("--boms", required=True, type=Path)
     commands.add_parser("check-wheel").add_argument("files", nargs="+", type=Path)
     commands.add_parser("client").add_argument("--out", required=True, type=Path)
+    client_npm_command = commands.add_parser("client-npm")
+    client_npm_command.add_argument("--dist", required=True, type=Path)
+    client_npm_command.add_argument("--out", required=True, type=Path)
     commands.add_parser("installed")
     commands.add_parser("npm-order").add_argument("--within", required=True)
     commands.add_parser("check")
@@ -208,9 +231,11 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "answer":
-        return answer(args.file)
+        return answer(args.file, args.said)
     if args.command == "pin":
         return pin(args.tool)
+    if args.command == "checksum":
+        return checksum(args.tool)
     release = Release()
     if getattr(args, "notices", None) is not None and args.command in ("platform", "chooser"):
         release.notices = args.notices.read_bytes()
@@ -222,6 +247,7 @@ def main() -> None:
                 "wheel": release.wheel_name(platform),
                 "npm": release.npm_file(platform["npm"]),
                 "chooser": release.npm_file(PROGRAM),
+                "client": release.npm_file(release.npm_client),
             }
             for platform in release.platforms
             if not args.musl or any(tag.startswith("musllinux") for tag in platform["wheel"])
@@ -233,6 +259,9 @@ def main() -> None:
         check_wheels(release, args.files, client_checks(release))
     elif args.command == "client":
         for written in client(release, args.out):
+            print(written)
+    elif args.command == "client-npm":
+        for written in client_npm(release, args.dist, args.out):
             print(written)
     elif args.command == "installed":
         installed(release)
@@ -267,7 +296,7 @@ def main() -> None:
     elif args.command == "build-licences":
         build_licences(release)
     elif args.command == "runtime":
-        print(release.node if args.name == "node" else release.python)
+        print(pins()["node"] if args.name == "node" else release.python)
     elif args.command == "npm-can-publish":
         if not npm_can_publish(args.version):
             sys.exit(f"package.py: npm {args.version} cannot publish by trusted publishing; it needs npm {'.'.join(map(str, NPM_PUBLISHES))} or later.")
@@ -281,6 +310,7 @@ def main() -> None:
             "tag": f"v{release.version}",
             "prerelease": release.npm_tag != "latest",
             "chooser": release.npm_name(PROGRAM),
+            "client": release.npm_name(release.npm_client),
             "project": release.project,
             "repository": release.repository,
         }))
@@ -295,6 +325,7 @@ def main() -> None:
     elif args.command == "manifests":
         packages = [release.platform_manifest(platform) for platform in release.platforms]
         packages.append(release.chooser_manifest())
+        packages.append(client_npm_manifest(release))
         project = tomllib.loads(client_project(release))["project"]
         stated = f"Name: {project['name']}\nVersion: {project['version']}\n"
         print(json.dumps({"packages": packages, "metadata": release.metadata(), "client": stated}))
