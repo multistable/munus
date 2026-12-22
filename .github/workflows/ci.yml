@@ -164,7 +164,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cache/uv
             target
-          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml') }}
+          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml', 'sdk/typescript/pnpm-lock.yaml') }}
 
       - name: Clear what a stage wrote
         env:
@@ -418,18 +418,18 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cache/uv
             target
-          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml') }}
+          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml', 'sdk/typescript/pnpm-lock.yaml') }}
 
-  # The advisories of the dependencies, the crates' and the site's, which need
-  # the network: on the schedule, and when the change touches a manifest, a
+  # The advisories of the dependencies, the crates', the site's and the
+  # TypeScript client's, which need the network: on the schedule, and when the change touches a manifest, a
   # lockfile, the policy or what plans. `verify` stays offline, and its note
   # says that this audit is CI's.
   advisories:
     needs: plan
     if: ${{ contains(needs.plan.outputs.due, 'advisories') }}
     runs-on: ubuntu-24.04
-    # A cold build of cargo-deny, one fetch of the advisory database, and one
-    # request of the npm registry's audit.
+    # A cold build of cargo-deny, one fetch of the advisory database, and a
+    # request of the npm registry's audit for each of the two pnpm lockfiles.
     timeout-minutes: 20
     permissions:
       contents: read
@@ -475,6 +475,15 @@ jobs:
         run: |
           if ! pnpm --dir site audit; then
             echo "::error title=advisories::pnpm audit found a package of site/pnpm-lock.yaml with a known advisory, or could not ask the registry: the step's log names each. Update the package, or override it in site/pnpm-workspace.yaml past the advisory."
+            exit 1
+          fi
+
+      # Every package of `sdk/typescript/pnpm-lock.yaml`, the TypeScript
+      # client's tools, from its lockfile alone, as the site's.
+      - name: Audit the TypeScript client's lockfile
+        run: |
+          if ! pnpm --dir sdk/typescript audit; then
+            echo "::error title=advisories::pnpm audit found a package of sdk/typescript/pnpm-lock.yaml with a known advisory, or could not ask the registry: the step's log names each. Update the package, or override it in sdk/typescript/pnpm-workspace.yaml past the advisory."
             exit 1
           fi
 
@@ -636,7 +645,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cache/uv
             target
-          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml') }}
+          key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml', 'sdk/typescript/pnpm-lock.yaml') }}
 
       - name: Fetch the tool that plan built, by its id
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

@@ -137,6 +137,16 @@ pub const REQUIRED: [(&str, &[Held]); 7] = [
                 ],
                 env: &[],
             },
+            Held {
+                name: "Audit the TypeScript client's lockfile",
+                script: &[
+                    "if ! pnpm --dir sdk/typescript audit; then",
+                    "  echo \"::error title=advisories::pnpm audit found a package of sdk/typescript/pnpm-lock.yaml with a known advisory, or could not ask the registry: the step's log names each. Update the package, or override it in sdk/typescript/pnpm-workspace.yaml past the advisory.\"",
+                    "  exit 1",
+                    "fi",
+                ],
+                env: &[],
+            },
         ],
     ),
     (

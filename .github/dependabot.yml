@@ -27,7 +27,9 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: npm
-    directory: /site
+    directories:
+      - /site
+      - /sdk/typescript
     schedule:
       interval: weekly
     cooldown:

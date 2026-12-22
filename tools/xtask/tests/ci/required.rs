@@ -169,8 +169,8 @@ fn the_audit_in_any_other_form_is_its_script_changed() {
     }
     assert_eq!(
         planted(&[(
-            "            exit 1\n          fi\n\n  # The rules",
-            "          fi\n\n  # The rules"
+            "            exit 1\n          fi\n\n      # Every package of `sdk/typescript",
+            "          fi\n\n      # Every package of `sdk/typescript"
         )]),
         wanted
     );
