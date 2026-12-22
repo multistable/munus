@@ -18,5 +18,6 @@
     "rewriteRelativeImportExtensions": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "gen.ts"]
+  "include": ["src", "tests", "gen.ts", "check.ts"],
+  "exclude": ["tests/consumer"]
 }

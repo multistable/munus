@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-/** The client's public names, and nothing else: the wire's types and reasons, a refusal, a digest. */
+/**
+ * The client's public names, and nothing else: the wire's types, its reasons, its refusal, and
+ * an act's digest.
+ */
 
 export type { Json } from "./json.ts";
 export type * as Wire from "./wire/index.ts";
