@@ -54,8 +54,9 @@ A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `atten
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
-is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent, or
-leaves an act unsure where an attempt before it may have landed, as an issuer that raises does; in
+is fresh, and one past `LONGEST_TOKEN` bytes, or an issuer's answer that is no text, is refused,
+`ValueError`, before anything is sent, or leaves an act unsure where an attempt before it may have
+landed, as an issuer that raises does; in
 development the principal is stated in `munus-principal`, which the server believes
 there alone. The client keeps no token between calls, and no frame that outlives an attempt holds
 one: a traceback shown with its locals shows it only of an error raised inside the attempt itself,
@@ -178,8 +179,11 @@ def private(address: str) -> bool:
 
 def _bearer(token: str) -> str:
     """What `authorization` says with `token`, the white space round it left out, as a file that
-    holds one ends in a newline. Raises `ValueError` for a token a header cannot carry, or one
-    past `LONGEST_TOKEN` bytes, which a server answers 431, saying why and nothing of the token."""
+    holds one ends in a newline. Raises `ValueError` for an issuer that gave no text, naming the
+    type it gave, for a token a header cannot carry, or one past `LONGEST_TOKEN` bytes, which a
+    server answers 431, saying why and nothing of the token."""
+    if not isinstance(token, str):
+        raise ValueError(f"the issuer gave a token of type `{type(token).__name__}`, not a text")
     token = token.strip()
     if not all("!" <= character <= "~" for character in token):
         raise ValueError("the token holds a space, a control character or one beyond ASCII, which a header cannot carry")

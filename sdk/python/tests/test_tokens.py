@@ -282,6 +282,61 @@ def test_a_read_whose_issuer_raises_raises_the_issuer_s_error(server, seats):
     assert raised.value is down
 
 
+def test_an_issuer_that_gives_no_text_after_a_lost_answer_leaves_the_act_unsure_with_its_retry(server, seats):
+    """An issuer that gives something other than a text has failed as one that raises: once an
+    attempt may have landed, the act is unsure, with its retry, and what it gave is named by its
+    type alone, since bytes may be the token itself.
+
+    Scenario: ana's issuer mints `minted-1`, then gives `minted-2` as bytes; she sends bo a task
+    through a proxy that loses the first answer, and that passes each call on with the server's
+    own token. Then she sends the act's retry again with an issuer that mints.
+
+    Expected behavior:
+    - the send raises `Unsure` with the act's retry, naming `bytes` and nothing of what it gave;
+    - the proxy passed one call alone;
+    - `again` answers the act's receipt, and one task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    proxy = Proxy(server.api, lose=1, token=server.token)
+    given: list[object] = ["minted-1", b"minted-2"]
+    try:
+        with pytest.raises(Unsure) as raised:
+            Client(proxy.url, lambda: given.pop(0), principal=ana).send(from_, to, "status?")  # type: ignore[arg-type, return-value]
+        passed = len(proxy.bodies)
+        retry = raised.value.retry
+        receipt = Client(proxy.url, lambda: "minted-3", principal=ana).again(retry)
+    finally:
+        proxy.close()
+
+    assert "bytes" in str(raised.value) and "minted-2" not in said(raised.value)
+    assert passed == 1
+    assert (receipt["id"], receipt["digest"]) == (retry.id, retry.digest)
+    assert server.unattended(to) == "1"
+
+
+def test_an_issuer_that_gives_no_text_at_once_is_refused_and_nothing_is_sent(server, seats):
+    """Where nothing may have landed, an issuer that gives no text is refused before anything is
+    sent, its type named.
+
+    Scenario: ana's issuer gives `None`, as an environment's lookup of a value that is gone does;
+    she sends bo a task through a proxy.
+
+    Expected behavior:
+    - the send raises `ValueError`, naming `NoneType`;
+    - the proxy passed no call, and no task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    proxy = Proxy(server.api, lose=0)
+    try:
+        with pytest.raises(ValueError, match="NoneType"):
+            Client(proxy.url, lambda: None, principal=ana).send(from_, to, "status?")  # type: ignore[arg-type, return-value]
+    finally:
+        proxy.close()
+
+    assert proxy.bodies == []
+    assert server.unattended(to) == "0"
+
+
 def test_no_frame_a_refused_act_or_a_failed_read_shows_holds_the_token(server, seats):
     """No frame that outlives an attempt holds the token, so a log that shows each frame's locals
     shows none of it.
