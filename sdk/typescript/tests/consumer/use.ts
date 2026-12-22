@@ -139,13 +139,14 @@ export async function cardAndAct(
   return [await runtime.card(hold, carding), await runtime.act(act)];
 }
 
-/** The five kinds of failure, in the order a program's `switch` names them. */
+/** The six kinds of failure, in the order a program's `switch` names them. */
 export const KINDS: readonly Kind[] = [
   "refused",
   "unsure",
   "unauthenticated",
   "not_the_shape",
   "unreachable",
+  "untrusted",
 ];
 
 /** What a program does with each kind of failure, by its `kind`, each arm reading its own fields. */
@@ -161,6 +162,8 @@ export function handled(failure: Failure): string {
       return String(failure.status);
     case "unreachable":
       return failure.why;
+    case "untrusted":
+      return failure.fix;
   }
 }
 
