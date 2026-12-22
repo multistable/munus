@@ -171,3 +171,50 @@ fn a_restore_with_no_backup_or_a_field_is_not_built() {
     assert!(none.contains("no backup"), "{none}");
     assert!(odd.contains("`to`"), "{odd}");
 }
+
+/// What a resource has seen is kept outside the copy, as the tokens issued are: a resource that saw
+/// a token after the backup still refuses an older token after the restore.
+///
+/// Scenario: ana holds the one place of `lock/a`; a backup; ana releases it and bo takes it, and
+/// shows his token at `repo`, which accepts it; the copy is put back; then ana shows at `repo` the
+/// token she was issued before the backup (§3.3, rule 3; §9, clause 4).
+///
+/// Expected behavior:
+/// - bo's token is accepted, and ana's, older, is refused after the restore.
+#[test]
+fn a_resource_that_saw_a_token_after_the_backup_refuses_an_older_one_after_the_restore() {
+    let steps = [
+        json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role",
+               "name": "agent", "declaration": {"scope": "key", "eligible": "any"}}),
+        json!({"do": "act", "act": "take", "by": "ana", "as": null, "seat": "agent/ana"}),
+        json!({"do": "act", "act": "take", "by": "bo", "as": null, "seat": "agent/bo"}),
+        json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role",
+               "name": "lock", "declaration": {"places": 1}}),
+        json!({"do": "act", "act": "take", "by": "ana", "as": "agent/ana", "seat": "lock/a"}),
+        json!({"do": "backup"}),
+        json!({"do": "act", "act": "release", "by": "ana", "as": "agent/ana", "hold": "hold-3"}),
+        json!({"do": "act", "act": "take", "by": "bo", "as": "agent/bo", "seat": "lock/a"}),
+    ];
+    let (space, taken) = after(&steps);
+    let receipt = |observed: Option<Observation>| observed.and_then(|seen| seen.receipt);
+    let lock = receipt(taken);
+    let shown = |space: Kernel, by: &str, hold: &str| {
+        let showing = json!({"do": "resource", "by": by, "hold": hold, "resource": "repo"});
+        let Ok(Built::Answered(answered)) = KernelDriver.step(space, &step(&showing)) else {
+            panic!("{by} did not show a token for {hold}");
+        };
+        answered
+    };
+
+    let (space, by_bo) = shown(space, "bo", "hold-4");
+    let Ok(Built::Answered((space, _))) =
+        KernelDriver.step(space, &step(&json!({"do": "restore"})))
+    else {
+        panic!("the restore was not taken");
+    };
+    let (_, by_ana) = shown(space, "ana", "hold-3");
+
+    assert_eq!(lock, Some(json!({"ref": "hold-4"})));
+    assert_eq!(by_bo.receipt, Some(json!({"accepted": true})));
+    assert_eq!(by_ana.receipt, Some(json!({"accepted": false})));
+}
