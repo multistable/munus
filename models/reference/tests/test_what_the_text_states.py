@@ -619,23 +619,8 @@ def test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses():
     assert stated(w.entries[-1])["waits"] == ("approval", {"bo", "cy"})
     w, _ = S.send(base(), "ana", ANA, BO, "x", gate=("approval", set()))
     assert stated(w.entries[-1])["waits"] == "approval"
-
-
-# §1.1, §5: an approval gate that names no one is written in the record as a bare approval, never with an empty list
-def test_an_approval_gate_that_names_no_one_is_written_approval_in_its_entry():
-    """`waits` is `approval`, or `[approval, <principals>]` where the gate names its witnesses (§5): a gate that names
-    no one, as the wire's `{"approval": []}` reads, names none, so its entry says `approval`, as a bare gate's does.
-
-    Scenario: ana sends bo a message gated on an approval that names no one, then one gated on a bare approval.
-
-    Expected behavior:
-    - each gated entry states `waits` as `approval`, the two alike.
-    """
-    from kernel.entry import stated
-    w, _ = S.send(base(), "ana", ANA, BO, "x", gate=("approval", set()))
-    w, _ = S.send(w, "ana", ANA, BO, "y", gate="approval")
-
-    assert [stated(e)["waits"] for e in w.entries[-2:]] == ["approval", "approval"]
+    w, _ = S.send(base(), "ana", ANA, BO, "x", gate=("approval", set(), "distinct"))
+    assert stated(w.entries[-1])["waits"] == "approval"
 
 
 # §5: at a pass, the repeats guard is read before the `pass` entry, which it stops; the caps after it, as tasks open
