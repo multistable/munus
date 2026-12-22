@@ -16,7 +16,8 @@ was sent and may have reached the plane, whatever then ended it, a refusal on a 
 among them, or came to no answer, either of which may have fetched what it named, or the runtime
 took again a task the turn had fetched, a take whose answer was lost counting as held, the turn
 pulls again before it attends, naming each such task it has not seen end or given back. A pull that
-failed before anything it sent may have reached the plane fetched nothing, and owes nothing.
+failed before anything it sent may have reached the plane owes nothing, unless it came to no answer
+at all (`Unreachable`), which owes as before, whether or not anything was sent.
 A duty's pull refused `not_held` is made again a task at a time, each refused one given up; the
 duty is met once each is answered or given up, and once the turn has ended.
 
@@ -120,12 +121,13 @@ class Turn:
     def pull(self, tasks: list[str]) -> PullKept:
         """Fetches `tasks`, held at the turn's seat, into the turn, and answers what it shows the
         caller. A pull that fails after an attempt of it may have reached the plane, whatever ended
-        it, a refusal among them, or that comes to no answer, may have fetched them, and is owed
-        again before the turn attends; one that sent nothing that may have reached fetched nothing,
-        and owes nothing."""
+        it, a refusal or an interrupt among them, or that comes to no answer, may have fetched them,
+        and is owed again before the turn attends; one that sent nothing that may have reached owes
+        nothing, unless it came to no answer at all (`Unreachable`), which owes as before."""
         reached = [False]
         try:
             kept = self.client._pull(self.seat, self.name, tasks, None, reached)
+            shown = [each["task"] for each in kept["shown"]]
         except BaseException as error:
             if reached[0] or isinstance(error, Unreachable):
                 joined(self.fetched, tasks)
@@ -134,7 +136,7 @@ class Turn:
         joined(self.fetched, tasks)
         self.opened = True
         self.owed = [task for task in self.owed if task not in tasks]
-        joined(self.shown, [shown["task"] for shown in kept["shown"]])
+        joined(self.shown, shown)
         return kept
 
     def answer(self, task: str, content: Any) -> Receipt:

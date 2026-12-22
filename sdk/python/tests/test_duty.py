@@ -10,13 +10,15 @@ told."""
 
 from __future__ import annotations
 
+import http.client
+import json
 from collections.abc import Callable
 
 import pytest
 from proxy import Proxy
 from turns import beside, calls, sent, through
 
-from munus_client import Unauthenticated, UnseenTasks, Unreachable, Unsure
+from munus_client import NotTheShape, Unauthenticated, UnseenTasks, Unreachable, Unsure
 from munus_client.reasons import NotHeld, TurnEnded
 
 
@@ -345,6 +347,139 @@ def test_a_pull_whose_answer_was_lost_then_interrupted_is_owed_to_the_duty(held)
         proxy.close()
 
     assert raised.value is stopped
+    assert [shown["task"] for shown in handed] == [task]
+    assert calls(proxy.bodies[mark:]) == [("pull", [task])]
+
+
+def test_a_pull_interrupted_while_its_answer_is_read_is_owed_to_the_duty(held, monkeypatch):
+    """An interrupt that comes while the client reads an attempt's answer ends a pull whose request
+    reached the plane, so the pull owes what it named, though its first attempt was its only one.
+
+    Scenario: bo's turn pulls the first task through a proxy that passes the call on; the server
+    fetches the task and answers; the library's reading of that answer raises `KeyboardInterrupt`,
+    once; the caller catches it, and ends the turn.
+
+    Expected behavior:
+    - the pull raises that very interrupt;
+    - the end pulls the task again and hands it back, making no cursor and no attend.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=0)
+    bo = beside(held, proxy, at)
+    stopped = KeyboardInterrupt()
+    reading = http.client.HTTPConnection.getresponse
+    interrupted: list[KeyboardInterrupt] = []
+
+    def interrupting(connection: http.client.HTTPConnection) -> http.client.HTTPResponse:
+        answered = reading(connection)
+        if not interrupted:
+            interrupted.append(stopped)
+            answered.close()
+            raise stopped
+        return answered
+
+    monkeypatch.setattr(http.client.HTTPConnection, "getresponse", interrupting)
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(KeyboardInterrupt) as raised:
+            turn.pull([task])
+        mark = len(proxy.bodies)
+        handed = turn.end()
+    finally:
+        proxy.close()
+
+    assert raised.value is stopped
+    assert calls(proxy.bodies[:mark]) == [("pull", [task])]
+    assert [shown["task"] for shown in handed] == [task]
+    assert calls(proxy.bodies[mark:]) == [("pull", [task])]
+
+
+def answering(status: str, kind: str, body: bytes) -> bytes:
+    """A whole HTTP answer of `status`, its body `body` of the type `kind`."""
+    head = f"HTTP/1.1 {status}\r\ncontent-type: {kind}\r\ncontent-length: {len(body)}\r\nconnection: close\r\n\r\n"
+    return head.encode() + body
+
+
+#: What the proxy answers in place of an answer to a call it passed on, the issuer's reads that
+#: raise, and what the pull raises: a 200 holding no `pull`, and a redirect, each ending the call;
+#: a 503 problem of code `transient`, tried again at a read of the issuer that raises.
+DOWN = ConnectionError("the issuer is down")
+INSTEAD = [
+    pytest.param(answering("200 OK", "application/json", b"{}"), {}, KeyError, id="200-no-pull"),
+    pytest.param(answering("302 Found", "text/plain", b""), {}, NotTheShape, id="302"),
+    pytest.param(
+        answering(
+            "503 Service Unavailable",
+            "application/problem+json",
+            json.dumps({"status": 503, "code": "transient", "reason": "busy"}).encode(),
+        ),
+        {2: DOWN},
+        ConnectionError,
+        id="503-transient",
+    ),
+]
+
+
+@pytest.mark.parametrize(("instead", "failing", "raising"), INSTEAD)
+def test_a_pull_answered_not_its_answer_after_the_call_was_passed_on_is_owed_to_the_duty(
+    held, instead, failing, raising
+):
+    """An attempt answered with anything but a refusal or a 401 was sent and may have reached the
+    plane, so the pull owes what it named, whatever then ended it.
+
+    Scenario: bo's turn pulls the first task through a proxy that passes the call on, then answers
+    in its place a 200 holding no `pull`, a redirect, or a 503 problem of code `transient`, after
+    which the issuer raises at its next read; the caller catches what the pull raises, and ends
+    the turn.
+
+    Expected behavior:
+    - the pull raises `KeyError`, `NotTheShape`, or the issuer's error;
+    - the end pulls the task again and hands it back, making no cursor and no attend.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=1)
+    proxy.instead = instead
+    bo = beside(held, proxy, at, minting(held, failing))
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(raising):
+            turn.pull([task])
+        mark = len(proxy.bodies)
+        handed = turn.end()
+    finally:
+        proxy.close()
+
+    assert calls(proxy.bodies[:mark]) == [("pull", [task])]
+    assert [shown["task"] for shown in handed] == [task]
+    assert calls(proxy.bodies[mark:]) == [("pull", [task])]
+
+
+def test_a_pull_answered_200_with_a_pull_that_shows_nothing_is_owed_to_the_duty(held):
+    """A 200 whose `pull` shows nothing the client can read ends a pull the plane answered, so the
+    pull owes what it named, as one answered with no `pull` does.
+
+    Scenario: bo's turn pulls the first task through a proxy that passes the call on, then answers
+    in its place a 200 of `{"pull": {}}`; the caller catches what the pull raises, and ends the
+    turn.
+
+    Expected behavior:
+    - the pull raises `KeyError`;
+    - the end pulls the task again and hands it back, making no cursor and no attend.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=1)
+    proxy.instead = answering("200 OK", "application/json", b'{"pull": {}}')
+    bo = beside(held, proxy, at)
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(KeyError):
+            turn.pull([task])
+        mark = len(proxy.bodies)
+        handed = turn.end()
+    finally:
+        proxy.close()
+
+    assert calls(proxy.bodies[:mark]) == [("pull", [task])]
     assert [shown["task"] for shown in handed] == [task]
     assert calls(proxy.bodies[mark:]) == [("pull", [task])]
 
