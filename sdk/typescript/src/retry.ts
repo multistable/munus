@@ -37,7 +37,10 @@ export interface Kept {
 /** The fields a retry is kept with, in their order, each a text that is not empty: `principal` is left out where none is stated. */
 const FIELDS = "`server`, `principal`, `space`, `id` and `body`";
 
-/** An act to send again exactly as it was first sent. */
+/**
+ * An act to send again exactly as it was first sent: kept as `JSON.stringify(retry)`, read back
+ * as `await Retry.fromJSON(text)`, and sent as `await client.again(retry)`.
+ */
 export class Retry implements Kept {
   readonly server: string;
   readonly space: string;

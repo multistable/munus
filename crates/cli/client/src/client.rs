@@ -288,6 +288,12 @@ impl Client {
     /// where the act is still unsure; a retry of an act sent to another server
     /// than the client's, by another principal, or past the bound on a body,
     /// is [withheld](Withheld), and as unsure as it was.
+    ///
+    /// A retry's server is compared in its one written form, so a kept retry
+    /// whose `server` this client writes otherwise than its own is withheld
+    /// and never sent: write a server in an unusual form (a short form of an
+    /// IPv4 address, an IPv4 address inside IPv6, a name outside ASCII) one way
+    /// wherever a retry is kept and read.
     pub fn again(&self, retry: &Retry) -> Result<Receipt, Failure> {
         let withheld = if retry.server() != &self.stated.server {
             Some(Withheld::AnotherServer)
