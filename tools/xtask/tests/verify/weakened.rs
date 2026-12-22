@@ -2,7 +2,8 @@
 //! `TEST-016`: a test removed, skipped or loosened, in Rust and in Python,
 //! each with a case that must fail and a control that passes, replayed from
 //! the recorded cases of `cases/known/` as `known.rs` reads them; and the
-//! facts of tests that ast-grep gives, from `cases/known/facts.txt`.
+//! facts of tests that ast-grep gives, from `cases/known/facts.txt`, and of
+//! TypeScript's in [`typescript`].
 
 use xtask::known::facts::{Test, tests};
 
@@ -10,6 +11,7 @@ use crate::known::{NONE, replayed};
 
 mod modules;
 mod reader;
+mod typescript;
 
 /// A Rust test removed without a trailer is `TEST-016`.
 ///
@@ -227,6 +229,7 @@ fn test(name: &str, line: u32, oracles: usize) -> Test {
         line,
         oracles,
         skipped: false,
+        said: None,
     }
 }
 

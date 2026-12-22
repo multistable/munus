@@ -5,7 +5,7 @@
 //! the root by [`crate::stages::nested`], the repository's own nextest
 //! configuration by [`crate::stages::nextest`], which never reads it, and
 //! pytest's by [`crate::known::configured`] and the count of
-//! [`crate::stages::pytest`].
+//! [`crate::stages::suites::pytest`].
 //!
 //! A manifest's `autotests = false`, and `test = false`, `harness = false`
 //! or `doctest = false` on any of its targets, leaves tests out of every run,

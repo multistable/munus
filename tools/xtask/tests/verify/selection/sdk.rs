@@ -8,7 +8,7 @@
 use xtask::changed::{self, Base};
 use xtask::context::Context;
 use xtask::stage::{Decision, Stage};
-use xtask::stages::pytest::Pytest;
+use xtask::stages::suites::pytest::Pytest;
 
 use crate::fake::Fake;
 

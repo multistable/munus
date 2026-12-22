@@ -156,6 +156,7 @@ mod tests {
         Timed {
             class: "xtask".to_owned(),
             name: name.to_owned(),
+            file: None,
             took: Duration::from_millis(millis),
         }
     }

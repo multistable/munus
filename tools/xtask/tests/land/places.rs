@@ -52,7 +52,9 @@ fn page(name: &str) -> PathBuf {
 #[test]
 fn every_place_of_a_refusal_holds_its_words_on_a_line_of_its_page() {
     for place in ALL {
-        let text = OsSystem.read(&page(place.page)).unwrap_or_default();
+        let text = OsSystem::default()
+            .read(&page(place.page))
+            .unwrap_or_default();
 
         assert!(
             line_of(&text, place.words).is_some(),
@@ -74,7 +76,9 @@ fn every_place_of_a_refusal_holds_its_words_on_a_line_of_its_page() {
 /// - nothing is merged.
 #[test]
 fn a_refusal_of_land_stands_at_the_line_of_its_page_that_states_its_rule() {
-    let text = OsSystem.read(&page(A_DRAFT.page)).unwrap_or_default();
+    let text = OsSystem::default()
+        .read(&page(A_DRAFT.page))
+        .unwrap_or_default();
     let line = line_of(&text, A_DRAFT.words).unwrap_or_default();
     let viewed = Viewed {
         draft: true,
@@ -114,7 +118,9 @@ fn a_refusal_of_land_stands_at_the_line_of_its_page_that_states_its_rule() {
 ///   last two as naming nothing.
 #[test]
 fn the_standard_and_land_give_a_record_s_first_line_one_grammar() {
-    let standard = OsSystem.read(&page(STANDARD)).unwrap_or_default();
+    let standard = OsSystem::default()
+        .read(&page(STANDARD))
+        .unwrap_or_default();
     let said = standard
         .lines()
         .find(|line| line.starts_with("A record's first line is"))

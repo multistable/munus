@@ -102,7 +102,7 @@ the file by hand to get past it: the stage `gen` finds that too (`OUT-003`).
 ## A model's tests
 
 `verify` runs each model's suite through pytest with the model's
-`pyproject.toml` as its one configuration (`tools/xtask/src/stages/pytest.rs`).
+`pyproject.toml` as its one configuration (`tools/xtask/src/stages/suites/pytest.rs`).
 So:
 
 - configure pytest in `[tool.pytest.ini_options]` of the model's
@@ -110,4 +110,4 @@ So:
   `setup.cfg` that configures it is refused;
 - every test function of the suite must run: a skipped, deselected or
   uncollected test fails the stage, and so does a test expected to fail
-  (`tools/xtask/src/stages/pytest/held.rs`, `tools/xtask/src/stages/pytest/expected.rs`).
+  (`tools/xtask/src/stages/suites/pytest/held.rs`, `tools/xtask/src/stages/suites/pytest/expected.rs`).

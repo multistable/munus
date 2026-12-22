@@ -24,7 +24,10 @@ pub mod time;
 
 use crate::affected::{self, Scope};
 use crate::context::Context;
+use crate::finding::{Finding, Outcome};
 use crate::stage::Stage;
+use crate::stage::tool::Tool;
+use crate::system::{Invocation, Parser, System};
 
 /// Returns the stages of this module, in the order their notes are shown.
 /// The time allowance is no stage of its own: the test stage applies it to
@@ -63,4 +66,36 @@ pub fn crate_folders(context: &Context) -> Vec<String> {
                 .to_owned()
         })
         .collect()
+}
+
+/// Returns the folder of each TypeScript member that the change touches, from
+/// the root; every member when the change is unknown.
+#[must_use]
+pub fn node_folders(context: &Context) -> Vec<String> {
+    (context.node_projects.iter())
+        .filter(|project| context.change.touches(&format!("{project}/")))
+        .cloned()
+        .collect()
+}
+
+/// Returns what `found` reads from ast-grep's scan of `folders`, given `args` before them, as
+/// `tool` judges the scan.
+pub fn scan(
+    tool: &Tool,
+    system: &dyn System,
+    context: &Context,
+    args: &[&str],
+    folders: &[String],
+    found: impl FnOnce(&str) -> Vec<Finding>,
+) -> Outcome {
+    let mut args = args.to_vec();
+    args.extend(folders.iter().map(String::as_str));
+    let scan = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
+    match tool.launch(system, &scan) {
+        Ok(output) => {
+            let findings = found(&output.stdout);
+            tool.judge(&scan, &output, findings)
+        }
+        Err(failed) => failed,
+    }
 }

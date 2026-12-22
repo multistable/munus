@@ -28,6 +28,11 @@
 //! - **Not seen:** a test that a macro makes (a property test's block, a table
 //!   macro), which is no function to a reader of syntax; review holds it. A
 //!   doc test is an example, and owes none.
+//! - **A TypeScript test** is a call of `test` standing as a statement at its
+//!   file's top level, as the facts of `known` read one, named by its string;
+//!   **its doc** is the `/** … */` just above it, each line without the `*`
+//!   that opens it and then without the margin that every line opens with
+//!   ([`TYPESCRIPT`]).
 //!
 //! What a language gives the rule is a [`Language`]: how its tests and their
 //! docs are read, and where its fix says a doc sits. The parts, their order
@@ -44,8 +49,9 @@ use crate::context::Context;
 use crate::finding::lints::House;
 use crate::finding::{Finding, Outcome, relative};
 use crate::rules::form::{self, EXPECTED, SCENARIO};
+use crate::rules::scan;
 use crate::stage::tool::Tool;
-use crate::system::{Invocation, Parser, System};
+use crate::system::System;
 
 /// The id of a test whose docstring is missing or not in the form.
 pub const LINT: House = House::Test005;
@@ -71,6 +77,14 @@ pub const RUST: Language = Language {
     rules: "src/rules/docstring.yml",
     read: rust_tests,
     placed: "As `///` lines above the test: `/// <what the test holds>`, `///`, `/// Scenario: <what is set up>`, `///`, `/// Expected behavior:`, `/// - <an outcome>`.",
+};
+
+/// A TypeScript member's tests, read by the rules of `docstring-typescript.yml`
+/// beside this module.
+pub const TYPESCRIPT: Language = Language {
+    rules: "src/rules/docstring-typescript.yml",
+    read: typescript_tests,
+    placed: "As a `/** … */` just above the `test(`: `/**`, ` * <what the test holds>`, ` *`, ` * Scenario: <what is set up>`, ` *`, ` * Expected behavior:`, ` * - <an outcome>`, ` */`.",
 };
 
 /// Holds one test as the rule reads it.
@@ -135,61 +149,89 @@ pub fn judged(
     folders: &[String],
 ) -> Outcome {
     let rules = format!("{}/{}", context.home, language.rules);
-    let mut args = vec!["--rule", rules.as_str(), "--json=stream"];
-    args.extend(folders.iter().map(String::as_str));
-    let scan = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
-    match tool.launch(system, &scan) {
-        Ok(output) => {
-            let findings = (language.read)(&output.stdout, &context.root)
-                .iter()
-                .filter_map(|test| finding(test, language))
-                .collect();
-            tool.judge(&scan, &output, findings)
-        }
-        Err(failed) => failed,
+    let args = ["--rule", rules.as_str(), "--json=stream"];
+    scan(tool, system, context, &args, folders, |stdout| {
+        ((language.read)(stdout, &context.root).iter())
+            .filter_map(|test| finding(test, language))
+            .collect()
+    })
+}
+
+/// The tests that ast-grep printed, each with no doc yet, by the place they start: a file from
+/// the root and a byte.
+type Tests = BTreeMap<(String, u64), Test>;
+
+/// Each match that ast-grep printed as a line of `stdout`: its rule's id, its file from `root`,
+/// the byte it starts at, and the whole match.
+fn matched(stdout: &str, root: &Path) -> Vec<(String, String, u64, Value)> {
+    (stdout.lines())
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|found| {
+            let field = |at: &str| found.pointer(at).and_then(Value::as_str);
+            let rule = field("/ruleId")?.to_owned();
+            let path = relative(field("/file")?, root);
+            let start = (found.pointer("/range/byteOffset/start")).and_then(Value::as_u64)?;
+            Some((rule, path, start, found))
+        })
+        .collect()
+}
+
+/// The text at `at` in the match `found`; empty where it holds none.
+fn text<'a>(found: &'a Value, at: &str) -> &'a str {
+    found
+        .pointer(at)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+}
+
+/// The test named `name` that the match `found` in `path` is, at the line it starts on, with no
+/// doc yet.
+fn test_at(path: &str, found: &Value, name: &str) -> Test {
+    let line = (found.pointer("/range/start/line"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    Test {
+        path: path.to_owned(),
+        // ast-grep counts lines from 0.
+        line: u32::try_from(line + 1).unwrap_or(u32::MAX),
+        name: name.to_owned(),
+        doc: Vec::new(),
     }
+}
+
+/// The test of `tests` that a doc starting at the byte `start` of `path` belongs to: the first
+/// test after it in its file.
+fn owner<'a>(tests: &'a mut Tests, path: &str, start: u64) -> Option<&'a mut Test> {
+    (tests.range_mut((path.to_owned(), start)..).next())
+        .filter(|((file, _), _)| file == path)
+        .map(|(_, test)| test)
+}
+
+/// The tests, by their file and then their line.
+fn sorted(tests: Tests) -> Vec<Test> {
+    let mut found: Vec<Test> = tests.into_values().collect();
+    found.sort_by(|one, other| (&one.path, one.line).cmp(&(&other.path, other.line)));
+    found
 }
 
 /// Returns the Rust tests that ast-grep printed by [`RUST`]'s rules, each with
 /// its doc: a doc's line belongs to the first test after it in its file.
 #[must_use]
 pub fn rust_tests(stdout: &str, root: &Path) -> Vec<Test> {
-    let mut tests: BTreeMap<(String, u64), Test> = BTreeMap::new();
+    let mut tests = Tests::new();
     let mut lines: Vec<(String, u64, String)> = Vec::new();
-    for found in stdout
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-    {
-        let field = |at: &str| found.pointer(at).and_then(Value::as_str);
-        let (Some(rule), Some(file), Some(start)) = (
-            field("/ruleId"),
-            field("/file"),
-            found
-                .pointer("/range/byteOffset/start")
-                .and_then(Value::as_u64),
-        ) else {
-            continue;
-        };
-        let path = relative(file, root);
-        match rule {
+    for (rule, path, start, found) in matched(stdout, root) {
+        match rule.as_str() {
             "docstring-test" => {
-                let line = found
-                    .pointer("/range/start/line")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0);
-                let test = Test {
-                    path: path.clone(),
-                    // ast-grep counts lines from 0.
-                    line: u32::try_from(line + 1).unwrap_or(u32::MAX),
-                    name: field("/metaVariables/single/NAME/text")
-                        .unwrap_or_default()
-                        .to_owned(),
-                    doc: Vec::new(),
-                };
+                let test = test_at(
+                    &path,
+                    &found,
+                    text(&found, "/metaVariables/single/NAME/text"),
+                );
                 tests.insert((path, start), test);
             }
             "docstring-line" => {
-                let line = field("/text").unwrap_or_default().trim_end();
+                let line = text(&found, "/text").trim_end();
                 let line = line.strip_prefix("///").unwrap_or(line);
                 lines.push((path, start, line.to_owned()));
             }
@@ -198,17 +240,69 @@ pub fn rust_tests(stdout: &str, root: &Path) -> Vec<Test> {
     }
     lines.sort();
     for (path, start, line) in lines {
-        let owner = tests
-            .range((path.clone(), start)..)
-            .next()
-            .filter(|((file, _), _)| *file == path)
-            .map(|(key, _)| key.clone());
-        if let Some(test) = owner.and_then(|key| tests.get_mut(&key)) {
+        if let Some(test) = owner(&mut tests, &path, start) {
             test.doc.push(line);
         }
     }
-    let mut found: Vec<Test> = tests.into_values().collect();
-    found.sort_by(|one, other| (&one.path, one.line).cmp(&(&other.path, other.line)));
+    sorted(tests)
+}
+
+/// Returns the TypeScript tests that ast-grep printed by [`TYPESCRIPT`]'s
+/// rules, each with its doc: the `/** … */` just above it.
+#[must_use]
+pub fn typescript_tests(stdout: &str, root: &Path) -> Vec<Test> {
+    let mut tests = Tests::new();
+    let mut docs: Vec<(String, u64, Vec<String>)> = Vec::new();
+    for (rule, path, start, found) in matched(stdout, root) {
+        match rule.as_str() {
+            "docstring-typescript-test" => {
+                let mut name = text(&found, "/metaVariables/single/NAME/text").chars();
+                name.next();
+                name.next_back();
+                tests.insert((path.clone(), start), test_at(&path, &found, name.as_str()));
+            }
+            "docstring-typescript-doc" => {
+                docs.push((path, start, block(text(&found, "/text"))));
+            }
+            _ => {}
+        }
+    }
+    for (path, start, lines) in docs {
+        if let Some(test) = owner(&mut tests, &path, start) {
+            test.doc = lines;
+        }
+    }
+    sorted(tests)
+}
+
+/// The lines of a `/** … */` comment: without its marks, each line without
+/// the `*` that opens it and then without the margin that every line opens
+/// with, and with no empty line before the first or after the last.
+fn block(text: &str) -> Vec<String> {
+    let inner = text.trim();
+    let inner = inner.strip_prefix("/**").unwrap_or(inner);
+    let inner = inner.strip_suffix("*/").unwrap_or(inner);
+    let lines: Vec<&str> = inner
+        .lines()
+        .map(|line| {
+            let line = line.trim_start();
+            line.strip_prefix('*').unwrap_or(line)
+        })
+        .collect();
+    let margin = (lines.iter())
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.len() - line.trim_start().len())
+        .min()
+        .unwrap_or(0);
+    let mut found: Vec<String> = (lines.iter())
+        .map(|line| line.get(margin..).unwrap_or_default().trim_end().to_owned())
+        .collect();
+    while found.first().is_some_and(String::is_empty) {
+        found.remove(0);
+    }
+    while found.last().is_some_and(String::is_empty) {
+        found.pop();
+    }
     found
 }
 
