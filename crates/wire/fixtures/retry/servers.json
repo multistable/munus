@@ -1,0 +1,90 @@
+{
+  "read": [
+    {
+      "url": "http://127.0.0.1:7117",
+      "written": "http://127.0.0.1:7117"
+    },
+    {
+      "url": "http://127.0.0.1:7117/",
+      "written": "http://127.0.0.1:7117"
+    },
+    {
+      "url": "HTTP://LocalHost:7117",
+      "written": "http://localhost:7117"
+    },
+    {
+      "url": "http://munus.example",
+      "written": "http://munus.example:80"
+    },
+    {
+      "url": "http://localhost:65535",
+      "written": "http://localhost:65535"
+    },
+    {
+      "url": "http://localhost:1",
+      "written": "http://localhost:1"
+    },
+    {
+      "url": "http://[::1]:7117",
+      "written": "http://[::1]:7117"
+    },
+    {
+      "url": "http://[0:0:0:0:0:0:0:1]:7117",
+      "written": "http://[::1]:7117"
+    },
+    {
+      "url": "https://munus.example",
+      "written": "https://munus.example:443"
+    },
+    {
+      "url": "https://munus.example/",
+      "written": "https://munus.example:443"
+    },
+    {
+      "url": "https://munus.example:8443",
+      "written": "https://munus.example:8443"
+    },
+    {
+      "url": "HTTPS://Munus.Example:8443",
+      "written": "https://munus.example:8443"
+    },
+    {
+      "url": "https://127.0.0.1:7117",
+      "written": "https://127.0.0.1:7117"
+    },
+    {
+      "url": "https://[::1]",
+      "written": "https://[::1]:443"
+    }
+  ],
+  "refused": [
+    "http://localhost:65536",
+    "http://localhost:99999999999",
+    "http://localhost:abc",
+    "http://localhost:7117abc",
+    "http://localhost:0",
+    "http://localhost:+7117",
+    "http://localhost:-7117",
+    "http://localhost:",
+    "http://[::1]:abc",
+    "ftp://127.0.0.1:7117",
+    "ws://127.0.0.1:7117",
+    "127.0.0.1:7117",
+    "localhost",
+    "http://ana@127.0.0.1:7117",
+    "http://127.0.0.1:7117/v1",
+    "http://127.0.0.1:7117/?a=b",
+    "http://127.0.0.1:7117/#top",
+    "http://:7117",
+    "http://[::g]:7117",
+    "https://munus.example:0",
+    "https://munus.example:",
+    "https://munus.example:443x",
+    "https://ana@munus.example",
+    "https://munus.example/v1",
+    "https://munus.example/?a=b",
+    "https://munus.example/#top",
+    "https://:8443",
+    ""
+  ]
+}

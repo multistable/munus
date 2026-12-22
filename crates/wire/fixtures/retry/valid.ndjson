@@ -1,0 +1,4 @@
+{"server":"http://127.0.0.1:7117","principal":"ana","space":"dev","id":"a1","body":"{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}"}
+{"server":"https://munus.example:443","space":"dev","id":"a1","body":"{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}"}
+{"server":"http://[::1]:7117","principal":"ana","space":"dev","id":"c-text","body":"{\"id\":\"c-text\",\"act\":\"send\",\"as\":{\"seat\":\"agent/ana\"},\"declared\":[\"agent/bo\",[\"deadline\",\"4102444800\"]],\"content\":{\"text\":\"é \\\" \\\\ \\u0001 \\n   😀 \"}}"}
+{"server":"http://localhost:7117","space":"desk","id":"a3","body":"{\"id\":\"a3\",\n\t\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}"}

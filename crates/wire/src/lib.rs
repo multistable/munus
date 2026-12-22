@@ -35,7 +35,8 @@
 //! read too, and is answered [`Waited`], with what is seen. Each has its
 //! schema. munus rings a door with a [`Bell`] and takes its [`Rung`], and calls
 //! a door to wake what runs there with a [`Call`] and takes its [`Called`],
-//! HTTP's stopgap until the specification settles their transport.
+//! HTTP's stopgap until the specification settles their transport. A client
+//! keeps an act whose answer was lost as its [`Retry`], which any client reads.
 //!
 //! # Examples
 //!
@@ -68,6 +69,7 @@ mod pairing;
 mod read;
 mod reason;
 mod refusal;
+mod retry;
 mod text;
 
 pub use describe::{Description, Tree, TreeEntry, Word};
@@ -92,6 +94,7 @@ pub use open::{Open, Unknown};
 pub use output::{Outcome, Output};
 pub use reason::Reason;
 pub use refusal::Refusal;
+pub use retry::Retry;
 pub use text::{Name, Natural, Path, Section, Text};
 
 /// The committed JSON Schema of an output, version 1, as its file holds it.
@@ -364,3 +367,15 @@ pub const CALL_SCHEMA: &str = include_str!("../schemas/call.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const CALLED_SCHEMA: &str = include_str!("../schemas/called.v1.json");
+
+/// The committed JSON Schema of an act's literal retry, version 1, as its file holds it: what a
+/// client keeps of an act whose answer was lost, which any client reads and sends again.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::RETRY_SCHEMA)?;
+/// assert_eq!(schema["title"], "Retry");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const RETRY_SCHEMA: &str = include_str!("../schemas/retry.v1.json");
