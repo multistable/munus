@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { moduleOf, stale, written } from "../gen.ts";
+import { asked, moduleOf, stale, written } from "../gen.ts";
 
 /**
  * Every generated file is what the generator writes now, and none is left over.
@@ -67,4 +67,39 @@ test("a reference that names no definition is refused, naming it and its schema"
     message:
       "The reference `#/$defs/Answr` of `crates/wire/schemas/called.v1.json` names no definition of its `$defs`.",
   });
+});
+
+/**
+ * The generator writes on no argument and checks on `--check` alone, and refuses any other form.
+ *
+ * Scenario: the arguments `--chek`, a mistyped check, and `--check --quiet`, a check with an
+ * argument it does not take, beside no argument and `--check`.
+ *
+ * Expected behavior:
+ * - no argument is a write, and `--check` alone a check;
+ * - each other form is refused, naming the two forms and what was given, so that nothing is
+ *   written where a check was meant.
+ */
+test("the generator refuses an argument it does not take rather than write", () => {
+  const forms: readonly (readonly string[])[] = [
+    [],
+    ["--check"],
+    ["--chek"],
+    ["--check", "--quiet"],
+  ];
+
+  const answers = forms.map((argv) => asked(argv));
+
+  assert.deepEqual(answers, [
+    { kind: "write" },
+    { kind: "check" },
+    {
+      kind: "refused",
+      why: "`node gen.ts` writes the files and `node gen.ts --check` checks them; it takes no other argument, so `--chek` wrote nothing.",
+    },
+    {
+      kind: "refused",
+      why: "`node gen.ts` writes the files and `node gen.ts --check` checks them; it takes no other argument, so `--check --quiet` wrote nothing.",
+    },
+  ]);
 });

@@ -524,20 +524,49 @@ export function stale(): string[] {
   return [...found, ...left].map((path) => relative(HERE, path));
 }
 
-/** Writes the generated files, or with `--check` names each stale one; 1 where one is. */
-function main(argv: readonly string[]): number {
+/** What a run of the generator is asked: to write the files, to check them, or a form it refuses. */
+export type Asked =
+  | { readonly kind: "write" }
+  | { readonly kind: "check" }
+  | { readonly kind: "refused"; readonly why: string };
+
+/** What `argv`, the arguments after `gen.ts`, asks: nothing to write, `--check` alone to check. */
+export function asked(argv: readonly string[]): Asked {
+  if (argv.length === 0) {
+    return { kind: "write" };
+  }
   if (argv.length === 1 && argv[0] === "--check") {
-    const differ = stale();
-    for (const path of differ) {
-      console.log(`${path} is stale: run \`node gen.ts\` in \`sdk/typescript\`.`);
+    return { kind: "check" };
+  }
+  return {
+    kind: "refused",
+    why: `\`node gen.ts\` writes the files and \`node gen.ts --check\` checks them; it takes no other argument, so \`${argv.join(" ")}\` wrote nothing.`,
+  };
+}
+
+/** Writes the generated files, or with `--check` names each stale one; 1 where one is, 2 refused. */
+function main(argv: readonly string[]): number {
+  const run = asked(argv);
+  switch (run.kind) {
+    case "refused": {
+      console.error(run.why);
+      return 2;
     }
-    return differ.length > 0 ? 1 : 0;
+    case "check": {
+      const differ = stale();
+      for (const path of differ) {
+        console.log(`${path} is stale: run \`node gen.ts\` in \`sdk/typescript\`.`);
+      }
+      return differ.length > 0 ? 1 : 0;
+    }
+    case "write": {
+      for (const [path, text] of written()) {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, text);
+      }
+      return 0;
+    }
   }
-  for (const [path, text] of written()) {
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text);
-  }
-  return 0;
 }
 
 if (process.argv[1] === import.meta.filename) {
