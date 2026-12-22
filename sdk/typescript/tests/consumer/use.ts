@@ -164,6 +164,9 @@ export function handled(failure: Failure): string {
       return failure.why;
     case "untrusted":
       return failure.fix;
+    default:
+      // A kind a later release adds, which this program does not know.
+      return "a kind this program does not know";
   }
 }
 

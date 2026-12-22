@@ -12,12 +12,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use client::{Class, Distrust, Failure, Retry, Server, Transport, Withheld};
+use client::{Class, Failure, Retry, Server};
 use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Until, Waited};
 
 use super::migrating::Migrating;
 use super::random::{Random, SystemRandom};
 use crate::profile::credential::Fetched;
+
+mod reached;
+
+use reached::{unreached, untrusted};
 
 /// Where an act is taken: the server, by its URL, the token it lets a call in by, the principal
 /// that calls, where the call states one, and the space.
@@ -101,24 +105,28 @@ impl Unanswered {
         if let (Some(cause), false) = (untrusted(class), kept) {
             return Self::Untrusted { cause };
         }
-        match (class, kept) {
-            (Class::Refused(problem), false) => refused(problem.refusal()),
-            (Class::Refused(problem), true) if problem.status() == REFUSED => {
+        let undecided = || {
+            if kept {
+                Self::Unsure
+            } else {
+                Self::Fault(format!("{class:?}"))
+            }
+        };
+        match class {
+            Class::Refused(problem) if !kept || problem.status() == REFUSED => {
                 refused(problem.refusal())
             }
-            (Class::Unauthenticated, kept) => Self::Unauthenticated { kept },
-            (Class::Transport(transport), true) if unreached(*transport, landed) => Self::Unreached,
-            (
-                Class::Refused(_)
-                | Class::Transport(_)
-                | Class::NotTheShape { .. }
-                | Class::Withheld(_),
-                true,
-            ) => Self::Unsure,
-            (
-                class @ (Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_)),
-                false,
-            ) => Self::Fault(format!("{class:?}")),
+            Class::Refused(_) => Self::Unsure,
+            Class::Unauthenticated => Self::Unauthenticated { kept },
+            Class::Transport(transport) if kept && unreached(*transport, landed) => Self::Unreached,
+            Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_) => undecided(),
+            // A class a later client adds: may have landed where a retry is kept, and a fault
+            // where none is.
+            #[expect(
+                clippy::match_same_arms,
+                reason = "the wildcard stands alone, so that clippy names this match when the client adds a member"
+            )]
+            _ => undecided(),
         }
     }
 }
@@ -150,45 +158,13 @@ impl Unanswered {
             Class::Unauthenticated => Self::Unauthenticated { kept: false },
             Class::Transport(transport) if unreached(*transport, landed) => Self::Unreached,
             Class::Transport(_) => Self::Unsure,
-            class @ (Class::NotTheShape { .. } | Class::Withheld(_)) => {
-                Self::Fault(format!("{class:?}"))
-            }
-        }
-    }
-}
-
-/// Returns the cause, as the wire's `server_untrusted` names it, of a call the client did not make
-/// as it cannot trust the server with the token; none for any other.
-const fn untrusted(class: &Class) -> Option<&'static str> {
-    match class {
-        Class::Transport(Transport::Untrusted {
-            cause: Distrust::Certificate,
-        }) => Some("certificate"),
-        Class::Transport(Transport::Untrusted {
-            cause: Distrust::Handshake,
-        }) => Some("handshake"),
-        Class::Withheld(Withheld::InClear) => Some("in_clear"),
-        Class::Refused(_)
-        | Class::Unauthenticated
-        | Class::Transport(_)
-        | Class::NotTheShape { .. }
-        | Class::Withheld(_) => None,
-    }
-}
-
-/// Says whether no attempt of a call reached the server, its last failing for `transport`, and
-/// `landed` saying whether one may have landed: the last made no connection, as its address
-/// refused it, none was made within the time to connect, its host cannot be reached, or none was
-/// made for another cause; and none before it may have landed. Not where the call was never
-/// sent, or no whole answer came, or a server over `https` was reached and not trusted; nor where
-/// an earlier attempt's answer was lost, whatever the last met.
-const fn unreached(transport: Transport, landed: Landed) -> bool {
-    match transport {
-        Transport::Unreached | Transport::Refused | Transport::Nowhere | Transport::Unconnected => {
-            matches!(landed, Landed::No)
-        }
-        Transport::Unsent | Transport::Dropped | Transport::Late | Transport::Untrusted { .. } => {
-            false
+            Class::NotTheShape { .. } | Class::Withheld(_) => Self::Fault(format!("{class:?}")),
+            // A class a later client adds: an attempt may have reached the server.
+            #[expect(
+                clippy::match_same_arms,
+                reason = "the wildcard stands alone, so that clippy names this match when the client adds a member"
+            )]
+            _ => Self::Unsure,
         }
     }
 }

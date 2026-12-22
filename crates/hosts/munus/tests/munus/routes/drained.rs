@@ -41,6 +41,11 @@ fn tallied(outcomes: &[Result<Receipt, Failure>]) -> (Vec<u16>, usize) {
                 Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_) => {
                     otherwise += 1;
                 }
+                // A class a later client adds fails the test, which does not know it.
+                _ => panic!(
+                    "the client failed with a class this test does not know: {:?}",
+                    failure.class()
+                ),
             },
             _ => otherwise += 1,
         }

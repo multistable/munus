@@ -177,7 +177,7 @@ The token is the secret, so it is compared in constant time, as above. Where `no
 
 ## When a call fails
 
-A call fails with one of six errors. Each has `kind`, `why`, what happened, and `fix`, what to do next; `Failure` is their union, so a `switch` on `kind` reads each one's own fields:
+A call fails with one of six errors. Each has `kind`, `why`, what happened, and `fix`, what to do next; `Failure` is their union, so a `switch` on `kind` reads each one's own fields. A release may add a kind, so a `switch` keeps a `default` branch for a kind it does not know, and a kind added is not a break:
 
 - `refused`: munus refused it. `reason` names why, one of `REASONS`, with `details` and a `fix`; `refused(error, "closed")` asks for one reason.
 - `unsure`: an act that may or may not have landed. Send it again with `client.again(error.retry)`, as often as it takes: it lands once. A `Retry` is JSON (`JSON.stringify(retry)`, `Retry.fromJSON(text)`), so a later process can send it. An `Unsure` after a timeout may be a server that was never reached; `again` settles it either way.
