@@ -9866,7 +9866,8 @@
   "status": "recorded",
   "vectors": {
    "test_what_the_text_states__test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses.1": 6,
-   "test_what_the_text_states__test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses.2": 6
+   "test_what_the_text_states__test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses.2": 6,
+   "test_what_the_text_states__test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses.3": 6
   }
  },
  {
@@ -10190,6 +10191,13 @@
   "status": "recorded",
   "vectors": {
    "test_what_the_text_states__test_an_answer_to_an_ask_is_made_as_a_member_seat_the_answerer_attends": 8
+  }
+ },
+ {
+  "test": "tests/test_what_the_text_states.py::test_an_approval_gate_that_names_no_one_is_written_approval_in_its_entry",
+  "status": "recorded",
+  "vectors": {
+   "test_what_the_text_states__test_an_approval_gate_that_names_no_one_is_written_approval_in_its_entry": 7
   }
  },
  {
