@@ -1018,7 +1018,7 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
-          "description": "The attempt its keys have come to since their last reply: the highest of its hands outstanding and of the key tried next; `0` where none has gone unanswered (§8.4, rules 4 and 9)."
+          "description": "The attempt reached at the keys where a task waits, since their last reply: the highest of its hands outstanding and of those keys' last hand that ran out; `0` where no such key has gone unanswered, as once the task that waited there is taken, though the door may still read `unreached` (§8.4, rules 4 and 9)."
         },
         "next": {
           "type": "string",
@@ -1035,7 +1035,7 @@
         "waiting",
         "attempt"
       ],
-      "description": "What a door's registrant sees of its door (§8.4; §13, the read `{door}`): whether its last hand was answered, its hands outstanding, its wait, and the tasks waiting behind it, how long the oldest has been open, the attempt its keys have come to and when the next falls due."
+      "description": "What a door's registrant sees of its door (§8.4; §13, the read `{door}`): whether its last hand was answered, its hands outstanding, its wait, and the tasks waiting behind it, how long the oldest has been open, the attempt reached at the keys where they wait and when the next falls due."
     },
     "OpenDoorState": {
       "description": "A member, or the text of a member that this version does not know.",

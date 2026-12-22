@@ -333,7 +333,8 @@ export interface SeenDoor {
 /**
  * What a door's registrant sees of its door (§8.4; §13, the read `{door}`): whether its last hand
  * was answered, its hands outstanding, its wait, and the tasks waiting behind it, how long the
- * oldest has been open, the attempt its keys have come to and when the next falls due.
+ * oldest has been open, the attempt reached at the keys where they wait and when the next falls
+ * due.
  */
 export interface DoorSeen {
   state: OpenDoorState;

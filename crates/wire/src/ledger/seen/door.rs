@@ -7,7 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::{Natural, Open, Text, expect};
 
-/// What a door's registrant sees of its door (§8.4; §13, the read `{door}`): whether its last hand was answered, its hands outstanding, its wait, and the tasks waiting behind it, how long the oldest has been open, the attempt its keys have come to and when the next falls due.
+/// What a door's registrant sees of its door (§8.4; §13, the read `{door}`): whether its last hand was answered, its hands outstanding, its wait, and the tasks waiting behind it, how long the oldest has been open, the attempt reached at the keys where they wait and when the next falls due.
 ///
 /// Its first four fields are §13's; the last four are this version's own,
 /// each resting on the rule of §8.4 it cites. A reader of this version reads a
@@ -45,7 +45,7 @@ pub struct DoorSeen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
     pub oldest: Option<Natural>,
-    /// The attempt its keys have come to since their last reply: the highest of its hands outstanding and of the key tried next; `0` where none has gone unanswered (§8.4, rules 4 and 9).
+    /// The attempt reached at the keys where a task waits, since their last reply: the highest of its hands outstanding and of those keys' last hand that ran out; `0` where no such key has gone unanswered, as once the task that waited there is taken, though the door may still read `unreached` (§8.4, rules 4 and 9).
     pub attempt: Natural,
     /// When a key's next attempt first falls due, in seconds of the store's time since 1970, as a bell's `counts_until` is; absent where no key waits on the schedule of retries (§8.4, rule 9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -71,7 +71,7 @@ struct DoorSeenFields {
     /// How long the oldest has been open.
     #[serde(default, deserialize_with = "expect::present")]
     oldest: Option<Natural>,
-    /// The attempt its keys have come to.
+    /// The attempt reached at the keys where a task waits.
     attempt: Natural,
     /// When a key's next attempt falls due.
     #[serde(default, deserialize_with = "expect::present")]
