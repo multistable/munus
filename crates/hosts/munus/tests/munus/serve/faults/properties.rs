@@ -9,8 +9,8 @@ use super::plan::{KEYS, Outcome, WAIT};
 use super::{Journey, view};
 
 /// What the log of a journey said: each ending, as [`view`] writes one after its task's id, in
-/// their order; each bell that got no reply, by its task's id and its attempt, once, in their
-/// order; and how many of its lines say none of these nor an act that landed.
+/// their order; each line of a bell that got no reply, by its task's id and its attempt, in their
+/// order, so that a bell told twice is there twice; and how many of its lines say none of these nor an act that landed.
 struct Said {
     /// Each ending.
     ended: Vec<String>,
@@ -51,7 +51,6 @@ fn said(told: &str) -> Said {
     let other = lines.len() - ended.len() - landed - unanswered.len();
     let mut unanswered = unanswered;
     unanswered.sort_unstable();
-    unanswered.dedup();
     Said {
         ended,
         unanswered,
@@ -76,14 +75,13 @@ const fn unreplied(outcome: Option<Outcome>) -> bool {
 }
 
 /// Returns each hand of `journey` whose ring came back with no reply ([`unreplied`]), by its task's
-/// id and its attempt, once, in their order.
+/// id and its attempt, in their order: one line is owed for each.
 fn unanswered(journey: &Journey) -> Vec<(String, String)> {
     let mut unanswered: Vec<(String, String)> = (journey.model.made.iter())
         .filter(|hand| unreplied(hand.outcome))
         .map(|hand| (journey.ids[hand.task].clone(), hand.attempt.to_string()))
         .collect();
     unanswered.sort_unstable();
-    unanswered.dedup();
     unanswered
 }
 
