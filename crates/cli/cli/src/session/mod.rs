@@ -102,7 +102,9 @@ pub(crate) fn ran(
 /// saying that instant; for `plan_ended`, what [`acts::waits::after_ended`] offers of its
 /// `state`, with no read of a gated act to offer; for `server_untrusted`, its description,
 /// which says each cause's move, where the leaf's help names none; and for `server_not_plain`, a
-/// start at the key, its server a placeholder, never the one the session kept.
+/// start at the key, its server a placeholder, never the one the session kept, but at an owner's
+/// file, which `rule` and `again --owner` read and no start replaces, its description, which says
+/// to remove that file.
 fn following(
     path: &str,
     args: &serde_json::Map<String, serde_json::Value>,
@@ -139,6 +141,14 @@ fn following(
             Text::new("munus describe server_untrusted")?,
             Text::new("Show each cause of `server_untrusted` and what mends it")?,
         )),
+        (wire::Open::Known(Reason::ServerNotPlain), _)
+            if path == rule::PATH || (path == again::PATH && args.contains_key("owner")) =>
+        {
+            Some(NextAction::new(
+                Text::new("munus describe server_not_plain")?,
+                Text::new("Show each cause of `server_not_plain` and what mends it")?,
+            ))
+        }
         (wire::Open::Known(Reason::ServerNotPlain), _) => Some(NextAction::new(
             Text::new("munus register --server <server>")?,
             Text::new(

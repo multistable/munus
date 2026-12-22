@@ -251,22 +251,29 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// [`Stopped::Refused`] with `server_not_plain`, its key, and the server where it reads as a
-    /// scheme, a host and a port and nothing else: no other text of the file.
-    pub fn plain(&self) -> Result<(), Stopped> {
+    /// [`Stopped::Refused`] with `server_not_plain`, `key`, the key the command resolved, never the
+    /// file's own field, and the server where it reads as a scheme, a host and a port and nothing
+    /// else ([`bare`]): no other text of the file.
+    pub fn plain(&self, key: &str) -> Result<(), Stopped> {
         let Some(server) = self.unplain() else {
             return Ok(());
         };
         let server = Some(server).filter(|server| bare(server));
         let server = server.and_then(|server| Text::new(server).ok());
-        let refusal = Refusal::server_not_plain(&Text::new(&self.key)?, server.as_ref());
+        let refusal = Refusal::server_not_plain(&Text::new(key)?, server.as_ref());
         Err(Stopped::Refused(Box::new(refusal)))
     }
 }
 
-/// Whether `server` reads as a URL's scheme, `http` or `https`, a host and a port and nothing else:
-/// no user, path, query or fragment, no white space and no control character, so that a refusal
-/// may show it, as it shows no other text of a session's file.
+/// The most characters a host may have, as a name in the DNS may.
+const HOST: usize = 253;
+
+/// Whether `server` reads as a URL's scheme, `http` or `https`, a host and a port of one to five
+/// digits and nothing else, so that a refusal may show it, as it shows no other text of a
+/// session's file: a host of at most 253 characters, each one a plain host may have, an ASCII
+/// letter or digit or one of `-._~!$&'()*+,;=`, or inside brackets a hexadecimal digit, `:` or `.`.
+/// So no user, path, query, fragment or `%` escape, no white space, control or format character,
+/// and nothing outside ASCII.
 fn bare(server: &str) -> bool {
     let Some((host, port)) = (server.strip_prefix("http://"))
         .or_else(|| server.strip_prefix("https://"))
@@ -275,17 +282,21 @@ fn bare(server: &str) -> bool {
         return false;
     };
     let inner = (host.strip_prefix('[')).and_then(|host| host.strip_suffix(']'));
-    let plain = |host: &str, apart: &str| {
-        !host.is_empty()
-            && host.chars().all(|character| {
-                !character.is_whitespace() && !character.is_control() && !apart.contains(character)
-            })
-    };
+    let made =
+        |host: &str, of: fn(char) -> bool| (1..=HOST).contains(&host.len()) && host.chars().all(of);
     (1..=5).contains(&port.len())
         && port.bytes().all(|byte| byte.is_ascii_digit())
         && inner.map_or_else(
-            || plain(host, "@/?#\\[]:"),
-            |inner| plain(inner, "@/?#\\[]"),
+            || {
+                made(host, |letter| {
+                    letter.is_ascii_alphanumeric() || "-._~!$&'()*+,;=".contains(letter)
+                })
+            },
+            |inner| {
+                made(inner, |letter| {
+                    letter.is_ascii_hexdigit() || ":.".contains(letter)
+                })
+            },
         )
 }
 
@@ -294,4 +305,86 @@ fn texts(list: Option<&Value>) -> Vec<String> {
     (list.and_then(Value::as_array).into_iter().flatten())
         .filter_map(|text| text.as_str().map(str::to_owned))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::{Reach, Session, Stopped};
+
+    /// The session at `key`, its file's own `key` field `field`, kept for `server`.
+    fn session(field: &str, server: &str) -> Session {
+        Session {
+            key: field.to_owned(),
+            server: server.to_owned(),
+            space: "dev".to_owned(),
+            reach: Reach::Local {
+                data: "data".into(),
+                principal: "ana".to_owned(),
+            },
+            seat: "agent/ana".to_owned(),
+            hold: None,
+            incarnation: None,
+            worktree: None,
+            session: None,
+            nonce: "0123456789abcdef".to_owned(),
+            count: 0,
+            open: None,
+            named: Vec::new(),
+            shown: Vec::new(),
+            pulled: Vec::new(),
+            owed: Vec::new(),
+            taken: Vec::new(),
+            inherits: false,
+            unsure: Vec::new(),
+            stranded: Vec::new(),
+        }
+    }
+
+    /// Returns the details of the refusal of `session` called at `key`.
+    fn details(session: &Session, key: &str) -> Result<Value, String> {
+        match session.plain(key) {
+            Err(Stopped::Refused(refusal)) => Ok(Value::Object(refusal.details().clone())),
+            other => Err(format!("{other:?}")),
+        }
+    }
+
+    /// A refusal shows the key the command resolved, and a server only where its host is made of
+    /// the characters a plain host may have, at most 253 of them.
+    ///
+    /// Scenario: sessions kept for servers whose host is not plain, each called at `ana`: one whose
+    /// file names the key `bo`, one whose file names no key; and servers whose host is `127.1`,
+    /// `[::1%25en0]`, a name of 300 letters, one holding U+202E or U+200B, one holding a `%` escape,
+    /// and one with a user part.
+    ///
+    /// Expected behavior:
+    /// - the key is `ana` in each, whatever the file names;
+    /// - `http://127.1:7117` is shown; every other server is left out.
+    #[test]
+    fn a_refusal_shows_the_resolved_key_and_only_a_server_of_a_plain_host_s_characters()
+    -> Result<(), String> {
+        let long = format!("http://{}.1:7117", "a".repeat(300));
+        let hidden = [
+            "http://[::1%25en0]:7117",
+            long.as_str(),
+            "http://exa\u{202E}mple.1:7117",
+            "http://exa\u{200B}mple.1:7117",
+            "http://user%40secret%3Atoken.1:7117",
+            "http://user@127.1:7117",
+        ];
+
+        let shown = details(&session("bo", "http://127.1:7117"), "ana")?;
+        let unkeyed = details(&session("", "http://127.1:7117"), "ana")?;
+        let left = (hidden.iter())
+            .map(|server| details(&session("ana", server), "ana"))
+            .collect::<Result<Vec<_>, String>>()?;
+
+        let plain = serde_json::json!({ "key": "ana", "server": "http://127.1:7117" });
+        assert_eq!((&shown, &unkeyed), (&plain, &plain));
+        for (server, details) in hidden.iter().zip(&left) {
+            assert_eq!(details, &serde_json::json!({ "key": "ana" }), "{server}");
+        }
+        Ok(())
+    }
 }

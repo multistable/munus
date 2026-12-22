@@ -150,7 +150,10 @@ impl Sessions {
     /// server, or one an act it keeps was sent to, has a host that is not plain ([`Session::plain`]).
     pub fn called(&self, key: &str) -> Result<Option<Session>, Stopped> {
         let session = self.read(key)?;
-        session.as_ref().map(Session::plain).transpose()?;
+        session
+            .as_ref()
+            .map(|session| session.plain(key))
+            .transpose()?;
         Ok(session)
     }
 

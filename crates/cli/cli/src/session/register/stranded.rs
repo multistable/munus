@@ -3,8 +3,9 @@
 //! host is not plain, in itself or in an act it keeps. Every other leaf refuses it
 //! `server_not_plain`; a start that names a plain server takes the seat there, sends nothing to
 //! the old spelling, and, once its take is answered, replaces the file, giving up each act kept for
-//! that spelling and naming it. A start that names no plain server, or is not answered, leaves the
-//! file as it was.
+//! that spelling and naming it. A start that names no server is refused `server_not_plain`; one
+//! that names a server unplainly is refused for the server it names, as at any key; either, or one
+//! not answered, leaves the file as it was.
 
 use serde_json::{Value, json};
 use wire::{Act, Natural, Open, Reason, Receipt, Refusal};
@@ -41,36 +42,33 @@ pub(super) fn found(world: &World, key: &Key) -> Result<Option<Session>, Stopped
     Ok(session.filter(|session| session.unplain().is_some()))
 }
 
-/// Returns what a start reached, `reached`, where the session at its key, `found`, cannot be
-/// called: a start that names no server, or names none plainly, has no host to call, and is
-/// refused as every other leaf there is.
+/// Returns what a start reached, `reached`, where the session at its key, `key`, is `found`, which
+/// cannot be called: a start that names no server has no host to call, and is refused as every
+/// other leaf there is. One that names a server unplainly is refused for the server it names, as
+/// at any key.
 ///
 /// # Errors
 ///
 /// [`Stopped::Refused`] with `server_not_plain` where `found` is a session and `reached` was
-/// refused `no_server`, or `invalid_setting` for the server; else what `reached` stopped with.
+/// refused `no_server`; else what `reached` stopped with.
 pub(super) fn reached<T>(
     reached: Result<T, Stopped>,
     found: Option<&Session>,
+    key: &Key,
 ) -> Result<T, Stopped> {
     match (reached, found) {
         (Err(Stopped::Refused(refusal)), Some(found)) if unnamed(&refusal) => {
-            found.plain()?;
+            found.plain(key.text.as_str())?;
             Err(Stopped::Refused(refusal))
         }
         (reached, _) => reached,
     }
 }
 
-/// Whether `refusal` says that a start names no server it can call: `no_server`, or
-/// `invalid_setting` for `--server`, `MUNUS_SERVER` or a profile's `server`.
+/// Whether `refusal` says that a start names no server: `no_server`.
 fn unnamed(refusal: &Refusal) -> bool {
-    let setting = (refusal.details().get("setting")).and_then(Value::as_str);
     match refusal.reason() {
         Open::Known(Reason::NoServer) => true,
-        Open::Known(Reason::InvalidSetting) => setting.is_some_and(|setting| {
-            ["--server", crate::profile::SERVER].contains(&setting) || setting.ends_with(": server")
-        }),
         Open::Known(_) | Open::Unknown(_) => false,
     }
 }

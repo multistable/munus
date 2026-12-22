@@ -29,7 +29,7 @@ use crate::serve::OWNER;
 use crate::{Command, Error, Ran, Tree, World, act_id};
 
 /// The leaf's path.
-const PATH: &str = "rule";
+pub(crate) const PATH: &str = "rule";
 
 /// The seat the owner's file names: no seat, the owner's own.
 const OWNED: &str = "owner";

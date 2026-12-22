@@ -55,7 +55,7 @@ pub(crate) fn through(world: &World) -> Result<Through, Stopped> {
     let session = (sessions.read(key.text.as_str())?)
         .filter(|session| own(world, &key, session))
         .ok_or_else(none)?;
-    session.plain()?;
+    session.plain(key.text.as_str())?;
     Ok(Through {
         sessions,
         key,
@@ -153,17 +153,19 @@ pub(crate) fn kept_first(
 /// Returns what is kept of `act`, made through `session`, which says `says`: its id, and its
 /// literal retry, as the client would hand it back; and `start`, for a take that starts a session.
 ///
+/// `session` is one that can be called: one that [`through`] or [`Sessions::called`] gave, or one
+/// the command made for a server it parsed.
+///
 /// # Errors
 ///
-/// [`Stopped::Refused`] with `server_not_plain` where the session cannot be called
-/// ([`Session::plain`]); [`Error::Plane`] where the act is one no server could read.
+/// [`Error::Session`] where the session's server is none this release takes; [`Error::Plane`]
+/// where the act is one no server could read.
 pub(crate) fn keep(
     session: &Session,
     says: String,
     act: &Act,
     start: Option<Value>,
 ) -> Result<Kept, Stopped> {
-    session.plain()?;
     let server = session
         .server
         .parse::<Server>()

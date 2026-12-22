@@ -396,7 +396,7 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
     let key = key(world, args.get("key").and_then(Value::as_str))?;
     let role = option(args, "role", ROLE);
     let found = stranded::found(world, &key)?;
-    let reached = stranded::reached(Reached::by(world, args, TEMPLATE), found.as_ref())?;
+    let reached = stranded::reached(Reached::by(world, args, TEMPLATE), found.as_ref(), &key)?;
     let seat = format!("{role}/{}", key.text.as_str());
     let at = match &key.origin {
         Origin::Worktree(path) => Some(path.clone()),

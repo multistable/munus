@@ -902,7 +902,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   server_not_plain: {
     code: "usage",
     message: "The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.",
-    fix: "Run `munus register` at the same key, naming the server plainly: a name outside ASCII in its `xn--` form, an IPv4 address as four decimal numbers. It gives up each act kept for the old spelling, unsent, listing them.",
+    fix: "Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
     details: ["key", "server"],
     also: [],
   },
