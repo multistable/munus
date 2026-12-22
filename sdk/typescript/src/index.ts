@@ -16,6 +16,7 @@ export {
   Unreachable,
   Unsure,
   UnseenTasks,
+  Untrusted,
   DoorRefused,
   doorRefused,
   notTheShape,
@@ -24,6 +25,7 @@ export {
   unreachable,
   unsure,
   unseenTasks,
+  untrusted,
 } from "./errors.ts";
 export type { Check, Failure, Kind } from "./errors.ts";
 export { canonical, digestOf, digestOfPlan } from "./digest.ts";

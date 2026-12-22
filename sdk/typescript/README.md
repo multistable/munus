@@ -64,7 +64,9 @@ Two things end the program `serve` starts: `stop()`, which also removes the fold
 
 ## A client
 
-`new Client({ server, token })` sends the acts, signals, reads and waits of one principal, `principal`, in one space, `space`, of a server. A server is `http://` on this machine, `127.0.0.1`, `[::1]` or `localhost`; any other is refused, `https` too until the client calls over TLS. `token` is a function, called for every attempt, so a token is always fresh; a call answered 401 calls it again, once. Times the client takes are milliseconds: `timeout` for one attempt, `deadline` for the whole call. Each call takes `signal`, an `AbortSignal`.
+`new Client({ server, token })` sends the acts, signals, reads and waits of one principal, `principal`, in one space, `space`, of a server. A server is `https://<host>[:<port>]`, or plain `http://` on this machine, `127.0.0.1`, `[::1]` or `localhost`; any other is refused, so a token never crosses the network in clear. Trust is the runtime's, and the client turns none of its check off: Node trusts its own authorities and those in the file `NODE_EXTRA_CA_CERTS` names as the process starts; Deno its Mozilla list, `DENO_CERT`, `NODE_EXTRA_CA_CERTS` from 2.8, and `DENO_TLS_CA_STORE=system`; Bun its own list, `SSL_CERT_FILE` and `NODE_USE_SYSTEM_CA=1`. `token` is a function, called for every attempt, so a token is always fresh; a call answered 401 calls it again, once. Times the client takes are milliseconds: `timeout` for one attempt, `deadline` for the whole call. Each call takes `signal`, an `AbortSignal`.
+
+Plain `http` reaches this machine alone, where the Python and Rust clients also reach a private network's address, which they check where they connect, an address `fetch` does not give: use `https`, or a port-forward on this machine. A handshake that fails for another reason than the certificate is not named apart, as they name it, since the runtime does not say whether the request had left: it fails as any call that may have been sent.
 
 A wait is held by the server: `waitTask(as, task, { seconds })` answers once the task ends, with the answer beside it in `answer`, its `text` what it says; `waitSeat(seat)` once a task waits at a runtime's own seat; `waitChanged(seat, task, { joined, position })` once the task changes past what the seat saw. Its `seconds` are a whole number from 0 to 300, 60 where none are given; a wait whose connection drops asks again for the seconds left of it.
 
@@ -115,12 +117,13 @@ The token is the secret, so it is compared in constant time, as above. Where `no
 
 ## When a call fails
 
-A call fails with one of five errors. Each has `kind`, `why`, what happened, and `fix`, what to do next; `Failure` is their union, so a `switch` on `kind` reads each one's own fields:
+A call fails with one of six errors. Each has `kind`, `why`, what happened, and `fix`, what to do next; `Failure` is their union, so a `switch` on `kind` reads each one's own fields:
 
 - `refused`: munus refused it. `reason` names why, one of `REASONS`, with `details` and a `fix`; `refused(error, "closed")` asks for one reason.
 - `unsure`: an act that may or may not have landed. Send it again with `client.again(error.retry)`, as often as it takes: it lands once. A `Retry` is JSON (`JSON.stringify(retry)`, `Retry.fromJSON(text)`), so a later process can send it. An `Unsure` after a timeout may be a server that was never reached; `again` settles it either way.
 - `unauthenticated`: the server did not take the token, read twice. Give a token it issues.
 - `not_the_shape`: the answer is none of munus's. On a first call it means the address is not a munus server's, or something stands in front of it: check the address; nothing was recorded.
 - `unreachable`: a read, a signal or a wait came to no answer by its deadline, or its host cannot be reached. Make it again.
+- `untrusted`: the server's certificate is not one the runtime trusts for its host, and nothing was sent. Name its authority in `NODE_EXTRA_CA_CERTS`, or tell whoever runs the server; never write the server `http://`.
 
 A caller's own mistake, found before anything is sent, is a `RangeError` or a `TypeError` that names it.

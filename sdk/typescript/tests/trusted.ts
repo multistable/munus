@@ -22,7 +22,7 @@ import { calls, principalOf, sent } from "./turns.ts";
 const server = served();
 
 /** The authority the child's process trusts, as `tests/https.test.ts` kept it. */
-async function trusted(): Promise<Authority> {
+function trusted(): Promise<Authority> {
   const folder = process.env["MUNUS_TEST_AUTHORITY"];
   if (folder === undefined) {
     throw new Error("run by `tests/https.test.ts`, which names the authority's folder");
@@ -47,26 +47,27 @@ function anaAt(url: string): Client {
  * address, a read and an act.
  *
  * Scenario: a front before the suite's server, its certificate issued by the trusted authority for
- * `localhost` and `127.0.0.1`; ana reads her seat through it at `https://localhost:<port>` and at
- * `https://127.0.0.1:<port>`, then registers there.
+ * `localhost` and `127.0.0.1`; ana registers at her seat through it at `https://localhost:<port>`,
+ * then reads her seat there and at `https://127.0.0.1:<port>`.
  *
  * Expected behavior:
- * - each read answers as the server's own client reads it;
- * - the registration's receipt names its act.
+ * - the registration answers its receipt, and the seat reads held;
+ * - each read answers as the server's own client reads it.
  */
 test("a server whose certificate is trusted is called as over http", async () => {
   const front = await Front.start(server().api, leafOf(await trusted()));
   const port = new URL(front.url).port;
   try {
     const [byName, byAddress] = [anaAt(front.url), anaAt(`https://127.0.0.1:${port}`)];
-    const seen = await Promise.all(
-      [byName, byAddress].map(async (ana) => ana.read("agent/ana", { seat: "agent/ana" })),
-    );
     const receipt = await byName.register("agent/ana");
+    const seen = await Promise.all(
+      [byName, byAddress].map((ana) => ana.read("agent/ana", { seat: "agent/ana" })),
+    );
     const own = await server().client("ana").read("agent/ana", { seat: "agent/ana" });
 
-    assert.deepEqual(seen, [own, own]);
     assert.equal(typeof receipt.id, "string");
+    assert.ok(own.seat !== undefined);
+    assert.deepEqual(seen, [own, own]);
   } finally {
     await front.close();
   }
@@ -101,8 +102,14 @@ test("a certificate for another name or out of its dates is Untrusted at once", 
     try {
       // oxlint-disable-next-line no-await-in-loop -- the read, then the act
       const thrown = await Promise.all([
-        ana.read("agent/ana", { seat: "agent/ana" }).then(() => null, (error: unknown) => error),
-        ana.register("agent/ana").then(() => null, (error: unknown) => error),
+        ana.read("agent/ana", { seat: "agent/ana" }).then(
+          () => null,
+          (error: unknown) => error,
+        ),
+        ana.register("agent/ana").then(
+          () => null,
+          (error: unknown) => error,
+        ),
       ]);
       for (const error of thrown) {
         assert.ok(untrusted(error), String(error));
@@ -145,7 +152,10 @@ test("a pull refused for its certificate owes nothing to the duty", async () => 
       longest: 50,
     });
     const turn = bo.turn(at);
-    const pulled = await turn.pull([task]).then(() => null, (error: unknown) => error);
+    const pulled = await turn.pull([task]).then(
+      () => null,
+      (error: unknown) => error,
+    );
     front.serve(leafOf(issuer));
     await turn.end();
 

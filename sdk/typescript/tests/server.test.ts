@@ -20,8 +20,7 @@ const server = served();
 const PLANTED = "planted";
 
 /** What the client says of a server it does not call. */
-const SAID =
-  "a server is `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine";
+const SAID = "a server is `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine";
 
 /**
  * A server on this machine is called, at its address or by the name `localhost`, and the URL is
@@ -117,10 +116,12 @@ test("a server in plain http not on this machine is refused, saying nothing of t
   ];
 
   let reads = 0;
-  const refusals = written.map((url) => refusal(url, () => {
-    reads += 1;
-    return "t";
-  }));
+  const refusals = written.map((url) =>
+    refusal(url, () => {
+      reads += 1;
+      return "t";
+    }),
+  );
 
   for (const [index, error] of refusals.entries()) {
     assert.ok(error instanceof RangeError, written[index]);

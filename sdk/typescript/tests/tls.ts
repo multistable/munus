@@ -53,13 +53,13 @@ function length(size: number): number[] {
 }
 
 /** One DER value: its tag, its length, and `parts` as its content. */
-function der(tag: number, ...parts: readonly Uint8Array[]): Buffer {
+function der(tag: number, ...parts: readonly Readonly<Uint8Array>[]): Buffer {
   const content = Buffer.concat(parts);
   return Buffer.concat([Buffer.from([tag, ...length(content.length)]), content]);
 }
 
 /** A DER `SEQUENCE` of `parts`. */
-function sequence(...parts: readonly Uint8Array[]): Buffer {
+function sequence(...parts: readonly Readonly<Uint8Array>[]): Buffer {
   return der(0x30, ...parts);
 }
 
@@ -95,7 +95,7 @@ const ECDSA_SHA256 = sequence(identifier("1.2.840.10045.4.3.2"));
 const TRUE = der(0x01, Buffer.from([0xff]));
 
 /** An extension: its identifier, whether it is critical, and its value. */
-function extension(id: string, critical: boolean, value: Uint8Array): Buffer {
+function extension(id: string, critical: boolean, value: Readonly<Uint8Array>): Buffer {
   return sequence(identifier(id), ...(critical ? [TRUE] : []), der(0x04, value));
 }
 
@@ -139,7 +139,7 @@ function pem(label: string, bytes: Readonly<Buffer>): string {
 function issued(
   subject: string,
   issuer: Authority | undefined,
-  extensions: readonly Buffer[],
+  extensions: readonly Readonly<Buffer>[],
   from: Readonly<Date>,
   until: Readonly<Date>,
 ): Issued {
@@ -198,7 +198,7 @@ export async function kept(issuer: Authority): Promise<string> {
 /** The authority `kept` wrote to `folder`. */
 export async function read(folder: string): Promise<Authority> {
   const [certificate, key, name] = await Promise.all(
-    ["authority.pem", "authority.key", "authority.name"].map(async (file) =>
+    ["authority.pem", "authority.key", "authority.name"].map((file) =>
       readFile(join(folder, file), "utf8"),
     ),
   );
@@ -218,27 +218,33 @@ export class Front {
   readonly #server: Server;
   readonly #sockets = new Set<Socket>();
 
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the server, closed by the front
   private constructor(server: Server, port: number) {
     this.#server = server;
     this.url = `https://localhost:${port}`;
   }
 
   /** A front before `target`, `http://<host>:<port>`, serving `serving`. */
-  static async start(target: string, serving: Issued): Promise<Front> {
+  static async start(target: string, serving: Readonly<Issued>): Promise<Front> {
     const at = new URL(target);
     const server = createServer({ cert: serving.certificate, key: serving.key });
     await new Promise<void>((resolve) => {
       server.listen(0, "127.0.0.1", resolve);
     });
     const address = server.address();
-    const front = new Front(server, typeof address === "object" && address !== null ? address.port : 0);
-    server.on("connection", (socket: Readonly<Socket>) => {
+    const front = new Front(
+      server,
+      typeof address === "object" && address !== null ? address.port : 0,
+    );
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a connection, kept to be ended
+    server.on("connection", (socket: Socket) => {
       front.connections += 1;
-      front.#sockets.add(socket as Socket);
+      front.#sockets.add(socket);
     });
     server.on("tlsClientError", () => {
       // A handshake that failed: the client has said why, and the front has nothing to add.
     });
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a connection, passed on
     server.on("secureConnection", (caller: Socket) => {
       const upstream = connect(Number(at.port), at.hostname);
       front.#sockets.add(upstream);
@@ -256,7 +262,7 @@ export class Front {
   }
 
   /** Serves `serving` to each handshake from now on. */
-  serve(serving: Issued): void {
+  serve(serving: Readonly<Issued>): void {
     this.#server.setSecureContext({ cert: serving.certificate, key: serving.key });
   }
 

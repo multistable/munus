@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The server a client calls, as its constructor takes it: the URL's rule, and the origin every
- * route is under.
+ * route is under. A server is `https://` at any host, trusted as the runtime trusts it; or plain
+ * `http://` on this machine alone, its host as the URL parses `127.0.0.1`, `[::1]` or `localhost`,
+ * so that a token never crosses the network in clear. The Python and Rust clients also take plain
+ * `http` to a private network's address, which they check at the address they connect to; `fetch`
+ * gives no such address, so this client takes this machine alone, by the URL's own parse, the one
+ * `fetch` makes. The text is judged as written too: what the parse would drop or change, white
+ * space, a control character, a user's part, a query, a fragment, a path, is refused.
  */
 
 /**
@@ -16,27 +22,55 @@ const BLOCKED: ReadonlySet<number> = new Set([
   6669, 6679, 6697, 10080,
 ]);
 
-/** A server's URL as the client takes it: `http://` to this machine, by the text alone. */
-const SERVER = /^http:\/\/(?:127\.0\.0\.1|\[::1\]|localhost)(?::(?<port>\d{1,5}))?\/?$/u;
+/** The hosts of this machine that a server in plain `http` may have, as the URL parses them. */
+const HERE: ReadonlySet<string> = new Set(["127.0.0.1", "[::1]", "localhost"]);
 
 /**
- * The origin of `server`, `http://<host>:<port>`: a URL `http://<host>[:<port>]` whose host is
- * `127.0.0.1`, `[::1]` or `localhost`, port 80 where it names none. Throws `RangeError` for any
- * other text, for a port that is not from 1 to 65535, saying what a server is and nothing of the
- * text, which may hold a secret; and for a port that `fetch` refuses to call, naming it.
+ * What a text that names a server never holds: white space and a control character, which the
+ * URL's parse drops or reads otherwise; a user's part, a query, a fragment; a backslash, which the
+ * parse reads as a slash.
+ */
+const UNTAKEN = /[\s\p{Cc}@?#\\]/u;
+
+/** What a server is, and what to do with plain `http` to another host; nothing of the text. */
+const SERVER =
+  "a server is `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine, its host `127.0.0.1`, `[::1]` or `localhost`, with no user, path, query or fragment: for plain `http` to another host, write `https://` or reach the server through a port-forward on this machine, as this client cannot check that an address is private";
+
+/** `server` as the URL it parses to, where it is one a client calls; else nothing. */
+function parsed(server: string): URL | undefined {
+  if (UNTAKEN.test(server) || !/^https?:\/\/[^/]+\/?$/u.test(server)) {
+    return undefined;
+  }
+  let url: URL;
+  try {
+    url = new URL(server);
+  } catch {
+    return undefined;
+  }
+  const scheme = url.protocol === "https:" || (url.protocol === "http:" && HERE.has(url.hostname));
+  return scheme && url.pathname === "/" ? url : undefined;
+}
+
+/**
+ * The origin of `server`, `<scheme>://<host>:<port>`: a URL `https://<host>[:<port>]`, port 443
+ * where it names none, or `http://<host>[:<port>]` whose host parses as `127.0.0.1`, `[::1]` or
+ * `localhost`, port 80 where it names none. Throws `RangeError` for any other text, and for a port
+ * that is not from 1 to 65535, saying what a server is and nothing of the text, which may hold a
+ * secret; and for a port that `fetch` refuses to call, naming it.
  */
 export function origin(server: string): string {
-  const matched = SERVER.exec(server);
-  const port = Number(matched?.groups?.["port"] ?? "80");
-  if (matched === null || port < 1 || port > 65_535) {
-    throw new RangeError(
-      "a server is `http://<host>[:<port>]` on this machine, its host `127.0.0.1`, `[::1]` or `localhost`, with no user, path, query or fragment",
-    );
+  const url = parsed(server);
+  const port =
+    url === undefined
+      ? 0
+      : Number(url.port === "" ? (url.protocol === "https:" ? 443 : 80) : url.port);
+  if (url === undefined || port < 1 || port > 65_535) {
+    throw new RangeError(SERVER);
   }
   if (BLOCKED.has(port)) {
     throw new RangeError(
       `the port ${port} is one \`fetch\` refuses to call, as the Fetch standard blocks it: serve munus on another`,
     );
   }
-  return `${server.replace(/(?::\d+)?\/?$/u, "")}:${port}`;
+  return `${url.protocol}//${url.hostname}:${port}`;
 }

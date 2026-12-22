@@ -45,7 +45,11 @@ import type { Waited } from "./wire/waited.ts";
 
 /** How a client is made. Times are milliseconds. */
 export interface ClientOptions {
-  /** The server's URL: `http://<host>[:<port>]` on this machine, its host `127.0.0.1`, `[::1]` or `localhost`. */
+  /**
+   * The server's URL: `https://<host>[:<port>]`, its certificate trusted as the runtime trusts it
+   * (Node's own authorities and `NODE_EXTRA_CA_CERTS`), or `http://<host>[:<port>]` on this
+   * machine, its host `127.0.0.1`, `[::1]` or `localhost` (`server.ts`).
+   */
   readonly server: string;
   /** Called for the bearer token at every attempt; the white space round what it gives is left out. */
   readonly token: () => string | Promise<string>;
@@ -141,8 +145,9 @@ export class Client {
   }
 
   /**
-   * A client of `options.server`. Throws `RangeError` for a server it does not call, saying what a
-   * server is and nothing of the text, or naming a port `fetch` refuses.
+   * A client of `options.server`. Throws `RangeError` for a server it does not call, before its
+   * token is read, saying what a server is and nothing of the text, or naming a port `fetch`
+   * refuses.
    */
   constructor(options: ClientOptions) {
     const { server, token, principal, space = "dev" } = options;

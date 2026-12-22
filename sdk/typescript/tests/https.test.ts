@@ -51,8 +51,14 @@ test("a server whose certificate is not trusted is Untrusted at once, a read and
   let read: unknown;
   let act: unknown;
   try {
-    read = await ana.read("agent/ana", { seat: "agent/ana" }).then(() => null, (error: unknown) => error);
-    act = await ana.register("agent/ana").then(() => null, (error: unknown) => error);
+    read = await ana.read("agent/ana", { seat: "agent/ana" }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    act = await ana.register("agent/ana").then(
+      () => null,
+      (error: unknown) => error,
+    );
   } finally {
     await front.close();
   }
@@ -81,8 +87,14 @@ test("a server that speaks no TLS at an https URL is unreachable for a read and 
   const port = server().api.split(":").at(-1) ?? "";
   const ana = anaAt(`https://127.0.0.1:${port}`);
 
-  const read = await ana.read("agent/ana", { seat: "agent/ana" }).then(() => null, (error: unknown) => error);
-  const act = await ana.register("agent/ana").then(() => null, (error: unknown) => error);
+  const read = await ana.read("agent/ana", { seat: "agent/ana" }).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  const act = await ana.register("agent/ana").then(
+    () => null,
+    (error: unknown) => error,
+  );
 
   assert.ok(unreachable(read), String(read));
   assert.ok(unsure(act), String(act));
@@ -95,7 +107,7 @@ test("a server that speaks no TLS at an https URL is unreachable for a read and 
 });
 
 /** What `node --test` of `file` gave, in a child whose environment holds `more`: its exit code and its output. */
-async function tested(file: string, more: Readonly<Record<string, string>>): Promise<[number, string]> {
+function tested(file: string, more: Readonly<Record<string, string>>): Promise<[number, string]> {
   const environment: Record<string, string | undefined> = { ...process.env, ...more };
   // A child of a test file that the runner started would report to that runner, not run its own.
   delete environment["NODE_TEST_CONTEXT"];
