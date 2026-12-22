@@ -22,7 +22,9 @@
  * The digest takes a value only where its canonical form is that of what `JSON.stringify` sends for
  * it, read back, and whose texts are well formed (`valued`): any other, a `Date`, a list with a
  * hole, an instance of a class, a lone surrogate, has no digest, and raises `TypeError` naming where
- * it is, before anything is hashed. Numbers alone raise the wire's refusal.
+ * it is, before anything is hashed. An object whose reads differ from one read to the next, as a
+ * `Proxy`'s may, cannot be held to that, and is refused where the difference is met. Numbers alone
+ * raise the wire's refusal.
  */
 
 import { Refused } from "./errors.ts";
@@ -71,13 +73,18 @@ function unregistered(name: string): never {
  * read alone, as a content is (`judge`).
  */
 export function canonical(value: Value): string {
-  valued(value, "value");
-  judge(value);
-  return written(value);
+  return canonicalAt(value, "value");
 }
 
-/** `value` in the canonical JSON of RFC 8785, the first number the reader refuses refused. */
-function written(value: Value): string {
+/** `value`, found at `at`, in the canonical JSON of RFC 8785, as `canonical` writes it. */
+function canonicalAt(value: Value, at: string): string {
+  valued(value, at);
+  judge(value, at);
+  return written(value, at);
+}
+
+/** `value`, found at `at`, in the canonical JSON of RFC 8785. */
+function written(value: Value, at: string): string {
   if (value === null || typeof value === "boolean" || typeof value === "string") {
     return JSON.stringify(value);
   }
@@ -85,10 +92,12 @@ function written(value: Value): string {
     return number(value);
   }
   if (isList(value)) {
-    return `[${value.map((item) => written(item)).join(",")}]`;
+    return `[${items(value, at)
+      .map((item, index) => written(item, `${at}[${index}]`))
+      .join(",")}]`;
   }
-  const fields = present(value).toSorted(([one], [other]) => (one < other ? -1 : 1));
-  return `{${fields.map(([key, item]) => `${JSON.stringify(key)}:${written(item)}`).join(",")}}`;
+  const fields = present(value, at).toSorted(([one], [other]) => (one < other ? -1 : 1));
+  return `{${fields.map(([key, item]) => `${JSON.stringify(key)}:${written(item, `${at}.${key}`)}`).join(",")}}`;
 }
 
 /** Whether `value` is a list, which `Array.isArray` does not tell a readonly one by its type. */
@@ -97,18 +106,32 @@ function isList(value: Value): value is readonly Value[] {
 }
 
 /**
- * The keys of `value`, a value of JSON (`valued`), and their values, in the order
- * `JSON.stringify` writes them, each of `undefined` left out.
+ * The keys of `value`, an object found at `at`, and their values as `JSON.stringify` reads them,
+ * in the order it writes them, each of `undefined` left out. Throws `TypeError` where a read gives
+ * what is no value (`valued`), though the field held one when it was judged.
  */
-function present(value: object): (readonly [string, Value])[] {
+function present(value: object, at: string): (readonly [string, Value])[] {
   const kept: (readonly [string, Value])[] = [];
   for (const key of Object.keys(value)) {
     const item: unknown = Reflect.get(value, key);
-    if (item !== undefined && isValue(item)) {
+    if (item !== undefined) {
+      valued(item, `${at}.${key}`);
       kept.push([key, item]);
     }
   }
   return kept;
+}
+
+/**
+ * The items of `value`, a list found at `at`, as `JSON.stringify` reads them. Throws `TypeError`
+ * where a read gives what is no value (`valued`), though the item held one when it was judged.
+ */
+function items(value: readonly Value[], at: string): Value[] {
+  return Array.from({ length: value.length }, (_, index) => {
+    const item: unknown = Reflect.get(value, index);
+    valued(item, `${at}[${index}]`);
+    return item;
+  });
 }
 
 /** Whether `value` is a value of JSON as the digest takes one (`valued`). */
@@ -220,32 +243,32 @@ function whole(value: number): bigint | undefined {
  */
 function judged(fields: readonly (readonly [string, Value])[]): void {
   for (const [key, value] of fields) {
-    parsed(value);
+    parsed(value, `act.${key}`);
     if (key === "content") {
-      limited(value);
+      limited(value, "act.content");
     }
   }
-  limited(fields.find(([key]) => key === "declared")?.[1] ?? []);
+  limited(fields.find(([key]) => key === "declared")?.[1] ?? [], "act.declared");
 }
 
-/** Throws the refusal the wire gives `value`, read alone as a content is. */
-function judge(value: Value): void {
-  parsed(value);
-  limited(value);
+/** Throws the refusal the wire gives `value`, found at `at`, read alone as a content is. */
+function judge(value: Value, at: string): void {
+  parsed(value, at);
+  limited(value, at);
 }
 
-/** Throws what the reader says of the first number of `value` that its parser refuses. */
-function parsed(value: Value): void {
-  for (const held of numbers(value)) {
+/** Throws what the reader says of the first number of `value`, at `at`, that its parser refuses. */
+function parsed(value: Value, at: string): void {
+  for (const held of numbers(value, at)) {
     if (!Number.isFinite(held)) {
       number(held);
     }
   }
 }
 
-/** Throws what the reader says of the first whole number of 64 bits of `value` past the limit. */
-function limited(value: Value): void {
-  for (const held of numbers(value)) {
+/** Throws what the reader says of the first whole number of 64 bits of `value`, at `at`, past the limit. */
+function limited(value: Value, at: string): void {
+  for (const held of numbers(value, at)) {
     const read = whole(held);
     if (read !== undefined && LEAST <= read && read < PAST) {
       number(held);
@@ -253,17 +276,17 @@ function limited(value: Value): void {
   }
 }
 
-/** Each number `value` holds, in the order `JSON.stringify` writes it. */
-function* numbers(value: Value): Generator<number> {
+/** Each number `value`, found at `at`, holds, in the order `JSON.stringify` writes it. */
+function* numbers(value: Value, at: string): Generator<number> {
   if (typeof value === "number") {
     yield value;
   } else if (isList(value)) {
-    for (const item of value) {
-      yield* numbers(item);
+    for (const [index, item] of items(value, at).entries()) {
+      yield* numbers(item, `${at}[${index}]`);
     }
   } else if (value !== null && typeof value === "object") {
-    for (const [, item] of present(value)) {
-      yield* numbers(item);
+    for (const [key, item] of present(value, at)) {
+      yield* numbers(item, `${at}.${key}`);
     }
   }
 }
@@ -297,14 +320,17 @@ export async function sha256(text: string): Promise<string> {
 // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's act as JSON gives it, whose open names the rule reads as mutable
 export async function digestOf(act: Act | Fields): Promise<string> {
   valued(act, "act");
-  const fields = present(act);
+  const fields = present(act, "act");
   judged(fields);
   const hashed = new Map(fields.filter(([key]) => !UNHASHED.has(key)));
   const content = fields.find(([key]) => key === "content");
   if (content !== undefined) {
-    hashed.set("content_digest", await sha256(canonical({ content: content[1] })));
+    hashed.set(
+      "content_digest",
+      await sha256(`{"content":${canonicalAt(content[1], "act.content")}}`),
+    );
   }
-  return sha256(canonical({ act: Object.fromEntries(hashed) }));
+  return sha256(`{"act":${canonicalAt(Object.fromEntries(hashed), "act")}}`);
 }
 
 /**

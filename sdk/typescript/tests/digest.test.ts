@@ -526,7 +526,8 @@ async function sent(act: Act): Promise<string> {
  * a `Date`; an instance of a class with a `toJSON`, and of one without, an `Error`; a `Map`; a boxed number; a list
  * with a hole; a list holding `undefined`; a list with a `toJSON` of its own; an object with no
  * prototype; an object with a getter; an object with a text key named `toJSON` holding a text; a
- * text, and a key, holding a lone surrogate; a bigint; a function.
+ * text, and a key, holding a lone surrogate; a bigint; a function; an object whose every read,
+ * through a `Proxy`, gives a `Date`, where its field holds `1`.
  *
  * Expected behavior:
  * - each act's digest is refused with `TypeError`, or is the digest of the act `JSON.stringify`
@@ -562,6 +563,7 @@ test("a value json sends otherwise than it holds is refused, or hashed as it is 
     "a key with a lone surrogate": { "\uDC00": 1 },
     "a bigint": 1n,
     "a function": (): number => 1,
+    "an object whose reads give a date": new Proxy({ a: 1 }, { get: (): Date => new Date(0) }),
   };
 
   const outcomes = await Promise.all(
