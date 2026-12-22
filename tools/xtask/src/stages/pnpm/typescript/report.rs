@@ -194,7 +194,7 @@ fn listed(printed: &str, project: &str) -> Vec<Finding> {
                 ),
                 &format!(
                     "Run `{}/prettier --config {} --write {file}` in `{project}`, and keep what it writes",
-                    super::LINKS,
+                    crate::system::LINKED,
                     super::PRETTIER
                 ),
             )

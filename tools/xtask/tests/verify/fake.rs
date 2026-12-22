@@ -254,17 +254,22 @@ impl Fake {
         self
     }
 
+    /// Each program it was asked to start whose command line holds `key`.
+    pub fn started(&self, key: &str) -> Vec<Invocation> {
+        let started = self.started.lock().map(|started| started.clone());
+        let holds = |invocation: &Invocation| invocation.shown().contains(key);
+        started
+            .unwrap_or_default()
+            .into_iter()
+            .filter(holds)
+            .collect()
+    }
+
     /// The folder each program whose command line holds `key` ran in, in order.
     pub fn folders(&self, key: &str) -> Vec<PathBuf> {
-        self.started.lock().map_or_else(
-            |_| Vec::new(),
-            |started| {
-                (started.iter())
-                    .filter(|invocation| invocation.shown().contains(key))
-                    .map(|invocation| invocation.cwd.clone())
-                    .collect()
-            },
-        )
+        (self.started(key).into_iter())
+            .map(|invocation| invocation.cwd)
+            .collect()
     }
 
     pub fn with_file(mut self, path: &str, text: &str) -> Self {
@@ -302,38 +307,16 @@ impl Fake {
     /// invocation set, else nothing when its invocation took the variable
     /// away, else what the tool's own environment holds.
     pub fn found(&self, key: &str, name: &str) -> Vec<Option<String>> {
-        self.started.lock().map_or_else(
-            |_| Vec::new(),
-            |started| {
-                started
-                    .iter()
-                    .filter(|invocation| invocation.shown().contains(key))
-                    .map(|invocation| {
-                        let set = invocation.env.iter().rev().find(|(set, _)| set == name);
-                        match set {
-                            Some((_, value)) => Some(value.clone()),
-                            None if invocation.unset.iter().any(|unset| unset == name) => None,
-                            None => self.var(name),
-                        }
-                    })
-                    .collect()
-            },
-        )
-    }
-
-    /// Every program it was asked to start whose path holds `key`, as the
-    /// invocation named it, in order: a command line names it without its
-    /// folder.
-    pub fn programs(&self, key: &str) -> Vec<String> {
-        self.started.lock().map_or_else(
-            |_| Vec::new(),
-            |started| {
-                (started.iter())
-                    .filter(|invocation| invocation.program.contains(key))
-                    .map(|invocation| invocation.program.clone())
-                    .collect()
-            },
-        )
+        (self.started(key).iter())
+            .map(|invocation| {
+                let set = invocation.env.iter().rev().find(|(set, _)| set == name);
+                match set {
+                    Some((_, value)) => Some(value.clone()),
+                    None if invocation.unset.iter().any(|unset| unset == name) => None,
+                    None => self.var(name),
+                }
+            })
+            .collect()
     }
 
     /// Every command line it was given that holds `key`.

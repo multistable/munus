@@ -27,11 +27,10 @@ use std::path::Path;
 
 use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
-use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
 use crate::stages::NODE_UNSET;
 use crate::system::System;
-use crate::system::{Invocation, Output, RunError};
+use crate::system::{Invocation, LINKED, Output, RunError};
 
 /// The arguments of the member's install: from its lock alone, with no package's script, and
 /// with no `.pnpmfile.mjs` of the member's run.
@@ -52,13 +51,9 @@ pub const OXLINT: &str = ".oxlintrc.json";
 /// The formatter's configuration, in the member's folder.
 pub const PRETTIER: &str = ".prettierrc.json";
 
-/// The folder of the member's install that holds the programs of its packages, from the
-/// member's folder.
-pub const LINKS: &str = "node_modules/.bin";
-
 /// A program of the member's install that a check needs.
 struct Program {
-    /// Its name in [`LINKS`].
+    /// Its name in [`LINKED`].
     name: &'static str,
     /// The package that brings it, which the member's `devDependencies` name.
     package: &'static str,
@@ -71,7 +66,7 @@ struct Program {
 /// its name given the member's folder, and the reader of what it prints, given the member's
 /// folder from the root.
 struct Check {
-    /// The tool's name: its program in [`LINKS`].
+    /// The tool's name: its program in [`LINKED`].
     tool: &'static str,
     /// The programs it needs, its own first.
     programs: &'static [Program],
@@ -156,9 +151,8 @@ const CHECKS: [Check; 3] = [
 pub fn ran(tool: &str) -> String {
     let args = (CHECKS.iter())
         .find(|check| check.tool == tool)
-        .map(|check| (check.args)(Path::new("")))
-        .unwrap_or_default();
-    std::iter::once(format!("{LINKS}/{tool}"))
+        .map_or_default(|check| (check.args)(Path::new("")));
+    std::iter::once(format!("{LINKED}/{tool}"))
         .chain(args)
         .collect::<Vec<_>>()
         .join(" ")
@@ -183,13 +177,13 @@ impl TypeScript {
     /// Runs `check` in `folder`, the member's, by the path of its program in the install, with
     /// each other program it needs named by its path too.
     fn checked(&self, system: &dyn System, folder: &Path, check: &Check) -> Outcome {
-        let links = folder.join(LINKS);
+        let links = folder.join(LINKED);
         let listed = system.list(&links);
         let unlinked =
             (check.programs.iter()).find(|program| !listed.contains(&links.join(program.name)));
         if let Some(program) = unlinked {
             let message = format!(
-                "The install of `{}` linked no `{LINKS}/{}`: it did not bring `{}`, and no program of that name elsewhere is run in its place.",
+                "The install of `{}` linked no `{LINKED}/{}`: it did not bring `{}`, and no program of that name elsewhere is run in its place.",
                 self.project, program.name, program.package
             );
             let fix = format!(
@@ -200,11 +194,10 @@ impl TypeScript {
         }
         let args = (check.args)(folder);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let program = links.join(check.tool).to_string_lossy().into_owned();
         let invocation = (check.programs.iter())
             .filter_map(|program| Some((program.named_by?, links.join(program.name))))
             .fold(
-                Invocation::new(&program, &args, folder).with_env("NO_COLOR", "1"),
+                Invocation::linked(check.tool, &args, folder).with_env("NO_COLOR", "1"),
                 |invocation, (name, path)| invocation.with_env(name, &path.to_string_lossy()),
             );
         let invocation = NODE_UNSET
@@ -235,7 +228,7 @@ fn unstarted(project: &str, tool: &str, error: &RunError) -> Outcome {
     };
     Outcome::failed(ToolFailure::new(
         tool,
-        &format!("The program `{LINKS}/{tool}` of `{project}`'s install could not start: {why}"),
+        &format!("The program `{LINKED}/{tool}` of `{project}`'s install could not start: {why}"),
         &format!("Run `pnpm install` in `{project}` again, which links each program afresh"),
     ))
 }
@@ -252,7 +245,7 @@ fn failed(tool: &str, output: &Output, findings: Vec<Finding>) -> Outcome {
     Outcome::failed(ToolFailure::new(
         tool,
         &format!(
-            "`{LINKS}/{tool}` ended with {code} and reported no finding. It printed: {}",
+            "`{LINKED}/{tool}` ended with {code} and reported no finding. It printed: {}",
             output.last_words()
         ),
         &format!(
@@ -275,7 +268,7 @@ fn broken(tool: &str, output: &Output) -> Outcome {
     Outcome::failed(ToolFailure::new(
         tool,
         &format!(
-            "`{LINKS}/{tool}` ended with code {code}, by which it says it could not do its work. It printed: {said}"
+            "`{LINKED}/{tool}` ended with code {code}, by which it says it could not do its work. It printed: {said}"
         ),
         &format!(
             "Run `{}` in the member to read the whole of its output, and correct what stops it",
