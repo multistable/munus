@@ -337,7 +337,7 @@ export class Turn {
       } catch (error) {
         if (refused(error, "not_held")) {
           if (alone) {
-            this.#owed.splice(this.#owed.indexOf(named[0] ?? ""), 1);
+            this.#owed = this.#owed.filter((task) => task !== named[0]);
           }
           alone = true;
           continue;
