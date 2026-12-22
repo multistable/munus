@@ -12,7 +12,7 @@
  * takes no connection is waited on for both.
  */
 
-import { Refused, Unauthenticated, Unreachable, Unsure, NotTheShape } from "./errors.ts";
+import { Refused, Unauthenticated, Unreachable, Unsure, NotTheShape, Untrusted } from "./errors.ts";
 import { Missed, missed } from "./missed.ts";
 import { REASONS } from "./reasons.ts";
 import type { Retry } from "./retry.ts";
@@ -38,21 +38,6 @@ const PLANE = 409;
  * sent, so that an act is never left unsure by it.
  */
 export const LONGEST_TOKEN: number = 8 * 1024;
-
-/**
- * The ports the Fetch standard blocks (`fetch.spec.whatwg.org/#port-blocking`), which `fetch`
- * refuses before connecting: a server on one cannot be called.
- */
-const BLOCKED: ReadonlySet<number> = new Set([
-  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102,
-  103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179, 389, 427, 465,
-  512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993,
-  995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668,
-  6669, 6679, 6697, 10080,
-]);
-
-/** A server's URL as the client takes it: `http://` to this machine, by the text alone. */
-const SERVER = /^http:\/\/(?:127\.0\.0\.1|\[::1\]|localhost)(?::(?<port>\d{1,5}))?\/?$/u;
 
 /** The settings of a client that each attempt reads, times in milliseconds. */
 export interface Calling {
@@ -90,28 +75,6 @@ interface Answered {
    * is the answer's, and not the wire's problem.
    */
   readonly foreign: boolean;
-}
-
-/**
- * The origin of `server`, `http://<host>:<port>`: a URL `http://<host>[:<port>]` whose host is
- * `127.0.0.1`, `[::1]` or `localhost`, port 80 where it names none. Throws `RangeError` for any
- * other text, for a port that is not from 1 to 65535, saying what a server is and nothing of the
- * text, which may hold a secret; and for a port that `fetch` refuses to call, naming it.
- */
-export function origin(server: string): string {
-  const matched = SERVER.exec(server);
-  const port = Number(matched?.groups?.["port"] ?? "80");
-  if (matched === null || port < 1 || port > 65_535) {
-    throw new RangeError(
-      "a server is `http://<host>[:<port>]` on this machine, its host `127.0.0.1`, `[::1]` or `localhost`, with no user, path, query or fragment",
-    );
-  }
-  if (BLOCKED.has(port)) {
-    throw new RangeError(
-      `the port ${port} is one \`fetch\` refuses to call, as the Fetch standard blocks it: serve munus on another`,
-    );
-  }
-  return `${server.replace(/(?::\d+)?\/?$/u, "")}:${port}`;
 }
 
 /**
@@ -346,9 +309,10 @@ function judged(retry: Retry, answered: Answered, standing: Standing): Receipt |
  * Where an act's call stands after an attempt that came to no answer, `error`. Throws `Unsure` where
  * the host cannot be reached, where the caller aborted the attempt once it had gone, which may
  * have reached the server, and where an attempt sent nothing (`Unsent`) after one that may have
- * landed, with what stopped it as its `cause`; and, where nothing may have landed, what stopped an
- * attempt that sent nothing, itself: the issuer's error, the token's `RangeError`, the caller's
- * reason.
+ * landed, with what stopped it as its `cause`, or where the server's certificate was not trusted
+ * after one that may have landed; and, where nothing may have landed, `Untrusted` for a
+ * certificate not trusted, and what stopped an attempt that sent nothing, itself: the issuer's
+ * error, the token's `RangeError`, the caller's reason.
  */
 function unanswered(
   retry: Retry,
@@ -357,6 +321,12 @@ function unanswered(
   signal: AbortSignal | undefined,
 ): Standing {
   if (error instanceof Missed) {
+    if (error.untrusted) {
+      if (standing.maybe) {
+        throw new Unsure(retry, `${error.message}, after an attempt that may have landed`);
+      }
+      throw new Untrusted(error.message);
+    }
     if (error.nowhere) {
       throw new Unsure(retry, error.message);
     }
@@ -380,8 +350,9 @@ function unanswered(
  * receipt; `landed` says whether it may have landed before the call. Throws `Refused` where the
  * plane refused it, or where an answer refused it before any attempt may have landed;
  * `NotTheShape` where another service's problem of status 4xx or 501 answered it before any attempt
- * may have landed; `Unauthenticated` for a token refused twice so; `Unsure` with the retry
- * otherwise, the caller's reason as its cause where the caller aborted once an attempt had begun;
+ * may have landed; `Unauthenticated` for a token refused twice so; `Untrusted`, at once, for a
+ * server whose certificate is not trusted, before any attempt may have landed; `Unsure` with the
+ * retry otherwise, the caller's reason as its cause where the caller aborted once an attempt had begun;
  * the caller's reason where it aborted before; and, before any attempt may have landed, what the
  * token's callable threw or rejected with, whatever it is, and `RangeError` for a token it cannot
  * send.
@@ -497,7 +468,8 @@ function left(hold: number, elapsed: number): number {
  * where the call is tried again. Sets `reached` where the attempt may have reached the plane and
  * no answer came: no whole answer to a request that was sent, or anything else that ended it once
  * `fetch` was called. Throws what stopped an attempt that sent nothing, `Unreachable` for a host
- * that cannot be reached, and anything else that ended the attempt.
+ * that cannot be reached, `Untrusted` for a server whose certificate is not trusted, which sent
+ * nothing, and anything else that ended the attempt.
  */
 async function tried(
   calling: Calling,
@@ -520,6 +492,9 @@ async function tried(
       throw error;
     }
     reached.reached ||= error.reached;
+    if (error.untrusted) {
+      throw new Untrusted(error.message);
+    }
     if (error.nowhere) {
       throw new Unreachable(error.message);
     }
@@ -532,7 +507,8 @@ async function tried(
  * the call, `hold` milliseconds, all of them at the first attempt; again while no answer comes; and
  * answers what came. Throws `Refused` for a problem the server answered; `Unauthenticated` for a
  * token refused twice; `NotTheShape` for an answer of another shape; `Unreachable` at the deadline,
- * or at once where the host cannot be reached; the caller's reason where it aborted; and
+ * or at once where the host cannot be reached; `Untrusted` at once for a server whose certificate
+ * is not trusted; the caller's reason where it aborted; and
  * `RangeError` for a token it cannot send. `reached`, where given, is set once an attempt may have
  * reached the plane: an answer that is no refusal and no 401, no whole answer to an attempt that
  * was sent, or anything that ends an attempt once `fetch` was called; so that, whatever ends the

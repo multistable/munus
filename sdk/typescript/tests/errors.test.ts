@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * What a call to munus fails with: five kinds under one base, each saying what happened and what
+ * What a call to munus fails with: six kinds under one base, each saying what happened and what
  * to do next as fields; the plane's refusal, the wire's problem field by field; and the branch a
  * program takes on each, which knows an error of another copy of the package too.
  */
@@ -17,6 +17,7 @@ import {
   Unreachable,
   Unsure,
   UnseenTasks,
+  Untrusted,
   doorRefused,
   notTheShape,
   refused,
@@ -24,6 +25,7 @@ import {
   unreachable,
   unseenTasks,
   unsure,
+  untrusted,
 } from "../src/errors.ts";
 import type { Failure, Kind } from "../src/errors.ts";
 import { Client } from "../src/client.ts";
@@ -140,35 +142,47 @@ function handled(failure: Failure): string {
       return `check the server's URL: ${failure.status}`;
     case "unreachable":
       return `make the call again: ${failure.why}`;
+    case "untrusted":
+      return `trust the server's authority: ${failure.why}`;
   }
 }
 
 /**
- * Each failure is one of five kinds, which a `switch` over `kind` names in full, and says what
+ * Each failure is one of six kinds, which a `switch` over `kind` names in full, and says what
  * happened and what to do next as fields, not only in its message.
  *
  * Scenario: one error of each kind: a refusal of a send to a seat not held; an act left unsure,
  * its answer lost; a token refused twice; an answer of status 404 that is no shape of the call;
- * a read that came to no answer.
+ * a read that came to no answer; a server whose certificate is not trusted.
  *
  * Expected behavior:
- * - their kinds are the five, in that order, each with its own arm;
+ * - their kinds are the six, in that order, each with its own arm;
  * - each has a `why` and a `fix`, neither empty, and is a `MunusError` and an `Error`;
  * - the unsure act holds its retry and says to send it again with `again`.
  */
-test("each failure is one of five kinds, and says what happened and what to do as fields", () => {
+test("each failure is one of six kinds, and says what happened and what to do as fields", () => {
   const errors: readonly Failure[] = [
     new Refused(NOT_HELD),
     new Unsure(RETRY, "no whole answer"),
     new Unauthenticated("the server did not take the call's token, read twice"),
     new NotTheShape(404, "<html>"),
     new Unreachable("no connection: ECONNREFUSED"),
+    new Untrusted(
+      "the server's certificate is not one this client trusts for its host: CERT_HAS_EXPIRED",
+    ),
   ];
 
   const kinds: Kind[] = errors.map((error) => error.kind);
 
-  assert.deepEqual(kinds, ["refused", "unsure", "unauthenticated", "not_the_shape", "unreachable"]);
-  assert.equal(new Set(errors.map((error) => handled(error))).size, 5);
+  assert.deepEqual(kinds, [
+    "refused",
+    "unsure",
+    "unauthenticated",
+    "not_the_shape",
+    "unreachable",
+    "untrusted",
+  ]);
+  assert.equal(new Set(errors.map((error) => handled(error))).size, 6);
   for (const error of errors) {
     assert.ok(error.why !== "" && error.fix !== "", error.name);
     assert.ok(error instanceof MunusError && error instanceof Error);
@@ -183,13 +197,13 @@ test("each failure is one of five kinds, and says what happened and what to do a
  * Each kind's predicate knows its errors, of this copy of the package or another, and no other
  * kind's.
  *
- * Scenario: an error of each of the six kinds the client makes itself, a turn's end that handed
+ * Scenario: an error of each of the seven kinds the client makes itself, a turn's end that handed
  * back tasks and a door's refusal among them, and an error of another copy of the package for
  * each, marked as this package marks its errors and holding its kind.
  *
  * Expected behavior:
- * - `unsure`, `unauthenticated`, `notTheShape`, `unreachable`, `unseenTasks` and `doorRefused` each
- *   answer true for the two of their kind, and false for every other.
+ * - `unsure`, `unauthenticated`, `notTheShape`, `unreachable`, `untrusted`, `unseenTasks` and
+ *   `doorRefused` each answer true for the two of their kind, and false for every other.
  */
 test("each kind's predicate knows its errors, whichever copy of the package made them", () => {
   const mine = [
@@ -197,6 +211,7 @@ test("each kind's predicate knows its errors, whichever copy of the package made
     new Unauthenticated("twice"),
     new NotTheShape(404, ""),
     new Unreachable("no connection"),
+    new Untrusted("not trusted"),
     new UnseenTasks(
       new Client({ server: "http://127.0.0.1:7117", token: () => "" }).turn("agent/bo"),
       [],
@@ -210,16 +225,20 @@ test("each kind's predicate knows its errors, whichever copy of the package made
       { value: true },
     ),
   );
-  const predicates = [unsure, unauthenticated, notTheShape, unreachable, unseenTasks, doorRefused];
+  const predicates = [
+    unsure,
+    unauthenticated,
+    notTheShape,
+    unreachable,
+    untrusted,
+    unseenTasks,
+    doorRefused,
+  ];
 
   const answers = predicates.map((known) => [...mine, ...theirs].map((error) => known(error)));
 
-  assert.deepEqual(answers, [
-    [true, false, false, false, false, false, true, false, false, false, false, false],
-    [false, true, false, false, false, false, false, true, false, false, false, false],
-    [false, false, true, false, false, false, false, false, true, false, false, false],
-    [false, false, false, true, false, false, false, false, false, true, false, false],
-    [false, false, false, false, true, false, false, false, false, false, true, false],
-    [false, false, false, false, false, true, false, false, false, false, false, true],
-  ]);
+  const expected = predicates.map((_, row) =>
+    [...mine, ...theirs].map((_error, column) => column % mine.length === row),
+  );
+  assert.deepEqual(answers, expected);
 });
