@@ -15,7 +15,7 @@ from collections.abc import Callable
 import pytest
 from proxy import Proxy
 
-from munus_client import LONGEST_TOKEN, Client, Unauthenticated, Unsure
+from munus_client import LONGEST_TOKEN, Client, MunusError, Unauthenticated, Unsure
 
 PLANTED = "planted"
 """The secret a test writes into a server's URL, kept out of the literal, where a scanner would
@@ -46,6 +46,20 @@ def said(raised: BaseException) -> str:
         words += [*traceback.format_exception_only(behind), repr(behind)]
         behind = behind.__cause__ or behind.__context__
     return "".join(words)
+
+
+def shown(raised: BaseException) -> str:
+    """`raised` as a log that shows each frame's locals prints it, as `pytest -l` or a structured
+    log's traceback does, with the exceptions behind it that a traceback shows: every frame from
+    where it was raised to where it was caught but this file's own, the test's and the issuers it
+    makes, which hold what the test minted."""
+    shown = traceback.TracebackException.from_exception(raised, capture_locals=True)
+    behind: list[traceback.TracebackException] = [shown]
+    while behind:
+        each = behind.pop()
+        each.stack[:] = [frame for frame in each.stack if frame.filename != __file__]
+        behind += [it for it in (each.__cause__, each.__context__) if it is not None]
+    return "".join(shown.format())
 
 
 def test_an_act_sent_again_after_a_lost_answer_carries_the_token_read_for_that_attempt(server, seats):
@@ -159,7 +173,8 @@ def test_a_token_past_the_longest_after_a_lost_answer_leaves_the_act_unsure(serv
     server's own token.
 
     Expected behavior:
-    - the send raises `Unsure` with the act's retry, naming the bound and nothing of the token;
+    - the send raises `Unsure` with the act's retry, naming the bound and nothing of the token, and
+      no frame it shows holds the token;
     - the proxy passed one call alone;
     - the act landed once: one task waits at bo's seat.
     """
@@ -173,7 +188,7 @@ def test_a_token_past_the_longest_after_a_lost_answer_leaves_the_act_unsure(serv
         proxy.close()
 
     assert raised.value.retry.id and str(LONGEST_TOKEN) in str(raised.value)
-    assert "qq" not in said(raised.value)
+    assert "qq" not in said(raised.value) and "qq" not in shown(raised.value)
     assert len(proxy.bodies) == 1
     assert server.unattended(to) == "1"
 
@@ -201,7 +216,7 @@ def test_an_issuer_that_raises_after_a_lost_answer_leaves_the_act_unsure_with_it
     Expected behavior:
     - the send raises `Unsure` with the act's retry, its id and its digest, saying the token could
       not be read and naming the error's class, never its words;
-    - what it raises from is the issuer's own error;
+    - what it raises from is the issuer's own error, and no frame it shows holds `minted-1`;
     - the proxy passed one call alone;
     - `again` answers the act's receipt, and one task waits at bo's seat.
     """
@@ -219,7 +234,7 @@ def test_an_issuer_that_raises_after_a_lost_answer_leaves_the_act_unsure_with_it
 
     words = "".join(traceback.format_exception_only(raised.value))
     assert "the token could not be read (ConnectionError)" in words and PLANTED not in words
-    assert raised.value.__cause__ is down
+    assert raised.value.__cause__ is down and "minted-1" not in shown(raised.value)
     assert passed == 1
     assert (receipt["id"], receipt["digest"]) == (retry.id, retry.digest)
     assert server.unattended(to) == "1"
@@ -265,6 +280,31 @@ def test_a_read_whose_issuer_raises_raises_the_issuer_s_error(server, seats):
         Client(server.api, failing([], down), principal=ana).read(from_, {"seat": from_})
 
     assert raised.value is down
+
+
+def test_no_frame_a_refused_act_or_a_failed_read_shows_holds_the_token(server, seats):
+    """No frame that outlives an attempt holds the token, so a log that shows each frame's locals
+    shows none of it.
+
+    Scenario: ana, with the server's own token, sends as a seat she does not attend, and reads
+    something no read names; then she reads her own seat with a token the server never issued.
+
+    Expected behavior:
+    - each raises, and nothing of the token it carried is in what a traceback with its locals shows.
+    """
+    ana, from_, to = seats
+    client = Client(server.api, lambda: server.token, principal=ana)
+    unknown = Client(server.api, unissued, principal=ana)
+
+    with pytest.raises(MunusError) as acted:
+        client.send("agent/nobody-here", to, "status?")
+    with pytest.raises(MunusError) as read:
+        client.read(from_, {"nothing": from_})  # type: ignore[arg-type]
+    with pytest.raises(Unauthenticated) as refused:
+        unknown.read(from_, {"seat": from_})
+
+    assert server.token not in shown(acted.value) + shown(read.value)
+    assert unissued() not in shown(refused.value)
 
 
 def test_a_token_read_from_a_file_is_sent_without_its_newline(server, seats):

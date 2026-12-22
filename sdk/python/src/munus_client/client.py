@@ -57,7 +57,9 @@ The token is read from the callable the caller gives at every attempt, so that a
 is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent, or
 leaves an act unsure where an attempt before it may have landed, as an issuer that raises does; in
 development the principal is stated in `munus-principal`, which the server believes
-there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
+there alone. The client keeps no token between calls, and no frame that outlives an attempt holds
+one: a traceback shown with its locals shows it only of an error raised inside the attempt itself,
+whose frames read it. Of what its calls answered, it keeps only
 what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
 has ended: the receipt that `again` of this client answers of it, however an earlier `again`
 ended (`Client.settled`), so that the turn counts as ended. An attend that another client, or a
@@ -378,20 +380,7 @@ class Client:
         while True:
             asked = 0.0
             try:
-                token = self.token()
-            except Exception as error:
-                # The caller's issuer failed, and this attempt sends nothing; where an attempt
-                # before it may have landed, the act is unsure, its retry kept, so that it is never
-                # made again as a new act. The error's words may quote what it was minting: its
-                # class is named alone, and the error is kept as the cause.
-                if landed:
-                    raise Unsure(
-                        retry,
-                        f"the token could not be read ({type(error).__name__}), after an attempt that may have landed",
-                    ) from error
-                raise
-            try:
-                status, problem, answer, asked = self._attempt("acts", retry.body, token)
+                status, problem, answer, asked = self._attempt("acts", retry.body, self._issued(retry, landed))
             except _NoAnswer as missing:
                 landed = landed or missing.sent
                 why = missing.why
@@ -433,6 +422,22 @@ class Client:
                 raise Unsure(retry, why)
             time.sleep(waited)
             pause = min(pause * 2, self.longest)
+
+    def _issued(self, retry: Retry | None = None, landed: bool = False) -> str:
+        """The token the caller's issuer gives for one attempt, read in a frame of its own and
+        handed straight to the attempt, so that no frame that outlives the attempt holds it. Where
+        the issuer raises, this attempt sends nothing: an act, `retry`, an attempt of which may have
+        landed before it (`landed`), is then unsure, its retry kept so that it is never made again
+        as a new act, naming the error's class alone, since its words may quote what it was minting,
+        and raised from it; else the issuer's own error is raised as it is."""
+        try:
+            return self.token()
+        except Exception as error:
+            if retry is not None and landed:
+                raise Unsure(
+                    retry, f"the token could not be read ({type(error).__name__}), after an attempt that may have landed"
+                ) from error
+            raise
 
     def send(
         self,
@@ -825,9 +830,8 @@ class Client:
         ends = time.monotonic() + self.deadline + hold
         while True:
             asked = 0.0
-            token = self.token()
             try:
-                status, problem, answer, asked = self._attempt(route, body, token, hold=hold)
+                status, problem, answer, asked = self._attempt(route, body, self._issued(), hold=hold)
             except _NoAnswer as missing:
                 if missing.nowhere:
                     raise Unreachable(missing.why) from None
