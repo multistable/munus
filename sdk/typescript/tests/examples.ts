@@ -117,7 +117,7 @@ of<Wire.output.Output>()({"ok":true,"command":"describe","args":{"name⁦":"\u20
 of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/turn_ended","status":409,"title":"The act or the pull named a turn that has ended.","code":"refused","reason":"turn_ended","details":{},"fix":"Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`.","detail":"The turn `first` ended at its attend.","instance":"/v1/spaces/dev/signals"});
 of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","details":{},"fix":"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`.","rule":"limit for a pair","next_actions":[]});
 
-// read: 10 valid and 1 newer example(s).
+// read: 11 valid and 1 newer example(s).
 ({"as":{"seat":"agent/bo"},"of":{"task":"t1"}}) satisfies Wire.read.Read;
 ({"as":{"seat":"agent/bo"},"of":{"head":"agent/bo"}}) satisfies Wire.read.Read;
 ({"as":{"seat":"agent/bo"},"of":{"seat":"agent/bo"}}) satisfies Wire.read.Read;
@@ -128,6 +128,7 @@ of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status
 ({"as":{"seat":"review/cases"},"of":{"hold":"hold-1"}}) satisfies Wire.read.Read;
 ({"as":{"seat":"agent/ana"},"of":{"card":"agent/bo"}}) satisfies Wire.read.Read;
 ({"as":{"seat":"person/ana"},"of":{"gated":"g1"}}) satisfies Wire.read.Read;
+({"as":{"seat":"agent/run"},"of":{"door":"hold-3"}}) satisfies Wire.read.Read;
 of<Wire.read.Read>()({"as":{"seat":"agent/bo"},"of":{"task":"t1"},"grade":"envelope"});
 
 // receipt: 12 valid and 1 newer example(s).
@@ -160,7 +161,7 @@ of<Wire.retry.Retry>()({"server":"https://munus.example:443","space":"dev","id":
 ({"reply":"gone"}) satisfies Wire.rung.Rung;
 of<Wire.rung.Rung>()({"reply":"taken","run":"r7"});
 
-// seen: 22 valid and 6 newer example(s).
+// seen: 24 valid and 6 newer example(s).
 ({"task":{"position":"waiting","unattended":true}}) satisfies Wire.seen.Seen;
 ({"task":{"position":"closed","ending":"completed","detail":"attention","unattended":false}}) satisfies Wire.seen.Seen;
 ({"task":{"position":"closed","ending":"expired","unattended":false}}) satisfies Wire.seen.Seen;
@@ -183,6 +184,8 @@ of<Wire.rung.Rung>()({"reply":"taken","run":"r7"});
 ({"gated":{"state":"waiting","waits":"apply","expires":"90000","plan":{"digest":"sha256:cf828983a068fe8689526106cac36a8d43635bdd697ddd35d6a6bbac590e75d4","count":"2","selection":"sha256:169dfacf523477021bc896ac9c8ca4565a3f03fb6fca29a45e11569d59bb19be","epoch":"1","form":{"as":{"seat":"person/ana"},"to":["agent/bo","agent/cy"],"content":"sha256:c9747f4933931b56de4bf58895601db9f2cae3146803477a78f9f8da62949e7b","epoch":"1","stated":[["context","pause"]]}},"text":"Pause new work until Monday."}}) satisfies Wire.seen.Seen;
 ({"gated":{"state":"a_later_state","waits":"approval","expires":"86400"}}) satisfies Wire.seen.Seen;
 ({"gated":{"state":"ended","ending":"selection_cap","waits":"apply","expires":"86400"}}) satisfies Wire.seen.Seen;
+({"door":{"state":"unreached","outstanding":[["task-41","20"]],"wait":"30","push":false,"waiting":"3","oldest":"3600","attempt":"20","next":"1800050400"}}) satisfies Wire.seen.Seen;
+({"door":{"state":"present","outstanding":[],"wait":"30","push":false,"waiting":"0","attempt":"0"}}) satisfies Wire.seen.Seen;
 of<Wire.seen.Seen>()({"task":{"position":"waiting","unattended":true,"showings":"1"}});
 of<Wire.seen.Seen>()({"seat":{"unattended":"2","gated":"0","vacant":false}});
 of<Wire.seen.Seen>()({"head":{"items":[{"word":"task","fact":"t1","revision":"4"}],"shown":"1"}});

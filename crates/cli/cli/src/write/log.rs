@@ -198,6 +198,7 @@ impl Logs for Log {
             | Event::FollowerFailed(_)
             | Event::TellerFailed(_)
             | Event::BellRefused(_)
+            | Event::BellUnanswered(_)
             | Event::WakeRefused(_)
             | Event::CallFailed(_)
             | Event::CallerUnseated(_)
