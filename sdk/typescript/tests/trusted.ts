@@ -5,7 +5,8 @@
  * and whose `MUNUS_TEST_AUTHORITY` names the folder that holds it and its key; the suite's pattern
  * does not run it alone. A front the authority certifies is called as over `http`; one whose
  * certificate is for another name, or out of its dates, is `Untrusted` at once, sent nothing and
- * never sent again; and a pull so refused owes nothing to its turn's duty.
+ * never sent again, unless an attempt before it may have landed; and a pull so refused owes nothing
+ * to its turn's duty.
  */
 
 import assert from "node:assert/strict";
@@ -163,6 +164,61 @@ test("a pull refused for its certificate owes nothing to the duty", async () => 
     assert.deepEqual(calls(proxy.bodies), [["attend", [turn.name]]]);
     assert.equal(turn.ended, true);
   } finally {
+    await front.close();
+    await proxy.close();
+  }
+});
+
+/**
+ * An act whose certificate is refused after an attempt that may have landed is unsure, not
+ * untrusted: the refusal says nothing of the attempt before it. So is `again` of its retry, which
+ * starts from an attempt that may have landed.
+ *
+ * Scenario: a front whose certificate the authority issued for this machine, before a proxy that
+ * holds the server's answers, before the suite's server; ana, her timeout 100 ms, registers at her
+ * seat through it; once the server has answered the call, the front serves a certificate for
+ * another name; then ana sends the act's retry again through the same front.
+ *
+ * Expected behavior:
+ * - the act is `Unsure`, its retry the act's, its `why` naming `ERR_TLS_CERT_ALTNAME_INVALID` and
+ *   an attempt that may have landed;
+ * - `again` of that retry is `Unsure` too, holding the same retry.
+ */
+test("a certificate refused after an attempt that may have landed leaves the act unsure", async () => {
+  const issuer = await trusted();
+  const proxy = await Proxy.start(server().api, 0);
+  const { promise: gate, resolve: open } = Promise.withResolvers<void>();
+  proxy.gate = gate;
+  const front = await Front.start(proxy.url, leafOf(issuer));
+  try {
+    const ana = new Client({
+      server: `https://127.0.0.1:${new URL(front.url).port}`,
+      token: () => server().token,
+      principal: "ana",
+      timeout: 100,
+      deadline: 2000,
+      pause: 10,
+      longest: 50,
+    });
+    const acting = ana.register("agent/ana").then(
+      () => null,
+      (error: unknown) => error,
+    );
+    await proxy.answered(1);
+    front.serve(leafOf(issuer, { names: ["other.example"] }));
+    const act = await acting;
+    assert.ok(unsure(act), String(act));
+    const again = await ana.again(act.retry).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+    assert.match(act.why, /ERR_TLS_CERT_ALTNAME_INVALID/u);
+    assert.match(act.why, /after an attempt that may have landed/u);
+    assert.ok(unsure(again), String(again));
+    assert.equal(again.retry.id, act.retry.id);
+  } finally {
+    open();
     await front.close();
     await proxy.close();
   }

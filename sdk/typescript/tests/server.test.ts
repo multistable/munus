@@ -183,8 +183,8 @@ test("a server written https is called at any host, and http at a host that pars
  *
  * Scenario: the constructor given `http://localhost.example`, `http://127.0.0.1.example`, a user's
  * part before `localhost`, `localhost` as a user's part before another host, an empty query, an
- * empty fragment, a path of a dot, a backslash for the slashes, and `https` with a user's part
- * or a control character at its end.
+ * empty fragment, a path of a dot, a backslash for the slashes, a space at the end, and `https`
+ * with a user's part or a control character at its end.
  *
  * Expected behavior:
  * - each throws `RangeError`, saying what a server is.
@@ -199,6 +199,7 @@ test("a URL that only looks like this machine, or that its parse would change, i
     "http://127.0.0.1:7117/#",
     "http://127.0.0.1:7117/./",
     "http:\\\\localhost:7117",
+    "http://127.0.0.1:7117 ",
     "https://ana@munus.example",
     "https://munus.example\u0001",
   ];

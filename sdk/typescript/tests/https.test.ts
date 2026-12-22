@@ -111,11 +111,14 @@ function tested(file: string, more: Readonly<Record<string, string>>): Promise<[
   const environment: Record<string, string | undefined> = { ...process.env, ...more };
   // A child of a test file that the runner started would report to that runner, not run its own.
   delete environment["NODE_TEST_CONTEXT"];
+  // Bounded under the parent test's 60 s: the child's own runner ends a test at 30 s and then
+  // stops the servers it started; a child past 45 s in all is ended here, still within the parent.
+  // A child ended by a signal could leave its `munus serve` running, so its runner ends it first.
   return new Promise((resolve) => {
     execFile(
       process.execPath,
-      ["--test", "--test-timeout=60000", file],
-      { env: environment, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 },
+      ["--test", "--test-timeout=30000", file],
+      { env: environment, timeout: 45_000, maxBuffer: 16 * 1024 * 1024 },
       (error, stdout, stderr) => {
         const code = error === null ? 0 : typeof error.code === "number" ? error.code : 1;
         resolve([code, `${stdout}${stderr}`]);
