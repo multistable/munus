@@ -10,5 +10,10 @@ server.ready
   clock: held
   identity: stated by the caller: development
   token: dev_0123456789abcdef0123456789abcdef
+  next:
+    munus register --data FOLDER/kept --port PORT --space kit
+      Start a session at this server
+    munus rule agent --data FOLDER/kept --port PORT --space kit --owner owner --eligible any --scope key
+      Until the owner rules so, only the first key to start a session is admitted to `agent`: run this before a second key starts. This development server takes each caller's word, so anyone who can read its token is admitted
 server.stopped
   why: terminated
