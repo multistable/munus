@@ -67,11 +67,13 @@ fn copied(from: &Path, to: &Path) {
 /// declares `agent`, ana and bo register, and ana sends bo two messages, each opening a task; the
 /// server is stopped by `SIGINT`, and the store's files that stand, `ledger` and any `ledger-wal`
 /// and `ledger-shm`, are copied together. Started again, ana sends three more, each opening a
-/// task; it is stopped. The copy is put back together in place of the store's files, the file
-/// `anchor` left as it stands, and the server started again: ana sends two more, and bo reads the
-/// first task made after the copy, by the id the log gave it.
+/// task; it is killed, as a crash would end it, which leaves its write-ahead log beside the store.
+/// The copy is put back together in place of the store's files, those the killed run left and the
+/// copy does not hold removed, the file `anchor` left as it stands, and the server started again:
+/// ana sends two more, and bo reads the first task made after the copy, by the id the log gave it.
 ///
 /// Expected behavior:
+/// - the killed run leaves `ledger-wal` beside the store;
 /// - the start on the copy says it is ready;
 /// - the two sends open two tasks, each under an id none of the five tasks made before had;
 /// - they land at the revisions the first two tasks made after the copy were opened at;
@@ -93,12 +95,13 @@ fn a_store_put_back_beside_its_kept_anchor_makes_no_id_twice_and_issues_lost_rev
     stopped(first);
     copied(&data, &copy);
 
-    let second = Running::start(&words);
+    let mut second = Running::start(&words);
     for n in 3..=5 {
         second.client("ana").act(&dev(), &send(n)).unwrap();
     }
     let after_the_copy = landed(&second, 3);
-    stopped(second);
+    second.killed();
+    let left = data.join("ledger-wal").exists();
     copied(&copy, &data);
 
     let third = Running::start(&words);
@@ -113,6 +116,7 @@ fn a_store_put_back_beside_its_kept_anchor_makes_no_id_twice_and_issues_lost_rev
     );
     let lost = third.client("bo").read(&dev(), &read).unwrap();
 
+    assert!(left, "the killed run left no write-ahead log");
     assert!(ready.is_some(), "{}", third.err());
     let made: Vec<&str> = (before_the_copy.iter().chain(&after_the_copy))
         .map(|(task, _)| task.as_str())
