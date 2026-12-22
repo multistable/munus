@@ -21,7 +21,7 @@ export {
   unreachable,
   unsure,
 } from "./errors.ts";
-export type { Kind } from "./errors.ts";
+export type { Failure, Kind } from "./errors.ts";
 export { canonical, digestOf, digestOfPlan } from "./digest.ts";
 export { Retry } from "./retry.ts";
 export type { Kept } from "./retry.ts";

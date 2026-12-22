@@ -55,8 +55,9 @@ package, and `gen.ts` alone may write to the console.
 
 A call fails with one of five errors under `MunusError`, each saying what
 happened, `why`, and what to do next, `fix`, as fields. A program that
-handles every kind switches on `error.kind`, a closed sum, with no default
-arm; one that handles one kind asks its predicate, such as `unsure(error)`,
+handles every kind switches on the `kind` of a `Failure`, the closed sum of
+the five, with no default arm, each arm reading its own fields; one that
+handles one kind asks its predicate, such as `unsure(error)`,
 which knows an error of another copy of the package where `instanceof` does
 not. A caller's mistake found before anything is sent is a `RangeError` or a
 `TypeError`, never one of the five.

@@ -32,6 +32,7 @@ import type {
   Carding,
   ClientOptions,
   Code,
+  Failure,
   Json,
   Kept,
   Kind,
@@ -107,28 +108,49 @@ export async function cardAndAct(
   return [await runtime.card(hold, carding), await runtime.act(act)];
 }
 
-/** What a program does with each kind of failure, by `kind`, and by each kind's own predicate. */
-export function handled(error: unknown): string {
-  if (!(error instanceof MunusError)) {
-    return "not munus's";
-  }
-  const kind: Kind = error.kind;
-  switch (kind) {
+/** The five kinds of failure, in the order a program's `switch` names them. */
+export const KINDS: readonly Kind[] = [
+  "refused",
+  "unsure",
+  "unauthenticated",
+  "not_the_shape",
+  "unreachable",
+];
+
+/** What a program does with each kind of failure, by its `kind`, each arm reading its own fields. */
+export function handled(failure: Failure): string {
+  switch (failure.kind) {
     case "refused":
-      return refused(error) ? error.reason : "";
+      return failure.reason;
     case "unsure":
-      return unsure(error) ? JSON.stringify(error.retry) : "";
+      return failure.retry.id;
     case "unauthenticated":
-      return unauthenticated(error) ? error.fix : "";
+      return failure.fix;
     case "not_the_shape":
-      return notTheShape(error) ? String(error.status) : "";
+      return String(failure.status);
     case "unreachable":
-      return unreachable(error) ? error.why : "";
+      return failure.why;
   }
 }
 
+/** A failure a call rejected with, as `MunusError` knows it, or `undefined` where it is none. */
+export function failureOf(error: unknown): Failure | undefined {
+  if (!(error instanceof MunusError)) {
+    return undefined;
+  }
+  if (refused(error) || unsure(error) || unauthenticated(error)) {
+    return error;
+  }
+  return notTheShape(error) || unreachable(error) ? error : undefined;
+}
+
+/** An act left unsure, sent again as its `fix` says. */
+export async function settled(client: Client, error: Unsure): Promise<Wire.receipt.Receipt> {
+  return client.again(error.retry);
+}
+
 /** An unsure act's retry kept as text, read back, and each failure the client makes. */
-export function failures(text: string): [Kept, MunusError[]] {
+export function failures(text: string): [Kept, Failure[]] {
   const kept: Kept = Retry.fromJSON(text);
   return [
     kept,

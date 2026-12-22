@@ -21,6 +21,12 @@ const MARK = Symbol.for("munus.error");
 /** The kind of a failure of a call: one of five, each the kind of one class. */
 export type Kind = "refused" | "unsure" | "unauthenticated" | "not_the_shape" | "unreachable";
 
+/**
+ * What a call fails with: one of the five errors, a closed sum whose `kind` a `switch` names in
+ * full, each arm reading its own fields.
+ */
+export type Failure = Refused | Unsure | Unauthenticated | NotTheShape | Unreachable;
+
 /** A call to munus that came to no answer of the shape it asked for: one of five kinds. */
 export abstract class MunusError extends Error {
   /** Which of the five it is: a `switch` over it names each. */

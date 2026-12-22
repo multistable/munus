@@ -31,6 +31,7 @@ ESM with no dependency at run time, a pnpm project of its own; it speaks munus's
 
 Owns:
 
+- **failure**: what a call fails with, one of five errors, `Failure`, a closed sum on its `kind`.
 - **retry**: an act left unsure, its bytes as first sent, its id and digest, held by `Unsure`, sent again by `Client.again`, which `toJSON` keeps as text.
 
 Reads from below: act, signal, read, receipt, problem, reason, code, digest, as the wire names them.

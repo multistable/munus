@@ -21,7 +21,7 @@ import {
   unreachable,
   unsure,
 } from "../src/errors.ts";
-import type { Kind } from "../src/errors.ts";
+import type { Failure, Kind } from "../src/errors.ts";
 import { Retry } from "../src/retry.ts";
 
 /** The problem the plane answers a send to a seat that is not held. */
@@ -121,20 +121,20 @@ const RETRY = new Retry({
   body: "{}",
 });
 
-/** What a program does with each kind of failure: one arm of a `switch` over `kind` each. */
+/** What a program does with each kind of failure: one arm of a `switch` over `kind` each, reading its own fields. */
 // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- an error, whose fields `Error` leaves mutable
-function handled(error: MunusError): string {
-  switch (error.kind) {
+function handled(failure: Failure): string {
+  switch (failure.kind) {
     case "refused":
-      return "branch on its reason";
+      return `branch on ${failure.reason}`;
     case "unsure":
-      return "send its retry again";
+      return `send ${failure.retry.id} again`;
     case "unauthenticated":
-      return "give another token";
+      return `give another token: ${failure.why}`;
     case "not_the_shape":
-      return "check the server's URL";
+      return `check the server's URL: ${failure.status}`;
     case "unreachable":
-      return "make the call again";
+      return `make the call again: ${failure.why}`;
   }
 }
 
@@ -152,7 +152,7 @@ function handled(error: MunusError): string {
  * - the unsure act holds its retry and says to send it again with `again`.
  */
 test("each failure is one of five kinds, and says what happened and what to do as fields", () => {
-  const errors: readonly MunusError[] = [
+  const errors: readonly Failure[] = [
     new Refused(NOT_HELD),
     new Unsure(RETRY, "no whole answer"),
     new Unauthenticated("the server did not take the call's token, read twice"),
