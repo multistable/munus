@@ -21,7 +21,7 @@ use kernel::shape::parties::{Attributes, Principal};
 use kernel::shape::rules::Clause;
 use store::{Anchor, Anchored, Beside, Era, Ledger};
 
-use crate::machine::{Failed, Machine};
+use crate::machine::{Failed, Machine, Unreserved};
 
 /// The attributes asserted for a conversation the seam asserts nothing for: a read's, a signal's
 /// and each of the plane's own steps.
@@ -77,6 +77,15 @@ impl Halt {
     }
 }
 
+impl From<Unreserved> for Halt {
+    fn from(unreserved: Unreserved) -> Self {
+        match unreserved {
+            Unreserved::Moved => Self::Moved,
+            Unreserved::Anchor(error) => error.into(),
+        }
+    }
+}
+
 impl From<store::Error> for Halt {
     fn from(error: store::Error) -> Self {
         Self::Failed(Failed::Store(error))
@@ -95,7 +104,7 @@ pub(crate) struct Asking<'a> {
     pub(crate) asserted: &'a Attributes,
     /// The store's time.
     pub(crate) now: Time,
-    /// The anchor as it stood.
+    /// The anchor as the machine held it, each count at the ids made.
     pub(crate) anchored: Anchored,
     /// The era and the head the first read found.
     pub(crate) pinned: Option<(Era, Bookmark)>,
@@ -128,8 +137,8 @@ pub(crate) struct Stood {
 }
 
 impl Asking<'_> {
-    /// The anchor's count of made ids of the kind `word` in `space`, as it stood when the
-    /// conversation began.
+    /// The count of made ids of the kind `word` in `space` as the machine held it when the
+    /// conversation began: the ids made, from which the next is made.
     pub(crate) fn count(&self, space: &Space, word: &Name) -> u64 {
         (self.anchored.counts)
             .get(&(space.clone(), word.clone()))
@@ -211,7 +220,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// What a conversation as `acting`, for which the seam asserts `asserted`, at `now` reads at,
-    /// before its first read: the anchor as it stands, and nothing pinned or handed.
+    /// before its first read: the anchor as the machine holds it, each count at the ids made
+    /// (`machine/block.rs`), and nothing pinned or handed.
     ///
     /// # Errors
     ///
@@ -226,7 +236,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             acting,
             asserted,
             now,
-            anchored: self.anchor.read().await?,
+            anchored: self.anchored().await?,
             pinned: None,
             handed: BTreeMap::new(),
             charter: None,

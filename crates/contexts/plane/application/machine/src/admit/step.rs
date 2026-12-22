@@ -6,21 +6,20 @@
 //! to each measure; what it serves; the work it is; the turns it opens, moves
 //! or ends, each spelled with what the store finds it by and over the turn read under its key; and
 //! the signals it rests on, by the time of each the kernel names and by the bytes of each cursor
-//! and each heartbeat the conversation read. And what the anchor moves past before the step is committed: each count of made ids past
-//! the ids the conversation handed, and the space's highest revision issued past the step's last
-//! (§1.1; §9, clause 3).
+//! and each heartbeat the conversation read. Before the step is committed, the ids the
+//! conversation handed are claimed, and the anchor moves a block ahead where the step passes a
+//! mark (§1.1; §9, clause 3; `machine/block.rs`).
 
 use kernel::ledger::keys::{self, With};
 use kernel::saying::{task, turn};
 use kernel::seats::{read, region};
 use kernel::shape::ask::{Answers, Verdict, kind};
-use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name, Revision, Signal};
+use kernel::shape::ledger::{Bookmark, Entry, Fact, Id, Name, Signal};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Role;
 use kernel::shape::turn::Turn;
 use store::{
-    Advance, Anchor, Appended, Beside, Commit, Count, Error, Guard, Ledger, Recorded, Step,
-    TurnOver, ValueOver,
+    Anchor, Appended, Beside, Commit, Error, Guard, Ledger, Recorded, Step, TurnOver, ValueOver,
 };
 
 use crate::answer::{as_message, as_role};
@@ -75,22 +74,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(step)
     }
 
-    /// Lands `step`, which the conversation `asking` decided: the anchor moves past what it made,
-    /// then the step is committed, and the head after it is answered.
+    /// Lands `step`, which the conversation `asking` decided: the ids it made are claimed, and
+    /// the anchor moves a block past them, and past the step's last revision, where the step
+    /// passes a mark (`machine/block.rs`); then the step is committed, and the head after it is
+    /// answered.
     ///
     /// # Errors
     ///
-    /// [`Halt::Moved`] where another writer moved the anchor past this decision, the head moved, or
-    /// the store refuses the step as behind in time; unsure, where the commit was made and not
-    /// answered; and the store's or the anchor's error.
+    /// [`Halt::Moved`] where another landing claimed the ids first, another writer moved the
+    /// anchor past a mark, the head moved, or the store refuses the step as behind in time; unsure,
+    /// where the commit was made and not answered; and the store's or the anchor's error.
     pub(crate) async fn landing(&self, asking: &Asking<'_>, step: Step) -> Result<Bookmark, Halt> {
-        match self.anchor.advance(self.advance(asking, &step)).await {
-            Ok(_) => {}
-            // Another writer moved the anchor past what this decision would: its step landed or
-            // is landing, so the head has moved, or will, under this decision.
-            Err(Error::AdvanceBehind) => return Err(Halt::Moved),
-            Err(error) => return Err(error.into()),
-        }
+        let space = &self.setting.space;
+        let read = |word: &_| asking.count(space, word);
+        self.reserving(&asking.handed, read, &step).await?;
         match self.store.commit(step).await {
             Ok(Commit::Landed(at)) => {
                 self.nudger.nudge(&self.setting.space);
@@ -224,41 +221,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 message: None,
             }),
             // jscpd:ignore-end
-        }
-    }
-
-    /// What the anchor moves past before `step` is committed: each count of made ids the
-    /// conversation handed past, and the space's highest revision issued, where either moves.
-    pub(crate) fn advance(&self, asking: &Asking<'_>, step: &Step) -> Advance {
-        let space = &self.setting.space;
-        let counts = (asking.handed.iter())
-            .filter_map(|(word, most)| {
-                let stands = asking.count(space, word);
-                let next = stands.saturating_add(u64::from(*most));
-                (next > stands).then(|| Count {
-                    space: space.clone(),
-                    kind: word.clone(),
-                    next,
-                })
-            })
-            .collect();
-        let stands = asking
-            .anchored
-            .issued
-            .get(space)
-            .copied()
-            .unwrap_or(Revision(0));
-        let issued = (step.entries.last())
-            .map(|last| last.at.revision)
-            .filter(|last| *last > stands)
-            .map(|last| (space.clone(), last))
-            .into_iter()
-            .collect();
-        Advance {
-            era: None,
-            generations: Vec::new(),
-            counts,
-            issued,
         }
     }
 }
