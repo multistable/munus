@@ -17,9 +17,10 @@
  * each seat it registered began, which its acts as that seat say they are made under.
  *
  * Every call takes the caller's `AbortSignal`. Times the client keeps are milliseconds; times the
- * wire keeps, a deadline or a wait's seconds, are the wire's seconds. A wait the server holds asks,
- * at each attempt after its first, for the whole seconds left of it (`called`), so that a wait whose
- * connection drops ends within its own time, as the Rust client's does.
+ * wire keeps, a deadline or a wait's seconds, are the wire's seconds. A wait states its seconds at
+ * every attempt, 60 where none are given, as the Rust client does: all of them at its first, and
+ * the whole seconds left of them after (`called`), so that a wait whose connection drops ends
+ * within its own time.
  */
 
 import { begun, cardOf, doorOf, madeAs, ruleDeclared, sendDeclared, underOf } from "./acts.ts";
@@ -69,7 +70,10 @@ export interface CallOptions {
 
 /** What a wait takes beside: how long the server holds it, in the wire's seconds. */
 export interface WaitOptions extends CallOptions {
-  /** The seconds the server holds the wait, the server's 60 where none are given, 0 answered at once. */
+  /**
+   * The seconds the server holds the wait, a whole number from 0 to 300, 60 where none are given,
+   * 0 answered at once; any other is refused, `RangeError`, before anything is sent.
+   */
   readonly seconds?: number;
 }
 
@@ -89,8 +93,11 @@ export interface ChangeOptions extends WaitOptions {
 /** What a wait answers: the wire's `Waited`, and, where an answer ended the one task it sees, that message. */
 export type WaitedWithAnswer = Waited & { answer?: MessageSeen };
 
-/** How long the server holds a wait that states no seconds, in its seconds. */
+/** How long a wait given no seconds is held, in the wire's seconds: the server's own. */
 const WAIT = 60;
+
+/** The most seconds the server holds a wait. */
+const LONGEST_WAIT = 300;
 
 /** What every act takes beside: the id it is sent under, made by the client where none is given. */
 export interface ActOptions extends CallOptions {
@@ -450,7 +457,11 @@ export class Client {
    * answers at once where the task already changed, so a reply between two waits is never lost.
    */
   async waitChanged(seat: string, task: string, options: ChangeOptions): Promise<Waited> {
-    const past = ["until=changed", `joined=${options.joined}`, `position=${options.position}`];
+    const past = [
+      "until=changed",
+      `joined=${options.joined}`,
+      `position=${encodeURIComponent(options.position)}`,
+    ];
     const answered = await this.#waited(seat, { task }, options, past);
     return answered;
   }
@@ -463,12 +474,12 @@ export class Client {
     more: readonly string[],
   ): Promise<WaitedWithAnswer> {
     const held = options.seconds ?? WAIT;
-    const route = (seconds: number): string => {
-      // The first attempt asks for what the caller gave, nothing where it gave none.
-      const given = options.seconds === undefined && seconds === held ? [] : [`seconds=${seconds}`];
-      const query = [...given, ...more].join("&");
-      return query === "" ? "waits" : `waits?${query}`;
-    };
+    if (!Number.isInteger(held) || held < 0 || held > LONGEST_WAIT) {
+      throw new RangeError(
+        `\`seconds\` is a whole number from 0 to ${LONGEST_WAIT}, and ${held} is not`,
+      );
+    }
+    const route = (seconds: number): string => `waits?${[`seconds=${seconds}`, ...more].join("&")}`;
     const shape = JSON.stringify({ as: madeAs(as), of });
     const answer = await called(this.#calling, route, shape, held * 1000, options.signal);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client validates no answer, as the Python client does: the server's tests hold its shapes

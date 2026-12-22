@@ -457,3 +457,94 @@ test("a wait of 300 s dropped asks for the seconds left", async () => {
     await proxy.close();
   }
 });
+
+/**
+ * A wait given no seconds is a wait of sixty seconds, stated on its first attempt as on every
+ * other.
+ *
+ * Scenario: ana's task to bo is answered; she waits on it through a proxy, giving no seconds, and
+ * the server answers at once, the task having ended.
+ *
+ * Expected behavior:
+ * - the wait answers `ended`;
+ * - the first call the proxy heard, the wait, asks for 60 seconds.
+ */
+test("a wait given no seconds asks for sixty", async () => {
+  const [ana, from, bo, to] = await seats();
+  const task = await opened(ana, from, to);
+  await bo.take(to, task);
+  await bo.answer(to, task, "done");
+  const proxy = await Proxy.start(server().api, 0);
+  try {
+    const waited = await through(proxy.url, from).waitTask(from, task);
+
+    assert.equal(waited.waited, "ended");
+    assert.equal(asked(proxy.lines[0] ?? ""), 60);
+  } finally {
+    await proxy.close();
+  }
+});
+
+/**
+ * Seconds that are no whole number from 0 to 300 are refused before anything is sent, naming the
+ * argument, as the server would refuse them.
+ *
+ * Scenario: ana waits on her own seat through a proxy, giving -1, 1.5, 301, `Infinity` and `NaN`
+ * seconds in turn.
+ *
+ * Expected behavior:
+ * - each wait fails `RangeError`, its message naming `seconds` and the value given;
+ * - the proxy heard nothing.
+ */
+test("seconds that are no whole number from 0 to 300 are refused before sending", async () => {
+  const [, ana] = await registered(server(), "ana");
+  const proxy = await Proxy.start(server().api, 0);
+  try {
+    const client = through(proxy.url, ana);
+
+    for (const seconds of [-1, 1.5, 301, Infinity, Number.NaN]) {
+      // oxlint-disable-next-line no-await-in-loop -- each value is refused in turn, before sending
+      await assert.rejects(
+        client.waitSeat(ana, { seconds }),
+        (error: unknown) =>
+          error instanceof RangeError &&
+          error.message.includes("`seconds`") &&
+          error.message.includes(String(seconds)),
+      );
+    }
+
+    assert.equal(proxy.lines.length, 0);
+  } finally {
+    await proxy.close();
+  }
+});
+
+/**
+ * A holder's wait states the position it saw as one value of the query, whatever it holds.
+ *
+ * Scenario: bo waits for a change on a task he holds through a proxy, stating a position that
+ * holds `&` and `=`, for no seconds.
+ *
+ * Expected behavior:
+ * - the request line states the position encoded, `position=input_required%26joined%3D9`, and no
+ *   `joined=9` of its own.
+ */
+test("a holder's wait states the position it saw encoded", async () => {
+  const [ana, from, bo, to] = await seats();
+  const task = await opened(ana, from, to);
+  await bo.take(to, task);
+  const proxy = await Proxy.start(server().api, 0);
+  try {
+    const client = through(proxy.url, to);
+
+    await client
+      .waitChanged(to, task, { joined: 1, position: "input_required&joined=9", seconds: 0 })
+      .catch((thrown: unknown) => thrown);
+
+    const [line = ""] = proxy.lines;
+    assert.ok(line.includes("position=input_required%26joined%3D9"), line);
+    assert.ok(!line.includes("&joined=9"), line);
+  } finally {
+    await proxy.close();
+  }
+});
