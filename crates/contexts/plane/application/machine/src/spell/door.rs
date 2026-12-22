@@ -79,14 +79,22 @@ pub fn hands_key(registration: &Id) -> Id {
     Id(format!("hands {}", registration.0))
 }
 
-/// Returns the key the last hand ended at a door's key is written under.
+/// Returns the key the last hand ended at a door's key is written under: [`ended_start`], then
+/// the key's.
 #[must_use]
 pub fn ended_key(registration: &Id, key: &Seat) -> Id {
     Id(format!(
-        "hand {} {}",
-        registration.0,
+        "{}{}",
+        ended_start(registration),
         store::kept::keys::seat(key)
     ))
+}
+
+/// Returns what the key of the last hand ended at each key of a registration's door begins
+/// with, which a read by the start of an id finds them all by.
+#[must_use]
+pub fn ended_start(registration: &Id) -> String {
+    format!("hand {} ", registration.0)
 }
 
 /// Returns the row of a door's hands, by its registration: due when the earliest of them runs out.
