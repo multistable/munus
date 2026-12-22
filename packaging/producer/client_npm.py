@@ -35,6 +35,9 @@ DEPENDING = ("dependencies", "optionalDependencies", "peerDependencies", "bundle
 # The fields that bind a package to a system or a processor, or put a program
 # on `PATH`: the client runs wherever its Node runs, and is no program.
 BINDING = ("os", "cpu", "bin")
+# What `publishConfig` is, whole: the package is public. Where it goes, under
+# which tag and with what provenance are the release's to say, never the file's.
+PUBLISH_CONFIG = {"access": "public"}
 # The fields of the tree's `package.json` that the package carries; the rest,
 # its scripts and its tools, are the repository's.
 PUBLISHED = ("name", "version", "description", "license", "repository", "type", "exports", "files", "sideEffects", "engines", "publishConfig")
@@ -47,7 +50,8 @@ def floor() -> str:
 
 def field_problems(fields: dict, release: Release, version: str, files: list[str]) -> list[str]:
     """What is wrong with `fields`, a manifest, against the release: its name,
-    `version`, `files`, a dependency of any kind, a binding and its Node."""
+    `version`, `files`, a dependency of any kind, a binding, its Node and its
+    `publishConfig`."""
     name = release.npm_name(release.npm_client)
     problems = []
     if fields.get("name") != name:
@@ -61,6 +65,8 @@ def field_problems(fields: dict, release: Release, version: str, files: list[str
     engines = fields.get("engines", {}).get("node") if isinstance(fields.get("engines"), dict) else None
     if engines != floor():
         problems.append(f"its `engines.node` is `{engines}`, and the client runs on `{floor()}`, the pin `node-floor` of `tools/xtask/Cargo.toml`")
+    if fields.get("publishConfig") != PUBLISH_CONFIG:
+        problems.append(f"its `publishConfig` is `{json.dumps(fields.get('publishConfig'))}`, and the client's is `{json.dumps(PUBLISH_CONFIG)}` alone: where the package goes, under which tag and with what provenance are the release's to say, never the file's")
     return problems
 
 

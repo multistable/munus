@@ -34,6 +34,11 @@ const DEPENDING: [&str; 5] = [
 /// program on `PATH`.
 const BINDING: [&str; 3] = ["os", "cpu", "bin"];
 
+/// What the TypeScript client's `publishConfig` is, whole: the package is
+/// public. Where it goes, under which tag and with what provenance are the
+/// release's to say, never its file's.
+const PUBLISH_CONFIG: &str = r#"{"access":"public"}"#;
+
 /// The faults of one npm package's name, version and `files`.
 pub(super) fn package_faults(package: &Value, stated: &Stated) -> Vec<String> {
     let name = text_of(package, "name");
@@ -116,8 +121,8 @@ pub(super) fn chooser_faults(
 
 /// The faults of the TypeScript client's package: those of every package;
 /// `LICENSE` beside `NOTICE` in its `files`; no field of a dependency, of any
-/// kind, and none that binds it; and `engines.node` at `>=` the pin
-/// `node-floor`.
+/// kind, and none that binds it; `engines.node` at `>=` the pin
+/// `node-floor`; and `publishConfig` the access alone.
 pub(super) fn client_faults(client: &Value, stated: &Stated) -> Vec<String> {
     let name = text_of(client, "name");
     let mut faults = package_faults(client, stated);
@@ -146,6 +151,12 @@ pub(super) fn client_faults(client: &Value, stated: &Stated) -> Vec<String> {
     if stated.node_floor.is_empty() || engines != floor {
         faults.push(format!(
             "The npm package `{name}` runs on `engines.node` `{engines}`, and the TypeScript client on `{floor}`, the pin `node-floor` of `tools/xtask/Cargo.toml`"
+        ));
+    }
+    let publish = client.get("publishConfig").unwrap_or(&Value::Null);
+    if publish.to_string() != PUBLISH_CONFIG {
+        faults.push(format!(
+            "The npm package `{name}` states `publishConfig` `{publish}`, and the TypeScript client's is `{PUBLISH_CONFIG}` alone: where the package goes, under which tag and with what provenance are the release's to say, never its file's"
         ));
     }
     faults

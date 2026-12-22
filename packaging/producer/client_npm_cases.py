@@ -127,7 +127,7 @@ def client_npm_cases(release: Release) -> list[tuple[str, bool]]:
         edited = json.dumps({**fields, **change})
         results.append((f"a TypeScript client's `package.json` that {what} is refused", refused(lambda: client_npm_manifest(release, edited), words)))
     unpublished = json.dumps({key: value for key, value in fields.items() if key != "publishConfig"})
-    results.append(("a TypeScript client's `package.json` that states no `publishConfig` is refused", refused(lambda: client_npm_manifest(release, unpublished), "its `publishConfig` is `None`")))
+    results.append(("a TypeScript client's `package.json` that states no `publishConfig` is refused", refused(lambda: client_npm_manifest(release, unpublished), "its `publishConfig` is `null`")))
     with tempfile.TemporaryDirectory() as folder:
         said, failed = Path(folder) / "said.txt", Path(folder) / "failed.txt"
         said.write_text('{"ok": true, "command": "client", "answer": "all well"}\n', encoding="utf-8")
