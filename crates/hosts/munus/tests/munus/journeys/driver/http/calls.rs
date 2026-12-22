@@ -124,6 +124,11 @@ pub(super) fn failed<T>(failure: &Failure) -> Answer<T> {
         | Class::Unauthenticated
         | Class::NotTheShape { .. }
         | Class::Withheld(_) => Answer::Failed(failure.to_string()),
+        // A class a later client adds fails the test, which does not know it.
+        _ => panic!(
+            "the client failed with a class this driver does not know: {:?}",
+            failure.class()
+        ),
     }
 }
 

@@ -38,6 +38,7 @@ What is not on this list promises nothing.
 | `munus-client` | the client crate | stable |
 | `munus-client (Python)` | the Python client, the project `munus-client` on PyPI | stable |
 | `munus-client (TypeScript)` | the TypeScript client, the package `@munus/client` on npm | stable |
+| `store` | the form a server keeps its store in, embedded or on Postgres: its tables, and what the plane wrote in them | stable |
 | `a2a` | [A2A over munus](a2a.md): the paths, what a card and a task say, and the address a caller acts as; its extensions change by [their own rule](a2a.md#extensions) | preview |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
 | `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |
@@ -46,6 +47,8 @@ What is not on this list promises nothing.
 A change names the surfaces it touches by the names in the first column.
 
 The flag `--human` and the variable `MUNUS_OUTPUT`, with its values `json` and `human`, belong to the command line and are stable as names and values. The readable form itself is for people: its wording and its layout promise nothing, and a program reads the JSON.
+
+The store is stable by its own rule, which [a store across releases](store.md#a-store-across-releases) gives in full. A release takes a store that any release before it wrote: what the plane wrote, in every spelling since the first; the embedded store's tables, from the first release's; and the Postgres store's, from their fifth version, the first release's. An upgrade moves a store forward and never back: an embedded store's start moves its tables, and on Postgres `munus migrate` moves them, since a server there refuses an older schema as `schema_unmigrated`. From 0.1.0-alpha.5 on, the first release that marks a store, each start that passes its checks, and each `munus migrate` that applies, raises the store's mark to the release's own spelling; and a release started on a store that a later release marked or moved refuses to start, as `store_ahead`, and writes nothing. The releases before it mark nothing, as [the store page's table](store.md#a-store-across-releases) says, and this page promises nothing of them on a later store. So a release may change the store's form without a bump of the middle number. Going back to an earlier release is the way back `docs/store.md` gives.
 
 ## What a reader of the wire owes
 
@@ -56,6 +59,13 @@ The program's JSON is the wire. A published shape changes only in a way that an 
 - refuses a major version of the format that it does not know.
 
 A shape's major version is the number in its schema's file name, as in `output.v1.json`. It rises only for a change that an older reader could not read. A reader reads the format's major and minor from `munus describe`.
+
+## What a caller of a client owes
+
+A release may add a kind of failure to a client, and a kind added is not a break. So a caller keeps a branch for a kind it does not know:
+
+- every enum that `munus-client` exports, `Class` among them, is `#[non_exhaustive]`, and a `match` on one ends in a wildcard arm under the members it names;
+- a `switch` on the `kind` of the TypeScript client's `Failure` keeps a `default` branch.
 
 ## Deprecation
 

@@ -212,6 +212,11 @@ fn reason(failure: &Failure) -> Option<Open<Reason>> {
         | Class::Transport(_)
         | Class::NotTheShape { .. }
         | Class::Withheld(_) => None,
+        // A class a later client adds fails the test, which does not know it.
+        _ => panic!(
+            "the client failed with a class this test does not know: {:?}",
+            failure.class()
+        ),
     }
 }
 

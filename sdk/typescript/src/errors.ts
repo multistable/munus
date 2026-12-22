@@ -42,8 +42,9 @@ export type Kind =
   | "door_refused";
 
 /**
- * What a call fails with: one of the six errors, a closed sum whose `kind` a `switch` names in
- * full, each arm reading its own fields.
+ * What a call fails with: one of the six errors, whose `kind` a `switch` reads, each arm reading
+ * its own fields. A release may add a kind, so a `switch` keeps a `default` branch for a kind it
+ * does not know, and a kind added is not a break.
  */
 export type Failure = Refused | Unsure | Unauthenticated | NotTheShape | Unreachable | Untrusted;
 
@@ -53,7 +54,10 @@ export type Failure = Refused | Unsure | Unauthenticated | NotTheShape | Unreach
  * door's checks refused, `DoorRefused`.
  */
 export abstract class MunusError extends Error {
-  /** Which kind it is: a `switch` over a `Failure`'s names each of the six. */
+  /**
+   * Which kind it is: a `Failure`'s is one of six today, and a release may add one, so a `switch`
+   * over it keeps a `default` branch.
+   */
   abstract readonly kind: Kind;
   /** What happened, in words that hold no token and no server's URL. */
   readonly why: string;
