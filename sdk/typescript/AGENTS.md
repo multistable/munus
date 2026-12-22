@@ -16,7 +16,7 @@ ESM with no dependency at run time, a pnpm project of its own; it speaks munus's
 - `gen.ts`: writes `src/wire/`, one module of types for each schema, `src/reasons.ts`, and `tests/examples.ts`, from the wire.
 - `src/`: the package: `json.ts`, a JSON value; `index.ts`, the public names and nothing else; `wire/` and `reasons.ts`, generated.
 - `tests/`: the suite, one file for each module; `planted/`, faults held in place for the lint, which nothing imports.
-- `tsconfig.json` checks the sources, the tests and the generator; `tsconfig.build.json` writes `dist/` from `src/` alone; `.oxlintrc.json` names each lint with the rule it holds, and lifts from the generated files alone the sizes and the three rules their form trips.
+- `tsconfig.json` checks the sources, the tests and the generator; `tsconfig.build.json` writes `dist/` from `src/` alone; `.oxlintrc.json` turns on oxlint's correctness, suspicious, pedantic and perf rules as errors, type-aware, with an unused directive an error too, lifts from the generated files alone the sizes and the three rules their form trips, and lets `gen.ts` print.
 
 ## Language
 

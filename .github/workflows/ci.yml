@@ -420,16 +420,16 @@ jobs:
             target
           key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'Cargo.toml', '**/clippy.toml', 'models/*/uv.lock', 'site/pnpm-lock.yaml', 'sdk/typescript/pnpm-lock.yaml') }}
 
-  # The advisories of the dependencies, the crates' and the site's, which need
-  # the network: on the schedule, and when the change touches a manifest, a
+  # The advisories of the dependencies, the crates', the site's and the
+  # TypeScript client's, which need the network: on the schedule, and when the change touches a manifest, a
   # lockfile, the policy or what plans. `verify` stays offline, and its note
   # says that this audit is CI's.
   advisories:
     needs: plan
     if: ${{ contains(needs.plan.outputs.due, 'advisories') }}
     runs-on: ubuntu-24.04
-    # A cold build of cargo-deny, one fetch of the advisory database, and one
-    # request of the npm registry's audit.
+    # A cold build of cargo-deny, one fetch of the advisory database, and a
+    # request of the npm registry's audit for each of the two pnpm lockfiles.
     timeout-minutes: 20
     permissions:
       contents: read
