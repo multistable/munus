@@ -55,8 +55,11 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: never
-  # No job but a publishing one reaches a registry of ours: npm's registry is
-  # an address that nothing listens on, and npm runs offline.
+  # No job but a publishing one reaches a registry of ours, with one
+  # exception: `client-npm` reads npm for the tools of the TypeScript
+  # client's lock, holding no credential and publishing nothing. Elsewhere
+  # npm's registry is an address that nothing listens on, and npm runs
+  # offline.
   npm_config_registry: http://127.0.0.1:9/
   npm_config_offline: "true"
   npm_config_update_notifier: "false"
