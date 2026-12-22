@@ -132,7 +132,7 @@ fn a_file_that_is_there_and_cannot_be_copied_is_an_error() {
 
     let why = made.unwrap_err();
     assert!(why.starts_with("`b.rs`: "), "{why}");
-    let left = held(tree.parent().unwrap());
+    let left = held(&Path::new(env!("CARGO_TARGET_TMPDIR")).join("system-unreadable"));
     assert!(left.is_ok(), "{left:?}");
 }
 
