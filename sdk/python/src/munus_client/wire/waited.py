@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SelectionSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenGated", "GatedSeen", "OpenGatedState", "GatedState", "PlanSeen", "Plan", "MadeAs", "MadeAsSeat", "SeenNothing", "NothingSeen"]
+__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SelectionSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenGated", "GatedSeen", "OpenGatedState", "GatedState", "PlanSeen", "Plan", "MadeAs", "MadeAsSeat", "SeenDoor", "DoorSeen", "OpenDoorState", "DoorState", "SeenNothing", "NothingSeen"]
 
 # What a wait answers, once what it names has ended, asked where it waits for that too, a task waits
 # at the seat it names, the task it names changed where it waits for that, or its deadline has
@@ -27,8 +27,8 @@ OpenWaitedName: TypeAlias = Union["WaitedName", str]
 WaitedName: TypeAlias = Literal["ended", "asked", "waiting", "changed", "not_ended", "nothing"]
 
 # What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`,
-# `hold`, `card`, `gated` or `nothing`.
-Seen: TypeAlias = Union[Union["SeenTask", "SeenMessage", "SeenSeat", "SeenHead", "SeenHold", "SeenCard", "SeenGated", "SeenNothing"], dict[str, Any]]
+# `hold`, `card`, `gated`, `door` or `nothing`.
+Seen: TypeAlias = Union[Union["SeenTask", "SeenMessage", "SeenSeat", "SeenHead", "SeenHold", "SeenCard", "SeenGated", "SeenDoor", "SeenNothing"], dict[str, Any]]
 
 SeenTask = TypedDict(
     "SeenTask",
@@ -298,6 +298,36 @@ MadeAsSeat = TypedDict(
         "seat": str,
     },
 )
+
+SeenDoor = TypedDict(
+    "SeenDoor",
+    {
+        "door": "DoorSeen",
+    },
+)
+
+# What a door's registrant sees of its door (§8.4; §13, the read `{door}`): whether its last hand
+# was answered, its hands outstanding, its wait, and the tasks waiting behind it, how long the
+# oldest has been open, the attempt its keys have come to and when the next falls due.
+DoorSeen = TypedDict(
+    "DoorSeen",
+    {
+        "state": "OpenDoorState",
+        "outstanding": list[list[Any]],
+        "wait": str,
+        "push": bool,
+        "waiting": str,
+        "oldest": NotRequired[str],
+        "attempt": str,
+        "next": NotRequired[str],
+    },
+)
+
+# A member, or the text of a member that this version does not know.
+OpenDoorState: TypeAlias = Union["DoorState", str]
+
+# Whether a door's last hand was answered (§8.4, rule 8; §13, the read `{door}`).
+DoorState: TypeAlias = Literal["present", "unreached"]
 
 SeenNothing = TypedDict(
     "SeenNothing",
