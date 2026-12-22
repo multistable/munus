@@ -213,7 +213,7 @@ fn floor(context: &Context, system: &dyn System, out: &mut dyn Write, err: &mut 
     if let Some(refused) = ci::floor::refused(context, system) {
         return finish(&refused, Format::Text, out, err);
     }
-    let suite = stages::suites::node::Node::new(ci::floor::MEMBER);
+    let suite = stages::suites::node::Node::on_the_floor(ci::floor::MEMBER);
     finish(&suite.run(context, system), Format::Text, out, err)
 }
 

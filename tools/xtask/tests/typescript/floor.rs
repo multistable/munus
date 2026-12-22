@@ -16,15 +16,16 @@ fn on(version: &str) -> Fake {
         .answering("node --version", exits(0, &format!("v{version}\n")))
 }
 
-/// On the Node of the pin, the member's suite runs once, as the stage runs it, though the change
-/// touches no file of it.
+/// On the Node of the pin, the member's suite runs once, as the stage runs it but for
+/// `--test-forbid-only`, which Node 22 does not know, though the change touches no file of it.
 ///
 /// Scenario: in git, a change of `README.md` alone; `node --version` answers `v22.24.0`, the pin
 /// `node-floor`; Node's two cases pass.
 ///
 /// Expected behavior:
 /// - `ci floor` exits 0;
-/// - Node runs the suite once, in `/r/sdk/typescript`, with the stage's arguments.
+/// - Node runs the suite once, in `/r/sdk/typescript`, with the stage's arguments but
+///   `--test-forbid-only`.
 #[test]
 fn on_the_floor_s_node_the_suite_runs_whatever_the_change() {
     let fake = on("22.24.0");
@@ -35,7 +36,7 @@ fn on_the_floor_s_node_the_suite_runs_whatever_the_change() {
     assert_eq!(
         fake.lines("node --test"),
         [format!(
-            "node --test --test-forbid-only --test-timeout=60000 --test-reporter=junit --test-reporter-destination={REPORT} tests/*.test.ts"
+            "node --test --test-timeout=60000 --test-reporter=junit --test-reporter-destination={REPORT} tests/*.test.ts"
         )]
     );
     assert_eq!(

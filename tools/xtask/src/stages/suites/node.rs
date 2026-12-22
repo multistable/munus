@@ -8,7 +8,8 @@
 //!
 //! Node is started with the stage's own arguments alone, never a script of the member's
 //! `package.json`, and without the variables of [`NODE_UNSET`], so that no variable of the caller's
-//! chooses what it runs; a file that holds a test marked `only` fails. A case the run skipped or
+//! chooses what it runs; a file that holds a test marked `only` fails, but on the oldest Node the
+//! member promises, which knows no `--test-forbid-only` ([`Node::on_the_floor`]). A case the run skipped or
 //! left to do is a finding, as a failed one is: the run holds no result of it; and so is a test of
 //! the source that the report holds no case of, a case that passed and is no test of the source,
 //! and a test file that ran no test ([`held`]). A case past the allowance of `TEST-027`
@@ -47,11 +48,28 @@ pub const TESTS: &str = "tests/*.test.ts";
 /// past the allowance of `TEST-027` is not ended by Node, but timed again alone.
 const HANG: u32 = 60_000;
 
-/// The command that runs `target` of the suite as the stage runs it, but that Node writes its
-/// output to the terminal: the command a fix gives to read a failure.
+/// The flag that fails a file holding a test marked `only`, which Node 22 does not know.
+const FORBID_ONLY: &str = "--test-forbid-only";
+
+/// The Node a member's suite runs on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum On {
+    /// The pin `node`, `verify`'s.
+    Pin,
+    /// The oldest Node the member promises, the pin `node-floor`, `ci floor`'s: Node 22, which
+    /// knows no `--test-forbid-only`.
+    Floor,
+}
+
+/// The command that runs `target` of the suite as the stage runs it on `on`, but that Node writes
+/// its output to the terminal: the command a fix gives to read a failure.
 #[must_use]
-pub fn by_hand(target: &str) -> String {
-    format!("node --test --test-forbid-only --test-timeout={HANG} {target}")
+pub fn by_hand(target: &str, on: On) -> String {
+    let forbid = match on {
+        On::Pin => format!(" {FORBID_ONLY}"),
+        On::Floor => String::new(),
+    };
+    format!("node --test{forbid} --test-timeout={HANG} {target}")
 }
 
 /// How long the run of the whole suite may take before it is killed: five of Node's minutes for
@@ -69,6 +87,8 @@ pub const FILE: Duration = Duration::from_secs(120);
 pub struct Node {
     /// The member's folder, from the root, such as `sdk/typescript`.
     project: String,
+    /// The Node it runs on.
+    on: On,
 }
 
 impl Node {
@@ -77,6 +97,18 @@ impl Node {
     pub fn new(project: &str) -> Self {
         Self {
             project: project.to_owned(),
+            on: On::Pin,
+        }
+    }
+
+    /// Returns the stage that runs the tests of the member in `project` on the oldest Node it
+    /// promises, as `ci floor` does. Node 22 knows no `--test-forbid-only`, so a test marked `only`
+    /// is held by the run on the pin `node`, `verify`'s, which CI's job runs first.
+    #[must_use]
+    pub fn on_the_floor(project: &str) -> Self {
+        Self {
+            project: project.to_owned(),
+            on: On::Floor,
         }
     }
 
@@ -88,13 +120,15 @@ impl Node {
     fn invocation(&self, context: &Context, report: &str, chosen: &[&str]) -> Invocation {
         let timeout = format!("--test-timeout={HANG}");
         let destination = format!("--test-reporter-destination={report}");
-        let mut args = vec![
-            "--test",
-            "--test-forbid-only",
+        let mut args = vec!["--test"];
+        if self.on == On::Pin {
+            args.push(FORBID_ONLY);
+        }
+        args.extend_from_slice(&[
             timeout.as_str(),
             "--test-reporter=junit",
             destination.as_str(),
-        ];
+        ]);
         args.extend_from_slice(chosen);
         let invocation = Invocation::new("node", &args, &context.root.join(&self.project));
         NODE_UNSET
@@ -130,7 +164,7 @@ impl Node {
             .unwrap_or(TESTS);
         let fix = format!(
             "Run `{}` in `{}` to read its output, and correct the test or the code.",
-            by_hand(target),
+            by_hand(target, self.on),
             self.project
         );
         Finding::new(Staged::Node, &path, line, &message, &fix)
@@ -299,9 +333,12 @@ impl Stage for Node {
                     ),
                     &format!(
                         "Run `{}` in `{}`, and remove what keeps it from writing its report.",
-                        by_hand(&format!(
-                            "--test-reporter=junit --test-reporter-destination=report.xml {TESTS}"
-                        )),
+                        by_hand(
+                            &format!(
+                                "--test-reporter=junit --test-reporter-destination=report.xml {TESTS}"
+                            ),
+                            self.on
+                        ),
                         self.project
                     ),
                 ));
@@ -343,10 +380,11 @@ impl Node {
                 ));
             }
         };
-        let (unrun, lines, unscanned) = match held::unrun(context, system, &self.project, xml) {
-            Ok((unrun, lines)) => (unrun, lines, None),
-            Err(failed) => (Vec::new(), held::Lines::new(), Some(failed)),
-        };
+        let (unrun, lines, unscanned) =
+            match held::unrun(context, system, (&self.project, self.on), xml) {
+                Ok((unrun, lines)) => (unrun, lines, None),
+                Err(failed) => (Vec::new(), held::Lines::new(), Some(failed)),
+            };
         let mut findings: Vec<Finding> = (failed.iter())
             .map(|case| self.finding(context, &lines, case))
             .chain(

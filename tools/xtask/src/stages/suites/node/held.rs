@@ -63,7 +63,7 @@ pub fn key(name: &str) -> String {
 pub fn unrun(
     context: &Context,
     system: &dyn System,
-    project: &str,
+    (project, on): (&str, super::On),
     xml: &str,
 ) -> Result<(Vec<Finding>, Lines), Outcome> {
     let files = files(context, system, project);
@@ -104,7 +104,7 @@ pub fn unrun(
                 found.push(twin(&file, (first, test.line), said));
             }
             if !ran.contains(&case) {
-                found.push(finding(project, &file, test.line, said));
+                found.push(finding((project, on), &file, test.line, said));
             } else if test.skipped && !left_out.contains(&case) {
                 found.push(marked(&file, test.line, said));
             }
@@ -241,8 +241,8 @@ fn unread(file: &str, name: &str) -> Finding {
 }
 
 /// The finding for the test `name` at `line` of `file`, which the run of `project` did not run, or
-/// ran as a group.
-fn finding(project: &str, file: &str, line: u32, name: &str) -> Finding {
+/// ran as a group, on `on`.
+fn finding((project, on): (&str, super::On), file: &str, line: u32, name: &str) -> Finding {
     let inner = file.strip_prefix(&format!("{project}/")).unwrap_or(file);
     Finding::new(
         Staged::Node,
@@ -253,7 +253,7 @@ fn finding(project: &str, file: &str, line: u32, name: &str) -> Finding {
         ),
         &format!(
             "Run `{}` in `{project}` to read what keeps it out, and let it run as a test with no subtest; a test that must go is removed, with a `Test-Change` trailer that names it",
-            super::by_hand(inner)
+            super::by_hand(inner, on)
         ),
     )
 }

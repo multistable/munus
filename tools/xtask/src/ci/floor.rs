@@ -4,7 +4,7 @@
 //! that pin.
 //!
 //! The command runs the stage of [`MEMBER`] alone, whatever the change, on the Node that `node`
-//! names, and refuses any other Node than the pin's before it runs anything ([`refused`]): it names
+//! names, but for `--test-forbid-only`, which Node 22 does not know, and refuses any other Node than the pin's before it runs anything ([`refused`]): it names
 //! no other Node, so that the leg holds the very version the package's `engines.node` promises,
 //! `>=` the pin (`doctor`). The suite on the Node of the pin `node` is `verify`'s.
 
