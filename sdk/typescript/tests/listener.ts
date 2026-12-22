@@ -20,10 +20,15 @@ export interface Listening {
   readonly close: () => Promise<void>;
 }
 
-/** Starts a listener on `127.0.0.1` that answers each call `answer`. */
-export async function listening(answer: Answer): Promise<Listening> {
+/**
+ * Starts a listener on `127.0.0.1` that answers each call `answer`; or, given several, each call the
+ * next of them, the last for every call after.
+ */
+export async function listening(answers: Answer | readonly Answer[]): Promise<Listening> {
+  const each: readonly Answer[] = "status" in answers ? [answers] : answers;
   let taken = 0;
   const server = createServer((request, response) => {
+    const answer = each[Math.min(taken, each.length - 1)] ?? { status: 500, type: "", body: "" };
     taken += 1;
     request.resume();
     request.once("end", () => {

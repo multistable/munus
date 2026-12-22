@@ -12,6 +12,7 @@ import { Client } from "../src/client.ts";
 import { notTheShape, refused, unauthenticated, unsure } from "../src/errors.ts";
 import { REASONS } from "../src/reasons.ts";
 import { listening } from "./listener.ts";
+import { said } from "./said.ts";
 import { named, registered, served } from "./served.ts";
 
 const server = served();
@@ -96,36 +97,71 @@ test("a call with a token the server does not take is unauthenticated", async ()
   assert.ok(!refused(error));
 });
 
+/** A problem of another service at a path it does not serve, as a framework writes one. */
+const FOREIGN = {
+  status: 404,
+  type: "application/problem+json",
+  body: JSON.stringify({ type: "about:blank", title: "Not Found", status: 404, instance: "/v1" }),
+} as const;
+
 /**
  * A problem that is not munus's, as another service on this machine answers a call it does not
- * serve, is no refusal of the plane: a read is `NotTheShape`, and an act, which an answer of
- * another type may have let land, is `Unsure` once its deadline passes.
+ * serve, is no refusal of the plane: it is `NotTheShape`, at once, for a read and for an act on its
+ * first attempt, since a 4xx of another service recorded nothing.
  *
  * Scenario: a listener that answers every call 404, typed a problem, as a framework does at a path
  * it does not serve: a type, a title and a status, none of the wire's fields; a client of it whose
- * deadline is 300 ms reads a task, then sends an act.
+ * deadline is 2 s reads a task, then sends an act whose id is `c-foreign`.
  *
  * Expected behavior:
- * - the read is `NotTheShape`, of status 404, and no `Refused`;
- * - the act is `Unsure`, holding its retry, and no `Refused`.
+ * - the read is `NotTheShape`, of status 404 and the listener's body, and no `Refused`;
+ * - the act is `NotTheShape` alike, holding no retry and saying nothing of its id;
+ * - the listener took one call of each: nothing was tried again.
  */
 test("a problem that is not munus's is not the call's shape, never a refusal", async () => {
-  const other = await listening({
-    status: 404,
-    type: "application/problem+json",
-    body: JSON.stringify({ type: "about:blank", title: "Not Found", status: 404, instance: "/v1" }),
-  });
+  const other = await listening(FOREIGN);
   try {
-    const client = new Client({ server: other.url, token: () => "t", deadline: 300, pause: 10 });
+    const client = new Client({ server: other.url, token: () => "t", deadline: 2000, pause: 10 });
 
     const read = await client.readTask("agent/ana", "task-1").catch((error: unknown) => error);
+    const afterRead = other.calls();
     const act = await client
-      .act({ act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] })
+      .act({ id: "c-foreign", act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] })
       .catch((error: unknown) => error);
 
-    assert.ok(notTheShape(read) && read.status === 404, String(read));
-    assert.ok(unsure(act) && act.retry.id !== "", String(act));
+    assert.ok(notTheShape(read) && read.status === 404 && read.body === FOREIGN.body, String(read));
+    assert.ok(notTheShape(act) && act.status === 404 && act.body === FOREIGN.body, String(act));
     assert.ok(!refused(read) && !refused(act));
+    assert.ok(!Object.hasOwn(act, "retry") && !said(act).includes("c-foreign"));
+    assert.deepEqual([afterRead, other.calls()], [1, 2]);
+  } finally {
+    await other.close();
+  }
+});
+
+/**
+ * An act that another service answers with a 4xx problem after an attempt that may have landed is
+ * `Unsure`, with its retry: the attempt before may have reached munus.
+ *
+ * Scenario: a listener that answers a first call 503, as text, and every call after with another
+ * service's 404 problem; a client of it whose deadline is 2 s sends an act.
+ *
+ * Expected behavior:
+ * - the act is `Unsure`, holding the act's retry, and no `Refused`;
+ * - the listener took two calls.
+ */
+test("an act answered by another service's problem after it may have landed is unsure", async () => {
+  const other = await listening([{ status: 503, type: "text/plain", body: "busy" }, FOREIGN]);
+  try {
+    const client = new Client({ server: other.url, token: () => "t", deadline: 2000, pause: 10 });
+
+    const act = await client
+      .act({ id: "c-foreign", act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] })
+      .catch((error: unknown) => error);
+
+    assert.ok(unsure(act) && act.retry.id === "c-foreign", String(act));
+    assert.ok(!refused(act));
+    assert.equal(other.calls(), 2);
   } finally {
     await other.close();
   }

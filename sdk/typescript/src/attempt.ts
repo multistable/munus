@@ -76,6 +76,11 @@ interface Answered {
   readonly asked: number;
   /** The answer's body, as it came. */
   readonly text: string;
+  /**
+   * Whether the answer is a problem of another service: typed a problem, an object whose `status`
+   * is the answer's, and not the wire's problem.
+   */
+  readonly foreign: boolean;
 }
 
 /**
@@ -134,7 +139,8 @@ function aborted(signal: AbortSignal | undefined): boolean {
  * Throws `Missed` where no whole answer came; the caller's reason where the caller aborted it once
  * it had gone; and `Unsent` where it sent nothing: the token could not be read or sent, or the
  * caller aborted before. A problem is the wire's alone (`isProblem`); any other answer is carried
- * as an answer, of another shape.
+ * as an answer, of another shape, and one typed a problem whose `status` is the answer's as
+ * another service's problem (`foreign`).
  */
 async function attempted(
   calling: Calling,
@@ -186,13 +192,20 @@ async function attempted(
   try {
     value = text === "" ? undefined : JSON.parse(text);
   } catch {
-    return { status: response.status, problem: undefined, answer: undefined, asked: pause, text };
+    const answered = { status: response.status, answer: undefined, asked: pause, text };
+    return { ...answered, problem: undefined, foreign: false };
   }
-  const kind = response.headers.get("content-type") ?? "";
-  if (kind.startsWith(PROBLEM) && isProblem(value) && value.status === response.status) {
-    return { status: response.status, problem: value, answer: undefined, asked: pause, text };
+  const { status } = response;
+  const answered = { status, asked: pause, text };
+  const typed =
+    (response.headers.get("content-type") ?? "").startsWith(PROBLEM) &&
+    typeof value === "object" &&
+    value !== null &&
+    Reflect.get(value, "status") === status;
+  if (typed && isProblem(value)) {
+    return { ...answered, problem: value, answer: undefined, foreign: false };
   }
-  return { status: response.status, problem: undefined, answer: value, asked: pause, text };
+  return { ...answered, problem: undefined, answer: value, foreign: typed };
 }
 
 /**
@@ -265,7 +278,9 @@ interface Standing {
 /**
  * What an act's answer says of it, `answered`, given where its call stands: its receipt, where it
  * names the act; else where the call stands for the next attempt. Throws `Refused`,
- * `Unauthenticated` or `Unsure` where the answer decides the call.
+ * `Unauthenticated` or `Unsure` where the answer decides the call; and `NotTheShape` for another
+ * service's problem of status 4xx or 501 where nothing may have landed, which is `Unsure` where
+ * something may have.
  */
 function judged(retry: Retry, answered: Answered, standing: Standing): Receipt | Standing {
   const { status, problem, answer } = answered;
@@ -285,10 +300,21 @@ function judged(retry: Retry, answered: Answered, standing: Standing): Receipt |
     }
     throw new Unauthenticated("the server did not take the call's token, read twice");
   }
+  const client = status >= 400 && status < 500;
+  if (answered.foreign && (client || status === 501)) {
+    // Another service refused the call, and recorded nothing; only an attempt before may have
+    // reached munus.
+    if (maybe) {
+      throw new Unsure(
+        retry,
+        `a problem of status ${status} that is not munus's, after an attempt that may have landed`,
+      );
+    }
+    throw new NotTheShape(status, answered.text);
+  }
   if (problem === undefined) {
     return { maybe: true, why: `an answer of status ${status} that is not a receipt`, renewed };
   }
-  const client = status >= 400 && status < 500;
   if ((status === PLANE || (client && problem.reason === "id_conflict")) && planes(problem)) {
     throw new Refused(problem);
   }
@@ -338,10 +364,12 @@ function unanswered(
  * Sends `retry`, byte for byte, until it is sure or the deadline passes, and answers the act's
  * receipt; `landed` says whether it may have landed before the call. Throws `Refused` where the
  * plane refused it, or where an answer refused it before any attempt may have landed;
- * `Unauthenticated` for a token refused twice so; `Unsure` with the retry otherwise, the caller's
- * reason as its cause where the caller aborted once an attempt had begun; the caller's reason where
- * it aborted before; and `RangeError` for a token it cannot send, before any attempt may have
- * landed.
+ * `NotTheShape` where another service's problem of status 4xx or 501 answered it before any attempt
+ * may have landed; `Unauthenticated` for a token refused twice so; `Unsure` with the retry
+ * otherwise, the caller's reason as its cause where the caller aborted once an attempt had begun;
+ * the caller's reason where it aborted before; and, before any attempt may have landed, what the
+ * token's callable threw or rejected with, whatever it is, and `RangeError` for a token it cannot
+ * send.
  */
 export async function sent(
   calling: Calling,
