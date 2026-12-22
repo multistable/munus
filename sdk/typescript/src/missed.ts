@@ -4,7 +4,9 @@
  * causes say that nothing was sent: a connection refused, a name server's "try again", or a
  * connection that timed out; a host with no address, or no route to it, cannot be reached, and is
  * said at once; and a certificate the runtime does not trust for the server's host ends the
- * handshake before the request is written, and is said at once. Any other failure, and each on a
+ * handshake before the request is written, and is said at once. Of the codes Node lists for a
+ * certificate, `OUT_OF_MEM` alone is left out: it is this process's memory, not the certificate's
+ * fault, so it goes where any failure not known goes. Any other failure, and each on a
  * runtime that names no cause, may have been sent, which only ever leaves an act unsure where it
  * was refused, and `again` settles that. A TLS failure of another kind is one of these: `fetch`
  * does not say whether it struck before the request left, so it is never told as nothing sent.
@@ -24,7 +26,9 @@ const NOWHERE: ReadonlySet<string> = new Set(["ENOTFOUND", "EHOSTUNREACH", "ENET
  * What Node names of a certificate it does not trust for the server's host, as its `tls` page
  * lists them ("X509 certificate error codes", in Node 22 and 26 alike), and the host its
  * certificate does not name (`ERR_TLS_CERT_ALTNAME_INVALID`, its errors page): the handshake
- * failed, so nothing was sent, and it is never tried again.
+ * failed, so nothing was sent, and it is never tried again. The page's `OUT_OF_MEM` is not here:
+ * it says this process ran out of memory, no fault of the certificate, and may pass, so it is
+ * made again as a failure not known is.
  */
 const CERTIFICATE: ReadonlySet<string> = new Set([
   "UNABLE_TO_GET_ISSUER_CERT",
@@ -42,7 +46,6 @@ const CERTIFICATE: ReadonlySet<string> = new Set([
   "ERROR_IN_CERT_NOT_AFTER_FIELD",
   "ERROR_IN_CRL_LAST_UPDATE_FIELD",
   "ERROR_IN_CRL_NEXT_UPDATE_FIELD",
-  "OUT_OF_MEM",
   "DEPTH_ZERO_SELF_SIGNED_CERT",
   "SELF_SIGNED_CERT_IN_CHAIN",
   "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",

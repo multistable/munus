@@ -191,6 +191,40 @@ test("what Node says of a failed fetch is sorted into unsent, nowhere, or perhap
   assert.equal(sorted.at(-1)?.message, "no whole answer within 0.2 s");
 });
 
+/**
+ * A certificate's fault, by a code Node lists or the host its certificate does not name, is
+ * untrusted: nothing was sent, and it is not made again. A code Node lists that is this process's
+ * own, its memory run out, is no fault of the certificate: it may have been sent, and is made again.
+ *
+ * Scenario: a `fetch` failed as Node fails it: the certificate expired; it names another host;
+ * its chain ended at an authority not trusted; and this process out of memory as it checked it.
+ *
+ * Expected behavior:
+ * - the first three are untrusted, sending nothing, and not nowhere, each naming its code;
+ * - the last is not untrusted, and may have been sent.
+ */
+test("a certificate's fault is untrusted, and the process's own memory is not", () => {
+  const errors: readonly unknown[] = [
+    failed("CERT_HAS_EXPIRED"),
+    failed("ERR_TLS_CERT_ALTNAME_INVALID"),
+    failed("UNABLE_TO_VERIFY_LEAF_SIGNATURE"),
+    failed("OUT_OF_MEM"),
+  ];
+
+  const sorted = errors.map((error) => missed(error, 200));
+
+  assert.deepEqual(
+    sorted.map((one) => [one.untrusted, one.reached, one.nowhere]),
+    [
+      [true, false, false],
+      [true, false, false],
+      [true, false, false],
+      [false, true, false],
+    ],
+  );
+  assert.match(sorted[1]?.message ?? "", /ERR_TLS_CERT_ALTNAME_INVALID$/u);
+});
+
 /** An issuer that gives its token after 200 ms. */
 async function slow(): Promise<string> {
   await new Promise((resolve) => {
