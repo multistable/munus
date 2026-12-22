@@ -9,12 +9,15 @@
 mod faulted;
 mod overtaken;
 
+use std::collections::BTreeMap;
+
 use kernel::project::Thing;
 use kernel::shape::ledger::{Generation, Id, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::rules::{Bound, Line};
-use munus_machine::{Admission, Failed, Standing};
+use munus_machine::{Acted, Admission, Failed, Standing};
 use store::{Advance, Anchor, Count, Error};
+use wire::{Act, Fact, FactKind, Text};
 
 use crate::moving::{Point, Shared};
 use crate::space::{
@@ -380,4 +383,39 @@ fn a_space_the_anchor_holds_no_generation_of_stops_as_not_built() {
         ))
     );
     assert_eq!(world.ledger(), Vec::new());
+}
+
+/// A ledger that counted gated acts before goes on counting from there: the count is kept under
+/// the kind's word as the kernel asks it, `gated act`, and only the id is one word.
+///
+/// Scenario: a machine over a fresh anchor that names the space's first generation and counts
+/// four gated acts made; `ana` plans `status?` to `agent/bo`, in the list form (§5; §9, clause 3).
+///
+/// Expected behavior:
+/// - the plan's answer opens one fact, the gated act `gated-act-5`.
+#[test]
+fn a_ledger_that_counted_gated_acts_goes_on_counting_from_there() {
+    let world = seated("gated acts counted");
+    let anchor = Shared::default();
+    let first = Advance {
+        generations: vec![(space(), Generation(1))],
+        counts: vec![Count {
+            space: space(),
+            kind: name("gated act"),
+            next: 4,
+        }],
+        ..Advance::default()
+    };
+    answered(anchor.advance(first)).unwrap();
+    let restarted = world.over(anchor);
+    let plan = r#"{"id":"p1","act":"send","as":{"seat":"agent/ana"},"declared":[["agent/bo"],["plan",true]],"content":"status?"}"#;
+    let act: Act = serde_json::from_str(plan).unwrap();
+
+    let planned = answered(restarted.act(&Text::new("ana").unwrap(), &BTreeMap::new(), &act));
+
+    let Ok(Acted::Receipt(receipt)) = planned else {
+        panic!("the plan was answered no receipt: {planned:?}");
+    };
+    let gated = Fact::new(FactKind::GatedAct, Text::new("gated-act-5").unwrap());
+    assert_eq!(receipt.opened, [gated]);
 }

@@ -42,7 +42,7 @@ fn what_a_gated_act_waits_for_is_written_as_its_entry_s_waits() {
 
 /// A gated act's read is its state, when it expires or would have, and the set it waits after.
 ///
-/// Scenario: ana's send of `x` to bo, which a rule gates on an approval, waits as `gated act-1`,
+/// Scenario: ana's send of `x` to bo, which a rule gates on an approval, waits as `gated-act-1`,
 /// admitted at 0; it is read as it waits, as it would be once it passed at 5, once it expired at
 /// its expiry, once it ended at its pass refused `repeat`, once it ended with its capacity gone,
 /// and as it would be were it waiting after the set `s1` (§5, §13).
@@ -54,7 +54,7 @@ fn what_a_gated_act_waits_for_is_written_as_its_entry_s_waits() {
 #[test]
 fn a_gated_act_s_read_writes_its_state_its_expiry_and_the_set_it_waits_after() {
     let space = gated_send();
-    let Some(Gated::Waiting(waiting)) = found(&space, &Id("gated act-1".to_owned())) else {
+    let Some(Gated::Waiting(waiting)) = found(&space, &Id("gated-act-1".to_owned())) else {
         panic!("no gated act waits");
     };
     let repeat = Ending::Refused(Refusal {

@@ -26,7 +26,7 @@ const SAID: &str = r#"{"message":{"author":"agent/bo","kind":"answer","text":"4"
 pub const CARD: &str = r#"{"card":{"name":"Sums","summary":"Answers sums."}}"#;
 
 /// The gated act a test world's plane says each plan waits as, and each pass that failed ended.
-pub const GATED: &str = "gated act-1";
+pub const GATED: &str = "gated-act-1";
 
 /// The digest of a plan whose apply's answer a test world's plane loses.
 pub const LOST_PLAN: &str =

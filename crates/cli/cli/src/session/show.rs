@@ -6,13 +6,13 @@
 use std::num::NonZeroU32;
 
 use serde_json::{Map, Value, json};
-use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
+use wire::{Effect, Leaf, NextAction, Path, Reason, Refusal, Text};
 
 use super::file::{Sessions, state_directory};
 use super::key::{KEY_LONGEST, key, own};
 use super::{Stopped, ran};
 use crate::command::options_alone;
-use crate::{Command, Error, Ran, Tree, World};
+use crate::{Command, Error, Ran, Tree, World, shell};
 
 /// The leaf's path.
 const PATH: &str = "session";
@@ -145,4 +145,27 @@ fn shown(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
     Ok(json!({ "session": shown }))
+}
+
+/// Returns `munus session --key <started>`, which shows the session a start kept at `started`
+/// from any directory and under any `MUNUS_KEY`; where a command with no `--key` would find another
+/// key in `world`, its description says that the commands that act find the session only where
+/// `MUNUS_KEY` names it.
+pub(crate) fn at(world: &World, started: &str) -> Result<NextAction, Error> {
+    let found = key(world, None).ok().map(|found| found.text);
+    let description = if found.as_ref().map(Text::as_str) == Some(started) {
+        format!("Show the session at `{started}`")
+    } else {
+        format!(
+            "Show the session at `{started}`; the commands that act find it only where `MUNUS_KEY` is `{started}`"
+        )
+    };
+    Ok(NextAction::new(
+        Text::new(&shell::line(
+            ["session".to_owned()]
+                .into_iter()
+                .chain(shell::option("key", started)),
+        ))?,
+        Text::new(&description)?,
+    ))
 }

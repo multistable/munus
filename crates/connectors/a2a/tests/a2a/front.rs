@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use egress::{Resolve, Resolving, Unanswered};
-use munus_a2a::front::{policy, reached};
+use egress::{Connect, Connecting, Direct, Resolve, Resolving, Unanswered};
+use munus_a2a::front::{policy, reached, reached_by};
 use munus_a2a::{Away, Credential, Failed, ForGood};
 use serde_json::json;
 
@@ -43,6 +43,32 @@ impl Resolve for Scripting {
                     .collect()
             });
         Box::pin(async move { Ok(found) })
+    }
+}
+
+/// What opens a call's connection as the test scripts it: it keeps each address it is asked, and
+/// opens a connection to one of this machine alone, so that no call can reach another, whatever
+/// the code does.
+#[derive(Clone, Default)]
+struct Counting(Arc<Mutex<Vec<SocketAddr>>>);
+
+impl Counting {
+    /// Returns each address it was asked that is not of this machine.
+    fn outside(&self) -> Vec<SocketAddr> {
+        let asked = self.0.lock().unwrap();
+        (asked.iter().copied())
+            .filter(|address| !address.ip().is_loopback())
+            .collect()
+    }
+}
+
+impl Connect for Counting {
+    fn connect(&self, address: SocketAddr) -> Connecting<'_> {
+        self.0.lock().unwrap().push(address);
+        if address.ip().is_loopback() {
+            return Direct.connect(address);
+        }
+        Box::pin(async { Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused)) })
     }
 }
 
@@ -119,7 +145,8 @@ fn a_card_that_points_inside_is_refused() {
 /// started with no `--allow`.
 ///
 /// Expected behavior:
-/// - `agent_unfit`, `address`, naming 93.184.216.34, within two seconds.
+/// - `agent_unfit`, `address`, naming 93.184.216.34, within two seconds;
+/// - no connection off this machine was asked.
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -130,12 +157,15 @@ fn a_card_over_plain_http_on_a_public_address_is_refused() {
     resolver.set("public.test", vec!["93.184.216.34"]);
     let file = token("plain");
 
+    let connector = Counting::default();
+
     let began = std::time::Instant::now();
-    let refused = run(reached(
+    let refused = run(reached_by(
         "http://public.test/card.json",
         &[],
         Some(file),
         resolver,
+        Arc::new(connector.clone()),
     ))
     .err()
     .unwrap();
@@ -146,6 +176,7 @@ fn a_card_over_plain_http_on_a_public_address_is_refused() {
         (&json!("address"), &json!("93.184.216.34"))
     );
     assert!(took < Duration::from_secs(2), "{took:?}");
+    assert_eq!(connector.outside(), []);
 }
 
 /// A card that is not reached is refused naming its URL with no user, no password and no query, any
@@ -213,29 +244,40 @@ fn what_an_https_card_earned_is_not_good_for_http() {
 }
 
 /// An interface over plain `http` on a public address is refused at start, though its card is
-/// read over `http` from the machine itself, before anything is sent to the interface.
+/// read over `http` from the machine itself, before anything is sent to the interface, and though
+/// `--allow` names a range that holds it: a range names the addresses that are not public.
 ///
 /// Scenario: a card at `card.test`, resolved to 127.0.0.1, whose interface is at
-/// `http://public.test/rpc`, resolved to 93.184.216.34; started with no `--allow`.
+/// `http://public.test/rpc`, resolved to 93.184.216.34; started with no `--allow`, then with
+/// `--allow 93.184.0.0/16,0.0.0.0/0`.
 ///
 /// Expected behavior:
-/// - `agent_unfit`, `address`, naming 93.184.216.34.
+/// - each `agent_unfit`, `address`, naming 93.184.216.34;
+/// - no connection off this machine was asked.
 #[test]
 fn an_interface_over_plain_http_on_a_public_address_is_refused_at_start() {
-    let agent = Scripted::answering(vec![(200, card("http://public.test/rpc"))]);
+    let agent = Scripted::answering(vec![(200, card("http://public.test/rpc")); 2]);
     let resolver = Scripting::default();
     resolver.set("card.test", vec!["127.0.0.1"]);
     resolver.set("public.test", vec!["93.184.216.34"]);
     let at = format!("http://card.test:{}/card.json", agent.at.port());
+    let public = ["93.184.0.0/16".to_owned(), "0.0.0.0/0".to_owned()];
+    let connector = Counting::default();
 
-    let refused = run(reached(&at, &[], Some(token("interface-plain")), resolver))
-        .err()
-        .unwrap();
+    let refused = [&[][..], &public[..]].map(|allow| {
+        let token = Some(token("interface-plain"));
+        let connecting = Arc::new(connector.clone());
+        let started = reached_by(&at, allow, token, resolver.clone(), connecting);
+        let refused = run(started).err().unwrap();
+        (
+            refused.details()["why"].clone(),
+            refused.details()["named"].clone(),
+        )
+    });
 
-    assert_eq!(
-        (&refused.details()["why"], &refused.details()["named"]),
-        (&json!("address"), &json!("93.184.216.34"))
-    );
+    let named = (json!("address"), json!("93.184.216.34"));
+    assert_eq!(refused, [named.clone(), named]);
+    assert_eq!(connector.outside(), []);
 }
 
 /// The interface's host resolving to another address after start is refused at the call, since

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = true
+surfaces = ["munus-client", "munus register", "munus rule", "munus front"]
+text = "The client calls a server written `https://` over TLS, by rustls through aws-lc-rs, trusting the platform's roots or, with `Client::trusting`, the PEM bundle a program gives, refused as `Untrustworthy` where it holds no certificate or one that does not read, and checking the certificate's name against the server's host; `--server`, `MUNUS_SERVER` and a profile's `server` take such a URL, port 443 where it names none, and the scheme is part of a server's name, so a retry kept for `http://<host>:<port>` is withheld from a client of `https://<host>:<port>`. A server not trusted ends `Transport::Untrusted`, its cause `Distrust::Certificate`, also where the platform's trust cannot be read, or `Distrust::Handshake`; nothing was sent, and it is never tried again. A Rust program that matches `Transport` with no wildcard arm adds the arm `Transport::Untrusted { .. }`; the crate now builds rustls and aws-lc-rs."

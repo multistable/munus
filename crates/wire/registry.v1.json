@@ -499,8 +499,8 @@
       "name": "door_unreachable",
       "code": "invalid_input",
       "message": "The door names a URL at which the plane never rings a bell.",
-      "causes": "The URL is in `https`, which this version does not ring yet, or in a scheme other than `http`; it names a user or a password, or no host; or its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name.",
-      "fix": "Open the door again at an `http` URL with no user or password, at a public address or one the server's `doors.allow` names; for a door inside the server's network, ask whoever runs the server to name its range there.",
+      "causes": "The URL is in a scheme other than `http` and `https`; it names a user or a password, or no host; its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name; or it is in `http` at an address of no private network, where a bell is rung in `https` alone.",
+      "fix": "Open the door again at an `https` URL with no user or password, or in `http` within a range the server's `doors.allow` names; for a door inside its network, ask whoever runs the server to name the range there.",
       "details": {
         "url": "The URL the door names, as it came.",
         "why": "Why no bell is ever rung there, in the server's words."
@@ -1027,6 +1027,16 @@
       "fix": "Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.",
       "details": {
         "state": "How the plan stopped waiting: `passed`, `expired`, or the code its pass was refused with."
+      }
+    },
+    {
+      "name": "server_untrusted",
+      "code": "generic",
+      "message": "The command did not call the server, because it cannot trust the server with the token.",
+      "causes": "`in_clear`: the server is written `http://`, and its host is on the public internet, where the token would cross in clear. `certificate`: the server's certificate is not one this machine trusts for the server's host. It was issued by an authority the machine does not trust, it is for another host, or it is out of date; or the machine's trust could not be read. `handshake`: the server at that address speaks no TLS this client does (1.2 or 1.3), as a server speaking plain HTTP there does. In each, nothing was sent. This machine trusts the authorities in the keychain on macOS, in the certificate store on Windows, and in the system bundle or `SSL_CERT_FILE` on Linux.",
+      "fix": "By `cause`: `in_clear`, name the server `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register` again; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.",
+      "details": {
+        "cause": "Why the server is not trusted with the token: `in_clear`, `certificate` or `handshake`."
       }
     }
   ]

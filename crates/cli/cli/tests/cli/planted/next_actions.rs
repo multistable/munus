@@ -2,13 +2,15 @@
 //! The check `next actions` against leaves planted in the program's tree, each refusing its name
 //! and offering one kind of line the program does not take: a command the tree does not have,
 //! none, the caller's word, a placeholder, a variable set first, and a line refused for usage; two
-//! leaves to a test, so that each takes a share of the time.
+//! leaves to a test, so that each takes a share of the time. And the check `next actions under
+//! another key` against a leaf that offers a line which finds its session by the shell's key.
 
 use munus_cli::{Ran, Tree};
 use serde_json::{Map, Value};
 use wire::{NextAction, Outcome, Refusal, Text};
 
 use super::{Failed, failed, fine, planted, with};
+use munus_cli::Command;
 
 /// Refuses its name and offers, for the line `munus astray qqq`, the next action that `astray` declares by its name's text.
 fn offering(name: &str, args: Map<String, Value>, offered: Vec<NextAction>) -> Ran {
@@ -165,5 +167,41 @@ fn next_actions_fail_a_line_that_sets_a_variable_or_is_refused_for_usage() -> Re
     ])?;
 
     assert_eq!(found, [["next actions"]; 2]);
+    Ok(())
+}
+
+/// Succeeds for a line with no name, offering `munus session`, which finds the session at the
+/// shell's key and not at one the line named; and refuses a name as [`fine`] does.
+fn unkeyed(tree: &Tree, args: Map<String, Value>) -> Ran {
+    if args.contains_key("name") {
+        return fine(tree, args);
+    }
+    let (outcome, _) = fine(tree, args)?;
+    let shown = NextAction::new(Text::new("munus session")?, Text::new("Show the session")?);
+    Ok((outcome, vec![shown]))
+}
+
+/// The check `next actions under another key` fails a leaf whose next action, run as printed in
+/// a shell whose key keeps no session, is refused `no_session`, as a bare `munus session` after a
+/// start at another key was.
+///
+/// Scenario: the leaf `unkeyed`, planted made right in the program's tree, beside `describe`,
+/// `serve` and `session`, but for its run, which succeeds for its example and offers `munus
+/// session`; in the census's world, whose `MUNUS_KEY` keeps a session, that line shows it.
+///
+/// Expected behavior:
+/// - the leaf is found by `next actions under another key` alone.
+#[test]
+fn next_actions_under_another_key_fail_a_line_that_leans_on_the_shell_s_key() -> Result<(), Failed>
+{
+    let program = munus_cli::tree()?;
+    let mut commands: Vec<Command> = (program.commands().iter())
+        .filter(|kept| matches!(kept.leaf().path.as_str(), "describe" | "serve" | "session"))
+        .cloned()
+        .collect();
+    commands.push(planted("unkeyed", unkeyed)?);
+    let tree = crate::sessions::census_tree_of(commands)?;
+
+    assert_eq!(failed(&tree, "unkeyed"), ["next actions under another key"]);
     Ok(())
 }

@@ -69,11 +69,11 @@ pub(crate) fn waiting(world: &World, id: &str) -> Waiting {
     }
 }
 
-/// The gated act `gated act-1` that ana's act `act` made as `agent/ana` at 0, waiting for `apply`
+/// The gated act `gated-act-1` that ana's act `act` made as `agent/ana` at 0, waiting for `apply`
 /// until a day after, opening `opened`.
 fn anas(act: &Id, opened: Plan) -> Waiting {
     Waiting {
-        id: Id("gated act-1".to_owned()),
+        id: Id("gated-act-1".to_owned()),
         act: act.clone(),
         author: Author::Principal {
             principal: principal("ana"),
@@ -100,7 +100,7 @@ fn anas(act: &Id, opened: Plan) -> Waiting {
 /// Expected behavior:
 /// - its entry is `send`, said `plan`, with the pairs `plan` and its digest and `waits` and `apply`
 ///   in that order, outcome `gated`, naming no fact;
-/// - its facts are the gated act `gated act-1` that waits for `apply` until 86,400, a day after its
+/// - its facts are the gated act `gated-act-1` that waits for `apply` until 86,400, a day after its
 ///   admission, opening a plan of its form, the epoch 1 among it, whose deadline is 14 days on,
 ///   stamped at depth 1 under no parent and no turn; and its index under `agent/ana` and its digest;
 /// - it appends 2 to ana's groups of the rate and of the burst, and 1 to each pair of ana's seat
@@ -156,7 +156,7 @@ fn a_plan_of_a_selection_is_recorded_gated_and_makes_nothing_else() {
             Fact::PlanIndex(PlanIndex {
                 seat: seat("agent", "ana"),
                 digest: digested.clone(),
-                gated: Id("gated act-1".to_owned()),
+                gated: Id("gated-act-1".to_owned()),
             }),
         ]
     );
@@ -386,12 +386,12 @@ fn a_plan_made_as_a_seat_its_author_does_not_hold_is_refused() {
 /// Expected behavior:
 /// - its keys name `agent/ana` alone as a party, cover and are found within no region, fall due at
 ///   86,400, and count in the repeats guard's group of ana's seat, each address and `x`, about
-///   nothing, once as `gated act-1`, since 0.
+///   nothing, once as `gated-act-1`, since 0.
 #[test]
 fn a_waiting_plans_parties_are_its_authors_seat_alone() {
     let mut world = World::new(&AGENTS, &[]);
     world.must("ana", Some(seat("agent", "ana")), plan(&["bo", "cy"], "x"));
-    let found = Fact::Gated(Gated::Waiting(waiting(&world, "gated act-1")));
+    let found = Fact::Gated(Gated::Waiting(waiting(&world, "gated-act-1")));
 
     let keyed = keys::of(
         &found,
@@ -409,7 +409,7 @@ fn a_waiting_plans_parties_are_its_authors_seat_alone() {
             &Digest("x".to_owned()),
             None,
         ),
-        once: Id("gated act-1".to_owned()),
+        once: Id("gated-act-1".to_owned()),
         since: Time(0),
     };
     assert_eq!(keyed.parties, [Party::Seat(seat("agent", "ana"))]);
@@ -422,23 +422,23 @@ fn a_waiting_plans_parties_are_its_authors_seat_alone() {
 /// waits on its author's own `apply`, so nobody's record lets it pass and only its author sees it.
 ///
 /// Scenario: ana plans `x` to the selection of `agent/bo` and `agent/cy`; bo reads the gated act
-/// as `agent/bo`, and `gated act-9`, which names nothing; ana reads the act as `agent/ana` (§5;
+/// as `agent/bo`, and `gated-act-9`, which names nothing; ana reads the act as `agent/ana` (§5;
 /// §8.3).
 ///
 /// Expected behavior:
-/// - bo's read of the act equals his read of `gated act-9`, which is nothing;
+/// - bo's read of the act equals his read of `gated-act-9`, which is nothing;
 /// - ana sees the act whole.
 #[test]
 fn an_address_of_a_waiting_plan_does_not_see_it() {
     let mut world = World::new(&AGENTS, &[]);
     world.must("ana", Some(seat("agent", "ana")), plan(&["bo", "cy"], "x"));
-    let id = Id("gated act-1".to_owned());
+    let id = Id("gated-act-1".to_owned());
 
     let bo = world.reading("bo", &seat("agent", "bo"), Thing::Gated(id.clone()));
     let none = world.reading(
         "bo",
         &seat("agent", "bo"),
-        Thing::Gated(Id("gated act-9".into())),
+        Thing::Gated(Id("gated-act-9".into())),
     );
     let ana = world.reading("ana", &seat("agent", "ana"), Thing::Gated(id));
 
@@ -446,7 +446,7 @@ fn an_address_of_a_waiting_plan_does_not_see_it() {
     assert_eq!(none, Ok(Seen::Nothing));
     assert_eq!(
         ana,
-        Ok(Seen::Gated(Gated::Waiting(waiting(&world, "gated act-1"))))
+        Ok(Seen::Gated(Gated::Waiting(waiting(&world, "gated-act-1"))))
     );
 }
 
@@ -473,7 +473,7 @@ fn a_plan_keeps_its_turn_and_its_parent_from_its_making() {
         .map(|(word, _)| word.0.as_str())
         .collect();
     assert_eq!(words, ["plan", "turn", "waits"]);
-    let Opens::Plan(opened) = waiting(&world, "gated act-1").opens else {
+    let Opens::Plan(opened) = waiting(&world, "gated-act-1").opens else {
         panic!("the act opens no plan");
     };
     assert_eq!(opened.parent, Some(Id("task-1".to_owned())));
@@ -488,8 +488,8 @@ fn a_plan_keeps_its_turn_and_its_parent_from_its_making() {
 /// expiry; ana plans it again (§5).
 ///
 /// Expected behavior:
-/// - after the first, the index names `gated act-1`; the courier ends it `expired`;
-/// - the second is gated as `gated act-2`, and the index names it.
+/// - after the first, the index names `gated-act-1`; the courier ends it `expired`;
+/// - the second is gated as `gated-act-2`, and the index names it.
 #[test]
 fn a_plan_made_again_after_its_first_ended_replaces_its_index() {
     let mut world = World::new(&AGENTS, &[]);
@@ -501,14 +501,14 @@ fn a_plan_made_again_after_its_first_ended_replaces_its_index() {
 
     world.must("ana", Some(seat("agent", "ana")), plan(&["bo"], "x"));
 
-    assert_eq!(first, Some(Id("gated act-1".to_owned())));
+    assert_eq!(first, Some(Id("gated-act-1".to_owned())));
     assert!(matches!(
-        world.state.facts.get(&Id("gated act-1".to_owned())),
+        world.state.facts.get(&Id("gated-act-1".to_owned())),
         Some(Fact::Gated(Gated::Ended(_)))
     ));
     assert_eq!(
         world.state.plans.get(&key),
-        Some(&Id("gated act-2".to_owned()))
+        Some(&Id("gated-act-2".to_owned()))
     );
 }
 
@@ -532,8 +532,8 @@ fn the_same_plan_made_as_another_seat_is_another_plan() {
     assert_eq!(
         indexed,
         [
-            (&seat("agent", "ana"), &Id("gated act-1".to_owned())),
-            (&seat("agent", "bo"), &Id("gated act-2".to_owned())),
+            (&seat("agent", "ana"), &Id("gated-act-1".to_owned())),
+            (&seat("agent", "bo"), &Id("gated-act-2".to_owned())),
         ]
     );
     let digests: Vec<&Digest> = (world.state.plans.keys()).map(|(_, found)| found).collect();

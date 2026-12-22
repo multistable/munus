@@ -149,9 +149,9 @@ impl Receipt {
 /// ```
 /// use munus_wire::{Ended, Text};
 ///
-/// let ended = Ended::new(Text::new("gated act-1")?, Text::new("selection_cap")?);
+/// let ended = Ended::new(Text::new("gated-act-1")?, Text::new("selection_cap")?);
 /// let line = serde_json::to_string(&ended)?;
-/// assert_eq!(line, r#"{"gated":"gated act-1","ending":"selection_cap","details":{}}"#);
+/// assert_eq!(line, r#"{"gated":"gated-act-1","ending":"selection_cap","details":{}}"#);
 /// assert_eq!(serde_json::from_str::<Ended>(&line)?, ended);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -190,7 +190,7 @@ impl Ended {
     /// ```
     /// use munus_wire::{Ended, Text};
     ///
-    /// let ended = Ended::new(Text::new("gated act-1")?, Text::new("selection_cap")?);
+    /// let ended = Ended::new(Text::new("gated-act-1")?, Text::new("selection_cap")?);
     /// assert!(ended.details.is_empty());
     /// # Ok::<(), munus_wire::Error>(())
     /// ```

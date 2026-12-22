@@ -2,8 +2,9 @@
 //! The owner's `rule`: the act of the wire's form, made as `owner` and called as the space's owner;
 //! its retry kept first in a file of the owner's own, among the owners' files apart from every
 //! agent's session, which lives while its answer is lost and which `munus again <id> --owner owner`
-//! settles; an agent's session at the owner's name, never touched; and the same line run again
-//! after a lost answer, which sends the kept act again under its id, as a start's does.
+//! settles, and whose miss offers the leaf's help; an agent's session at the owner's name, never
+//! touched; and the same line run again after a lost answer, which sends the kept act again under
+//! its id, as a start's does.
 
 use munus_cli::session::{STATE_DIR, Session, Sessions};
 use munus_cli::{SystemPlane, SystemRandom, Tree, World};
@@ -312,5 +313,37 @@ fn an_attend_settles_the_session_s_own_takes_never_the_owner_s_act() -> Result<(
         1
     );
     assert_eq!(place.kept(KEY)?.ok_or("ana's session")?.unsure.len(), 0);
+    Ok(())
+}
+
+/// `munus again <id> --owner owner` of an id that the owner's file keeps no act under offers the
+/// leaf's help, and never the session's list, which shows another file.
+///
+/// Scenario: a place whose `MUNUS_KEY` names `ana`, whose session keeps no act under the id, and
+/// which keeps no owner's file; `munus again ffffffffffffffffffffffffffffffff --owner owner`.
+///
+/// Expected behavior:
+/// - it is refused `nothing_to_send_again`, carrying the id;
+/// - its one next action is, asserted whole, `munus again --help`, described "Show the form and
+///   the options that `again` takes".
+#[test]
+fn an_owner_s_act_not_kept_offers_the_help_and_not_the_session() -> Result<(), Failed> {
+    let place = Place::new("rule-none")?;
+    let id = "ffffffffffffffffffffffffffffffff";
+
+    let again = answered(&place.tree(&[])?, &["again", id, "--owner", "owner"])?;
+
+    assert_eq!(
+        (&again["error"]["reason"], &again["error"]["details"]),
+        (&json!("nothing_to_send_again"), &json!({ "id": id })),
+        "{again}"
+    );
+    assert_eq!(
+        again["next_actions"],
+        json!([{
+            "command": "munus again --help",
+            "description": "Show the form and the options that `again` takes",
+        }])
+    );
     Ok(())
 }
