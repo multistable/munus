@@ -56,15 +56,19 @@ const BY_HAND: [&str; 1] = ["walk"];
 const MANIFEST: &str = "Cargo.toml";
 
 /// The lockfiles and the dependency policy, from the root, whose change makes
-/// the advisories due: the crates' lockfile and policy, and the site's
-/// manifest, lockfile and pnpm's settings, which hold its overrides, whose
-/// packages the job audits too.
-const DEPENDENCIES: [&str; 5] = [
+/// the advisories due: the crates' lockfile and policy, and each pnpm
+/// project's manifest, lockfile and pnpm's settings, which hold its
+/// overrides, whose packages the job audits too: the site's and the
+/// TypeScript client's.
+const DEPENDENCIES: [&str; 8] = [
     "Cargo.lock",
     "deny.toml",
     "site/package.json",
     "site/pnpm-lock.yaml",
     "site/pnpm-workspace.yaml",
+    "sdk/typescript/package.json",
+    "sdk/typescript/pnpm-lock.yaml",
+    "sdk/typescript/pnpm-workspace.yaml",
 ];
 
 /// What the conformance kit's result rests on, from the root: a change under any of them makes the
@@ -304,34 +308,40 @@ mod tests {
         );
     }
 
-    /// A change to the site's manifest, lockfile or pnpm's settings makes the
-    /// advisories due, and a change to its other files does not.
+    /// A change to a pnpm project's manifest, lockfile or pnpm's settings
+    /// makes the advisories due, and a change to its other files does not.
     ///
-    /// Scenario: four pull requests, each of which changes one file of the
-    /// site: its lockfile, its manifest, `pnpm-workspace.yaml`, which holds
-    /// the overrides of its packages, and its sidebars.
+    /// Scenario: for each pnpm project, the site and the TypeScript client
+    /// at `sdk/typescript`, four pull requests, each of which changes one
+    /// file of it: its lockfile, its manifest, `pnpm-workspace.yaml`, which
+    /// holds the overrides of its packages, and another file, the site's
+    /// sidebars or the client's `src/index.ts`.
     ///
     /// Expected behavior:
     /// - the lockfile, the manifest and the settings are each due `plan`,
     ///   `verify`, `advisories` and `kept`;
-    /// - the sidebars are due `plan`, `verify` and `kept` alone.
+    /// - the other file is due `plan`, `verify` and `kept` alone.
     #[test]
-    fn the_site_s_manifest_or_lockfile_makes_the_advisories_due_and_its_pages_do_not() {
-        for path in [
-            "site/pnpm-lock.yaml",
-            "site/package.json",
-            "site/pnpm-workspace.yaml",
-        ] {
+    fn a_pnpm_project_s_manifest_or_lockfile_makes_the_advisories_due_and_its_other_files_do_not() {
+        for (project, other) in [("site", "sidebars.js"), ("sdk/typescript", "src/index.ts")] {
+            for file in ["pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml"] {
+                let path = format!("{project}/{file}");
+                assert_eq!(
+                    due("pull_request", None, &change(&[&path])),
+                    Ok(vec!["plan", "verify", "advisories", "kept"]),
+                    "{path}"
+                );
+            }
             assert_eq!(
-                due("pull_request", None, &change(&[path])),
-                Ok(vec!["plan", "verify", "advisories", "kept"]),
-                "{path}"
+                due(
+                    "pull_request",
+                    None,
+                    &change(&[&format!("{project}/{other}")])
+                ),
+                Ok(vec!["plan", "verify", "kept"]),
+                "{project}"
             );
         }
-        assert_eq!(
-            due("pull_request", None, &change(&["site/sidebars.js"])),
-            Ok(vec!["plan", "verify", "kept"])
-        );
     }
 
     /// A change that cannot be read, an empty change, or a change to what plans
