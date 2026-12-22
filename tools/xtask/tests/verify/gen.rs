@@ -406,23 +406,32 @@ fn a_change_to_the_workspace_s_build_or_a_source_checks_the_generator_and_holds_
     }
 }
 
-/// A change to the kit's list of the vectors that pass through the machine checks the served
-/// profile alone.
+/// A change to any path the served profile watches checks the profile, beside the generators that
+/// watch that path too.
 ///
-/// Scenario: in git, the change against `main` modifies `spec/machine-passed.txt`, and nothing
-/// else.
+/// Scenario: in git, a change of one path, which is what varies: a source of `replay`, a source of
+/// `wire`, the kit's list of the vectors that pass through the machine, or the specification.
 ///
 /// Expected behavior:
-/// - the generator `replay profile` ran once with `--check`;
-/// - neither the generator of `munus-wire` nor that of `munus-cli` ran.
+/// - in each case the generator `replay profile` ran once with `--check`;
+/// - the generator `munus-wire schemas` ran for the source of `wire` alone, and that of
+///   `munus-cli` for the specification alone.
 #[test]
-fn a_change_to_the_machine_s_list_of_passes_alone_checks_the_served_profile() {
-    let fake = Fake::clean().in_git("M\0spec/machine-passed.txt\0", "");
+fn a_change_to_a_path_the_served_profile_watches_checks_the_profile() {
+    let cases = [
+        ("tools/replay/src/profile.rs", false, false),
+        ("crates/wire/src/lib.rs", true, false),
+        ("spec/machine-passed.txt", false, false),
+        ("docs/spec/kernel.md", false, true),
+    ];
+    for (path, wire, words) in cases {
+        let fake = Fake::clean().in_git(&format!("M\0{path}\0"), "");
 
-    run("verify --fast", &fake);
+        run("verify --fast", &fake);
 
-    assert_eq!(fake.lines(PROFILE).len(), 1);
-    assert!(!fake.ran(CHECK) && !fake.ran(WORDS));
+        assert_eq!(fake.lines(PROFILE).len(), 1, "{path}");
+        assert_eq!((fake.ran(CHECK), fake.ran(WORDS)), (wire, words), "{path}");
+    }
 }
 
 /// A generator that does not build is the compiler's finding, and no tool failure.

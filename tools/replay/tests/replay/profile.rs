@@ -56,12 +56,13 @@ const TASK: &str = r#"{"read":{"task":"@task1"},"answer":{"to":"agent/bo"}}"#;
 /// Scenario: one vector of eight steps: two sends, the second stating a read of a task and a read
 /// of a seat's head; a pull, made as a `signal` step; a registration's door and its card, each a
 /// step of its own; a time; a read that is a step, of a measure; and a courier stating a read of a
-/// set's head.
+/// set's head; and a second vector of one step, a read that is a step, of a set's head.
 ///
 /// Expected behavior:
-/// - it holds, in the kit's words and once each, `act send`, `signal pull`, `door`, `card`,
-///   `time`, `courier`, `read task`, `read head`, `read measure` and `read head of a set`, and
-///   nothing else.
+/// - the first holds, in the kit's words and once each, `act send`, `signal pull`, `door`,
+///   `card`, `time`, `courier`, `read task`, `read head`, `read measure` and `read head of a
+///   set`, and nothing else;
+/// - the second holds `read head of a set` alone, and no seat's head.
 #[test]
 fn a_vector_holds_a_thing_once_by_its_step_or_its_read_and_a_set_s_head_is_no_seat_s() {
     let head_of_a_seat = r#"{"read":{"head":"agent/bo"},"answer":[]}"#;
@@ -100,6 +101,11 @@ fn a_vector_holds_a_thing_once_by_its_step_or_its_read_and_a_set_s_head_is_no_se
             "read head of a set",
         ])
     );
+    let (_, of_a_set) = vector(
+        "w",
+        &[(r#""do":"read","read":{"head":{"set":"@set1"}}"#, "")],
+    );
+    assert_eq!(of_a_set, list(&["read head of a set"]));
 }
 
 /// Each row is counted in the order given, and the last counts every vector.
