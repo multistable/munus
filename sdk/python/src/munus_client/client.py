@@ -79,6 +79,7 @@ import http.client
 import ipaddress
 import json
 import math
+import operator
 import socket
 import ssl
 import time
@@ -148,15 +149,20 @@ def _seconds(retry_after: str) -> float:
 
 
 def _held(seconds: int | None) -> int:
-    """The seconds a wait holds: `seconds`, a whole number from 0 to `LONGEST_WAIT`, or the
-    server's `WAIT` where none are given. Raises `ValueError`, naming the argument and the value,
-    for any other, before the token is read or anything is sent: the caller's mistake is never
+    """The seconds a wait holds: `seconds`, a whole number from 0 to `LONGEST_WAIT`, any that
+    Python reads as one (`operator.index`) but a `bool`, or the server's `WAIT` where none are
+    given. Raises `ValueError`, naming the argument and the value, for any other, a text or a
+    float among them, before the token is read or anything is sent: the caller's mistake is never
     rewritten into another wait."""
     if seconds is None:
         return WAIT
-    if isinstance(seconds, bool) or not isinstance(seconds, int) or not 0 <= seconds <= LONGEST_WAIT:
+    try:
+        whole = None if isinstance(seconds, bool) else operator.index(seconds)
+    except TypeError:
+        whole = None
+    if whole is None or not 0 <= whole <= LONGEST_WAIT:
         raise ValueError(f"`seconds` is a whole number of seconds from 0 to {LONGEST_WAIT}, not {seconds!r}")
-    return seconds
+    return whole
 
 
 def _left(hold: float, elapsed: float) -> int:
@@ -787,7 +793,8 @@ class Client:
         answer by the deadline, the wait raises `Unreachable` and is safe to make again: what has
         ended is answered at once. Where it fails for good, refused or of no shape, the ending is
         answered without `answer`, and `read_message` of the task's `answer` raises why. `seconds`
-        that is not a whole number from 0 to `LONGEST_WAIT` raises `ValueError`, nothing sent."""
+        that is not a whole number from 0 to `LONGEST_WAIT`, a `bool`, a text and a float among
+        them, raises `ValueError`, nothing sent."""
         hold = _held(seconds)
         also = "" if until == "ended" else f"&until={until}"
         waited: WaitedWithAnswer = self._call(

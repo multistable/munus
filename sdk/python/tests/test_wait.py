@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+import socket
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -418,14 +419,14 @@ def test_an_act_and_a_read_not_held_send_the_same_route_and_bytes_at_every_attem
     assert len(proxy.routes) == 4
 
 
-@pytest.mark.parametrize("seconds", [-1, 1.5, 301, True])
+@pytest.mark.parametrize("seconds", [-1, 1.5, 301, True, "5"])
 def test_a_wait_given_seconds_the_wire_does_not_take_raises_before_anything_is_sent(server, seats, seconds):
     """A wait's `seconds` is a whole number from 0 to 300 or none: any other is the caller's
     mistake, refused before the token is read or anything is sent, never rewritten into another
     wait.
 
     Scenario: bo waits on his seat, and on a task for a change, each given `seconds` of -1, 1.5,
-    301 or `True`, through a proxy, his issuer counting its reads.
+    301, `True` or `"5"`, through a proxy, his issuer counting its reads.
 
     Expected behavior:
     - each raises `ValueError`, naming `seconds` and the value;
@@ -467,3 +468,99 @@ def test_a_wait_for_a_change_sends_its_position_encoded(server, seats):
         proxy.close()
 
     assert proxy.routes[0].endswith("&position=open%26until%3Dended"), proxy.routes
+
+
+class Whole:
+    """A whole number that is not an `int`, as a NumPy integer is: one second."""
+
+    def __index__(self) -> int:
+        return 1
+
+
+def test_a_wait_given_a_whole_number_that_is_not_an_int_sends_it_as_its_number(server, seats):
+    """A wait takes any whole number Python reads as one, not an `int` alone.
+
+    Scenario: bo waits on his seat through a proxy, given `seconds` of an object whose `__index__`
+    is 1; nothing waits there.
+
+    Expected behavior:
+    - the wait answers `not_ended`, its one call asking one second.
+    """
+    _, _, to = seats
+    proxy = Proxy(server.api, lose=0)
+    bo = Client(proxy.url, lambda: server.token, principal=to.removeprefix("agent/"))
+    try:
+        waited = bo.wait_seat(to, seconds=Whole())  # type: ignore[arg-type]
+    finally:
+        proxy.close()
+
+    assert waited["waited"] == "not_ended"
+    assert [asked(route) for route in proxy.routes] == [1]
+
+
+def test_a_wait_of_no_seconds_dropped_at_once_asks_none_again_never_fewer(server, seats):
+    """What is left of a wait never goes below none: an attempt made once its seconds have passed
+    asks 0, which the server answers at once, never a negative number it would refuse.
+
+    Scenario: bo waits on his seat for no seconds through a proxy that drops the first call at
+    once with no answer; nothing waits there.
+
+    Expected behavior:
+    - the wait answers `not_ended`;
+    - both calls ask 0 seconds.
+    """
+    _, _, to = seats
+    proxy = Proxy(server.api, lose=0)
+    proxy.held = 1
+    bo = Client(proxy.url, lambda: server.token, principal=to.removeprefix("agent/"), pause=0.01, longest=0.01)
+    try:
+        waited = bo.wait_seat(to, seconds=0)
+    finally:
+        proxy.close()
+
+    assert waited["waited"] == "not_ended"
+    assert [asked(route) for route in proxy.routes] == [0, 0]
+
+
+def test_each_attempt_of_a_wait_is_given_its_timeout_and_the_seconds_it_asks(server, seats, monkeypatch):
+    """An attempt in flight is bounded by its socket's timeout alone, since the call checks its end
+    only between attempts: each attempt of a wait is given the client's timeout and the seconds its
+    route asks, never the whole wait again.
+
+    Scenario: bo waits on his seat for three seconds through a proxy that drops the first call at
+    once with no answer, each socket his client opens recording the timeouts it is given; nothing
+    waits there.
+
+    Expected behavior:
+    - the wait answers `not_ended`;
+    - for each call, the last timeout its socket was given is the client's timeout and the seconds
+      that call asked.
+    """
+    _, _, to = seats
+    proxy = Proxy(server.api, lose=0)
+    proxy.held = 1
+    port = int(proxy.url.rsplit(":", 1)[1])
+    given: list[list[float]] = []
+
+    class Recording(socket.socket):
+        def connect(self, address: object) -> None:
+            if address == ("127.0.0.1", port):
+                self.given: list[float] = []
+                given.append(self.given)
+            super().connect(address)  # type: ignore[arg-type]
+
+        def settimeout(self, value: float | None) -> None:
+            if hasattr(self, "given") and value is not None:
+                self.given.append(value)
+            super().settimeout(value)
+
+    bo = Client(proxy.url, lambda: server.token, principal=to.removeprefix("agent/"), pause=0.01, longest=0.01)
+    monkeypatch.setattr(socket, "socket", Recording)
+    try:
+        waited = bo.wait_seat(to, seconds=3)
+    finally:
+        monkeypatch.undo()
+        proxy.close()
+
+    assert waited["waited"] == "not_ended"
+    assert [timeouts[-1] for timeouts in given] == [bo.timeout + asked(route) for route in proxy.routes]
