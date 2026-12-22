@@ -21,6 +21,7 @@ import type { Code } from "./reasons.ts";
 import type { Retry } from "./retry.ts";
 import type { Turn } from "./turn.ts";
 import type { OpenReason, Problem, Reason } from "./wire/problem.ts";
+import type { Receipt } from "./wire/receipt.ts";
 import type { Shown } from "./wire/signalled.ts";
 
 /** The mark of an error of this package, by which another copy of it knows one. */
@@ -71,7 +72,10 @@ export abstract class MunusError extends Error {
  * The plane refused the call: the problem it answered, field by field. `reason` names the refusal
  * and `code` its class, which a program branches on; `details` holds its facts by name; `fix` says
  * what to do; `rule` names the guard that refused, where one did. A refusal the client gives
- * before anything is sent has no status.
+ * before anything is sent has no status, where Python's has 0; nor has the `plan_ended` that
+ * `Client.apply` makes from a recorded receipt, after the plane answered. `receipt` is the act's
+ * own where the plane recorded it though it refuses what the act asked, as an apply whose plan's
+ * pass failed (`Client.apply`).
  */
 export class Refused extends MunusError {
   readonly kind = "refused";
@@ -83,9 +87,10 @@ export class Refused extends MunusError {
   readonly fix: string;
   readonly rule: string | undefined;
   readonly page: string;
+  readonly receipt: Receipt | undefined;
 
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's problem as JSON gives it, whose open reason the rule reads as mutable
-  constructor(problem: Problem | Omit<Problem, "status">) {
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's problem and receipt as JSON gives them, whose open names the rule reads as mutable
+  constructor(problem: Problem | Omit<Problem, "status">, receipt?: Receipt) {
     super(problem.title, `${problem.reason}: ${problem.title} ${problem.fix}`);
     this.problem = problem;
     this.status = "status" in problem ? problem.status : undefined;
@@ -95,6 +100,7 @@ export class Refused extends MunusError {
     this.fix = problem.fix;
     this.rule = problem.rule;
     this.page = problem.type;
+    this.receipt = receipt;
   }
 }
 
