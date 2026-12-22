@@ -103,7 +103,8 @@ impl Node {
 
     /// Returns the stage that runs the tests of the member in `project` on the oldest Node it
     /// promises, as `ci floor` does. Node 22 knows no `--test-forbid-only`, so a test marked `only`
-    /// is held by the run on the pin `node`, `verify`'s, which CI's job runs first.
+    /// is held by the run on the pin `node`, `verify`'s, which CI's job runs first; and its report
+    /// names no case's file, so a case is matched to its test by its name alone ([`held`]).
     #[must_use]
     pub fn on_the_floor(project: &str) -> Self {
         Self {
@@ -138,18 +139,39 @@ impl Node {
 }
 
 impl Node {
+    /// The file of the case `name`, from the root: the one the report names, `file`; else, on the
+    /// floor, whose report names none, the one test file whose source holds a test of that name, as
+    /// `lines` gives them; none where no file or two do.
+    fn file_of(
+        &self,
+        context: &Context,
+        lines: &held::Lines,
+        (name, file): (&str, Option<&str>),
+    ) -> Option<String> {
+        if let Some(file) = file {
+            return Some(relative(file, &context.root));
+        }
+        if self.on == On::Pin {
+            return None;
+        }
+        let key = held::key(name);
+        let mut files = (lines.keys())
+            .filter(|(_, test)| *test == key)
+            .map(|(file, _)| file);
+        let first = files.next()?;
+        files.next().is_none().then(|| first.clone())
+    }
+
     /// Returns the finding for one failed case: at the line of its file where it threw, else at
     /// its test's line as the source gives it in `lines`, as for a test expected to fail that
     /// passed, else at its file's first line, as for a file that failed to load, else at the
     /// member's `package.json`.
     #[must_use]
     pub fn finding(&self, context: &Context, lines: &held::Lines, case: &Failed) -> Finding {
-        let file = case.file.as_deref();
-        let path = file.map_or_else(
-            || format!("{}/package.json", self.project),
-            |file| relative(file, &context.root),
-        );
-        let line = (file.and_then(|file| thrown(&case.text, file)))
+        let file = self.file_of(context, lines, (&case.name, case.file.as_deref()));
+        let path = (file.clone()).unwrap_or_else(|| format!("{}/package.json", self.project));
+        let line = (file.as_ref())
+            .and_then(|file| thrown(&case.text, &context.root.join(file).to_string_lossy()))
             .or_else(|| lines.get(&(path.clone(), held::key(&case.name))).copied())
             .unwrap_or(1);
         let said = said(&case.message);
@@ -178,10 +200,9 @@ impl Node {
     /// Node's report holds `true` for a call that gave none.
     #[must_use]
     pub fn skipped(&self, context: &Context, lines: &held::Lines, case: &Skipped) -> Finding {
-        let path = case.file.as_deref().map_or_else(
-            || format!("{}/package.json", self.project),
-            |file| relative(file, &context.root),
-        );
+        let path = self
+            .file_of(context, lines, (&case.name, case.file.as_deref()))
+            .unwrap_or_else(|| format!("{}/package.json", self.project));
         let line = (lines.get(&(path.clone(), held::key(&case.name)))).copied();
         let state = if case.kind == "todo" {
             "is left to do"
@@ -208,8 +229,13 @@ impl Node {
 impl Node {
     /// Runs the one case `case` alone, by its file and its whole name, and returns how long it
     /// took; `None` when it could not be run or timed.
-    fn again(&self, context: &Context, system: &dyn System, case: &Timed) -> Option<Duration> {
-        let file = relative(case.file.as_deref()?, &context.root);
+    fn again(
+        &self,
+        (context, system): (&Context, &dyn System),
+        lines: &held::Lines,
+        case: &Timed,
+    ) -> Option<Duration> {
+        let file = self.file_of(context, lines, (&case.name, case.file.as_deref()))?;
         let inner = file.strip_prefix(&format!("{}/", self.project))?;
         let report = (context.scratch("node")).join(format!("{}-alone.xml", self.key()));
         system.remove(&report).ok()?;
@@ -230,14 +256,14 @@ impl Node {
     /// The file and line of a case's test: its line in its file as the facts read it, else its
     /// file's first line, else the member's `package.json`.
     fn place(&self, context: &Context, lines: &held::Lines, case: &Timed) -> (String, u32) {
-        case.file.as_deref().map_or_else(
-            || (format!("{}/package.json", self.project), 1),
-            |file| {
-                let file = relative(file, &context.root);
-                let line = (lines.get(&(file.clone(), held::key(&case.name)))).copied();
-                (file, line.unwrap_or(1))
-            },
-        )
+        self.file_of(context, lines, (&case.name, case.file.as_deref()))
+            .map_or_else(
+                || (format!("{}/package.json", self.project), 1),
+                |file| {
+                    let line = (lines.get(&(file.clone(), held::key(&case.name)))).copied();
+                    (file, line.unwrap_or(1))
+                },
+            )
     }
 }
 
@@ -403,7 +429,7 @@ impl Node {
             .collect();
         findings.extend(time::judge(
             &cases,
-            |case| self.again(context, system, case),
+            |case| self.again((context, system), &lines, case),
             |case| self.place(context, &lines, case),
         ));
         let mut outcome = tool.judge(invocation, output, findings);

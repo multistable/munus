@@ -12,7 +12,7 @@ use crate::{Member, tree};
 pub const REPORT: &str = "/r/target/xtask/node/sdk-typescript.xml";
 
 /// Node's report of a run whose two cases passed.
-pub const PASSED: &str = include_str!("cases/node/pass.xml");
+const PASSED: &str = include_str!("cases/node/pass.xml");
 
 /// Node's report of a run in which a case's `assert.equal(2, 3)` threw, at line 7 of its file,
 /// beside two that passed; Node exited 1 and printed nothing.
@@ -20,7 +20,7 @@ const FAILED: &str = include_str!("cases/node/fail.xml");
 
 /// What ast-grep 0.51.3 printed for the facts' rules over `tests/pass.test.ts`, the file of
 /// [`PASSED`]'s run.
-const PASSED_SCAN: &str = include_str!("cases/node/pass-scan.txt");
+pub const PASSED_SCAN: &str = include_str!("cases/node/pass-scan.txt");
 
 /// Node's report of a run that skipped three cases and left two to do, beside two that passed;
 /// Node exited 0 and printed nothing.
