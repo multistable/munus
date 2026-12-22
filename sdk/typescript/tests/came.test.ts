@@ -97,12 +97,14 @@ function plane(token: string | undefined): boolean {
   return token === "the-plane";
 }
 
-/** `rang` with a body that is its own with its `counts_until` given more digits than the reader reads. */
-function long(rang: Rang): Rang {
-  return digested(
-    rang.headers,
-    bytes(JSON.stringify({ ...fields(rang), counts_until: "9".repeat(5000) })),
-  );
+/** `rang` with a body that is its own with `field` given `value`, and that body's digest. */
+function given(rang: Rang, field: "attempt" | "counts_until", value: string): Rang {
+  return digested(rang.headers, bytes(JSON.stringify({ ...fields(rang), [field]: value })));
+}
+
+/** `rang` with its body after a UTF-8 byte order mark, `EF BB BF`, and that body's digest. */
+function marked(rang: Rang): Rang {
+  return digested(rang.headers, Uint8Array.of(0xef, 0xbb, 0xbf, ...rang.body));
 }
 
 /** `rang` with its `content-digest` a value that is not ASCII. */
@@ -136,6 +138,14 @@ async function refusal(read: Promise<unknown>): Promise<readonly unknown[]> {
     throw error;
   }
   throw new assert.AssertionError({ message: "the door let it in" });
+}
+
+/** The refusal of `rang` by each of `readers`, each of its own door, in order. */
+function refusedBy(
+  rang: Rang,
+  ...readers: readonly ("bell" | "call" | "came")[]
+): Promise<(readonly unknown[])[]> {
+  return Promise.all(readers.map((reader) => refusal(door()[reader](rang.headers, rang.body))));
 }
 
 /**
@@ -364,49 +374,109 @@ test("a body is a call where it names wake and no hand and else is checked as a 
  * A body from a sender the door lets in that is past what the door reads is the malformed refusal
  * of `bell`, of `call` and of `came`, never another exception.
  *
- * Scenario: each with its own digest, a body nested deeper than Python's reader takes, read by
- * each of the three; the bell and then the call munus made, its `counts_until` given more digits
- * than the reader reads, each read by its kind's reader and by `came`.
+ * Scenario: each with its own digest, a body nested deeper than Python's reader takes and the
+ * single byte `0xff`, which is no UTF-8, each read by each of the three; the bell and then the call
+ * munus made after a byte order mark, which the reader does not skip, and with its `counts_until`
+ * given more digits than the reader reads, each read by its kind's reader and by `came`.
  *
  * Expected behavior:
- * - the nested body is refused `malformed` as a bell by `bell` and `came`, as a call by `call`;
+ * - the nested body and the byte are refused `malformed` as a bell by `bell` and `came`, as a call
+ *   by `call`, the byte's `why` saying the body cannot be read as JSON;
+ * - the marked bell is refused `malformed` as a bell by `bell` and `came`, the marked call as a call
+ *   by `call` and as a bell by `came`, whose kind is not yet read, each `why` saying the body
+ *   cannot be read as JSON;
  * - the long bell is refused `malformed` as a bell by `bell` and `came`, the long call as a call by
  *   `call` and `came`, each for its `counts_until`.
  */
 test("an admitted body past what the reader reads is malformed from each reader", async () => {
   const { bell, call } = await rung();
-  const nested = digested(bell.headers, NESTED);
-  const [longBell, longCall] = [long(bell), long(call)];
+  const nines = "9".repeat(5000);
 
-  const told = [
-    await refusal(door().bell(nested.headers, nested.body)),
-    await refusal(door().call(nested.headers, nested.body)),
-    await refusal(door().came(nested.headers, nested.body)),
-    await refusal(door().bell(longBell.headers, longBell.body)),
-    await refusal(door().came(longBell.headers, longBell.body)),
-    await refusal(door().call(longCall.headers, longCall.body)),
-    await refusal(door().came(longCall.headers, longCall.body)),
-  ];
+  const groups = await Promise.all([
+    refusedBy(digested(bell.headers, NESTED), "bell", "call", "came"),
+    refusedBy(digested(bell.headers, Uint8Array.of(0xff)), "bell", "call", "came"),
+    refusedBy(marked(bell), "bell", "came"),
+    refusedBy(marked(call), "call", "came"),
+    refusedBy(given(bell, "counts_until", nines), "bell", "came"),
+    refusedBy(given(call, "counts_until", nines), "call", "came"),
+  ]);
+  const told = groups.flat();
 
   assert.deepEqual(
-    told.map((one) => one.slice(0, 2)),
+    groups.map((group) => group.map(([what, check]) => `${String(what)} ${String(check)}`)),
     [
-      ["bell", "malformed"],
-      ["call", "malformed"],
-      ["bell", "malformed"],
-      ["bell", "malformed"],
-      ["bell", "malformed"],
-      ["call", "malformed"],
-      ["call", "malformed"],
+      ["bell malformed", "call malformed", "bell malformed"],
+      ["bell malformed", "call malformed", "bell malformed"],
+      ["bell malformed", "bell malformed"],
+      ["call malformed", "bell malformed"],
+      ["bell malformed", "bell malformed"],
+      ["call malformed", "call malformed"],
     ],
   );
   assert.deepEqual(
-    told.slice(3).map((one) => one[3]),
+    told.slice(3, 10).map((one) => String(one[3]).split(": ")[0]),
+    [
+      "the bell's body cannot be read as JSON",
+      "the call's body cannot be read as JSON",
+      "the body cannot be read as JSON",
+      "the bell's body cannot be read as JSON",
+      "the body cannot be read as JSON",
+      "the call's body cannot be read as JSON",
+      "the body cannot be read as JSON",
+    ],
+  );
+  assert.deepEqual(
+    told.slice(10).map((one) => one[3]),
     [
       "the bell's `counts_until` has more digits than the reader reads",
       "the bell's `counts_until` has more digits than the reader reads",
       "the call's `counts_until` has more digits than the reader reads",
       "the call's `counts_until` has more digits than the reader reads",
+    ],
+  );
+});
+
+/**
+ * A count is read up to 2^53−1, the most a number of JavaScript holds whole, and refused past it.
+ *
+ * Scenario: the bell and the call munus made, each with its own digest, its `attempt` given first
+ * as 9007199254740991 and then as 9007199254740992; each read by its kind's reader and by `came`.
+ *
+ * Expected behavior:
+ * - at 9007199254740991 each passes as its kind, its `attempt` read back as given;
+ * - at 9007199254740992 each is refused `malformed` as its kind, its `why` saying its `attempt`
+ *   has more digits than the reader reads.
+ */
+test("a count is read up to 2^53−1 and is malformed past it", async () => {
+  const { bell, call } = await rung();
+  const [edge, over] = ["9007199254740991", "9007199254740992"];
+  const [edgeBell, edgeCall] = [given(bell, "attempt", edge), given(call, "attempt", edge)];
+
+  const read = [
+    await door().bell(edgeBell.headers, edgeBell.body),
+    await door().came(edgeBell.headers, edgeBell.body),
+    await door().call(edgeCall.headers, edgeCall.body),
+    await door().came(edgeCall.headers, edgeCall.body),
+  ];
+  const told = [
+    ...(await refusedBy(given(bell, "attempt", over), "bell", "came")),
+    ...(await refusedBy(given(call, "attempt", over), "call", "came")),
+  ];
+
+  assert.deepEqual(read, [
+    fields(edgeBell),
+    { kind: "bell", bell: fields(edgeBell) },
+    fields(edgeCall),
+    { kind: "call", call: fields(edgeCall) },
+  ]);
+  assert.equal(fields(edgeBell)["attempt"], edge);
+  assert.deepEqual(
+    told.map((one) => one.join(" ")),
+    [
+      "bell malformed 400 the bell's `attempt` has more digits than the reader reads",
+      "bell malformed 400 the bell's `attempt` has more digits than the reader reads",
+      "call malformed 400 the call's `attempt` has more digits than the reader reads",
+      "call malformed 400 the call's `attempt` has more digits than the reader reads",
     ],
   );
 });
