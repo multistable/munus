@@ -45,8 +45,12 @@ A read and a signal are sent again so too, a 401 once, and fail `errors.Unreacha
 deadline, or at once from a host that cannot be reached, and `errors.Untrusted` at once from a
 server not trusted; an issuer that raises has its error raised as it is. A wait is a read held by
 the server until
-what it names has ended or its seconds have passed: each attempt's timeout, and the call's
-deadline, are the client's own and those seconds.
+what it names has ended or its seconds have passed, the server's sixty where its caller states
+none, which the client then states itself. Each attempt asks for the whole seconds left of the
+wait, counted from its first, which asks for all of them, so that a wait whose connection drops
+part-way ends within its own time and never asks for its whole length again; each attempt's
+timeout is the client's own and the seconds it asks, and the call's deadline the client's own and
+the wait's seconds.
 Where the one task it saw ended by an answer, the client then reads that message, a call of its own,
 and gives it beside the ending (`WaitedWithAnswer`).
 
@@ -74,6 +78,7 @@ import errno
 import http.client
 import ipaddress
 import json
+import math
 import socket
 import ssl
 import time
@@ -134,8 +139,15 @@ PRIVATE = tuple(
 
 def _seconds(retry_after: str) -> float:
     """The pause in seconds that a `Retry-After` of whole seconds asks for; none where it asks none
-    or is written otherwise, as a date."""
-    return float(retry_after) if retry_after.isdigit() else 0.0
+    or is written otherwise, as a date, or in digits that are not ASCII, which Python counts as
+    digits but reads as no number."""
+    return float(retry_after) if retry_after.isascii() and retry_after.isdigit() else 0.0
+
+
+def _left(hold: float, elapsed: float) -> int:
+    """What is left of `hold` once `elapsed` has passed, in whole seconds, and never more than is
+    left: none once it has passed."""
+    return math.floor(max(hold - elapsed, 0.0))
 
 
 def _address(server: str) -> tuple[bool, str, int]:
@@ -760,10 +772,11 @@ class Client:
         answer by the deadline, the wait raises `Unreachable` and is safe to make again: what has
         ended is answered at once. Where it fails for good, refused or of no shape, the ending is
         answered without `answer`, and `read_message` of the task's `answer` raises why."""
-        given = ([] if seconds is None else [f"seconds={seconds}"]) + ([] if until == "ended" else [f"until={until}"])
-        route = f"waits?{'&'.join(given)}" if given else "waits"
         hold = WAIT if seconds is None else seconds
-        waited: WaitedWithAnswer = self._call(route, {"as": made_as(as_), "of": of}, hold=hold)
+        also = "" if until == "ended" else f"&until={until}"
+        waited: WaitedWithAnswer = self._call(
+            lambda left: f"waits?seconds={left}{also}", {"as": made_as(as_), "of": of}, hold=hold
+        )
         answers = [seen["task"].get("answer") for seen in waited["seen"] if "task" in seen]
         if len(answers) == 1 and answers[0] is not None:
             try:
@@ -805,9 +818,11 @@ class Client:
         message joined it past those, a reply among them, or it reads in another position;
         `ended` where it ended; `not_ended` once `seconds` pass. It answers at once where the task
         already changed, so a reply that came between two waits is never lost."""
-        given = ([] if seconds is None else [f"seconds={seconds}"]) + ["until=changed", f"joined={joined}", f"position={position}"]
         hold = WAIT if seconds is None else seconds
-        waited: WaitedWithAnswer = self._call(f"waits?{'&'.join(given)}", {"as": made_as(seat), "of": {"task": task}}, hold=hold)
+        also = f"&until=changed&joined={joined}&position={position}"
+        waited: WaitedWithAnswer = self._call(
+            lambda left: f"waits?seconds={left}{also}", {"as": made_as(seat), "of": {"task": task}}, hold=hold
+        )
         return waited
 
     # Turns.
@@ -830,9 +845,19 @@ class Client:
             act["under"] = self._under[max(above, key=len)]
         return {"id": id, **act} if id is not None else act
 
-    def _call(self, route: str, shape: dict[str, Any], *, hold: float = 0.0, reached: list[bool] | None = None) -> Any:
+    def _call(
+        self,
+        route: str | Callable[[int], str],
+        shape: dict[str, Any],
+        *,
+        hold: float = 0.0,
+        reached: list[bool] | None = None,
+    ) -> Any:
         """Sends `shape` on `route`, again while no answer comes, and answers what came; `hold` is
-        how long the server may hold the call before it answers. `reached`'s one cell is set once an
+        how long the server may hold the call before it answers. A held call's `route` is made of
+        the whole seconds left of `hold`, counted from its first attempt, which asks for all of it,
+        and each attempt is given its timeout and those seconds, so that a call whose connection
+        dropped part-way ends within its own time. `reached`'s one cell is set once an
         attempt was sent and may have reached the plane, as `_sent`'s `landed` is, one ended while
         its request was being written or its answer read among them: whatever ends the call, a
         caller can tell whether it may have moved something."""
@@ -840,12 +865,17 @@ class Client:
         body = json.dumps(shape, separators=(",", ":"), ensure_ascii=False).encode()
         renewed = False
         pause = self.pause
-        ends = time.monotonic() + self.deadline + hold
+        begun = time.monotonic()
+        ends = begun + self.deadline + hold
+        first = True
         while True:
+            left = _left(hold, 0.0 if first else time.monotonic() - begun)
+            first = False
+            path = route if isinstance(route, str) else route(left)
             asked = 0.0
             flying = [False]
             try:
-                status, problem, answer, asked = self._attempt(route, body, self._issued(), hold=hold, flying=flying)
+                status, problem, answer, asked = self._attempt(path, body, self._issued(), hold=left, flying=flying)
             except _NoAnswer as missing:
                 reached[0] = reached[0] or missing.sent
                 if missing.nowhere:

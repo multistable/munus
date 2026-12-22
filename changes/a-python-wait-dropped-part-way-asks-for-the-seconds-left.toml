@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-client (Python)"]
+text = "A Python wait whose connection dropped part-way asked again for its whole length, so a wait of 300 s dropped after 200 s could last about 500 s. Each attempt of a held call now asks for the whole seconds left of it, counted from its first attempt, and is given its timeout and those seconds, so the wait ends within its own time. The request of a wait that states no seconds now states sixty, the server's own; what it waits is unchanged. A `Retry-After` written in digits that are not ASCII, which raised a bare `ValueError` after the server answered, asks for no pause, as one written as a date does."
