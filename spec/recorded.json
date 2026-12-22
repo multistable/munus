@@ -9867,11 +9867,10 @@
   "vectors": {
    "test_what_the_text_states__test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses.1": 6,
    "test_what_the_text_states__test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses.2": 6,
-   "test_what_the_text_states__test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses.3": 6,
-   "test_what_the_text_states__test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses.4": 5
+   "test_what_the_text_states__test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses.3": 6
   },
   "left_out": [
-   "path 4 of 4: cut before its step 6: step 6 (surface.send) leaves another state through the surface (gated)"
+   "path 3 of 3: cut before its step 7: step 7 (surface.send) leaves another state through the surface (gated)"
   ]
  },
  {
