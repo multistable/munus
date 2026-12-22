@@ -27,16 +27,18 @@ internal-crates = ["munus-a2a", "munus-anchor-file", "munus-api-a2a", "munus-api
 # each platform's package is `<scope>/<npm>`.
 npm-scope = "@munus"
 
+# The TypeScript client on npm, `sdk/typescript`: the package
+# `<scope>/<npm-client>`, one for every platform, at the program's version.
+# `sdk/typescript/package.json` names it too, and the producer holds the two
+# alike. The release's Node is not here: the jobs run the Node that `node`
+# pins in `tools/xtask/Cargo.toml`, which CI tests the client on.
+npm-client = "client"
+
 # One entry for each platform: the Rust target it is built for, on GitHub's
 # runner `runner`; `npm`, Node's `process.platform` and `process.arch` joined
 # by `-`, as the launcher looks the package up; and `wheel`, the platform tags
 # of its wheel. Linux is built against musl, statically, so that one binary
 # runs with glibc or with musl, and its wheel carries both tags.
-# The Node that runs npm in the release's jobs, exactly, of the major that
-# `node` pins in `tools/xtask/Cargo.toml`; its npm must publish by
-# trusted publishing (npm 11.5.1 or later, on Node 22.14.0 or later), which
-# `publish-npm` checks.
-node = "26.11.1"
 # The Python that `build` makes the wheel's environment with, exactly, which
 # the pinned `uv` installs.
 python = "3.14.10"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the registries and the runners ask: npm's order and the npm that publishes, the release's Node, the PyPI action's image, and what `munus describe` answers."""
+"""What the registries and the runners ask: npm's order and the npm that publishes, the PyPI action's image, and what `munus describe` answers."""
 
 import json
 import re
@@ -10,12 +10,15 @@ from pathlib import Path
 from producer.release import PROGRAM, Release
 
 
-def answer(file: Path) -> None:
+def answer(file: Path, command: str = "describe") -> None:
+    """Refuses unless `file` holds one line of JSON, `ok` true, of `command`:
+    `describe`, as `munus describe` prints it, or `client`, as
+    `npm/client.mjs` does."""
     lines = file.read_text(encoding="utf-8").splitlines()
     said = json.loads(lines[0]) if len(lines) == 1 else None
-    if not isinstance(said, dict) or said.get("ok") is not True or said.get("command") != "describe":
-        sys.exit(f"package.py: `{file}` is not the one JSON line of `munus describe`: {lines!r}")
-    print(f"{file}: one line, `ok` true, `command` `describe`")
+    if not isinstance(said, dict) or said.get("ok") is not True or said.get("command") != command:
+        sys.exit(f"package.py: `{file}` is not the one JSON line, `ok` true, of `{command}`: {lines!r}")
+    print(f"{file}: one line, `ok` true, `command` `{command}`")
 
 
 
@@ -28,13 +31,6 @@ def npm_can_publish(version: str) -> bool:
     """Whether npm at `version` (`X.Y.Z`) can publish by trusted publishing."""
     found = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version.strip())
     return found is not None and tuple(int(part) for part in found.groups()) >= NPM_PUBLISHES
-
-
-def same_major(version: str, pin: str) -> bool:
-    """Whether `version` (`X.Y.Z`), the release's Node, is of the major of
-    `pin`, the Node that `tools/xtask/Cargo.toml` pins."""
-    majors = [re.fullmatch(r"(\d+)\.\d+\.\d+", text.strip()) for text in (version, pin)]
-    return all(majors) and majors[0].group(1) == majors[1].group(1)
 
 
 
@@ -59,6 +55,9 @@ def image_problem(image: str, wanted: str, run=subprocess.run) -> str | None:
 
 def npm_order(release: Release) -> list[str]:
     """The order npm receives the packages in: every platform's first, in
-    `release.toml`'s order, and the package that chooses last, so that it
-    never names a package npm does not hold yet."""
-    return [release.npm_file(platform["npm"]) for platform in release.platforms] + [release.npm_file(PROGRAM)]
+    `release.toml`'s order, then the package that chooses, so that it never
+    names a package npm does not hold yet; and the TypeScript client last,
+    which depends on nothing and starts the program a person installs from
+    the packages before it."""
+    platforms = [release.npm_file(platform["npm"]) for platform in release.platforms]
+    return [*platforms, release.npm_file(PROGRAM), release.npm_file(release.npm_client)]

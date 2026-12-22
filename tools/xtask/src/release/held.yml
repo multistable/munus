@@ -60,6 +60,13 @@
           }
         },
         {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "client-npm",
+            "path": "artefacts"
+          }
+        },
+        {
           "name": "Name the subjects and their bill of materials",
           "run": "echo \"subjects:\"\nwhile read -r subject; do sha256sum \"$subject\"; done <<< \"$SUBJECTS\"\necho \"bill of materials: $BOM\"\nhead -c 400 \"$BOM\"; echo\n"
         },
@@ -495,6 +502,13 @@
           }
         },
         {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "client-npm",
+            "path": "artefacts"
+          }
+        },
+        {
           "env": {
             "APPROVAL": "${{ inputs.approval }}",
             "EXPIRES": "${{ inputs.expires }}"
@@ -508,7 +522,7 @@
             "npm_config_registry": "https://registry.npmjs.org/"
           },
           "name": "Publish each platform's package, then the package that chooses, by trusted publishing",
-          "run": "python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"\n# Every platform's package first, the package that chooses last, so\n# that the package that chooses never installs without its platforms.\norder=$(python3 -I packaging/package.py npm-order --within artefacts)\nmapfile -t files <<< \"$order\"\npython3 -I packaging/published.py npm \"${files[@]}\" > left.txt\nif [ ! -s left.txt ]; then echo \"npm holds every package of this release.\"; exit 0; fi\n# npm publishes no pre-release without a dist-tag, and `latest` is a\n# release's alone: the tag is the pre-release's word, or `latest`.\ntag=$(python3 -I packaging/package.py npm-tag)\n# The job runs only on a public repository, from which npm makes\n# provenance. Each file is named from `./`: npm reads a bare\n# `folder/file` as GitHub's shorthand for a repository.\nwhile read -r file; do npm publish --provenance --tag \"$tag\" \"./$file\"; done < left.txt\n"
+          "run": "python3 -I packaging/package.py npm-can-publish \"$(npm --version)\"\n# Every platform's package first, then the package that chooses, so\n# that it never installs without its platforms; the TypeScript\n# client last, which depends on nothing.\norder=$(python3 -I packaging/package.py npm-order --within artefacts)\nmapfile -t files <<< \"$order\"\npython3 -I packaging/published.py npm \"${files[@]}\" > left.txt\nif [ ! -s left.txt ]; then echo \"npm holds every package of this release.\"; exit 0; fi\n# npm publishes no pre-release without a dist-tag, and `latest` is a\n# release's alone: the tag is the pre-release's word, or `latest`.\ntag=$(python3 -I packaging/package.py npm-tag)\n# The job runs only on a public repository, from which npm makes\n# provenance. Each file is named from `./`: npm reads a bare\n# `folder/file` as GitHub's shorthand for a repository.\nwhile read -r file; do npm publish --provenance --tag \"$tag\" \"./$file\"; done < left.txt\n"
         }
       ],
       "timeout-minutes": 15
@@ -684,6 +698,7 @@
     "verify": {
       "env": {
         "CHOOSER": "${{ fromJSON(needs.plan.outputs.names).chooser }}",
+        "CLIENT": "${{ fromJSON(needs.plan.outputs.names).client }}",
         "GH_TOKEN": "${{ github.token }}",
         "REPOSITORY": "${{ fromJSON(needs.plan.outputs.names).repository }}",
         "TAG": "${{ fromJSON(needs.plan.outputs.names).tag }}",
@@ -759,7 +774,18 @@
         },
         {
           "name": "The npm packages' signatures and provenance, as installed",
-          "run": "mkdir audit && cd audit\nnpm init --yes > /dev/null\n# The package just published, installed as a person installs it,\n# so that npm checks what the registry signed.\nnpm install --ignore-scripts \"$CHOOSER@$VERSION\"\nnpm audit signatures\n"
+          "run": "mkdir audit && cd audit\nnpm init --yes > /dev/null\n# The package just published, installed as a person installs it,\n# so that npm checks what the registry signed.\nnpm install --ignore-scripts \"$CHOOSER@$VERSION\" \"$CLIENT@$VERSION\"\nnpm audit signatures\n"
+        },
+        {
+          "uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+          "with": {
+            "name": "client-npm",
+            "path": "client-npm"
+          }
+        },
+        {
+          "name": "The TypeScript client on npm is the signed package, under its dist-tag, and both its entries import",
+          "run": "file=$(python3 -I packaging/package.py matrix | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"include\"][0][\"client\"])')\nsigned=\"sha512-$(openssl dgst -sha512 -binary \"client-npm/$file\" | base64 -w0)\"\nheld=$(npm view \"$CLIENT@$VERSION\" dist.integrity)\ntest \"$held\" = \"$signed\" || { echo \"npm holds $CLIENT@$VERSION as $held, and the signed package is $signed\"; exit 1; }\ntag=$(python3 -I packaging/package.py npm-tag)\ntest \"$(npm view \"$CLIENT@$tag\" version)\" = \"$VERSION\" || { echo \"npm's dist-tag $tag of $CLIENT is not $VERSION\"; exit 1; }\nif [ \"$tag\" != latest ] && [ \"$(npm view \"$CLIENT@latest\" version)\" = \"$VERSION\" ]; then\n  echo \"npm's dist-tag latest of $CLIENT is the pre-release $VERSION\"\n  exit 1\nfi\ncd audit\nnode --input-type=module -e 'await import(process.env.CLIENT); await import(`${process.env.CLIENT}/serve`);'\n"
         }
       ],
       "timeout-minutes": 15
