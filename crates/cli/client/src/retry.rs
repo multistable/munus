@@ -197,12 +197,12 @@ impl Retry {
     }
 }
 
-/// Returns the id and the digest of the act that `body` is, read as a server reads it.
-/// The URL of `server` in its one written form, as a text.
+/// Returns the URL of `server` in its one written form, as a text.
 fn written(server: &Server) -> Result<Text, String> {
     Text::new(&server.to_string()).map_err(|said| said.to_string())
 }
 
+/// Returns the id and the digest of the act that `body` is, read as a server reads it.
 fn named(body: &str) -> Result<(Text, Digest<Act>), String> {
     let act: Act = serde_json::from_str(body).map_err(|said| said.to_string())?;
     let digest = act.digest().map_err(|said| said.to_string())?;
