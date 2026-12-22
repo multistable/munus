@@ -5,16 +5,18 @@
 //!
 //! It runs when the change touches the member's folder. The install is every pnpm project's
 //! ([`super::install`]), with each package's scripts off and the member's `.pnpmfile.mjs`, which
-//! pnpm would run at the install, unread. Each tool is the member's own, run by `pnpm exec` in the
-//! member's folder and given its configuration by path, so that no file elsewhere is read in its
-//! place: `tsc` with the member's `tsconfig.json`, checking alone; oxlint with its
-//! `.oxlintrc.json`, its type-aware rules on; Prettier with its `.prettierrc.json`, listing each
-//! file it would format. A tool runs only where the install linked the member's own, at
-//! `node_modules/.bin/<tool>`: where it did not, `pnpm exec` would run any program of that name
-//! on `PATH`, another version or another program, and the stage would judge what it printed as
-//! the member's tool's. A tool that cannot start, one that the install did not link, one that ends
-//! with the code by which it says it could not do its work, or one that fails with nothing it
-//! reports as a fault, is a failed tool.
+//! pnpm would run at the install, unread; pnpm does nothing else. Each tool is the member's own,
+//! launched by its path in the member's install, `node_modules/.bin/<tool>`, in the member's
+//! folder, so that no program elsewhere is run in its place, and given its configuration by
+//! path, so that no file elsewhere is read in its place: `tsc` with the member's
+//! `tsconfig.json`, checking alone; oxlint with its `.oxlintrc.json`, its type-aware rules on,
+//! and its type-aware linter named by its path in the install too, which oxlint would otherwise
+//! look up for itself, on `PATH` where the install has none; Prettier with its
+//! `.prettierrc.json`, listing each file it would format. Before each tool runs, the stage looks
+//! for each program it needs in the install, to name the package that brings a missing one. A
+//! tool that cannot start, one whose program the install did not link, one that ends with the
+//! code by which it says it could not do its work, or one that fails with nothing it reports as a
+//! fault, is a failed tool.
 //!
 //! The package checks, publint and attw, are not run here: `check.ts` of the member runs both,
 //! and is read where it is added.
@@ -27,8 +29,9 @@ use crate::context::Context;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
+use crate::stages::NODE_UNSET;
 use crate::system::System;
-use crate::system::{Invocation, Output};
+use crate::system::{Invocation, Output, RunError};
 
 /// The arguments of the member's install: from its lock alone, with no package's script, and
 /// with no `.pnpmfile.mjs` of the member's run.
@@ -49,13 +52,29 @@ pub const OXLINT: &str = ".oxlintrc.json";
 /// The formatter's configuration, in the member's folder.
 pub const PRETTIER: &str = ".prettierrc.json";
 
-/// One check of a member: its tool, the arguments after its name given the member's folder,
-/// and the reader of what it prints, given the member's folder from the root.
-struct Check {
-    /// The tool's name, which `pnpm exec` runs.
-    tool: &'static str,
+/// The folder of the member's install that holds the programs of its packages, from the
+/// member's folder.
+pub const LINKS: &str = "node_modules/.bin";
+
+/// A program of the member's install that a check needs.
+struct Program {
+    /// Its name in [`LINKS`].
+    name: &'static str,
     /// The package that brings it, which the member's `devDependencies` name.
     package: &'static str,
+    /// The variable by which the stage names its path to the tool that starts it, where the
+    /// tool does not start it itself; none for the tool's own program.
+    named_by: Option<&'static str>,
+}
+
+/// One check of a member: its tool, the programs of the install it needs, the arguments after
+/// its name given the member's folder, and the reader of what it prints, given the member's
+/// folder from the root.
+struct Check {
+    /// The tool's name: its program in [`LINKS`].
+    tool: &'static str,
+    /// The programs it needs, its own first.
+    programs: &'static [Program],
     /// The arguments after the tool's name.
     args: fn(&Path) -> Vec<String>,
     /// Reads what it printed into findings.
@@ -68,7 +87,11 @@ struct Check {
 const CHECKS: [Check; 3] = [
     Check {
         tool: "tsc",
-        package: "typescript",
+        programs: &[Program {
+            name: "tsc",
+            package: "typescript",
+            named_by: None,
+        }],
         args: |folder| {
             let config = folder.join(TSCONFIG).to_string_lossy().into_owned();
             ["--project", &config, "--noEmit", "--pretty", "false"]
@@ -80,7 +103,18 @@ const CHECKS: [Check; 3] = [
     },
     Check {
         tool: "oxlint",
-        package: "oxlint",
+        programs: &[
+            Program {
+                name: "oxlint",
+                package: "oxlint",
+                named_by: None,
+            },
+            Program {
+                name: "tsgolint",
+                package: "oxlint-tsgolint",
+                named_by: Some("OXLINT_TSGOLINT_PATH"),
+            },
+        ],
         args: |folder| {
             let config = folder.join(OXLINT).to_string_lossy().into_owned();
             [
@@ -100,7 +134,11 @@ const CHECKS: [Check; 3] = [
     },
     Check {
         tool: "prettier",
-        package: "prettier",
+        programs: &[Program {
+            name: "prettier",
+            package: "prettier",
+            named_by: None,
+        }],
         args: |folder| {
             let config = folder.join(PRETTIER).to_string_lossy().into_owned();
             ["--config", &config, "--list-different", "."]
@@ -111,6 +149,20 @@ const CHECKS: [Check; 3] = [
         broken: Some(report::BROKEN),
     },
 ];
+
+/// The command line that the stage runs for `tool` in the member's folder, as a person types it
+/// there: the program by its path in the install, each file by its name in the folder.
+#[must_use]
+pub fn ran(tool: &str) -> String {
+    let args = (CHECKS.iter())
+        .find(|check| check.tool == tool)
+        .map(|check| (check.args)(Path::new("")))
+        .unwrap_or_default();
+    std::iter::once(format!("{LINKS}/{tool}"))
+        .chain(args)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 /// A TypeScript member's checks.
 #[derive(Clone, Debug)]
@@ -128,45 +180,91 @@ impl TypeScript {
         }
     }
 
-    /// Runs `check` in `folder`, the member's, where the install linked its tool.
+    /// Runs `check` in `folder`, the member's, by the path of its program in the install, with
+    /// each other program it needs named by its path too.
     fn checked(&self, system: &dyn System, folder: &Path, check: &Check) -> Outcome {
-        let links = folder.join("node_modules").join(".bin");
-        if !system.list(&links).contains(&links.join(check.tool)) {
+        let links = folder.join(LINKS);
+        let listed = system.list(&links);
+        let unlinked =
+            (check.programs.iter()).find(|program| !listed.contains(&links.join(program.name)));
+        if let Some(program) = unlinked {
             let message = format!(
-                "The install of `{}` linked no `node_modules/.bin/{}`: it did not bring `{}`, and no program of that name elsewhere is run in its place.",
-                self.project, check.tool, check.package
+                "The install of `{}` linked no `{LINKS}/{}`: it did not bring `{}`, and no program of that name elsewhere is run in its place.",
+                self.project, program.name, program.package
             );
             let fix = format!(
                 "Name `{}` in the `devDependencies` of `{}/package.json`, run `pnpm install` there, and keep the lock in the change",
-                check.package, self.project
+                program.package, self.project
             );
             return Outcome::failed(ToolFailure::new(check.tool, &message, &fix));
         }
-        let mut args = vec!["exec".to_owned(), check.tool.to_owned()];
-        args.extend((check.args)(folder));
+        let args = (check.args)(folder);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let invocation = super::invocation(&args, folder);
-        let tool = Tool::new(check.tool, super::INSTALL);
-        match tool.launch(system, &invocation) {
-            Ok(output) => {
-                let findings = (check.read)(&output, &self.project);
-                match check.broken {
-                    Some(code) if output.code == Some(code) => {
-                        let mut outcome = Outcome::found(findings);
-                        outcome.absorb(broken(check.tool, &invocation, &output));
-                        outcome
-                    }
-                    _ => tool.judge(&invocation, &output, findings),
-                }
+        let program = links.join(check.tool).to_string_lossy().into_owned();
+        let invocation = (check.programs.iter())
+            .filter_map(|program| Some((program.named_by?, links.join(program.name))))
+            .fold(
+                Invocation::new(&program, &args, folder).with_env("NO_COLOR", "1"),
+                |invocation, (name, path)| invocation.with_env(name, &path.to_string_lossy()),
+            );
+        let invocation = NODE_UNSET
+            .iter()
+            .fold(invocation, |invocation, name| invocation.without_env(name));
+        let output = match system.run(&invocation) {
+            Ok(output) => output,
+            Err(error) => return unstarted(&self.project, check.tool, &error),
+        };
+        let findings = (check.read)(&output, &self.project);
+        match check.broken {
+            Some(code) if output.code == Some(code) => {
+                let mut outcome = Outcome::found(findings);
+                outcome.absorb(broken(check.tool, &output));
+                outcome
             }
-            Err(failed) => failed,
+            _ => failed(check.tool, &output, findings),
         }
     }
 }
 
-/// The failure of `tool`, which ended by `invocation` with the code by which it says it could not
-/// do its work: it quotes the first line that the tool marked an error, else its last words.
-fn broken(tool: &str, invocation: &Invocation, output: &Output) -> Outcome {
+/// The failure of `tool`, whose program in the install of `project` could not start: an entry
+/// that names nothing, a folder, or a file the system will not run.
+fn unstarted(project: &str, tool: &str, error: &RunError) -> Outcome {
+    let why = match error {
+        RunError::NotFound => "it names no file".to_owned(),
+        RunError::Refused(why) => why.clone(),
+    };
+    Outcome::failed(ToolFailure::new(
+        tool,
+        &format!("The program `{LINKS}/{tool}` of `{project}`'s install could not start: {why}"),
+        &format!("Run `pnpm install` in `{project}` again, which links each program afresh"),
+    ))
+}
+
+/// The outcome of `tool`, which ended as `output` with `findings` read from it: the findings, or
+/// the tool's failure where it failed and reported none.
+fn failed(tool: &str, output: &Output, findings: Vec<Finding>) -> Outcome {
+    if !findings.is_empty() || output.succeeded() {
+        return Outcome::found(findings);
+    }
+    let code = output
+        .code
+        .map_or_else(|| "a signal".to_owned(), |code| format!("code {code}"));
+    Outcome::failed(ToolFailure::new(
+        tool,
+        &format!(
+            "`{LINKS}/{tool}` ended with {code} and reported no finding. It printed: {}",
+            output.last_words()
+        ),
+        &format!(
+            "Run `{}` in the member alone to read the whole of its output, and correct what stops it",
+            ran(tool)
+        ),
+    ))
+}
+
+/// The failure of `tool`, which ended as `output` with the code by which it says it could not do
+/// its work: it quotes the first line that the tool marked an error, else its last words.
+fn broken(tool: &str, output: &Output) -> Outcome {
     let said = (output.stderr.lines())
         .filter_map(|line| line.strip_prefix("[error]").map(str::trim))
         .find(|line| !line.is_empty())
@@ -177,12 +275,11 @@ fn broken(tool: &str, invocation: &Invocation, output: &Output) -> Outcome {
     Outcome::failed(ToolFailure::new(
         tool,
         &format!(
-            "`{}` ended with code {code}, by which it says it could not do its work. It printed: {said}",
-            invocation.short()
+            "`{LINKS}/{tool}` ended with code {code}, by which it says it could not do its work. It printed: {said}"
         ),
         &format!(
             "Run `{}` in the member to read the whole of its output, and correct what stops it",
-            invocation.shown()
+            ran(tool)
         ),
     ))
 }

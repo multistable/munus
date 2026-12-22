@@ -321,6 +321,21 @@ impl Fake {
         )
     }
 
+    /// Every program it was asked to start whose path holds `key`, as the
+    /// invocation named it, in order: a command line names it without its
+    /// folder.
+    pub fn programs(&self, key: &str) -> Vec<String> {
+        self.started.lock().map_or_else(
+            |_| Vec::new(),
+            |started| {
+                (started.iter())
+                    .filter(|invocation| invocation.program.contains(key))
+                    .map(|invocation| invocation.program.clone())
+                    .collect()
+            },
+        )
+    }
+
     /// Every command line it was given that holds `key`.
     pub fn lines(&self, key: &str) -> Vec<String> {
         self.ran.lock().map_or_else(

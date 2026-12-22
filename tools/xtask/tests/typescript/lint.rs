@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The member's checks, the stage named `typescript`, after its install (`install`): `tsc`,
-//! oxlint and Prettier, each the member's own, linked by its install and run by pnpm. Each output
+//! oxlint and Prettier, each the member's own, launched by its path in the member's install. Each
+//! output
 //! here is what TypeScript 7.0.2, oxlint 1.96.0 with oxlint-tsgolint 7.0.2009, or Prettier 3.10.2
 //! printed for a scratch member installed by pnpm 12.26.0 from the same lock, offline, with the
 //! network refused (`cases/{tsc,oxlint,prettier}/`).
@@ -16,7 +17,7 @@ fn member() -> Fake {
 }
 
 /// The fix of an error of the compiler at the member's configuration.
-const CONFIGURATION_FIX: &str = " — fix: Correct the member's configuration, `tsconfig.json`, or the path it is given by; `pnpm exec tsc --project tsconfig.json --noEmit` in `sdk/typescript` prints the compiler's whole message.";
+const CONFIGURATION_FIX: &str = " — fix: Correct the member's configuration, `tsconfig.json`, or the path it is given by; `node_modules/.bin/tsc --project tsconfig.json --noEmit --pretty false` in `sdk/typescript` prints the compiler's whole message.";
 
 /// The lines that the stage printed of its own: each finding whose path is in the member.
 fn found(out: &[String]) -> Vec<String> {
@@ -26,40 +27,53 @@ fn found(out: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// The member's checks install it from its lock with no script, then run its compiler, linter
-/// and formatter by pnpm in its folder, each given its configuration by path.
+/// The member's checks install it from its lock with no script, then launch its compiler, linter
+/// and formatter by their paths in the install, in its folder, each given its configuration by
+/// path.
 ///
 /// Scenario: in git, a change of the member's `src/index.ts`; every tool passes, as each did on a
 /// clean scratch member.
 ///
 /// Expected behavior:
-/// - pnpm runs, in `/r/sdk/typescript`: `pnpm install --frozen-lockfile --prefer-offline
-///   --ignore-scripts --ignore-pnpmfile`, then `pnpm exec tsc --project /r/sdk/typescript/tsconfig.json --noEmit
-///   --pretty false`, `pnpm exec oxlint --config /r/sdk/typescript/.oxlintrc.json --type-aware
-///   --format json --deny-warnings .` and `pnpm exec prettier --config
-///   /r/sdk/typescript/.prettierrc.json --list-different .`, in that order;
+/// - pnpm runs once, in `/r/sdk/typescript`: `pnpm install --frozen-lockfile --prefer-offline
+///   --ignore-scripts --ignore-pnpmfile`;
+/// - then, in that folder and in that order, the programs `tsc`, `oxlint` and `prettier` of
+///   `/r/sdk/typescript/node_modules/.bin/` start, by those paths: `tsc --project
+///   /r/sdk/typescript/tsconfig.json --noEmit --pretty false`, `oxlint --config
+///   /r/sdk/typescript/.oxlintrc.json --type-aware --format json --deny-warnings .` and
+///   `prettier --config /r/sdk/typescript/.prettierrc.json --list-different .`;
 /// - `verify --fast` finds nothing in the member.
 #[test]
 fn the_member_is_installed_from_its_lock_then_each_tool_runs_with_its_configuration_by_path() {
     let fake = member().answering(
-        "exec oxlint",
+        "oxlint --config",
         exits(0, include_str!("cases/oxlint/clean.txt")),
     );
 
     let run = run("verify --fast", &fake);
 
+    let tools = [
+        "tsc --project /r/sdk/typescript/tsconfig.json --noEmit --pretty false",
+        "oxlint --config /r/sdk/typescript/.oxlintrc.json --type-aware --format json --deny-warnings .",
+        "prettier --config /r/sdk/typescript/.prettierrc.json --list-different .",
+    ];
     assert_eq!(
         fake.lines("pnpm "),
-        [
-            "pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --ignore-pnpmfile",
-            "pnpm exec tsc --project /r/sdk/typescript/tsconfig.json --noEmit --pretty false",
-            "pnpm exec oxlint --config /r/sdk/typescript/.oxlintrc.json --type-aware --format json --deny-warnings .",
-            "pnpm exec prettier --config /r/sdk/typescript/.prettierrc.json --list-different .",
-        ]
+        ["pnpm install --frozen-lockfile --prefer-offline --ignore-scripts --ignore-pnpmfile"]
     );
     assert_eq!(
-        fake.folders("pnpm "),
-        vec![std::path::PathBuf::from("/r/sdk/typescript"); 4]
+        fake.programs("node_modules/.bin/"),
+        ["tsc", "oxlint", "prettier"]
+            .map(|tool| format!("/r/sdk/typescript/node_modules/.bin/{tool}"))
+    );
+    assert_eq!(
+        tools.map(|line| fake.lines(line)),
+        tools.map(|line| vec![line.to_owned()])
+    );
+    let folders = ["pnpm install", tools[0], tools[1], tools[2]].map(|key| fake.folders(key));
+    assert_eq!(
+        folders,
+        [(); 4].map(|()| vec![std::path::PathBuf::from("/r/sdk/typescript")])
     );
     assert_eq!(found(&run.out), Vec::<String>::new());
     assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
@@ -77,12 +91,15 @@ fn the_member_is_installed_from_its_lock_then_each_tool_runs_with_its_configurat
 /// - the second's message is its three lines, joined.
 #[test]
 fn each_error_of_the_compiler_is_a_finding_under_its_code_at_its_line() {
-    let fake = member().answering("exec tsc", exits(1, include_str!("cases/tsc/found.txt")));
+    let fake = member().answering(
+        "tsc --project",
+        exits(1, include_str!("cases/tsc/found.txt")),
+    );
 
     let run = run("verify --fast", &fake);
 
     assert_eq!(run.exit, Exit::Findings);
-    let fix = "fix: Correct the type, or the code it types; `pnpm exec tsc --project tsconfig.json --noEmit` in `sdk/typescript` prints the compiler's whole message.";
+    let fix = "fix: Correct the type, or the code it types; `node_modules/.bin/tsc --project tsconfig.json --noEmit --pretty false` in `sdk/typescript` prints the compiler's whole message.";
     assert_eq!(
         found(&run.out),
         [
@@ -109,7 +126,10 @@ fn each_error_of_the_compiler_is_a_finding_under_its_code_at_its_line() {
 ///   whose fix speaks of the member's configuration, not of a type.
 #[test]
 fn an_option_the_compiler_does_not_know_is_a_finding_at_its_line() {
-    let fake = member().answering("exec tsc", exits(1, include_str!("cases/tsc/config.txt")));
+    let fake = member().answering(
+        "tsc --project",
+        exits(1, include_str!("cases/tsc/config.txt")),
+    );
 
     let run = run("verify --fast", &fake);
 
@@ -138,7 +158,10 @@ fn an_option_the_compiler_does_not_know_is_a_finding_at_its_line() {
 ///   type.
 #[test]
 fn an_error_of_the_compiler_at_no_file_is_a_finding_at_its_configuration() {
-    let fake = member().answering("exec tsc", exits(1, include_str!("cases/tsc/noconfig.txt")));
+    let fake = member().answering(
+        "tsc --project",
+        exits(1, include_str!("cases/tsc/noconfig.txt")),
+    );
 
     let run = run("verify --fast", &fake);
 
@@ -167,7 +190,7 @@ fn an_error_of_the_compiler_at_no_file_is_a_finding_at_its_configuration() {
 #[test]
 fn each_diagnostic_of_the_linter_is_a_finding_under_its_rule_at_its_line() {
     let fake = member().answering(
-        "exec oxlint",
+        "oxlint --config",
         exits(1, include_str!("cases/oxlint/found.txt")),
     );
 
@@ -194,7 +217,7 @@ fn each_diagnostic_of_the_linter_is_a_finding_under_its_rule_at_its_line() {
 #[test]
 fn a_file_the_formatter_would_change_is_a_finding_at_the_file() {
     let fake = member().answering(
-        "exec prettier",
+        "prettier --config",
         exits(1, include_str!("cases/prettier/found.txt")),
     );
 
@@ -204,7 +227,7 @@ fn a_file_the_formatter_would_change_is_a_finding_at_the_file() {
     assert_eq!(
         found(&run.out),
         [
-            "[prettier] sdk/typescript/src/ugly.ts:1: The file is not formatted as Prettier formats it under the member's `.prettierrc.json`. — fix: Run `pnpm exec prettier --config .prettierrc.json --write src/ugly.ts` in `sdk/typescript`, and keep what it writes."
+            "[prettier] sdk/typescript/src/ugly.ts:1: The file is not formatted as Prettier formats it under the member's `.prettierrc.json`. — fix: Run `node_modules/.bin/prettier --config .prettierrc.json --write src/ugly.ts` in `sdk/typescript`, and keep what it writes."
         ]
     );
 }
@@ -223,11 +246,11 @@ fn a_file_the_formatter_would_change_is_a_finding_at_the_file() {
 fn a_configuration_the_linter_or_the_formatter_refuses_is_a_failed_tool() {
     let fake = member()
         .answering(
-            "exec oxlint",
+            "oxlint --config",
             exits(1, include_str!("cases/oxlint/config.txt")),
         )
         .answering(
-            "exec prettier",
+            "prettier --config",
             Answer::Exits(
                 2,
                 String::new(),
@@ -242,13 +265,13 @@ fn a_configuration_the_linter_or_the_formatter_refuses_is_a_failed_tool() {
     let lines = tool_lines(&run.err);
     assert_eq!(lines.len(), 2, "{lines:#?}");
     assert!(
-        lines[0].starts_with("tool `oxlint` failed: `pnpm exec oxlint")
+        lines[0].starts_with("tool `oxlint` failed: `node_modules/.bin/oxlint`")
             && lines[0].contains("x Rule 'no-such-rule' not found in plugin 'typescript'"),
         "{}",
         lines[0]
     );
     assert!(
-        lines[1].starts_with("tool `prettier` failed: `pnpm exec prettier")
+        lines[1].starts_with("tool `prettier` failed: `node_modules/.bin/prettier`")
             && lines[1].contains("ended with code 2"),
         "{}",
         lines[1]
@@ -281,13 +304,12 @@ fn a_change_outside_the_member_does_not_run_its_checks() {
 /// program of its name elsewhere runs in its place.
 ///
 /// Scenario: in git, a change of the member's `src/index.ts`; the member's install linked `tsc`
-/// and `oxlint` but no `prettier`; a program that `pnpm exec prettier` would find on `PATH`
-/// passes, listing no file.
+/// and `oxlint` but no `prettier`; a program `prettier` elsewhere would pass, listing no file.
 ///
 /// Expected behavior:
 /// - `verify --fast` exits 2, with one tool line: `prettier` failed, not linked by the install,
 ///   and its fix names `prettier` in the member's `devDependencies`;
-/// - `pnpm exec prettier` does not run, and the member's two other tools do.
+/// - no program `prettier` runs, and the member's two other tools do, by their paths.
 #[test]
 fn a_tool_the_install_did_not_link_is_a_failed_tool_and_nothing_runs_in_its_place() {
     let fake = tree(
@@ -295,10 +317,10 @@ fn a_tool_the_install_did_not_link_is_a_failed_tool_and_nothing_runs_in_its_plac
         Member::Unlinked("prettier"),
     )
     .answering(
-        "exec oxlint",
+        "oxlint --config",
         exits(0, include_str!("cases/oxlint/clean.txt")),
     )
-    .answering("exec prettier", exits(0, ""));
+    .answering("prettier --config", exits(0, ""));
 
     let run = run("verify --fast", &fake);
 
@@ -309,8 +331,165 @@ fn a_tool_the_install_did_not_link_is_a_failed_tool_and_nothing_runs_in_its_plac
             "tool `prettier` failed: The install of `sdk/typescript` linked no `node_modules/.bin/prettier`: it did not bring `prettier`, and no program of that name elsewhere is run in its place. — fix: Name `prettier` in the `devDependencies` of `sdk/typescript/package.json`, run `pnpm install` there, and keep the lock in the change."
         ]
     );
-    assert_eq!(fake.lines("exec prettier"), Vec::<String>::new());
-    assert_eq!(fake.lines("pnpm exec").len(), 2);
+    assert_eq!(fake.lines("prettier --config"), Vec::<String>::new());
+    assert_eq!(fake.programs("node_modules/.bin/").len(), 2);
+}
+
+/// A linked tool whose program cannot start is a failed tool, and no program of its name
+/// elsewhere is run in its place.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; the install linked each tool, and
+/// `node_modules/.bin/prettier` cannot start, as a folder or a link to nothing cannot.
+///
+/// Expected behavior:
+/// - `verify --fast` exits 2, with one tool line: `prettier` failed, its program in the install
+///   could not start, with the fix to install again;
+/// - every program started is one of the install's, by its path: none is a bare `prettier`.
+#[test]
+fn a_linked_tool_that_cannot_start_is_a_failed_tool_and_nothing_runs_in_its_place() {
+    let fake = member()
+        .answering(
+            "oxlint --config",
+            exits(0, include_str!("cases/oxlint/clean.txt")),
+        )
+        .answering("prettier --config", Answer::Missing);
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(
+        tool_lines(&run.err),
+        [
+            "tool `prettier` failed: The program `node_modules/.bin/prettier` of `sdk/typescript`'s install could not start: it names no file. — fix: Run `pnpm install` in `sdk/typescript` again, which links each program afresh."
+        ]
+    );
+    assert_eq!(
+        fake.programs("prettier"),
+        ["/r/sdk/typescript/node_modules/.bin/prettier"]
+    );
+}
+
+/// oxlint is given the install's type-aware linter by its path, and its type-aware finding stands.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; the install linked each tool and
+/// `tsgolint`; oxlint exits 1 with its report of a scratch member's `debugger` statement and
+/// floating promise, as recorded with `OXLINT_TSGOLINT_PATH` set to the install's `tsgolint`.
+///
+/// Expected behavior:
+/// - oxlint finds `OXLINT_TSGOLINT_PATH` set to `/r/sdk/typescript/node_modules/.bin/tsgolint`;
+/// - the findings are the two of the report, `typescript(no-floating-promises)` among them.
+#[test]
+fn the_install_s_type_aware_linter_is_given_to_oxlint_by_its_path_and_its_finding_stands() {
+    let fake = member().answering(
+        "oxlint --config",
+        exits(1, include_str!("cases/oxlint/found.txt")),
+    );
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(
+        fake.found("oxlint --config", "OXLINT_TSGOLINT_PATH"),
+        [Some(
+            "/r/sdk/typescript/node_modules/.bin/tsgolint".to_owned()
+        )]
+    );
+    let lines = found(&run.out);
+    assert_eq!(lines.len(), 2, "{lines:#?}");
+    assert!(
+        lines[1].starts_with("[typescript(no-floating-promises)] sdk/typescript/src/"),
+        "{lines:#?}"
+    );
+}
+
+/// A type-aware linter that the install did not link, or whose entry is a folder or names
+/// nothing, is a failed tool: oxlint is never left to look one up elsewhere.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`, which varies three ways: the
+/// install linked no `tsgolint`; its `tsgolint` is a folder; its `tsgolint` is a link to nothing.
+/// In the last two, oxlint, given that path, exits 1 with what it printed for it, as recorded,
+/// the scratch member's folder made the fake's.
+///
+/// Expected behavior:
+/// - with no link, oxlint does not run, and the one tool line names `oxlint-tsgolint` in the
+///   member's `devDependencies`;
+/// - with a folder or a link to nothing, the one tool line is oxlint's failure, quoting what it
+///   printed of the path it was given;
+/// - each exits 2 with no finding of the member's.
+#[test]
+fn a_type_aware_linter_not_linked_or_that_is_no_program_is_a_failed_tool() {
+    let cases = [
+        (
+            None,
+            "The install of `sdk/typescript` linked no `node_modules/.bin/tsgolint`: it did not bring `oxlint-tsgolint`",
+        ),
+        (
+            Some(include_str!("cases/oxlint/tsgolint-folder.txt")),
+            "`node_modules/.bin/oxlint` ended with code 1 and reported no finding. It printed: Failed to find type-aware linter executable: OXLINT_TSGOLINT_PATH points to directory",
+        ),
+        (
+            Some(include_str!("cases/oxlint/tsgolint-dangling.txt")),
+            "`node_modules/.bin/oxlint` ended with code 1 and reported no finding. It printed: Failed to find type-aware linter executable: OXLINT_TSGOLINT_PATH points to '/r/sdk/typescript/node_modules/.bin/tsgolint' which does not exist",
+        ),
+    ];
+    for (printed, said) in cases {
+        let fake = match printed {
+            None => tree(
+                "M\0sdk/typescript/src/index.ts\0",
+                Member::Unlinked("tsgolint"),
+            ),
+            Some(printed) => member().answering("oxlint --config", exits(1, printed)),
+        };
+
+        let run = run("verify --fast", &fake);
+
+        assert_eq!(run.exit, Exit::ToolFailed, "{said}");
+        let lines = tool_lines(&run.err);
+        assert_eq!(lines.len(), 1, "{lines:#?}");
+        assert!(
+            lines[0].starts_with(&format!("tool `oxlint` failed: {said}")),
+            "{lines:#?}"
+        );
+        assert_eq!(found(&run.out), Vec::<String>::new());
+        assert_eq!(
+            fake.lines("oxlint --config").len(),
+            usize::from(printed.is_some())
+        );
+    }
+}
+
+/// The caller's own type-aware linter is not the one oxlint is given: the install's replaces it.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; the caller's environment sets
+/// `OXLINT_TSGOLINT_PATH` to `/r/stub`, a program that would find nothing; oxlint answers with its
+/// recorded report of a floating promise, as the install's linter finds it.
+///
+/// Expected behavior:
+/// - oxlint finds `OXLINT_TSGOLINT_PATH` set to the install's `tsgolint`, not to `/r/stub`;
+/// - the finding `typescript(no-floating-promises)` stands.
+#[test]
+fn the_caller_s_own_type_aware_linter_is_replaced_by_the_install_s() {
+    let fake = member()
+        .with_var("OXLINT_TSGOLINT_PATH", "/r/stub")
+        .answering(
+            "oxlint --config",
+            exits(1, include_str!("cases/oxlint/found.txt")),
+        );
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(
+        fake.found("oxlint --config", "OXLINT_TSGOLINT_PATH"),
+        [Some(
+            "/r/sdk/typescript/node_modules/.bin/tsgolint".to_owned()
+        )]
+    );
+    assert!(
+        found(&run.out)
+            .iter()
+            .any(|line| line.starts_with("[typescript(no-floating-promises)]")),
+        "{:#?}",
+        run.out
+    );
 }
 
 /// A diagnostic of the linter's own, under no rule, is a finding under `oxlint` at its line.
@@ -336,11 +515,11 @@ fn a_diagnostic_of_the_linter_under_no_rule_is_a_finding_under_oxlint() {
     let (first, second) = (
         run(
             "verify --fast",
-            &member().answering("exec oxlint", exits(1, unused)),
+            &member().answering("oxlint --config", exits(1, unused)),
         ),
         run(
             "verify --fast",
-            &member().answering("exec oxlint", exits(1, &helped)),
+            &member().answering("oxlint --config", exits(1, &helped)),
         ),
     );
 
@@ -348,7 +527,7 @@ fn a_diagnostic_of_the_linter_under_no_rule_is_a_finding_under_oxlint() {
     assert_eq!(
         found(&first.out),
         [
-            "[oxlint] sdk/typescript/src/unused.ts:1: Unused oxlint-disable directive (no problems were reported). — fix: Run `pnpm exec oxlint --config .oxlintrc.json --type-aware --deny-warnings .` in `sdk/typescript` to read oxlint's whole report."
+            "[oxlint] sdk/typescript/src/unused.ts:1: Unused oxlint-disable directive (no problems were reported). — fix: Run `node_modules/.bin/oxlint --config .oxlintrc.json --type-aware --format json --deny-warnings .` in `sdk/typescript` to read oxlint's whole report."
         ]
     );
     assert_eq!(
@@ -380,7 +559,7 @@ fn a_diagnostic_of_the_linter_under_no_rule_is_a_finding_under_oxlint() {
 #[test]
 fn a_warning_of_the_linter_is_a_finding_as_an_error_is() {
     let fake = member().answering(
-        "exec oxlint",
+        "oxlint --config",
         exits(1, include_str!("cases/oxlint/warn.txt")),
     );
 
@@ -413,11 +592,11 @@ fn a_warning_of_the_linter_is_a_finding_as_an_error_is() {
 fn an_option_the_formatter_does_not_know_is_a_finding_at_its_configuration() {
     let warned = |printed: &str| Answer::Exits(0, String::new(), printed.to_owned());
     let unknown = member().answering(
-        "exec prettier",
+        "prettier --config",
         warned(include_str!("cases/prettier/unknown.txt")),
     );
     let deprecated = member().answering(
-        "exec prettier",
+        "prettier --config",
         warned(include_str!("cases/prettier/deprecated.txt")),
     );
 
@@ -462,7 +641,7 @@ fn an_option_the_formatter_does_not_know_is_a_finding_at_its_configuration() {
 #[test]
 fn a_formatter_that_could_not_do_its_work_is_a_failed_tool_beside_its_list() {
     let fake = member().answering(
-        "exec prettier",
+        "prettier --config",
         Answer::Exits(
             2,
             include_str!("cases/prettier/syntax-out.txt").to_owned(),
@@ -485,7 +664,7 @@ fn a_formatter_that_could_not_do_its_work_is_a_failed_tool_beside_its_list() {
     let lines = tool_lines(&run.err);
     assert_eq!(lines.len(), 1, "{lines:#?}");
     assert!(
-        lines[0].starts_with("tool `prettier` failed: `pnpm exec prettier")
+        lines[0].starts_with("tool `prettier` failed: `node_modules/.bin/prettier`")
             && lines[0].contains("ended with code 2, by which it says it could not do its work. It printed: src/syntax.ts: SyntaxError: Variable declaration expected. (1:14)"),
         "{}",
         lines[0]
@@ -502,7 +681,7 @@ fn a_formatter_that_could_not_do_its_work_is_a_failed_tool_beside_its_list() {
 /// - `verify --fast` exits 1, with `TS1287` and `TS2322`, each at `sdk/shared/far.ts:1`.
 #[test]
 fn an_error_of_the_compiler_outside_the_member_is_a_finding_at_its_own_path() {
-    let fake = member().answering("exec tsc", exits(1, include_str!("cases/tsc/far.txt")));
+    let fake = member().answering("tsc --project", exits(1, include_str!("cases/tsc/far.txt")));
 
     let run = run("verify --fast", &fake);
 

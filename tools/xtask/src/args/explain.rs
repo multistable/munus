@@ -133,14 +133,14 @@ fn foreign(id: &str) -> Option<(String, String)> {
     if id.strip_prefix("TS").is_some_and(digits) {
         return Some((
             "a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error".to_owned(),
-            "The finding quotes the compiler's message, which explains it; `pnpm exec tsc --project tsconfig.json --noEmit` in the member's folder prints it whole".to_owned(),
+            "The finding quotes the compiler's message, which explains it; `node_modules/.bin/tsc --project tsconfig.json --noEmit --pretty false` in the member's folder prints it whole".to_owned(),
         ));
     }
     let (plugin, rule) = id.strip_suffix(')')?.split_once('(')?;
     (word(plugin) && word(rule)).then(|| {
         (
             format!("a rule of oxlint's, `{rule}` of its plugin `{plugin}`, under which the stage of a TypeScript member reports what the linter finds"),
-            format!("oxlint's page for the rule explains it: `https://oxc.rs/docs/guide/usage/linter/rules/{plugin}/{rule}.html`; `pnpm exec oxlint --rules` in the member's folder lists every rule"),
+            format!("oxlint's page for the rule explains it: `https://oxc.rs/docs/guide/usage/linter/rules/{plugin}/{rule}.html`; `node_modules/.bin/oxlint --rules` in the member's folder lists every rule"),
         )
     })
 }
@@ -407,7 +407,7 @@ mod tests {
     /// - `E0425` is refused as a code of the Rust compiler, its fix `rustc --explain E0425`;
     /// - `clippy::map_identity` is refused as a lint of Clippy's, its fix the lint's page;
     /// - `TS2322` is refused with
-    ///   ``tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `pnpm exec tsc --project tsconfig.json --noEmit` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.``;
+    ///   ``tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `node_modules/.bin/tsc --project tsconfig.json --noEmit --pretty false` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.``;
     /// - each rule of oxlint is refused as that rule of its plugin, its fix the rule's page;
     /// - `TS23x` is refused as any id no entry holds, naming no tool.
     #[test]
@@ -437,7 +437,7 @@ mod tests {
         );
         assert_eq!(
             refused("TS2322"),
-            Err("tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `pnpm exec tsc --project tsconfig.json --noEmit` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.".to_owned())
+            Err("tool `xtask` failed: `TS2322` names no lint of `cargo xtask explain`: it is a code of TypeScript's compiler, under which the stage of a TypeScript member reports the compiler's error. — fix: The finding quotes the compiler's message, which explains it; `node_modules/.bin/tsc --project tsconfig.json --noEmit --pretty false` in the member's folder prints it whole; `cargo xtask explain` alone lists every id of the house.".to_owned())
         );
         assert!(
             debugger.as_ref().is_err_and(|line| line

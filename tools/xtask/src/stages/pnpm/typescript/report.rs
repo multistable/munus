@@ -50,8 +50,8 @@ pub fn tsc(output: &Output, project: &str) -> Vec<Finding> {
         ));
     }
     let whole = format!(
-        "`pnpm exec tsc --project {} --noEmit` in `{project}` prints the compiler's whole message",
-        super::TSCONFIG
+        "`{}` in `{project}` prints the compiler's whole message",
+        super::ran("tsc")
     );
     let configuration = from_project(project, super::TSCONFIG);
     (found.into_iter())
@@ -101,8 +101,8 @@ pub fn oxlint(output: &Output, project: &str) -> Vec<Finding> {
                 ("", "") => (
                     Code::from(Staged::Oxlint),
                     format!(
-                        "Run `pnpm exec oxlint --config {} --type-aware --deny-warnings .` in `{project}` to read oxlint's whole report",
-                        super::OXLINT
+                        "Run `{}` in `{project}` to read oxlint's whole report",
+                        super::ran("oxlint")
                     ),
                 ),
                 ("", help) => (Code::from(Staged::Oxlint), help.to_owned()),
@@ -170,8 +170,8 @@ pub fn prettier(output: &Output, project: &str) -> Vec<Finding> {
                 1,
                 &format!("Prettier printed: {words}"),
                 &format!(
-                    "Run `pnpm exec prettier --config {} --list-different .` in `{project}` to read the whole of its output, and correct what it names",
-                    super::PRETTIER
+                    "Run `{}` in `{project}` to read the whole of its output, and correct what it names",
+                    super::ran("prettier")
                 ),
             )
         });
@@ -193,7 +193,8 @@ fn listed(printed: &str, project: &str) -> Vec<Finding> {
                     super::PRETTIER
                 ),
                 &format!(
-                    "Run `pnpm exec prettier --config {} --write {file}` in `{project}`, and keep what it writes",
+                    "Run `{}/prettier --config {} --write {file}` in `{project}`, and keep what it writes",
+                    super::LINKS,
                     super::PRETTIER
                 ),
             )

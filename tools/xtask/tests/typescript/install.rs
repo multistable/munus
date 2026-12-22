@@ -66,7 +66,7 @@ fn a_lock_that_does_not_match_the_manifest_or_the_settings_is_a_finding_at_the_l
             "[pnpm] sdk/typescript/pnpm-lock.yaml:1: The lockfile does not match `package.json`. — fix: Run `pnpm install` in `sdk/typescript/` and commit `pnpm-lock.yaml` with `package.json`."
         ]
     );
-    assert_eq!(stale.lines("pnpm exec"), Vec::<String>::new());
+    assert_eq!(stale.programs("node_modules/.bin/"), Vec::<String>::new());
     assert_eq!(
         found(&mismatch_run.out),
         [
@@ -121,7 +121,7 @@ fn a_setting_pnpm_does_not_read_is_a_finding_at_its_line() {
         "{}",
         lines[1]
     );
-    assert_eq!(fake.lines("pnpm exec").len(), 3);
+    assert_eq!(fake.programs("node_modules/.bin/").len(), 3);
 }
 
 /// The portal's install and the member's are each judged alone: a refusal of one is that
@@ -159,7 +159,7 @@ fn the_portal_s_install_and_the_member_s_are_each_judged_alone() {
         ]
     );
     assert!(!fake.ran("pnpm run build"));
-    assert_eq!(fake.lines("pnpm exec").len(), 3);
+    assert_eq!(fake.programs("node_modules/.bin/").len(), 3);
 }
 
 /// With no pnpm, the member's checks stop at the install, as a failed tool that names the pins
@@ -186,7 +186,7 @@ fn with_no_pnpm_the_member_s_checks_are_a_failed_tool_naming_doctor() {
         "{}",
         lines[0]
     );
-    assert_eq!(fake.lines("pnpm exec"), Vec::<String>::new());
+    assert_eq!(fake.programs("node_modules/.bin/"), Vec::<String>::new());
 }
 
 /// The portal's install reads the settings that pnpm did not read as the member's does, and its
@@ -264,7 +264,7 @@ fn a_project_with_no_lock_is_a_finding_at_the_lock() {
             "[pnpm] sdk/typescript/pnpm-lock.yaml:1: The project has no lockfile, from which alone its install runs. — fix: Run `pnpm install` in `sdk/typescript/` and commit the `pnpm-lock.yaml` it writes with `package.json`."
         ]
     );
-    assert_eq!(fake.lines("pnpm exec"), Vec::<String>::new());
+    assert_eq!(fake.programs("node_modules/.bin/"), Vec::<String>::new());
     assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
 }
 
@@ -308,17 +308,17 @@ fn any_other_refusal_of_pnpm_says_its_first_cause_and_how_to_read_it_whole() {
         "{}",
         lines[0]
     );
-    assert_eq!(fake.lines("pnpm exec"), Vec::<String>::new());
+    assert_eq!(fake.programs("node_modules/.bin/"), Vec::<String>::new());
 }
 
-/// pnpm, and each tool it runs, starts without the variables that would preload a module into
-/// each run of Node, and with colour turned off.
+/// pnpm, and each tool, starts without the variables that would preload a module into each run
+/// of Node, and with colour turned off.
 ///
 /// Scenario: in git, a change of the member's `src/index.ts`; the caller's environment sets
 /// `NODE_OPTIONS` to a module to preload and `NODE_TEST_CONTEXT` to `child`; every tool passes.
 ///
 /// Expected behavior:
-/// - the install and each of the three tools runs, four runs of pnpm;
+/// - the install runs, by pnpm, and each of the three tools, one run each;
 /// - none finds `NODE_OPTIONS` or `NODE_TEST_CONTEXT` set;
 /// - each finds `NO_COLOR` set to `1`.
 #[test]
@@ -327,18 +327,24 @@ fn pnpm_and_each_tool_start_without_node_s_options_and_with_no_colour() {
         .with_var("NODE_OPTIONS", "--require=/r/exits.js")
         .with_var("NODE_TEST_CONTEXT", "child")
         .answering(
-            "exec oxlint",
+            "oxlint --config",
             exits(0, include_str!("cases/oxlint/clean.txt")),
         );
 
     run("verify --fast", &fake);
 
-    assert_eq!(fake.lines("pnpm ").len(), 4);
-    assert_eq!(fake.found("pnpm ", "NODE_OPTIONS"), vec![None; 4]);
-    assert_eq!(fake.found("pnpm ", "NODE_TEST_CONTEXT"), vec![None; 4]);
+    let runs = [
+        "pnpm install",
+        "tsc --project",
+        "oxlint --config",
+        "prettier --config",
+    ];
+    let found = |name: &str| runs.map(|key| fake.found(key, name));
+    assert_eq!(found("NODE_OPTIONS"), [(); 4].map(|()| vec![None]));
+    assert_eq!(found("NODE_TEST_CONTEXT"), [(); 4].map(|()| vec![None]));
     assert_eq!(
-        fake.found("pnpm ", "NO_COLOR"),
-        vec![Some("1".to_owned()); 4]
+        found("NO_COLOR"),
+        [(); 4].map(|()| vec![Some("1".to_owned())])
     );
 }
 

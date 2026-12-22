@@ -187,9 +187,9 @@ registered! {
         /// `oxlint`.
         Oxlint => Entry {
             id: "oxlint",
-            rule: "`oxlint` reports nothing of a TypeScript member under no rule: a diagnostic of its own, such as a disable directive that silences nothing, is a finding under this id.",
+            rule: "Every diagnostic of oxlint's that names no rule, such as a disable directive that silences nothing, is a finding under this id.",
             reason: "so that what the linter says of its own is read, and printed under an id",
-            fix: Fix::Said("Do as the finding's help says; where it gives none, run `pnpm exec oxlint --config .oxlintrc.json --type-aware --deny-warnings .` in the member's folder to read oxlint's whole report."),
+            fix: Fix::Said("Do as the finding's help says; where it gives none, run `node_modules/.bin/oxlint --config .oxlintrc.json --type-aware --format json --deny-warnings .` in the member's folder to read oxlint's whole report."),
             held: &["tools/xtask/src/stages/pnpm/typescript/report.rs"],
             case: "tools/xtask/tests/typescript/lint.rs::a_diagnostic_of_the_linter_under_no_rule_is_a_finding_under_oxlint",
             shown: None,
@@ -219,7 +219,7 @@ registered! {
             id: "prettier",
             rule: "Every file of a TypeScript member is laid out as Prettier lays it out under the member's `.prettierrc.json`, every option of which Prettier reads.",
             reason: "so that a diff shows only what changed",
-            fix: Fix::Said("Run `pnpm exec prettier --config .prettierrc.json --write .` in the member's folder, and keep what it writes."),
+            fix: Fix::Said("Run `node_modules/.bin/prettier --config .prettierrc.json --write .` in the member's folder, and keep what it writes."),
             held: &["tools/xtask/src/stages/pnpm/typescript/report.rs"],
             case: "tools/xtask/tests/typescript/lint.rs::a_file_the_formatter_would_change_is_a_finding_at_the_file",
             shown: None,

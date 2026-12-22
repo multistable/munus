@@ -27,7 +27,7 @@ use fake::{Fake, exits};
 const MANIFEST: &str = "/r/sdk/typescript/package.json";
 
 /// The member's tools that its install links, each at `node_modules/.bin/<tool>`.
-const LINKED: [&str; 3] = ["tsc", "oxlint", "prettier"];
+const LINKED: [&str; 4] = ["tsc", "oxlint", "tsgolint", "prettier"];
 
 /// cargo's message for the program in the build of the workspace's tests, cut to the fields the
 /// stage reads.
