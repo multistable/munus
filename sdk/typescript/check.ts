@@ -59,12 +59,29 @@ interface Place {
 class Stopped extends Error {}
 
 /** The program `name`, run with `args` in `folder`: what it printed, and its code. */
-function run(name: string, args: readonly string[], folder: string): { out: string; code: number } {
+function run(name: string, args: readonly string[], folder: string): Ran {
   const ran = spawnSync(name, args, { cwd: folder, encoding: "utf8" });
   if (ran.error !== undefined || ran.status === null) {
     throw new Stopped(`\`${name}\` could not run: ${ran.error?.message ?? "a signal ended it"}`);
   }
-  return { out: `${ran.stdout}${ran.stderr}`, code: ran.status };
+  return { stdout: ran.stdout, out: `${ran.stdout}${ran.stderr}`, code: ran.status };
+}
+
+/** What a program printed: on standard output, and on both outputs joined; and its code. */
+interface Ran {
+  readonly stdout: string;
+  readonly out: string;
+  readonly code: number;
+}
+
+/** `printed` read as JSON, or the step that read it stopped, saying what `ran` printed. */
+function report(printed: string, ran: Ran, name: string): unknown {
+  try {
+    const read: unknown = JSON.parse(printed);
+    return read;
+  } catch {
+    throw new Stopped(`${name} printed no report that reads as JSON: ${ran.out.trim()}`);
+  }
 }
 
 /** The line of `source` that names `key` as a field, counted from 1; the first where none does. */
@@ -141,8 +158,7 @@ async function linted(path: string, manifest: string): Promise<string[]> {
 /** What attw finds of the tarball at `path` under `--profile esm-only`, at the line of `exports`. */
 function resolved(path: string, manifest: string): string[] {
   const ran = run(join(LINKED, "attw"), [path, "--profile", "esm-only", "--format", "json"], HERE);
-  const report: unknown = JSON.parse(ran.out.slice(ran.out.indexOf("{")));
-  const problems = field(field(report, "analysis"), "problems");
+  const problems = field(field(report(ran.stdout, ran, "attw"), "analysis"), "problems");
   if (!Array.isArray(problems) || ran.code > 1) {
     throw new Stopped(`attw ended with code ${ran.code} and no report: ${ran.out.trim()}`);
   }
@@ -211,39 +227,47 @@ function consumed(folder: string, tarball: string): string[] {
   });
 }
 
-/** Every fault of the package as a consumer gets it, the work done in a folder then removed. */
-async function judged(): Promise<string[]> {
+/**
+ * Each fault of the package as a consumer gets it, as each step finds it, so that a step that
+ * stops leaves those found before it; the work done in a folder then removed.
+ */
+async function* judged(): AsyncGenerator<string> {
   const folder = mkdtempSync(join(tmpdir(), "munus-client-check-"));
   try {
     const manifest = readFileSync(join(HERE, "package.json"), "utf8");
+    yield* fetched(manifest);
     const tarball = packed(folder);
     if (typeof tarball !== "string") {
-      return [...tarball, ...fetched(manifest)];
+      yield* tarball;
+      return;
     }
-    return [
-      ...(await linted(tarball, manifest)),
-      ...resolved(tarball, manifest),
-      ...fetched(manifest),
-      ...consumed(folder, tarball),
-    ];
+    yield* await linted(tarball, manifest);
+    yield* resolved(tarball, manifest);
+    yield* consumed(folder, tarball);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
 }
 
-/** Prints each fault; 1 where there is one, 0 where none, 2 where a step could not run. */
+/**
+ * Prints each fault; 1 where there is one, 0 where none, 2 where a step could not run, beside
+ * the faults found before it.
+ */
 async function main(): Promise<number> {
+  let found = 0;
   try {
-    const found = await judged();
-    process.stdout.write(found.map((line) => `${line}\n`).join(""));
-    return found.length > 0 ? 1 : 0;
-  } catch (error) {
-    if (error instanceof Stopped) {
-      process.stderr.write(`The package's check could not run: ${error.message}\n`);
-      return 2;
+    for await (const fault of judged()) {
+      process.stdout.write(`${fault}\n`);
+      found += 1;
     }
-    throw error;
+  } catch (error) {
+    if (!(error instanceof Stopped)) {
+      throw error;
+    }
+    process.stderr.write(`The package's check could not run: ${error.message}\n`);
+    return 2;
   }
+  return found > 0 ? 1 : 0;
 }
 
 process.exitCode = await main();
