@@ -698,3 +698,38 @@ test("a number past the limit in what the act states is named before one in a fi
 
   assert.equal(refused.details["said"], past(String(2 ** 62)));
 });
+
+/**
+ * The digest is of the value as it was when it was asked: the value is read once, before the
+ * digest awaits anything, so a change made on the next line is not in it.
+ *
+ * Scenario: the digest of an act whose content and capacity are objects is asked, and on the next
+ * line both are changed; then the digest of a plan is asked, and its form changed on the next line;
+ * each is compared with the digest of an untouched copy of the first state.
+ *
+ * Expected behavior:
+ * - each answers the digest of the value as it was when asked.
+ */
+test("a digest is of the value as it was asked, whatever changes after", async () => {
+  const content = { text: "first" };
+  const capacity = { lock: 1 };
+  const act = {
+    id: "c-1",
+    act: "send",
+    as: { seat: "agent/ana" },
+    declared: ["agent/bo"],
+    content,
+    capacity,
+  };
+  const form = { steps: ["one"] };
+
+  const asked = digestOf(act);
+  content.text = "second";
+  capacity.lock = 2;
+  const plan = digestOfPlan(form);
+  form.steps.push("two");
+
+  const first = { ...act, content: { text: "first" }, capacity: { lock: 1 } };
+  assert.equal(await asked, await digestOf(first));
+  assert.equal(await plan, await digestOfPlan({ steps: ["one"] }));
+});

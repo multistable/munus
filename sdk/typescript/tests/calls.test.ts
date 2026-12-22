@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Client } from "../src/client.ts";
+import type { Receipt } from "../src/wire/receipt.ts";
 import { digestOf } from "../src/digest.ts";
 import { refused } from "../src/errors.ts";
 import { registered, served, unattended } from "./served.ts";
@@ -371,4 +372,68 @@ test("a signal written by hand is answered whole", async () => {
   const answered = await bo.signal({ cursor: { as: { seat: to }, task } });
 
   assert.deepEqual(answered, { cursor: wrapped });
+});
+
+/**
+ * An act is sent as its content was when it was called, and hashed so: a change made to the
+ * content on the next line is neither sent nor hashed.
+ *
+ * Scenario: ana sends bo a content that is an object, and on the next line changes its text.
+ *
+ * Expected behavior:
+ * - the send answers its receipt, whose digest is that of the act with the first text;
+ * - bo's message reads the first text, and one task waits at his seat.
+ */
+test("an act is sent as its content was called, whatever changes after", async () => {
+  const [ana, from] = await registered(server(), "ana");
+  const [bo, to] = await registered(server(), "bo");
+  const said = { text: "first" };
+
+  const sending = ana.send(from, to, said);
+  said.text = "second";
+  const receipt = await sending;
+
+  const act = {
+    id: receipt.id,
+    act: "send",
+    as: { seat: from },
+    declared: [to],
+    content: { text: "first" },
+  };
+  assert.equal(receipt.digest, await digestOf(act));
+  const message = (await bo.readTask(to, receipt.opened[0]?.fact ?? "")).task?.message ?? "";
+  assert.deepEqual((await bo.readMessage(to, message)).message?.text, { text: "first" });
+  assert.equal(await unattended(server(), to), "1");
+});
+
+/**
+ * A loop that reuses one object sends each of its states under its own id.
+ *
+ * Scenario: ana sends bo one object three times without waiting, changing its number before each
+ * send; then waits for the three.
+ *
+ * Expected behavior:
+ * - three receipts of three ids, each opening a task;
+ * - the three messages read 1, 2 and 3, in the order sent.
+ */
+test("a loop that reuses one object sends each of its states", async () => {
+  const [ana, from] = await registered(server(), "ana");
+  const [bo, to] = await registered(server(), "bo");
+  const shared = { n: 0 };
+  const sends: Promise<Receipt>[] = [];
+
+  for (const n of [1, 2, 3]) {
+    shared.n = n;
+    sends.push(ana.send(from, to, shared));
+  }
+  const receipts = await Promise.all(sends);
+
+  assert.equal(new Set(receipts.map((receipt) => receipt.id)).size, 3);
+  const texts = await Promise.all(
+    receipts.map(async (receipt) => {
+      const task = (await bo.readTask(to, receipt.opened[0]?.fact ?? "")).task;
+      return (await bo.readMessage(to, task?.message ?? "")).message?.text;
+    }),
+  );
+  assert.deepEqual(texts, [{ n: 1 }, { n: 2 }, { n: 3 }]);
 });

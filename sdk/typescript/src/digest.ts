@@ -330,15 +330,47 @@ export async function sha256(text: string): Promise<string> {
 }
 
 /**
- * The digest of `act`, an act as the wire spells it: its type, or its fields as JSON gives them.
- * Rejects with `TypeError` where the act, or anything it holds, is no value (`valued`), before
- * anything is hashed; and with `Refused` (`malformed`) where it holds a number that the wire's
- * reader refuses, the one it names (`judged`).
+ * The digest of `act`, an act as the wire spells it: its type, or its fields as JSON gives them,
+ * as it is when asked: it is read once, before anything is awaited (`sendable`). Rejects with
+ * `TypeError` where the act, or anything it holds, is no value (`valued`), before anything is
+ * hashed; and with `Refused` (`malformed`) where it holds a number that the wire's reader refuses,
+ * the one it names (`judged`).
  */
 export async function digestOf(act: Act | Fields): Promise<string> {
+  const { digest } = sendable(act);
+  const answered = await digest;
+  return answered;
+}
+
+/**
+ * `act` as it is sent: `body`, the text `JSON.stringify` writes of it, and `digest`, the digest of
+ * what that text reads back as, which no caller holds. The act is read at once, judged a value with
+ * no number the wire's reader refuses and then written, so what is hashed is what is sent, whatever
+ * changes after. Throws `TypeError` where the act is no value (`valued`), and `Refused`
+ * (`malformed`) for a number the reader refuses (`judged`).
+ */
+export function sendable(act: Act | Fields): {
+  readonly body: string;
+  readonly digest: Promise<string>;
+} {
   valued(act, "act");
+  judged(present(act, "act"));
+  const body = JSON.stringify(act);
+  const read: unknown = JSON.parse(body);
+  if (!isFields(read)) {
+    throw new TypeError("`act` is an object as JSON gives one");
+  }
+  return { body, digest: hashedAct(read) };
+}
+
+/** Whether `value`, read from a text that JSON wrote of an act, is the act's fields. */
+function isFields(value: unknown): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && isValue(value);
+}
+
+/** The digest of `act`, an act's fields that no caller holds, judged already. */
+async function hashedAct(act: Fields): Promise<string> {
   const fields = present(act, "act");
-  judged(fields);
   const hashed = new Map(fields.filter(([key]) => !UNHASHED.has(key)));
   const content = fields.find(([key]) => key === "content");
   if (content !== undefined) {

@@ -24,7 +24,7 @@ import { begun, cardOf, doorOf, madeAs, ruleDeclared, sendDeclared, underOf } fr
 import type { Carding, Ruling, Sending } from "./acts.ts";
 import { called, origin, sent } from "./attempt.ts";
 import type { Calling } from "./attempt.ts";
-import { digestOf } from "./digest.ts";
+import { sendable } from "./digest.ts";
 import type { Fields, Value } from "./digest.ts";
 import { NotTheShape } from "./errors.ts";
 import type { Json } from "./json.ts";
@@ -100,16 +100,16 @@ export class Client {
   /**
    * Sends `act`, as the wire spells it, and answers its receipt. An act with no `id` is given one
    * first, which every attempt sends. Throws `TypeError` or `Refused` (`malformed`) for an act
-   * that has no digest (`digestOf`), before anything is sent.
+   * that has no digest (`digestOf`), before anything is sent. The act is read once, at the call:
+   * what is sent and what is hashed are what it held then (`sendable`).
    */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's act as JSON gives it, whose open names the rule reads as mutable
   async act(act: Unnamed | Fields, options: CallOptions = {}): Promise<Receipt> {
     const { id: named, ...rest } = act;
     const id = typeof named === "string" ? named : `c-${minted()}`;
-    const given = { id, ...rest };
-    const digest = await digestOf(given);
+    const { body, digest } = sendable({ id, ...rest });
     const where = { server: this.server, space: this.space, principal: this.principal };
-    const retry = new Retry({ ...where, id, digest, body: JSON.stringify(given) });
+    const retry = new Retry({ ...where, id, digest: await digest, body });
     return this.#kept(retry, false, options.signal);
   }
 
