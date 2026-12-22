@@ -32,7 +32,10 @@ attempt of it is always taken to have landed before the first:
 - a server the client does not trust with the token (`errors.Untrusted`): a certificate the
   context does not trust for its host, no TLS handshake, or a server written `http` whose host has
   no address of this machine or a private network: nothing was sent, so not recorded where no
-  attempt before it may have landed, else unsure; never sent again.
+  attempt before it may have landed, else unsure; never sent again;
+- an issuer that raises as the token is read for an attempt: nothing was sent, so its own error
+  where no attempt before it may have landed, else unsure, naming the error's class alone and
+  raised from it; never sent again.
 
 An answer that asks for a pause in `Retry-After`, as a `busy` does, is tried again no sooner than
 that: a second where the server is full, what is left of its drain where it is stopping. A pause
@@ -40,7 +43,8 @@ asked past the call's deadline is not waited: the call fails at once, as at the 
 
 A read and a signal are sent again so too, a 401 once, and fail `errors.Unreachable` at the
 deadline, or at once from a host that cannot be reached, and `errors.Untrusted` at once from a
-server not trusted. A wait is a read held by the server until
+server not trusted; an issuer that raises has its error raised as it is. A wait is a read held by
+the server until
 what it names has ended or its seconds have passed: each attempt's timeout, and the call's
 deadline, are the client's own and those seconds.
 Where the one task it saw ended by an answer, the client then reads that message, a call of its own,
@@ -50,10 +54,13 @@ A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `atten
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
 The token is read from the callable the caller gives at every attempt, so that an issuer's token
-is fresh, and one past `LONGEST_TOKEN` bytes is refused, `ValueError`, before anything is sent, or
-leaves an act unsure where an attempt before it may have landed; in
+is fresh, and one past `LONGEST_TOKEN` bytes, or an issuer's answer that is no text, is refused,
+`ValueError`, before anything is sent, or leaves an act unsure where an attempt before it may have
+landed, as an issuer that raises does; in
 development the principal is stated in `munus-principal`, which the server believes
-there alone. The client keeps no token between calls. Of what its calls answered, it keeps only
+there alone. The client keeps no token between calls, and no frame that outlives an attempt holds
+one: a traceback shown with its locals shows it only of an error raised inside the attempt itself,
+whose frames read it. Of what its calls answered, it keeps only
 what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
 has ended: the receipt that `again` of this client answers of it, however an earlier `again`
 ended (`Client.settled`), so that the turn counts as ended. An attend that another client, or a
@@ -172,8 +179,11 @@ def private(address: str) -> bool:
 
 def _bearer(token: str) -> str:
     """What `authorization` says with `token`, the white space round it left out, as a file that
-    holds one ends in a newline. Raises `ValueError` for a token a header cannot carry, or one
-    past `LONGEST_TOKEN` bytes, which a server answers 431, saying why and nothing of the token."""
+    holds one ends in a newline. Raises `ValueError` for an issuer that gave no text, naming the
+    type it gave, for a token a header cannot carry, or one past `LONGEST_TOKEN` bytes, which a
+    server answers 431, saying why and nothing of the token."""
+    if not isinstance(token, str):
+        raise ValueError(f"the issuer gave a token of type `{type(token).__name__}`, not a text")
     token = token.strip()
     if not all("!" <= character <= "~" for character in token):
         raise ValueError("the token holds a space, a control character or one beyond ASCII, which a header cannot carry")
@@ -325,7 +335,7 @@ class Client:
         `again` raised. A retry may have been sent before, by this client or another, so it is sent
         as an act that may have landed: only its receipt, or the plane's refusal, a 409 that is the
         wire's, makes it sure, and a second 401, a refusal given before the act's id is read, as a
-        proxy's 429 or 409, or a token it cannot send, leaves it unsure."""
+        proxy's 429 or 409, a token it cannot send, or an issuer that raises, leaves it unsure."""
         if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
         return self._kept(retry, landed=True)
@@ -374,7 +384,7 @@ class Client:
         while True:
             asked = 0.0
             try:
-                status, problem, answer, asked = self._attempt("acts", retry.body)
+                status, problem, answer, asked = self._attempt("acts", retry.body, self._issued(retry, landed))
             except _NoAnswer as missing:
                 landed = landed or missing.sent
                 why = missing.why
@@ -416,6 +426,22 @@ class Client:
                 raise Unsure(retry, why)
             time.sleep(waited)
             pause = min(pause * 2, self.longest)
+
+    def _issued(self, retry: Retry | None = None, landed: bool = False) -> str:
+        """The token the caller's issuer gives for one attempt, read in a frame of its own and
+        handed straight to the attempt, so that no frame that outlives the attempt holds it. Where
+        the issuer raises, this attempt sends nothing: an act, `retry`, an attempt of which may have
+        landed before it (`landed`), is then unsure, its retry kept so that it is never made again
+        as a new act, naming the error's class alone, since its words may quote what it was minting,
+        and raised from it; else the issuer's own error is raised as it is."""
+        try:
+            return self.token()
+        except Exception as error:
+            if retry is not None and landed:
+                raise Unsure(
+                    retry, f"the token could not be read ({type(error).__name__}), after an attempt that may have landed"
+                ) from error
+            raise
 
     def send(
         self,
@@ -809,7 +835,7 @@ class Client:
         while True:
             asked = 0.0
             try:
-                status, problem, answer, asked = self._attempt(route, body, hold=hold)
+                status, problem, answer, asked = self._attempt(route, body, self._issued(), hold=hold)
             except _NoAnswer as missing:
                 if missing.nowhere:
                     raise Unreachable(missing.why) from None
@@ -836,14 +862,17 @@ class Client:
             time.sleep(waited)
             pause = min(pause * 2, self.longest)
 
-    def _attempt(self, route: str, body: bytes, *, hold: float = 0.0) -> tuple[int, dict[str, Any] | None, Any, float]:
-        """One attempt, given the client's timeout and `hold`: its status, the problem or the
-        answer it carries, and the seconds its `Retry-After` asks the client to pause before the
-        next, none where it asks none. Raises `Untrusted` where the server is not trusted with the
-        token, having sent nothing."""
+    def _attempt(
+        self, route: str, body: bytes, token: str, *, hold: float = 0.0
+    ) -> tuple[int, dict[str, Any] | None, Any, float]:
+        """One attempt with `token`, read for it from the caller's issuer, given the client's
+        timeout and `hold`: its status, the problem or the answer it carries, and the seconds its
+        `Retry-After` asks the client to pause before the next, none where it asks none. Raises
+        `ValueError` for a token it cannot send, and `Untrusted` where the server is not trusted
+        with the token, each having sent nothing."""
         path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
         headers = {
-            "authorization": _bearer(self.token()),
+            "authorization": _bearer(token),
             "content-type": "application/json",
             "accept": ACCEPTED,
         }
