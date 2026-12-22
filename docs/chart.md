@@ -57,7 +57,7 @@ The server keeps its store in `store.postgres.schema` of the database, and its a
 
 Kubernetes refuses a Job's pod changed in place, and an upgrade it refuses leaves the release failed, as every upgrade after it. So the Job's name is a hash of its whole rendered pod: the image, the settings through their SHA-256, the resources, the placement, the labels, the account and every volume it mounts. An upgrade that changes any value the pod reads renames the Job, which runs the migration again, and one that changes none keeps it, and runs nothing. Kubernetes labels the Job's pod with the Job's name, which a label's 63 bytes hold: so the name's base, the release's, is cut to 44 characters, and `<base>-migrate-<hash>` fits 63 for every release name Helm admits.
 
-A rollback across a migration cannot start. `munus migrate` never moves a store back, and a server refuses a schema newer than its program reads, so the release's earlier revision restarts until a newer program serves it. Roll forward: a release that mends the fault, on the same schema or a newer one.
+A rollback across a migration cannot start. `munus migrate` never moves a store back, and a server refuses a schema newer than its program reads, so the release's earlier revision restarts until a newer program serves it. Roll forward: a release that mends the fault, on the same schema or a newer one. To go back to an earlier release instead, follow [the store's page](store.md#a-store-across-releases): the volume holds the anchor in `/data/munus` beside a store in a directory, so put back from a snapshot of it the store's files alone and keep the anchor that stands; beside a store on Postgres the volume holds the anchor alone, so keep the volume as it is.
 
 ## A stop
 
