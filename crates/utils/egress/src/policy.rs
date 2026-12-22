@@ -8,10 +8,21 @@
 //! translated (`::ffff:0:a.b.c.d`) and compatible (`::a.b.c.d`). One carried by NAT64
 //! (`64:ff9b::a.b.c.d`) or 6to4 (`2002:aabb:ccdd::`) stays in its range, which no call reaches unless
 //! the policy names it, and is never a metadata service's, whatever the policy names.
+//!
+//! Which of them a secured egress may call in plain `http` is a narrower list: an address of this
+//! machine or of a private network, as `private.rs` lists them, in a range the policy names. The
+//! two readings differ, each the careful side of its own question. Whether a call may reach an
+//! address at all takes the wider reading, so that no form of an address escapes the ranges;
+//! whether it may carry what it carries in clear takes the narrower, so that no form leaves the
+//! private networks: a compatible or translated form, or one of NAT64's or 6to4's prefix, is judged
+//! as itself, and is never private. Naming NAT64's prefix lets its addresses be called over
+//! `https`, never `http`.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use ipnet::IpNet;
+
+use crate::private::private;
 
 /// The ranges no call reaches unless the policy allows them: each address that is not public.
 const SPECIAL: [&str; 27] = [
@@ -45,18 +56,21 @@ const SPECIAL: [&str; 27] = [
 ];
 
 /// The addresses of clouds' metadata services and credential agents, which no call reaches
-/// whatever the policy allows: AWS's instance metadata, its container and pod credentials, and
-/// Alibaba's metadata.
-const METADATA: [IpAddr; 6] = [
+/// whatever the policy allows: AWS's instance metadata, its container and pod credentials,
+/// Alibaba's metadata, and Google Cloud's metadata over IPv6.
+const METADATA: [IpAddr; 7] = [
     IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254)),
     IpAddr::V4(Ipv4Addr::new(169, 254, 170, 2)),
     IpAddr::V4(Ipv4Addr::new(169, 254, 170, 23)),
     IpAddr::V4(Ipv4Addr::new(100, 100, 100, 200)),
     IpAddr::V6(Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254)),
     IpAddr::V6(Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x23)),
+    IpAddr::V6(Ipv6Addr::new(0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254)),
 ];
 
-/// What a host allows of the addresses that are not public: the ranges it names.
+/// What a host allows of the addresses that are not public: the ranges it names. A range names
+/// the addresses it holds that are not public; a public address needs no naming, and a range that
+/// holds one lets a secured egress call it over `https` alone.
 ///
 /// # Examples
 ///
@@ -68,6 +82,7 @@ const METADATA: [IpAddr; 6] = [
 /// assert!(!policy.allows("10.0.0.1".parse().unwrap()));
 /// assert!(policy.allows("93.184.215.14".parse().unwrap()));
 /// assert!(!Policy::read(&["169.254.0.0/16"]).unwrap().allows("169.254.169.254".parse().unwrap()));
+/// assert!(!Policy::read(&["0.0.0.0/0"]).unwrap().names("93.184.215.14".parse().unwrap()));
 /// ```
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Policy {
@@ -121,12 +136,16 @@ impl Policy {
         self
     }
 
-    /// Whether `address` is in a range the policy names: one the host allowed beside the public
-    /// addresses, which a secured egress may call over `http`.
+    /// Whether `address` is of this machine or of a private network, in a range the policy names,
+    /// and one a call may reach: one a secured egress may call over `http`. Any other address is
+    /// called over `https` alone, whatever range holds it, an IPv4 address mapped into IPv6
+    /// (`::ffff:a.b.c.d`) read as itself and every other form judged as it is written.
     #[must_use]
     pub fn names(&self, address: IpAddr) -> bool {
-        let address = unwrapped(address);
-        self.allows(address) && self.allowed.iter().any(|range| range.contains(&address))
+        let address = unmapped(address);
+        private(address)
+            && self.allows(address)
+            && self.allowed.iter().any(|range| range.contains(&address))
     }
 
     /// Whether a call may reach `address`.
@@ -154,6 +173,15 @@ fn unwrapped(address: IpAddr) -> IpAddr {
         [0, 0, 0, 0, 0, 0, 0, 0 | 1] => address,
         [0, 0, 0, 0, 0, 0 | 0xffff, _, _] | [0, 0, 0, 0, 0xffff, 0, _, _] => inner,
         _ => address,
+    }
+}
+
+/// Returns `address`, an IPv4 address mapped into IPv6 (`::ffff:a.b.c.d`) read as the IPv4 address
+/// it is, and no other form.
+fn unmapped(address: IpAddr) -> IpAddr {
+    match address {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(address, IpAddr::V4),
+        IpAddr::V4(_) => address,
     }
 }
 

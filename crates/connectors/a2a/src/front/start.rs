@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use cli::bound::address;
 use cli::front::Fronting;
-use egress::{Caps, Egress, Policy, Resolve, Trust};
+use egress::{Caps, Connect, Direct, Egress, Policy, Resolve, Trust};
 use wire::{Refusal, Text};
 
 use crate::binding::Binding;
@@ -129,12 +129,29 @@ pub async fn reached<R: Resolve>(
     token: Option<PathBuf>,
     resolver: R,
 ) -> Result<(Agent<R>, a2a::AgentCard, String), Box<Refusal>> {
+    reached_by(card, allow, token, resolver, Arc::new(Direct)).await
+}
+
+/// As [`reached`], each connection opened by `connector`: a test's, which proves which addresses
+/// were asked to be connected, so that none off the machine is reached whatever the code does.
+///
+/// # Errors
+///
+/// As [`reached`].
+pub async fn reached_by<R: Resolve>(
+    card: &str,
+    allow: &[String],
+    token: Option<PathBuf>,
+    resolver: R,
+    connector: Arc<dyn Connect>,
+) -> Result<(Agent<R>, a2a::AgentCard, String), Box<Refusal>> {
     let policy = policy(card, allow, &resolver).await?;
     let named: Vec<&str> = allow.iter().map(String::as_str).collect();
     let allowed = Policy::read(&named).map_err(|unread| unfit("address", &unread.0))?;
     let egress = Egress::resolving(policy.clone(), CAPS, resolver)
         .secured(&Trust::Platform)
-        .map_err(|_| unfit("unreached", "the platform's roots"))?;
+        .map_err(|_| unfit("unreached", "the platform's roots"))?
+        .connecting(connector);
     let read = card::read(&egress, card, WITHIN).await;
     // Never a user, a password or a query in it, which may hold a credential.
     let shown = address::redacted(card).unwrap_or_else(|| address::NO_URL.to_owned());

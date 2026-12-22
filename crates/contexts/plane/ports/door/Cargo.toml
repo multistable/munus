@@ -6,7 +6,7 @@ name = "munus-door"
 description = "The door's port: what the plane asks of what rings a registration's door with a bell, and what it was answered."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.6"
+version = "0.0.7"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

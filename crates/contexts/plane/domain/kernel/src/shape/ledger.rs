@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! State (§1): the space and its ledger, entries, facts, signals, measures and meters.
 
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -36,6 +37,16 @@ pub struct Time(pub u64);
 /// derived from its parts (§8.2).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Id(pub String);
+
+impl Id {
+    /// Returns the id the plane makes for the fact of the kind `word` that is the `count`-th of its
+    /// kind in the space: `<word>-<count>`, each space of the word a hyphen, so that every id is one
+    /// word, as `gated-act-1`; the count is kept under the word as it is (§9, clause 3).
+    #[must_use]
+    pub fn made(word: &Name, count: u64) -> Self {
+        Self(format!("{}-{count}", word.0.replace(' ', "-")))
+    }
+}
 
 /// A digest, which the kernel compares and never makes (§1.1, §9, clause 3).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

@@ -126,6 +126,7 @@ impl Reason {
             Self::CopiesOnASelection => "copies_on_a_selection",
             Self::PlanDigest => "plan_digest",
             Self::PlanEnded => "plan_ended",
+            Self::ServerUntrusted => "server_untrusted",
         }
     }
 }

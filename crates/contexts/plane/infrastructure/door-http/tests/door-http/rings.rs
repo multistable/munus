@@ -7,7 +7,7 @@ use std::time::Duration;
 use door::{Door as _, Rang, Unrung};
 use munus_door_http::{Caps, DoorHttp, Policy, digest};
 
-use crate::door::Scripted;
+use crate::door::{Authority, Scripted};
 use crate::nobody::nobody;
 
 /// A bell's bytes, as the wire spells one.
@@ -33,7 +33,8 @@ fn adapter(token: Option<PathBuf>) -> DoorHttp {
         largest: 1_024,
         ..Caps::STANDARD
     };
-    DoorHttp::new(Policy::read(&["127.0.0.1"]).unwrap(), caps, token)
+    let policy = Policy::read(&["127.0.0.1"]).unwrap();
+    DoorHttp::new(policy, caps, token, &Authority::new().trust()).unwrap()
 }
 
 /// Returns a file in the tests' folder holding `token`, named for the test.
@@ -209,25 +210,32 @@ fn every_failure_of_a_door_is_no_reply() {
     assert_eq!(target.bells().len(), 0);
 }
 
-/// A door at an address the policy refuses, or at a URL that is not `http`, is never rung.
+/// A door at an address the policy refuses, or at a URL in neither `http` nor `https`, is never
+/// rung.
 ///
 /// Scenario: a door on this machine rung by an adapter whose policy allows nothing but the
 /// public addresses; and the adapter that allows this machine ringing `10.0.0.1`, the metadata
-/// service and an `https` URL.
+/// service and an `ftp` URL.
 ///
 /// Expected behavior:
 /// - each is refused, in words naming the address or the scheme, and the door read nothing.
 #[test]
 fn a_door_the_policy_refuses_is_never_rung() {
     let scripted = Scripted::answering(Some(200), "", r#"{"reply":"taken"}"#);
-    let public = DoorHttp::new(Policy::default(), Caps::STANDARD, None);
+    let public = DoorHttp::new(
+        Policy::default(),
+        Caps::STANDARD,
+        None,
+        &Authority::new().trust(),
+    )
+    .unwrap();
     let door = adapter(None);
 
     let rangs = [
         rung(&public, &scripted.url, SECOND),
         rung(&door, "http://10.0.0.1/bell", SECOND),
         rung(&door, "http://169.254.169.254/latest", SECOND),
-        rung(&door, "https://door.example/bell", SECOND),
+        rung(&door, "ftp://door.example/bell", SECOND),
     ];
 
     let refused = |words: &str| Rang::Unanswered(Unrung::Refused(words.to_owned()));
@@ -239,32 +247,33 @@ fn a_door_the_policy_refuses_is_never_rung() {
             refused(
                 "the door's address 169.254.169.254 is not public, and the policy does not allow it"
             ),
-            refused("the door's URL is in `https`, and a bell is rung in `http` alone"),
+            refused("the door's URL is in `ftp`, and a bell is rung in `http` or `https` alone"),
         ]
     );
     assert_eq!(scripted.bells().len(), 0);
 }
 
-/// A door's URL is admitted unless no bell can ever be rung there: a scheme other than `http`, a
-/// user, or a host written as an address the policy refuses; a name is admitted, to be held to the
-/// policy at each bell.
+/// A door's URL is admitted unless no bell can ever be rung there: a scheme other than `http` and
+/// `https`, a user, or a host written as an address the policy refuses; a name is admitted, to be
+/// held to the policy at each bell.
 ///
 /// Scenario: the adapter that may call this machine's loopback address, asked of
-/// `https://door.example/bell`, `http://ana@door.example/bell`, `http://169.254.169.254/latest`,
-/// `http://localhost:9/bell` and `http://127.0.0.1:9/bell`.
+/// `ftp://door.example/bell`, `http://ana@door.example/bell`, `http://169.254.169.254/latest`,
+/// `http://localhost:9/bell`, `http://127.0.0.1:9/bell` and `https://door.example/bell`.
 ///
 /// Expected behavior:
 /// - the first three are refused, in words naming the scheme, the user or the address;
-/// - the last two are admitted.
+/// - the last three are admitted.
 #[test]
 fn a_door_s_url_is_admitted_unless_no_bell_can_ever_be_rung_there() {
     let door = adapter(None);
     let urls = [
-        "https://door.example/bell",
+        "ftp://door.example/bell",
         "http://ana@door.example/bell",
         "http://169.254.169.254/latest",
         "http://localhost:9/bell",
         "http://127.0.0.1:9/bell",
+        "https://door.example/bell",
     ];
 
     let admitted = urls.map(|url| door.admits(url));
@@ -272,12 +281,13 @@ fn a_door_s_url_is_admitted_unless_no_bell_can_ever_be_rung_there() {
     assert_eq!(
         admitted,
         [
-            Err("the door's URL is in `https`, and a bell is rung in `http` alone".to_owned()),
+            Err("the door's URL is in `ftp`, and a bell is rung in `http` or `https` alone".to_owned()),
             Err("the door's URL: a user or a password".to_owned()),
             Err(
                 "the door's address 169.254.169.254 is not public, and the policy does not allow it"
                     .to_owned()
             ),
+            Ok(()),
             Ok(()),
             Ok(()),
         ]

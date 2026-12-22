@@ -247,6 +247,10 @@ const TREE_READS: [(&str, &str); 76] = [
         "crates/contexts/plane/domain/kernel/tests/kernel/ledger/properties.rs",
     ),
     ("xtask", "crates/map.toml"),
+    (
+        "munus-client",
+        "crates/utils/egress/tests/egress/private.txt",
+    ),
     ("munus-api-a2a", "crates/wire/tests/wire/compat.rs"),
     ("xtask", "deny.toml"),
     ("munus-wire", "docs"),

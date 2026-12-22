@@ -7,6 +7,8 @@
 //! the literal retry of a refusal that asks for the same command again; each
 //! of its words that holds anything but letters, digits and `_-./:,+@%` is
 //! put in single quotes, which `sh`, `bash` and `zsh` all read as they are.
+//! An option whose value is a caller's is written by [`option`], so that a value
+//! that begins with `-` is not read as an option of its own.
 
 /// The program's name, the first word of every literal command.
 pub(crate) const PROGRAM: &str = "munus";
@@ -27,18 +29,29 @@ pub(crate) fn quoted(word: &str) -> String {
 }
 
 /// Returns the literal command that runs `munus` with `words`.
-pub(crate) fn line<'w>(words: impl IntoIterator<Item = &'w str>) -> String {
+pub(crate) fn line(words: impl IntoIterator<Item = impl AsRef<str>>) -> String {
     let mut line = PROGRAM.to_owned();
     for word in words {
         line.push(' ');
-        line.push_str(&quoted(word));
+        line.push_str(&quoted(word.as_ref()));
     }
     line
 }
 
+/// Returns the words of the option `--name` with `value`: one word, `--name=value`, where `value`
+/// begins with `-`, which an option reader would otherwise take for an option of its own; else
+/// two, `--name` and `value`.
+pub(crate) fn option(name: &str, value: &str) -> Vec<String> {
+    if value.starts_with('-') {
+        vec![format!("--{name}={value}")]
+    } else {
+        vec![format!("--{name}"), value.to_owned()]
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{line, quoted};
+    use super::{line, option, quoted};
 
     /// A word of plain characters stays bare, and any other word is put in single quotes.
     ///
@@ -88,6 +101,27 @@ mod tests {
             line(["describe", "legal hold"]),
             "munus describe 'legal hold'"
         );
-        assert_eq!(line([]), "munus");
+        assert_eq!(line(Vec::<&str>::new()), "munus");
+    }
+
+    /// An option's value is its own word, but where it begins with `-`, where it is joined to the
+    /// option by `=`.
+    ///
+    /// Scenario: the option `key` with the value `ana`, and with `-k`; then each as a line.
+    ///
+    /// Expected behavior:
+    /// - `ana` gives the two words `--key` and `ana`, and the line `munus session --key ana`;
+    /// - `-k` gives the one word `--key=-k`, which the line writes as it is.
+    #[test]
+    fn a_value_that_begins_with_a_dash_is_joined_to_its_option() {
+        assert_eq!(option("key", "ana"), ["--key", "ana"]);
+        assert_eq!(option("key", "-k"), ["--key=-k"]);
+        let words = |value| {
+            ["session".to_owned()]
+                .into_iter()
+                .chain(option("key", value))
+        };
+        assert_eq!(line(words("ana")), "munus session --key ana");
+        assert_eq!(line(words("-k")), "munus session '--key=-k'");
     }
 }

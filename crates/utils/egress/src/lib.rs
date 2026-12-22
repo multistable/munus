@@ -6,14 +6,16 @@
 //!
 //! 1. the URL is read: `http`, or `https` where the egress was secured ([`Egress::secured`]), with
 //!    a host and no user or password ([`Unanswered::Address`], [`Unanswered::Scheme`]);
-//! 2. its host is resolved, by the [`Resolve`] given, once; an address written in the URL is
-//!    resolved to itself;
+//! 2. its host is resolved, by the [`Resolve`] given, once; an address written in the URL, in any
+//!    spelling the system's resolver reads as one, is read here as the address it is, and never
+//!    resolved, but IPv6 with a zone, which the resolver alone reads into a scope;
 //! 3. each address it resolved to is checked against the [`Policy`] the host gives, and the first
 //!    the policy allows is the one called ([`Unanswered::Forbidden`] where none is);
-//!    A secured egress calls `http` only to an address in a range the policy names, one that is
-//!    not public, as a development agent on the operator's own machine: a public address it calls
-//!    over `https` alone ([`Unanswered::Unencrypted`]);
-//! 4. the connection is made to that address, and to no other: the host is never resolved again,
+//!    A secured egress calls `http` only to an address of this machine or of a private network
+//!    in a range the policy names ([`Policy::names`]), as a development agent on the operator's own
+//!    machine: any other it calls over `https` alone ([`Unanswered::Unencrypted`]);
+//! 4. the connection is made to that address, and to no other, by the [`Connect`] given, the
+//!    system's unless a test gives one: the host is never resolved again,
 //!    so an answer of the resolver's that changes between the check and the connection (DNS
 //!    rebinding) changes nothing. Over `https`, the handshake verifies the server's certificate
 //!    against the egress's [`Trust`] and its name against the URL's host ([`Unanswered::Untrusted`]);
@@ -21,8 +23,8 @@
 //!    its body. An answer of any status is the call's answer, a redirect among them, whose
 //!    `Location` is never followed.
 //!
-//! An egress calls `http` alone unless it is secured: the doors' egress is never, so a bell is
-//! rung in `http` alone, as before.
+//! An egress calls `http` alone unless it is secured, as the doors' and the A2A front's are: then
+//! a public address is called over `https` alone, whatever range the policy names.
 //!
 //! What the crate caps ([`Caps`]): the time to connect, the handshake of `https` among it, the size
 //! of the answer's body, and the calls made at once by one `Egress`; and the whole call,
@@ -34,9 +36,12 @@
 //! served.
 
 mod call;
+mod connect;
 mod policy;
+mod private;
 mod resolve;
 mod tls;
+mod written;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -44,12 +49,12 @@ use std::time::Duration;
 
 use hyper::Method;
 use socket2::{SockRef, TcpKeepalive};
-use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout_at};
 use tokio_rustls::TlsConnector;
 
 use call::Scheme;
+pub use connect::{Connect, Connecting, Direct};
 pub use policy::{Policy, Unread};
 pub use resolve::{Resolve, Resolving, System};
 pub use tls::{Trust, Untrustworthy};
@@ -95,8 +100,8 @@ pub enum Unanswered {
     /// The URL's scheme is one this egress does not call: `https`, where it was not secured, and
     /// every other but `http`.
     Scheme(String),
-    /// A secured egress was asked to call `http` to an address outside every range its policy
-    /// names: a public address is called over `https` alone.
+    /// A secured egress was asked to call `http` to an address its policy does not name: a public
+    /// address, whatever range holds it, is called over `https` alone.
     Unencrypted(IpAddr),
     /// The handshake over `https` failed: the server's certificate is not one the trust holds for
     /// the URL's host, or no TLS both ends speak was found.
@@ -129,6 +134,8 @@ pub struct Egress<R = System> {
     slots: Arc<Semaphore>,
     /// What makes the handshake over `https`, where the egress was secured.
     tls: Option<TlsConnector>,
+    /// What opens each call's connection.
+    connector: Arc<dyn Connect>,
 }
 
 impl Egress<System> {
@@ -149,7 +156,15 @@ impl<R: Resolve> Egress<R> {
             resolver,
             slots: Arc::new(Semaphore::new(caps.at_once)),
             tls: None,
+            connector: Arc::new(Direct),
         }
+    }
+
+    /// Returns the same egress, opening each call's connection by `connector`: a test's, which
+    /// proves what was asked to be connected, or that nothing was. A host gives none.
+    #[must_use]
+    pub fn connecting(self, connector: Arc<dyn Connect>) -> Self {
+        Self { connector, ..self }
     }
 
     /// Returns the same egress, secured: it calls `https` too, trusting a server by `trust`, and
@@ -173,17 +188,21 @@ impl<R: Resolve> Egress<R> {
     }
 
     /// Returns why a call to `url` is refused before any resolution, where it is: a URL the crate
-    /// does not call, or a host written as an address the policy does not allow; none where only
-    /// a call can tell, as for a name, which may resolve to another address at each call.
+    /// does not call, a host written as an address the policy does not allow, or, for a secured
+    /// egress, `http` to a host written as an address its policy does not name; none where only a
+    /// call can tell, as for a name, which may resolve to another address at each call.
     #[must_use]
     pub fn refuses(&self, url: &str) -> Option<Unanswered> {
         let target = match self.target(url) {
             Ok(target) => target,
             Err(why) => return Some(why),
         };
-        match target.host.parse::<IpAddr>() {
-            Ok(address) if !self.policy.allows(address) => Some(Unanswered::Forbidden(address)),
-            Ok(_) | Err(_) => None,
+        match written::written(&target.host) {
+            Some(address) if !self.policy.allows(address) => Some(Unanswered::Forbidden(address)),
+            Some(address) if self.unencrypted(&target, address) => {
+                Some(Unanswered::Unencrypted(address))
+            }
+            Some(_) | None => None,
         }
     }
 
@@ -230,6 +249,12 @@ impl<R: Resolve> Egress<R> {
         Ok(target)
     }
 
+    /// Whether a call to `target` at `address` is one this egress, secured, never makes in plain:
+    /// `http` to an address its policy does not name.
+    fn unencrypted(&self, target: &call::Target, address: IpAddr) -> bool {
+        target.scheme == Scheme::Http && self.tls.is_some() && !self.policy.names(address)
+    }
+
     /// Makes the call `request` says to `url`, with no cap on the whole time.
     async fn called(
         &self,
@@ -239,12 +264,12 @@ impl<R: Resolve> Egress<R> {
         let target = self.target(url)?;
         let _slot = (self.slots.acquire().await).map_err(|_| Unanswered::Unreached)?;
         let address = self.checked(&target).await?;
-        if target.scheme == Scheme::Http && self.tls.is_some() && !self.policy.names(address.ip()) {
+        if self.unencrypted(&target, address.ip()) {
             return Err(Unanswered::Unencrypted(address.ip()));
         }
         let late = |_| Unanswered::TimedOut;
         let by = Instant::now() + self.caps.connect;
-        let stream = (timeout_at(by, TcpStream::connect(address)).await)
+        let stream = (timeout_at(by, self.connector.connect(address)).await)
             .map_err(late)?
             .map_err(|_| Unanswered::Unreached)?;
         kept_alive(&SockRef::from(&stream))?;
@@ -264,9 +289,9 @@ impl<R: Resolve> Egress<R> {
     /// Returns the address of `target` to call: its host resolved once, and the first address the
     /// policy allows.
     async fn checked(&self, target: &call::Target) -> Result<SocketAddr, Unanswered> {
-        let found = match target.host.parse::<IpAddr>() {
-            Ok(ip) => vec![SocketAddr::new(ip, target.port)],
-            Err(_) => (self.resolver.resolve(&target.host, target.port).await)
+        let found = match written::whole(&target.host) {
+            Some(ip) => vec![SocketAddr::new(ip, target.port)],
+            None => (self.resolver.resolve(&target.host, target.port).await)
                 .map_err(|_| Unanswered::Unresolved)?,
         };
         let first = found.first().ok_or(Unanswered::Unresolved)?;

@@ -1,18 +1,18 @@
 # Installing and running munus
 
-The current release is `0.1.0-alpha.6`. It is an alpha: what it does may change in any later release, and a stable surface ([versioning](versioning.md)) promises nothing until a release without a pre-release part. This page says how to install it and what it runs today, and no more. Until the release is published, none of these commands finds it.
+The current release is `0.1.0-alpha.7`. It is an alpha: what it does may change in any later release, and a stable surface ([versioning](versioning.md)) promises nothing until a release without a pre-release part. This page says how to install it and what it runs today, and no more. Until the release is published, none of these commands finds it.
 
 ## Install
 
 The program is one binary, `munus`, built for macOS (arm64 and x64) and for Linux (arm64 and x64, linked statically, so one binary runs with glibc and with musl). Windows is not built. Each channel installs the same program ([what a release holds](release.md)):
 
 ```sh
-cargo install munus --version 0.1.0-alpha.6   # crates.io: builds it from source
-uvx munus@0.1.0a6 describe                     # PyPI: runs it once; `uv tool install munus==0.1.0a6` keeps it
-npx @munus/munus@0.1.0-alpha.6 describe        # npm: runs it once; `npm install --global @munus/munus@0.1.0-alpha.6` keeps it
+cargo install munus --version 0.1.0-alpha.7   # crates.io: builds it from source
+uvx munus@0.1.0a7 describe                     # PyPI: runs it once; `uv tool install munus==0.1.0a7` keeps it
+npx @munus/munus@0.1.0-alpha.7 describe        # npm: runs it once; `npm install --global @munus/munus@0.1.0-alpha.7` keeps it
 ```
 
-Each command names the version because it is a pre-release. crates.io and PyPI each hold a placeholder `munus` at `0.0.0`, which keeps the name and holds no program, and both `cargo install munus` and `uvx munus` take a release over a pre-release, so without the version they find the placeholder. Once a release without a pre-release part is published, `cargo install munus`, `uvx munus` and `npx @munus/munus` find it. PyPI spells the version its own way, `0.1.0a6`; the program is the same.
+Each command names the version because it is a pre-release. crates.io and PyPI each hold a placeholder `munus` at `0.0.0`, which keeps the name and holds no program, and both `cargo install munus` and `uvx munus` take a release over a pre-release, so without the version they find the placeholder. Once a release without a pre-release part is published, `cargo install munus`, `uvx munus` and `npx @munus/munus` find it. PyPI spells the version its own way, `0.1.0a7`; the program is the same.
 
 `npx munus` runs a package that is not this project's: the command is the scoped name, `@munus/munus`.
 
@@ -22,7 +22,7 @@ Each command names the version because it is a pre-release. crates.io and PyPI e
 munus serve --data <dir>
 ```
 
-It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone, port 7117 unless `--port` names another (`0` lets the system choose). It runs in development mode: never expose it. Production mode lets a call in by [an issuer's token](tokens.md) alone, and starts once [the settings](settings.md) name an issuer. Its first line, `server.ready`, gives the address, the one it serves [A2A](a2a.md) at, the port after its own, the space, its owner and the credential a caller sends, as `token`; every later line is an event of its log, one JSON object a line, [each act that lands](#read-what-happened) among them. `SIGINT` (Ctrl-C) stops it at once; `SIGTERM` first fails `/readyz` and serves on for `listen.drain` seconds, then lets the calls in flight end. `/livez` answers while it runs, `/readyz` while its store and its anchor answer. On Kubernetes, [the chart](chart.md) runs one server in production mode.
+It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone, port 7117 unless `--port` names another (`0` lets the system choose). It runs in development mode: never expose it. Production mode lets a call in by [an issuer's token](tokens.md) alone, and starts once [the settings](settings.md) name an issuer. Its first line, `server.ready`, gives the address, the one it serves [A2A](a2a.md) at, the port after its own, the space, its owner, the credential a caller sends, as `token`, and what to run next, as `next_actions`: with `--data`, the `munus register` that starts a session at it, its directory whole and its port and space named, then, where no charter declares its roles, the owner's `munus rule agent … --eligible any --scope key`, without which only the first key to start is admitted to `agent`; kept in memory, `munus serve --help`, since no session's start from the command line reaches a server that keeps its token nowhere; every later line is an event of its log, one JSON object a line, [each act that lands](#read-what-happened) among them. `SIGINT` (Ctrl-C) stops it at once; `SIGTERM` first fails `/readyz` and serves on for `listen.drain` seconds, then lets the calls in flight end. `/livez` answers while it runs, `/readyz` while its store and its anchor answer. On Kubernetes, [the chart](chart.md) runs one server in production mode.
 
 `<dir>` keeps what it serves, in an embedded SQLite store, and its credential, in a file only its user can read; it is made when it is missing, and a later start with the same `<dir>` serves what it kept. Without `--data`, it keeps nothing. `--clock held` gives it a clock that only a call moves, for tests. Each of these is a setting, which a TOML file that `--config` names and a `MUNUS_*` variable can also give: [settings](settings.md) lists them, and `munus config check` and `munus config show` check them and show where each came from, with no server.
 

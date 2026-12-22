@@ -239,7 +239,7 @@ impl World {
                 let count = self.made.get(&key.0.0).copied().unwrap_or_default();
                 let most = handed.entry(key.0.0.clone()).or_default();
                 *most = (*most).max(key.1);
-                known.put::<kind::Made>(key.clone(), Id(format!("{}-{}", key.0.0, count + key.1)));
+                known.put::<kind::Made>(key.clone(), Id::made(&key.0, u64::from(count + key.1)));
             }
             Question::Digest(seats) => known.put::<kind::Digest>(seats.clone(), digest(seats)),
             Question::PlanDigest(form) => {

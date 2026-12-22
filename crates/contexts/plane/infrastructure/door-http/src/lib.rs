@@ -2,7 +2,11 @@
 //! The door's adapter over HTTP.
 //!
 //! A bell is rung as a `POST` of its bytes to the door's URL through `egress`, the guarded
-//! outbound call, the one way this crate reaches an address a user registered.
+//! outbound call, the one way this crate reaches an address a user registered. The egress is
+//! secured: a door is rung over `https`, its server's certificate checked against the adapter's
+//! trust for the door's host, and in `http` only at an address of this machine or of a private
+//! network that the host's policy names, so that a bell's token never crosses the internet in
+//! clear.
 //!
 //! Each bell carries:
 //! - `content-type: application/json`;
@@ -17,6 +21,7 @@
 //! `egress` refuses or that comes to no answer. A token that cannot be read rings nothing.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -25,7 +30,7 @@ use door::{Door, Rang, Ringing};
 use egress::{Egress, Unanswered};
 
 pub use door::Unrung;
-pub use egress::{Caps, Policy, Unread};
+pub use egress::{Caps, Connect, Connecting, Policy, Trust, Unread, Untrustworthy};
 
 /// The door's adapter over HTTP: the guarded outbound call, and the file of the workload's token
 /// where the host names one.
@@ -37,13 +42,32 @@ pub struct DoorHttp {
 }
 
 impl DoorHttp {
-    /// Returns the adapter that rings under `policy` and `caps`, each bell carrying the token in
-    /// the file `token` names, where it names one.
-    #[must_use]
-    pub fn new(policy: Policy, caps: Caps, token: Option<PathBuf>) -> Self {
-        Self {
-            egress: Egress::new(policy, caps),
+    /// Returns the adapter that rings under `policy` and `caps`, over `https` against `trust` and
+    /// in `http` only to an address the policy names, each bell carrying the token in the file
+    /// `token` names, where it names one.
+    ///
+    /// # Errors
+    ///
+    /// [`Untrustworthy`] where `trust` cannot be made.
+    pub fn new(
+        policy: Policy,
+        caps: Caps,
+        token: Option<PathBuf>,
+        trust: &Trust,
+    ) -> Result<Self, Untrustworthy> {
+        Ok(Self {
+            egress: Egress::new(policy, caps).secured(trust)?,
             token,
+        })
+    }
+
+    /// Returns the same adapter, opening each bell's connection by `connector`: a test's, which
+    /// proves what was asked to be connected, or that nothing was. A host gives none.
+    #[must_use]
+    pub fn connecting(self, connector: Arc<dyn Connect>) -> Self {
+        Self {
+            egress: self.egress.connecting(connector),
+            ..self
         }
     }
 
@@ -139,19 +163,24 @@ fn unrung(unanswered: Unanswered) -> Unrung {
     match unanswered {
         Unanswered::Address(why) => Unrung::Refused(format!("the door's URL: {why}")),
         Unanswered::Scheme(scheme) => Unrung::Refused(format!(
-            "the door's URL is in `{scheme}`, and a bell is rung in `http` alone"
+            "the door's URL is in `{scheme}`, and a bell is rung in `http` or `https` alone"
         )),
         Unanswered::Forbidden(address) => Unrung::Refused(format!(
             "the door's address {address} is not public, and the policy does not allow it"
         )),
-        // A door's egress is never secured, so it calls `http` alone and makes no handshake.
         Unanswered::Unencrypted(address) => Unrung::Refused(format!(
-            "the door's address {address} is called in `http` alone"
+            "the door's address {address} is not of this machine or a private network, and a \
+             bell is rung there in `https` alone"
         )),
+        Unanswered::Untrusted => Unrung::Refused(
+            "the door's server is not trusted: its certificate is not one this server's platform \
+             trusts for its host, or it speaks no TLS"
+                .to_owned(),
+        ),
         Unanswered::Unresolved | Unanswered::Unreached => Unrung::Unreached,
         Unanswered::TimedOut => Unrung::TimedOut,
         Unanswered::TooLarge => Unrung::TooLarge,
-        Unanswered::Broken | Unanswered::Untrusted => Unrung::Broken,
+        Unanswered::Broken => Unrung::Broken,
         Unanswered::Header(_) => {
             Unrung::Credential("the token is not a value that a header carries".to_owned())
         }

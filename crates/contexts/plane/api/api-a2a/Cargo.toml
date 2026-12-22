@@ -6,7 +6,7 @@ name = "munus-api-a2a"
 description = "A2A 1.0 over a munus machine: an agent's card for each address, and its tasks, over both of A2A's HTTP bindings; a driving adapter that translates and decides nothing."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.6"
+version = "0.0.7"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

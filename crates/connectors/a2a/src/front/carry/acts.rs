@@ -13,7 +13,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use wire::{ActName, MessageSeen, Open, Position, Refusal, Seen, TaskSeen, Text, Thing, Waited};
 
-use super::super::munus::{HELD, Missed, Says, says, task_pair};
+use super::super::munus::{Away, HELD, Missed, Says, says, task_pair};
 use super::super::take::{Took, took};
 use super::super::{Fronted, said};
 use super::becomes::{End, untaken};
@@ -30,7 +30,7 @@ pub(super) async fn again<T, F: Future<Output = Result<T, Missed>>>(
 ) -> Result<Done<T>, Stop> {
     let mut tries = 0_u32;
     loop {
-        let pause = match call().await {
+        let (pause, why) = match call().await {
             Ok(answer) => {
                 front.back();
                 return Ok(Ok(answer));
@@ -43,14 +43,14 @@ pub(super) async fn again<T, F: Future<Output = Result<T, Missed>>>(
                 front.end(refusal);
                 return Err(Stop::FrontEnds);
             }
-            Err(Missed::Later(pause)) => pause,
+            Err(Missed::Later(pause, why)) => (pause, why),
             Err(Missed::Unmade(why)) => {
                 front.fault(&why);
-                Duration::ZERO
+                (Duration::ZERO, Away::Unreached)
             }
         };
         tries = tries.saturating_add(1);
-        (front.away(pause, tries).await).map_err(|_| Stop::FrontEnds)?;
+        (front.away(pause, tries, why).await).map_err(|_| Stop::FrontEnds)?;
     }
 }
 

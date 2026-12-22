@@ -189,10 +189,12 @@ fn left(held: Duration, elapsed: Duration) -> Duration {
 }
 
 /// Says whether the same call may succeed later: no answer came, but from a host that cannot be
-/// reached, or the server refused it with the code `transient`.
+/// reached or a server that is not trusted, or the server refused it with the code `transient`.
 fn worth_again(class: &Class) -> bool {
     match class {
-        Class::Transport(transport) => *transport != Transport::Nowhere,
+        Class::Transport(transport) => {
+            !matches!(transport, Transport::Nowhere | Transport::Untrusted { .. })
+        }
         Class::Refused(problem) => problem.refusal().code() == Code::Transient,
         Class::Unauthenticated | Class::NotTheShape { .. } | Class::Withheld(_) => false,
     }
