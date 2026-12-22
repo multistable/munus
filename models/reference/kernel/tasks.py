@@ -579,7 +579,8 @@ def commit_send(w, v):
     G.count(w, v.get("sent"))                         # counted when admitted, gated or not
     if v["gate"]:                                     # gated: recorded, and not in effect
         gid = _made(w, "g")
-        waits = "approval" if v["gate"] == ("approval", set()) else v["gate"]   # §5: a gate that names no one says `approval`
+        named_no_one = v["gate"][:2] == ("approval", set()) and v["gate"][2:] in ((), ("distinct",))
+        waits = "approval" if named_no_one else v["gate"]   # §5: a gate that names no one, in the default mode, says `approval`
         gated_entry = w.entry(v["as_seat"], ("send", v["to"]), outcome="gated", waits=waits, **_said(v.get("turn")))
         w.gated[gid] = dict(v, id_=gid, state="waiting", expires=_expiry(w, v.get("expires"), v["deadline"]),
                             admitted_at=w.now, task_deadline=_deadline(w, v["deadline"]))   # §4.2: from admission
