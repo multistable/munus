@@ -15,13 +15,16 @@ import {
   Unauthenticated,
   Unreachable,
   Unsure,
+  UnseenTasks,
   notTheShape,
   refused,
   unauthenticated,
   unreachable,
+  unseenTasks,
   unsure,
 } from "../src/errors.ts";
 import type { Failure, Kind } from "../src/errors.ts";
+import { Client } from "../src/client.ts";
 import { Retry } from "../src/retry.ts";
 
 /** The problem the plane answers a send to a seat that is not held. */
@@ -178,12 +181,13 @@ test("each failure is one of five kinds, and says what happened and what to do a
  * Each kind's predicate knows its errors, of this copy of the package or another, and no other
  * kind's.
  *
- * Scenario: an error of each of the four kinds the client makes itself, and an error of another
- * copy of the package for each, marked as this package marks its errors and holding its kind.
+ * Scenario: an error of each of the five kinds the client makes itself, a turn's end that handed
+ * back tasks among them, and an error of another copy of the package for each, marked as this
+ * package marks its errors and holding its kind.
  *
  * Expected behavior:
- * - `unsure`, `unauthenticated`, `notTheShape` and `unreachable` each answer true for the two of
- *   their kind, and false for every other.
+ * - `unsure`, `unauthenticated`, `notTheShape`, `unreachable` and `unseenTasks` each answer true for
+ *   the two of their kind, and false for every other.
  */
 test("each kind's predicate knows its errors, whichever copy of the package made them", () => {
   const mine = [
@@ -191,6 +195,10 @@ test("each kind's predicate knows its errors, whichever copy of the package made
     new Unauthenticated("twice"),
     new NotTheShape(404, ""),
     new Unreachable("no connection"),
+    new UnseenTasks(
+      new Client({ server: "http://127.0.0.1:7117", token: () => "" }).turn("agent/bo"),
+      [],
+    ),
   ];
   const theirs = mine.map((error) =>
     Object.defineProperty(
@@ -199,14 +207,15 @@ test("each kind's predicate knows its errors, whichever copy of the package made
       { value: true },
     ),
   );
-  const predicates = [unsure, unauthenticated, notTheShape, unreachable];
+  const predicates = [unsure, unauthenticated, notTheShape, unreachable, unseenTasks];
 
   const answers = predicates.map((known) => [...mine, ...theirs].map((error) => known(error)));
 
   assert.deepEqual(answers, [
-    [true, false, false, false, true, false, false, false],
-    [false, true, false, false, false, true, false, false],
-    [false, false, true, false, false, false, true, false],
-    [false, false, false, true, false, false, false, true],
+    [true, false, false, false, false, true, false, false, false, false],
+    [false, true, false, false, false, false, true, false, false, false],
+    [false, false, true, false, false, false, false, true, false, false],
+    [false, false, false, true, false, false, false, false, true, false],
+    [false, false, false, false, true, false, false, false, false, true],
   ]);
 });

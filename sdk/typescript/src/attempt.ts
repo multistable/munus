@@ -67,6 +67,15 @@ export interface Calling {
   readonly longest: number;
 }
 
+/**
+ * Whether a call may have reached the plane: set once an attempt of it may have, and never unset,
+ * whatever then ends the call. A turn's pull reads it, since such a pull may have fetched what it
+ * named; nothing else keeps it.
+ */
+export interface Reached {
+  reached: boolean;
+}
+
 /** What an attempt came to: its status, the problem or the answer it carries, and the pause asked. */
 interface Answered {
   readonly status: number;
@@ -140,7 +149,8 @@ function aborted(signal: AbortSignal | undefined): boolean {
  * it had gone; and `Unsent` where it sent nothing: the token could not be read or sent, or the
  * caller aborted before. A problem is the wire's alone (`isProblem`); any other answer is carried
  * as an answer, of another shape, and one typed a problem whose `status` is the answer's as
- * another service's problem (`foreign`).
+ * another service's problem (`foreign`). `flying`, where given, is set immediately before `fetch`
+ * is called: from there on, whatever ends the attempt, it may have reached the server.
  */
 async function attempted(
   calling: Calling,
@@ -148,6 +158,8 @@ async function attempted(
   body: string,
   hold: number,
   signal: AbortSignal | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the cell the attempt sets
+  flying?: Reached,
 ): Promise<Answered> {
   let authorization: string;
   try {
@@ -176,6 +188,9 @@ async function attempted(
   let text: string;
   let response: Response;
   try {
+    if (flying !== undefined) {
+      flying.reached = true;
+    }
     response = await fetch(url, {
       ...init,
       signal: signal === undefined ? bounded : AbortSignal.any([signal, bounded]),
@@ -425,6 +440,17 @@ function isReceipt(value: unknown): value is Receipt {
 }
 
 /**
+ * Whether `answered` is a refusal: a problem of status 4xx not `transient`, or of status 501. A
+ * refusal, as a 401, says only that its own attempt moved nothing.
+ */
+function refusal(answered: Answered): boolean {
+  const { status, problem } = answered;
+  return (
+    problem !== undefined && ((status < 500 && problem.code !== "transient") || status === 501)
+  );
+}
+
+/**
  * What a read's or a signal's answer says, `answered`: what it answered, or why the call is tried
  * again. Throws `Refused`, `NotTheShape` or `Unauthenticated` where the answer decides the call;
  * a first 401 is tried again at once, as `again`, its `renewed`.
@@ -449,7 +475,7 @@ function read(
     }
     return { why: `an answer of status ${status} that is not a problem` };
   }
-  if ((status < 500 && problem.code !== "transient") || status === 501) {
+  if (refusal(answered)) {
     throw new Refused(problem);
   }
   return { why: `\`${problem.reason}\`` };
@@ -465,12 +491,50 @@ function left(hold: number, elapsed: number): number {
 }
 
 /**
+ * One attempt of a read or a signal, `attempted`'s: what it came to, or why no whole answer came,
+ * where the call is tried again. Sets `reached` where the attempt may have reached the plane and
+ * no answer came: no whole answer to a request that was sent, or anything else that ended it once
+ * `fetch` was called. Throws what stopped an attempt that sent nothing, `Unreachable` for a host
+ * that cannot be reached, and anything else that ended the attempt.
+ */
+async function tried(
+  calling: Calling,
+  route: string,
+  body: string,
+  hold: number,
+  signal: AbortSignal | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the cell the call sets
+  reached: Reached,
+): Promise<Answered | string> {
+  const flying: Reached = { reached: false };
+  try {
+    return await attempted(calling, route, body, hold, signal, flying);
+  } catch (error) {
+    if (error instanceof Unsent) {
+      throw error.cause;
+    }
+    if (!(error instanceof Missed)) {
+      reached.reached ||= flying.reached;
+      throw error;
+    }
+    reached.reached ||= error.reached;
+    if (error.nowhere) {
+      throw new Unreachable(error.message);
+    }
+    return error.message;
+  }
+}
+
+/**
  * Sends `body` on the route `route` names for the whole seconds left of what the server may hold
  * the call, `hold` milliseconds, all of them at the first attempt; again while no answer comes; and
  * answers what came. Throws `Refused` for a problem the server answered; `Unauthenticated` for a
  * token refused twice; `NotTheShape` for an answer of another shape; `Unreachable` at the deadline,
  * or at once where the host cannot be reached; the caller's reason where it aborted; and
- * `RangeError` for a token it cannot send.
+ * `RangeError` for a token it cannot send. `reached`, where given, is set once an attempt may have
+ * reached the plane: an answer that is no refusal and no 401, no whole answer to an attempt that
+ * was sent, or anything that ends an attempt once `fetch` was called; so that, whatever ends the
+ * call, its caller can tell whether it may have moved something.
  */
 export async function called(
   calling: Calling,
@@ -478,7 +542,10 @@ export async function called(
   body: string,
   hold: number,
   signal: AbortSignal | undefined,
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the cell the call sets
+  reached?: Reached,
 ): Promise<unknown> {
+  const cell = reached ?? { reached: false };
   signal?.throwIfAborted();
   let renewed = false;
   let pause = calling.pause;
@@ -490,21 +557,13 @@ export async function called(
     made += 1;
     let said: { readonly answer: unknown } | { readonly why: string; readonly again?: true };
     let asked = 0;
-    try {
-      // oxlint-disable-next-line no-await-in-loop -- attempts are made one after another, by design
-      const answered = await attempted(calling, route(seconds), body, seconds * 1000, signal);
+    // oxlint-disable-next-line no-await-in-loop -- attempts are made one after another, by design
+    const answered = await tried(calling, route(seconds), body, seconds * 1000, signal, cell);
+    if (typeof answered === "string") {
+      said = { why: answered };
+    } else {
+      cell.reached ||= answered.status !== 401 && !refusal(answered);
       [said, asked] = [read(answered, renewed), answered.asked];
-    } catch (error) {
-      if (error instanceof Unsent) {
-        throw error.cause;
-      }
-      if (!(error instanceof Missed)) {
-        throw error;
-      }
-      if (error.nowhere) {
-        throw new Unreachable(error.message);
-      }
-      said = { why: error.message };
     }
     if ("answer" in said) {
       return said.answer;

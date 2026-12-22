@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client (TypeScript)"]
+text = "The TypeScript client works a seat in turns, as the Python client does: `client.turn(seat)` pulls tasks, answers, refuses, gives back and takes them as the seat, and `turn.run(body)` ends the turn when its body returns, reporting the cursor through the last task shown and then attending; a body that throws leaves the turn to end unfinished. A pull that may have reached munus and failed, or came to no answer, is pulled again before the attend, and a task the runtime never saw is handed back with `UnseenTasks`, the turn still open. An attend left unsure ends the turn once it is settled, and `carried()` gives the next turn the tasks left held. `Client` gains `watch`, `forget` and `settled`."

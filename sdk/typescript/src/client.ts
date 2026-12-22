@@ -26,12 +26,14 @@
 import { begun, cardOf, doorOf, madeAs, ruleDeclared, sendDeclared, underOf } from "./acts.ts";
 import type { Carding, Ruling, Sending } from "./acts.ts";
 import { called, origin, sent } from "./attempt.ts";
-import type { Calling } from "./attempt.ts";
+import type { Calling, Reached } from "./attempt.ts";
 import { sendable } from "./digest.ts";
 import type { Fields, Value } from "./digest.ts";
 import { NotTheShape, notTheShape, refused, unauthenticated } from "./errors.ts";
 import type { Json } from "./json.ts";
 import { Retry } from "./retry.ts";
+import { Turn } from "./turn.ts";
+import type { TurnOptions } from "./turn.ts";
 import type { Act, Under } from "./wire/act.ts";
 import type { Thing } from "./wire/read.ts";
 import type { Receipt } from "./wire/receipt.ts";
@@ -104,6 +106,17 @@ export interface ActOptions extends CallOptions {
   readonly id?: string;
 }
 
+/** A turn's pull: `Client.pull`, setting `reached` once an attempt may have reached the plane. */
+let pulling: (
+  client: Client,
+  as: string,
+  turn: string,
+  tasks: readonly string[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the cell the call sets
+  reached: Reached,
+  options: CallOptions,
+) => Promise<PullKept>;
+
 /** A client of one munus server, in one space, as one principal. */
 export class Client {
   readonly server: string;
@@ -116,6 +129,15 @@ export class Client {
   readonly #calling: Calling;
   /** What the acts made as each seat this client registered say they are made under. */
   readonly #under = new Map<string, Under>();
+  /** Each act a turn watches, by its id, with its receipt once one came. */
+  readonly #watched = new Map<string, Receipt | undefined>();
+
+  static {
+    pulling = async (client, as, turn, tasks, reached, options) => {
+      const answered = await client.#pulled(as, turn, tasks, reached, options);
+      return answered;
+    };
+  }
 
   /**
    * A client of `options.server`. Throws `RangeError` for a server it does not call, saying what a
@@ -175,6 +197,9 @@ export class Client {
   /** Sends `retry`, which may have landed before where `landed` says, and keeps the hold it began. */
   async #kept(retry: Retry, landed: boolean, signal: AbortSignal | undefined): Promise<Receipt> {
     const receipt = await sent(this.#calling, retry, landed, signal);
+    if (this.#watched.has(retry.id)) {
+      this.#watched.set(retry.id, receipt);
+    }
     const act: unknown = JSON.parse(retry.body);
     if (typeof act === "object" && act !== null && !Array.isArray(act)) {
       const word: unknown = Reflect.get(act, "act");
@@ -334,9 +359,23 @@ export class Client {
     tasks: readonly string[],
     options: CallOptions & { readonly at?: string } = {},
   ): Promise<PullKept> {
+    const answered = await this.#pulled(as, turn, tasks, { reached: false }, options);
+    return answered;
+  }
+
+  /** `pull`, setting `reached` once an attempt of it may have reached the plane (`called`). */
+  async #pulled(
+    as: string,
+    turn: string,
+    tasks: readonly string[],
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the cell the call sets
+    reached: Reached,
+    options: CallOptions & { readonly at?: string },
+  ): Promise<PullKept> {
     const at = options.at === undefined ? {} : { at: options.at };
     const pull = { as: { seat: as }, turn, tasks: [...tasks], ...at };
-    return kept(await this.signal({ pull }, options), "pull");
+    const answered = await this.#call<Signalled>("signals", { pull }, options.signal, reached);
+    return kept(answered, "pull");
   }
 
   /**
@@ -466,6 +505,36 @@ export class Client {
     return answered;
   }
 
+  // Turns.
+
+  /**
+   * A turn named `options.name`, or a new name, at `seat`, made by this client, owing the tasks of
+   * `options.carry`, what the turn before it at the seat `carried` (`Turn`).
+   */
+  turn(seat: string, options: TurnOptions = {}): Turn {
+    return new Turn(this, seat, options);
+  }
+
+  /**
+   * Keeps the receipt of the act `id` once a call of it answers one, by `again` among them, until
+   * `forget`: what a turn whose attend was left unsure reads to know that the attend has landed.
+   */
+  watch(id: string): void {
+    if (!this.#watched.has(id)) {
+      this.#watched.set(id, undefined);
+    }
+  }
+
+  /** Keeps nothing more of the act `id`. */
+  forget(id: string): void {
+    this.#watched.delete(id);
+  }
+
+  /** The receipt a call of the watched act `id` answered, where one has; else `undefined`. */
+  settled(id: string): Receipt | undefined {
+    return this.#watched.get(id);
+  }
+
   /** The wait made as `as` on `of`, held its seconds, its route stating `more` after them. */
   async #waited(
     as: string,
@@ -487,9 +556,15 @@ export class Client {
   }
 
   /** Sends `shape` on `route`, and answers what came. */
-  async #call<T>(route: string, shape: object, signal: AbortSignal | undefined): Promise<T> {
+  async #call<T>(
+    route: string,
+    shape: object,
+    signal: AbortSignal | undefined,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the cell the call sets
+    reached?: Reached,
+  ): Promise<T> {
     const body = JSON.stringify(shape);
-    const answer = await called(this.#calling, () => route, body, 0, signal);
+    const answer = await called(this.#calling, () => route, body, 0, signal, reached);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client validates no answer, as the Python client does: the server's tests hold its shapes
     return answer as T;
   }
@@ -517,4 +592,21 @@ function kept<K extends "pull" | "cursor" | "door" | "card">(
     throw new NotTheShape(200, JSON.stringify(signalled));
   }
   return held;
+}
+
+/**
+ * A turn's pull (`Turn.pull`): `client.pull`, setting `reached` once an attempt of it may have
+ * reached the plane, whatever then ends the call. The package exports it from no entry.
+ */
+export async function pulled(
+  client: Client,
+  as: string,
+  turn: string,
+  tasks: readonly string[],
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the cell the call sets
+  reached: Reached,
+  options: CallOptions = {},
+): Promise<PullKept> {
+  const answered = await pulling(client, as, turn, tasks, reached, options);
+  return answered;
 }

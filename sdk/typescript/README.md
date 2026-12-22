@@ -68,6 +68,12 @@ Two things end the program `serve` starts: `stop()`, which also removes the fold
 
 A wait is held by the server: `waitTask(as, task, { seconds })` answers once the task ends, with the answer beside it in `answer`, its `text` what it says; `waitSeat(seat)` once a task waits at a runtime's own seat; `waitChanged(seat, task, { joined, position })` once the task changes past what the seat saw. Its `seconds` are a whole number from 0 to 300, 60 where none are given; a wait whose connection drops asks again for the seconds left of it.
 
+## A runtime's turn
+
+`client.turn(seat)` is a turn at a runtime's seat: `pull(tasks)` fetches what the seat holds into it and answers what it shows; `answer`, `refuse`, `release` and `take` act on a task as the seat. `turn.run(async (turn) => { … })` ends the turn when its body returns: it reports the cursor through the last task shown, then attends, which completes each shown task nothing else ended. Where the body throws, the error comes back as it was and the turn neither pulls nor attends, so its tasks stay held until the turn's line, an hour from its first pull, and are never completed for an attention they did not get.
+
+A pull that fails after an attempt of it may have reached munus, or comes to no answer, may have fetched its tasks, so the end pulls each again first; where that shows a task the runtime never saw, the end hands it back, now shown, and `run` throws `UnseenTasks` with the turn still open: handle each of `tasks`, then `end()` the turn again. An `end` left `unsure` keeps its attend, and a later `end` sends that attend again. Once the turn has ended, `await turn.carried()` lists the tasks it leaves held; the next turn takes them as `client.turn(seat, { carry })` and hands them back before it ends.
+
 ## When a call fails
 
 A call fails with one of five errors. Each has `kind`, `why`, what happened, and `fix`, what to do next; `Failure` is their union, so a `switch` on `kind` reads each one's own fields:

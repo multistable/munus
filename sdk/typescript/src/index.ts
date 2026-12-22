@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The client's public names, and nothing else: `Client`, its errors and its retry, the wire's
- * types, its reasons, and an act's digest. The test helper is `./serve`'s, which needs Node.
+ * The client's public names, and nothing else: `Client`, its errors and its retry, a runtime's
+ * `Turn`, the wire's types, its reasons, and an act's digest. The test helper is `./serve`'s, which needs Node.
  */
 
 export type { Json } from "./json.ts";
@@ -15,11 +15,13 @@ export {
   Unauthenticated,
   Unreachable,
   Unsure,
+  UnseenTasks,
   notTheShape,
   refused,
   unauthenticated,
   unreachable,
   unsure,
+  unseenTasks,
 } from "./errors.ts";
 export type { Failure, Kind } from "./errors.ts";
 export { canonical, digestOf, digestOfPlan } from "./digest.ts";
@@ -38,3 +40,5 @@ export type {
   WaitedWithAnswer,
 } from "./client.ts";
 export type { Carding, Ruling, Sending } from "./acts.ts";
+export { Turn } from "./turn.ts";
+export type { TurnOptions } from "./turn.ts";
