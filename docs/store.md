@@ -200,9 +200,11 @@ To go back to an earlier release after an upgrade:
 
 1. Stop the server.
 2. Leave the store as it is: the earlier release cannot read what the later one wrote, and a store is never moved back.
-3. Either start the later release again on it, or restore the copy of the store and its anchor taken, with the server stopped, before the upgrade, and start the earlier release on that copy. What the later release served after the copy was taken is not in it.
+3. Either start the later release again on it, or put back the copy of the store taken, with the server stopped, before the upgrade, and start the earlier release on that copy, keeping the anchor as it stands: never put back the anchor with the store. The ids the plane makes are then never made twice, since the anchor kept their counts.
 
-So keep a copy of the store and of its anchor, taken before an upgrade while the server is stopped, where you may want to go back.
+What the later release served after the copy was taken is not in it: a task made since reads as nothing, and an act made since and made again by its author under its id is a new act. The revisions it was served at are issued again, to other entries, so a revision kept from after the copy names another entry. The earlier release cannot tell that a restore happened.
+
+So keep a copy of the store alone, taken before an upgrade while the server is stopped, where you may want to go back. In a data directory the store is the file `ledger` and, where they stand beside it, `ledger-wal` and `ledger-shm`, which a stop that was not clean leaves holding entries `ledger` does not yet hold: copy them together with the server stopped, and put them back together in place of those the later release left, removing any it left that the copy does not hold; the anchor is the file `anchor`; on Postgres the store is its schema, and the anchor stays in `store.data`.
 
 What each release reads and writes, and so which number in a refusal's `holds` names which release:
 

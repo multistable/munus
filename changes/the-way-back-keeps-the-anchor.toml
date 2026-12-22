@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "registry.v1"]
+text = "The way back from an upgrade put back a copy of the store and its anchor, which made again the ids the plane had made since the copy, for other things; it now puts back the store alone and keeps the anchor as it stands, so that no id is made twice, and `store_ahead`'s fix says so (`docs/store.md`). What was served after the copy is not in the store: a task made since reads as nothing, and the revisions it was served at are issued again to other entries, which the earlier release cannot tell."
