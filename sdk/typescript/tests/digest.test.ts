@@ -527,11 +527,13 @@ async function sent(act: Act): Promise<string> {
  * with a hole; a list holding `undefined`; a list with a `toJSON` of its own; an object with no
  * prototype; an object with a getter; an object with a text key named `toJSON` holding a text; a
  * text, and a key, holding a lone surrogate; a bigint; a function; an object whose every read,
- * through a `Proxy`, gives a `Date`, where its field holds `1`.
+ * through a `Proxy`, gives a `Date`, where its field holds `1`; an object that holds itself; and
+ * one object held twice side by side, which `JSON.stringify` sends twice.
  *
  * Expected behavior:
  * - each act's digest is refused with `TypeError`, or is the digest of the act `JSON.stringify`
- *   sends, read back.
+ *   sends, read back;
+ * - the object held twice side by side is hashed as it is sent.
  */
 test("a value json sends otherwise than it holds is refused, or hashed as it is sent", async () => {
   class Stamped {
@@ -543,6 +545,9 @@ test("a value json sends otherwise than it holds is refused, or hashed as it is 
   const holed: number[] = [];
   holed[0] = 1;
   holed[2] = 2;
+  const itself: Record<string, unknown> = { a: 1 };
+  itself["self"] = itself;
+  const twice = { a: 1 };
   const table: Record<string, unknown> = {
     "a date": new Date(0),
     "an instance of a class with toJSON": new Stamped(),
@@ -564,6 +569,8 @@ test("a value json sends otherwise than it holds is refused, or hashed as it is 
     "a bigint": 1n,
     "a function": (): number => 1,
     "an object whose reads give a date": new Proxy({ a: 1 }, { get: (): Date => new Date(0) }),
+    "a value that holds itself": itself,
+    "a value held twice side by side": { one: twice, other: twice },
   };
 
   const outcomes = await Promise.all(
@@ -579,6 +586,37 @@ test("a value json sends otherwise than it holds is refused, or hashed as it is 
     ),
     [],
   );
+  assert.equal(
+    outcomes.find(([name]: readonly string[]) => name === "a value held twice side by side")?.[1],
+    "as sent",
+  );
+});
+
+/**
+ * A value that holds itself has no digest: it raises `TypeError`, naming where it is met again
+ * and where it was met first, never overflowing the stack.
+ *
+ * Scenario: ana's send to bo whose `capacity` holds `held`, an object whose field `self` holds
+ * that object.
+ *
+ * Expected behavior:
+ * - its digest is refused with `TypeError`, whose message names `act.capacity.held.self` and
+ *   `act.capacity.held`.
+ */
+test("a value that holds itself has no digest, naming where it is met again", async () => {
+  const held: Record<string, unknown> = {};
+  held["self"] = held;
+
+  const refused = digestOf(holding(held));
+
+  await assert.rejects(refused, (error: unknown) => {
+    assert.ok(error instanceof TypeError);
+    assert.match(
+      error.message,
+      /^`act\.capacity\.held\.self` has no digest: .*`act\.capacity\.held`/u,
+    );
+    return true;
+  });
 });
 
 /**

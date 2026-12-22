@@ -21,8 +21,8 @@
  *
  * The digest takes a value only where its canonical form is that of what `JSON.stringify` sends for
  * it, read back, and whose texts are well formed (`valued`): any other, a `Date`, a list with a
- * hole, an instance of a class, a lone surrogate, has no digest, and raises `TypeError` naming where
- * it is, before anything is hashed. An object whose reads differ from one read to the next, as a
+ * hole, an instance of a class, a lone surrogate, a value that holds itself, has no digest, and
+ * raises `TypeError` naming where it is, before anything is hashed. An object whose reads differ from one read to the next, as a
  * `Proxy`'s may, cannot be held to that, and is refused where the difference is met. Numbers alone
  * raise the wire's refusal.
  */
@@ -155,9 +155,15 @@ export function isValue(value: unknown): value is Value {
  * object, of a literal or with no prototype, each own enumerable key well formed and holding a
  * value, or
  * `undefined`, which is left out as `JSON.stringify` leaves it. Neither a list nor an object has a
- * `toJSON` that `JSON.stringify` would call, nor a field read by a getter.
+ * `toJSON` that `JSON.stringify` would call, nor a field read by a getter, nor holds itself: `on`
+ * holds the lists and objects on the path to `value`, each with where it was met, so that one held
+ * twice side by side, which `JSON.stringify` sends twice, is still a value.
  */
-function valued(value: unknown, at: string): asserts value is Value {
+function valued(
+  value: unknown,
+  at: string,
+  on: readonly (readonly [unknown, string])[] = [],
+): asserts value is Value {
   if (typeof value === "string" && !value.isWellFormed()) {
     throw unsent(at, "a text that is not well formed, holding a lone surrogate");
   }
@@ -168,12 +174,17 @@ function valued(value: unknown, at: string): asserts value is Value {
     const what = value === undefined ? "`undefined`" : `a ${typeof value}`;
     throw unsent(at, `${what}, which JSON leaves out or cannot send`);
   }
+  const first = on.find(([held]) => held === value)?.[1];
+  if (first !== undefined) {
+    throw unsent(at, `\`${first}\` again, a value that holds itself, which JSON cannot send`);
+  }
   if (typeof Reflect.get(value, "toJSON") === "function") {
     throw unsent(at, "an object with a `toJSON`, which `JSON.stringify` calls");
   }
+  const path = [...on, [value, at] as const];
   if (Array.isArray(value)) {
     for (let index = 0; index < value.length; index += 1) {
-      valued(field(value, String(index), `${at}[${index}]`), `${at}[${index}]`);
+      valued(field(value, String(index), `${at}[${index}]`), `${at}[${index}]`, path);
     }
     return;
   }
@@ -187,7 +198,7 @@ function valued(value: unknown, at: string): asserts value is Value {
     }
     const item = field(value, key, `${at}.${key}`);
     if (item !== undefined) {
-      valued(item, `${at}.${key}`);
+      valued(item, `${at}.${key}`, path);
     }
   }
 }
