@@ -155,15 +155,15 @@ test("the readme's notice to a group runs", async () => {
 });
 
 /**
- * The README installs each package of ours by a dist-tag or a version, never by its bare name: npm
- * gives a bare name its `latest`, which names the placeholder until a release without a
- * pre-release part, and a pre-release publishes under its own dist-tag.
+ * The README installs each package of ours by a dist-tag or a version, never by its bare name nor
+ * by `latest` or `placeholder`: npm gives a bare name its `latest`, which names the placeholder
+ * until a release without a pre-release part, and a pre-release publishes under its own dist-tag.
  *
  * Scenario: every `npm install` line of the README, and the packages of the scope it names.
  *
  * Expected behavior:
  * - it names at least one;
- * - none of them is the bare name.
+ * - none of them is the bare name, or names the tag `latest` or `placeholder`.
  */
 test("the readme installs no package of ours by its bare name", () => {
   const readme = readFileSync(join(MEMBER, "README.md"), "utf8");
@@ -174,7 +174,9 @@ test("the readme installs no package of ours by its bare name", () => {
 
   assert.notDeepEqual(installed, []);
   assert.deepEqual(
-    installed.filter((name) => !/^@munus\/[a-z0-9-]+@\S+$/u.test(name)),
+    installed.filter(
+      (name) => !/^@munus\/[a-z0-9-]+@\S+$/u.test(name) || /@(?:latest|placeholder)$/u.test(name),
+    ),
     [],
   );
 });
