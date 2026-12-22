@@ -2,4 +2,4 @@
 kind = "changed"
 breaks = false
 surfaces = ["munus serve", "munus-machine"]
-text = "A server writes its anchor once a block of 64 ids of a kind or 64 revisions, as the store's document says, where it wrote it before every step that landed: the anchor holds each count of made ids and the highest revision issued a block ahead, a conversation reads what the server holds of it in memory, and a read never writes it. After a restart the ids of a kind go on from a later number, past the block the server before it reserved: nothing repeats, and an id is a name, never a count."
+text = "A server writes its anchor once a block of 64 ids of a kind or 64 revisions, as the store's document says, where it wrote it before every step that landed: the anchor holds each count of made ids and the highest revision issued a block ahead, a conversation reads what the server holds of it in memory, and a read never writes it. The ids of a kind are no longer consecutive: after a restart, or where another landing or another server passed the block a server reserved, they go on past it. Nothing repeats, and an id is a name, never a count."

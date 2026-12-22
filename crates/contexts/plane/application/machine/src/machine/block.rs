@@ -3,10 +3,14 @@
 //! ahead, and writes its anchor only before a step that would pass what it reserved, so that the
 //! anchor is written once a block and not once a step.
 //!
+//! A **mark** is a value of the anchor as the machine holds it written: a count of made ids, or the
+//! highest revision issued. A **block** is [`BLOCK`] ids of a kind, or revisions: one write of the
+//! anchor moves a mark to the block holding the last a step uses.
+//!
 //! The machine holds in memory what it last read of its anchor or advanced it to, the marks, and
 //! the ids of each kind it made below them. A conversation reads those in place of the anchor,
-//! which is read only where the machine holds none: at its first conversation, and at the one
-//! after a refused advance. A landing claims the ids its conversation handed; where the step would
+//! which is read only where the machine holds none: at its first conversation, at the first after
+//! the space is made, and at the first after an advance that failed, refused or unanswered. A landing claims the ids its conversation handed; where the step would
 //! make an id past a count's mark, or land past the highest revision issued, the anchor is
 //! advanced in one write that moves each such value a block ahead, the block holding the last
 //! id or revision used and those after it, and the step is committed only once the anchor answers.
@@ -14,8 +18,8 @@
 //! each step that makes an id past its count or lands past the highest revision issued, and never
 //! on a read.
 //!
-//! A loaded mark is spent: what a start, or a load after a refused advance, reads of the anchor is
-//! taken as used up to each count's mark, since another writer, or this one before its stop, may
+//! A loaded mark is spent: what a load reads of the anchor is taken as used up to each count's
+//! mark, since another writer, or this one before its stop, may
 //! have made any id below it; so the ids of a kind go on past the mark, and none is made twice. An
 //! advance names each count first at one past the mark held here, which the anchor refuses where
 //! another writer passed that mark, and then at its new mark, so that no two writers reserve the
