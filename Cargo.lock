@@ -2069,6 +2069,7 @@ version = "0.1.0-alpha.7"
 dependencies = [
  "jsonschema",
  "munus-kernel",
+ "munus-wire",
  "schemars",
  "serde",
  "serde_json",

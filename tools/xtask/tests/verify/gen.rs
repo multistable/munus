@@ -20,6 +20,10 @@ const CHECK: &str =
 const WORDS: &str =
     "cargo run --quiet --message-format json -p munus-cli --example words -- --check";
 
+/// The served profile's generator's run with `--check`, as the stage starts it.
+const PROFILE: &str =
+    "cargo run --quiet --message-format json -p replay --example profile -- --check";
+
 /// The start of the generator's run with `--base`.
 const BASE: &str = "--example schemas -- --base";
 
@@ -332,9 +336,10 @@ fn a_base_that_git_cannot_read_is_git_s_failure_naming_what_was_not_held() {
 /// - no generator ran with `--base`;
 /// - the note of `gen` says that it ran with 0 findings and 0 failed tools,
 ///   that it ran `munus-wire schemas`, `munus-wire reasons`,
-///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`, `replay`,
-///   `xtask hubs` and `xtask copies` with `--check`, and that, the changed set being unknown, no
-///   generated file was held against a base.
+///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`,
+///   `replay schema`, `replay profile`, `xtask hubs` and `xtask copies` with
+///   `--check`, and that, the changed set being unknown, no generated file was
+///   held against a base.
 #[test]
 fn outside_a_git_repository_each_generator_is_checked_and_none_is_held_against_a_base() {
     let fake = Fake::clean();
@@ -346,7 +351,7 @@ fn outside_a_git_repository_each_generator_is_checked_and_none_is_held_against_a
     assert!(!fake.ran(BASE));
     assert_eq!(
         note(&run.err).map(|line| line.split_once(" s, ").map(|(_, rest)| rest.to_owned())),
-        Some(Some("with 0 finding(s) and 0 failed tool(s). It ran `munus-wire schemas`, `munus-wire reasons`, `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`, `replay`, `xtask hubs`, `xtask copies` with `--check`. The changed set is unknown, so no generated file was held against a base.".to_owned()))
+        Some(Some("with 0 finding(s) and 0 failed tool(s). It ran `munus-wire schemas`, `munus-wire reasons`, `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`, `replay schema`, `replay profile`, `xtask hubs`, `xtask copies` with `--check`. The changed set is unknown, so no generated file was held against a base.".to_owned()))
     );
 }
 
@@ -398,6 +403,34 @@ fn a_change_to_the_workspace_s_build_or_a_source_checks_the_generator_and_holds_
                 .ends_with("The change rewrites no file that a generator holds against its base.")),
             "{path}"
         );
+    }
+}
+
+/// A change to any path the served profile watches checks the profile, beside the generators that
+/// watch that path too.
+///
+/// Scenario: in git, a change of one path, which is what varies: a source of `replay`, a source of
+/// `wire`, the kit's list of the vectors that pass through the machine, or the specification.
+///
+/// Expected behavior:
+/// - in each case the generator `replay profile` ran once with `--check`;
+/// - the generator `munus-wire schemas` ran for the source of `wire` alone, and that of
+///   `munus-cli` for the specification alone.
+#[test]
+fn a_change_to_a_path_the_served_profile_watches_checks_the_profile() {
+    let cases = [
+        ("tools/replay/src/profile.rs", false, false),
+        ("crates/wire/src/lib.rs", true, false),
+        ("spec/machine-passed.txt", false, false),
+        ("docs/spec/kernel.md", false, true),
+    ];
+    for (path, wire, words) in cases {
+        let fake = Fake::clean().in_git(&format!("M\0{path}\0"), "");
+
+        run("verify --fast", &fake);
+
+        assert_eq!(fake.lines(PROFILE).len(), 1, "{path}");
+        assert_eq!((fake.ran(CHECK), fake.ran(WORDS)), (wire, words), "{path}");
     }
 }
 
@@ -525,10 +558,11 @@ fn gen_writes_and_names_each_file_it_wrote() {
 /// Expected behavior:
 /// - `gen` exits 0 and prints no finding;
 /// - the note of each generator, `munus-wire schemas`, `munus-wire reasons`,
-///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`, `replay`,
-///   `xtask hubs` and `xtask copies`, says that it wrote nothing, since every file
-///   it generates was already what it writes;
-/// - a note says that `gen` ran 8 generators.
+///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`,
+///   `replay schema`, `replay profile`, `xtask hubs` and `xtask copies`, says
+///   that it wrote nothing, since every file it generates was already what it
+///   writes;
+/// - a note says that `gen` ran 9 generators.
 #[test]
 fn gen_on_a_fresh_tree_writes_nothing_and_says_so() {
     let (fake, args, _) = recorded(include_str!("cases/gen/gen-fresh.txt"));
@@ -542,7 +576,8 @@ fn gen_on_a_fresh_tree_writes_nothing_and_says_so() {
         "munus-api-a2a extensions",
         "munus-api-a2a tables",
         "munus-cli",
-        "replay",
+        "replay schema",
+        "replay profile",
         "xtask hubs",
         "xtask copies",
     ] {
@@ -560,7 +595,7 @@ fn gen_on_a_fresh_tree_writes_nothing_and_says_so() {
     assert!(
         run.err
             .iter()
-            .any(|line| line.starts_with("note: `gen` ran 8 generator(s) in "))
+            .any(|line| line.starts_with("note: `gen` ran 9 generator(s) in "))
     );
 }
 
@@ -647,7 +682,8 @@ fn gen_writes_the_table_of_words_and_names_it() {
 /// - the generator `munus-wire schemas` ran neither with `--check` nor with
 ///   `--base`;
 /// - the note of `gen` says that it ran `munus-wire reasons`, whose pages link the
-///   specification's sections, and `munus-cli` with `--check`.
+///   specification's sections, `munus-cli` and `replay profile`, whose table is in
+///   the specification, with `--check`.
 #[test]
 fn a_change_to_the_specification_alone_checks_the_words_and_not_the_wire() {
     let fake = Fake::clean().in_git("M\0docs/spec/kernel.md\0", "");
@@ -658,7 +694,7 @@ fn a_change_to_the_specification_alone_checks_the_words_and_not_the_wire() {
     assert_eq!(fake.lines(WORDS).len(), 1);
     assert!(!fake.ran(CHECK) && !fake.ran(BASE));
     assert!(note(&run.err).is_some_and(|line| {
-        line.contains("It ran `munus-wire reasons`, `munus-cli` with `--check`.")
+        line.contains("It ran `munus-wire reasons`, `munus-cli`, `replay profile` with `--check`.")
     }));
 }
 

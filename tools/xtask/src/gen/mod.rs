@@ -131,6 +131,18 @@ pub const GENERATORS: &[Generator] = &[
         mend: "Run `cargo xtask gen`, which writes `tools/replay/schemas/` from the types of `replay::form`, and commit what it writes",
     },
     Generator {
+        package: "replay",
+        example: "profile",
+        watches: &[
+            "tools/replay/",
+            "crates/wire/",
+            "spec/",
+            "docs/spec/kernel.md",
+        ],
+        held: &[],
+        mend: "Run `cargo xtask gen`, which writes the served profile under its header row in §13 of `docs/spec/kernel.md` from the wire's lists and the kit's vectors and lists of passes, and commit what it writes",
+    },
+    Generator {
         package: "xtask",
         example: "hubs",
         watches: &[
@@ -330,7 +342,7 @@ mod tests {
     /// Expected behavior:
     /// - their names are, in order, `munus-wire schemas`, `munus-wire reasons`,
     ///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`,
-    ///   `replay`, `xtask hubs` and `xtask copies`.
+    ///   `replay schema`, `replay profile`, `xtask hubs` and `xtask copies`.
     #[test]
     fn a_generator_is_named_by_its_crate_and_by_its_example_where_its_crate_has_two() {
         let names: Vec<String> = GENERATORS.iter().map(Generator::name).collect();
@@ -343,7 +355,8 @@ mod tests {
                 "munus-api-a2a extensions",
                 "munus-api-a2a tables",
                 "munus-cli",
-                "replay",
+                "replay schema",
+                "replay profile",
                 "xtask hubs",
                 "xtask copies"
             ]
