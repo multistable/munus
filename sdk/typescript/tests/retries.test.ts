@@ -50,7 +50,8 @@ function busy(seconds: number): string {
  *
  * Expected behavior:
  * - the call answers the act's receipt, opening one task;
- * - the proxy passed two calls, of the same bytes, naming the receipt's id;
+ * - the proxy passed two calls, of the same request line and the same bytes, naming the
+ *   receipt's id;
  * - one task waits at bo's seat.
  */
 test("an act whose answer is lost is sent again under its id and lands once", async () => {
@@ -66,6 +67,7 @@ test("an act whose answer is lost is sent again under its id and lands once", as
 
     const [first, second] = proxy.bodies;
     assert.equal(proxy.bodies.length, 2);
+    assert.equal(proxy.lines[0], proxy.lines[1]);
     assert.equal(first, second);
     assert.equal(idOf(first ?? "{}"), receipt.id);
     assert.equal(receipt.opened?.length, 1);
@@ -155,7 +157,8 @@ test("a retry kept as json is the retry it was", () => {
  *
  * Expected behavior:
  * - the read is answered her seat;
- * - the proxy heard two calls, the second no sooner than a second after the first.
+ * - the proxy heard two calls, of the same request line and the same bytes, the second no sooner
+ *   than a second after the first.
  */
 test("a busy answer is tried again no sooner than its retry-after asks", async () => {
   const [, ana] = await registered(server(), "ana");
@@ -173,6 +176,8 @@ test("a busy answer is tried again no sooner than its retry-after asks", async (
     const [first = 0, second = 0] = proxy.times;
     assert.ok(seen.seat !== undefined);
     assert.equal(proxy.times.length, 2);
+    assert.equal(proxy.lines[0], proxy.lines[1]);
+    assert.equal(proxy.bodies[0], proxy.bodies[1]);
     assert.ok(second - first >= 1000, String(proxy.times));
   } finally {
     await proxy.close();
