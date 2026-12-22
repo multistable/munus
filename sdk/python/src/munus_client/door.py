@@ -132,7 +132,7 @@ class Door:
     of a bell or a call then raises `ValueError` naming `now`.
     """
 
-    def __init__(self, verified: Callable[[str | None], bool], now: Callable[[], int]) -> None:
+    def __init__(self, verified: Callable[[str | None], bool], now: Callable[[], float]) -> None:
         self.verified = verified
         self.now = now
 
