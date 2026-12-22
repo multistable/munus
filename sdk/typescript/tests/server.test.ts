@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { origin } from "../src/attempt.ts";
+import { origin } from "../src/server.ts";
 import { Client } from "../src/client.ts";
 import { said } from "./said.ts";
 import { served } from "./served.ts";

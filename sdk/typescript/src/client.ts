@@ -25,8 +25,9 @@
 
 import { begun, cardOf, doorOf, madeAs, ruleDeclared, sendDeclared, underOf } from "./acts.ts";
 import type { Carding, Ruling, Sending } from "./acts.ts";
-import { called, origin, sent } from "./attempt.ts";
+import { called, sent } from "./attempt.ts";
 import type { Calling, Reached } from "./attempt.ts";
+import { origin } from "./server.ts";
 import { sendable } from "./digest.ts";
 import type { Fields, Value } from "./digest.ts";
 import { NotTheShape, notTheShape, refused, unauthenticated } from "./errors.ts";
