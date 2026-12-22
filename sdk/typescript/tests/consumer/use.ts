@@ -6,16 +6,22 @@
  */
 
 import {
+  called,
   canonical,
   Client,
   digestOf,
   digestOfPlan,
+  Door,
+  DoorRefused,
+  doorRefused,
   EXIT_CLASSES,
   LONGEST_TOKEN,
   MunusError,
   NotTheShape,
   notTheShape,
   REASONS,
+  REPLY_TYPE,
+  reply,
   Refused,
   refused,
   Retry,
@@ -29,10 +35,14 @@ import {
 import type {
   ActOptions,
   CallOptions,
+  Came,
   Carding,
   ChangeOptions,
+  Check,
   ClientOptions,
   Code,
+  DoorHeaders,
+  DoorOptions,
   Failure,
   Json,
   Kept,
@@ -182,4 +192,31 @@ export function failures(text: string): [Kept, Failure[]] {
       new Unreachable("no connection"),
     ],
   ];
+}
+
+/**
+ * What a door that serves bells and calls at one URL answers what came: its status, its type and
+ * its body, by the case that came, a `switch` with no default that names both; or by the check
+ * that refused it.
+ */
+export async function answered(
+  options: DoorOptions,
+  headers: DoorHeaders,
+  body: Uint8Array,
+): Promise<[number, string, string]> {
+  try {
+    const came: Came = await new Door(options).came(headers, body);
+    switch (came.kind) {
+      case "bell":
+        return [200, REPLY_TYPE, reply(came.bell.address === "" ? "gone" : "taken")];
+      case "call":
+        return [200, REPLY_TYPE, came.call.wake === "" ? "" : called()];
+    }
+  } catch (error) {
+    if (doorRefused(error) && error instanceof DoorRefused) {
+      const check: Check = error.check;
+      return [error.status, REPLY_TYPE, `${error.what} ${check}`];
+    }
+    throw error;
+  }
 }

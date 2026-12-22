@@ -10,8 +10,9 @@
  * any copy of the package, which `instanceof` would not know.
  *
  * A turn's end that hands back tasks its caller was never shown, as `Turn.run` tells it, is a
- * `MunusError` of a kind of its own, `UnseenTasks`, known by `unseenTasks`: no call failed, so it is
- * none of the five.
+ * `MunusError` of a kind of its own, `UnseenTasks`, known by `unseenTasks`; so is what a door's
+ * checks refuse of a bell or a wake's call, `DoorRefused`, known by `doorRefused`. No call failed,
+ * so neither is one of the five.
  */
 
 import type { Json } from "./json.ts";
@@ -26,10 +27,16 @@ const MARK = Symbol.for("munus.error");
 
 /**
  * The kind of an error of this package, each the kind of one class: the five a call fails with, a
- * `Failure`, and the kind a turn's end tells of tasks its caller was never shown.
+ * `Failure`; the kind a turn's end tells of tasks its caller was never shown; and a door's refusal.
  */
 export type Kind =
-  "refused" | "unsure" | "unauthenticated" | "not_the_shape" | "unreachable" | "unseen_tasks";
+  | "refused"
+  | "unsure"
+  | "unauthenticated"
+  | "not_the_shape"
+  | "unreachable"
+  | "unseen_tasks"
+  | "door_refused";
 
 /**
  * What a call fails with: one of the five errors, a closed sum whose `kind` a `switch` names in
@@ -39,7 +46,8 @@ export type Failure = Refused | Unsure | Unauthenticated | NotTheShape | Unreach
 
 /**
  * An error of this package: a call to munus that came to no answer of the shape it asked for, one
- * of the five kinds of a `Failure`; or a turn's end that handed back tasks, `UnseenTasks`.
+ * of the five kinds of a `Failure`; a turn's end that handed back tasks, `UnseenTasks`; or what a
+ * door's checks refused, `DoorRefused`.
  */
 export abstract class MunusError extends Error {
   /** Which kind it is: a `switch` over a `Failure`'s names each of the five. */
@@ -169,6 +177,40 @@ export class UnseenTasks extends MunusError {
   }
 }
 
+/** Which of a door's checks refused what came: its token, its digest, its shape, or its time. */
+export type Check = "unsigned" | "altered" | "malformed" | "stale";
+
+/** The status a door answers each check's refusal with. */
+const STATUS: { readonly [check in Check]: 400 | 401 | 409 } = {
+  unsigned: 401,
+  altered: 400,
+  malformed: 400,
+  stale: 409,
+};
+
+/**
+ * What a door's checks refused (`Door`): a bell munus rang or a wake's call it made, `what`, and
+ * the check that refused it, `check`; the Python client's eight refusals as two fields, its
+ * `BellUnsigned` being `what` `bell` and `check` `unsigned`. The door answers it with `status`,
+ * which munus reads as no answer, and does nothing it asks.
+ */
+export class DoorRefused extends MunusError {
+  readonly kind = "door_refused";
+  readonly what: "bell" | "call";
+  readonly check: Check;
+  /** 401 for a token the door does not let in, 409 for a time that has passed, else 400. */
+  readonly status: 400 | 401 | 409;
+  readonly fix: string =
+    "Answer with `status` and do nothing it asks: munus reads it as no answer, and rings or calls again on its schedule.";
+
+  constructor(what: "bell" | "call", check: Check, why: string) {
+    super(why, why);
+    this.what = what;
+    this.check = check;
+    this.status = STATUS[check];
+  }
+}
+
 /** Whether `error` is an error of this package, of any copy of it, of the kind `kind`. */
 function marked(error: unknown, kind: Kind): error is MunusError {
   return (
@@ -213,4 +255,9 @@ export function unreachable(error: unknown): error is Unreachable {
 /** Whether `error` is a turn's end that handed back tasks, `UnseenTasks`, of any copy. */
 export function unseenTasks(error: unknown): error is UnseenTasks {
   return marked(error, "unseen_tasks");
+}
+
+/** Whether `error` is what a door's checks refused, `DoorRefused`, of any copy of the package. */
+export function doorRefused(error: unknown): error is DoorRefused {
+  return marked(error, "door_refused");
 }

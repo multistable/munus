@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The client's public names, and nothing else: `Client`, its errors and its retry, a runtime's
- * `Turn`, the wire's types, its reasons, and an act's digest. The test helper is `./serve`'s, which needs Node.
+ * `Turn`, a door's checks, the wire's types, its reasons, and an act's digest. The test helper is `./serve`'s, which needs Node.
  */
 
 export type { Json } from "./json.ts";
@@ -16,6 +16,8 @@ export {
   Unreachable,
   Unsure,
   UnseenTasks,
+  DoorRefused,
+  doorRefused,
   notTheShape,
   refused,
   unauthenticated,
@@ -23,7 +25,7 @@ export {
   unsure,
   unseenTasks,
 } from "./errors.ts";
-export type { Failure, Kind } from "./errors.ts";
+export type { Check, Failure, Kind } from "./errors.ts";
 export { canonical, digestOf, digestOfPlan } from "./digest.ts";
 export { Retry } from "./retry.ts";
 export type { Kept } from "./retry.ts";
@@ -42,3 +44,5 @@ export type {
 export type { Carding, Ruling, Sending } from "./acts.ts";
 export { Turn } from "./turn.ts";
 export type { TurnOptions } from "./turn.ts";
+export { Door, REPLY_TYPE, called, reply } from "./door.ts";
+export type { Came, DoorHeaders, DoorOptions } from "./door.ts";
