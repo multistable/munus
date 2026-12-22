@@ -75,6 +75,18 @@ const fn unreplied(outcome: Option<Outcome>) -> bool {
     }
 }
 
+/// Returns each hand of `journey` whose ring came back with no reply ([`unreplied`]), by its task's
+/// id and its attempt, once, in their order.
+fn unanswered(journey: &Journey) -> Vec<(String, String)> {
+    let mut unanswered: Vec<(String, String)> = (journey.model.made.iter())
+        .filter(|hand| unreplied(hand.outcome))
+        .map(|hand| (journey.ids[hand.task].clone(), hand.attempt.to_string()))
+        .collect();
+    unanswered.sort_unstable();
+    unanswered.dedup();
+    unanswered
+}
+
 /// Returns each property `journey` broke: every task ended, as the model has it; no hand left
 /// outstanding; no hand rung twice; no bell for a task after its end; each key's tasks rung in the
 /// order sent; each key tried again, after a hand no reply ended, at its next attempt and no
@@ -105,12 +117,7 @@ pub fn broken(journey: &Journey) -> Vec<String> {
             said.ended
         ));
     }
-    let mut unanswered: Vec<(String, String)> = (journey.model.made.iter())
-        .filter(|hand| unreplied(hand.outcome))
-        .map(|hand| (journey.ids[hand.task].clone(), hand.attempt.to_string()))
-        .collect();
-    unanswered.sort_unstable();
-    unanswered.dedup();
+    let unanswered = unanswered(journey);
     if said.unanswered != unanswered {
         broken.push(format!(
             "seed {seed}: the log told no reply to {:?}, not {unanswered:?}",
