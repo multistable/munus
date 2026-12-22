@@ -23,7 +23,7 @@ A member outside the Rust workspace.
 - `kit.md`: the conformance kit: how an implementation replays the vectors of `../spec/vectors/`, and the format they are written in.
 - `release.md`: what a release is and each step of one, for a maintainer and an agent.
 - `review.md`: the review standard: how a change is read before it is accepted, what a finding is, what every read answers, the planted faults, the report and the record.
-- `spec/`: the kernel specification, `kernel.md`: the text to build from; and its page, `index.md`, which says which version it is, and that a rule marked `[awaits the model]` belongs to no conformance claim.
+- `spec/`: the kernel specification, `kernel.md`: the text to build from; and its page, `index.md`, which says which version it is, and that a rule marked `[awaits the model]` belongs to no conformance claim; §13's table of the served profile is written by `cargo xtask gen` from the wire's lists and the kit, never by hand.
 - `store.md`: what a store must give: the list, the calls in their groups, the one commit and the anchor.
 - `versioning.md`: what a version promises, the surfaces and their tiers, and the form of a change's file under `../changes/`, from which `../CHANGELOG.md` is written.
 

@@ -929,6 +929,35 @@ Each word has one meaning in this text. Words that a section defines where it fi
 
 **Not built.** An implementation built in parts answers `not built` for what it has not built; the vector is then out of scope, neither passed nor failed.
 
+**The served profile** (generated from the lists of the implementation kept with this text, and from the kit) is each act whose form that implementation reads, each signal and each registration's door and card that it takes, and each read that it answers; beside each, how many of the kit's vectors hold it, how many of those pass against the implementation's kernel, the code that decides, and how many pass through its machine, which carries every act, signal and read its server takes to that kernel and to its store. The counts say how far the recorded vectors reach what is served, and are no part of the conformance claim.
+
+| Served | As | Vectors that hold it | Of them, pass against the kernel | Of them, pass through the machine |
+|---|---|---|---|---|
+| `rule` | act | 2919 | 1501 | 215 |
+| `take` | act | 2921 | 1503 | 216 |
+| `send` | act | 2467 | 1318 | 165 |
+| `apply` | act | 85 | 55 | 18 |
+| `answer` | act | 401 | 328 | 10 |
+| `attend` | act | 233 | 60 | 0 |
+| `cancel` | act | 224 | 194 | 11 |
+| `release` | act | 440 | 339 | 6 |
+| `report` | act | 319 | 269 | 11 |
+| `refuse` | act | 72 | 57 | 6 |
+| `pull` | signal | 669 | 421 | 0 |
+| `cursor` | signal | 370 | 195 | 0 |
+| `door` | a registration's door | 126 | 80 | 28 |
+| `card` | a registration's card | 112 | 70 | 31 |
+| `task` | read | 1879 | 1159 | 146 |
+| `message` | read | 1882 | 1159 | 146 |
+| `seat` | read | 2920 | 1502 | 215 |
+| `head` | read | 2274 | 1199 | 146 |
+| `hold` | read | 2920 | 1502 | 215 |
+| `card` | read | 0 | 0 | 0 |
+| `gated` | read | 749 | 75 | 6 |
+| every vector | | 2921 | 1503 | 216 |
+
+A wait (§1.3) is served too; the kit has no step for one, so no vector holds it.
+
 **Where a sentence reads two ways** (generated from the reference model):
 
 | The case | Sections | What the model does |

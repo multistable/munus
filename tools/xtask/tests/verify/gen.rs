@@ -20,6 +20,10 @@ const CHECK: &str =
 const WORDS: &str =
     "cargo run --quiet --message-format json -p munus-cli --example words -- --check";
 
+/// The served profile's generator's run with `--check`, as the stage starts it.
+const PROFILE: &str =
+    "cargo run --quiet --message-format json -p replay --example profile -- --check";
+
 /// The start of the generator's run with `--base`.
 const BASE: &str = "--example schemas -- --base";
 
@@ -332,9 +336,10 @@ fn a_base_that_git_cannot_read_is_git_s_failure_naming_what_was_not_held() {
 /// - no generator ran with `--base`;
 /// - the note of `gen` says that it ran with 0 findings and 0 failed tools,
 ///   that it ran `munus-wire schemas`, `munus-wire reasons`,
-///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`, `replay`,
-///   `xtask hubs` and `xtask copies` with `--check`, and that, the changed set being unknown, no
-///   generated file was held against a base.
+///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`,
+///   `replay schema`, `replay profile`, `xtask hubs` and `xtask copies` with
+///   `--check`, and that, the changed set being unknown, no generated file was
+///   held against a base.
 #[test]
 fn outside_a_git_repository_each_generator_is_checked_and_none_is_held_against_a_base() {
     let fake = Fake::clean();
@@ -346,7 +351,7 @@ fn outside_a_git_repository_each_generator_is_checked_and_none_is_held_against_a
     assert!(!fake.ran(BASE));
     assert_eq!(
         note(&run.err).map(|line| line.split_once(" s, ").map(|(_, rest)| rest.to_owned())),
-        Some(Some("with 0 finding(s) and 0 failed tool(s). It ran `munus-wire schemas`, `munus-wire reasons`, `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`, `replay`, `xtask hubs`, `xtask copies` with `--check`. The changed set is unknown, so no generated file was held against a base.".to_owned()))
+        Some(Some("with 0 finding(s) and 0 failed tool(s). It ran `munus-wire schemas`, `munus-wire reasons`, `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`, `replay schema`, `replay profile`, `xtask hubs`, `xtask copies` with `--check`. The changed set is unknown, so no generated file was held against a base.".to_owned()))
     );
 }
 
@@ -399,6 +404,25 @@ fn a_change_to_the_workspace_s_build_or_a_source_checks_the_generator_and_holds_
             "{path}"
         );
     }
+}
+
+/// A change to the kit's list of the vectors that pass through the machine checks the served
+/// profile alone.
+///
+/// Scenario: in git, the change against `main` modifies `spec/machine-passed.txt`, and nothing
+/// else.
+///
+/// Expected behavior:
+/// - the generator `replay profile` ran once with `--check`;
+/// - neither the generator of `munus-wire` nor that of `munus-cli` ran.
+#[test]
+fn a_change_to_the_machine_s_list_of_passes_alone_checks_the_served_profile() {
+    let fake = Fake::clean().in_git("M\0spec/machine-passed.txt\0", "");
+
+    run("verify --fast", &fake);
+
+    assert_eq!(fake.lines(PROFILE).len(), 1);
+    assert!(!fake.ran(CHECK) && !fake.ran(WORDS));
 }
 
 /// A generator that does not build is the compiler's finding, and no tool failure.
@@ -525,10 +549,11 @@ fn gen_writes_and_names_each_file_it_wrote() {
 /// Expected behavior:
 /// - `gen` exits 0 and prints no finding;
 /// - the note of each generator, `munus-wire schemas`, `munus-wire reasons`,
-///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`, `replay`,
-///   `xtask hubs` and `xtask copies`, says that it wrote nothing, since every file
-///   it generates was already what it writes;
-/// - a note says that `gen` ran 8 generators.
+///   `munus-api-a2a extensions`, `munus-api-a2a tables`, `munus-cli`,
+///   `replay schema`, `replay profile`, `xtask hubs` and `xtask copies`, says
+///   that it wrote nothing, since every file it generates was already what it
+///   writes;
+/// - a note says that `gen` ran 9 generators.
 #[test]
 fn gen_on_a_fresh_tree_writes_nothing_and_says_so() {
     let (fake, args, _) = recorded(include_str!("cases/gen/gen-fresh.txt"));
@@ -542,7 +567,8 @@ fn gen_on_a_fresh_tree_writes_nothing_and_says_so() {
         "munus-api-a2a extensions",
         "munus-api-a2a tables",
         "munus-cli",
-        "replay",
+        "replay schema",
+        "replay profile",
         "xtask hubs",
         "xtask copies",
     ] {
@@ -560,7 +586,7 @@ fn gen_on_a_fresh_tree_writes_nothing_and_says_so() {
     assert!(
         run.err
             .iter()
-            .any(|line| line.starts_with("note: `gen` ran 8 generator(s) in "))
+            .any(|line| line.starts_with("note: `gen` ran 9 generator(s) in "))
     );
 }
 
