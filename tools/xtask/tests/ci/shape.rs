@@ -150,8 +150,8 @@ fn a_job_without_a_timeout_or_permissions_is_found() {
 /// An action not pinned by its commit, and a checkout that keeps its
 /// credentials, are found.
 ///
-/// Scenario: the repository's workflow with its setup of Node used at the tag
-/// `v7`; and in another copy, a checkout's `persist-credentials: false` taken
+/// Scenario: the repository's workflow with its first setup of Node used at
+/// the tag `v7`; and in another copy, a checkout's `persist-credentials: false` taken
 /// out.
 ///
 /// Expected behavior:
@@ -162,8 +162,8 @@ fn a_job_without_a_timeout_or_permissions_is_found() {
 #[test]
 fn an_unpinned_action_and_a_checkout_that_keeps_its_credentials_are_found() {
     let unpinned = planted(
-        "        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
-        "        uses: actions/setup-node@v7",
+        "        id: node\n        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0",
+        "        id: node\n        uses: actions/setup-node@v7",
     );
     let credentials = planted(
         "          sparse-checkout: .github/workflows\n          persist-credentials: false\n",

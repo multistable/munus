@@ -20,7 +20,7 @@ const FAILED: &str = include_str!("cases/node/fail.xml");
 
 /// What ast-grep 0.51.3 printed for the facts' rules over `tests/pass.test.ts`, the file of
 /// [`PASSED`]'s run.
-const PASSED_SCAN: &str = include_str!("cases/node/pass-scan.txt");
+pub const PASSED_SCAN: &str = include_str!("cases/node/pass-scan.txt");
 
 /// Node's report of a run that skipped three cases and left two to do, beside two that passed;
 /// Node exited 0 and printed nothing.

@@ -357,6 +357,21 @@ jobs:
           AGAINST: ${{ needs.plan.outputs.against }}
         run: cargo xtask verify --all --base "$AGAINST" | tee "$RUNNER_TEMP/findings"
 
+      # The TypeScript client's suite again, on the oldest Node its package
+      # promises (`engines.node`, `>=` the pin `node-floor`), with the program
+      # `verify` built: `ci floor` refuses any other Node, so the step holds
+      # that very version.
+      - name: Install Node at the floor's pin
+        id: node-floor
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.pins.outputs.node-floor }}
+          package-manager-cache: false
+
+      - name: Run the TypeScript client's suite on the floor's Node
+        id: floor
+        run: cargo xtask ci floor
+
       - name: Keep the tests' reports
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -380,6 +395,8 @@ jobs:
           ZIZMOR: ${{ steps.zizmor.outcome }}
           SECRETS: ${{ steps.secrets.outcome }}
           VERIFY: ${{ steps.verify.outcome }}
+          FLOOR_NODE: ${{ steps.node-floor.outcome }}
+          FLOOR: ${{ steps.floor.outcome }}
         run: |
           {
             echo "## verify"
@@ -398,8 +415,12 @@ jobs:
               echo '```'
               cat "$RUNNER_TEMP/findings" 2>/dev/null || true
               echo '```'
+            elif [ "$FLOOR_NODE" = failure ]; then
+              echo "\`cargo xtask verify\` found nothing, and Node did not install at the pin \`node-floor\`: its step's log says why."
+            elif [ "$FLOOR" = failure ]; then
+              echo "\`cargo xtask verify\` found nothing, and \`cargo xtask ci floor\` failed: the TypeScript client's suite on the oldest Node it promises, its findings or the refused Node in the step's log."
             elif [[ "$VERIFY" == *success* ]]; then
-              echo "\`cargo xtask verify\` found nothing."
+              echo "\`cargo xtask verify\` found nothing, nor the TypeScript client's suite on the oldest Node it promises."
             else
               echo "The job stopped before \`verify\` ran: read the first step that did not succeed."
             fi

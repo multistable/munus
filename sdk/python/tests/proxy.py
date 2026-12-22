@@ -5,6 +5,7 @@ an answer is lost."""
 from __future__ import annotations
 
 import socket
+from collections.abc import Callable
 import threading
 import time
 
@@ -17,7 +18,9 @@ class Proxy:
     next that many calls on to nothing, answering each as it would one it loses. It keeps every
     body it was sent,
     when each call came, by the monotonic clock, and the bearer token each call came with; where `token` is given, it passes each call on with
-    that token in its place, so that the server takes a token it did not issue."""
+    that token in its place, so that the server takes a token it did not issue; and where `before`
+    holds a call's number, counted from 1, it makes what that holds before it passes that call on,
+    so that a test changes what the server holds between two attempts of one call."""
 
     def __init__(self, server: str, lose: int, token: str | None = None) -> None:
         host, port = server.removeprefix("http://").split(":")
@@ -30,6 +33,7 @@ class Proxy:
         self.bodies: list[bytes] = []
         self.times: list[float] = []
         self.tokens: list[str] = []
+        self.before: dict[int, Callable[[], object]] = {}
         self.listener = socket.create_server(("127.0.0.1", 0))
         self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}"
         threading.Thread(target=self.serve, daemon=True).start()
@@ -47,6 +51,8 @@ class Proxy:
                     continue
                 self.times.append(time.monotonic())
                 self.bodies.append(request.split(b"\r\n\r\n", 1)[1])
+                if len(self.bodies) in self.before:
+                    self.before.pop(len(self.bodies))()
                 request = self.bearing(request)
                 if self.held > 0:
                     self.held -= 1

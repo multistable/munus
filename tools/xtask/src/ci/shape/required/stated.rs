@@ -18,7 +18,8 @@ pub struct Held {
 /// failure is a verdict, or that make what one judges with, in their order:
 /// the build of the tool, the plan and the tool's hash; the check of every
 /// tool against its pin, the lines that run a hook, the shape, the workflow lint, the scan with its
-/// self-check, and `verify`; the check of the fetched tool's hash, the pins
+/// self-check, `verify`, and the TypeScript client's suite on the oldest Node
+/// it promises; the check of the fetched tool's hash, the pins
 /// it reads, the lists at the base and in the change, and their judgement;
 /// the crates' advisories and the site's audit;
 /// the check of the fetched tool's hash, the rules of `main` read and held;
@@ -116,6 +117,11 @@ pub const REQUIRED: [(&str, &[Held]); 7] = [
                     "cargo xtask verify --all --base \"$AGAINST\" | tee \"$RUNNER_TEMP/findings\"",
                 ],
                 env: &[("AGAINST", "${{ needs.plan.outputs.against }}")],
+            },
+            Held {
+                name: "Run the TypeScript client's suite on the floor's Node",
+                script: &["cargo xtask ci floor"],
+                env: &[],
             },
         ],
     ),

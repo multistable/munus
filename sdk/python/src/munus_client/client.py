@@ -629,10 +629,15 @@ class Client:
     def pull(self, as_: str, turn: str, tasks: list[str], *, at: str | None = None) -> PullKept:
         """Fetches `tasks` into the turn `turn`, made as `as_`, at the seat `at` where they are not
         at `as_` (§4.6)."""
+        return self._pull(as_, turn, tasks, at, [False])
+
+    def _pull(self, as_: str, turn: str, tasks: list[str], at: str | None, reached: list[bool]) -> PullKept:
+        """`pull`, setting `reached`'s one cell once an attempt of it may have reached the plane
+        (`_call`), which may then have fetched `tasks`: what a turn's pull owes by (`Turn.pull`)."""
         pull: dict[str, Any] = {"as": made_as(as_), "turn": turn, "tasks": tasks}
         if at is not None:
             pull["at"] = at
-        return self.signal({"pull": pull})["pull"]  # type: ignore[typeddict-item]
+        return self._call("signals", {"pull": pull}, reached=reached)["pull"]  # type: ignore[no-any-return]
 
     def cursor(self, as_: str, task: str) -> CursorKept:
         """Reports, made as `as_`, that its runtime has shown its agent every task through `task`
@@ -825,23 +830,33 @@ class Client:
             act["under"] = self._under[max(above, key=len)]
         return {"id": id, **act} if id is not None else act
 
-    def _call(self, route: str, shape: dict[str, Any], *, hold: float = 0.0) -> Any:
+    def _call(self, route: str, shape: dict[str, Any], *, hold: float = 0.0, reached: list[bool] | None = None) -> Any:
         """Sends `shape` on `route`, again while no answer comes, and answers what came; `hold` is
-        how long the server may hold the call before it answers."""
+        how long the server may hold the call before it answers. `reached`'s one cell is set once an
+        attempt was sent and may have reached the plane, as `_sent`'s `landed` is, one ended while
+        its request was being written or its answer read among them: whatever ends the call, a
+        caller can tell whether it may have moved something."""
+        reached = [False] if reached is None else reached
         body = json.dumps(shape, separators=(",", ":"), ensure_ascii=False).encode()
         renewed = False
         pause = self.pause
         ends = time.monotonic() + self.deadline + hold
         while True:
             asked = 0.0
+            flying = [False]
             try:
-                status, problem, answer, asked = self._attempt(route, body, self._issued(), hold=hold)
+                status, problem, answer, asked = self._attempt(route, body, self._issued(), hold=hold, flying=flying)
             except _NoAnswer as missing:
+                reached[0] = reached[0] or missing.sent
                 if missing.nowhere:
                     raise Unreachable(missing.why) from None
                 why = missing.why
+            except BaseException:
+                reached[0] = reached[0] or flying[0]
+                raise
             else:
                 if status == 200 and problem is None and answer is not None:
+                    reached[0] = True
                     return answer
                 if status == 401:
                     if not renewed:
@@ -849,12 +864,14 @@ class Client:
                         continue
                     raise Unauthenticated("the server did not take the call's token, read twice")
                 if problem is None:
+                    reached[0] = True
                     if status < 500:
                         raise NotTheShape(status, json.dumps(answer).encode())
                     why = f"an answer of status {status} that is not a problem"
                 elif (status < 500 and problem.get("code") != "transient") or status == 501:
                     raise refusal(problem)
                 else:
+                    reached[0] = True
                     why = f"`{problem.get('reason')}`"
             waited = max(pause, asked)
             if time.monotonic() + waited > ends:
@@ -863,13 +880,15 @@ class Client:
             pause = min(pause * 2, self.longest)
 
     def _attempt(
-        self, route: str, body: bytes, token: str, *, hold: float = 0.0
+        self, route: str, body: bytes, token: str, *, hold: float = 0.0, flying: list[bool] | None = None
     ) -> tuple[int, dict[str, Any] | None, Any, float]:
         """One attempt with `token`, read for it from the caller's issuer, given the client's
         timeout and `hold`: its status, the problem or the answer it carries, and the seconds its
         `Retry-After` asks the client to pause before the next, none where it asks none. Raises
         `ValueError` for a token it cannot send, and `Untrusted` where the server is not trusted
-        with the token, each having sent nothing."""
+        with the token, each having sent nothing. `flying`'s one cell, where given, is set
+        immediately before the request is written: from there on, whatever ends the attempt, it
+        may have reached the plane."""
         path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
         headers = {
             "authorization": _bearer(token),
@@ -905,6 +924,8 @@ class Client:
             if connection.sock is not None:
                 connection.sock.settimeout(self.timeout + hold)
             try:
+                if flying is not None:
+                    flying[0] = True
                 connection.request("POST", path, body=body, headers=headers)
                 response = connection.getresponse()
                 answered = response.read()

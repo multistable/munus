@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Callable
 
 from proxy import Proxy
 
@@ -55,12 +56,12 @@ def through(held, seat: str, lose: int = 0) -> tuple[Proxy, Client]:
     return proxy, beside(held, proxy, seat)
 
 
-def beside(held, proxy: Proxy, seat: str) -> Client:
-    """A client of the holder of `seat` through `proxy`, its deadline short: one more beside the
-    one `through` makes."""
+def beside(held, proxy: Proxy, seat: str, issuer: Callable[[], str] | None = None) -> Client:
+    """A client of the holder of `seat` through `proxy`, its deadline short, its token the server's
+    own or what `issuer` mints: one more beside the one `through` makes."""
     return Client(
         proxy.url,
-        lambda: held.token,
+        issuer if issuer is not None else lambda: held.token,
         principal=seat.removeprefix("agent/"),
         deadline=0.3,
         pause=0.01,

@@ -27,5 +27,14 @@ export { Retry } from "./retry.ts";
 export type { Kept } from "./retry.ts";
 export { LONGEST_TOKEN } from "./attempt.ts";
 export { Client } from "./client.ts";
-export type { ActOptions, CallOptions, ClientOptions, Unnamed } from "./client.ts";
+export type {
+  ActOptions,
+  CallOptions,
+  ChangeOptions,
+  ClientOptions,
+  Unnamed,
+  UntilOptions,
+  WaitOptions,
+  WaitedWithAnswer,
+} from "./client.ts";
 export type { Carding, Ruling, Sending } from "./acts.ts";

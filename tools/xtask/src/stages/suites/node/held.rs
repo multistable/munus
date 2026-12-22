@@ -25,6 +25,12 @@
 //!
 //! A test is read before a file's own case, so a test named by its file's path is a test. A
 //! subtest by a destructured context fails by itself, so the stage finds it already.
+//!
+//! On the oldest Node the member promises (`ci floor`), Node 22, the report names no case's file:
+//! there a test is matched by its name alone, counted, each name of the source to be held by the
+//! report as many times as the source holds it, the first tests of a name in the order the facts
+//! read them taken as the ones that ran. The converse is left to the run on the pin `node`, whose
+//! report names each case's file.
 
 // jscpd:ignore-start: imports alone, as the reader of pytest's suite takes them, since both read the facts of `TEST-016`
 use std::collections::{BTreeMap, BTreeSet};
@@ -63,7 +69,7 @@ pub fn key(name: &str) -> String {
 pub fn unrun(
     context: &Context,
     system: &dyn System,
-    project: &str,
+    (project, on): (&str, super::On),
     xml: &str,
 ) -> Result<(Vec<Finding>, Lines), Outcome> {
     let files = files(context, system, project);
@@ -78,18 +84,31 @@ pub fn unrun(
         ))
     };
     let at = |file: Option<String>, name: &str| Some((relative(&file?, &context.root), key(name)));
-    let cases: Vec<(String, String)> = (junit::timed(xml).map_err(unreadable)?.into_iter())
+    let timed = junit::timed(xml).map_err(unreadable)?;
+    // On the floor, how many cases the report holds of each name; none names its file there.
+    let mut named: BTreeMap<String, usize> = BTreeMap::new();
+    for case in &timed {
+        *named.entry(key(&case.name)).or_default() += 1;
+    }
+    let cases: Vec<(String, String)> = (timed.into_iter())
         .filter_map(|case| Some((relative(&case.file?, &context.root), case.name)))
         .collect();
     let ran: BTreeSet<(String, String)> = (cases.iter())
         .map(|(file, name)| (file.clone(), key(name)))
         .collect();
-    let failed = junit::failed(xml).map_err(unreadable)?.into_iter();
-    let skipped = junit::skipped(xml).map_err(unreadable)?.into_iter();
-    let left_out: BTreeSet<(String, String)> = (failed
-        .filter_map(|case| at(case.file, &case.name)))
-    .chain(skipped.filter_map(|case| at(case.file, &case.name)))
-    .collect();
+    let failed = junit::failed(xml).map_err(unreadable)?;
+    let skipped = junit::skipped(xml).map_err(unreadable)?;
+    let left_names: BTreeSet<String> = (failed.iter().map(|case| key(&case.name)))
+        .chain(skipped.iter().map(|case| key(&case.name)))
+        .collect();
+    let left_out: BTreeSet<(String, String)> = (failed.into_iter())
+        .filter_map(|case| at(case.file, &case.name))
+        .chain(
+            skipped
+                .into_iter()
+                .filter_map(|case| at(case.file, &case.name)),
+        )
+        .collect();
     let stdout = scanned(context, system, &facts::rules::over(&files), &files)?;
     let mut found = Vec::new();
     let mut lines = Lines::new();
@@ -103,9 +122,20 @@ pub fn unrun(
                 lines.insert(case.clone(), first);
                 found.push(twin(&file, (first, test.line), said));
             }
-            if !ran.contains(&case) {
-                found.push(finding(project, &file, test.line, said));
-            } else if test.skipped && !left_out.contains(&case) {
+            let (held, left) = match on {
+                super::On::Pin => (ran.contains(&case), left_out.contains(&case)),
+                super::On::Floor => (
+                    named.get_mut(&case.1).is_some_and(|count| {
+                        let held = *count > 0;
+                        *count = count.saturating_sub(1);
+                        held
+                    }),
+                    left_names.contains(&case.1),
+                ),
+            };
+            if !held {
+                found.push(finding((project, on), &file, test.line, said));
+            } else if test.skipped && !left {
                 found.push(marked(&file, test.line, said));
             }
         }
@@ -241,8 +271,8 @@ fn unread(file: &str, name: &str) -> Finding {
 }
 
 /// The finding for the test `name` at `line` of `file`, which the run of `project` did not run, or
-/// ran as a group.
-fn finding(project: &str, file: &str, line: u32, name: &str) -> Finding {
+/// ran as a group, on `on`.
+fn finding((project, on): (&str, super::On), file: &str, line: u32, name: &str) -> Finding {
     let inner = file.strip_prefix(&format!("{project}/")).unwrap_or(file);
     Finding::new(
         Staged::Node,
@@ -253,7 +283,7 @@ fn finding(project: &str, file: &str, line: u32, name: &str) -> Finding {
         ),
         &format!(
             "Run `{}` in `{project}` to read what keeps it out, and let it run as a test with no subtest; a test that must go is removed, with a `Test-Change` trailer that names it",
-            super::by_hand(inner)
+            super::by_hand(inner, on)
         ),
     )
 }

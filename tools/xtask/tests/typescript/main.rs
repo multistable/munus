@@ -2,7 +2,7 @@
 //! A TypeScript member under `sdk/`, end to end through `xtask::run`, over the fake machine of
 //! `verify`'s tests: which change runs its suite (`chosen`), the suite's run, read back from the
 //! report Node writes (`run`), what ran that the source holds no test of (`unread`), a case timed
-//! again alone (`again`), a run that does not end (`hung`), the member's install (`install`), its
+//! again alone (`again`), the suite on the oldest Node it promises (`floor`), a run that does not end (`hung`), the member's install (`install`), its
 //! compiler, linter and formatter (`lint`), and the package's check (`package`). Each report here
 //! is what the tool wrote for a scratch project, its folder written as the fake tree's
 //! `/r/sdk/typescript`.
@@ -16,6 +16,7 @@ mod fake;
 
 mod again;
 mod chosen;
+mod floor;
 mod hung;
 mod install;
 mod lint;
