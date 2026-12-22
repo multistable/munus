@@ -4,8 +4,6 @@
  * A read: what its reader reads as, the capacity it names, and the thing it reads (§8.3).
  */
 
-import type { Json } from "../json.ts";
-
 /**
  * A read: what its reader reads as, the capacity it names, and the thing it reads (§8.3).
  */
@@ -28,7 +26,7 @@ export interface MadeAsSeat {
 /**
  * What an act is made in beside the seat it is made as: an object of one key, `seat` or `grant`.
  */
-export type Capacity = CapacitySeat | CapacityGrant | { [key: string]: Json; seat?: never; grant?: never; };
+export type Capacity = CapacitySeat | CapacityGrant | { [key: string]: unknown; seat?: never; grant?: never; };
 
 export interface CapacitySeat {
   seat: string;
@@ -44,7 +42,7 @@ export interface CapacityGrant {
  * What a read names: an object of one key, `task`, `message`, `set`, `hold` or `gated` with its id,
  * or `seat`, `head` or `card` with its seat.
  */
-export type Thing = ThingTask | ThingMessage | ThingSet | ThingSeat | ThingHead | ThingHold | ThingCard | ThingGated | { [key: string]: Json; task?: never; message?: never; set?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; };
+export type Thing = ThingTask | ThingMessage | ThingSet | ThingSeat | ThingHead | ThingHold | ThingCard | ThingGated | { [key: string]: unknown; task?: never; message?: never; set?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; };
 
 export interface ThingTask {
   task: string;

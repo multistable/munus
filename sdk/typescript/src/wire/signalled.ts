@@ -140,4 +140,4 @@ export interface Skill {
  * What a signal is answered with: an object of one key, `pull`, `cursor`, `door` or `card`, as the
  * signal it answers.
  */
-export type Signalled = SignalledPull | SignalledCursor | SignalledDoor | SignalledCard | { [key: string]: Json; pull?: never; cursor?: never; door?: never; card?: never; };
+export type Signalled = SignalledPull | SignalledCursor | SignalledDoor | SignalledCard | { [key: string]: unknown; pull?: never; cursor?: never; door?: never; card?: never; };

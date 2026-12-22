@@ -146,4 +146,4 @@ export interface CodeEntry {
 /**
  * What `describe` returns: one object whose one key names what it describes.
  */
-export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | { [key: string]: Json; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; };
+export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; };

@@ -30,7 +30,7 @@ export interface Entry {
  * Who made an entry: the text `plane`; or an object of one key, `party`, a principal, the seat it
  * acted as and the capacity it named, or `owner`, the scope's owner by its principal.
  */
-export type Author = "plane" | AuthorParty | AuthorOwner | { [key: string]: Json; party?: never; owner?: never; } | (string & {});
+export type Author = "plane" | AuthorParty | AuthorOwner | { [key: string]: unknown; party?: never; owner?: never; } | (string & {});
 
 export interface AuthorParty {
   party: Party;
@@ -49,7 +49,7 @@ export interface Party {
 /**
  * What an act is made in beside the seat it is made as: an object of one key, `seat` or `grant`.
  */
-export type Capacity = CapacitySeat | CapacityGrant | { [key: string]: Json; seat?: never; grant?: never; };
+export type Capacity = CapacitySeat | CapacityGrant | { [key: string]: unknown; seat?: never; grant?: never; };
 
 export interface CapacitySeat {
   seat: string;

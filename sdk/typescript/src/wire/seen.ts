@@ -332,4 +332,4 @@ export type NothingSeen = { [key: string]: Json; };
  * What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`,
  * `hold`, `card`, `gated` or `nothing`.
  */
-export type Seen = SeenTask | SeenMessage | SeenSeat | SeenHead | SeenHold | SeenCard | SeenGated | SeenNothing | { [key: string]: Json; task?: never; message?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; nothing?: never; };
+export type Seen = SeenTask | SeenMessage | SeenSeat | SeenHead | SeenHold | SeenCard | SeenGated | SeenNothing | { [key: string]: unknown; task?: never; message?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; nothing?: never; };

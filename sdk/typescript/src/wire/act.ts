@@ -44,7 +44,7 @@ export interface MadeAsSeat {
 /**
  * What an act is made in beside the seat it is made as: an object of one key, `seat` or `grant`.
  */
-export type Capacity = CapacitySeat | CapacityGrant | { [key: string]: Json; seat?: never; grant?: never; };
+export type Capacity = CapacitySeat | CapacityGrant | { [key: string]: unknown; seat?: never; grant?: never; };
 
 export interface CapacitySeat {
   seat: string;

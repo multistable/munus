@@ -255,7 +255,11 @@ class Module {
       }
       const free = schema["additionalProperties"] ?? true;
       const each = this.kind(free === true ? {} : free, `${name}Value`, []);
-      const fields = [`[key: string]: ${each};`, ...never(others, []).map((line) => line.trim())];
+      const held = never(others, []).map((line) => line.trim());
+      // Beside a key it never holds, the index is `unknown`: without `exactOptionalPropertyTypes`
+      // a consumer reads each such key as `undefined`, which an index of `Json` would refuse
+      // (TS2411).
+      const fields = [`[key: string]: ${held.length > 0 ? "unknown" : each};`, ...held];
       return `{ ${fields.join(" ")} }`;
     }
     if (type === "array") {

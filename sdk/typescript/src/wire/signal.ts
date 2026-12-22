@@ -5,8 +5,6 @@
  * object of one key, `pull`, `cursor`, `door` or `card`.
  */
 
-import type { Json } from "../json.ts";
-
 export interface SignalPull {
   pull: Pull;
   cursor?: never;
@@ -111,4 +109,4 @@ export interface Skill {
  * What a runtime tells the plane that moves a time, a count or a cursor and changes no fact: an
  * object of one key, `pull`, `cursor`, `door` or `card`.
  */
-export type Signal = SignalPull | SignalCursor | SignalDoor | SignalCard | { [key: string]: Json; pull?: never; cursor?: never; door?: never; card?: never; };
+export type Signal = SignalPull | SignalCursor | SignalDoor | SignalCard | { [key: string]: unknown; pull?: never; cursor?: never; door?: never; card?: never; };
