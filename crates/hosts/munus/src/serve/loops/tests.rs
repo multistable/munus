@@ -16,7 +16,7 @@ use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Space, Tim
 use kernel::shape::seats::{Door, Seat};
 use machine::Failed;
 
-use super::{Made, holds, kept, refusal, refused, said, unsent};
+use super::{Made, holds, kept, refusal, refused, said, unanswered, unsent};
 
 /// The door of the registration `r1` at `http://door.example/bell`, which rings a bell.
 fn door() -> Door {
@@ -229,6 +229,80 @@ fn a_bell_refused_before_it_left_is_said_naming_the_door_and_why() {
             None,
         ]
     );
+}
+
+/// A bell that got no reply is told as `bell.unanswered`, naming its door's registration, its task,
+/// its attempt and why, by the code's own word, and when its key is tried again by the kernel's
+/// schedule; a bell refused before it left is not, since `bell.refused` tells it.
+///
+/// Scenario: the bell of the task `t1` at the door of `r1`, its wait running out at 30: at its
+/// first attempt answered 503, timed out, unreached, past the cap, broken, garbled and not rung in
+/// time; at its twentieth, timed out; and refused before it left for the token's file and for the
+/// door's address (§8.4, rules 2 and 9).
+///
+/// Expected behavior:
+/// - each of the seven at the first attempt is told in `dev` at `r1` for `t1`, attempt 1, its
+///   word `status` with 503, `timed_out`, `unreached`, `too_large`, `broken`, `garbled` and
+///   `late`, its key tried again at 90, a minute after its wait ran out;
+/// - the twentieth is tried again at 3630, an hour after;
+/// - the two refusals are told as nothing here.
+#[test]
+fn a_bell_with_no_reply_is_told_with_its_attempt_and_its_next_try() {
+    use cli::serve::{BellUnanswered, NoReply};
+    use door_http::Unrung;
+    use machine::{Rung, Unreplied};
+
+    let unreplied = |why: Unrung| Rung::Unreplied(Unreplied::Door(why));
+    let first = [
+        unreplied(Unrung::Status(503)),
+        unreplied(Unrung::TimedOut),
+        unreplied(Unrung::Unreached),
+        unreplied(Unrung::TooLarge),
+        unreplied(Unrung::Broken),
+        Rung::Unreplied(Unreplied::Garbled),
+        Rung::Unreplied(Unreplied::Late),
+    ];
+    let twentieth = Outstanding {
+        attempt: 20,
+        ..bell()
+    };
+    let refusals = [
+        unreplied(Unrung::Credential(
+            "the token's file `/run/token` cannot be read".to_owned(),
+        )),
+        unreplied(Unrung::Refused(
+            "the door's address 10.0.0.1 is not public".to_owned(),
+        )),
+    ];
+
+    let told = first.map(|rung| unanswered("dev", &bell(), &rung));
+    let late = unanswered("dev", &twentieth, &unreplied(Unrung::TimedOut));
+    let refused = refusals.map(|rung| unanswered("dev", &bell(), &rung));
+
+    let line = |attempt: u32, why: NoReply, next: u64| {
+        Some(BellUnanswered {
+            space: "dev".to_owned(),
+            registration: "r1".to_owned(),
+            task: "t1".to_owned(),
+            attempt,
+            why,
+            next,
+        })
+    };
+    assert_eq!(
+        told,
+        [
+            line(1, NoReply::Status(503), 90),
+            line(1, NoReply::TimedOut, 90),
+            line(1, NoReply::Unreached, 90),
+            line(1, NoReply::TooLarge, 90),
+            line(1, NoReply::Broken, 90),
+            line(1, NoReply::Garbled, 90),
+            line(1, NoReply::Late, 90),
+        ]
+    );
+    assert_eq!(late, line(20, NoReply::TimedOut, 3630));
+    assert_eq!(refused, [None, None]);
 }
 
 /// A wake's call refused before it left is told as `wake.refused`, naming the door and why, never

@@ -6,7 +6,8 @@
 //! comes again is said once, then by how many times it came again
 //! (`repeated`), and lines the log had no room for by their count
 //! (`log.dropped`). What the ledger takes is said a line an entry
-//! (`act.landed`), and one for each task an entry ends (`task.ended`). Each
+//! (`act.landed`), and one for each task an entry ends (`task.ended`); a
+//! bell that got no reply, a line each, never folded (`bell.unanswered`). Each
 //! count is a whole number of 64 bits, so it is written as a string, as the
 //! wire writes one.
 //!
@@ -22,6 +23,7 @@ use super::PATH;
 use super::settings::Issuer;
 use crate::Error;
 
+mod bell;
 mod charter;
 mod failed;
 mod front;
@@ -29,6 +31,7 @@ mod landed;
 mod ready;
 mod why;
 
+pub use bell::{BellUnanswered, NoReply};
 pub use charter::{Applied, Change, Limit, LimitApplied};
 pub use failed::{Failed, Failure};
 pub use front::{FrontReady, FrontThrough};
@@ -86,6 +89,9 @@ pub enum Event {
     /// A bell the server never sent, refused before it left: the door's address refused by the
     /// policy, or the workload token's file unreadable: `bell.refused`.
     BellRefused(Failed),
+    /// A bell that got no reply: an answer that is none, none in time, or a bell not rung before
+    /// its time passed; its hand runs out, and its key is tried again: `bell.unanswered`.
+    BellUnanswered(BellUnanswered),
     /// A wake's call the server never sent, refused before it left as a bell is: `wake.refused`.
     /// Its name is not `call`'s, which names a call on a space.
     WakeRefused(Failed),
@@ -121,7 +127,7 @@ pub const UNREAD: &str = "the lines of `charter.limits` the store holds and thes
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 21] = [
+    pub const NAMES: [&'static str; 22] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
@@ -132,6 +138,7 @@ impl Event {
         "follower.failed",
         "teller.failed",
         "bell.refused",
+        "bell.unanswered",
         "wake.refused",
         "call.failed",
         "caller.unseated",
@@ -159,6 +166,7 @@ impl Event {
             Self::FollowerFailed(_) => "follower.failed",
             Self::TellerFailed(_) => "teller.failed",
             Self::BellRefused(_) => "bell.refused",
+            Self::BellUnanswered(_) => "bell.unanswered",
             Self::WakeRefused(_) => "wake.refused",
             Self::CallFailed(_) => "call.failed",
             Self::CallerUnseated(_) => "caller.unseated",
@@ -214,6 +222,7 @@ impl Event {
             | Self::WakeRefused(failed)
             | Self::CallFailed(failed)
             | Self::CallerUnseated(failed) => failed.fields("space", &mut value),
+            Self::BellUnanswered(unanswered) => unanswered.fields(&mut value),
             Self::ActLanded(landed) => landed.fields(&mut value),
             Self::TaskEnded(ended) => ended.fields(&mut value),
             Self::Dropped(lines) => {
@@ -260,6 +269,7 @@ mod tests {
 
     use super::{
         Applied, Change, Event, Failed, Failure, FrontThrough, Limit, LimitApplied, Ready, Why,
+        bell::tests::unanswered,
         front::tests::fronted,
         landed::tests::{ended, landed},
     };
@@ -282,7 +292,7 @@ mod tests {
     /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
     /// which share the two names of a role's, lines of the charter the store's could not be read
     /// for, an issuer named with no `org`, a courier's failure, what
-    /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a wake's call
+    /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a bell with no reply, a wake's call
     /// refused before it left, a call's failure, a caller with no address to act as, an act landed,
     /// a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
     /// let through and a front's stop.
@@ -291,7 +301,7 @@ mod tests {
     /// - their names, each at its first place, are `Event::NAMES`, in order;
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
     ///   `charter.unread`, `issuer.unchecked`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
-    ///   `bell.refused`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
+    ///   `bell.refused`, `bell.unanswered`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
     ///   `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
     ///   `front.through` and `front.stopped`, none twice.
     #[test]
@@ -326,6 +336,7 @@ mod tests {
             Event::FollowerFailed(failed("dev", Failure::Fault, "a fault")),
             Event::TellerFailed(failed("dev", Failure::Store, "unavailable")),
             Event::BellRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
+            Event::BellUnanswered(unanswered()),
             Event::WakeRefused(failed("dev", Failure::Refused, "the door of `r1`: refused")),
             Event::CallFailed(failed("dev", Failure::Unsure, "unavailable")),
             Event::CallerUnseated(failed("dev", Failure::Refused, "`app:agent:7` has no seat")),
@@ -361,6 +372,7 @@ mod tests {
                 "follower.failed",
                 "teller.failed",
                 "bell.refused",
+                "bell.unanswered",
                 "wake.refused",
                 "call.failed",
                 "caller.unseated",

@@ -69,7 +69,7 @@ result:
         description: Says what the session's address is for: its whole card, from a JSON file.
       -
         path: read
-        description: Reads a task, a message and what it says, the session's seat, its head, a hold it holds, an address's card or a gated act; `--as owner` reads as the scope's owner.
+        description: Reads a task, a message and what it says, the seat, its head, a hold it holds, an address's card, a gated act or its door; `--as owner` reads as the scope's owner.
       -
         path: wait
         description: Waits until a task, or each a message opened, ends, or asks with `--until asked`, or one waits at `seat`, or 60 seconds pass; one answered task prints its answer.

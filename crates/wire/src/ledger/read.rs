@@ -114,7 +114,7 @@ impl Read {
     }
 }
 
-/// What a read names: a task, a message, a set or a hold by its id, or a seat, the head of one or an address's card by its seat (§8.3, §12; §13, the reads).
+/// What a read names: a task, a message, a set, a hold, a gated act or a registration's door by its id, or a seat, the head of one or an address's card by its seat (§8.3, §12; §13, the reads).
 ///
 /// On the wire it is an object of one key, which names what is read, whose
 /// value is its id or its seat. A later version may name another thing: this
@@ -150,6 +150,8 @@ pub enum Thing {
     Card(Text),
     /// A gated act, by the id the plane made for it, as a plan's answer names it: shown to its author alone until it passes (§5).
     Gated(Text),
+    /// A registration's door, by the registration's id, as `bell.unanswered` names it: shown to its registrant alone (§8.3, §8.4; §13, the read `{door}`).
+    Door(Text),
     /// A thing that this version does not know, by its key, with its value as it came.
     Unknown(Unknown<Self>, Value),
 }
@@ -171,8 +173,10 @@ impl Thing {
     pub const CARD: &'static str = "card";
     /// The key of a gated act.
     pub const GATED: &'static str = "gated";
+    /// The key of a registration's door.
+    pub const DOOR: &'static str = "door";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 8] = [
+    pub const KEYS: [&'static str; 9] = [
         Self::TASK,
         Self::MESSAGE,
         Self::SET,
@@ -181,6 +185,7 @@ impl Thing {
         Self::HOLD,
         Self::CARD,
         Self::GATED,
+        Self::DOOR,
     ];
 }
 
@@ -188,8 +193,8 @@ crate::open::keyed_sum!(
     Thing,
     Things,
     "a thing read, which is a JSON object of one key",
-    "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `hold`, `card` or `gated`",
-    "What a read names: an object of one key, `task`, `message`, `set`, `hold` or `gated` with its id, or `seat`, `head` or `card` with its seat.",
+    "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `hold`, `card`, `gated` or `door`",
+    "What a read names: an object of one key, `task`, `message`, `set`, `hold`, `gated` or `door` with its id, or `seat`, `head` or `card` with its seat.",
     [
         Task(Text) = TASK,
         Message(Text) = MESSAGE,
@@ -199,5 +204,6 @@ crate::open::keyed_sum!(
         Hold(Text) = HOLD,
         Card(Text) = CARD,
         Gated(Text) = GATED,
+        Door(Text) = DOOR,
     ]
 );

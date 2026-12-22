@@ -8,3 +8,4 @@
 {"as":{"seat":"review/cases"},"of":{"hold":"hold-1"}}
 {"as":{"seat":"agent/ana"},"of":{"card":"agent/bo"}}
 {"as":{"seat":"person/ana"},"of":{"gated":"g1"}}
+{"as":{"seat":"agent/run"},"of":{"door":"hold-3"}}
