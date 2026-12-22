@@ -89,10 +89,11 @@ async function seats(): Promise<[string, string]> {
  * An act that landed is settled by `again` with its receipt, and its seat holds it once.
  *
  * Scenario: ana sends bo a task under an id she gives; she sends it again with `again`, from a
- * retry of the same bytes, as an `Unsure` would hold it, twice.
+ * retry of the same bytes, as an `Unsure` would hold it, twice; then from one made by hand whose
+ * `server` spells her client's otherwise, its scheme in upper case and a closing `/`.
  *
  * Expected behavior:
- * - each `again` answers the first receipt;
+ * - each `again` answers the first receipt, the one spelled otherwise too;
  * - one task waits at bo's seat.
  */
 test("an act that landed is settled by again with its receipt", async () => {
@@ -115,9 +116,18 @@ test("an act that landed is settled by again with its receipt", async () => {
     body: JSON.stringify(act),
   });
 
-  const settled = [await ana.again(retry), await ana.again(retry)];
+  const spelled = new Retry({
+    server: `${ana.server.replace(/^http:/u, "HTTP:")}/`,
+    space: retry.space,
+    principal: retry.principal,
+    id: retry.id,
+    digest: retry.digest,
+    body: retry.body,
+  });
 
-  assert.deepEqual(settled, [first, first]);
+  const settled = [await ana.again(retry), await ana.again(retry), await ana.again(spelled)];
+
+  assert.deepEqual(settled, [first, first, first]);
   assert.equal(await unattended(server(), to), "1");
 });
 
