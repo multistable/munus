@@ -56,11 +56,9 @@
 //! ```
 
 mod describe;
-mod entry;
 mod error;
 mod exit;
 mod expect;
-mod leaf;
 mod ledger;
 mod line;
 mod open;
@@ -72,11 +70,11 @@ mod refusal;
 mod retry;
 mod text;
 
-pub use describe::{Description, Tree, TreeEntry, Word};
-pub use entry::{CodeEntry, ReasonEntry};
+pub use describe::{
+    CodeEntry, Description, Effect, Leaf, LeafError, ReasonEntry, Tree, TreeEntry, Word,
+};
 pub use error::Error;
 pub use exit::{Code, ExitClass};
-pub use leaf::{Effect, Leaf, LeafError};
 pub use ledger::{
     Act, ActName, ActOutcome, Advance, Advanced, AgentSeat, Answer, Author, Bell, Call, Called,
     Capacity, Card, CardKept, CardSeen, Content, Cursor, CursorKept, Detail, Digest, Door,

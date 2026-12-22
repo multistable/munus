@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `describe` returns: a leaf, the tree, a word, a reason or a code.
 
+mod entry;
+mod leaf;
+
+pub use entry::{CodeEntry, ReasonEntry};
+pub use leaf::{Effect, Leaf, LeafError};
+
 use std::borrow::Cow;
 use std::fmt;
 
@@ -11,7 +17,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
 use crate::expect::{self, Kind, Plain};
-use crate::{CodeEntry, Leaf, Path, ReasonEntry, Section, Text, Unknown};
+use crate::{Path, Section, Text, Unknown};
 
 /// What `describe` returns, and what `<path> --help` prints as `describe <path>` does: one object whose one key names what it describes.
 ///
