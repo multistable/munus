@@ -357,14 +357,24 @@ CAME = {
 }
 
 
+#: Each way a door reads its clock: a bell and a call each by its own reader, and each through
+#: `came`, as a door that serves both at one URL reads them.
+CLOCKED = {
+    **CAME,
+    "came-bell": (CAME["bell"][0], Door.came),
+    "came-call": (CAME["call"][0], Door.came),
+}
+
+
 @pytest.mark.parametrize("now", [float("nan"), float("inf"), float("-inf")], ids=["nan", "inf", "-inf"])
-@pytest.mark.parametrize(("came", "read"), CAME.values(), ids=CAME)
+@pytest.mark.parametrize(("came", "read"), CLOCKED.values(), ids=CLOCKED)
 def test_a_door_whose_clock_gives_no_finite_number_raises_naming_it(came, read, now):
     """A door's clock that gives no finite number is the caller's fault, not what came: the door
     raises `ValueError` naming `now`, rather than read every bell as fresh, or every one stale.
 
     Scenario: a door whose clock gives NaN, infinity or minus infinity reads a bell, then a wake's
-    call, each counting until 1000 and passing every other check.
+    call, each counting until 1000 and passing every other check, by its own reader and through
+    `came`.
 
     Expected behavior:
     - each read raises `ValueError`, its text naming `now` and what it gave, and no refusal of
