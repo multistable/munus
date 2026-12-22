@@ -104,6 +104,9 @@ ACCEPTED = "application/json, application/problem+json"
 #: How long the server holds a wait that states no seconds, in the store's seconds.
 WAIT = 60
 
+#: The longest a wait may state, in the store's seconds: the server refuses a longer one.
+LONGEST_WAIT = 300
+
 #: The status of the plane's own refusal of an act, which the server gives once it has read the
 #: act's id: its decision on that id, whatever an attempt before it did, as the command line's,
 #: where its problem is the wire's refusal (`_planes`); a 409 of anything in front of the server has
@@ -142,6 +145,18 @@ def _seconds(retry_after: str) -> float:
     or is written otherwise, as a date, or in digits that are not ASCII, which Python counts as
     digits but reads as no number."""
     return float(retry_after) if retry_after.isascii() and retry_after.isdigit() else 0.0
+
+
+def _held(seconds: int | None) -> int:
+    """The seconds a wait holds: `seconds`, a whole number from 0 to `LONGEST_WAIT`, or the
+    server's `WAIT` where none are given. Raises `ValueError`, naming the argument and the value,
+    for any other, before the token is read or anything is sent: the caller's mistake is never
+    rewritten into another wait."""
+    if seconds is None:
+        return WAIT
+    if isinstance(seconds, bool) or not isinstance(seconds, int) or not 0 <= seconds <= LONGEST_WAIT:
+        raise ValueError(f"`seconds` is a whole number of seconds from 0 to {LONGEST_WAIT}, not {seconds!r}")
+    return seconds
 
 
 def _left(hold: float, elapsed: float) -> int:
@@ -771,8 +786,9 @@ class Client:
         answer ended it, `answer`, that message, by a second read. Where that read comes to no
         answer by the deadline, the wait raises `Unreachable` and is safe to make again: what has
         ended is answered at once. Where it fails for good, refused or of no shape, the ending is
-        answered without `answer`, and `read_message` of the task's `answer` raises why."""
-        hold = WAIT if seconds is None else seconds
+        answered without `answer`, and `read_message` of the task's `answer` raises why. `seconds`
+        that is not a whole number from 0 to `LONGEST_WAIT` raises `ValueError`, nothing sent."""
+        hold = _held(seconds)
         also = "" if until == "ended" else f"&until={until}"
         waited: WaitedWithAnswer = self._call(
             lambda left: f"waits?seconds={left}{also}", {"as": made_as(as_), "of": of}, hold=hold
@@ -817,9 +833,10 @@ class Client:
         for the reply to a question it asked. Answers `changed` where a
         message joined it past those, a reply among them, or it reads in another position;
         `ended` where it ended; `not_ended` once `seconds` pass. It answers at once where the task
-        already changed, so a reply that came between two waits is never lost."""
-        hold = WAIT if seconds is None else seconds
-        also = f"&until=changed&joined={joined}&position={position}"
+        already changed, so a reply that came between two waits is never lost. `seconds` is taken
+        as `wait` takes it."""
+        hold = _held(seconds)
+        also = f"&until=changed&joined={joined}&position={quote(position, safe='')}"
         waited: WaitedWithAnswer = self._call(
             lambda left: f"waits?seconds={left}{also}", {"as": made_as(seat), "of": {"task": task}}, hold=hold
         )

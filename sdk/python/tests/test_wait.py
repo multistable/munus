@@ -416,3 +416,54 @@ def test_an_act_and_a_read_not_held_send_the_same_route_and_bytes_at_every_attem
     assert proxy.routes[0] == proxy.routes[1] and proxy.bodies[0] == proxy.bodies[1]
     assert proxy.routes[2] == proxy.routes[3] and proxy.bodies[2] == proxy.bodies[3]
     assert len(proxy.routes) == 4
+
+
+@pytest.mark.parametrize("seconds", [-1, 1.5, 301, True])
+def test_a_wait_given_seconds_the_wire_does_not_take_raises_before_anything_is_sent(server, seats, seconds):
+    """A wait's `seconds` is a whole number from 0 to 300 or none: any other is the caller's
+    mistake, refused before the token is read or anything is sent, never rewritten into another
+    wait.
+
+    Scenario: bo waits on his seat, and on a task for a change, each given `seconds` of -1, 1.5,
+    301 or `True`, through a proxy, his issuer counting its reads.
+
+    Expected behavior:
+    - each raises `ValueError`, naming `seconds` and the value;
+    - the issuer was never read, and the proxy took no call.
+    """
+    _, _, to = seats
+    proxy = Proxy(server.api, lose=0)
+    read: list[str] = []
+    bo = Client(proxy.url, lambda: read.append(server.token) or server.token, principal=to.removeprefix("agent/"))
+    try:
+        with pytest.raises(ValueError) as on_seat:
+            bo.wait_seat(to, seconds=seconds)
+        with pytest.raises(ValueError) as on_task:
+            bo.wait_changed(to, "t-1", joined=0, position="open", seconds=seconds)
+    finally:
+        proxy.close()
+
+    assert all("`seconds`" in str(each.value) and repr(seconds) in str(each.value) for each in (on_seat, on_task))
+    assert (read, proxy.routes) == ([], [])
+
+
+def test_a_wait_for_a_change_sends_its_position_encoded(server, seats):
+    """A wait for a change puts the position it is given into its route encoded, so that no text
+    of it is read as another parameter.
+
+    Scenario: bo waits on a task for a change past a position of `open&until=ended`, through a
+    proxy; the server refuses what it cannot read.
+
+    Expected behavior:
+    - the route the proxy took carries the position encoded, whatever the server answers.
+    """
+    _, _, to = seats
+    proxy = Proxy(server.api, lose=0)
+    bo = Client(proxy.url, lambda: server.token, principal=to.removeprefix("agent/"), deadline=1.0)
+    try:
+        with pytest.raises((Refused, NotTheShape, Unreachable)):
+            bo.wait_changed(to, "t-1", joined=0, position="open&until=ended", seconds=0)
+    finally:
+        proxy.close()
+
+    assert proxy.routes[0].endswith("&position=open%26until%3Dended"), proxy.routes
