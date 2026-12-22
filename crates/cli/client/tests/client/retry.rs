@@ -406,7 +406,11 @@ fn a_retry_is_written_in_the_wire_s_one_shape_and_read_from_each_shape_kept() {
         let retry: Retry = serde_json::from_str(line).unwrap();
         assert_eq!(written(&retry), line);
     }
-    for Newer { example, written_back } in &newer {
+    for Newer {
+        example,
+        written_back,
+    } in &newer
+    {
         let retry: Retry = serde_json::from_str(example).unwrap();
         assert_eq!(&written(&retry), written_back);
         assert_eq!(serde_json::from_str::<Retry>(written_back).unwrap(), retry);
@@ -414,5 +418,8 @@ fn a_retry_is_written_in_the_wire_s_one_shape_and_read_from_each_shape_kept() {
     for Invalid { example } in &invalid {
         assert!(serde_json::from_str::<Retry>(example).is_err(), "{example}");
     }
-    assert_eq!((valid.lines().count(), newer.len(), invalid.len()), (4, 3, 13));
+    assert_eq!(
+        (valid.lines().count(), newer.len(), invalid.len()),
+        (4, 3, 13)
+    );
 }

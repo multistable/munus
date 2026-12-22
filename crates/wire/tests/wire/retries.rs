@@ -32,7 +32,10 @@ fn every_valid_retry_is_written_back_byte_for_byte_whatever_its_body_holds() {
         .collect();
     assert_eq!(principals, [Some("ana"), None, Some("ana"), None]);
     assert!(
-        retries[2].body.as_str().contains("é \\\" \\\\ \\u0001 \\n \u{2028} \u{1F600} \u{7f}"),
+        retries[2]
+            .body
+            .as_str()
+            .contains("é \\\" \\\\ \\u0001 \\n \u{2028} \u{1F600} \u{7f}"),
         "{:?}",
         retries[2]
     );

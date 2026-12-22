@@ -65,10 +65,7 @@ const COMMITTED: [(&str, &str); 19] = [
         "called.v1.json",
         include_str!("../../schemas/called.v1.json"),
     ),
-    (
-        "retry.v1.json",
-        include_str!("../../schemas/retry.v1.json"),
-    ),
+    ("retry.v1.json", include_str!("../../schemas/retry.v1.json")),
 ];
 
 /// The committed registry, version 1.

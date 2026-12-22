@@ -97,8 +97,8 @@ impl TryFrom<wire::Retry> for Retry {
 
     /// Returns the retry that the wire's `kept` holds, its server read as a [`Server`] and its digest taken from its body, which the wire read as an act of its id.
     fn try_from(kept: wire::Retry) -> Result<Self, String> {
-        let server: Server = (kept.server.as_str().parse())
-            .map_err(|said: Uncallable| said.to_string())?;
+        let server: Server =
+            (kept.server.as_str().parse()).map_err(|said: Uncallable| said.to_string())?;
         let body = kept.body.as_str().to_owned();
         let (id, digest) =
             named(&body).map_err(|said| format!("the retry's `body` is not an act: {said}"))?;
