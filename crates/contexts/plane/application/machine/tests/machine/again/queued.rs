@@ -11,7 +11,9 @@ use std::sync::{Arc, Barrier, Mutex, PoisonError, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
 
+use kernel::acts::Stated;
 use kernel::project::{Read, Reader, Thing};
+use kernel::saying::send::Addressed;
 use kernel::shape::ledger::{Id, Name, Space};
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
@@ -19,28 +21,36 @@ use munus_machine::{Admission, BLOCK, Failed, Machine};
 
 use super::seated;
 use crate::moving::{Point, Shared};
-use crate::space::{Store, World, agent, answered, declare, made, principal, send};
+use crate::space::{Store, World, agent, answered, declare, made, principal, register, send};
 
 /// The machine the tests write through: on the world's store and anchor, its store's calls
 /// counted and armed.
-type Served = Machine<Store, Shared>;
+pub(super) type Served = Machine<Store, Shared>;
 
 /// A write that has begun and waits, polled by the test.
-type Waiting = Pin<Box<dyn Future<Output = Result<Admission, Failed>> + Send>>;
+pub(super) type Waiting = Begun<Result<Admission, Failed>>;
+
+/// A call through a machine that has begun and is polled by the test.
+pub(super) type Begun<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 
 /// Where a write begun inside another is kept until the test polls it again.
-type Kept = Arc<Mutex<Option<Waiting>>>;
+pub(super) type Kept = Arc<Mutex<Option<Waiting>>>;
 
 /// `who`'s send under `id` of `content` to `agent/<to>`, through `machine`, begun and not yet
 /// polled.
-fn sending(machine: Arc<Served>, (who, to): (&str, &str), id: &str, content: &str) -> Waiting {
+pub(super) fn sending(
+    machine: Arc<Served>,
+    (who, to): (&str, &str),
+    id: &str,
+    content: &str,
+) -> Waiting {
     let sent = made(who, Some(agent(who)), id, send(agent(to), content));
     let acting = principal(who);
     Box::pin(async move { machine.admit(&acting, &sent, b"content").await })
 }
 
 /// Polls `waiting` once, as its caller does when woken, and returns its answer where it gave one.
-fn polled(waiting: &mut Waiting) -> Option<Result<Admission, Failed>> {
+pub(super) fn polled<T>(waiting: &mut Begun<T>) -> Option<T> {
     match waiting
         .as_mut()
         .poll(&mut Context::from_waker(Waker::noop()))
@@ -51,7 +61,7 @@ fn polled(waiting: &mut Waiting) -> Option<Result<Admission, Failed>> {
 }
 
 /// What a landed send opened, by its receipt; none where it did not land.
-fn opened(sent: &Result<Admission, Failed>) -> Option<Referred> {
+pub(super) fn opened(sent: &Result<Admission, Failed>) -> Option<Referred> {
     match sent {
         Ok(Admission::Landed { verdict, .. }) => {
             (verdict.receipt.as_ref()).map(|receipt| receipt.refers.clone())
@@ -61,13 +71,13 @@ fn opened(sent: &Result<Admission, Failed>) -> Option<Referred> {
 }
 
 /// The task `task-<n>`, as a receipt refers to it.
-fn task(n: u64) -> Referred {
+pub(super) fn task(n: u64) -> Referred {
     Referred::One(Id(format!("task-{n}")))
 }
 
 /// Another machine of the world's space, on its store and anchor and with its lines, shared, so
 /// that a write armed inside one of its own can be begun.
-fn shared(world: &World) -> (Arc<Served>, Weak<Served>) {
+pub(super) fn shared(world: &World) -> (Arc<Served>, Weak<Served>) {
     let machine = Arc::new(world.serving(&crate::space::space().0.0));
     let weak = Arc::downgrade(&machine);
     (machine, weak)
@@ -91,7 +101,7 @@ fn arm_bo_s_send(machine: &Served, weak: Weak<Served>, (id, content): (&str, &st
 }
 
 /// Takes the write `kept` holds and polls it once.
-fn taken(kept: &Kept) -> Option<Result<Admission, Failed>> {
+pub(super) fn taken(kept: &Kept) -> Option<Result<Admission, Failed>> {
     let waiting = kept.lock().unwrap_or_else(PoisonError::into_inner).take();
     waiting.and_then(|mut waiting| polled(&mut waiting))
 }
@@ -164,6 +174,83 @@ fn a_caller_dropped_while_it_waits_holds_nothing_and_the_next_goes_on() {
 
     assert_eq!(opened(&hers), Some(task(1)));
     assert_eq!(his.as_ref().and_then(opened), Some(task(2)));
+}
+
+/// How many seats the large act is sent to, and how many small sends come in after it.
+const SEATS: u64 = 12;
+const SMALL: u64 = 3;
+
+/// The writes waiting for the one being written take the place in the order they asked for it: a
+/// large act that asked first lands next, at its first try, and the small sends that asked after it
+/// wait for it, however they are polled.
+///
+/// Scenario: the space where the owner declared `agent`, and `bo`, `ana` and twelve others took a
+/// seat, served by a machine started on it; as `ana` sends `status?` to `agent/bo` through it,
+/// before her conversation's first read, `bo` sends a message to a selection of the twelve through
+/// the same machine, then `ana` three short messages to `agent/bo`; once hers has landed, the short
+/// ones are polled first.
+///
+/// Expected behavior:
+/// - hers opens `task-1`;
+/// - polled before it, no short send answers while `bo`'s waits;
+/// - `bo`'s lands, opening twelve tasks; then the short ones land, opening `task-14` to `task-16`;
+/// - the machine read the store's time five times: each send was decided once.
+#[test]
+fn a_large_act_that_asked_first_lands_before_the_small_ones_that_asked_after_it() {
+    let mut world = seated("first come");
+    let others: Vec<_> = (0..SEATS).map(|n| format!("n{n}")).collect();
+    for other in &others {
+        let came = world.act(other, None, register(other));
+        assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
+    }
+    let (machine, weak) = shared(&world);
+    let line: Arc<Mutex<Vec<Waiting>>> = Arc::default();
+    let inner = Arc::clone(&line);
+    machine.store().arm(Point::Read(0), move || {
+        if let Some(machine) = weak.upgrade() {
+            let mut large = send(agent("bo"), "all of you");
+            if let Stated::Send(sent) = &mut large {
+                sent.to = Addressed::Selection(others.iter().map(|other| agent(other)).collect());
+            }
+            let large = made("bo", Some(agent("bo")), "bo's", large);
+            let (acting, first) = (principal("bo"), Arc::clone(&machine));
+            let large: Waiting =
+                Box::pin(async move { first.admit(&acting, &large, b"content").await });
+            let small = (0..SMALL).map(|n| {
+                let id = format!("s{n}");
+                sending(Arc::clone(&machine), ("ana", "bo"), &id, &id)
+            });
+            let mut asked: Vec<Waiting> = [large].into_iter().chain(small).collect();
+            assert!(asked.iter_mut().all(|waiting| polled(waiting).is_none()));
+            *inner.lock().unwrap_or_else(PoisonError::into_inner) = asked;
+        }
+    });
+    let before = machine.store().times();
+
+    let hers = answered(sending(
+        Arc::clone(&machine),
+        ("ana", "bo"),
+        "ana's",
+        "status?",
+    ));
+    let mut asked = std::mem::take(&mut *line.lock().unwrap_or_else(PoisonError::into_inner));
+    let early: Vec<_> = asked[1..].iter_mut().map(polled).collect();
+    let large = polled(&mut asked[0]);
+    let small: Vec<_> = asked[1..].iter_mut().filter_map(polled).collect();
+
+    assert_eq!(opened(&hers), Some(task(1)));
+    assert!(early.iter().all(Option::is_none), "{early:?}");
+    assert!(
+        matches!(large, Some(Ok(Admission::Landed { .. }))),
+        "{large:?}"
+    );
+    let tasks: Vec<_> = small.iter().filter_map(opened).collect();
+    let after = (SEATS + 2..SEATS + 2 + SMALL).map(task).collect::<Vec<_>>();
+    assert_eq!(tasks, after);
+    assert_eq!(
+        machine.store().times() - before,
+        2 + usize::try_from(SMALL).unwrap_or_default()
+    );
 }
 
 /// A read answers while a write is being written: it waits for none.
