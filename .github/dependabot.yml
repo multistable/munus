@@ -37,6 +37,11 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    # Node's types are the floor's, the oldest Node the TypeScript client runs on, never the
+    # newest Node's. `/site` has none, so this reaches that member alone.
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directories:

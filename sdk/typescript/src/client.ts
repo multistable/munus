@@ -17,7 +17,10 @@
  * each seat it registered began, which its acts as that seat say they are made under.
  *
  * Every call takes the caller's `AbortSignal`. Times the client keeps are milliseconds; times the
- * wire keeps, a deadline or a wait's seconds, are the wire's seconds.
+ * wire keeps, a deadline or a wait's seconds, are the wire's seconds. A wait states its seconds at
+ * every attempt, 60 where none are given, as the Rust client does: all of them at its first, and
+ * the whole seconds left of them after (`called`), so that a wait whose connection drops ends
+ * within its own time.
  */
 
 import { begun, cardOf, doorOf, madeAs, ruleDeclared, sendDeclared, underOf } from "./acts.ts";
@@ -26,15 +29,16 @@ import { called, origin, sent } from "./attempt.ts";
 import type { Calling } from "./attempt.ts";
 import { sendable } from "./digest.ts";
 import type { Fields, Value } from "./digest.ts";
-import { NotTheShape } from "./errors.ts";
+import { NotTheShape, notTheShape, refused, unauthenticated } from "./errors.ts";
 import type { Json } from "./json.ts";
 import { Retry } from "./retry.ts";
 import type { Act, Under } from "./wire/act.ts";
 import type { Thing } from "./wire/read.ts";
 import type { Receipt } from "./wire/receipt.ts";
-import type { Seen } from "./wire/seen.ts";
+import type { MessageSeen, Seen } from "./wire/seen.ts";
 import type { Signal } from "./wire/signal.ts";
 import type { CardKept, CursorKept, DoorKept, PullKept, Signalled } from "./wire/signalled.ts";
+import type { Waited } from "./wire/waited.ts";
 
 /** How a client is made. Times are milliseconds. */
 export interface ClientOptions {
@@ -63,6 +67,37 @@ export type Unnamed = Omit<Act, "id"> & { readonly id?: string };
 export interface CallOptions {
   readonly signal?: AbortSignal;
 }
+
+/** What a wait takes beside: how long the server holds it, in the wire's seconds. */
+export interface WaitOptions extends CallOptions {
+  /**
+   * The seconds the server holds the wait, a whole number from 0 to 300, 60 where none are given,
+   * 0 answered at once; any other is refused, `RangeError`, before anything is sent.
+   */
+  readonly seconds?: number;
+}
+
+/** A wait on a task or a message, and what it waits for: its end, or a question asked as well. */
+export interface UntilOptions extends WaitOptions {
+  readonly until?: "ended" | "asked";
+}
+
+/** A holder's wait on a task for a change past what it saw (§1.3). */
+export interface ChangeOptions extends WaitOptions {
+  /** How many messages it saw joined to the task. */
+  readonly joined: number;
+  /** The position it saw the task in. */
+  readonly position: string;
+}
+
+/** What a wait answers: the wire's `Waited`, and, where an answer ended the one task it sees, that message. */
+export type WaitedWithAnswer = Waited & { answer?: MessageSeen };
+
+/** How long a wait given no seconds is held, in the wire's seconds: the server's own. */
+const WAIT = 60;
+
+/** The most seconds the server holds a wait. */
+const LONGEST_WAIT = 300;
 
 /** What every act takes beside: the id it is sent under, made by the client where none is given. */
 export interface ActOptions extends CallOptions {
@@ -288,7 +323,7 @@ export class Client {
 
   /** Sends `signal`, as the wire spells it, and answers what was kept. */
   async signal(signal: Signal, options: CallOptions = {}): Promise<Signalled> {
-    const answered = await this.#call<Signalled>("signals", signal, 0, options.signal);
+    const answered = await this.#call<Signalled>("signals", signal, options.signal);
     return answered;
   }
 
@@ -335,7 +370,7 @@ export class Client {
 
   /** Reads `of`, a thing as the wire names it, made as `as` (§8.3). */
   async read(as: string, of: Thing, options: CallOptions = {}): Promise<Seen> {
-    const answered = await this.#call<Seen>("reads", { as: madeAs(as), of }, 0, options.signal);
+    const answered = await this.#call<Seen>("reads", { as: madeAs(as), of }, options.signal);
     return answered;
   }
 
@@ -366,14 +401,95 @@ export class Client {
     return answered;
   }
 
-  /** Sends `shape` on `route`, held by the server up to `hold` milliseconds, and answers what came. */
-  async #call<T>(
-    route: string,
-    shape: object,
-    hold: number,
-    signal: AbortSignal | undefined,
-  ): Promise<T> {
-    const answer = await called(this.#calling, route, JSON.stringify(shape), hold, signal);
+  // Waits: each answers what the server saw once what it waits for came, or its seconds passed.
+
+  /**
+   * Waits, made as `as`, until `of`, a task or a message, has ended or its seconds have passed
+   * (§1.3): answers `ended`, `not_ended` or `nothing`, with what the waiter sees. Where `of` is the
+   * waiter's own seat, it waits until a task waits there for a holder, and answers that `waiting`
+   * (`waitSeat`). Where `until` is `asked`, it waits until `of` has ended or has a question open,
+   * and answers that `asked`. Where it sees one task and an answer ended it, `answer` is that
+   * message, by a second read; where that read comes to no answer by the deadline, the wait throws
+   * `Unreachable` and is safe to make again, since what has ended is answered at once; where it
+   * fails for good, refused or of no shape, the ending is answered without `answer`, and
+   * `readMessage` of the task's `answer` throws why.
+   */
+  async wait(as: string, of: Thing, options: UntilOptions = {}): Promise<WaitedWithAnswer> {
+    const until = options.until === "asked" ? ["until=asked"] : [];
+    const waited = await this.#waited(as, of, options, until);
+    const answers = waited.seen.map((seen) => seen.task?.answer);
+    const [answer] = answers;
+    if (answers.length !== 1 || answer === undefined) {
+      return waited;
+    }
+    let said: Seen;
+    try {
+      said = await this.readMessage(as, answer, options);
+    } catch (error) {
+      if (refused(error) || unauthenticated(error) || notTheShape(error)) {
+        return waited;
+      }
+      throw error;
+    }
+    return said.message === undefined ? waited : { ...waited, answer: said.message };
+  }
+
+  /** Waits, made as `as`, until the task `task` has ended, or asks where `until` is `asked` (`wait`). */
+  async waitTask(as: string, task: string, options: UntilOptions = {}): Promise<WaitedWithAnswer> {
+    const answered = await this.wait(as, { task }, options);
+    return answered;
+  }
+
+  /**
+   * Waits, made as `seat`, on that seat until a task waits there for a holder, or its seconds pass:
+   * answers `waiting`, or `not_ended`, with the seat as it then stands. A waiter that does not
+   * attend the seat is refused `not_holder`, as an act made as it is.
+   */
+  async waitSeat(seat: string, options: WaitOptions = {}): Promise<WaitedWithAnswer> {
+    const answered = await this.wait(seat, { seat }, options);
+    return answered;
+  }
+
+  /**
+   * Waits, made as `seat`, until the task `task` changes past what the seat saw: `joined` messages
+   * joined to it, read in `position`. Answers `changed` where a message joined it past those, or it
+   * reads in another position; `ended` where it ended; `not_ended` once its seconds pass. It
+   * answers at once where the task already changed, so a reply between two waits is never lost.
+   */
+  async waitChanged(seat: string, task: string, options: ChangeOptions): Promise<Waited> {
+    const past = [
+      "until=changed",
+      `joined=${options.joined}`,
+      `position=${encodeURIComponent(options.position)}`,
+    ];
+    const answered = await this.#waited(seat, { task }, options, past);
+    return answered;
+  }
+
+  /** The wait made as `as` on `of`, held its seconds, its route stating `more` after them. */
+  async #waited(
+    as: string,
+    of: Thing,
+    options: WaitOptions,
+    more: readonly string[],
+  ): Promise<WaitedWithAnswer> {
+    const held = options.seconds ?? WAIT;
+    if (!Number.isInteger(held) || held < 0 || held > LONGEST_WAIT) {
+      throw new RangeError(
+        `\`seconds\` is a whole number from 0 to ${LONGEST_WAIT}, and ${held} is not`,
+      );
+    }
+    const route = (seconds: number): string => `waits?${[`seconds=${seconds}`, ...more].join("&")}`;
+    const shape = JSON.stringify({ as: madeAs(as), of });
+    const answer = await called(this.#calling, route, shape, held * 1000, options.signal);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client validates no answer, as the Python client does: the server's tests hold its shapes
+    return answer as WaitedWithAnswer;
+  }
+
+  /** Sends `shape` on `route`, and answers what came. */
+  async #call<T>(route: string, shape: object, signal: AbortSignal | undefined): Promise<T> {
+    const body = JSON.stringify(shape);
+    const answer = await called(this.#calling, () => route, body, 0, signal);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client validates no answer, as the Python client does: the server's tests hold its shapes
     return answer as T;
   }
