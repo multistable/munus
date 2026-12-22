@@ -5,6 +5,7 @@ mod cards;
 mod doors;
 mod gated;
 mod messages;
+mod signalled;
 
 use munus_wire::{
     AgentSeat, Capacity, Detail, Ending, Item, MadeAs, Open, Position, Read, Seen, Signal, Text,

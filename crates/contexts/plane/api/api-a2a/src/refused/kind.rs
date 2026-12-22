@@ -278,6 +278,7 @@ pub(crate) const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::CredentialRefused,
             Reason::AgentUnfit,
             Reason::ServerUntrusted,
+            Reason::ServerNotPlain,
         ],
     ),
     // What the plane refuses of forms the edge never makes: a fault of the edge's, were one met.

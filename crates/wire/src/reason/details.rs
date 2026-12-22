@@ -4,8 +4,10 @@
 //! meaning.
 
 mod also;
+mod session;
 
 use self::also::ALSO;
+use self::session::SERVER_NOT_PLAIN;
 use super::Reason;
 use crate::Code;
 
@@ -211,7 +213,8 @@ impl Reason {
             | Self::ForeignHost
             | Self::WrongMethod
             | Self::NoServer
-            | Self::NoCredential => Code::Usage,
+            | Self::NoCredential
+            | Self::ServerNotPlain => Code::Usage,
             Self::UnknownName
             | Self::UnknownRoute
             | Self::UnknownSpace
@@ -362,6 +365,7 @@ impl Reason {
             )],
             Self::UnknownName => &[("name", "The name or the path, as it was asked about.")],
             Self::InvalidSetting => INVALID_SETTING,
+            Self::ServerNotPlain => SERVER_NOT_PLAIN,
             Self::UnknownRoute => &[("path", "The path of the call, as it came.")],
             Self::WrongMethod => &[("method", "The method of the call, as it came.")],
             Self::TooLarge => &[(

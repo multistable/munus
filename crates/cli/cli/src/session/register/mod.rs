@@ -13,6 +13,7 @@
 //! it does for a runtime that fronts an agent of another protocol.
 
 pub mod front;
+mod stranded;
 
 use std::num::NonZeroU32;
 use std::path::{Path as FilePath, PathBuf};
@@ -46,7 +47,7 @@ const TEMPLATE: &str = "munus register [--data <data>] [--server <server>] [--ke
 /// holds a credential, can provoke: the plane's refusals of the take, an answer lost, a key at
 /// which no session can be kept, a credential none names, the command could not get or the server
 /// did not take, and a server the client cannot trust with the token.
-pub(crate) const UNPROVOKED: [Reason; 12] = [
+pub(crate) const UNPROVOKED: [Reason; 13] = [
     Reason::NotHolder,
     Reason::BuiltIn,
     Reason::NotEligible,
@@ -59,6 +60,7 @@ pub(crate) const UNPROVOKED: [Reason; 12] = [
     Reason::CredentialUnusable,
     Reason::CredentialRefused,
     Reason::ServerUntrusted,
+    Reason::ServerNotPlain,
 ];
 
 /// The longest a start's take takes, in seconds: the client's deadline and its answer's.
@@ -200,7 +202,8 @@ fn result() -> Value {
                         "type": "string"
                     },
                     "server": { "type": "string" },
-                    "space": { "type": "string" }
+                    "space": { "type": "string" },
+                    "given_up": stranded::given_up()
                 },
                 "required": ["key", "seat", "hold", "server", "space"],
                 "additionalProperties": false
@@ -376,6 +379,7 @@ impl Reached {
             taken: Vec::new(),
             inherits: false,
             unsure: Vec::new(),
+            stranded: Vec::new(),
             pulled: Vec::new(),
             owed: Vec::new(),
         }
@@ -385,11 +389,14 @@ impl Reached {
 /// Starts the session that `args` name in `world`, and returns what the leaf prints of it. The
 /// take's retry is kept in the file at the key before its first attempt, with the session it
 /// begins: in the session kept there, where one is, or in a file of its own until the take lands;
-/// the same line run again sends that retry again.
+/// the same line run again sends that retry again. Where the session kept there cannot be called,
+/// the start replaces it once its take is answered, and names the acts it gave up as `given_up`
+/// ([`stranded`]).
 pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     let key = key(world, args.get("key").and_then(Value::as_str))?;
     let role = option(args, "role", ROLE);
-    let reached = Reached::by(world, args, TEMPLATE)?;
+    let found = stranded::found(world, &key)?;
+    let reached = stranded::reached(Reached::by(world, args, TEMPLATE), found.as_ref(), &key)?;
     let seat = format!("{role}/{}", key.text.as_str());
     let at = match &key.origin {
         Origin::Worktree(path) => Some(path.clone()),
@@ -404,29 +411,39 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
         credential,
         ..
     } = reached;
-    let (receipt, kept) = kept_first(
-        world,
-        (&sessions, &key, &credential),
-        says(PATH, args),
-        |found| Ok(found.unwrap_or_else(|| start.clone())),
-        |says| {
-            let mut act = Act::new(
-                act_id(world.random())?,
-                ActName::Take,
-                MadeAs::Seat(Text::new(&seat)?),
-            );
-            act.declared = vec![json!(seat)];
-            if let Some(incarnation) = incarnation {
-                act.declared
-                    .push(json!(["incarnation", incarnation.to_string()]));
-            }
-            let kept = keep(&start, says, &act, Some(start.value()))?;
-            Ok((act, kept))
-        },
-    )?;
-    let begun = (kept.start.as_ref())
-        .and_then(Session::read)
-        .unwrap_or(start);
+    let take = || -> Result<Act, Stopped> {
+        let mut act = Act::new(
+            act_id(world.random())?,
+            ActName::Take,
+            MadeAs::Seat(Text::new(&seat)?),
+        );
+        act.declared = vec![json!(seat)];
+        if let Some(incarnation) = incarnation {
+            act.declared
+                .push(json!(["incarnation", incarnation.to_string()]));
+        }
+        Ok(act)
+    };
+    let (receipt, begun, given_up) = if let Some(found) = found {
+        let act = (take()?, says(PATH, args));
+        stranded::begun(world, (&sessions, &credential), found, start, act)?
+    } else {
+        let (receipt, kept) = kept_first(
+            world,
+            (&sessions, &key, &credential),
+            says(PATH, args),
+            |found| Ok(found.unwrap_or_else(|| start.clone())),
+            |says| {
+                let act = take()?;
+                let kept = keep(&start, says, &act, Some(start.value()))?;
+                Ok((act, kept))
+            },
+        )?;
+        let begun = (kept.start.as_ref())
+            .and_then(Session::read)
+            .unwrap_or(start);
+        (receipt, begun, Vec::new())
+    };
     let hold = receipt.opened.first().ok_or(Error::Plane)?.fact.as_str();
     let principal = begun
         .principal()
@@ -440,6 +457,7 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
             ("server", json!(begun.server)),
             ("space", json!(begun.space)),
         ])
+        .chain((!given_up.is_empty()).then_some(("given_up", json!(given_up))))
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
     Ok(json!({ "register": shown }))
@@ -459,11 +477,11 @@ pub(crate) fn incarnation(world: &World, key: &str, hold: &str) -> Option<u64> {
 /// # Errors
 ///
 /// [`Stopped::Refused`] with `no_session` where none is kept at `key`, and the refusals of a
-/// credential; [`Error::Session`] where the state directory is none, or the session's server is no
-/// URL a client calls.
+/// credential; `server_not_plain` where the session's server, or one an act it keeps was sent to,
+/// has a host that is not plain; [`Error::Session`] where the state directory is none.
 pub(crate) fn seated(world: &World, key: &str) -> Result<(Client, Text), Stopped> {
     let sessions = Sessions::at(&state_directory(world).ok_or(Error::Session)?)?;
-    let session = (sessions.read(key)?).ok_or_else(|| match Text::new(key) {
+    let session = (sessions.called(key)?).ok_or_else(|| match Text::new(key) {
         Ok(key) => Stopped::Refused(Box::new(Refusal::no_session(&key))),
         Err(fault) => Stopped::from(fault),
     })?;

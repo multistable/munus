@@ -33,6 +33,7 @@ What is not on this list promises nothing.
 | `output.v1` | the one line of JSON that every command prints, `crates/wire/schemas/output.v1.json` | stable |
 | `description.v1` | what `munus describe` returns, `crates/wire/schemas/description.v1.json` | stable |
 | `registry.v1` | the registry of reasons and codes as data, `crates/wire/registry.v1.json` | stable |
+| `retry.v1` | an act's kept retry, which every client writes and reads, `crates/wire/schemas/retry.v1.json` | stable |
 | `munus-wire` | the crate of the published language | stable |
 | `munus-client` | the client crate | stable |
 | `munus-client (Python)` | the Python client, the project `munus-client` on PyPI | stable |

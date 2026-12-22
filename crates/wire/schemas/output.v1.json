@@ -3003,6 +3003,41 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "server_not_plain"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "usage"
+              },
+              "details": {
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "server": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "key",
+                  "server"
+                ]
+              }
+            }
+          }
         }
       ]
     },
@@ -3599,6 +3634,11 @@
           "type": "string",
           "const": "server_untrusted",
           "description": "The command did not call the server, because it cannot trust the server with the token."
+        },
+        {
+          "type": "string",
+          "const": "server_not_plain",
+          "description": "The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

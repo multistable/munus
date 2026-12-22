@@ -5,11 +5,29 @@
 //! kept before an act is sent, the one its failure hands back.
 
 use munus_client::{Class, Client, Failure, Retry, Server, Uncallable, Withheld};
+use serde::Deserialize;
 use serde_json::json;
 use wire::{Act, Text};
 
 use crate::given::{TOKEN, act, client, once, principal, receipt, said, sent, space, written};
 use crate::scripted::{Scripted, Step};
+
+/// The spellings of a server's URL that every client reads alike, and the one form each is written in, as the wire's fixtures hold them.
+const SERVERS: &str = include_str!("../../../../wire/fixtures/retry/servers.json");
+
+/// The table of `SERVERS`: each URL read and the one form it is written in, and each refused.
+#[derive(Deserialize)]
+struct Servers {
+    read: Vec<Spelled>,
+    refused: Vec<String>,
+}
+
+/// A URL, and the one form it is written in.
+#[derive(Deserialize)]
+struct Spelled {
+    url: String,
+    written: String,
+}
 
 /// The failure of `act()`, sent once to `server`, whose script drops its first connection.
 fn dropped(server: &Scripted) -> Failure {
@@ -316,4 +334,114 @@ fn a_retry_kept_for_http_is_withheld_from_https_at_the_same_host_and_port() {
         (&Class::Withheld(Withheld::AnotherServer), Some(retry))
     );
     assert_eq!(first.rest().len(), 1);
+}
+
+/// A URL is read as the server it names, in one written form, and a URL the client cannot call
+/// is refused, by the table every client shares, as a server and as a retry's `server`.
+///
+/// Scenario: the wire's table of servers (`fixtures/retry/servers.json`): URLs of `http` and of
+/// `https`, of a name, a name in its `xn--` form, a name with a last dot and addresses of both
+/// kinds, with and without a port and a last `/`, in upper case and lower, the ports 1 and 65535
+/// among them; and URLs of either scheme that name a port past 65535, of letters, of letters after
+/// digits, 0, with a sign or empty, another scheme, no scheme, a user, a path, a query, a fragment,
+/// no host, an address of IPv6 that is not one or that names a zone, a name outside ASCII, a name
+/// with `%`, or a host a reader of URLs would take for an IPv4 address written otherwise than as
+/// four decimal numbers: short, octal, hexadecimal, one number or with a last dot. Each is read as
+/// a server, and as the `server` of the wire's first valid retry. Beside them, an IPv4 address
+/// written in IPv6, which the table leaves out, since a URL's reader in another language writes
+/// it otherwise.
+///
+/// Expected behavior:
+/// - each of the first is the server written with its scheme in lower case, the host in lower
+///   case or as the standard library writes its address, and the port: 443 for `https` and 80
+///   for `http` where none is named; the IPv4 address in IPv6 is written in its dotted form; a
+///   retry read with it names its server so, and is written with that `server`;
+/// - each of the second is refused as a URL the client does not call, as a server and as a
+///   retry's `server`, and none is read as either scheme's port.
+#[test]
+fn a_url_is_read_as_the_server_it_names_in_one_form_by_the_table_every_client_shares() {
+    let table: Servers = serde_json::from_str(SERVERS).unwrap();
+    let own = Spelled {
+        url: "http://[::FFFF:127.0.0.1]:7117".to_owned(),
+        written: "http://[::ffff:127.0.0.1]:7117".to_owned(),
+    };
+    let valid = include_str!("../../../../wire/fixtures/retry/valid.ndjson");
+    let first: serde_json::Value = serde_json::from_str(valid.split('\n').next().unwrap()).unwrap();
+    let kept = |url: &str| {
+        let mut line = first.clone();
+        line["server"] = url.into();
+        serde_json::from_value::<Retry>(line)
+    };
+
+    for Spelled { url, written } in table.read.iter().chain([&own]) {
+        let retry = kept(url).unwrap();
+        assert_eq!(
+            url.parse::<Server>().map(|server| server.to_string()),
+            Ok(written.clone()),
+            "{url}"
+        );
+        assert_eq!(
+            (
+                retry.server().to_string(),
+                serde_json::to_value(&retry).unwrap()["server"].clone()
+            ),
+            (written.clone(), written.as_str().into()),
+            "{url}"
+        );
+    }
+    for url in &table.refused {
+        assert_eq!(url.parse::<Server>(), Err(Uncallable), "{url}");
+        assert!(kept(url).is_err(), "{url}");
+    }
+    assert_eq!((table.read.len(), table.refused.len()), (16, 43));
+}
+
+/// A retry is written in the wire's one shape and read from each shape a client kept.
+///
+/// Scenario: the wire's retries (`fixtures/retry/`): each valid line; each newer one, among them
+/// one the Python client of an earlier release wrote, with a `digest` and its spaces, and one the
+/// TypeScript client wrote, with `principal` `null`; and each invalid one.
+///
+/// Expected behavior:
+/// - each valid line is read as a retry and written back byte for byte;
+/// - each newer one is read and written back as its line written back, its digest the one its
+///   body gives;
+/// - each invalid one is refused.
+#[test]
+fn a_retry_is_written_in_the_wire_s_one_shape_and_read_from_each_shape_kept() {
+    #[derive(Deserialize)]
+    struct Newer {
+        example: String,
+        written_back: String,
+    }
+    #[derive(Deserialize)]
+    struct Invalid {
+        example: String,
+    }
+    let valid = include_str!("../../../../wire/fixtures/retry/valid.ndjson");
+    let newer: Vec<Newer> =
+        serde_json::from_str(include_str!("../../../../wire/fixtures/retry/newer.json")).unwrap();
+    let invalid: Vec<Invalid> =
+        serde_json::from_str(include_str!("../../../../wire/fixtures/retry/invalid.json")).unwrap();
+
+    for line in valid.lines() {
+        let retry: Retry = serde_json::from_str(line).unwrap();
+        assert_eq!(written(&retry), line);
+    }
+    for Newer {
+        example,
+        written_back,
+    } in &newer
+    {
+        let retry: Retry = serde_json::from_str(example).unwrap();
+        assert_eq!(&written(&retry), written_back);
+        assert_eq!(serde_json::from_str::<Retry>(written_back).unwrap(), retry);
+    }
+    for Invalid { example } in &invalid {
+        assert!(serde_json::from_str::<Retry>(example).is_err(), "{example}");
+    }
+    assert_eq!(
+        (valid.lines().count(), newer.len(), invalid.len()),
+        (4, 3, 14)
+    );
 }

@@ -181,6 +181,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::PlanDigest => Refusal::plan_digest(),
         Reason::PlanEnded => Refusal::plan_ended(&text("passed")),
         Reason::ServerUntrusted => Refusal::server_untrusted(&text("certificate")),
+        Reason::ServerNotPlain => Refusal::server_not_plain(&text("k"), Some(&text("s"))),
     }
 }
 
@@ -278,7 +279,8 @@ fn a_reason_is_spelt_on_the_wire_as_its_name() {
 ///   `superseded` the code `refused`; and a start's `store_ahead` the code `generic`; and the
 ///   plane's `empty_selection`, `about_on_a_selection` and `copies_on_a_selection`, of a
 ///   selection's shape, the code `invalid_input`; and an apply's `plan_digest` and `plan_ended`
-///   the code `refused`; and the command line's `server_untrusted` the code `generic`.
+///   the code `refused`; and the command line's `server_untrusted` the code `generic`, and its
+///   `server_not_plain` the code `usage`.
 #[expect(
     clippy::too_many_lines,
     reason = "one pair for each reason of the registry, in its order"
@@ -400,6 +402,7 @@ fn each_reason_has_its_one_code() {
             ("plan_digest", Code::Refused),
             ("plan_ended", Code::Refused),
             ("server_untrusted", Code::Generic),
+            ("server_not_plain", Code::Usage),
         ]
     );
 }
@@ -415,6 +418,8 @@ fn each_reason_has_its_one_code() {
 ///   those its entry says it also carries, `Reason::also`, and no other;
 /// - `port_taken`'s other constructor, which names no setting, carries its declared
 ///   keys alone, as its entry's meaning of `setting` allows;
+/// - `server_not_plain` given no server carries `key` alone, as its entry's meaning of `server`
+///   allows;
 /// - `undeclared`'s constructor for an act other than a send carries `nearest` and no
 ///   `address`, as its entry's meaning of `address` allows;
 /// - `invalid_usage`, which carries at most one of its keys beyond `usage`, the cause where there
@@ -446,6 +451,8 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
         .map(|(key, _)| *key)
         .collect();
     assert_eq!(bare.details().keys().collect::<Vec<_>>(), declared);
+    let keyed = Refusal::server_not_plain(&text("k"), None);
+    assert_eq!(keyed.details().keys().collect::<Vec<_>>(), ["key"]);
     let other = Refusal::undeclared(&[text("agent")]);
     assert_eq!(other.details().keys().collect::<Vec<_>>(), ["nearest"]);
     let usage = [

@@ -89,10 +89,11 @@ async function seats(): Promise<[string, string]> {
  * An act that landed is settled by `again` with its receipt, and its seat holds it once.
  *
  * Scenario: ana sends bo a task under an id she gives; she sends it again with `again`, from a
- * retry of the same bytes, as an `Unsure` would hold it, twice.
+ * retry of the same bytes, as an `Unsure` would hold it, twice; then from one made by hand whose
+ * `server` spells her client's otherwise, its scheme in upper case and a closing `/`.
  *
  * Expected behavior:
- * - each `again` answers the first receipt;
+ * - each `again` answers the first receipt, the one spelled otherwise too;
  * - one task waits at bo's seat.
  */
 test("an act that landed is settled by again with its receipt", async () => {
@@ -115,9 +116,18 @@ test("an act that landed is settled by again with its receipt", async () => {
     body: JSON.stringify(act),
   });
 
-  const settled = [await ana.again(retry), await ana.again(retry)];
+  const spelled = new Retry({
+    server: `${ana.server.replace(/^http:/u, "HTTP:")}/`,
+    space: retry.space,
+    principal: retry.principal,
+    id: retry.id,
+    digest: retry.digest,
+    body: retry.body,
+  });
 
-  assert.deepEqual(settled, [first, first]);
+  const settled = [await ana.again(retry), await ana.again(retry), await ana.again(spelled)];
+
+  assert.deepEqual(settled, [first, first, first]);
   assert.equal(await unattended(server(), to), "1");
 });
 
@@ -126,11 +136,12 @@ test("an act that landed is settled by again with its receipt", async () => {
  * refused before anything is sent.
  *
  * Scenario: a retry of ana's, kept for the suite's server, space `dev`; `again` by bo's client of
- * the same server, and by ana's client of another space.
+ * the same server, by ana's client of another space, and by ana's client of the same address
+ * named `localhost`, which a call would reach and which would answer the act's receipt.
  *
  * Expected behavior:
  * - each throws `RangeError`, saying a retry is sent again only to its own server, space and
- *   principal.
+ *   principal; so the client of `localhost` sent nothing, since a call would have been answered.
  */
 test("a retry kept for another server, space or principal is refused", async () => {
   const [ana, from] = await registered(server(), "ana");
@@ -143,12 +154,19 @@ test("a retry kept for another server, space or principal is refused", async () 
     digest: await digestOf(act),
     body: JSON.stringify(act),
   });
-  const others = [server().client("bo"), server().client(ana.principal, { space: "other" })];
+  const named = new Client({
+    server: server().api.replace("127.0.0.1", "localhost"),
+    token: () => server().token,
+    ...(ana.principal === undefined ? {} : { principal: ana.principal }),
+  });
+  const others = [server().client("bo"), server().client(ana.principal, { space: "other" }), named];
 
   const refusals = await Promise.all(
     others.map((other) => other.again(retry).catch((error: unknown) => error)),
   );
 
+  assert.equal(refusals.length, 3);
+  assert.ok(server().api.includes("127.0.0.1"), server().api);
   for (const error of refusals) {
     assert.ok(error instanceof RangeError, String(error));
     assert.match(error.message, /only to its own server, space and principal/u);

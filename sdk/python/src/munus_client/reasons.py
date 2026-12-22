@@ -805,6 +805,13 @@ REASONS: dict[str, Reason] = {
         "By `cause`: `in_clear`, name the server `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register` again; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.",
         ("cause",),
     ),
+    "server_not_plain": Reason(
+        "server_not_plain",
+        "usage",
+        "The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.",
+        "Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
+        ("key", "server"),
+    ),
 }
 
 
@@ -1456,6 +1463,12 @@ class ServerUntrusted(Refused):
     reason = "server_untrusted"
 
 
+class ServerNotPlain(Refused):
+    """`server_not_plain`: The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server."""
+
+    reason = "server_not_plain"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1566,4 +1579,5 @@ REFUSALS: dict[str, type[Refused]] = {
     "plan_digest": PlanDigest,
     "plan_ended": PlanEnded,
     "server_untrusted": ServerUntrusted,
+    "server_not_plain": ServerNotPlain,
 }

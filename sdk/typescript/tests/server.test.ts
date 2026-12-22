@@ -148,7 +148,7 @@ function refusal(url: string, token: () => string = () => "t"): unknown {
  * `127.0.0.1`, `[::1]` or `localhost` is this machine.
  *
  * Scenario: the origin of `https://` URLs of a name, a name and a port with a closing slash, and
- * addresses of IPv4 and IPv6; of `http://127.1`, `http://LOCALHOST:7117` and
+ * addresses of IPv4 and IPv6; of `http://127.0.0.1`, `http://LOCALHOST:7117` and
  * `http://[0:0:0:0:0:0:0:1]`.
  *
  * Expected behavior:
@@ -161,7 +161,7 @@ test("a server written https is called at any host, and http at a host that pars
     "https://munus.example:8443/",
     "https://203.0.113.7",
     "https://[2001:db8::7]:9443",
-    "http://127.1",
+    "http://127.0.0.1",
     "http://LOCALHOST:7117",
     "http://[0:0:0:0:0:0:0:1]",
   ].map((url) => origin(url));
@@ -179,12 +179,15 @@ test("a server written https is called at any host, and http at a host that pars
 
 /**
  * A plain `http` URL that only looks like this machine is refused, as is one whose parse would
- * drop what its text says: the host is judged as `fetch` will call it, and the text as written.
+ * drop or change what its text says: the host is judged as `fetch` will call it, and the text as
+ * written.
  *
  * Scenario: the constructor given `http://localhost.example`, `http://127.0.0.1.example`, a user's
  * part before `localhost`, `localhost` as a user's part before another host, an empty query, an
  * empty fragment, a path of a dot, a backslash for the slashes, a space at the end, and `https`
- * with a user's part or a control character at its end.
+ * with a user's part or a control character at its end; and hosts the parse would read as this
+ * machine though their text is not plain: `127.0.0.1` short, octal, hexadecimal, as one number
+ * or with a last dot, `localhost` with a `%` escape, and in full-width letters.
  *
  * Expected behavior:
  * - each throws `RangeError`, saying what a server is.
@@ -202,6 +205,13 @@ test("a URL that only looks like this machine, or that its parse would change, i
     "http://127.0.0.1:7117 ",
     "https://ana@munus.example",
     "https://munus.example\u0001",
+    "http://127.1:7117",
+    "http://0177.0.0.1:7117",
+    "http://0x7f.1:7117",
+    "http://2130706433:7117",
+    "http://127.0.0.1.:7117",
+    "http://loc%61lhost:7117",
+    "http://\uFF4C\uFF4F\uFF43\uFF41\uFF4C\uFF48\uFF4F\uFF53\uFF54:7117",
   ];
 
   const refusals = written.map((url) => refusal(url));

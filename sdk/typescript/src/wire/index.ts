@@ -15,6 +15,7 @@ export type * as output from "./output.ts";
 export type * as problem from "./problem.ts";
 export type * as read from "./read.ts";
 export type * as receipt from "./receipt.ts";
+export type * as retry from "./retry.ts";
 export type * as rung from "./rung.ts";
 export type * as seen from "./seen.ts";
 export type * as signal from "./signal.ts";

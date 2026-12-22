@@ -30,15 +30,16 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
 
 /// The reasons that only a session's world gives, which no line of a leaf with no `--key`
 /// provokes in the census's one world: no session at the key, its token unreadable, a key that
-/// the worktree's name gives at which no session can be kept, and a served session's credential
-/// that the profile does not name or that the command could not get. The session's tests give
-/// each.
-pub(crate) const WORLDLY: [Reason; 5] = [
+/// the worktree's name gives at which no session can be kept, a served session's credential
+/// that the profile does not name or that the command could not get, and a session an earlier
+/// release kept for a server whose host is not plain. The session's tests give each.
+pub(crate) const WORLDLY: [Reason; 6] = [
     Reason::NoSession,
     Reason::TokenUnreadable,
     Reason::KeyUnusable,
     Reason::NoCredential,
     Reason::CredentialUnusable,
+    Reason::ServerNotPlain,
 ];
 
 /// The reasons that only a running server relays about any act, which no line that `cli::run`

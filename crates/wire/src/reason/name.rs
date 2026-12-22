@@ -127,6 +127,7 @@ impl Reason {
             Self::PlanDigest => "plan_digest",
             Self::PlanEnded => "plan_ended",
             Self::ServerUntrusted => "server_untrusted",
+            Self::ServerNotPlain => "server_not_plain",
         }
     }
 }

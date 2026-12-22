@@ -259,6 +259,8 @@ pub enum Reason {
     PlanEnded,
     /// The command did not call the server, because it cannot trust the server with the token.
     ServerUntrusted,
+    /// The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.
+    ServerNotPlain,
 }
 
 impl Reason {
@@ -379,6 +381,7 @@ impl Reason {
         Self::PlanDigest,
         Self::PlanEnded,
         Self::ServerUntrusted,
+        Self::ServerNotPlain,
     ];
 }
 

@@ -187,12 +187,12 @@ export async function settled(client: Client, error: Unsure): Promise<Wire.recei
 }
 
 /** An unsure act's retry kept as text, read back, and each failure the client makes. */
-export function failures(text: string): [Kept, Failure[]] {
-  const kept: Kept = Retry.fromJSON(text);
+export async function failures(text: string): Promise<[Kept, Failure[]]> {
+  const kept: Kept = await Retry.fromJSON(text);
   return [
     kept,
     [
-      new Unsure(Retry.fromJSON(text), "no whole answer"),
+      new Unsure(await Retry.fromJSON(text), "no whole answer"),
       new Unauthenticated("read twice"),
       new NotTheShape(404, ""),
       new Unreachable("no connection"),

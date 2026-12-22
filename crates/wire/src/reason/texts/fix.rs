@@ -192,6 +192,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::NegativeCost => acts::NEGATIVE_COST_FIX,
         Reason::NoServer => reach::NO_SERVER_FIX,
         Reason::ServerUntrusted => reach::SERVER_UNTRUSTED_FIX,
+        Reason::ServerNotPlain => reach::SERVER_NOT_PLAIN_FIX,
         Reason::NoCredential => reach::NO_CREDENTIAL_FIX,
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE_FIX,
         Reason::AgentUnfit => reach::AGENT_UNFIT_FIX,

@@ -1,0 +1,72 @@
+[
+  {
+    "example": "[]",
+    "because": "A retry is a JSON object.",
+    "rust": "expected a retry, which is a JSON object, not a list"
+  },
+  {
+    "example": "{\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
+    "because": "A retry names the server its act was sent to.",
+    "rust": "missing field `server`"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
+    "because": "A retry names the space its act was sent to.",
+    "rust": "missing field `space`"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"space\":\"dev\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
+    "because": "A retry names its act's id.",
+    "rust": "missing field `id`"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"a1\"}",
+    "because": "A retry holds the bytes its act was first sent as.",
+    "rust": "missing field `body`"
+  },
+  {
+    "example": "{\"server\":7117,\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
+    "because": "A retry's server is its URL, a text.",
+    "rust": "expected a text, not the number `7117`"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"space\":\"\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
+    "because": "A retry's space is a text that is not empty.",
+    "rust": "a text is empty, and every text holds at least one character"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":5,\"space\":\"dev\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
+    "because": "A retry's principal is a text, or none.",
+    "rust": "expected a text, not the number `5`"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"a1\",\"body\":{\"id\":\"a1\"}}",
+    "because": "A retry's body is the act's bytes as a text, never the act as an object.",
+    "rust": "expected a text, not an object"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"attend\"}",
+    "because": "A retry's body is an act, so it is JSON.",
+    "rust": "the retry's `body` is not an act: expected value"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"[\\\"a1\\\"]\"}",
+    "because": "A retry's body is an act, which is a JSON object.",
+    "rust": "the retry's `body` is not an act: expected an act, which is a JSON object, not a list"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"{\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
+    "because": "A retry's body is an act, which names its id.",
+    "rust": "the retry's `body` is not an act: missing field `id`"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\"}\"}",
+    "because": "A retry's body is an act, which holds every field an act holds.",
+    "rust": "the retry's `body` is not an act: missing field `act`"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"a2\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
+    "because": "A retry's body is the act of its own id.",
+    "rust": "the retry's `body` is the act `a1`, and its `id` is `a2`"
+  }
+]

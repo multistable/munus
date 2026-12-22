@@ -118,6 +118,7 @@ export type Reason =
   | "plan_digest"
   | "plan_ended"
   | "server_untrusted"
+  | "server_not_plain"
   | (string & {});
 
 /** What the registry says of a reason: its code, its message, its fix, and its details' keys. */
@@ -896,6 +897,13 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     message: "The command did not call the server, because it cannot trust the server with the token.",
     fix: "By `cause`: `in_clear`, name the server `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register` again; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.",
     details: ["cause"],
+    also: [],
+  },
+  server_not_plain: {
+    code: "usage",
+    message: "The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.",
+    fix: "Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
+    details: ["key", "server"],
     also: [],
   },
 };

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use client::Retry;
+use client::{Retry, Server};
 use serde_json::{Map, Value, json};
 
 /// An act whose answer was lost: its id, what it says, its literal retry, and, for a start, the
@@ -45,6 +45,37 @@ impl Kept {
             says: value.get("says")?.as_str()?.to_owned(),
             retry: serde_json::from_value(value.get("retry")?.clone()).ok()?,
             start,
+        })
+    }
+}
+
+/// An act whose answer was lost that an earlier release kept for a server whose host is not plain,
+/// which no client of this release sends: its id, what it says, and that server, as written. It is
+/// read from the session's file and never written back: only a start at its key, which gives it up,
+/// rewrites the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stranded {
+    /// The act's id.
+    pub id: String,
+    /// What the act says ([`says`]).
+    pub says: String,
+    /// The server its retry names, as the file holds it.
+    pub server: String,
+}
+
+impl Stranded {
+    /// Returns the act that the JSON value `value` keeps for a server whose host is not plain;
+    /// none where it keeps none, or keeps one for a plain host.
+    #[must_use]
+    pub fn read(value: &Value) -> Option<Self> {
+        let server = value.get("retry")?.get("server")?.as_str()?;
+        if server.parse::<Server>().is_ok() {
+            return None;
+        }
+        Some(Self {
+            id: value.get("id")?.as_str()?.to_owned(),
+            says: value.get("says")?.as_str()?.to_owned(),
+            server: server.to_owned(),
         })
     }
 }

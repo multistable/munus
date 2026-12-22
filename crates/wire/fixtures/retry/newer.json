@@ -1,0 +1,14 @@
+[
+  {
+    "example": "{\"server\": \"http://127.0.0.1:1\", \"space\": \"dev\", \"principal\": \"ana\", \"id\": \"c-crossed\", \"digest\": \"sha256:791019a0e153275347772e330ea46588bd69571af7c18e701a681edd3e20905b\", \"body\": \"{\\\"id\\\":\\\"c-crossed\\\",\\\"act\\\":\\\"send\\\",\\\"as\\\":{\\\"seat\\\":\\\"agent/ana\\\"},\\\"declared\\\":[\\\"agent/bo\\\",[\\\"deadline\\\",\\\"4102444800\\\"]],\\\"content\\\":{\\\"text\\\":\\\"\\u00e9\\u2028\\\",\\\"most\\\":9007199254740991,\\\"zero\\\":-0.0,\\\"nested\\\":[[1,[2.5,\\\"b\\\"]],[]],\\\"\\ufb01\\\":\\\"ligature\\\",\\\"\\ud83d\\ude00\\\":\\\"face\\\"}}\"}",
+    "written_back": "{\"server\":\"http://127.0.0.1:1\",\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"c-crossed\",\"body\":\"{\\\"id\\\":\\\"c-crossed\\\",\\\"act\\\":\\\"send\\\",\\\"as\\\":{\\\"seat\\\":\\\"agent/ana\\\"},\\\"declared\\\":[\\\"agent/bo\\\",[\\\"deadline\\\",\\\"4102444800\\\"]],\\\"content\\\":{\\\"text\\\":\\\"é \\\",\\\"most\\\":9007199254740991,\\\"zero\\\":-0.0,\\\"nested\\\":[[1,[2.5,\\\"b\\\"]],[]],\\\"ﬁ\\\":\\\"ligature\\\",\\\"😀\\\":\\\"face\\\"}}\"}"
+  },
+  {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"space\":\"dev\",\"principal\":null,\"id\":\"a1\",\"digest\":\"sha256:0000000000000000000000000000000000000000000000000000000000000000\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
+    "written_back": "{\"server\":\"http://127.0.0.1:7117\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}"
+  },
+  {
+    "example": "{\"server\":\"https://munus.example:443\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\",\"kept_at\":\"1800000000\"}",
+    "written_back": "{\"server\":\"https://munus.example:443\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}"
+  }
+]

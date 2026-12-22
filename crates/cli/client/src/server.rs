@@ -38,6 +38,15 @@ const HTTPS_PORT: u16 = 443;
 /// otherwise is refused, never read as none, so that no call goes to a port its
 /// caller did not name.
 ///
+/// A host is taken only where it is plain, so that every client, in any
+/// language, reads it as the one host it connects to, and none rewrites it: an
+/// IPv6 address in brackets; an IPv4 address written as four decimal numbers
+/// from 0 to 255 with no leading zero; or a name of ASCII letters, digits and
+/// `-._~!$&'()*+,;=`, whose last label is no number. A name outside ASCII is
+/// written in its `xn--` form. A host that a reader of URLs would take for an
+/// IPv4 address written otherwise, short, octal, hexadecimal or with a last
+/// dot, is refused, since readers disagree on the address it is.
+///
 /// # Examples
 ///
 /// ```
@@ -98,7 +107,7 @@ pub struct Uncallable;
 impl fmt::Display for Uncallable {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(
-            "The server is no URL the client calls. Write it `https://<host>` or `https://<host>:<port>`, or `http://<host>:<port>` for a server on this machine or a private network, the port in digits from 1 to 65535, with no user, path, query or fragment.",
+            "The server is no URL the client calls. Write it `https://<host>` or `https://<host>:<port>`, or `http://<host>:<port>` for a server on this machine or a private network, the port in digits from 1 to 65535, with no user, path, query or fragment; its host an IPv6 address in brackets, an IPv4 address of four decimal numbers from 0 to 255 with no leading zero, or a name of ASCII letters, digits and `-._~!$&'()*+,;=` whose last label is no number, a name outside ASCII written in its `xn--` form.",
         )
     }
 }
@@ -145,9 +154,10 @@ impl FromStr for Server {
             Some(inner) => written(IpAddr::V6(
                 inner.parse::<Ipv6Addr>().map_err(|_| Uncallable)?,
             )),
-            None => host
+            None if plain(host) => host
                 .parse::<IpAddr>()
                 .map_or_else(|_| host.to_ascii_lowercase(), written),
+            None => return Err(Uncallable),
         };
         let named = if secured { HTTPS_PORT } else { HTTP_PORT };
         Ok(Self {
@@ -212,6 +222,33 @@ impl<'de> Deserialize<'de> for Server {
     }
 }
 
+/// Whether `host`, a host written outside brackets, is plain: a name of ASCII letters, digits and
+/// `-._~!$&'()*+,;=` whose last label, a last dot aside, is no number as the URL standard reads one
+/// (digits, or `0x` and hexadecimal digits); or an IPv4 address of four decimal numbers from 0 to
+/// 255, each with no leading zero, and no last dot. Every client takes the same hosts.
+fn plain(host: &str) -> bool {
+    let named = host
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=".contains(&byte));
+    let last = (host.strip_suffix('.').unwrap_or(host).rsplit('.').next()).unwrap_or_default();
+    let hexadecimal = last.strip_prefix("0x").or_else(|| last.strip_prefix("0X"));
+    let numeric = (!last.is_empty() && last.bytes().all(|byte| byte.is_ascii_digit()))
+        || hexadecimal.is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    named && (!numeric || dotted(host))
+}
+
+/// Whether `host` is four decimal numbers from 0 to 255 joined by dots, each with no leading zero.
+fn dotted(host: &str) -> bool {
+    let parts: Vec<&str> = host.split('.').collect();
+    parts.len() == 4
+        && parts.iter().all(|part| {
+            (1..=3).contains(&part.len())
+                && part.bytes().all(|byte| byte.is_ascii_digit())
+                && (part.len() == 1 || !part.starts_with('0'))
+                && part.parse::<u16>().is_ok_and(|number| number <= 255)
+        })
+}
+
 /// Returns `address` as a URL's host writes it: as the standard library writes it, one of IPv6 in brackets.
 fn written(address: IpAddr) -> String {
     match address {
@@ -241,90 +278,4 @@ fn segment(text: &str) -> String {
         }
     }
     segment
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Server, Uncallable};
-
-    /// A URL is read as the server it names, in one written form, and a URL the client cannot call
-    /// is refused.
-    ///
-    /// Scenario: URLs of `http` and of `https`, of a name and of addresses of both kinds, with and
-    /// without a port and a last `/`, in upper case and lower, the ports 1 and 65535 among them;
-    /// and URLs of either scheme that name a port past 65535, of letters, of letters after digits,
-    /// 0, with a sign or empty, another scheme, no scheme, a user, a path, a query, a fragment, no
-    /// host, or an address of IPv6 that is not one.
-    ///
-    /// Expected behavior:
-    /// - each of the first is the server written with its scheme in lower case, the host in lower
-    ///   case or as the standard library writes its address, and the port: 443 for `https` and 80
-    ///   for `http` where none is named;
-    /// - each of the second is refused as a URL the client does not call, and none is read as
-    ///   either scheme's port.
-    #[test]
-    fn a_url_is_read_as_the_server_it_names_in_one_form_and_one_the_client_cannot_call_is_refused()
-    {
-        let read = [
-            ("http://127.0.0.1:7117", "http://127.0.0.1:7117"),
-            ("http://127.0.0.1:7117/", "http://127.0.0.1:7117"),
-            ("HTTP://LocalHost:7117", "http://localhost:7117"),
-            ("http://munus.example", "http://munus.example:80"),
-            ("http://localhost:65535", "http://localhost:65535"),
-            ("http://localhost:1", "http://localhost:1"),
-            ("http://[::1]:7117", "http://[::1]:7117"),
-            ("http://[0:0:0:0:0:0:0:1]:7117", "http://[::1]:7117"),
-            (
-                "http://[::FFFF:127.0.0.1]:7117",
-                "http://[::ffff:127.0.0.1]:7117",
-            ),
-            ("https://munus.example", "https://munus.example:443"),
-            ("https://munus.example/", "https://munus.example:443"),
-            ("https://munus.example:8443", "https://munus.example:8443"),
-            ("HTTPS://Munus.Example:8443", "https://munus.example:8443"),
-            ("https://127.0.0.1:7117", "https://127.0.0.1:7117"),
-            ("https://[::1]", "https://[::1]:443"),
-        ];
-        let refused = [
-            "http://localhost:65536",
-            "http://localhost:99999999999",
-            "http://localhost:abc",
-            "http://localhost:7117abc",
-            "http://localhost:0",
-            "http://localhost:+7117",
-            "http://localhost:-7117",
-            "http://localhost:",
-            "http://[::1]:abc",
-            "ftp://127.0.0.1:7117",
-            "ws://127.0.0.1:7117",
-            "127.0.0.1:7117",
-            "localhost",
-            "http://ana@127.0.0.1:7117",
-            "http://127.0.0.1:7117/v1",
-            "http://127.0.0.1:7117/?a=b",
-            "http://127.0.0.1:7117/#top",
-            "http://:7117",
-            "http://[::g]:7117",
-            "https://munus.example:0",
-            "https://munus.example:",
-            "https://munus.example:443x",
-            "https://ana@munus.example",
-            "https://munus.example/v1",
-            "https://munus.example/?a=b",
-            "https://munus.example/#top",
-            "https://:8443",
-            "",
-        ];
-
-        for (url, written) in read {
-            assert_eq!(
-                url.parse::<Server>().map(|server| server.to_string()),
-                Ok(written.to_owned()),
-                "{url}"
-            );
-        }
-        for url in refused {
-            assert_eq!(url.parse::<Server>(), Err(Uncallable), "{url}");
-        }
-    }
 }

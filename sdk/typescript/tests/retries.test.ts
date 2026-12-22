@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { Client } from "../src/client.ts";
+import { digestOf } from "../src/digest.ts";
 import type { ClientOptions } from "../src/client.ts";
 import { unreachable, unsure } from "../src/errors.ts";
 import { Retry } from "../src/retry.ts";
@@ -116,35 +117,34 @@ test("an act whose every answer is lost hands back its retry, which lands once",
 /**
  * A retry written as JSON reads back as the retry it was, its bytes whole.
  *
- * Scenario: a retry of an act with content, its principal stated, written by `toJSON` and read by
- * `fromJSON`; and one with no principal, which JSON writes `null`.
+ * Scenario: a retry of an act with content, its digest the act's and its principal stated,
+ * written by `toJSON` and read by `fromJSON`; and one with no principal, which the JSON leaves
+ * out.
  *
  * Expected behavior:
- * - each retry read back equals the retry written, field for field.
+ * - each retry read back equals the retry written, field for field;
+ * - the one with no principal is written without the field.
  */
-test("a retry kept as json is the retry it was", () => {
-  const digest = `sha256:${"0".repeat(64)}`;
-  const body = '{"id":"a1","content":{"text":"é\u2028"}}';
-  const stated = new Retry({
-    server: "http://127.0.0.1:1",
-    space: "dev",
-    principal: "ana",
+test("a retry kept as json is the retry it was", async () => {
+  const act = {
     id: "a1",
-    digest,
-    body,
-  });
-  const unstated = new Retry({
-    server: "http://127.0.0.1:1",
-    space: "dev",
-    principal: undefined,
-    id: "a1",
-    digest,
-    body,
-  });
+    act: "send",
+    as: { seat: "agent/ana" },
+    declared: ["agent/bo"],
+    content: { text: "é\u2028" },
+  };
+  const body = JSON.stringify(act);
+  const digest = await digestOf(act);
+  const kept = { server: "http://127.0.0.1:1", space: "dev", id: "a1", digest, body };
+  const stated = new Retry({ ...kept, principal: "ana" });
+  const unstated = new Retry({ ...kept, principal: undefined });
 
-  const back = [stated, unstated].map((retry) => Retry.fromJSON(JSON.stringify(retry)));
+  const back = await Promise.all(
+    [stated, unstated].map((retry) => Retry.fromJSON(JSON.stringify(retry))),
+  );
 
   assert.deepEqual(back, [stated, unstated]);
+  assert.ok(!JSON.stringify(unstated).includes("principal"));
 });
 
 /**

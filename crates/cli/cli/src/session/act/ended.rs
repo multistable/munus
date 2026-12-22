@@ -59,13 +59,7 @@ pub(crate) fn settled(
                 let mut begun = Session::read(start).ok_or(Error::Session)?;
                 begun.hold = Some(opened.clone().ok_or(Error::Plane)?);
                 begun.incarnation = incarnation;
-                let own = session.session == begun.session;
-                let keeps = own || !begun.inherits;
-                begun.unsure = (session.unsure.into_iter())
-                    .filter(|_| keeps)
-                    .map(|kept| if own { begun.goes_on(kept) } else { kept })
-                    .collect();
-                session = begun;
+                session = begins(session, begun);
             }
             if let (Ok(_), Some((leaf, task))) = (&came, on_task(&kept.says)) {
                 match leaf.as_str() {
@@ -80,6 +74,30 @@ pub(crate) fn settled(
             Ok((Change::Write(Box::new(session)), ()))
         })?;
     }
+    answered(kept, came)
+}
+
+/// Returns `begun`, the session that a start that landed begins after `before`, going on with the
+/// acts `before` left unsure where both are the same `MUNUS_SESSION`'s ([`Session::goes_on`]),
+/// keeping them as they are where `begun` rejoins, and dropping them where it starts anew for
+/// another.
+pub(crate) fn begins(before: Session, mut begun: Session) -> Session {
+    let own = before.session == begun.session;
+    let keeps = own || !begun.inherits;
+    begun.unsure = (before.unsure.into_iter())
+        .filter(|_| keeps)
+        .map(|kept| if own { begun.goes_on(kept) } else { kept })
+        .collect();
+    begun
+}
+
+/// Returns what came of the act that `kept` keeps, as its leaf answers it: the receipt; or the
+/// refusal it was given, `server_untrusted`, `not_running` or `unsure`, as [`settled`] says.
+///
+/// # Errors
+///
+/// As [`settled`], but for the file, which this leaves as it is.
+pub(crate) fn answered(kept: &Kept, came: Result<Receipt, Unanswered>) -> Result<Receipt, Stopped> {
     match came {
         Ok(receipt) => Ok(receipt),
         Err(Unanswered::Refused { refusal, .. }) => Err(Stopped::Refused(refusal)),
