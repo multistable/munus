@@ -120,9 +120,14 @@ def client_npm_cases(release: Release) -> list[tuple[str, bool]]:
         ("names a program", {"bin": {"munus": "dist/index.js"}}, "names `bin`"),
         ("runs on a Node below the floor", {"engines": {"node": ">=20.0.0"}}, "`engines.node` is `>=20.0.0`"),
         ("packs more than `dist`", {"files": ["dist", "src"]}, "its `files` are"),
+        ("names a registry to publish to", {"publishConfig": {"access": "public", "registry": "https://registry.example.invalid/"}}, "its `publishConfig` is"),
+        ("names a dist-tag to publish under", {"publishConfig": {"access": "public", "tag": "latest"}}, "its `publishConfig` is"),
+        ("turns provenance off", {"publishConfig": {"access": "public", "provenance": False}}, "its `publishConfig` is"),
     ):
         edited = json.dumps({**fields, **change})
         results.append((f"a TypeScript client's `package.json` that {what} is refused", refused(lambda: client_npm_manifest(release, edited), words)))
+    unpublished = json.dumps({key: value for key, value in fields.items() if key != "publishConfig"})
+    results.append(("a TypeScript client's `package.json` that states no `publishConfig` is refused", refused(lambda: client_npm_manifest(release, unpublished), "its `publishConfig` is `None`")))
     with tempfile.TemporaryDirectory() as folder:
         said, failed = Path(folder) / "said.txt", Path(folder) / "failed.txt"
         said.write_text('{"ok": true, "command": "client", "answer": "all well"}\n', encoding="utf-8")

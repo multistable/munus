@@ -150,3 +150,64 @@ pub(super) fn client_faults(client: &Value, stated: &Stated) -> Vec<String> {
     }
     faults
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::client_faults;
+    use crate::release::stated::Stated;
+
+    /// The TypeScript client's `publishConfig` is `{"access":"public"}`
+    /// alone: the release says where the package goes, under which tag and
+    /// with what provenance.
+    ///
+    /// Scenario: the client's manifest as the producer writes it, its
+    /// `publishConfig` `{"access":"public"}`; then holding beside `access` a
+    /// `registry`; a `tag`; `provenance` false; and, apart, with no
+    /// `publishConfig`.
+    ///
+    /// Expected behavior:
+    /// - the first has no fault;
+    /// - each other has exactly one, which names `publishConfig` and what it
+    ///   states, `null` where it states none.
+    #[test]
+    fn the_typescript_client_publishes_where_and_as_the_release_says() {
+        let client = |publish: Value| {
+            let mut manifest = json!({
+                "name": "@munus/client",
+                "version": "0.1.0",
+                "files": ["dist", "LICENSE", "NOTICE"],
+                "engines": {"node": ">=22.24.0"},
+            });
+            if !publish.is_null() {
+                manifest["publishConfig"] = publish;
+            }
+            manifest
+        };
+        let stated = Stated::example();
+
+        let good = client_faults(&client(json!({"access": "public"})), &stated);
+        let found: Vec<Vec<String>> = [
+            json!({"access": "public", "registry": "https://registry.example.invalid/"}),
+            json!({"access": "public", "tag": "latest"}),
+            json!({"access": "public", "provenance": false}),
+            Value::Null,
+        ]
+        .into_iter()
+        .map(|publish| client_faults(&client(publish), &stated))
+        .collect();
+
+        assert_eq!(good, Vec::<String>::new());
+        for (faults, words) in found.iter().zip([
+            r#""registry""#,
+            r#""tag""#,
+            r#""provenance""#,
+            "`publishConfig` `null`",
+        ]) {
+            assert_eq!(faults.len(), 1, "{faults:?}");
+            assert!(faults[0].contains("states `publishConfig`"), "{faults:?}");
+            assert!(faults[0].contains(words), "{faults:?}");
+        }
+    }
+}

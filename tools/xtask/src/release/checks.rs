@@ -288,7 +288,7 @@ mod tests {
     }
 
     /// The TypeScript client's manifest as the producer writes it.
-    const CLIENT: &str = r#"{"name":"@munus/client","version":"0.1.0","files":["dist","LICENSE","NOTICE"],"engines":{"node":">=22.24.0"}}"#;
+    const CLIENT: &str = r#"{"name":"@munus/client","version":"0.1.0","files":["dist","LICENSE","NOTICE"],"engines":{"node":">=22.24.0"},"publishConfig":{"access":"public"}}"#;
 
     /// What the producer's `manifests` print, with one platform, and the
     /// client named `client`.
