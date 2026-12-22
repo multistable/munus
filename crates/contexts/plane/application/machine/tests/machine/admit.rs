@@ -7,10 +7,10 @@ use kernel::acts::{Assigned, Stated};
 use kernel::project::{Seen, Thing};
 use kernel::saying::send::{Addressed, Send};
 use kernel::seats::offer::Assign;
-use kernel::shape::ledger::{Amount, Digest, Id, Meter, Name, Revision, Space, Time};
+use kernel::shape::ledger::{Amount, Digest, Id, Meter, Name, Space, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Author;
-use munus_machine::{Admission, Failed};
+use munus_machine::{Admission, BLOCK, Failed};
 use store::{Anchor, Beside, Error};
 use store_suite::Point as Lost;
 
@@ -460,30 +460,32 @@ fn a_refusal_is_counted_under_the_author_the_kernel_names() {
     assert_eq!((counted, again, as_owner), (1, Ok(2), Ok(1)));
 }
 
-/// The anchor's highest revision issued moves past each step before it is committed, so that
-/// after a restore the plane's own entry goes past every revision issued (§1.1).
+/// The anchor's highest revision issued is at or past every revision a step landed at, and less
+/// than a block past the last, so that after a restore the plane's own entry goes past every
+/// revision issued and leaves at most a block unused (§1.1).
 ///
 /// Scenario: the space where the owner declared `agent` and `bo` and `ana` took a seat, three
-/// entries; then `ana`'s send of `status?` to `agent/bo`.
+/// entries; then `ana`'s send of `status?` to `agent/bo`, the fourth.
 ///
 /// Expected behavior:
-/// - the anchor holds the space's revision issued at 3, and at 4 after the send.
+/// - after the three entries, the anchor holds the space's revision issued at 3 or past it, and
+///   less than a block past it;
+/// - after the send, at 4 or past it, and less than a block past it.
 #[test]
-fn the_anchor_issues_each_revision_a_step_lands_at() {
+fn the_anchor_issues_revisions_a_block_ahead_of_the_steps_that_land() {
     let mut world = seated("issued");
     let issued = |world: &World| {
         answered(world.anchor().read())
             .unwrap()
             .issued
             .get(&crate::space::space())
-            .copied()
+            .map_or(0, |issued| issued.0)
     };
     let before = issued(&world);
 
     assert!(matches!(status(&mut world), Ok(Admission::Landed { .. })));
 
-    assert_eq!(
-        (before, issued(&world)),
-        (Some(Revision(3)), Some(Revision(4)))
-    );
+    let after = issued(&world);
+    assert!((3..=2 + BLOCK).contains(&before), "{before}");
+    assert!((4..=3 + BLOCK).contains(&after), "{after}");
 }

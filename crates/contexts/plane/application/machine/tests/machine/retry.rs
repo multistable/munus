@@ -11,7 +11,7 @@ use kernel::shape::act::Act;
 use kernel::shape::ask::Verdict;
 use kernel::shape::ledger::{Digest, Entry, Id, Outcome};
 use kernel::shape::machine::{Receipt, Referred, Refusal, Values};
-use munus_machine::{Admission, Failed};
+use munus_machine::{Admission, BLOCK, Failed};
 use store::{Anchor, Error};
 use store_suite::Point as Lost;
 
@@ -221,8 +221,9 @@ fn a_machine_that_ends_between_its_commit_and_its_answer_leaves_one_act_to_the_r
 ///
 /// Expected behavior:
 /// - the first is answered unsure;
-/// - the retry lands as the act, and opens `task-2`: the anchor moved past `task-1` before the
-///   commit that failed, so no id is made twice whether or not a commit landed;
+/// - the retry lands as the act, and opens `task-65`: the first machine moved the anchor a block
+///   ahead of `task-1` before the commit that failed, and the other takes what it reads of the anchor
+///   as used, so no id is made twice whether or not a commit landed;
 /// - the ledger holds the send once.
 #[test]
 fn a_machine_that_ends_before_its_commit_leaves_the_retry_to_make_the_one_act() {
@@ -238,7 +239,8 @@ fn a_machine_that_ends_before_its_commit_leaves_the_retry_to_make_the_one_act() 
         panic!("the retry did not land: {again:?}");
     };
     let opened = verdict.receipt.map(|receipt| receipt.refers);
-    assert_eq!(opened, Some(Referred::One(Id("task-2".to_owned()))));
+    let past = format!("task-{}", BLOCK + 1);
+    assert_eq!(opened, Some(Referred::One(Id(past))));
     assert_eq!(ids(&world), ["act-1", "act-2", "act-3", "send-1"]);
 }
 

@@ -77,6 +77,7 @@ impl<S: Ledger, A: Anchor> Machine<S, A> {
             ..Advance::default()
         };
         self.anchor.advance(first).await.map_err(Failed::Store)?;
+        self.forget();
         Ok(())
     }
 

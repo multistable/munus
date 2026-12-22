@@ -14,9 +14,12 @@ use kernel::shape::ledger::{Bookmark, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
 
+mod block;
 pub(crate) mod follower;
 mod space;
 
+pub use block::BLOCK;
+pub(crate) use block::Unreserved;
 pub(crate) use space::bound;
 #[cfg(test)]
 mod tests;
@@ -32,8 +35,12 @@ pub(crate) use follower::Follower;
 pub struct Machine<S, A> {
     /// The store it reads and commits through.
     pub(crate) store: S,
-    /// The anchor it keeps its counts of made ids and its highest revision issued in.
+    /// The anchor it keeps its counts of made ids and its highest revision issued in, each a
+    /// block ahead of what it uses (`machine/block.rs`).
     pub(crate) anchor: A,
+    /// What it holds of its anchor: the marks it last read or advanced it to, and the ids it made
+    /// below them.
+    pub(crate) reserved: std::sync::Mutex<block::Reserved>,
     /// The space it serves.
     pub(crate) setting: Setting,
     /// What it nudges its space's follower through.
@@ -65,6 +72,7 @@ impl<S, A> Machine<S, A> {
         Self {
             store,
             anchor,
+            reserved: std::sync::Mutex::new(block::Reserved::new()),
             setting,
             nudger: Nudger(None),
             follower: Follower::new(),
