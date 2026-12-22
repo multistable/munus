@@ -50,6 +50,8 @@ A digest confirms a guess, so an id that carries meaning, such as a deal's numbe
 
 An act that was refused, a read, a pull and a wait have no line: each was answered to its caller.
 
+A bell that gets no reply has a line, `bell.unanswered`, and the [doors page](doors.md#when-a-door-stops-answering) says what it means and what to do.
+
 The lines come from the ledger, after the act is kept, so a log that is read slowly, or by nobody, holds no act up. They share with the failures the 1,024 lines that may wait to be written: past that, a line is dropped, whichever it is, and `log.dropped` says how many were. The log begins at the present: a server that starts doesn't say what its ledger held before. At a stop, once every call is answered, the server reads its ledger once more, so the last acts stand before `server.stopped`: for at most a second on Postgres, while the embedded store answers at once and is read to its end. Where the read fails, the log says `teller.failed`, and goes on from its last line. Where two servers of one space run on one Postgres, each says every act that lands in it while it runs, whichever server it came through, because the ledger doesn't name the server. So a reader of both logs takes each `revision` of a space once.
 
 ## Start a session

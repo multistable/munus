@@ -75,6 +75,40 @@ The runtime may also take the task by acting on it, as a report or an answer doe
 
 A pull takes nothing. The task is the runtime's once munus has recorded its `taken`, some milliseconds after the runtime sent it, so a pull that comes before is refused `not_held` and fetches nothing. The runtime still has the task: it makes the same pull again. One that takes the task before it answers the bell never meets this, since its take lands first. A take after the `taken` was recorded is answered `not_built`, the task being the runtime's already.
 
+## When a door stops answering
+
+Each bell that gets no reply is a line of the server's log, `bell.unanswered`. A door that stops answering at its first bell writes:
+
+```json
+{"event":"bell.unanswered","space":"dev","registration":"hold-3","task":"task-41","attempt":"1","why":"timed_out","next":"1800000090"}
+```
+
+and, still down at its twentieth attempt at that key:
+
+```json
+{"event":"bell.unanswered","space":"dev","registration":"hold-3","task":"task-41","attempt":"20","why":"status","status":"503","next":"1800050400"}
+```
+
+The line names the door's `registration`, the `task` its bell named and the `attempt` at its key. `next` is when that key is next tried, in whole seconds since 1970 by the clock of the server's store, as a bell's `counts_until` is. `why` says what came instead of a reply. Five words are the port's, which calls the door: `status`, another status than 200, which `status` gives; `timed_out`, no answer before `counts_until`; `unreached`, no connection to the door; `too_large`, an answer past 64 KiB; and `broken`, a connection that failed on the way. Two are the server's own: `garbled`, a 200 whose body is no reply; and `late`, a hand whose time had passed by the store's clock before it was rung, so it was not. The `why` word `unreached` is a bell that could not connect; a door's state `unreached`, below, is the text's, a door whose last hand ran out unanswered. A bell refused before it left is `bell.refused`, above, and never this.
+
+There is one line for each bell, never folded. A key is rung once for each attempt, a minute after the run-out, doubling to an hour, so a door that stays down writes about thirty lines a day for each key at which a task waits: six in its first hour, then one an hour. A door has at most its `at_once` hands outstanding, each for its wait, so however many keys a prefix's door serves, it writes at most `at_once` lines in each wait: with one hand at once and a wait of 30 seconds, two a minute at most. Each bell is a hand in the ledger, with its own `act.landed` line, and its run-out is another, so these lines are never more than one for every two of the ledger's.
+
+The registrant reads its door by the registration's id, the `registration` the line names and the `hold` that `munus register` answers:
+
+```sh
+munus read door hold-3
+```
+
+```json
+{"door":{"state":"unreached","outstanding":[["task-41","20"]],"wait":"30","push":false,"waiting":"3","oldest":"3600","attempt":"20","next":"1800050400"}}
+```
+
+`state`, `outstanding`, `wait` and `push` are §13's read of a door. The rest are munus's own: `waiting`, how many tasks wait to be handed under the registration, its hands outstanding among them and none at a key where the door said `gone`; `oldest`, how many seconds the oldest of them has been open; `attempt`, the attempt its keys have come to since their last reply, 0 where none went unanswered; and `next`, when a key's next attempt first falls due, in the store's seconds, as above. `oldest` and `next` are left out where there is none.
+
+Only the registrant reads its door, as the registration it attends its seat by. Another seat's read is refused `not_built`, saying "a reader of a door by another registration than its own", the same whether a door is there or not. The space's owner reads nothing there. The server's operator has the log.
+
+A door that stops answering is the runtime's to mend. `why` says where to look: `unreached` is the route to the door's URL, `timed_out` a runtime that is slow or hung, `status` the door's own error. The `task`'s seat says which key the door was rung for. `munus read hold <registration>` says whether the registration is live: one whose lease runs ends where its heartbeat stops, and what it held waits again for another.
+
 ## A wake's call
 
 A send may ask for a wake at its address, or the card there may say each arrival wakes it (§8.4, rule 7). A wake is owed only where the runtime's own card says it may be woken, so a door that answers bells alone must not declare it.
