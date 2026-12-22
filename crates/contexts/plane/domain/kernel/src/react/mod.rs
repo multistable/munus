@@ -25,6 +25,9 @@
 //! 9 has nothing to do yet: no task is taken at a door that pushes. A pass with nothing due records
 //! nothing.
 //!
+//! The reaction to a restore is a decider of its own, [`restore::Restore`]: a restore is no pass
+//! over what falls due by a time, and it is decided whole.
+//!
 //! A fact whose reaction is not built is held ([`Held`]): the pass records nothing of it, decides
 //! the rest without it, and names it in its output, so that one fact never stops a whole space and
 //! a pass never records a reaction in part. It stays due as it stood, and every later pass meets it
@@ -38,6 +41,7 @@ mod doors;
 mod expired;
 mod gated;
 mod holds;
+pub mod restore;
 mod tasks;
 mod unfetched;
 mod waiting;
