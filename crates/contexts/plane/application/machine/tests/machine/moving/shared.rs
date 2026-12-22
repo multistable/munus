@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An anchor in memory that two machines share, which lets another writer in before an advance
-//! where one is armed, or refuses the next advance, or the next read, with an error armed.
+//! where one is armed, or refuses the next advance, or the next read, with an error armed; and
+//! counts the advances asked of it.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use store::{Advance, Anchor, Anchored, Checkpoint, Error, MemoryAnchor};
@@ -17,6 +19,7 @@ pub struct Shared {
     before: BeforeAdvance,
     refusing: Arc<Mutex<Option<Error>>>,
     unread: Arc<Mutex<Option<Error>>>,
+    advances: Arc<AtomicUsize>,
 }
 
 impl std::fmt::Debug for Shared {
@@ -34,6 +37,11 @@ impl Shared {
     /// Arms the next read to be refused with `error`.
     pub fn refuse_read(&self, error: Error) {
         *self.unread.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
+    }
+
+    /// Returns how many advances were asked of it, refused ones included.
+    pub fn advances(&self) -> usize {
+        self.advances.load(Ordering::SeqCst)
     }
 
     /// Arms the next advance to be refused with `error`, moving nothing.
@@ -57,6 +65,7 @@ impl Anchor for Shared {
     }
 
     fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, Error>> + Send {
+        self.advances.fetch_add(1, Ordering::SeqCst);
         let armed = self
             .before
             .lock()
