@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { stale, written } from "../gen.ts";
+import { moduleOf, stale, written } from "../gen.ts";
 
 /**
  * Every generated file is what the generator writes now, and none is left over.
@@ -42,4 +42,29 @@ test("a generated file ends a line only at a newline, so that a finding names it
   }
 
   assert.deepEqual(bare, []);
+});
+
+/**
+ * A reference that names no definition of its schema is refused, never written as any value.
+ *
+ * Scenario: a schema `called.v1.json` whose one property refers to `#/$defs/Answr`, where its
+ * `$defs` holds `Answer` alone.
+ *
+ * Expected behavior:
+ * - writing its module throws, naming the reference and the schema's file.
+ */
+test("a reference that names no definition is refused, naming it and its schema", () => {
+  const schema = {
+    title: "Called",
+    type: "object",
+    properties: { reply: { $ref: "#/$defs/Answr" } },
+    $defs: { Answer: { type: "string" } },
+  };
+
+  const write = (): string => moduleOf("called.v1.json", schema);
+
+  assert.throws(write, {
+    message:
+      "The reference `#/$defs/Answr` of `crates/wire/schemas/called.v1.json` names no definition of its `$defs`.",
+  });
 });

@@ -25,11 +25,11 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, relative } from "node:path";
 
 /** A value of JSON, as a schema or a fixture holds it, never changed once read. */
-type Value =
+export type Value =
   null | boolean | number | string | readonly Value[] | { readonly [key: string]: Value };
 
 /** A schema, or a part of one, as read. */
-type Schema = { readonly [key: string]: Value };
+export type Schema = { readonly [key: string]: Value };
 
 const HERE: string = import.meta.dirname;
 const WIRE: string = join(HERE, "..", "..", "crates", "wire");
@@ -177,19 +177,27 @@ function never(keys: readonly string[], held: readonly string[]): string[] {
 /** One schema's module: its definitions, in the order written. */
 class Module {
   readonly schema: Schema;
+  readonly file: string;
   readonly defs: Schema;
   readonly written: Map<string, string[]> = new Map();
   readonly order: string[] = [];
 
-  constructor(schema: Schema) {
+  constructor(schema: Schema, file: string) {
     this.schema = schema;
+    this.file = file;
     this.defs = schemaOf(schema["$defs"]) ?? {};
   }
 
-  /** The type a `$ref` of the schema names, written once its definition is. */
+  /** The type a `$ref` of the schema names, written once its definition is; throws where none is. */
   nameOf(ref: string): string {
     const name = ref.slice(ref.lastIndexOf("/") + 1);
-    return this.hoisted(name, schemaOf(this.defs[name]) ?? {}, []);
+    const definition = schemaOf(this.defs[name]);
+    if (definition === undefined) {
+      throw new Error(
+        `The reference \`${ref}\` of \`crates/wire/schemas/${this.file}\` names no definition of its \`$defs\`.`,
+      );
+    }
+    return this.hoisted(name, definition, []);
   }
 
   /** The lines that define `name` as `schema` says, never holding any of `others`. */
@@ -353,6 +361,11 @@ function titleOf(file: string, schema: Schema): string {
   return typeof title === "string" ? title : camel(moduleName(file));
 }
 
+/** The text of the module of `wire/` that the schema `file` of `crates/wire/schemas/` writes. */
+export function moduleOf(file: string, schema: Schema): string {
+  return new Module(schema, file).render(titleOf(file, schema), file);
+}
+
 /** Every module of `wire/`, by its path, with its text. */
 function models(): Map<string, string> {
   const files = new Map<string, string>();
@@ -360,10 +373,7 @@ function models(): Map<string, string> {
   for (const [file, schema] of schemas()) {
     const name = moduleName(file);
     names.push(name);
-    files.set(
-      join(HERE, "src", "wire", `${name}.ts`),
-      new Module(schema).render(titleOf(file, schema), file),
-    );
+    files.set(join(HERE, "src", "wire", `${name}.ts`), moduleOf(file, schema));
   }
   files.set(
     join(HERE, "src", "wire", "index.ts"),
