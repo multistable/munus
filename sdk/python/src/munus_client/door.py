@@ -52,6 +52,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, NamedTuple
@@ -126,7 +127,9 @@ class Door:
     """A door's checks of the bells munus rings it with.
 
     `verified` is called with each bell's bearer token, or `None` where it carries none, and says
-    whether it is the plane's; `now` gives the door's time, in the store's seconds.
+    whether it is the plane's; `now` gives the door's time, in the store's seconds, a whole number
+    or a float, as `time.time` gives it: one that is not finite is the caller's fault, and a read
+    of a bell or a call then raises `ValueError` naming `now`.
     """
 
     def __init__(self, verified: Callable[[str | None], bool], now: Callable[[], int]) -> None:
@@ -173,8 +176,13 @@ class Door:
 
     def _timely(self, came: dict[str, str], what: str, stale: type[DoorRefused]) -> dict[str, str]:
         """`came`, `what` it is, where its `counts_until` has not passed by the door's clock; else
-        `stale`."""
-        if self.now() > int(came["counts_until"]):
+        `stale`. Raises `ValueError` where the clock gives no finite number: a NaN, passing no
+        comparison, or minus infinity would read every bell as fresh, and infinity every one as
+        stale."""
+        now = self.now()
+        if not -math.inf < now < math.inf:
+            raise ValueError(f"`now` gave {now!r}, which is not a finite number of the store's seconds")
+        if now > int(came["counts_until"]):
             raise stale(f"an answer to the {what} counted until {came['counts_until']}, which has passed")
         return came
 
