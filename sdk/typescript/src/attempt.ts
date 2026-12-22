@@ -456,15 +456,25 @@ function read(
 }
 
 /**
- * Sends `body` on `route`, again while no answer comes, and answers what came; `hold` is how long,
- * in milliseconds, the server may hold the call before it answers. Throws `Refused` for a problem
- * the server answered; `Unauthenticated` for a token refused twice; `NotTheShape` for an answer of
- * another shape; `Unreachable` at the deadline, or at once where the host cannot be reached; the
- * caller's reason where it aborted; and `RangeError` for a token it cannot send.
+ * The whole seconds left of `hold` milliseconds once `elapsed` have passed, and never more than is
+ * left: a call the server holds asks for them at each attempt, so that it ends within its own time
+ * whenever an attempt dropped, as the Rust client's.
+ */
+function left(hold: number, elapsed: number): number {
+  return Math.max(0, Math.floor((hold - elapsed) / 1000));
+}
+
+/**
+ * Sends `body` on the route `route` names for the whole seconds left of what the server may hold
+ * the call, `hold` milliseconds, all of them at the first attempt; again while no answer comes; and
+ * answers what came. Throws `Refused` for a problem the server answered; `Unauthenticated` for a
+ * token refused twice; `NotTheShape` for an answer of another shape; `Unreachable` at the deadline,
+ * or at once where the host cannot be reached; the caller's reason where it aborted; and
+ * `RangeError` for a token it cannot send.
  */
 export async function called(
   calling: Calling,
-  route: string,
+  route: (seconds: number) => string,
   body: string,
   hold: number,
   signal: AbortSignal | undefined,
@@ -472,13 +482,17 @@ export async function called(
   signal?.throwIfAborted();
   let renewed = false;
   let pause = calling.pause;
-  const ends = performance.now() + calling.deadline + hold;
+  const begun = performance.now();
+  const ends = begun + calling.deadline + hold;
+  let made = 0;
   for (;;) {
+    const seconds = left(hold, made === 0 ? 0 : performance.now() - begun);
+    made += 1;
     let said: { readonly answer: unknown } | { readonly why: string; readonly again?: true };
     let asked = 0;
     try {
       // oxlint-disable-next-line no-await-in-loop -- attempts are made one after another, by design
-      const answered = await attempted(calling, route, body, hold, signal);
+      const answered = await attempted(calling, route(seconds), body, seconds * 1000, signal);
       [said, asked] = [read(answered, renewed), answered.asked];
     } catch (error) {
       if (error instanceof Unsent) {
