@@ -3,16 +3,17 @@
 //! that stops in the middle of a block leaves the one after it no id and no revision to make
 //! again, since what a machine loads of its anchor it takes as used (§1.1; §9, clause 3).
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use kernel::acts::Stated;
+use kernel::acts::{Canceling, Stated};
 use kernel::project::{Read, Reader, Thing};
 use kernel::saying::send::Addressed;
-use kernel::shape::ledger::Id;
+use kernel::shape::ledger::{Fact, Id, Name};
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
 use munus_machine::{Admission, BLOCK, Failed, Machine};
-use store::Error;
+use store::{Anchor, Error};
 use store_embedded::Embedded;
 
 use super::seated;
@@ -291,4 +292,139 @@ fn a_space_made_after_a_conversation_found_it_unmade_is_served() {
 
     assert!(matches!(unmade, Err(Failed::NotBuilt(_))), "{unmade:?}");
     assert!(matches!(made, Ok(Admission::Landed { .. })), "{made:?}");
+}
+
+/// What the ids and the revisions of a space came to over its steps: the head's revision, and the
+/// highest number of each kind of id made, by the kind's word.
+#[derive(Default)]
+struct Made {
+    /// The revision of the last step landed.
+    head: u64,
+    /// The highest id of each kind made, by its word.
+    highest: BTreeMap<Name, u64>,
+}
+
+impl Made {
+    /// Holds what `landed` landed at and made, and returns the task it opened, where it opened
+    /// one.
+    fn landed(&mut self, landed: &Result<Admission, Failed>) -> Option<Id> {
+        let Ok(Admission::Landed { at, verdict }) = landed else {
+            panic!("every step lands: {landed:?}");
+        };
+        self.head = self.head.max(at.revision.0);
+        let messages = (verdict.facts.iter()).filter_map(|fact| match fact {
+            Fact::Message(message) => Some(message.id.clone()),
+            _ => None,
+        });
+        let task = opened(landed).and_then(|referred| match referred {
+            Referred::One(id) => Some(id),
+            Referred::Message(_) | Referred::Plan(_) => None,
+        });
+        for id in messages.chain(task.clone()) {
+            let (word, number) = id.0.rsplit_once('-').expect("an id the plane made");
+            let number: u64 = number
+                .parse()
+                .expect("an id the plane made ends in its number");
+            let highest = self.highest.entry(Name(word.to_owned())).or_default();
+            *highest = (*highest).max(number);
+        }
+        task
+    }
+
+    /// Asserts that the anchor `world` holds, as read from it, is at or past the head and past
+    /// every id made, after the step `step`.
+    fn held(&self, world: &World, step: &str) {
+        let anchored = answered(world.anchor().read()).unwrap();
+        let space = crate::space::space();
+        let issued = anchored.issued.get(&space).map_or(0, |issued| issued.0);
+        assert!(
+            issued >= self.head,
+            "after {step}: issued {issued}, head {}",
+            self.head
+        );
+        for (word, highest) in &self.highest {
+            let count = (anchored.counts.get(&(space.clone(), word.clone()))).copied();
+            assert!(
+                count.is_some_and(|count| count >= *highest),
+                "after {step}: the count of {} at {count:?}, {highest} made",
+                word.0
+            );
+        }
+    }
+}
+
+/// Sends `agent/bo` two blocks of messages and two more, each canceled after it, through the
+/// world's machine, or, where `two`, through it and another machine on its store and anchor in
+/// turn, holding the anchor after each step; and returns what the steps made.
+fn each_step_held(world: &mut World, two: bool) -> Made {
+    let other = world.another();
+    let mut made = Made::default();
+    for n in 1..=2 * BLOCK + 2 {
+        let through_other = two && n % 2 == 0;
+        let content = format!("m{n}");
+        let sent = if through_other {
+            sent_by(&other, &format!("other-{n}"), &content)
+        } else {
+            world.act("ana", Some(agent("ana")), send(agent("bo"), &content))
+        };
+        let task = made.landed(&sent).expect("a send opens a task");
+        made.held(world, &format!("send {n}"));
+        let cancel = Stated::Cancel(Canceling::Task(task));
+        let canceled = if through_other {
+            let cancel =
+                crate::space::made("ana", Some(agent("ana")), &format!("cancel-{n}"), cancel);
+            answered(other.admit(&principal("ana"), &cancel, b"content"))
+        } else {
+            world.act("ana", Some(agent("ana")), cancel)
+        };
+        made.landed(&canceled);
+        made.held(world, &format!("cancel {n}"));
+    }
+    made
+}
+
+/// The anchor stands at or past the head and every id made after each step of one machine, as
+/// the revisions run ahead of the ids across blocks of both.
+///
+/// Scenario: the space where the owner declared `agent` and `bo` and `ana` took a seat; `ana`
+/// sends `agent/bo` a message and cancels the task it opened, 130 times, so that each send makes
+/// one message and one task and lands one entry, and each cancel lands one entry and makes no id:
+/// the revisions pass four blocks, the ids of each kind two. After every step the anchor is read
+/// as it stands.
+///
+/// Expected behavior:
+/// - every step lands;
+/// - after each, the highest revision issued is at or past the ledger's last revision;
+/// - after each, the count of messages and of tasks is at or past the highest of its kind made.
+#[test]
+fn the_anchor_stands_past_the_head_and_every_id_after_each_step_of_one_machine() {
+    let mut world = seated("held past");
+
+    let made = each_step_held(&mut world, false);
+
+    assert_eq!(
+        made.highest.values().copied().collect::<Vec<_>>(),
+        [2 * BLOCK + 2; 2]
+    );
+}
+
+/// The anchor stands at or past the head and every id made after each step of two machines that
+/// take turns on one store and anchor, as the revisions run ahead of the ids.
+///
+/// Scenario: the space where the owner declared `agent` and `bo` and `ana` took a seat; `ana`
+/// sends `agent/bo` a message and cancels the task it opened, 130 times, by turns through the
+/// world's machine and through another on its store and anchor, each send and its cancel through
+/// the same machine. After every step the anchor is read as it stands.
+///
+/// Expected behavior:
+/// - every step lands;
+/// - after each, the highest revision issued is at or past the ledger's last revision;
+/// - after each, the count of messages and of tasks is at or past the highest of its kind made.
+#[test]
+fn the_anchor_stands_past_the_head_and_every_id_after_each_step_of_two_machines() {
+    let mut world = seated("held past by two");
+
+    let made = each_step_held(&mut world, true);
+
+    assert_eq!(made.highest.len(), 2);
 }
