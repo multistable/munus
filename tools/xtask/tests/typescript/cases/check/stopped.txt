@@ -1,0 +1,1 @@
+The package's check could not run: `/r/sdk/typescript/node_modules/.bin/attw` could not run: spawnSync /r/sdk/typescript/node_modules/.bin/attw ENOENT

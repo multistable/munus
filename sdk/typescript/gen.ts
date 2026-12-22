@@ -21,7 +21,14 @@
  * depends on the wire's files alone, in a fixed order.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, relative } from "node:path";
 
 /** A value of JSON, as a schema or a fixture holds it, never changed once read. */
@@ -569,6 +576,7 @@ function main(argv: readonly string[]): number {
   }
 }
 
-if (process.argv[1] === import.meta.filename) {
+// Run when run, by its real path or by one through a link, and not when its tests import it.
+if (process.argv[1] !== undefined && realpathSync(process.argv[1]) === import.meta.filename) {
   process.exitCode = main(process.argv.slice(2));
 }

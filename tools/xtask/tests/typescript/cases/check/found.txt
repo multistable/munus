@@ -1,0 +1,5 @@
+package.json:43: dependencies: `dependencies` names a package a consumer would fetch at run time; the package has none
+tests/consumer/deep.ts:9: tsc (tsconfig.default.json): TS2578: Unused '@ts-expect-error' directive.
+src/wire/act.ts:1: tsc (tsconfig.default.json): in the package's `dist/wire/act.d.ts`, line 40: TS2411: Property 'seat' of type 'undefined' is not assignable to 'string' index type 'Json'.
+src/wire/act.ts:1: tsc (tsconfig.default.json): in the package's `dist/wire/act.d.ts`, line 41: TS2411: Property 'grant' of type 'undefined' is not assignable to 'string' index type 'Json'.
+tests/consumer/deep.ts:9: tsc (tsconfig.strictest.json): TS2578: Unused '@ts-expect-error' directive.

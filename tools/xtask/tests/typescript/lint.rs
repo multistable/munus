@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The member's checks, the stage named `typescript`, after its install (`install`): `tsc`,
-//! oxlint and Prettier, each the member's own, launched by its path in the member's install. Each
-//! output
-//! here is what TypeScript 7.0.2, oxlint 1.96.0 with oxlint-tsgolint 7.0.2009, or Prettier 3.10.2
-//! printed for a scratch member installed by pnpm 12.26.0 from the same lock, offline, with the
-//! network refused (`cases/{tsc,oxlint,prettier}/`).
+//! oxlint and Prettier, each the member's own, launched by its path in the member's install; the
+//! package's check, last, is `package`'s. Each output here is what TypeScript 7.0.2, oxlint 1.96.0
+//! with oxlint-tsgolint 7.0.2009, or Prettier 3.10.2 printed for a scratch member installed by
+//! pnpm 12.26.0 from the same lock, offline, with the network refused
+//! (`cases/{tsc,oxlint,prettier}/`).
 
 use xtask::finding::Exit;
 

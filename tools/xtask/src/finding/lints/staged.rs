@@ -197,10 +197,13 @@ registered! {
         /// `package`.
         Package => Entry {
             id: "package",
-            rule: "Every published crate's package holds `LICENSE` and `NOTICE` and builds alone, and a member outside `crates/` states `publish = false`.",
-            reason: "so that the licence travels with each package and no tool is published",
-            fix: Fix::Said("Run `cargo xtask gen` for the copies, or set `publish = false` on the tool."),
-            held: &["tools/xtask/src/stages/dependencies/package.rs"],
+            rule: "Every published package builds alone and holds what its consumer needs: a crate's holds `LICENSE` and `NOTICE`; the TypeScript member's packed tarball passes publint and attw, compiles in a consumer under default and strictest settings, and has no dependency at run time; a member outside `crates/` states `publish = false`.",
+            reason: "so that the licence travels with each package, a consumer gets one that works, and no tool is published",
+            fix: Fix::Said("Run `cargo xtask gen` for a crate's copies, or set `publish = false` on a tool; in the TypeScript member, run `node check.ts` and correct what it names."),
+            held: &[
+                "tools/xtask/src/stages/dependencies/package.rs",
+                "tools/xtask/src/stages/pnpm/typescript/report.rs",
+            ],
             case: case!("package/package-tool-published.txt"),
             shown: None,
         },
