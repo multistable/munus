@@ -57,6 +57,13 @@ test("ana sends bo a task, and bo answers it", async () => {
 
 Two things end the program `serve` starts: `stop()`, which also removes the folder it ran in, or a normal exit of the process that started it. A process killed by a signal leaves it running, so a test stops it in its `after`.
 
+Installed from npm beside the client, the program is the package of this platform that `@munus/munus` chose; this line names it to `serve`, under npm and pnpm alike:
+
+```sh
+npm install --save-dev @munus/client @munus/munus
+export MUNUS_BIN="$(node -p 'require.resolve(`@munus/${process.platform}-${process.arch}/bin/munus`, { paths: [require.resolve("@munus/munus/package.json")] })')"
+```
+
 ## What each entry needs
 
 - `@munus/client` uses only `fetch`, `AbortSignal`, Web Crypto, `TextEncoder`, `setTimeout` and `performance`, so it runs wherever those exist. A consumer's TypeScript needs their types and nothing of Node's: `"lib"` holding `"dom"` (or a runtime's own types of them), and `"types"` may be `[]`.

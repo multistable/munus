@@ -4,9 +4,9 @@ What a version of munus promises, and how each change is recorded.
 
 ## What the number tracks
 
-The number is the program's, `munus`. It tracks the command line, the wire and the two crates that promise a stable interface: `munus-wire` and `munus-client`.
+The number is the program's, `munus`. It tracks the command line, the wire, the two crates that promise a stable interface, `munus-wire` and `munus-client`, and the two clients in other languages, `munus-client (Python)` and `munus-client (TypeScript)`.
 
-The program `munus` and those two crates carry the program's version. Every other crate is internal and is numbered `0.0.N`, where N rises at every release. Cargo treats each `0.0.N` as incompatible with the last, so nobody floats onto a break. A break inside an internal crate then never forces a breaking bump on the two stable crates, and an internal crate needs no exact pin on another.
+The program `munus`, those two crates and the two clients carry the program's version. Every other crate is internal and is numbered `0.0.N`, where N rises at every release. Cargo treats each `0.0.N` as incompatible with the last, so nobody floats onto a break. A break inside an internal crate then never forces a breaking bump on the two stable crates, and an internal crate needs no exact pin on another.
 
 ## What a bump means before 1.0
 
@@ -35,6 +35,8 @@ What is not on this list promises nothing.
 | `registry.v1` | the registry of reasons and codes as data, `crates/wire/registry.v1.json` | stable |
 | `munus-wire` | the crate of the published language | stable |
 | `munus-client` | the client crate | stable |
+| `munus-client (Python)` | the Python client, the project `munus-client` on PyPI | stable |
+| `munus-client (TypeScript)` | the TypeScript client, the package `@munus/client` on npm | stable |
 | `a2a` | [A2A over munus](a2a.md): the paths, what a card and a task say, and the address a caller acts as; its extensions change by [their own rule](a2a.md#extensions) | preview |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
 | `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |
