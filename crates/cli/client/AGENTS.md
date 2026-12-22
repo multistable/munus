@@ -14,6 +14,7 @@ A crate of the row `cli`. It imports `wire` alone of the workspace, and never a 
 - **A token goes over `https`, or plain HTTP to a private address** (`src/private.rs`, `src/tls.rs`), held by `tests/client/connect.rs`, `secured.rs`.
 - **A call past `BODY_BOUND` is withheld,** so an act it would refuse is sure. Held by `tests/client/bound.rs`.
 - **Its tests run against a scripted server on the loopback** (`tests/client/scripted.rs`).
+- **A failure type is `#[non_exhaustive]`, and a match on one elsewhere names every member and ends in a wildcard arm standing alone,** with `#[expect(clippy::match_same_arms, …)]` where it repeats an arm: a wildcard merged into another arm is not seen by `wildcard_enum_match_arm`, the denied lint that names each match when the client adds a member. Add the member to each match it names.
 
 ## Commands
 
