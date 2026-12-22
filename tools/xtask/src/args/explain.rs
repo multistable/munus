@@ -441,8 +441,7 @@ mod tests {
         let shows = |code: &str| {
             Lint::every()
                 .find(|lint| lint.entry().shown == Some(code))
-                .map(Lint::id)
-                .unwrap_or_default()
+                .map_or_default(Lint::id)
         };
 
         let method = refused("clippy::disallowed_method");
