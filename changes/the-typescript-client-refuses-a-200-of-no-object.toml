@@ -2,4 +2,4 @@
 kind = "fixed"
 breaks = false
 surfaces = ["munus-client (TypeScript)"]
-text = "The TypeScript client takes a 200 as the answer of a read, a signal or a wait only where its body is a JSON object, as every answer of the wire is: a body of `null`, a number, a text, a boolean or a list is `NotTheShape`, of status 200 and holding the body, where a signal or a read handed it back as the answer and a wait or a turn's pull threw a bare `TypeError`. A turn's pull answered so still owes its tasks. An act is unchanged: such a body is no receipt, and the act is `Unsure` with its retry."
+text = "The TypeScript client takes a 200 as the answer of a read, a signal or a wait only where its body is a JSON object, as every answer of the wire is: a body of `null`, a number, a text, a boolean or a list is `NotTheShape`, of status 200 and holding the body, where a signal or a read handed it back as the answer, and a wait, or a pull answered `null`, threw a bare `TypeError`. A turn's pull answered so still owes its tasks. An act is unchanged: such a body is no receipt, and the act is `Unsure` with its retry."
