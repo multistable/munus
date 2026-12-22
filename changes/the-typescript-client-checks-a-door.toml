@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client (TypeScript)"]
+text = "The TypeScript client checks what munus rings a runtime's door with, as the Python client does: `new Door({ verified, now })` judges a bell's or a wake's call's bearer token by `verified`, then its `content-digest`, and only then reads the body, once, refusing what fails with a `DoorRefused` whose `what`, `check`, `status` and `why` are the Python client's eight refusals. `door.came(headers, body)` gives the case that came, a bell or a call, and `door.bell` and `door.call` read one kind; the body is the bytes as they came. `reply(word)` and `called()` write the door's answer, of the type `REPLY_TYPE`."

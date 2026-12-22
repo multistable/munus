@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The README's first screen is `tests/consumer/readme.ts`, which the package's check compiles as a
- * consumer of the packed package, and this file runs as a consumer writes it.
+ * consumer of the packed package, and this file runs as a consumer writes it; its door is
+ * `tests/consumer/door.ts`, which the check compiles too, and `came.test.ts` runs.
  */
 
 import assert from "node:assert/strict";
@@ -17,10 +18,13 @@ const MEMBER = join(import.meta.dirname, "..");
 /** The first screen's file, from the member. */
 const SCREEN = "tests/consumer/readme.ts";
 
-/** The code block of the README between the marker naming `SCREEN` and the next `<!-- end -->`. */
-function shown(readme: string): string | undefined {
+/** The door's file, from the member. */
+const DOOR = "tests/consumer/door.ts";
+
+/** The code block of the README between the marker naming `file` and the next `<!-- end -->`. */
+function shown(readme: string, file: string): string | undefined {
   const block = new RegExp(
-    `<!-- ${SCREEN.replaceAll(".", "\\.")} -->\\n\\n\`\`\`ts\\n(?<code>[\\s\\S]*?)\`\`\`\\n\\n<!-- end -->`,
+    `<!-- ${file.replaceAll(".", "\\.")} -->\\n\\n\`\`\`ts\\n(?<code>[\\s\\S]*?)\`\`\`\\n\\n<!-- end -->`,
     "u",
   );
   return block.exec(readme)?.groups?.["code"];
@@ -53,7 +57,23 @@ test("the readme shows its first screen's file whole", () => {
   const readme = readFileSync(join(MEMBER, "README.md"), "utf8");
   const file = readFileSync(join(MEMBER, SCREEN), "utf8");
 
-  assert.equal(shown(readme), file.slice(file.indexOf("\n") + 1));
+  assert.equal(shown(readme, SCREEN), file.slice(file.indexOf("\n") + 1));
+});
+
+/**
+ * The README shows its door's file whole, its licence line aside.
+ *
+ * Scenario: the README's block between the marker naming `tests/consumer/door.ts` and the next
+ * `<!-- end -->`, and that file.
+ *
+ * Expected behavior:
+ * - the block is the file, but for its first line, its licence's.
+ */
+test("the readme shows its door's file whole", () => {
+  const readme = readFileSync(join(MEMBER, "README.md"), "utf8");
+  const file = readFileSync(join(MEMBER, DOOR), "utf8");
+
+  assert.equal(shown(readme, DOOR), file.slice(file.indexOf("\n") + 1));
 });
 
 /**
