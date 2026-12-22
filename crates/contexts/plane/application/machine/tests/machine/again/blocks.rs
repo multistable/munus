@@ -312,9 +312,12 @@ impl Made {
             panic!("every step lands: {landed:?}");
         };
         self.head = self.head.max(at.revision.0);
-        let messages = (verdict.facts.iter()).filter_map(|fact| match fact {
-            Fact::Message(message) => Some(message.id.clone()),
-            _ => None,
+        let messages = (verdict.facts.iter()).filter_map(|fact| {
+            if let Fact::Message(message) = fact {
+                Some(message.id.clone())
+            } else {
+                None
+            }
         });
         let task = opened(landed).and_then(|referred| match referred {
             Referred::One(id) => Some(id),
@@ -354,23 +357,25 @@ impl Made {
 }
 
 /// Sends `agent/bo` two blocks of messages and two more, each canceled after it, through the
-/// world's machine, or, where `two`, through it and another machine on its store and anchor in
-/// turn, holding the anchor after each step; and returns what the steps made.
-fn each_step_held(world: &mut World, two: bool) -> Made {
-    let other = world.another();
+/// world's machine, or, where `other` is given, through it and `other` in turn, holding the anchor
+/// after each step; and returns what the steps made.
+fn each_step_held(
+    world: &mut World,
+    other: Option<&Machine<Embedded<Hands>, crate::moving::Shared>>,
+) -> Made {
     let mut made = Made::default();
     for n in 1..=2 * BLOCK + 2 {
-        let through_other = two && n % 2 == 0;
+        let through = other.filter(|_| n % 2 == 0);
         let content = format!("m{n}");
-        let sent = if through_other {
-            sent_by(&other, &format!("other-{n}"), &content)
+        let sent = if let Some(other) = through {
+            sent_by(other, &format!("other-{n}"), &content)
         } else {
             world.act("ana", Some(agent("ana")), send(agent("bo"), &content))
         };
         let task = made.landed(&sent).expect("a send opens a task");
         made.held(world, &format!("send {n}"));
         let cancel = Stated::Cancel(Canceling::Task(task));
-        let canceled = if through_other {
+        let canceled = if let Some(other) = through {
             let cancel =
                 crate::space::made("ana", Some(agent("ana")), &format!("cancel-{n}"), cancel);
             answered(other.admit(&principal("ana"), &cancel, b"content"))
@@ -400,7 +405,7 @@ fn each_step_held(world: &mut World, two: bool) -> Made {
 fn the_anchor_stands_past_the_head_and_every_id_after_each_step_of_one_machine() {
     let mut world = seated("held past");
 
-    let made = each_step_held(&mut world, false);
+    let made = each_step_held(&mut world, None);
 
     assert_eq!(
         made.highest.values().copied().collect::<Vec<_>>(),
@@ -424,7 +429,8 @@ fn the_anchor_stands_past_the_head_and_every_id_after_each_step_of_one_machine()
 fn the_anchor_stands_past_the_head_and_every_id_after_each_step_of_two_machines() {
     let mut world = seated("held past by two");
 
-    let made = each_step_held(&mut world, true);
+    let other = world.another();
+    let made = each_step_held(&mut world, Some(&other));
 
     assert_eq!(made.highest.len(), 2);
 }
