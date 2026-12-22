@@ -30,7 +30,9 @@
 //! ends in a wildcard arm standing alone, with `#[expect(clippy::match_same_arms, …)]` where it
 //! repeats an arm: merged into another arm, a wildcard is not seen by Clippy's
 //! `wildcard_enum_match_arm`, which the workspace denies and which names each match when a member
-//! is added. Add the member to each match it names.
+//! is added. The lint reads only a match whose arms name the type's own members: a member named
+//! inside a pattern on another type, as `Class::Transport(Transport::Late)`, or in `matches!`, it
+//! does not see, so such a type gets a match of its own. Add the member to each match it names.
 //!
 //! What an act or a read is made as is the caller's to state, and the
 //! session's own seat where it states nothing ([`Client::made_as`]); the wire
