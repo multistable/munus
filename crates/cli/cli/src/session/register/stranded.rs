@@ -6,8 +6,6 @@
 //! that spelling and naming it. A start that names no plain server, or is not answered, leaves the
 //! file as it was.
 
-use std::sync::LazyLock;
-
 use serde_json::{Value, json};
 use wire::{Act, Natural, Open, Reason, Receipt, Refusal};
 
@@ -18,7 +16,7 @@ use super::super::key::Key;
 use crate::{Error, World};
 
 /// The schema of the start's `given_up`.
-pub(super) static GIVEN_UP: LazyLock<Value> = LazyLock::new(|| {
+pub(super) fn given_up() -> Value {
     json!({
         "description": "Where the session kept at the key could not be called, as an earlier release kept it for a server whose host is not plain: each act it kept for that server, given up without being sent, by its id and the line it was. Read what became of each on the plane.",
         "type": "array",
@@ -29,7 +27,7 @@ pub(super) static GIVEN_UP: LazyLock<Value> = LazyLock::new(|| {
             "additionalProperties": false
         }
     })
-});
+}
 
 /// Returns the session kept at `key` in `world` where it cannot be called; none where none is kept
 /// there, or the one kept there can be.

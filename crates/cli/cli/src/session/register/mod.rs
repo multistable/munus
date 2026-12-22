@@ -203,7 +203,7 @@ fn result() -> Value {
                     },
                     "server": { "type": "string" },
                     "space": { "type": "string" },
-                    "given_up": stranded::GIVEN_UP.clone()
+                    "given_up": stranded::given_up()
                 },
                 "required": ["key", "seat", "hold", "server", "space"],
                 "additionalProperties": false
