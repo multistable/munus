@@ -19,5 +19,5 @@
     "skipLibCheck": false,
     "noEmit": true
   },
-  "files": ["serve.ts", "readme.ts", "door.ts"]
+  "files": ["serve.ts", "readme.ts", "door.ts", "group.ts"]
 }

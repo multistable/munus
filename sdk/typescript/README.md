@@ -68,6 +68,57 @@ Two things end the program `serve` starts: `stop()`, which also removes the fold
 
 A wait is held by the server: `waitTask(as, task, { seconds })` answers once the task ends, with the answer beside it in `answer`, its `text` what it says; `waitSeat(seat)` once a task waits at a runtime's own seat; `waitChanged(seat, task, { joined, position })` once the task changes past what the seat saw. Its `seconds` are a whole number from 0 to 300, 60 where none are given; a wait whose connection drops asks again for the seconds left of it.
 
+## A notice to a group
+
+`send` takes a list of seats as well as one: the list is one selection, with a task at each seat, and the receipt names their message. A list of no seat is refused `empty_selection`, and one naming a seat twice `selection_repeats`, before anything is sent. With `{ plan: true }` the send is a plan, which sends nothing: its receipt's `plan` holds the digest an apply names, and `expires`, an instant in seconds, is when it lapses unapplied. `readGated(as, gated)` shows what munus stored, the very form the digest is made of; `applyRead(as, seen)` applies the plan that read shows, by the digest the client computes from it, and `apply(as, digest)` the plan of a digest you hold. Follow the notice by its message: `wait(as, { message }, { seconds: 0 })` lists each task in the order sent, where it stands or how it ended. An apply whose plan no longer waits, or whose pass failed, is refused `plan_ended`: `details.state` says how the plan ended, and where its pass failed `receipt` is the apply's own; make the plan again once what `state` names is fixed.
+
+<!-- tests/consumer/group.ts -->
+
+```ts
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+
+import { serve } from "@munus/client/serve";
+
+const served = await serve();
+after(() => served.stop());
+
+const owner = served.client("owner");
+const ana = served.client("ana");
+
+/**
+ * Ana plans a notice to two deals, reads the plan, applies what she read, and follows the notice
+ * by its message.
+ *
+ * Scenario: the owner lets any principal register as an `agent`; ana registers; she plans a notice
+ * to `agent/d-101` and `agent/d-102`, reads the plan, applies it, and waits for no seconds on the
+ * message it opened.
+ *
+ * Expected behavior:
+ * - the plan's read lists the two deals in the order given;
+ * - the wait lists a task at each deal, in that order, each still waiting for its runtime.
+ */
+test("ana plans a notice to two deals, applies what she read, and follows its message", async () => {
+  await owner.rule("agent", { eligible: "any", scope: "key" });
+  await ana.register("agent/ana");
+  const deals = ["agent/d-101", "agent/d-102"];
+
+  const planned = await ana.send("agent/ana", deals, "Carrier X paused quotes.", { plan: true });
+  const seen = await ana.readGated("agent/ana", planned.opened[0]?.fact ?? "");
+  const applied = await ana.applyRead("agent/ana", seen);
+  const message = applied.opened[0]?.fact ?? "";
+  const report = await ana.wait("agent/ana", { message }, { seconds: 0 });
+
+  assert.deepEqual(seen.gated?.plan?.form?.to, deals);
+  assert.deepEqual(
+    report.seen.map((each) => [each.task?.to, each.task?.position]),
+    deals.map((deal) => [deal, "waiting"]),
+  );
+});
+```
+
+<!-- end -->
+
 ## A runtime's turn
 
 `client.turn(seat)` is a turn at a runtime's seat: `pull(tasks)` fetches what the seat holds into it and answers what it shows; `answer`, `refuse`, `release` and `take` act on a task as the seat. `turn.run(async (turn) => { … })` ends the turn when its body returns: it reports the cursor through the last task shown, then attends, which completes each shown task nothing else ended. Where the body throws, the error comes back as it was and the turn neither pulls nor attends, so its tasks stay held until the turn's line, an hour from its first pull, and are never completed for an attention they did not get.
