@@ -13,7 +13,7 @@ use munus_machine::{Admission, Failed};
 
 use super::viewed;
 use crate::courier::doors::{at, declared, register, registered};
-use crate::space::{World, answered, lines, name, principal, send};
+use crate::space::{World, answered, lines, name, principal, send, take};
 
 /// A world with the role `agent` matched by prefix, ana at `agent/ana`, and the runtime
 /// registered at `agent/run` with its door open, its wait 2 seconds and two hands at once; the
@@ -152,4 +152,93 @@ fn only_a_door_s_registrant_reads_it_whether_or_not_a_door_is_there() {
     assert_eq!(none, theirs);
     assert_eq!(doorless, theirs);
     assert_eq!(owner, Ok(None));
+}
+
+/// A door's attempt counts only the keys where a task waits: once the task whose hand ran out is
+/// taken, the door still reads `unreached`, and its attempt is 0.
+///
+/// Scenario: the runtime's door open at `agent/run`, its wait 2 seconds. Ana sends a task to
+/// `run/k0` at 0; the courier rings it at 10, and its hand runs out unanswered at 12. The runtime
+/// reads its door at 13; then it takes the task at its key, and reads its door again at 20 (§8.4,
+/// rules 4, 8 and 9).
+///
+/// Expected behavior:
+/// - at 13 the door is `unreached`, with no hand outstanding, one task waiting, open 13 seconds,
+///   attempt 1 and the next due at 72;
+/// - at 20 it is still `unreached`, nothing waits, its attempt is 0, and it says no oldest and no
+///   next.
+#[test]
+fn a_door_s_attempt_counts_only_the_keys_where_a_task_still_waits() {
+    let (mut world, registration, _) = opened("door-attempt-taken");
+    let task = sent_at(&mut world, 0, "run/k0");
+    assert_eq!(rung(&world, 10).len(), 1);
+    assert_eq!(rung(&world, 13), []);
+    let ran_out = viewed(&world, "runtime", &read("agent/run", &registration.0));
+    let took = world.act("runtime", Some(at("run/k0")), take(&task.0));
+    assert!(took.is_ok(), "{took:?}");
+    world.at(20);
+
+    let taken = viewed(&world, "runtime", &read("agent/run", &registration.0));
+
+    let waits = r#"{"door":{"state":"unreached","outstanding":[],"wait":"2","push":false,"waiting":"1","oldest":"13","attempt":"1","next":"72"}}"#;
+    let none = r#"{"door":{"state":"unreached","outstanding":[],"wait":"2","push":false,"waiting":"0","attempt":"0"}}"#;
+    assert_eq!(ran_out, Ok(Some(waits.to_owned())));
+    assert_eq!(taken, Ok(Some(none.to_owned())));
+}
+
+/// A door's read finds the last hand at each key where a task waits in one read by their ids,
+/// however many keys wait, and reads no key where nothing waits any more.
+///
+/// Scenario: the runtime's door open at `agent/run`, its wait 2 seconds, two hands at once. Ana
+/// sends a task to each of `run/k0` to `run/k5` at 0; the courier rings them two at a time, and
+/// each hand runs out unanswered. The runtime reads its door at 30; then it takes the tasks at
+/// `run/k0` to `run/k3`, and reads its door again (§8.4, rules 4 and 8).
+///
+/// Expected behavior:
+/// - each read costs the store as many reads as the other, the six keys waiting or two, so the
+///   last hands are not read one key at a time;
+/// - the first reads the last hand at the six keys, the second at `run/k4` and `run/k5` alone.
+#[test]
+fn a_door_s_read_finds_the_last_hand_at_the_keys_that_wait_in_one_read() {
+    let (mut world, registration, _) = opened("door-read-keys");
+    let keys: Vec<String> = (0..6).map(|n| format!("run/k{n}")).collect();
+    let tasks: Vec<Id> = (keys.iter())
+        .map(|key| sent_at(&mut world, 0, key))
+        .collect();
+    let rang: usize = [10, 13, 16, 19, 22]
+        .map(|now| rung(&world, now).len())
+        .iter()
+        .sum();
+    assert_eq!(rang, 6);
+    world.at(30);
+    let _ran_out = world.react();
+    let six = last_hands_read(&world, &registration, &keys);
+    for (key, task) in keys.iter().zip(&tasks).take(4) {
+        let took = world.act("runtime", Some(at(key)), take(&task.0));
+        assert!(took.is_ok(), "{took:?}");
+    }
+
+    let two = last_hands_read(&world, &registration, &keys);
+
+    assert_eq!(six.0, two.0);
+    assert_eq!(six.1, keys);
+    assert_eq!(two.1, keys[4..].to_vec());
+}
+
+/// The reads the runtime's read of its door costs the store, and the keys among `keys` whose last
+/// hand it read.
+fn last_hands_read(world: &World, registration: &Id, keys: &[String]) -> (usize, Vec<String>) {
+    let store = world.machine.store();
+    let (before, _) = (store.reads(), store.facts_read());
+    let seen = viewed(world, "runtime", &read("agent/run", &registration.0));
+    assert!(matches!(&seen, Ok(Some(_))), "{seen:?}");
+    let (reads, facts) = (store.reads() - before, store.facts_read());
+    let ended: Vec<Id> = (keys.iter())
+        .map(|key| munus_machine::spell::door::ended_key(registration, &at(key)))
+        .collect();
+    let read: Vec<String> = (keys.iter().zip(&ended))
+        .filter(|(_, id)| facts.contains(id))
+        .map(|(key, _)| key.clone())
+        .collect();
+    (reads, read)
 }
