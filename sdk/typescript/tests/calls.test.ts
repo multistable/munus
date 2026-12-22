@@ -437,3 +437,28 @@ test("a loop that reuses one object sends each of its states", async () => {
   );
   assert.deepEqual(texts, [{ n: 1 }, { n: 2 }, { n: 3 }]);
 });
+
+/**
+ * An act's `id`, where one is given, is a text: any other is refused before anything is sent, and
+ * never replaced by one the client makes.
+ *
+ * Scenario: ana sends bo an act whose `id` is the number 5, as a caller without the types may.
+ *
+ * Expected behavior:
+ * - it throws `RangeError`, naming `id`;
+ * - no task waits at bo's seat.
+ */
+test("an act's id that is not a text is refused before it is sent", async () => {
+  const [ana, from] = await registered(server(), "ana");
+  const [, to] = await registered(server(), "bo");
+  const id: unknown = 5;
+
+  const refusal = await ana
+    // @ts-expect-error an id that is a number, as a caller without the types may give it (TS2322)
+    .act({ id, act: "send", as: { seat: from }, declared: [to], content: "status?" })
+    .catch((error: unknown) => error);
+
+  assert.ok(refusal instanceof RangeError, String(refusal));
+  assert.match(refusal.message, /`id`/u);
+  assert.equal(await unattended(server(), to), "0");
+});

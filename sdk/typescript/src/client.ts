@@ -99,18 +99,42 @@ export class Client {
 
   /**
    * Sends `act`, as the wire spells it, and answers its receipt. An act with no `id` is given one
-   * first, which every attempt sends. Throws `TypeError` or `Refused` (`malformed`) for an act
+   * first, which every attempt sends; one whose `id` is not a text is refused, `RangeError`,
+   * before anything is sent. Throws `TypeError` or `Refused` (`malformed`) for an act
    * that has no digest (`digestOf`), before anything is sent. The act is read once, at the call:
    * what is sent and what is hashed are what it held then (`sendable`).
    */
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's act as JSON gives it, whose open names the rule reads as mutable
   async act(act: Unnamed | Fields, options: CallOptions = {}): Promise<Receipt> {
     const { id: named, ...rest } = act;
-    const id = typeof named === "string" ? named : `c-${minted()}`;
+    if (named !== undefined && typeof named !== "string") {
+      throw new RangeError(
+        `an act's \`id\` is a text where one is given; this one is a ${typeof named}`,
+      );
+    }
+    const id = named ?? `c-${minted()}`;
     const { body, digest } = sendable({ id, ...rest });
     const where = { server: this.server, space: this.space, principal: this.principal };
     const retry = new Retry({ ...where, id, digest: await digest, body });
     return this.#kept(retry, false, options.signal);
+  }
+
+  /**
+   * Sends `retry` again, byte for byte, under its id, and answers the act's receipt: what an
+   * `Unsure` asks for, as often as it takes, since the act lands once. A retry may have been sent
+   * before, by this client or another, so it is sent as an act that may have landed: only its
+   * receipt, or the plane's refusal, makes it sure. Throws `RangeError`, before anything is sent,
+   * for a retry kept for another server, space or principal than this client's.
+   */
+  async again(retry: Retry, options: CallOptions = {}): Promise<Receipt> {
+    const ours = [this.server, this.space, this.principal];
+    if (
+      [retry.server, retry.space, retry.principal].some((field, index) => field !== ours[index])
+    ) {
+      throw new RangeError("a retry is sent again only to its own server, space and principal");
+    }
+    const answered = await this.#kept(retry, true, options.signal);
+    return answered;
   }
 
   /** Sends `retry`, which may have landed before where `landed` says, and keeps the hold it began. */
