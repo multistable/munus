@@ -5,11 +5,12 @@
 //! store refuses as of a stale era or as a fact made twice, which fail; and an act that stops,
 //! where the store is not the one the anchor vouches for: restored under another era, or a space
 //! the anchor holds no generation of. A call the head moves under at every try, in `overtaken`;
-//! the anchor written once a block, in `blocks`.
+//! the anchor written once a block, in `blocks`; one writer at a time in a space, in `queued`.
 
 mod blocks;
 mod faulted;
 mod overtaken;
+mod queued;
 
 use std::collections::BTreeMap;
 

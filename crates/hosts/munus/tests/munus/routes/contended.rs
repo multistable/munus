@@ -108,7 +108,8 @@ fn an_act_overtaken_at_every_decision_is_answered_503_and_lands_once_when_sent_a
 /// Expected behavior:
 /// - every send is answered its receipt, naming its own id;
 /// - each sender's seat holds four tasks unattended: every act landed once;
-/// - the server told its host of no fault.
+/// - the server told its host of nothing: one write of the space at a time, so no act was
+///   overtaken and answered `unavailable`, and none is a fault.
 #[test]
 fn many_senders_at_once_land_every_act_exactly_once_and_none_is_a_fault() {
     let senders: Vec<String> = (0..SENDERS).map(|one| format!("s{one}")).collect();
@@ -157,4 +158,5 @@ fn many_senders_at_once_land_every_act_exactly_once_and_none_is_a_fault() {
         !told.iter().any(|failed| matches!(failed, Failed::Fault(_))),
         "{told:?}"
     );
+    assert!(told.is_empty(), "{told:?}");
 }
