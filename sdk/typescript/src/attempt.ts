@@ -453,14 +453,16 @@ function refusal(answered: Answered): boolean {
 /**
  * What a read's or a signal's answer says, `answered`: what it answered, or why the call is tried
  * again. Throws `Refused`, `NotTheShape` or `Unauthenticated` where the answer decides the call;
- * a first 401 is tried again at once, as `again`, its `renewed`.
+ * a first 401 is tried again at once, as `again`, its `renewed`. A 200 is an answer only where its
+ * body is a JSON object, as every answer of the wire is; any other body is `NotTheShape`.
  */
 function read(
   answered: Answered,
   renewed: boolean,
 ): { readonly answer: unknown } | { readonly why: string; readonly again?: true } {
   const { status, problem, answer, text } = answered;
-  if (status === 200 && problem === undefined && answer !== undefined) {
+  const object = typeof answer === "object" && answer !== null && !Array.isArray(answer);
+  if (status === 200 && problem === undefined && object) {
     return { answer };
   }
   if (status === 401) {
