@@ -87,14 +87,15 @@ def test_a_retry_kept_as_json_is_the_retry_it_was():
     assert Retry.from_json(retry.to_json()) == retry
 
 
-def busy(seconds: int) -> bytes:
-    """A whole answer `busy`, 503, of the code `transient`, that asks for a pause of `seconds`."""
+def busy(seconds: int | str) -> bytes:
+    """A whole answer `busy`, 503, of the code `transient`, that asks for a pause of `seconds`,
+    its head written as Latin-1, as `http.client` reads it."""
     body = json.dumps({"status": 503, "code": "transient", "reason": "busy"}).encode()
     head = (
         "HTTP/1.1 503 Service Unavailable\r\ncontent-type: application/problem+json\r\n"
         f"retry-after: {seconds}\r\ncontent-length: {len(body)}\r\nconnection: close\r\n\r\n"
     )
-    return head.encode() + body
+    return head.encode("latin-1") + body
 
 
 def test_a_busy_answer_is_tried_again_no_sooner_than_its_retry_after_asks(server, seats):
@@ -121,6 +122,31 @@ def test_a_busy_answer_is_tried_again_no_sooner_than_its_retry_after_asks(server
     assert "seat" in seen, seen
     assert len(proxy.times) == 2
     assert proxy.times[1] - proxy.times[0] >= 1.0, proxy.times
+
+
+def test_a_retry_after_of_a_digit_that_is_not_ascii_asks_no_pause_and_the_act_comes_to_its_receipt(server, seats):
+    """A `Retry-After` that is not whole seconds written in ASCII digits asks for no pause, as one
+    written as a date does, and never raises: an act answered so is tried again and comes to its
+    receipt.
+
+    Scenario: ana registers again at her seat through a proxy that passes the act on and answers
+    it `busy`, its `Retry-After` a superscript two, a digit to Python that is no number to it.
+
+    Expected behavior:
+    - the act comes to its receipt, the one the first attempt landed;
+    - the proxy heard the act twice.
+    """
+    ana, from_, _ = seats
+    proxy = Proxy(server.api, lose=1)
+    proxy.instead = busy("\xb2")
+    client = Client(proxy.url, lambda: server.token, principal=ana, pause=0.01, longest=0.01)
+    try:
+        receipt = client.register(from_)
+    finally:
+        proxy.close()
+
+    assert isinstance(receipt["id"], str), receipt
+    assert len(proxy.bodies) == 2 and proxy.bodies[0] == proxy.bodies[1]
 
 
 def test_a_pause_asked_past_the_deadline_is_not_waited(server, seats):
