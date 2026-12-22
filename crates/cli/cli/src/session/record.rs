@@ -252,8 +252,8 @@ impl Session {
     /// # Errors
     ///
     /// [`Stopped::Refused`] with `server_not_plain`, `key`, the key the command resolved, never the
-    /// file's own field, and the server where it reads as a scheme, a host and a port and nothing
-    /// else ([`bare`]): no other text of the file.
+    /// file's own field, and the server where it reads as a scheme, a host of at most 253 of the
+    /// characters a plain host may have, and a port, and nothing else: no other text of the file.
     pub fn plain(&self, key: &str) -> Result<(), Stopped> {
         let Some(server) = self.unplain() else {
             return Ok(());
