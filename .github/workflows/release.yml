@@ -55,8 +55,11 @@ defaults:
 
 env:
   CARGO_TERM_COLOR: never
-  # No job but a publishing one reaches a registry of ours: npm's registry is
-  # an address that nothing listens on, and npm runs offline.
+  # No job but a publishing one reaches a registry of ours, with one
+  # exception: `client-npm` reads npm for the tools of the TypeScript
+  # client's lock, holding no credential and publishing nothing. Elsewhere
+  # npm's registry is an address that nothing listens on, and npm runs
+  # offline.
   npm_config_registry: http://127.0.0.1:9/
   npm_config_offline: "true"
   npm_config_update_notifier: "false"
@@ -279,6 +282,63 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  client-npm:
+    name: TypeScript client
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: node
+        name: Read the release's Node, exactly
+        run: echo "version=$(python3 -I packaging/package.py runtime node)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      # pnpm from its release's archive for this runner, checked against the
+      # SHA-256 committed beside its pin, as CI installs it; nothing cached.
+      - name: Install pnpm at its pin, from its release's archive, checked
+        run: |
+          version=$(python3 -I packaging/package.py pin pnpm)
+          sha256=$(python3 -I packaging/package.py checksum pnpm)
+          archive="$RUNNER_TEMP/pnpm.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --output "$archive" "https://github.com/pnpm/pnpm/releases/download/v$version/pnpm-linux-x64.tar.gz"
+          echo "$sha256  $archive" | sha256sum --check --strict --quiet
+          mkdir -p "$RUNNER_TEMP/pnpm" "$HOME/.local/bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/pnpm"
+          install -m 0755 "$(find "$RUNNER_TEMP/pnpm" -type f -name pnpm | head -n 1)" "$HOME/.local/bin/pnpm"
+          test "$(command -v pnpm)" = "$HOME/.local/bin/pnpm"
+          pnpm --version
+      # The client's tools, at the lock's versions and integrity, and no
+      # install script; the client itself depends on nothing.
+      - name: Install the client's tools from its lock
+        working-directory: sdk/typescript
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+          npm_config_offline: "false"
+        run: pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile
+      - name: Build the client
+        working-directory: sdk/typescript
+        run: pnpm run build
+      - name: Write the client's npm package, packed twice and compared, and its bill of materials
+        run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          python3 -I packaging/package.py client-npm --dist sdk/typescript/dist --out out
+          shasum -a 256 out/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-npm
+          path: |
+            out/*.tgz
+            out/*.cdx.json
+          if-no-files-found: error
+          retention-days: 14
+
   chooser:
     name: npm package that chooses
     needs: [plan, build]
@@ -448,7 +508,7 @@ jobs:
 
   digests:
     name: digests
-    needs: [build, crates, client, chooser, boms, image]
+    needs: [build, crates, client, client-npm, chooser, boms, image]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -524,6 +584,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: boms
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client-npm
           path: artefacts
       - name: Name the subjects and their bill of materials
         run: |
@@ -608,7 +672,7 @@ jobs:
 
   prove:
     name: run ${{ matrix.target }} by uvx and npx
-    needs: [plan, build, client, chooser]
+    needs: [plan, build, client, client-npm, chooser]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     permissions:
@@ -620,6 +684,7 @@ jobs:
       WHEEL: ${{ matrix.wheel }}
       PLATFORM_PACKAGE: ${{ matrix.npm }}
       CHOOSER: ${{ matrix.chooser }}
+      CLIENT_PACKAGE: ${{ matrix.client }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -648,6 +713,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: chooser
+          path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client-npm
           path: artefacts
       - name: Check the wheel against the one list of what it may hold, and PyPI's tag rule
         run: python3 -I packaging/package.py check-wheel "artefacts/$WHEEL"
@@ -680,13 +749,13 @@ jobs:
           uvx --from "twine==$twine" twine check --strict client/*.whl client/*.tar.gz
           uvx --from "check-wheel-contents==$contents" check-wheel-contents client/*.whl
           uvx --offline --no-index --no-config --isolated --from client/*.whl python -I packaging/package.py installed
-      - name: Publish the platform's npm package and the package that chooses as a dry run, as `publish-npm` publishes them, with no registry
+      - name: Publish the platform's npm package, the package that chooses and the TypeScript client as a dry run, as `publish-npm` publishes them, with no registry
         run: |
           # The tag and each file's argument as `publish-npm` gives them; no
           # provenance, which needs a publishing run's identity. npm reads the
           # files alone, and its registry is an address nothing listens on.
           tag=$(python3 -I packaging/package.py npm-tag)
-          for file in "artefacts/$PLATFORM_PACKAGE" "artefacts/$CHOOSER"; do npm publish --dry-run --tag "$tag" "./$file"; done
+          for file in "artefacts/$PLATFORM_PACKAGE" "artefacts/$CHOOSER" "artefacts/$CLIENT_PACKAGE"; do npm publish --dry-run --tag "$tag" "./$file"; done
       - name: Run the program from the npm packages with npx, with no registry
         run: |
           npm --version
@@ -694,6 +763,19 @@ jobs:
           cd scratch
           npx --yes --package "../artefacts/$CHOOSER" --package "../artefacts/$PLATFORM_PACKAGE" -- munus describe | tee ../npx.txt
           python3 -I ../packaging/package.py answer ../npx.txt
+      # The client as a person installs it, from its package alone: it
+      # depends on nothing, so npm asks no registry. It runs against the
+      # program of this platform's package, named by `MUNUS_BIN`.
+      - name: Install the TypeScript client from its npm package, with no registry, and run it against the platform's program
+        run: | # zizmor: ignore[adhoc-packages] the package just packed is the subject, installed from its file offline
+          mkdir program consumer
+          tar -xzf "artefacts/$PLATFORM_PACKAGE" -C program
+          cd consumer
+          npm init --yes > /dev/null
+          npm install --offline --ignore-scripts --no-audit --no-fund "../artefacts/$CLIENT_PACKAGE"
+          cp ../packaging/npm/client.mjs .
+          MUNUS_BIN="$(cd ../program/package/bin && pwd)/munus" node client.mjs | tee ../client.txt
+          python3 -I ../packaging/package.py answer --command client ../client.txt
 
   prove-musl:
     name: run ${{ matrix.target }} by uvx and npx on Alpine
@@ -950,6 +1032,10 @@ jobs:
         with:
           name: chooser
           path: artefacts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client-npm
+          path: artefacts
       - name: Check the signed approval, and what this job uploads against the signed sums
         env:
           APPROVAL: ${{ inputs.approval }}
@@ -963,8 +1049,9 @@ jobs:
           npm_config_offline: "false"
         run: |
           python3 -I packaging/package.py npm-can-publish "$(npm --version)"
-          # Every platform's package first, the package that chooses last, so
-          # that the package that chooses never installs without its platforms.
+          # Every platform's package first, then the package that chooses, so
+          # that it never installs without its platforms; the TypeScript
+          # client last, which depends on nothing.
           order=$(python3 -I packaging/package.py npm-order --within artefacts)
           mapfile -t files <<< "$order"
           python3 -I packaging/published.py npm "${files[@]}" > left.txt
@@ -1253,6 +1340,7 @@ jobs:
       TAG: ${{ fromJSON(needs.plan.outputs.names).tag }}
       VERSION: ${{ fromJSON(needs.plan.outputs.names).version }}
       CHOOSER: ${{ fromJSON(needs.plan.outputs.names).chooser }}
+      CLIENT: ${{ fromJSON(needs.plan.outputs.names).client }}
       REPOSITORY: ${{ fromJSON(needs.plan.outputs.names).repository }}
       WORKFLOW: ${{ github.repository }}/.github/workflows/release.yml
       npm_config_registry: https://registry.npmjs.org/
@@ -1304,5 +1392,23 @@ jobs:
           npm init --yes > /dev/null
           # The package just published, installed as a person installs it,
           # so that npm checks what the registry signed.
-          npm install --ignore-scripts "$CHOOSER@$VERSION"
+          npm install --ignore-scripts "$CHOOSER@$VERSION" "$CLIENT@$VERSION"
           npm audit signatures
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: client-npm
+          path: client-npm
+      - name: The TypeScript client on npm is the signed package, under its dist-tag, and both its entries import
+        run: |
+          file=$(python3 -I packaging/package.py matrix | python3 -c 'import json,sys; print(json.load(sys.stdin)["include"][0]["client"])')
+          signed="sha512-$(openssl dgst -sha512 -binary "client-npm/$file" | base64 -w0)"
+          held=$(npm view "$CLIENT@$VERSION" dist.integrity)
+          test "$held" = "$signed" || { echo "npm holds $CLIENT@$VERSION as $held, and the signed package is $signed"; exit 1; }
+          tag=$(python3 -I packaging/package.py npm-tag)
+          test "$(npm view "$CLIENT@$tag" version)" = "$VERSION" || { echo "npm's dist-tag $tag of $CLIENT is not $VERSION"; exit 1; }
+          if [ "$tag" != latest ] && [ "$(npm view "$CLIENT@latest" version)" = "$VERSION" ]; then
+            echo "npm's dist-tag latest of $CLIENT is the pre-release $VERSION"
+            exit 1
+          fi
+          cd audit
+          node --input-type=module -e 'await import(process.env.CLIENT); await import(`${process.env.CLIENT}/serve`);'

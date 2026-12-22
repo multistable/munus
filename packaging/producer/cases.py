@@ -13,7 +13,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import tomllib
 import warnings
 import zlib
 from pathlib import Path
@@ -22,9 +21,11 @@ from producer.image_cases import image_cases
 from producer.archives import archive, npm_package, tar_gz, write_zip
 from producer.bills import bill_crates, cut, differ, linked_crates, named_crates, steady_bom
 from producer.client_cases import client_cases
+from producer.client_npm import client_npm_manifest
+from producer.client_npm_cases import client_npm_cases
 from producer.binaries import meets_tags, stand_in_binary
 from producer.licences import build_licence_problems, build_licences, licences_of, lock_problems, locked
-from producer.registries import answer, image_problem, npm_can_publish, npm_order, same_major
+from producer.registries import answer, image_problem, npm_can_publish, npm_order
 from producer.release import BUILD_LOCK, NOTICES, POLICY, PROGRAM, ROOT, Release, UV_LOCK, licence_files, npm_tag, read_toml
 from producer.wheels import pypi_accepts, record_line, wheel, wheel_problems
 
@@ -157,9 +158,6 @@ def self_check(release: Release) -> None:
     results.append(("an arm64 macOS wheel tagged macosx_10_9 is refused", "promises 10.9" in meets({**mac, "wheel": ["macosx_10_9_arm64"]}, stand_in_binary(mac["target"]))))
     results.append(("a binary for another processor is refused", "is for `x86_64`" in meets(mac, stand_in_binary("x86_64-apple-darwin"))))
     results.append(("a Linux binary that loads a C library is refused", "loads a C library" in meets(linux, stand_in_binary(linux["target"], interpreter=True))))
-    pins = tomllib.loads((ROOT / "tools" / "xtask" / "Cargo.toml").read_text(encoding="utf-8"))["package"]["metadata"]["pins"]
-    results.append(("the release's Node is of the major that `node` pins in `tools/xtask/Cargo.toml`", same_major(release.node, pins["node"])))
-    results.append(("a release's Node of another major than the pin's, or of no version, is refused", same_major("26.0.0", "26.15.1") and not same_major("27.0.0", "26.15.1") and not same_major("26", "26.15.1")))
     results.append(("a pre-release is published under its word's dist-tag and a release under `latest`", [npm_tag(v) for v in ("2.0.0-alpha.3", "1.0.0-beta.2", "1.0.0-rc.1", "1.0.0")] == ["alpha", "beta", "rc", "latest"]))
     try:
         npm_tag("0.1.0+build.1")
@@ -190,8 +188,8 @@ def self_check(release: Release) -> None:
         results.append(("a bill is not written without the commit's time", True))
     order = npm_order(release)
     platforms = [release.npm_file(p["npm"]) for p in release.platforms]
-    results.append(("npm receives every platform's package once, then the package that chooses, last", order[:-1] == platforms and order[-1] == release.npm_file(PROGRAM)))
-    manifests = [release.platform_manifest(p) for p in release.platforms] + [release.chooser_manifest()]
+    results.append(("npm receives every platform's package once, then the package that chooses, then the TypeScript client, last", order == [*platforms, release.npm_file(PROGRAM), release.npm_file(release.npm_client)]))
+    manifests = [release.platform_manifest(p) for p in release.platforms] + [release.chooser_manifest(), client_npm_manifest(release)]
     template = (ROOT / "packaging" / "notices" / "notices.hbs").read_text(encoding="utf-8")
     results.append(("the notices' template keeps the standard library's and musl's own notices", "The Rust standard library (MIT OR Apache-2.0)" in template and "musl (MIT)" in template and "Copyright © 2005-2020 Rich Felker" in template))
     results.append(("the notices' template prints each licence's text as it is, unescaped", "{{{text}}}" in template and re.search(r"(?<!\{)\{\{text\}\}(?!\})", template) is None))
@@ -251,7 +249,7 @@ def self_check(release: Release) -> None:
     about = read_toml(ROOT / "packaging" / "notices" / "about.toml")
     results.append(("cargo-about accepts exactly the licences the policy admits", sorted(about["accepted"]) == sorted(allow)))
     results.append(("cargo-about reads exactly the release's targets, so the notices name what the released binaries link", sorted(about["targets"]) == sorted(p["target"] for p in release.platforms)))
-    results.append(("every npm package lists the notices among its files", all(NOTICES in m["files"] for m in manifests)))
+    results.append(("every npm package of the program lists the notices among its files, and the TypeScript client, which holds nothing of another's, its own licence files", all(NOTICES in m["files"] for m in manifests[:-1]) and manifests[-1]["files"] == ["dist", "LICENSE", "NOTICE"]))
     unnoticed = Release()
     try:
         archive(unnoticed, platform["target"], program, Path(tempfile.gettempdir()) / "unnoticed")
@@ -271,6 +269,7 @@ def self_check(release: Release) -> None:
     )
     results.extend(attestations(release))
     results.extend(client_cases(release))
+    results.extend(client_npm_cases(release))
     results.extend(image_cases(release))
     results.extend(loading())
     for what, passed in results:

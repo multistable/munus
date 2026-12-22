@@ -3,8 +3,10 @@
 The TypeScript client of [munus](https://github.com/multistable/munus) over its HTTP API: its calls, the wire's shapes as types, its reasons, its refusal and failures as errors, an act's digest, and `@munus/client/serve`, which starts munus for a test. It has no dependency, and runs on Node 22.24 or later.
 
 ```sh
-npm install @munus/client
+npm install @munus/client@alpha
 ```
+
+The release is a pre-release, published under the dist-tag `alpha`; `latest` names a placeholder with no code until a release without a pre-release part.
 
 ## A first test
 
@@ -56,6 +58,13 @@ test("ana sends bo a task, and bo answers it", async () => {
 <!-- end -->
 
 Two things end the program `serve` starts: `stop()`, which also removes the folder it ran in, or a normal exit of the process that started it. A process killed by a signal leaves it running, so a test stops it in its `after`.
+
+Installed from npm beside the client, the program is the package of this platform that `@munus/munus` chose; this line names it to `serve`, under npm and pnpm alike:
+
+```sh
+npm install --save-dev @munus/client@alpha @munus/munus@alpha
+export MUNUS_BIN="$(node -p 'require.resolve(`@munus/${process.platform}-${process.arch}/bin/munus`, { paths: [require.resolve("@munus/munus/package.json")] })')"
+```
 
 ## What each entry needs
 

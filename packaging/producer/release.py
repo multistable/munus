@@ -73,6 +73,12 @@ def read_toml(path: Path) -> dict:
         return tomllib.load(file)
 
 
+def pins() -> dict:
+    """`[package.metadata.pins]` of `tools/xtask/Cargo.toml`: each tool's one
+    version, the release's Node among them."""
+    return read_toml(ROOT / "tools" / "xtask" / "Cargo.toml")["package"]["metadata"]["pins"]
+
+
 class Release:
     """What `release.toml` and the workspace state, read once."""
 
@@ -83,9 +89,10 @@ class Release:
         self.project: str = release["pypi-project"]
         self.client: str = release["pypi-client-project"]
         self.scope: str = release["npm-scope"]
+        # The TypeScript client's word on npm: the package `<scope>/<word>`.
+        self.npm_client: str = release["npm-client"]
         self.platforms: list[dict] = release["platform"]
         self.exceptions: list[dict] = release.get("build-licence-exception", [])
-        self.node: str = release["node"]
         # The notices, when a command that packs is given them.
         self.notices: bytes | None = None
         self.python: str = release["python"]
@@ -152,8 +159,8 @@ class Release:
     def bundles(self) -> list[dict]:
         """Each bill of materials and the artefacts it describes: a platform's
         archive, wheel and npm package hold one program; each crate, the
-        package that chooses and the Python client are their own, the client's
-        wheel and source distribution one bundle."""
+        package that chooses and each client are their own, the Python
+        client's wheel and source distribution one bundle."""
         bundles = [
             {
                 "name": platform["target"],
@@ -168,6 +175,8 @@ class Release:
         chooser = self.npm_file(PROGRAM)
         bundles.append({"name": "npm", "subjects": [chooser], "bom": f"{chooser}.cdx.json"})
         bundles.append({"name": "client", "subjects": [self.client_wheel(), self.client_sdist()], "bom": self.client_bom()})
+        client = self.npm_file(self.npm_client)
+        bundles.append({"name": "client-npm", "subjects": [client], "bom": f"{client}.cdx.json"})
         return bundles
 
     def attestations(self, bundles: Path, subjects: Path, name: str | None = None) -> list[str]:
