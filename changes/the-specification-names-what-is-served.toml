@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["specification"]
+text = "§13 holds the served profile, a table generated from the server's own lists: each act whose form it reads, each signal and part of a registration it takes and each read it answers, with how many of the kit's vectors hold it and how many of those pass against the kernel and through the machine; it sets no floor and is no part of the conformance claim."

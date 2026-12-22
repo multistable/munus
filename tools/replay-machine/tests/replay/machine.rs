@@ -14,6 +14,8 @@
 //!   among them;
 //! - a `courier` that states a field beyond `do`;
 //! - an act that the replayer does not spell or aim;
+//! - a `door`, `card` or `reply` step that the replayer does not spell, in the words of its kind
+//!   (`door: …`, `card: …`, `reply: …`);
 //! - an act with a gate, which the machine does not rule, or one the replayer does not spell;
 //! - a `time` whose advance is no whole number of seconds;
 //! - a read of a thing that is no `<role>/<point>` or id, or that no party attends to read;

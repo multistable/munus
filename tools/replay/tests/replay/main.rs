@@ -4,8 +4,8 @@
 //! that no answer shows for three steps; on the kernel's driver, against the tool's own vectors,
 //! the kit's first and what the ledger keeps; the kernel's keys of each fact, which answer as the
 //! driver answers over the floor; the committed schemas; what a run says; the floor
-//! under a run, the file of the vectors that pass; and what a seeded walk of the model and the
-//! kernel found beyond the kit, recorded from the model; and the walk itself.
+//! under a run, the file of the vectors that pass; the served profile; and what a seeded walk
+//! of the model and the kernel found beyond the kit, recorded from the model; and the walk itself.
 
 // The kernel's own tests name its crate `munus_kernel`; the ledger's laws, which `walk/laws.rs`
 // takes from them unchanged, are read here under that name.
@@ -23,6 +23,8 @@ mod form;
 mod kernel;
 #[cfg(test)]
 mod keys;
+#[cfg(test)]
+mod profile;
 #[cfg(test)]
 mod said;
 #[cfg(test)]

@@ -154,6 +154,44 @@ fn the_door_is_cargo_s_own_run_locked_so_a_lockfile_that_does_not_fit_stops_it()
     );
 }
 
+/// The cargo commands that `verify` starts in the runs of the test below, in their order.
+const STARTED: [&str; 34] = [
+    "cargo build -p munus-kernel --lib --target wasm32v1-none --message-format json --locked",
+    "cargo check --workspace --exclude munus-wire --all-targets --message-format json --locked",
+    "cargo clippy --workspace --all-targets --message-format json -- -D warnings",
+    "cargo clippy -p munus-wire --all-targets --message-format json -- -D warnings",
+    "cargo deny --offline --format json --config deny.toml check licenses bans sources",
+    "cargo doc --workspace --no-deps --message-format json --locked",
+    "cargo doc -p munus-wire --no-deps --message-format json --locked",
+    "cargo fetch --locked --offline",
+    "cargo fmt --all --check -- --color never --config-path /r/target/xtask/rustfmt.toml",
+    "cargo fmt -p munus-wire --check -- --color never --config-path /r/target/xtask/rustfmt.toml",
+    "cargo metadata --format-version 1 --filter-platform host-tuple --locked",
+    "cargo metadata --format-version 1 --no-deps",
+    "cargo nextest run --workspace --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --locked --config env.SNAPSHOTS=\"\"",
+    "cargo nextest run -p munus-wire --no-tests warn --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --locked --config env.SNAPSHOTS=\"\"",
+    "cargo package -p munus-wire --list --offline --allow-dirty --locked",
+    "cargo package -p munus-wire --offline --allow-dirty --locked",
+    "cargo run --quiet --message-format json -p munus-api-a2a --example extensions -- --check",
+    "cargo run --quiet --message-format json -p munus-api-a2a --example tables -- --check",
+    "cargo run --quiet --message-format json -p munus-cli --example words -- --check",
+    "cargo run --quiet --message-format json -p munus-wire --example reasons -- --check",
+    "cargo run --quiet --message-format json -p munus-wire --example schemas -- --check",
+    "cargo run --quiet --message-format json -p replay --example profile -- --check",
+    "cargo run --quiet --message-format json -p replay --example schema -- --check",
+    "cargo run --quiet --message-format json -p xtask --example copies -- --check",
+    "cargo run --quiet --message-format json -p xtask --example hubs -- --check",
+    "cargo run --quiet -p munus --locked -- config check --config /r/target/xtask/chart/directory-values.toml",
+    "cargo run --quiet -p replay -- --passed spec/passed.txt spec/vectors",
+    "cargo shear --offline --format json --locked",
+    "cargo shear --offline --format json -p munus-wire --locked",
+    "cargo test --doc --workspace --message-format json --locked --config env.SNAPSHOTS=\"\"",
+    "cargo test --doc -p munus-wire --message-format json --locked --config env.SNAPSHOTS=\"\"",
+    "cargo tree -p munus-wire -e features,normal,build,dev -i serde@1.0.0 -f {p} --prefix depth --locked",
+    "cargo tree -p munus-wire -e normal,build -f {p} {f} --prefix none --locked",
+    "cargo tree -p munus-wire -e normal,build,dev -f {p} {f} --prefix none --locked",
+];
+
 /// Every cargo that `verify` starts asserts the lockfile, but those whose module says why.
 ///
 /// Scenario: over a workspace with a crate that may be published, four runs
@@ -214,42 +252,5 @@ fn every_cargo_that_verify_starts_asserts_the_lockfile_but_those_whose_module_sa
         .iter()
         .flat_map(|fake| fake.lines("cargo "))
         .collect();
-    assert_eq!(
-        started.into_iter().collect::<Vec<_>>(),
-        [
-            "cargo build -p munus-kernel --lib --target wasm32v1-none --message-format json --locked",
-            "cargo check --workspace --exclude munus-wire --all-targets --message-format json --locked",
-            "cargo clippy --workspace --all-targets --message-format json -- -D warnings",
-            "cargo clippy -p munus-wire --all-targets --message-format json -- -D warnings",
-            "cargo deny --offline --format json --config deny.toml check licenses bans sources",
-            "cargo doc --workspace --no-deps --message-format json --locked",
-            "cargo doc -p munus-wire --no-deps --message-format json --locked",
-            "cargo fetch --locked --offline",
-            "cargo fmt --all --check -- --color never --config-path /r/target/xtask/rustfmt.toml",
-            "cargo fmt -p munus-wire --check -- --color never --config-path /r/target/xtask/rustfmt.toml",
-            "cargo metadata --format-version 1 --filter-platform host-tuple --locked",
-            "cargo metadata --format-version 1 --no-deps",
-            "cargo nextest run --workspace --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --locked --config env.SNAPSHOTS=\"\"",
-            "cargo nextest run -p munus-wire --no-tests warn --profile verify --config-file /r/tools/xtask/nextest.toml --tool-config-file xtask-store:/r/target/xtask/nextest-store.toml --user-config-file none --cargo-message-format json --locked --config env.SNAPSHOTS=\"\"",
-            "cargo package -p munus-wire --list --offline --allow-dirty --locked",
-            "cargo package -p munus-wire --offline --allow-dirty --locked",
-            "cargo run --quiet --message-format json -p munus-api-a2a --example extensions -- --check",
-            "cargo run --quiet --message-format json -p munus-api-a2a --example tables -- --check",
-            "cargo run --quiet --message-format json -p munus-cli --example words -- --check",
-            "cargo run --quiet --message-format json -p munus-wire --example reasons -- --check",
-            "cargo run --quiet --message-format json -p munus-wire --example schemas -- --check",
-            "cargo run --quiet --message-format json -p replay --example schema -- --check",
-            "cargo run --quiet --message-format json -p xtask --example copies -- --check",
-            "cargo run --quiet --message-format json -p xtask --example hubs -- --check",
-            "cargo run --quiet -p munus --locked -- config check --config /r/target/xtask/chart/directory-values.toml",
-            "cargo run --quiet -p replay -- --passed spec/passed.txt spec/vectors",
-            "cargo shear --offline --format json --locked",
-            "cargo shear --offline --format json -p munus-wire --locked",
-            "cargo test --doc --workspace --message-format json --locked --config env.SNAPSHOTS=\"\"",
-            "cargo test --doc -p munus-wire --message-format json --locked --config env.SNAPSHOTS=\"\"",
-            "cargo tree -p munus-wire -e features,normal,build,dev -i serde@1.0.0 -f {p} --prefix depth --locked",
-            "cargo tree -p munus-wire -e normal,build -f {p} {f} --prefix none --locked",
-            "cargo tree -p munus-wire -e normal,build,dev -f {p} {f} --prefix none --locked"
-        ]
-    );
+    assert_eq!(started.into_iter().collect::<Vec<_>>(), STARTED);
 }
