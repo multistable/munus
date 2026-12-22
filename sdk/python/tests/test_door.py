@@ -3,7 +3,8 @@
 passes the door's checks is answered with a reply, which munus reads; one that fails a check is
 answered with the refusal's status, which munus reads as no reply; each check refuses what it is
 for; and a wake's call, made where the runtime's card says it may be woken, passes the same checks
-and is answered `ok`."""
+and is answered `ok`; and a door whose clock gives no finite number raises, where a finite float
+reads a bell's time as a whole number does."""
 
 from __future__ import annotations
 
@@ -332,3 +333,78 @@ def test_each_check_refuses_what_it_is_for_in_a_call_munus_made(held):
         at(moment).bell(headers, body)
     with pytest.raises(CallStale):
         at(until + 1).call(headers, body)
+
+
+def rung(fields: dict[str, str]) -> tuple[dict[str, str], bytes]:
+    """The headers and body of a bell or a call of `fields`, as a server on a laptop rings it: no
+    token, and its body's digest."""
+    body = json.dumps(fields).encode()
+    digest = base64.b64encode(hashlib.sha256(body).digest()).decode()
+    return {"content-type": "application/json", "content-digest": f"sha-256=:{digest}:"}, body
+
+
+#: A bell and a wake's call, each counting until 1000 by the store's seconds, and how a door reads
+#: each.
+CAME = {
+    "bell": (
+        rung({"hand": "h1", "task": "task-1", "address": "review/k1", "attempt": "1", "counts_until": "1000"}),
+        Door.bell,
+    ),
+    "call": (
+        rung({"wake": "task-1", "address": "review/k1", "attempt": "1", "counts_until": "1000"}),
+        Door.call,
+    ),
+}
+
+
+#: Each way a door reads its clock: a bell and a call each by its own reader, and each through
+#: `came`, as a door that serves both at one URL reads them.
+CLOCKED = {
+    **CAME,
+    "came-bell": (CAME["bell"][0], Door.came),
+    "came-call": (CAME["call"][0], Door.came),
+}
+
+
+@pytest.mark.parametrize("now", [float("nan"), float("inf"), float("-inf")], ids=["nan", "inf", "-inf"])
+@pytest.mark.parametrize(("came", "read"), CLOCKED.values(), ids=CLOCKED)
+def test_a_door_whose_clock_gives_no_finite_number_raises_naming_it(came, read, now):
+    """A door's clock that gives no finite number is the caller's fault, not what came: the door
+    raises `ValueError` naming `now`, rather than read every bell as fresh, or every one stale.
+
+    Scenario: a door whose clock gives NaN, infinity or minus infinity reads a bell, then a wake's
+    call, each counting until 1000 and passing every other check, by its own reader and through
+    `came`.
+
+    Expected behavior:
+    - each read raises `ValueError`, its text naming `now` and what it gave, and no refusal of
+      the door.
+    """
+    headers, body = came
+
+    with pytest.raises(ValueError, match=r"`now` gave (nan|inf|-inf)") as raised:
+        read(Door(laptop, lambda: now), headers, body)
+
+    assert not isinstance(raised.value, DoorRefused)
+
+
+@pytest.mark.parametrize(("came", "read"), CAME.values(), ids=CAME)
+def test_a_door_whose_clock_gives_a_finite_float_admits_a_fresh_bell_and_refuses_a_stale_one(came, read):
+    """A clock that gives the time as a float, as `time.time` does, is a door's clock as a whole
+    number is.
+
+    Scenario: a door reads a bell, then a wake's call, each counting until 1000, its clock giving
+    999.5, then 1000.5.
+
+    Expected behavior:
+    - at 999.5 it passes, its `counts_until` read back;
+    - at 1000.5 it is stale: `BellStale` for the bell, `CallStale` for the call.
+    """
+    headers, body = came
+
+    fresh = read(Door(laptop, lambda: 999.5), headers, body)
+    with pytest.raises((BellStale, CallStale)) as stale:
+        read(Door(laptop, lambda: 1000.5), headers, body)
+
+    assert fresh["counts_until"] == "1000"
+    assert isinstance(stale.value, BellStale if read is Door.bell else CallStale)

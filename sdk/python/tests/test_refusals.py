@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """The wire's refusals as exceptions: each reason of the registry raises its own class, carrying
 the problem's code, reason, details and fix; a reason the registry does not know raises `Refused`;
-and the plane's refusals, live, raise theirs."""
+the plane's refusals, live, raise theirs; and a 200 that is no JSON object, answered in the
+server's place, is `NotTheShape` for a signal, a read or a wait, and leaves an act unsure."""
 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 
 import pytest
+from proxy import Proxy
 
-from munus_client import REASONS, REFUSALS, Refused, Unauthenticated
+from munus_client import REASONS, REFUSALS, NotTheShape, Refused, Unauthenticated, Unsure
 from munus_client.client import Client, refusal
 from munus_client.reasons import Closed, NotHolder, Undeclared
 
@@ -125,3 +128,82 @@ def test_a_call_with_a_token_the_server_does_not_take_is_unauthenticated(server)
 
     with pytest.raises(Unauthenticated):
         stranger.read_task("agent/ana", "task-1")
+
+
+def ok(body: bytes) -> bytes:
+    """A whole answer of status 200, its body `body`, of the type JSON."""
+    head = f"HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {len(body)}\r\n\r\n"
+    return head.encode() + body
+
+
+#: The bodies of a 200 that are JSON but no object: a number, a text, a boolean, an array, `null`.
+NO_OBJECT = [b"5", b'"x"', b"true", b"[]", b"null"]
+
+#: A call of each kind that `_call` makes, by a client and the seat it is made as: a signal, a
+#: read and a wait.
+NOT_ACTS: dict[str, Callable[[Client, str], object]] = {
+    "signal": lambda client, seat: client.signal({"cursor": {"as": {"seat": seat}, "task": "task-1"}}),
+    "read": lambda client, seat: client.read_task(seat, "task-1"),
+    "wait": lambda client, seat: client.wait_seat(seat, seconds=0),
+}
+
+
+@pytest.mark.parametrize("body", NO_OBJECT)
+@pytest.mark.parametrize("call", NOT_ACTS.values(), ids=NOT_ACTS)
+def test_a_200_that_is_no_object_is_not_the_shape_of_a_signal_a_read_or_a_wait(server, seats, call, body):
+    """A 200 with no problem whose body is no JSON object is no answer of the call: it raises
+    `NotTheShape`, of status 200 and that body, and the call is not made again.
+
+    Scenario: ana makes a signal, a read of a task, or a wait on her seat, through a proxy that
+    passes the call on and answers it in the server's place a 200 whose body is a number, a text,
+    a boolean, an array or `null`.
+
+    Expected behavior:
+    - the call raises `NotTheShape`, its status 200 and its body the one answered;
+    - the proxy took one call.
+    """
+    ana, seat, _ = seats
+    proxy = Proxy(server.api, lose=1)
+    proxy.instead = ok(body)
+    client = Client(proxy.url, lambda: server.token, principal=ana)
+    try:
+        with pytest.raises(NotTheShape) as raised:
+            call(client, seat)
+    finally:
+        proxy.close()
+
+    assert (raised.value.status, raised.value.body) == (200, body)
+    assert len(proxy.bodies) == 1
+
+
+@pytest.mark.parametrize("body", NO_OBJECT)
+def test_an_act_answered_200_that_is_no_object_is_unsure_and_its_retry_lands_once(server, seats, body):
+    """An act whose every answer is a 200 that is no JSON object is unsure, as one answered no
+    receipt is: it may have landed, so its retry is kept, and sent again it lands once.
+
+    Scenario: ana sends bo a task through a proxy that passes every call on and answers each in
+    the server's place a 200 whose body is a number, a text, a boolean, an array or `null`; then
+    the proxy passes answers again, and the retry is sent again through it.
+
+    Expected behavior:
+    - the send raises `Unsure`, whose retry holds the bytes the proxy passed, every attempt the
+      same;
+    - the retry sent again answers the receipt of its id;
+    - one task waits at bo's seat.
+    """
+    ana, seat, to = seats
+    proxy = Proxy(server.api, lose=10**6)
+    proxy.instead = ok(body)
+    client = Client(proxy.url, lambda: server.token, principal=ana, deadline=0.3, pause=0.01, longest=0.05)
+    try:
+        with pytest.raises(Unsure) as unsure:
+            client.send(seat, to, "status?")
+        proxy.lose = 0
+        retry = unsure.value.retry
+        receipt = client.again(retry)
+    finally:
+        proxy.close()
+
+    assert set(proxy.bodies) == {retry.body}
+    assert receipt["id"] == retry.id
+    assert server.unattended(to) == "1"
