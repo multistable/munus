@@ -8,7 +8,8 @@
 //! variable, then the line, where a flag gives it (`--server`, `--human`). The file is
 //! `MUNUS_PROFILE` where it is set, else `profile.toml` under `$XDG_CONFIG_HOME/munus`, else
 //! under `~/.config/munus`; a file at neither is no profile. It is read strictly: a TOML table of
-//! `server`, the URL `http://<host>:<port>`; `space`, the space a session's start reaches, as
+//! `server`, the URL `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine or a
+//! private network; `space`, the space a session's start reaches, as
 //! `MUNUS_SPACE` and `--space` name it too; `credential`, the command that prints a credential
 //! for the server, as a list of words, run with no shell; `credential_wait`, the most seconds that
 //! command runs; and `output`, `json` or `human`. A key of another name, a value of another kind, a
@@ -53,7 +54,7 @@ pub const SPACE: &str = "MUNUS_SPACE";
 const LONGEST: u64 = 1 << 16;
 
 /// What a server's URL takes, as a refusal says it.
-const URL: &str = "a URL `http://<host>:<port>`";
+const URL: &str = "a URL `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine or a private network";
 
 /// The keys of the file, in the order the page gives them.
 const KEYS: [&str; 5] = ["server", "space", CREDENTIAL, "credential_wait", "output"];

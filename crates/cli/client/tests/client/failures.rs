@@ -117,6 +117,34 @@ fn an_act_stopped_as_not_built_is_decided_and_hands_back_no_retry() {
     assert_eq!(server.rest().len(), 1);
 }
 
+/// An act answered 431, whatever its body, is decided and hands back no retry: a server answers a
+/// head past its bound before any route reads the call, so nothing of it was kept.
+///
+/// Scenario: a scripted server that answers 431 with an empty body, as hyper's own answer is, and
+/// would answer a second request with the act's receipt; the client sends the act `a1`, tried
+/// again as by default.
+///
+/// Expected behavior:
+/// - the act fails as an answer that is not the shape, of the status 431;
+/// - it may not have landed, and hands back no retry;
+/// - the server heard one request.
+#[test]
+fn an_act_answered_431_with_no_problem_is_decided_and_hands_back_no_retry() {
+    let server = Scripted::start(vec![
+        Step::Answer(431, String::new()),
+        Step::Answer(200, written(&receipt())),
+    ]);
+
+    let failure = client(server.address()).act(&space(), &act()).unwrap_err();
+
+    assert!(
+        matches!(failure.class(), Class::NotTheShape { status: 431, .. }),
+        "{failure:?}"
+    );
+    assert_eq!((failure.may_have_landed(), failure.retry()), (false, None));
+    assert_eq!(server.rest().len(), 1);
+}
+
 /// A token the server did not take fails every route unauthenticated, and an act so is not unsure.
 ///
 /// Scenario: a scripted server that answers 401, with no body, to every request; the client makes

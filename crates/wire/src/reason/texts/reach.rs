@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The texts of the reasons that the command line gives about how it reaches a served munus by its
-//! URL: no server named, no credential, none it could get, and one the server did not take. None
-//! quotes a credential: a credential is never shown.
+//! URL: no server named, one it cannot trust with the token, no credential, none it could get, and
+//! one the server did not take. None quotes a credential: a credential is never shown.
 
 /// What `no_server` says.
 pub(super) const NO_SERVER_MESSAGE: &str = "No server is named for the command to reach.";
@@ -9,6 +9,14 @@ pub(super) const NO_SERVER_MESSAGE: &str = "No server is named for the command t
 pub(super) const NO_SERVER: &str = "The line gives neither `--data`, for a development server on this machine, nor `--server`; `MUNUS_SERVER` is unset or empty; and the profile names no `server`, or there is no profile where `munus config show` looks for it.";
 /// What to do about `no_server`.
 pub(super) const NO_SERVER_FIX: &str = "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or name a development server's data directory with `--data`.";
+/// What `server_untrusted` says.
+pub(super) const SERVER_UNTRUSTED_MESSAGE: &str =
+    "The command did not call the server, because it cannot trust the server with the token.";
+/// The usual causes of `server_untrusted`.
+pub(super) const SERVER_UNTRUSTED: &str = "`in_clear`: the server is written `http://`, and its host is on the public internet, where the token would cross in clear. `certificate`: the server's certificate is not one this machine trusts for the server's host. It was issued by an authority the machine does not trust, it is for another host, or it is out of date; or the machine's trust could not be read. `handshake`: the server at that address speaks no TLS this client does (1.2 or 1.3), as a server speaking plain HTTP there does. In each, nothing was sent. This machine trusts the authorities in the keychain on macOS, in the certificate store on Windows, and in the system bundle or `SSL_CERT_FILE` on Linux.";
+/// What to do about `server_untrusted`.
+pub(super) const SERVER_UNTRUSTED_FIX: &str = "By `cause`: `in_clear`, name the server `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register` again; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.";
+
 /// What `no_credential` says.
 pub(super) const NO_CREDENTIAL_MESSAGE: &str =
     "The command has no credential for the server it reaches.";

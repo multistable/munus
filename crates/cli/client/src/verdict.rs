@@ -13,6 +13,10 @@ use crate::retry::Retry;
 /// The status of a stop as not built, which keeps nothing and meets the same stop when sent again.
 const NOT_BUILT: u16 = 501;
 
+/// The status of a head past a server's bound, which it answers before any route reads the call,
+/// whatever its body: hyper's own answer has none, and a proxy's may hold anything.
+const HEAD_TOO_LARGE: u16 = 431;
+
 /// Whether an act may have been recorded, by what the attempts made of it so far were answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Landed {
@@ -27,6 +31,7 @@ impl Landed {
     pub(crate) fn after(self, class: &Class) -> Self {
         match class {
             Class::Refused(problem) if undecided(problem) => Self::Maybe,
+            Class::NotTheShape { status, .. } if *status == HEAD_TOO_LARGE => self,
             Class::Transport(Transport::Dropped | Transport::Late) | Class::NotTheShape { .. } => {
                 Self::Maybe
             }
@@ -37,7 +42,8 @@ impl Landed {
                 | Transport::Unreached
                 | Transport::Refused
                 | Transport::Nowhere
-                | Transport::Unconnected,
+                | Transport::Unconnected
+                | Transport::Untrusted { .. },
             )
             | Class::Withheld(_) => self,
         }
@@ -55,7 +61,11 @@ impl Landed {
     pub(crate) fn unsure(self, class: &Class) -> bool {
         match class {
             Class::Refused(problem) if of_the_id(problem) => false,
-            Class::Refused(_) | Class::Unauthenticated | Class::Withheld(_) => self == Self::Maybe,
+            Class::NotTheShape { status, .. } if *status == HEAD_TOO_LARGE => self == Self::Maybe,
+            Class::Refused(_)
+            | Class::Unauthenticated
+            | Class::Transport(Transport::Untrusted { .. })
+            | Class::Withheld(_) => self == Self::Maybe,
             Class::Transport(_) | Class::NotTheShape { .. } => true,
         }
     }
@@ -103,7 +113,7 @@ mod tests {
     use wire::{Problem, Refusal, Text};
 
     use super::Landed;
-    use crate::failure::{Class, Transport, Withheld};
+    use crate::failure::{Class, Distrust, Transport, Withheld};
 
     /// The problem of an id under which another act is recorded, answered with `status`.
     fn conflict(status: u16) -> Class {
@@ -123,13 +133,16 @@ mod tests {
     /// Scenario: each failure that ends an act's call, where no attempt before it may have landed,
     /// then where one may have (§9, clause 3): a conflict of the id, under 409 and under 500; 401;
     /// other problems of 400, 404, 409 and 501; a problem of 500 and one of 503; one whose code is
-    /// `transient` under 429; an answer that is not the shape; each reason that no whole answer
-    /// came; and a retry withheld from another principal.
+    /// `transient` under 429; an answer that is not the shape, and a 431 that is no problem; each
+    /// reason that no whole answer came; a retry withheld from another principal; a call withheld
+    /// as it would go in clear; and a server over `https` not trusted, for its certificate and for
+    /// its handshake.
     ///
     /// Expected behavior:
     /// - a conflict under 409 leaves the act sure in both;
-    /// - 401, the other problems of 400 to 499, 501 and what the client withheld leave it sure
-    ///   where none before may have landed, and unsure where one may have;
+    /// - 401, the other problems of 400 to 499, 501, a 431 that is no problem, what the client
+    ///   withheld and a server not trusted leave it sure where none before may have landed, and
+    ///   unsure where one may have;
     /// - every other leaves it unsure in both.
     #[test]
     fn the_verdict_on_an_act_is_the_crate_s_table_row_by_row() {
@@ -142,6 +155,26 @@ mod tests {
             (refused(Refusal::pair(), 409), [false, true]),
             (refused(Refusal::internal_error(), 501), [false, true]),
             (Class::Withheld(Withheld::AnotherPrincipal), [false, true]),
+            (Class::Withheld(Withheld::InClear), [false, true]),
+            (
+                Class::NotTheShape {
+                    status: 431,
+                    said: "a problem was expected".to_owned(),
+                },
+                [false, true],
+            ),
+            (
+                Class::Transport(Transport::Untrusted {
+                    cause: Distrust::Certificate,
+                }),
+                [false, true],
+            ),
+            (
+                Class::Transport(Transport::Untrusted {
+                    cause: Distrust::Handshake,
+                }),
+                [false, true],
+            ),
             (conflict(500), [true, true]),
             (refused(Refusal::internal_error(), 500), [true, true]),
             (refused(Refusal::internal_error(), 503), [true, true]),

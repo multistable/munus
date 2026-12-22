@@ -37,7 +37,7 @@ use wire::{Open, Reason, Refusal};
 
 use self::give::{Given, chosen, give_back};
 use self::held::Held;
-use self::munus::{Missed, Munus, Says, says};
+use self::munus::{Away, Missed, Munus, Says, says};
 use self::state::State;
 use crate::Agent;
 
@@ -113,18 +113,22 @@ impl Fronted {
     }
 
     /// Waits after a call to munus that came to nothing, `tries` in a row: from a second, twice
-    /// as long each time, thirty at most, munus's own `Retry-After` the least; says once that
-    /// munus is out of reach, however long it stays so.
+    /// as long each time, thirty at most, munus's own `Retry-After` the least; says once why, that
+    /// munus is out of reach or not trusted with the token, however long it stays so.
     ///
     /// # Errors
     ///
     /// That the front stopped.
-    pub(crate) async fn away(&self, asked: Duration, tries: u32) -> Result<(), String> {
+    pub(crate) async fn away(&self, asked: Duration, tries: u32, why: Away) -> Result<(), String> {
         if !self.away.swap(true, Ordering::SeqCst) {
-            self.fail(
-                Failure::Unsure,
-                "munus is out of reach: the front keeps its state and tries again",
-            );
+            let why = match why {
+                Away::Unreached => "munus is out of reach".to_owned(),
+                Away::Untrusted(cause) => format!(
+                    "munus is not trusted with the token, `server_untrusted`, its cause `{cause}`"
+                ),
+            };
+            let note = format!("{why}: the front keeps its state and tries again");
+            self.fail(Failure::Unsure, &note);
         }
         self.paused(backoff(asked, tries)).await
     }
@@ -358,9 +362,9 @@ async fn attend(front: Arc<Fronted>) -> Why {
         }
         match waited {
             Ok(tasks) => passes::pass(&front, &held, tasks).await,
-            Err(Missed::Later(pause)) => {
+            Err(Missed::Later(pause, why)) => {
                 tries = tries.saturating_add(1);
-                let _ = front.away(pause, tries).await;
+                let _ = front.away(pause, tries, why).await;
             }
             Err(Missed::Refused(refusal)) if says(&refusal) == Says::Limited => {
                 front.untaken("the seat", "its wait", &refusal);
@@ -421,9 +425,9 @@ async fn read_until(front: &Fronted, of: wire::Thing) -> Option<wire::Seen> {
     loop {
         match front.munus.read(of.clone()).await {
             Ok(seen) => return seen,
-            Err(Missed::Later(pause)) => {
+            Err(Missed::Later(pause, why)) => {
                 tries = tries.saturating_add(1);
-                front.away(pause, tries).await.ok()?;
+                front.away(pause, tries, why).await.ok()?;
             }
             Err(Missed::Ended(refusal)) => {
                 front.end(refusal);

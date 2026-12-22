@@ -2866,6 +2866,36 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "server_untrusted"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "cause": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "cause"
+            ]
+          }
+        }
+      }
     }
   ],
   "title": "Problem",
@@ -3459,6 +3489,11 @@
           "type": "string",
           "const": "plan_ended",
           "description": "The apply names a plan that no longer waits."
+        },
+        {
+          "type": "string",
+          "const": "server_untrusted",
+          "description": "The command did not call the server, because it cannot trust the server with the token."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

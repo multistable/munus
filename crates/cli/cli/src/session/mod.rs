@@ -98,8 +98,9 @@ pub(crate) fn ran(
 /// session`, which lists the unsure acts, for an id that `again` finds no act kept under
 /// (`nothing_to_send_again`); and, for
 /// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
-/// saying that instant; and for `plan_ended`, what [`acts::waits::after_ended`] offers of its
-/// `state`, with no read of a gated act to offer.
+/// saying that instant; for `plan_ended`, what [`acts::waits::after_ended`] offers of its
+/// `state`, with no read of a gated act to offer; and for `server_untrusted`, its description,
+/// which says each cause's move, where the leaf's help names none.
 fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error> {
     let detail = |key: &str| {
         refusal
@@ -127,6 +128,10 @@ fn following(path: &str, refusal: &Refusal) -> Result<Option<NextAction>, Error>
                 None => None,
             }
         }
+        (wire::Open::Known(Reason::ServerUntrusted), _) => Some(NextAction::new(
+            Text::new("munus describe server_untrusted")?,
+            Text::new("Show each cause of `server_untrusted` and what mends it")?,
+        )),
         (wire::Open::Known(Reason::PlanEnded), _) => match detail("state") {
             Some(state) => acts::waits::after_ended(None, state)?.into_iter().next(),
             None => None,
