@@ -9,23 +9,25 @@
 //! holds the token, which is the client's own. It holds the act's bytes whole,
 //! its content among them, so its `Debug` leaves them out.
 
-use std::borrow::Cow;
 use std::fmt;
 
 use serde::{Deserialize, Serialize, Serializer};
 use wire::{Act, Digest, Receipt, Text};
 
-use crate::server::Server;
+use crate::server::{Server, Uncallable};
 
 /// The literal retry of an act: its server, the principal it was made by, its space, its id and the bytes it was first sent as, which a retry sends again.
 ///
-/// It is written as one JSON object of those five, `server`, the URL of the
-/// [`Server`], `principal`, left out where the client stated none, `space`, `id` and `body`, the bytes as a text, so
-/// that a command can print it as its next action and a later process can read
-/// it back and send it with [`Client::again`](crate::Client::again). It never
-/// holds the token. A text is refused whose `server` is no URL a client calls,
-/// whose `body` is not an act, or is an act of another id than `id`; a field
-/// that this version does not know is ignored.
+/// It is written as the wire's [`wire::Retry`], the shape every client keeps
+/// (`retry.v1`): one JSON object of those five, `server`, the URL of the
+/// [`Server`] in its one written form, `principal`, left out where the client
+/// stated none, `space`, `id` and `body`, the bytes as a text, so that a
+/// command can print it as its next action and a later process, of any
+/// client, can read it back and send it with
+/// [`Client::again`](crate::Client::again). It never holds the token. A text
+/// is refused whose `server` is no URL a client calls, whose `body` is not an
+/// act, or is an act of another id than `id`; a field that this version does
+/// not know is ignored, as the digest a client of an earlier release kept.
 ///
 /// It holds the act whole, the message's content among it: written, it is as
 /// private as the message, so a command shows it only where the message
@@ -53,7 +55,7 @@ use crate::server::Server;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, PartialEq, Eq, Deserialize)]
-#[serde(try_from = "Written<'static>")]
+#[serde(try_from = "wire::Retry")]
 pub struct Retry {
     server: Server,
     principal: Option<Text>,
@@ -63,31 +65,16 @@ pub struct Retry {
     digest: Digest<Act>,
 }
 
-/// A retry as it is written and read: what it names, without the digest, which its bytes give.
-#[derive(Serialize, Deserialize)]
-struct Written<'a> {
-    /// The URL of the server the act was sent to.
-    server: Cow<'a, Server>,
-    /// The principal it was made by, where its client stated one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    principal: Option<Cow<'a, Text>>,
-    /// The space it was sent to.
-    space: Cow<'a, Text>,
-    /// Its id.
-    id: Cow<'a, Text>,
-    /// The bytes it was first sent as.
-    body: Cow<'a, str>,
-}
-
 impl Serialize for Retry {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        Written {
-            server: Cow::Borrowed(&self.server),
-            principal: self.principal.as_ref().map(Cow::Borrowed),
-            space: Cow::Borrowed(&self.space),
-            id: Cow::Borrowed(&self.id),
-            body: Cow::Borrowed(&self.body),
-        }
+        let text = |text: &str| Text::new(text).map_err(serde::ser::Error::custom);
+        wire::Retry::new(
+            text(&self.server.to_string())?,
+            self.principal.clone(),
+            self.space.clone(),
+            self.id.clone(),
+            text(&self.body)?,
+        )
         .serialize(serializer)
     }
 }
@@ -105,24 +92,20 @@ impl fmt::Debug for Retry {
     }
 }
 
-impl TryFrom<Written<'static>> for Retry {
+impl TryFrom<wire::Retry> for Retry {
     type Error = String;
 
-    fn try_from(written: Written<'static>) -> Result<Self, String> {
-        let body = written.body.into_owned();
+    /// Returns the retry that the wire's `kept` holds, its server read as a [`Server`] and its digest taken from its body, which the wire read as an act of its id.
+    fn try_from(kept: wire::Retry) -> Result<Self, String> {
+        let server: Server = (kept.server.as_str().parse())
+            .map_err(|said: Uncallable| said.to_string())?;
+        let body = kept.body.as_str().to_owned();
         let (id, digest) =
             named(&body).map_err(|said| format!("the retry's `body` is not an act: {said}"))?;
-        if id != *written.id {
-            return Err(format!(
-                "the retry's `body` is the act `{}`, and its `id` is `{}`",
-                id.as_str(),
-                written.id.as_str()
-            ));
-        }
         Ok(Self {
-            server: written.server.into_owned(),
-            principal: written.principal.map(Cow::into_owned),
-            space: written.space.into_owned(),
+            server,
+            principal: kept.principal,
+            space: kept.space,
             id,
             body,
             digest,
