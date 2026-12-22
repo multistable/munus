@@ -20,8 +20,9 @@
  * `JSON.stringify` leaves out, is left out here too.
  *
  * The digest takes a value only where its canonical form is that of what `JSON.stringify` sends for
- * it, read back (`valued`): any other, a `Date`, a list with a hole, an instance of a class, has no
- * digest, and raises `TypeError` naming where it is, before anything is hashed.
+ * it, read back, and whose texts are well formed (`valued`): any other, a `Date`, a list with a
+ * hole, an instance of a class, a lone surrogate, has no digest, and raises `TypeError` naming where
+ * it is, before anything is hashed. Numbers alone raise the wire's refusal.
  */
 
 import { Refused } from "./errors.ts";
@@ -126,12 +127,17 @@ export function isValue(value: unknown): value is Value {
 /**
  * Throws `TypeError` where `value`, found at `at`, is no value of JSON as the digest takes one,
  * whose canonical form is that of what `JSON.stringify` sends for it, read back. A value is `null`,
- * a boolean, a number or a text; a list, an `Array` with no hole, each item a value; or a plain
- * object, of a literal or with no prototype, each own enumerable key holding a value, or
+ * a boolean, a number or a well-formed text, holding no lone surrogate, which the wire's reader
+ * refuses; a list, an `Array` with no hole, each item a value; or a plain
+ * object, of a literal or with no prototype, each own enumerable key well formed and holding a
+ * value, or
  * `undefined`, which is left out as `JSON.stringify` leaves it. Neither a list nor an object has a
  * `toJSON` that `JSON.stringify` would call, nor a field read by a getter.
  */
 function valued(value: unknown, at: string): asserts value is Value {
+  if (typeof value === "string" && !value.isWellFormed()) {
+    throw unsent(at, "a text that is not well formed, holding a lone surrogate");
+  }
   if (["boolean", "number", "string"].includes(typeof value) || value === null) {
     return;
   }
@@ -153,6 +159,9 @@ function valued(value: unknown, at: string): asserts value is Value {
     throw unsent(at, "an instance of a class, not a plain object, which JSON sends as it chooses");
   }
   for (const key of Object.keys(value)) {
+    if (!key.isWellFormed()) {
+      throw unsent(`${at}[${JSON.stringify(key)}]`, "a key that is not well formed");
+    }
     const item = field(value, key, `${at}.${key}`);
     if (item !== undefined) {
       valued(item, `${at}.${key}`);

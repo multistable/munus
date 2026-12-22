@@ -526,7 +526,7 @@ async function sent(act: Act): Promise<string> {
  * a `Date`; an instance of a class with a `toJSON`, and of one without, an `Error`; a `Map`; a boxed number; a list
  * with a hole; a list holding `undefined`; a list with a `toJSON` of its own; an object with no
  * prototype; an object with a getter; an object with a text key named `toJSON` holding a text; a
- * bigint; a function.
+ * text, and a key, holding a lone surrogate; a bigint; a function.
  *
  * Expected behavior:
  * - each act's digest is refused with `TypeError`, or is the digest of the act `JSON.stringify`
@@ -558,6 +558,8 @@ test("a value json sends otherwise than it holds is refused, or hashed as it is 
       },
     },
     "a text key named toJSON": { toJSON: "text" },
+    "a text with a lone surrogate": "a\uD800b",
+    "a key with a lone surrogate": { "\uDC00": 1 },
     "a bigint": 1n,
     "a function": (): number => 1,
   };
@@ -602,4 +604,32 @@ test("an act holding a date in an open arm has no digest", async () => {
     assert.match(error.message, /`act\.capacity\.lock`/u);
     return true;
   });
+});
+
+/**
+ * A text or a key that is not well formed, holding a lone surrogate, has no digest: it raises
+ * `TypeError` naming where it is, never the wire's refusal, whose words for it are the reader's.
+ *
+ * Scenario: ana's send to bo holding, in an open arm, a text with a lone high surrogate, and then
+ * an object whose key is a lone low surrogate.
+ *
+ * Expected behavior:
+ * - each digest is refused with `TypeError`, whose message names `act.capacity.held`, the text's
+ *   place, then that place and the key as `JSON.stringify` escapes it, `["\udc00"]`.
+ */
+test("a text or a key that is not well formed has no digest", async () => {
+  const held: readonly unknown[] = ["a\uD800b", { "\uDC00": 1 }];
+
+  const named = await Promise.all(
+    held.map(async (value: unknown) => {
+      try {
+        await digestOf(holding(value));
+      } catch (error) {
+        return error instanceof TypeError ? error.message.split(" has no digest")[0] : error;
+      }
+      return "hashed";
+    }),
+  );
+
+  assert.deepEqual(named, ["`act.capacity.held`", '`act.capacity.held["\\udc00"]`']);
 });
