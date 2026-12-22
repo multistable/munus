@@ -15,6 +15,7 @@ import { test } from "node:test";
 import { digestOfPlan } from "../src/digest.ts";
 import { refused } from "../src/errors.ts";
 import type { Receipt } from "../src/wire/receipt.ts";
+import type { Seen } from "../src/wire/seen.ts";
 import { registered, served, unattended } from "./served.ts";
 
 const server = served();
@@ -84,6 +85,37 @@ test("a plan is read and applied by the digest of the form its read shows", asyn
       [cy, true],
     ],
   );
+});
+
+/**
+ * What is applied is the form that was read: `applyRead` hashes the form it is given, so a read
+ * whose form was altered after it came names another plan, which the plane refuses, and nothing is
+ * sent.
+ *
+ * Scenario: ana, bo and cy each register at their own seat; ana plans `status?` to bo and cy as a
+ * list and reads its gated act; she applies that read with the list of its form reversed (§5).
+ *
+ * Expected behavior:
+ * - the apply throws `Refused`, `plan_digest`;
+ * - nothing waits at bo's seat or at cy's.
+ */
+test("an apply of a read whose form was altered is refused plan_digest, sending nothing", async () => {
+  const [ana, from] = await registered(server(), "ana");
+  const [, bo] = await registered(server(), "bo");
+  const [, cy] = await registered(server(), "cy");
+  const planned = await ana.send(from, [bo, cy], "status?", { plan: true });
+  const seen = await ana.readGated(from, gatedOf(planned));
+  const { gated } = seen;
+  const form = gated?.plan?.form;
+  assert.ok(gated?.plan !== undefined && form !== undefined, JSON.stringify(seen));
+  const plan = { ...gated.plan, form: { ...form, to: form.to.toReversed() } };
+  const altered: Seen = { gated: { ...gated, plan } };
+
+  const applied = await thrown(ana.applyRead(from, altered));
+  const waiting = [await unattended(server(), bo), await unattended(server(), cy)];
+
+  assert.ok(refused(applied, "plan_digest"), String(applied));
+  assert.deepEqual(waiting, ["0", "0"]);
 });
 
 /**
