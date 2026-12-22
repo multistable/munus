@@ -877,7 +877,9 @@ class Client:
         hold: float = 0.0,
         reached: list[bool] | None = None,
     ) -> Any:
-        """Sends `shape` on `route`, again while no answer comes, and answers what came; `hold` is
+        """Sends `shape` on `route`, again while no answer comes, and answers what came, a JSON
+        object: a 200 that is none raises `NotTheShape`, as any answer below 500 that is no
+        problem does, the call reaching the plane; `hold` is
         how long the server may hold the call before it answers. A held call's `route` is made of
         the whole seconds left of `hold`, counted from its first attempt, which asks for all of it,
         and each attempt is given its timeout and those seconds, so that a call whose connection
@@ -909,7 +911,7 @@ class Client:
                 reached[0] = reached[0] or flying[0]
                 raise
             else:
-                if status == 200 and problem is None and answer is not None:
+                if status == 200 and problem is None and isinstance(answer, dict):
                     reached[0] = True
                     return answer
                 if status == 401:
