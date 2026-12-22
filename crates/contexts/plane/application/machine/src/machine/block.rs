@@ -19,10 +19,12 @@
 //! on a read.
 //!
 //! A write holds the space's one place to write (`Machine::writers`) from before its conversation
-//! until its commit is answered, so in this process no landing moves the reservation under another.
-//! The claim takes the place held, [`Writing`], which only [`Machine::writing`] makes, so a write
-//! that does not hold it does not compile: that, and no check of the counts read or of the loads
-//! at the claim, is what keeps two landings of one machine from one id.
+//! until its commit is answered, and the making of the space from before its read of the anchor
+//! until its advance is answered, so in this process no write moves the reservation under another.
+//! The claim, and the drop of the reservation, take the place held, [`Writing`], which only
+//! [`Machine::writing`] makes, so a write that does not hold it does not compile: that, and no
+//! check of the counts read or of the loads at the claim, is what keeps two landings of one machine
+//! from one id.
 //!
 //! A loaded mark is spent: what a load reads of the anchor is taken as used up to each count's
 //! mark, since another writer, or this one before its stop, may
@@ -223,7 +225,7 @@ impl<S, A: Anchor> Machine<S, A> {
     /// conversation loads again.
     pub(crate) async fn reserving(
         &self,
-        _writing: &Writing<'_>,
+        writing: &Writing<'_>,
         handed: &BTreeMap<Name, u32>,
         read: impl Fn(&Name) -> u64,
         step: &Step,
@@ -232,7 +234,7 @@ impl<S, A: Anchor> Machine<S, A> {
             return Ok(());
         };
         if let Err(error) = self.anchor.advance(advance.clone()).await {
-            self.forget();
+            self.forget(writing);
             // Another writer moved the anchor past what this advance names: its step landed or
             // is landing, so the head has moved, or will, under this decision.
             return Err(if error == Error::AdvanceBehind {
@@ -267,8 +269,9 @@ impl<S, A: Anchor> Machine<S, A> {
         Ok((reservation.passes(space, last)).then(|| reservation.ahead(space, last)))
     }
 
-    /// Drops the reservation, so that the next conversation loads the anchor again.
-    pub(crate) fn forget(&self) {
+    /// Drops the reservation, so that the next conversation loads the anchor again: only a holder
+    /// of the place to write, so that no load comes between a claim and its advance.
+    pub(crate) fn forget(&self, _writing: &Writing<'_>) {
         self.reserved().reservation = None;
     }
 
