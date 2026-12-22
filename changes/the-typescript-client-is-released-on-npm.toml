@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["munus-client (TypeScript)"]
-text = "The TypeScript client is released on npm as `@munus/client`, at the program's version, with every release: one package for every platform, which depends on nothing and runs on Node 22.24 or later, with its provenance, its bill of materials and its attestation. Install it with `npm install @munus/client`; `@munus/client/serve` starts the program that its `program` option or `MUNUS_BIN` names, such as the one `@munus/munus` installs, as the client's README shows."
+text = "The TypeScript client is released on npm as `@munus/client`, at the program's version, with every release: one package for every platform, which depends on nothing and runs on Node 22.24 or later, with its provenance, its bill of materials and its attestation. Install it with `npm install @munus/client@alpha` while releases are pre-releases; `@munus/client/serve` starts the program that its `program` option or `MUNUS_BIN` names, such as the one `@munus/munus` installs, as the client's README shows."

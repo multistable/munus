@@ -12,7 +12,7 @@ uvx munus@0.1.0a7 describe                     # PyPI: runs it once; `uv tool in
 npx @munus/munus@0.1.0-alpha.7 describe        # npm: runs it once; `npm install --global @munus/munus@0.1.0-alpha.7` keeps it
 ```
 
-Each command names the version because it is a pre-release. crates.io and PyPI each hold a placeholder `munus` at `0.0.0`, which keeps the name and holds no program, and both `cargo install munus` and `uvx munus` take a release over a pre-release, so without the version they find the placeholder. Once a release without a pre-release part is published, `cargo install munus`, `uvx munus` and `npx @munus/munus` find it. PyPI spells the version its own way, `0.1.0a7`; the program is the same.
+Each command names the version because it is a pre-release. crates.io and PyPI each hold a placeholder `munus` at `0.0.0`, which keeps the name and holds no program, and both `cargo install munus` and `uvx munus` take a release over a pre-release, so without the version they find the placeholder. Once a release without a pre-release part is published, `cargo install munus`, `uvx munus` and `npx @munus/munus` find it. PyPI spells the version its own way, `0.1.0a7`; the program is the same. On npm, `latest` of `@munus/munus` and of the TypeScript client `@munus/client` names a placeholder that holds no code, and a pre-release publishes under its own dist-tag, `alpha`, so each npm command names the version or that tag: `npm install @munus/client@alpha` installs the client.
 
 `npx munus` runs a package that is not this project's: the command is the scoped name, `@munus/munus`.
 
