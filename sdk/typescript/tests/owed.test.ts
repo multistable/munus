@@ -221,6 +221,26 @@ test("a pull answered a 200 of no pull after the call was passed on is owed to t
   await passedOn(answered("200 OK", "application/json", "{}"), new Map(), notTheShape);
 });
 
+/** Whether `error` is `NotTheShape` of status 200 and the body `null`. */
+function nulled(error: unknown): boolean {
+  return notTheShape(error) && error.status === 200 && error.body === "null";
+}
+
+/**
+ * A 200 whose body is no JSON object answers an attempt the plane may have taken, so the pull owes
+ * what it named: the answer is judged after the cell is set.
+ *
+ * Scenario: bo's turn pulls the first task through a proxy that passes the call on, then answers
+ * in its place a 200 of `null`; the caller catches what the pull throws, and ends the turn.
+ *
+ * Expected behavior:
+ * - the pull throws `NotTheShape`, of status 200 and the body `null`;
+ * - the end pulls the task again and hands it back, making no cursor and no attend.
+ */
+test("a pull answered a 200 of null after the call was passed on is owed to the duty", async () => {
+  await passedOn(answered("200 OK", "application/json", "null"), new Map(), nulled);
+});
+
 /**
  * A redirect answers an attempt that was sent and may have reached the plane, so the pull owes
  * what it named.

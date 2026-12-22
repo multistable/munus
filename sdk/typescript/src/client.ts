@@ -551,7 +551,7 @@ export class Client {
     const route = (seconds: number): string => `waits?${[`seconds=${seconds}`, ...more].join("&")}`;
     const shape = JSON.stringify({ as: madeAs(as), of });
     const answer = await called(this.#calling, route, shape, held * 1000, options.signal);
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client validates no answer, as the Python client does: the server's tests hold its shapes
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client checks that an answer is a JSON object and none of its fields: the server's tests hold its shapes
     return answer as WaitedWithAnswer;
   }
 
@@ -565,7 +565,7 @@ export class Client {
   ): Promise<T> {
     const body = JSON.stringify(shape);
     const answer = await called(this.#calling, () => route, body, 0, signal, reached);
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client validates no answer, as the Python client does: the server's tests hold its shapes
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client checks that an answer is a JSON object and none of its fields: the server's tests hold its shapes
     return answer as T;
   }
 }
