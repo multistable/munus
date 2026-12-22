@@ -64,12 +64,13 @@ pub fn release_manifests() -> String {
     release_manifests_at(&release_version())
 }
 
-/// What the producer's `manifests` print, with one platform, at `v`, the
-/// wheels' metadata and the client's spelling it as `PyPI` does.
+/// What the producer's `manifests` print, with one platform and the
+/// TypeScript client, at `v`, the wheels' metadata and the Python client's
+/// spelling it as `PyPI` does.
 pub fn release_manifests_at(v: &str) -> String {
     let p = python(v);
     format!(
-        r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"{v}","os":["darwin"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"{v}","files":["bin/munus.js","NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{v}"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {p}\n","client":"Name: munus-client\nVersion: {p}\n"}}"#
+        r#"{{"packages":[{{"name":"@munus/darwin-arm64","version":"{v}","os":["darwin"],"cpu":["arm64"],"files":["bin/munus","NOTICE"]}},{{"name":"@munus/munus","version":"{v}","files":["bin/munus.js","NOTICE"],"optionalDependencies":{{"@munus/darwin-arm64":"{v}"}}}},{{"name":"@munus/client","version":"{v}","files":["dist","LICENSE","NOTICE"],"engines":{{"node":">=22.24.0"}}}}],"metadata":"Metadata-Version: 2.4\nName: munus\nVersion: {p}\n","client":"Name: munus-client\nVersion: {p}\n"}}"#
     )
 }
 

@@ -186,7 +186,7 @@ def main() -> None:
         commands.add_parser(name)
     answered = commands.add_parser("answer")
     answered.add_argument("file", type=Path)
-    answered.add_argument("--command", choices=["describe", "client"], default="describe")
+    answered.add_argument("--command", dest="said", choices=["describe", "client"], default="describe")
     commands.add_parser("boms").add_argument("--out", required=True, type=Path)
     commands.add_parser("pin").add_argument("tool")
     commands.add_parser("checksum").add_argument("tool")
@@ -231,7 +231,7 @@ def main() -> None:
     args = parser.parse_args()
 
     if args.command == "answer":
-        return answer(args.file, args.command)
+        return answer(args.file, args.said)
     if args.command == "pin":
         return pin(args.tool)
     if args.command == "checksum":
