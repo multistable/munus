@@ -32,9 +32,10 @@ fn calling(place: &Place) -> World {
 fn kept_at(place: &Place, server: &str) -> Result<String, Failed> {
     let mut file = place.session(KEY).value();
     let mut act = kept(KEPT[0].0, KEPT[0].1)?.value();
-    act["retry"]["server"] = Value::from(server);
-    file["server"] = Value::from(server);
-    file["unsure"] = Value::from(vec![act]);
+    *act.pointer_mut("/retry/server").ok_or("a retry's server")? = Value::from(server);
+    let fields = file.as_object_mut().ok_or("a session")?;
+    fields.insert("server".to_owned(), Value::from(server));
+    fields.insert("unsure".to_owned(), Value::from(vec![act]));
     let text = format!("{file}\n");
     std::fs::write(Sessions::of(&place.state()).file(KEY), &text)?;
     Ok(text)

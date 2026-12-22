@@ -203,19 +203,7 @@ fn result() -> Value {
                     },
                     "server": { "type": "string" },
                     "space": { "type": "string" },
-                    "given_up": {
-                        "description": "Where the session kept at the key could not be called, as an earlier release kept it for a server whose host is not plain: each act it kept for that server, given up without being sent, by its id and the line it was. Read what became of each on the plane.",
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "id": { "type": "string" },
-                                "says": { "type": "string" }
-                            },
-                            "required": ["id", "says"],
-                            "additionalProperties": false
-                        }
-                    }
+                    "given_up": stranded::GIVEN_UP.clone()
                 },
                 "required": ["key", "seat", "hold", "server", "space"],
                 "additionalProperties": false
@@ -469,7 +457,7 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
             ("server", json!(begun.server)),
             ("space", json!(begun.space)),
         ])
-        .chain(Some(("given_up", json!(given_up))).filter(|_| !given_up.is_empty()))
+        .chain((!given_up.is_empty()).then_some(("given_up", json!(given_up))))
         .map(|(name, value)| (name.to_owned(), value))
         .collect();
     Ok(json!({ "register": shown }))

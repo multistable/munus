@@ -4,8 +4,10 @@
 //! meaning.
 
 mod also;
+mod session;
 
 use self::also::ALSO;
+use self::session::SERVER_NOT_PLAIN;
 use super::Reason;
 use crate::Code;
 
@@ -109,19 +111,6 @@ const INVALID_SETTING: &[(&str, &str)] = &[
         "What was set; in words where a credential may have been written there by mistake: a URL by its scheme, host and port, with `(hidden)` in place of whatever else it holds, or by its scheme alone where an `@` follows a `/`, a `\\`, a `?` or a `#` after the scheme, any of which may then be a password's, or where the rest is no URL; any other text by its length.",
     ),
     ("expected", "The values that the setting takes."),
-];
-
-/// The keys that `server_not_plain` declares: the key the session is kept at, and the server it
-/// names, given only where it reads as a URL's scheme, host and port and nothing else.
-const SERVER_NOT_PLAIN: &[(&str, &str)] = &[
-    (
-        "key",
-        "The key the session is kept at: `MUNUS_KEY`, or the worktree's name where it is unset.",
-    ),
-    (
-        "server",
-        "The server the session names, or one an act it keeps was sent to, whose host is not plain; given only where it reads as a scheme, a host and a port and nothing else, and left out otherwise.",
-    ),
 ];
 
 /// The keys that `schema_unmigrated` declares: the version the schema holds and the one this

@@ -6,6 +6,8 @@
 //! that spelling and naming it. A start that names no plain server, or is not answered, leaves the
 //! file as it was.
 
+use std::sync::LazyLock;
+
 use serde_json::{Value, json};
 use wire::{Act, Natural, Open, Reason, Receipt, Refusal};
 
@@ -14,6 +16,20 @@ use super::super::act::{self, Credential, Sent, answered, begins, keep};
 use super::super::file::{Session, Sessions, state_directory};
 use super::super::key::Key;
 use crate::{Error, World};
+
+/// The schema of the start's `given_up`.
+pub(super) static GIVEN_UP: LazyLock<Value> = LazyLock::new(|| {
+    json!({
+        "description": "Where the session kept at the key could not be called, as an earlier release kept it for a server whose host is not plain: each act it kept for that server, given up without being sent, by its id and the line it was. Read what became of each on the plane.",
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": { "id": { "type": "string" }, "says": { "type": "string" } },
+            "required": ["id", "says"],
+            "additionalProperties": false
+        }
+    })
+});
 
 /// Returns the session kept at `key` in `world` where it cannot be called; none where none is kept
 /// there, or the one kept there can be.
@@ -57,7 +73,7 @@ fn unnamed(refusal: &Refusal) -> bool {
         Open::Known(Reason::InvalidSetting) => setting.is_some_and(|setting| {
             ["--server", crate::profile::SERVER].contains(&setting) || setting.ends_with(": server")
         }),
-        _ => false,
+        Open::Known(_) | Open::Unknown(_) => false,
     }
 }
 

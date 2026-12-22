@@ -252,7 +252,7 @@ impl Session {
     /// # Errors
     ///
     /// [`Stopped::Refused`] with `server_not_plain`, its key, and the server where it reads as a
-    /// scheme, a host and a port and nothing else ([`bare`]): no other text of the file.
+    /// scheme, a host and a port and nothing else: no other text of the file.
     pub fn plain(&self) -> Result<(), Stopped> {
         let Some(server) = self.unplain() else {
             return Ok(());
