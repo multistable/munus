@@ -117,6 +117,7 @@ export type Reason =
   | "copies_on_a_selection"
   | "plan_digest"
   | "plan_ended"
+  | "server_untrusted"
   | (string & {});
 
 /** What the registry says of a reason: its code, its message, its fix, and its details' keys. */
@@ -480,7 +481,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   door_unreachable: {
     code: "invalid_input",
     message: "The door names a URL at which the plane never rings a bell.",
-    fix: "Open the door again at an `http` URL with no user or password, at a public address or one the server's `doors.allow` names; for a door inside the server's network, ask whoever runs the server to name its range there.",
+    fix: "Open the door again at an `https` URL with no user or password, or in `http` within a range the server's `doors.allow` names; for a door inside its network, ask whoever runs the server to name the range there.",
     details: ["url", "why"],
     also: [],
   },
@@ -888,6 +889,13 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     message: "The apply names a plan that no longer waits.",
     fix: "Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.",
     details: ["state"],
+    also: [],
+  },
+  server_untrusted: {
+    code: "generic",
+    message: "The command did not call the server, because it cannot trust the server with the token.",
+    fix: "By `cause`: `in_clear`, name the server `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register` again; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.",
+    details: ["cause"],
     also: [],
   },
 };
