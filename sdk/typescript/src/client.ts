@@ -30,7 +30,7 @@ import type { Calling, Reached } from "./attempt.ts";
 import { origin, written } from "./server.ts";
 import { digestOfPlan, problem, sendable } from "./digest.ts";
 import type { Fields, Value } from "./digest.ts";
-import { NotTheShape, Refused, listed, notTheShape, refused, unauthenticated } from "./errors.ts";
+import { NotTheShape, Refused, listOf, notTheShape, refused, unauthenticated } from "./errors.ts";
 import type { Json } from "./json.ts";
 import { Retry } from "./retry.ts";
 import { Turn } from "./turn.ts";
@@ -516,7 +516,7 @@ export class Client {
   async wait(as: string, of: Thing, options: UntilOptions = {}): Promise<WaitedWithAnswer> {
     const until = options.until === "asked" ? ["until=asked"] : [];
     const waited = await this.#waited(as, of, options, until);
-    const answers = listed(waited.seen, waited).map((seen) => seen.task?.answer);
+    const answers = listOf(waited.seen, waited).map((seen) => seen.task?.answer);
     const [answer] = answers;
     if (answers.length !== 1 || answer === undefined) {
       return waited;

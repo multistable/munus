@@ -460,3 +460,58 @@ test("an act answered a 200 that is no receipt, then refused, is unsure with its
     await other.close();
   }
 });
+
+/** A 200 whose `pull` shows no task, as a pull of nothing new answers. */
+const SHOWN_NOTHING = ok('{"pull":{"turn":"t","shown":[]}}');
+
+/**
+ * An empty list is a list: a turn's pull answered a 200 whose `pull` shows no task reads as
+ * nothing shown, and throws nothing.
+ *
+ * Scenario: a listener that answers every call a 200 of `{"pull":{"turn":"t","shown":[]}}`; a
+ * turn at ana's seat pulls a task through it.
+ *
+ * Expected behavior:
+ * - the pull answers that `pull`, its `shown` empty.
+ */
+test("a pull answered a pull that shows an empty list shows nothing", async () => {
+  const other = await listening(SHOWN_NOTHING);
+  try {
+    const client = new Client({ server: other.url, token: () => "t", deadline: 2000, pause: 10 });
+
+    const kept = await client.turn("agent/ana").pull(["task-1"]);
+
+    assert.deepEqual(kept, { turn: "t", shown: [] });
+  } finally {
+    await other.close();
+  }
+});
+
+/**
+ * The duty's pull reads an empty list as nothing listed: the turn goes on from it to its attend,
+ * as one whose pull showed nothing does.
+ *
+ * Scenario: a listener that answers the first call a 200 of `{}`, so a turn's pull at ana's seat
+ * throws and owes its task, and every later call a 200 of `{"pull":{"turn":"t","shown":[]}}`; the
+ * caller ends the turn, whose duty pulls the task again.
+ *
+ * Expected behavior:
+ * - the end throws `Unsure`, the attend it made answered no receipt, never `NotTheShape`;
+ * - the listener took the pull, the duty's pull and the attend's attempts, more than two calls.
+ */
+test("a duty's pull answered a pull that shows an empty list goes on to attend", async () => {
+  const other = await listening([ok("{}"), SHOWN_NOTHING]);
+  try {
+    const client = new Client({ server: other.url, token: () => "t", deadline: 500, pause: 10 });
+    const turn = client.turn("agent/ana");
+
+    const pulled = await turn.pull(["task-1"]).catch((error: unknown) => error);
+    const ended = await turn.end().catch((error: unknown) => error);
+
+    assert.ok(notTheShape(pulled), String(pulled));
+    assert.ok(unsure(ended), String(ended));
+    assert.ok(other.calls() > 2, String(other.calls()));
+  } finally {
+    await other.close();
+  }
+});

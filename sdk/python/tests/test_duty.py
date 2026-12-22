@@ -518,6 +518,63 @@ def test_a_duty_s_pull_answered_200_whose_pull_shows_no_list_is_not_the_shape(he
     assert calls(proxy.bodies[mark:]) == [("pull", [task])]
 
 
+def test_a_pull_answered_a_pull_that_shows_an_empty_list_shows_nothing(held):
+    """An empty list is a list: a turn's pull answered a 200 whose `pull` shows no task reads as
+    nothing shown, and raises nothing.
+
+    Scenario: bo's turn pulls the first task through a proxy that passes the call on, then answers
+    in its place a 200 of `{"pull": {"turn": "t", "shown": []}}`.
+
+    Expected behavior:
+    - the pull answers that `pull`, its `shown` empty;
+    - the turn has shown nothing.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=1)
+    proxy.instead = answering("200 OK", "application/json", b'{"pull": {"turn": "t", "shown": []}}')
+    bo = beside(held, proxy, at)
+    try:
+        turn = bo.turn(at)
+        kept = turn.pull([task])
+    finally:
+        proxy.close()
+
+    assert (kept, turn.shown) == ({"turn": "t", "shown": []}, [])
+
+
+def test_a_duty_s_pull_answered_a_pull_that_shows_an_empty_list_goes_on_to_attend(held):
+    """The duty's pull reads an empty list as nothing listed: the turn goes on from it to its
+    attend, as one whose pull showed nothing does.
+
+    Scenario: bo's turn pulls the first task through a proxy that passes each call on, answers the
+    pull in its place a 200 of `{}`, so the pull raises and owes the task, then answers every later
+    call a 200 of `{"pull": {"turn": "t", "shown": []}}`; the caller ends the turn, whose duty pulls
+    the task again.
+
+    Expected behavior:
+    - the end raises `Unsure`, the attend it made answered no receipt, never `NotTheShape`;
+    - the end's first call is the duty's pull of the task, and its next the turn's attend: the
+      duty's pull raised nothing.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=10**6)
+    proxy.instead = answering("200 OK", "application/json", b"{}")
+    empty = answering("200 OK", "application/json", b'{"pull": {"turn": "t", "shown": []}}')
+    proxy.before[2] = lambda: setattr(proxy, "instead", empty)
+    bo = beside(held, proxy, at)
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(NotTheShape):
+            turn.pull([task])
+        mark = len(proxy.bodies)
+        with pytest.raises(Unsure):
+            turn.end()
+    finally:
+        proxy.close()
+
+    assert [name for name, _ in calls(proxy.bodies[mark:])][:2] == ["pull", "attend"]
+
+
 def test_a_pull_whose_answer_was_lost_then_answered_401_twice_is_owed_to_the_duty(held):
     """A pull owes what it named once an attempt of it may have reached the plane, whatever then
     ended the call: so too a second 401.

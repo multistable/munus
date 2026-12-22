@@ -158,7 +158,7 @@ export class NotTheShape extends MunusError {
  * pull's `shown`, where it is one: its type says what the wire gives, not what came. Throws
  * `NotTheShape`, of status 200 and `answer` as its body, where it is missing or no list.
  */
-export function listed<T>(list: readonly T[], answer: unknown): readonly T[] {
+export function listOf<T>(list: readonly T[], answer: unknown): readonly T[] {
   const came: unknown = list;
   if (!Array.isArray(came)) {
     throw new NotTheShape(200, JSON.stringify(answer));

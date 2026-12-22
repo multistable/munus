@@ -53,7 +53,7 @@
 import { pulled } from "./client.ts";
 import type { ActOptions, CallOptions, Client } from "./client.ts";
 import type { Value } from "./digest.ts";
-import { NotTheShape, UnseenTasks, listed, refused, unreachable, unsure } from "./errors.ts";
+import { NotTheShape, UnseenTasks, listOf, refused, unreachable, unsure } from "./errors.ts";
 import type { Retry } from "./retry.ts";
 import type { Receipt } from "./wire/receipt.ts";
 import type { PullKept, Shown } from "./wire/signalled.ts";
@@ -349,7 +349,7 @@ export class Turn {
         throw error;
       }
       this.#owed = this.#owed.filter((task) => !named.includes(task));
-      for (const shown of listed(kept.shown, { pull: kept })) {
+      for (const shown of listOf(kept.shown, { pull: kept })) {
         if (this.#listed.every((seen) => seen.task !== shown.task)) {
           this.#listed.push(shown);
         }
@@ -361,11 +361,7 @@ export class Turn {
 /** The task of each that `kept` shows; throws `NotTheShape` where it shows no list of tasks. */
 // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's shape as JSON gives it
 function shownOf(kept: PullKept): string[] {
-  const shown: unknown = Reflect.get(kept, "shown");
-  if (!Array.isArray(shown)) {
-    throw new NotTheShape(200, JSON.stringify({ pull: kept }));
-  }
-  return shown.map((each: unknown) => {
+  return listOf(kept.shown, { pull: kept }).map((each: unknown) => {
     const task: unknown =
       typeof each === "object" && each !== null ? Reflect.get(each, "task") : undefined;
     if (typeof task !== "string") {
