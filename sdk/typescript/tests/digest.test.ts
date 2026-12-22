@@ -733,3 +733,36 @@ test("a digest is of the value as it was asked, whatever changes after", async (
   assert.equal(await asked, await digestOf(first));
   assert.equal(await plan, await digestOfPlan({ steps: ["one"] }));
 });
+
+/**
+ * An act that is not an object has no digest: it is refused with `TypeError`, naming what was
+ * given and that an act is an object, as the digest's other refusals say what they found.
+ *
+ * Scenario: the digest of a list, a text, a number, a boolean and `null`, each given as an act.
+ *
+ * Expected behavior:
+ * - each is refused, saying `act` has no digest, what it is, and that an act is an object.
+ */
+test("an act that is not an object has no digest, naming what it is", async () => {
+  const given: readonly unknown[] = [[1, 2], "send", 1, true, null];
+
+  const refusals = await Promise.all(
+    given.map(async (act) => {
+      try {
+        // @ts-expect-error -- an act that is not an object, as a caller without types may give one (TS2345)
+        await digestOf(act);
+        return "hashed";
+      } catch (error) {
+        return error instanceof TypeError ? error.message : String(error);
+      }
+    }),
+  );
+
+  assert.deepEqual(refusals, [
+    "`act` has no digest: it is a list, and an act is an object.",
+    "`act` has no digest: it is a text, and an act is an object.",
+    "`act` has no digest: it is a number, and an act is an object.",
+    "`act` has no digest: it is a boolean, and an act is an object.",
+    "`act` has no digest: it is `null`, and an act is an object.",
+  ]);
+});
