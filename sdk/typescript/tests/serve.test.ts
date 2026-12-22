@@ -160,7 +160,7 @@ test("a process that ends normally ends the program it started", async () => {
   });
   const code = await Promise.race([
     once(ran, "close").then((ended: readonly unknown[]) => ended[0]),
-    setTimeout(10_000, "still running"),
+    setTimeout(10_000, "still running", { ref: false }),
   ]);
   if (code === "still running") {
     ran.kill("SIGTERM");
