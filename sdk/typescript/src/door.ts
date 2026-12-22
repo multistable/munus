@@ -43,7 +43,8 @@
  * - a count is read up to 2^53−1, where Python's bounds its digits: past it a number of JavaScript
  *   is no longer whole, so the bound is on the value;
  * - a header given twice is joined by `, `, as HTTP joins it, where Python's takes a `Mapping`: a
- *   `Headers` and Node's server give both values;
+ *   `Headers` gives both values joined, and so does Node's server for most headers (of two
+ *   `authorization`s it keeps the first);
  * - a body that is not UTF-8, or starts with a byte order mark, is `malformed`, where Python's
  *   reader detects UTF-16, UTF-32 and the mark: munus writes plain UTF-8, and the difference only
  *   refuses.

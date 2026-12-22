@@ -656,7 +656,8 @@ test("each of the eight refusals has Python's status and why", async () => {
 
 /**
  * Headers come as a `Request` holds them or as Node's server does, and a header given twice is
- * joined as HTTP joins it, so two `authorization`s bear no token the door lets in.
+ * joined as HTTP joins it, so two `authorization`s given to the door bear no token it lets in;
+ * Node's server itself keeps the first of two `authorization`s.
  *
  * Scenario: the bell munus made, its headers given as a `Headers`; and given with its
  * `authorization` twice, each a bearer token, to a door whose check lets the token `a` in.
