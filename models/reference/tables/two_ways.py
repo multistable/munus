@@ -381,6 +381,14 @@ def _():
     return outcome(lambda: S.apply(space(), "ana", ANA, "sha:never"))
 
 
+@case("a hold that a restore lost, its seat taken again: the new hold's id", "§9")
+def _():
+    w, _ = S.take(S.backup(space()), "di", "agent", "di")
+    lost = [k for k, x in w.bindings.items() if x["holder"] == "di"][0]
+    w, _ = S.take(S.restore(w), "di", "agent", "di")
+    again = [k for k, x in w.bindings.items() if x["holder"] == "di"][0]
+    return "the id the restore lost, made again" if again == lost else "an id no hold had before"
+
 def generate():
     rows = ["| The case | Sections | What the model does |", "|---|---|---|"]
     rows += ["| %s | %s | %s |" % (what, where, fn()) for what, where, fn in CASES]
