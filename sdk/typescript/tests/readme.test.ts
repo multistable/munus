@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The README's first screen is `tests/consumer/readme.ts`, which the package's check compiles as a
+ * consumer of the packed package, and this file runs as a consumer writes it.
+ */
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+/** The member's folder. */
+const MEMBER = join(import.meta.dirname, "..");
+
+/** The first screen's file, from the member. */
+const SCREEN = "tests/consumer/readme.ts";
+
+/** The code block of the README between the marker naming `SCREEN` and the next `<!-- end -->`. */
+function shown(readme: string): string | undefined {
+  const block = new RegExp(
+    `<!-- ${SCREEN.replaceAll(".", "\\.")} -->\\n\\n\`\`\`ts\\n(?<code>[\\s\\S]*?)\`\`\`\\n\\n<!-- end -->`,
+    "u",
+  );
+  return block.exec(readme)?.groups?.["code"];
+}
+
+/** Ends every process of the group `leader` leads, where any is left; none left is no fault. */
+function killedGroup(leader: number | undefined): void {
+  if (leader === undefined) {
+    return;
+  }
+  try {
+    process.kill(-leader, "SIGKILL");
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) {
+      throw error;
+    }
+  }
+}
+
+/**
+ * The README shows the first screen's file whole, its licence line aside.
+ *
+ * Scenario: the README's block between the marker naming `tests/consumer/readme.ts` and the next
+ * `<!-- end -->`, and that file.
+ *
+ * Expected behavior:
+ * - the block is the file, but for its first line, its licence's.
+ */
+test("the readme shows its first screen's file whole", () => {
+  const readme = readFileSync(join(MEMBER, "README.md"), "utf8");
+  const file = readFileSync(join(MEMBER, SCREEN), "utf8");
+
+  assert.equal(shown(readme), file.slice(file.indexOf("\n") + 1));
+});
+
+/**
+ * The README's first screen runs as a consumer writes it, against `munus serve`.
+ *
+ * Scenario: Node runs `tests/consumer/readme.ts`, the package's name resolved to its sources, in a
+ * process group of its own, which the program it starts joins, ended whatever the test finds.
+ *
+ * Expected behavior:
+ * - the process ends with code 0: its test passed, and it stopped its server.
+ */
+test("the readme's first screen runs", async () => {
+  const ran = spawn(process.execPath, ["--import", "./tests/resolving.ts", SCREEN], {
+    cwd: MEMBER,
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+  try {
+    let said = "";
+    ran.stdout.setEncoding("utf8");
+    ran.stderr.setEncoding("utf8");
+    ran.stdout.on("data", (chunk: string) => {
+      said += chunk;
+    });
+    ran.stderr.on("data", (chunk: string) => {
+      said += chunk;
+    });
+
+    const ended = await once(ran, "close").then((args: readonly unknown[]) => args[0]);
+
+    assert.equal(ended, 0, said);
+  } finally {
+    killedGroup(ran.pid);
+  }
+});
