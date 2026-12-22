@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { digestOf } from "../src/digest.ts";
+import type { Value } from "../src/digest.ts";
 import { Refused, refused } from "../src/errors.ts";
 import { registered, served, unattended } from "./served.ts";
 
@@ -35,7 +36,7 @@ test("a list is stated first and opens a task at each seat, and a text is one se
   const [ana, from] = await registered(server(), "ana");
   const [, bo] = await registered(server(), "bo");
   const [, cy] = await registered(server(), "cy");
-  const given: [string | string[], unknown[]][] = [
+  const given: [string | string[], Value[]][] = [
     [[bo, cy], [[bo, cy]]],
     [bo, [bo]],
   ];

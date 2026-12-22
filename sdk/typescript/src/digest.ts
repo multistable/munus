@@ -29,9 +29,11 @@
  */
 
 import { Refused } from "./errors.ts";
+import type { Json } from "./json.ts";
 import { REASONS } from "./reasons.ts";
-import type { Registered } from "./reasons.ts";
 import type { Act } from "./wire/act.ts";
+import type { Problem, Reason } from "./wire/problem.ts";
+import type { Plan } from "./wire/receipt.ts";
 
 /** A value of JSON as the digest reads it, never changing it; a key of `undefined` is none. */
 export type Value = null | boolean | number | string | readonly Value[] | Fields;
@@ -56,9 +58,6 @@ const PAGES = "https://w3id.org/munus/reasons/";
 
 /** The fields of an act that its hashed form leaves out. */
 const UNHASHED: ReadonlySet<string> = new Set(["id", "content", "wake", "under"]);
-
-/** The registry's `malformed`, the refusal the wire gives an act whose reader refuses a number. */
-const MALFORMED: Registered = REASONS["malformed"] ?? unregistered("malformed");
 
 /** Stops where the registry holds no reason `name`, which the generated files would. */
 function unregistered(name: string): never {
@@ -311,14 +310,27 @@ function* numbers(value: Value, at: string): Generator<number> {
 
 /** The refusal the wire gives an act whose reader says `said` of it, without the place in the line. */
 function refusal(said: string): Refused {
-  return new Refused({
-    type: PAGES + "malformed",
-    title: MALFORMED.message,
-    code: MALFORMED.code,
-    reason: "malformed",
-    details: { said },
-    fix: MALFORMED.fix,
-  });
+  return new Refused(problem("malformed", { said }));
+}
+
+/**
+ * The problem of a refusal of the reason `name` that the client gives before anything is sent, as
+ * the wire gives it: the registry's code, message and fix, `details`, and its reason's page, with no
+ * status.
+ */
+export function problem(
+  name: Reason,
+  details: { readonly [key: string]: Json },
+): Omit<Problem, "status"> {
+  const reason = REASONS[name] ?? unregistered(name);
+  return {
+    type: PAGES + name,
+    title: reason.message,
+    code: reason.code,
+    reason: name,
+    details: { ...details },
+    fix: reason.fix,
+  };
 }
 
 /** The digest of `text`, as the wire writes one: `sha256:` and 64 hexadecimal digits. */
@@ -399,9 +411,11 @@ async function hashedAct(act: Fields): Promise<string> {
 
 /**
  * The digest of a plan whose form is `form`, as a read of its gated act shows it (§5): the digest
- * an `apply` of that plan names.
+ * an `apply` of that plan names. Throws `TypeError` where `form` is no value (`valued`).
  */
-export async function digestOfPlan(form: Value): Promise<string> {
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's form as JSON gives it, whose open names the rule reads as mutable
+export async function digestOfPlan(form: Value | Plan): Promise<string> {
+  valued(form, "plan");
   const hashed = canonical({ plan: form });
   const digest = await sha256(hashed);
   return digest;

@@ -78,7 +78,7 @@ test("a plan is read and applied by the digest of the form its read shows", asyn
   assert.equal(form === undefined ? "" : await digestOfPlan(form), planned.plan?.digest);
   assert.deepEqual([message?.kind, more.length], ["message", 0]);
   assert.deepEqual(
-    listed.seen.map((each) => [each.task?.to, each.task?.id.startsWith("task-")]),
+    listed.seen.map((each) => [each.task?.to, each.task?.id?.startsWith("task-")]),
     [
       [bo, true],
       [cy, true],

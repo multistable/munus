@@ -27,9 +27,9 @@ import { begun, cardOf, doorOf, madeAs, ruleDeclared, sendDeclared, underOf } fr
 import type { Carding, Ruling, Sending } from "./acts.ts";
 import { called, origin, sent } from "./attempt.ts";
 import type { Calling, Reached } from "./attempt.ts";
-import { sendable } from "./digest.ts";
+import { digestOfPlan, problem, sendable } from "./digest.ts";
 import type { Fields, Value } from "./digest.ts";
-import { NotTheShape, notTheShape, refused, unauthenticated } from "./errors.ts";
+import { NotTheShape, Refused, notTheShape, refused, unauthenticated } from "./errors.ts";
 import type { Json } from "./json.ts";
 import { Retry } from "./retry.ts";
 import { Turn } from "./turn.ts";
@@ -237,16 +237,62 @@ export class Client {
   /**
    * Sends `content` to the seat `to`, made as `as`, stating what `options` give (`Sending`). Throws
    * `RangeError`, before anything is sent, where two of them say what no one send does.
+   *
+   * `to` may be a list of seats, stated first as a list in its order: the plane reads it as one
+   * selection and opens a task at each of its seats, its receipt's `opened` naming their message,
+   * the root of the copies, and giving no outcome (§4.7, §13); `wait` on that message lists each
+   * task by its `id`. A list of no seat, or naming a seat twice, throws `Refused`,
+   * `empty_selection` or `selection_repeats`, before anything is sent (`sendDeclared`).
+   *
+   * `plan` makes the send a plan, recorded and sending nothing until its author applies it
+   * (`applyRead`, `apply`): its receipt's `opened` names the gated act it waits as, which
+   * `readGated` reads, and its `plan` the digest an apply names. `expires`, an instant of the
+   * ledger's time, is when it expires unapplied, else the plane's own term (§5).
    */
   async send(
     as: string,
-    to: string,
+    to: string | readonly string[],
     content: Value,
     options: Sending & ActOptions = {},
   ): Promise<Receipt> {
     const asks = options.wake === true ? { wake: true } : {};
     const act = this.#act("send", as, sendDeclared(to, options), { content, ...asks }, options.id);
     const answered = await this.act(act, options);
+    return answered;
+  }
+
+  /**
+   * Applies the plan whose digest is `plan`, made as `as`, the seat that made it: its pass sends
+   * what it holds, and the receipt names what that opened (§5). Throws `Refused`, `plan_ended`,
+   * where the plan no longer waits, as where its pass failed, which ends it: its `details` hold the
+   * `state` a read of its gated act shows, and the failed check's values, and its `receipt` the
+   * apply's own, which the plane recorded and a retry is answered with.
+   */
+  async apply(as: string, plan: string, options: ActOptions = {}): Promise<Receipt> {
+    const receipt = await this.act(
+      this.#act("apply", as, [["plan", plan]], {}, options.id),
+      options,
+    );
+    const { ended } = receipt;
+    if (ended === undefined) {
+      return receipt;
+    }
+    throw new Refused(problem("plan_ended", { ...ended.details, state: ended.ending }), receipt);
+  }
+
+  /**
+   * Applies the plan that `seen`, a read of its gated act (`readGated`), shows, made as `as`: by the
+   * digest of the form it shows, which this client computes (`digestOfPlan`), so that what is
+   * applied is what was read; a plan the plane knows by another digest refuses it `plan_digest`.
+   * Throws `RangeError`, before anything is sent, where `seen` shows no plan's form.
+   */
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's read as JSON gives it, whose open names the rule reads as mutable
+  async applyRead(as: string, seen: Seen, options: ActOptions = {}): Promise<Receipt> {
+    const form = seen.gated?.plan?.form;
+    if (form === undefined) {
+      throw new RangeError("an apply of a read needs the read of a gated act that shows its plan");
+    }
+    const answered = await this.apply(as, await digestOfPlan(form), options);
     return answered;
   }
 
@@ -428,6 +474,16 @@ export class Client {
     return answered;
   }
 
+  /**
+   * Reads the gated act `gated`, made as `as`, the seat that made it: where it stands, and for a
+   * plan its form, of which an apply names the digest (`applyRead`), and what it says; any other
+   * reader sees `nothing` (§5, §8.3).
+   */
+  async readGated(as: string, gated: string, options: CallOptions = {}): Promise<Seen> {
+    const answered = await this.read(as, { gated }, options);
+    return answered;
+  }
+
   /** Reads the hold `hold`, made as `as`: a replica learns the live incarnation so (§3.3). */
   async readHold(as: string, hold: string, options: CallOptions = {}): Promise<Seen> {
     const answered = await this.read(as, { hold }, options);
@@ -444,7 +500,8 @@ export class Client {
 
   /**
    * Waits, made as `as`, until `of`, a task or a message, has ended or its seconds have passed
-   * (§1.3): answers `ended`, `not_ended` or `nothing`, with what the waiter sees. Where `of` is the
+   * (§1.3): answers `ended`, `not_ended` or `nothing`, with what the waiter sees, each task a
+   * message opened by its `id`, in the order sent. Where `of` is the
    * waiter's own seat, it waits until a task waits there for a holder, and answers that `waiting`
    * (`waitSeat`). Where `until` is `asked`, it waits until `of` has ended or has a question open,
    * and answers that `asked`. Where it sees one task and an answer ended it, `answer` is that
