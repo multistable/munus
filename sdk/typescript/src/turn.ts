@@ -53,7 +53,7 @@
 import { pulled } from "./client.ts";
 import type { ActOptions, CallOptions, Client } from "./client.ts";
 import type { Value } from "./digest.ts";
-import { NotTheShape, UnseenTasks, refused, unreachable, unsure } from "./errors.ts";
+import { NotTheShape, UnseenTasks, listed, refused, unreachable, unsure } from "./errors.ts";
 import type { Retry } from "./retry.ts";
 import type { Receipt } from "./wire/receipt.ts";
 import type { PullKept, Shown } from "./wire/signalled.ts";
@@ -349,7 +349,7 @@ export class Turn {
         throw error;
       }
       this.#owed = this.#owed.filter((task) => !named.includes(task));
-      for (const shown of kept.shown) {
+      for (const shown of listed(kept.shown, { pull: kept })) {
         if (this.#listed.every((seen) => seen.task !== shown.task)) {
           this.#listed.push(shown);
         }

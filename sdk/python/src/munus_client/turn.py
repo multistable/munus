@@ -63,7 +63,7 @@ import uuid
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
-from .errors import Refused, UnseenTasks, Unreachable, Unsure
+from .errors import Refused, UnseenTasks, Unreachable, Unsure, list_of
 from .reasons import NoSuchTurn, NotHeld, TurnEnded
 from .wire.receipt import Receipt
 from .wire.signalled import PullKept, Shown
@@ -127,7 +127,7 @@ class Turn:
         reached = [False]
         try:
             kept = self.client._pull(self.seat, self.name, tasks, None, reached)
-            shown = [each["task"] for each in kept["shown"]]
+            shown = [each["task"] for each in list_of(kept, "shown", {"pull": kept})]
         except BaseException as error:
             if reached[0] or isinstance(error, Unreachable):
                 joined(self.fetched, tasks)
@@ -275,7 +275,7 @@ class Turn:
                 self.listed = []
                 return
             self.owed = [task for task in self.owed if task not in named]
-            for shown in kept["shown"]:
+            for shown in list_of(kept, "shown", {"pull": kept}):
                 if all(shown["task"] != seen["task"] for seen in self.listed):
                     self.listed.append(shown)
 

@@ -48,7 +48,7 @@ The line is `ok: false`, exit 4, though the server recorded the apply: what the 
 
 Where a rate or burst line ended the plan, its details give the line alone, with no time: the time the server would give is when the ended plan's own count leaves the line, and a plan made again counts its list again. Nothing in that plan is to be fixed, so the next action is to make it again, `munus send --help`; the making's answer says when the line admits it, if it ever does.
 
-The Python client raises `PlanEnded` for the same answer, its `details` the same, and keeps the apply's receipt on it as `receipt`.
+The Python client raises `PlanEnded` for the same answer, its `details` the same, and keeps the apply's receipt on it as `receipt`; the TypeScript client throws `Refused`, `plan_ended`, likewise. Each does the same where the apply's retry is sent again with `again`.
 
 ## Refusals on the path
 

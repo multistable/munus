@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-client (Python)", "munus-client (TypeScript)"]
+text = "A 200 that is a JSON object without what the client reads of it itself, as another service in front of the server may answer, raised a bare error: in the Python client a `KeyError` or a `TypeError` where a signal's answer named no `pull`, `cursor`, `door` or `card`, or a wait's no `seen` list, or a pull's no `shown` list; in the TypeScript client a `TypeError` for a wait's `seen` or a turn's pulled `shown`. Each now raises the client's own `NotTheShape`, of status 200 and the object answered, as it does for a body that is no object, and a signal's named part that is no object is `NotTheShape` too. The TypeScript client's `again` of an apply whose pass failed now throws `Refused`, `plan_ended`, with its receipt, as `apply` does, where it answered the receipt alone."

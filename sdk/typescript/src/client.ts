@@ -30,7 +30,7 @@ import type { Calling, Reached } from "./attempt.ts";
 import { origin, written } from "./server.ts";
 import { digestOfPlan, problem, sendable } from "./digest.ts";
 import type { Fields, Value } from "./digest.ts";
-import { NotTheShape, Refused, notTheShape, refused, unauthenticated } from "./errors.ts";
+import { NotTheShape, Refused, listed, notTheShape, refused, unauthenticated } from "./errors.ts";
 import type { Json } from "./json.ts";
 import { Retry } from "./retry.ts";
 import { Turn } from "./turn.ts";
@@ -186,7 +186,8 @@ export class Client {
    * Sends `retry` again, byte for byte, under its id, and answers the act's receipt: what an
    * `Unsure` asks for, as often as it takes, since the act lands once. A retry may have been sent
    * before, by this client or another, so it is sent as an act that may have landed: only its
-   * receipt, or the plane's refusal, makes it sure. Throws `RangeError`, before anything is sent,
+   * receipt, or the plane's refusal, makes it sure. An apply whose pass failed throws `Refused`,
+   * `plan_ended`, with its receipt, as `apply` does. Throws `RangeError`, before anything is sent,
    * for a retry kept for another server, by its URL in its one written form, or for another space
    * or principal than this client's.
    */
@@ -199,8 +200,7 @@ export class Client {
     ) {
       throw new RangeError("a retry is sent again only to its own server, space and principal");
     }
-    const answered = await this.#kept(retry, true, options.signal);
-    return answered;
+    return applied(await this.#kept(retry, true, options.signal));
   }
 
   /** Sends `retry`, which may have landed before where `landed` says, and keeps the hold it began. */
@@ -278,15 +278,9 @@ export class Client {
    * apply's own, which the plane recorded and a retry is answered with.
    */
   async apply(as: string, plan: string, options: ActOptions = {}): Promise<Receipt> {
-    const receipt = await this.act(
-      this.#act("apply", as, [["plan", plan]], {}, options.id),
-      options,
+    return applied(
+      await this.act(this.#act("apply", as, [["plan", plan]], {}, options.id), options),
     );
-    const { ended } = receipt;
-    if (ended === undefined) {
-      return receipt;
-    }
-    throw new Refused(problem("plan_ended", { ...ended.details, state: ended.ending }), receipt);
   }
 
   /**
@@ -522,7 +516,7 @@ export class Client {
   async wait(as: string, of: Thing, options: UntilOptions = {}): Promise<WaitedWithAnswer> {
     const until = options.until === "asked" ? ["until=asked"] : [];
     const waited = await this.#waited(as, of, options, until);
-    const answers = waited.seen.map((seen) => seen.task?.answer);
+    const answers = listed(waited.seen, waited).map((seen) => seen.task?.answer);
     const [answer] = answers;
     if (answers.length !== 1 || answer === undefined) {
       return waited;
@@ -648,13 +642,29 @@ function isSeat(value: unknown): value is { seat: string } {
   );
 }
 
-/** What `signalled` kept of the signal `name`. Throws `NotTheShape` where it names none. */
+/**
+ * `receipt`, where it is no receipt of an apply whose pass failed; where it is, throws `Refused`,
+ * `plan_ended`, its details the state a read of the plan's gated act shows and the failed check's
+ * values, and its receipt this one, which the plane recorded: what `apply` and `again` answer.
+ */
+function applied(receipt: Receipt): Receipt {
+  const { ended } = receipt;
+  if (ended === undefined) {
+    return receipt;
+  }
+  throw new Refused(problem("plan_ended", { ...ended.details, state: ended.ending }), receipt);
+}
+
+/**
+ * What `signalled` kept of the signal `name`, a JSON object. Throws `NotTheShape` where it names
+ * none, or one that is no object.
+ */
 function kept<K extends "pull" | "cursor" | "door" | "card">(
   signalled: Signalled,
   name: K,
 ): NonNullable<Signalled[K]> {
   const held: Signalled[K] | undefined = signalled[name];
-  if (held === undefined || held === null) {
+  if (typeof held !== "object" || held === null || Array.isArray(held)) {
     throw new NotTheShape(200, JSON.stringify(signalled));
   }
   return held;

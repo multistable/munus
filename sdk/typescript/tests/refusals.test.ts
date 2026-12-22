@@ -2,7 +2,9 @@
 /**
  * The plane's refusals, live: each is a `Refused` holding the wire's problem field by field, which
  * `refused(error, reason)` branches on; and a call whose token the server does not take is
- * `Unauthenticated`.
+ * `Unauthenticated`. A 200 that is a JSON object without the part or the list the client reads
+ * itself is `NotTheShape`, never a bare error; and an act answered a 200 that is no receipt, then
+ * refused, is unsure.
  */
 
 import assert from "node:assert/strict";
@@ -311,4 +313,150 @@ test("an act answered a 200 whose body is no JSON object is sent again, and ends
     told,
     SHAPELESS.map(() => [2, true, true]),
   );
+});
+
+/** A 200 of the type JSON whose body is `body`, as the listener answers it. */
+function ok(body: string): { status: number; type: string; body: string } {
+  return { status: 200, type: "application/json", body };
+}
+
+/** `text` read as JSON. */
+function parsed(text: string): unknown {
+  const value: unknown = JSON.parse(text);
+  return value;
+}
+
+/** The body `thrown` holds, read as JSON, where it is `NotTheShape` of status 200; else its words. */
+function shapeOf(thrown: unknown): unknown {
+  return notTheShape(thrown) && thrown.status === 200 ? parsed(thrown.body) : String(thrown);
+}
+
+/**
+ * A read the client makes itself of a 200 that is a JSON object, by the call and the object
+ * answered: a signal's named part missing or no object, and a wait's list missing or no list.
+ */
+const WRONG_FIELDS: readonly (readonly [string, (client: Client) => Promise<unknown>, string])[] = [
+  ["pull missing", (client) => client.pull("agent/ana", "turn-1", ["task-1"]), '{"cursor":{}}'],
+  ["pull no object", (client) => client.pull("agent/ana", "turn-1", ["task-1"]), '{"pull":5}'],
+  ["cursor missing", (client) => client.cursor("agent/ana", "task-1"), "{}"],
+  ["door no object", (client) => client.door("hold-1", "http://127.0.0.1:9/"), '{"door":[]}'],
+  ["card null", (client) => client.card("hold-1"), '{"card":null}'],
+  ["wait missing", (client) => client.wait("agent/ana", { task: "task-1" }, { seconds: 0 }), "{}"],
+  [
+    "wait no list",
+    (client) => client.wait("agent/ana", { task: "task-1" }, { seconds: 0 }),
+    '{"seen":5}',
+  ],
+  [
+    "turn pull no list",
+    (client) => client.turn("agent/ana").pull(["task-1"]),
+    '{"pull":{"shown":5}}',
+  ],
+];
+
+/**
+ * A 200 whose JSON object lacks what the client reads of it itself, a signal's named part or a
+ * wait's or a pull's list, is no answer of the call: it throws `NotTheShape`, of status 200 and that
+ * object, never a bare error, and the call is not made again.
+ *
+ * Scenario: for each of a pull, a cursor, a door, a card, a wait on a task and a pull of a turn, a
+ * listener that answers every call a 200 whose object lacks the part the call reads, or holds it
+ * as no object, or lacks the list it reads, or holds it as no list.
+ *
+ * Expected behavior:
+ * - each call throws `NotTheShape`, its status 200 and its body the object answered;
+ * - each listener took one call.
+ */
+test("a 200 without the part or the list the client reads is not the call's shape", async () => {
+  const told = await Promise.all(
+    WRONG_FIELDS.map(async ([, call, body]) => {
+      const other = await listening(ok(body));
+      try {
+        const client = new Client({
+          server: other.url,
+          token: () => "t",
+          deadline: 2000,
+          pause: 10,
+        });
+        const thrown = await call(client).catch((error: unknown) => error);
+        return [shapeOf(thrown), other.calls()];
+      } finally {
+        await other.close();
+      }
+    }),
+  );
+
+  assert.deepEqual(
+    told,
+    WRONG_FIELDS.map(([, , body]) => [parsed(body), 1]),
+  );
+});
+
+/**
+ * The duty's pull reads the list its answer shows, as a turn's pull does: a 200 whose `pull` holds
+ * no list there throws `NotTheShape`, never a bare error.
+ *
+ * Scenario: a listener that answers every call a 200 of `{"pull":{"shown":5}}`; a turn at ana's
+ * seat pulls a task through it, the caller catches what the pull throws, and ends the turn, whose
+ * duty pulls the task again.
+ *
+ * Expected behavior:
+ * - the pull and the end each throw `NotTheShape`, of status 200 and that object;
+ * - the listener took two calls.
+ */
+test("a duty's pull answered a 200 whose pull shows no list is not the call's shape", async () => {
+  const body = '{"pull":{"shown":5}}';
+  const other = await listening(ok(body));
+  try {
+    const client = new Client({ server: other.url, token: () => "t", deadline: 2000, pause: 10 });
+    const turn = client.turn("agent/ana");
+
+    const pulled = await turn.pull(["task-1"]).catch((error: unknown) => error);
+    const ended = await turn.end().catch((error: unknown) => error);
+
+    assert.deepEqual([shapeOf(pulled), shapeOf(ended)], [parsed(body), parsed(body)]);
+    assert.equal(other.calls(), 2);
+  } finally {
+    await other.close();
+  }
+});
+
+/**
+ * A 200 that is a JSON object and no receipt answers an attempt the plane may have recorded, so a
+ * refusal of the retry on the next attempt leaves the act unsure, never refused.
+ *
+ * Scenario: a listener that answers the first call a 200 of `{"x":1}`, and every later one a 400
+ * that is the plane's problem `malformed`; an act is made through it.
+ *
+ * Expected behavior:
+ * - the act throws `Unsure`, its retry under the act's id, and no `Refused`;
+ * - the listener took two calls.
+ */
+test("an act answered a 200 that is no receipt, then refused, is unsure with its retry", async () => {
+  const problem = {
+    type: "https://w3id.org/munus/reasons/malformed",
+    status: 400,
+    title: "A refusal.",
+    code: "invalid_input",
+    reason: "malformed",
+    details: {},
+    fix: "Read the server's reasons.",
+  };
+  const other = await listening([
+    ok('{"x":1}'),
+    { status: 400, type: "application/problem+json", body: JSON.stringify(problem) },
+  ]);
+  try {
+    const client = new Client({ server: other.url, token: () => "t", deadline: 2000, pause: 10 });
+
+    const act = await client
+      .act({ id: "c-no-receipt", act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] })
+      .catch((error: unknown) => error);
+
+    assert.ok(unsure(act) && act.retry.id === "c-no-receipt", String(act));
+    assert.ok(!refused(act));
+    assert.equal(other.calls(), 2);
+  } finally {
+    await other.close();
+  }
 });

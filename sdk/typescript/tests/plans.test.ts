@@ -4,7 +4,7 @@
  * act that sends nothing; its read, which shows its form; its apply by the digest of that form,
  * which this client computes, sending what it holds; an apply whose pass failed thrown as the
  * refusal `plan_ended` with how the plan ended and the apply's receipt, and a retry of it thrown
- * the same; an expiry stated on a send that is no plan refused before it is sent; and an apply made
+ * the same, by `apply` or by `again`; an expiry stated on a send that is no plan refused before it is sent; and an apply made
  * under the hold of its seat, which a newer start at that seat fences. The Python client's
  * `test_plans.py`, ported.
  */
@@ -13,9 +13,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { digestOfPlan } from "../src/digest.ts";
-import { refused } from "../src/errors.ts";
+import { Client } from "../src/client.ts";
+import { refused, unsure } from "../src/errors.ts";
 import type { Receipt } from "../src/wire/receipt.ts";
 import type { Seen } from "../src/wire/seen.ts";
+import { Proxy } from "./proxy.ts";
 import { registered, served, unattended } from "./served.ts";
 
 const server = served();
@@ -161,6 +163,56 @@ test("an apply whose pass failed throws plan_ended with its values and its recei
   assert.ok(refused(anew, "plan_ended"), String(anew));
   assert.deepEqual([anew.details, anew.receipt], [{ state: "undeclared" }, undefined]);
   assert.deepEqual([seen.gated?.state, seen.gated?.ending], ["ended", "undeclared"]);
+});
+
+/**
+ * `again` answers an apply as `apply` does: a retry of an apply whose pass failed throws
+ * `plan_ended` with its values and the apply's receipt, never the receipt alone.
+ *
+ * Scenario: ana and bo register; ana plans `status?` to bo and to `agnet/k2`, a seat of a role no
+ * one declared; she applies it through a proxy that passes each call on and loses every answer, so
+ * the apply is unsure; the proxy then passes answers, and she sends its retry again (§5).
+ *
+ * Expected behavior:
+ * - the apply throws `Unsure`;
+ * - the retry throws `Refused`, `plan_ended`, its details the state `undeclared`, the nearest
+ *   role, `agent`, and the address `agnet/k2`, and its receipt that of the retry's id, naming the
+ *   plan's gated act and how it ended.
+ */
+test("an apply left unsure whose pass failed throws plan_ended when sent again", async () => {
+  const [ana, from] = await registered(server(), "ana");
+  const [, bo] = await registered(server(), "bo");
+  const planned = await ana.send(from, [bo, "agnet/k2"], "status?", { plan: true });
+  const proxy = await Proxy.start(server().api, 1_000_000);
+  try {
+    const through = new Client({
+      server: proxy.url,
+      token: () => server().token,
+      principal: from.slice("agent/".length),
+      deadline: 500,
+      pause: 10,
+      longest: 100,
+    });
+
+    const applied = await thrown(through.apply(from, planned.plan?.digest ?? ""));
+    proxy.lose = 0;
+    assert.ok(unsure(applied), String(applied));
+    const again = await thrown(through.again(applied.retry));
+
+    assert.ok(refused(again, "plan_ended"), String(again));
+    assert.deepEqual(again.details, {
+      state: "undeclared",
+      nearest: ["agent"],
+      address: "agnet/k2",
+    });
+    const { receipt } = again;
+    assert.deepEqual(
+      [receipt?.id, receipt?.ended?.gated, receipt?.ended?.ending],
+      [applied.retry.id, gatedOf(planned), "undeclared"],
+    );
+  } finally {
+    await proxy.close();
+  }
 });
 
 /**

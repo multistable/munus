@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """The wire's refusals as exceptions: each reason of the registry raises its own class, carrying
 the problem's code, reason, details and fix; a reason the registry does not know raises `Refused`;
-the plane's refusals, live, raise theirs; and a 200 that is no JSON object, answered in the
-server's place, is `NotTheShape` for a signal, a read or a wait, and leaves an act unsure."""
+the plane's refusals, live, raise theirs; a 200 that is no JSON object, answered in the server's
+place, is `NotTheShape` for a signal, a read or a wait, and leaves an act unsure; a 200 that is a
+JSON object without the part or the list the client reads itself is `NotTheShape` too; and an act
+answered a 200 that is no receipt, then refused, is unsure."""
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Callable
 
@@ -207,3 +210,92 @@ def test_an_act_answered_200_that_is_no_object_is_unsure_and_its_retry_lands_onc
     assert set(proxy.bodies) == {retry.body}
     assert receipt["id"] == retry.id
     assert server.unattended(to) == "1"
+
+
+#: A read the client makes itself of a 200 that is a JSON object, by the call and the object
+#: answered: a signal's named part missing or no object, and a wait's or a pull's list missing or
+#: no list.
+WRONG_FIELDS: dict[str, tuple[Callable[[Client, str], object], bytes]] = {
+    "pull-missing": (lambda client, seat: client.pull(seat, "turn-1", ["task-1"]), b'{"cursor": {}}'),
+    "pull-no-object": (lambda client, seat: client.pull(seat, "turn-1", ["task-1"]), b'{"pull": 5}'),
+    "cursor-missing": (lambda client, seat: client.cursor(seat, "task-1"), b"{}"),
+    "door-missing": (lambda client, seat: client.door("hold-1", "http://127.0.0.1:9/"), b'{"card": {}}'),
+    "card-null": (lambda client, seat: client.card("hold-1"), b'{"card": null}'),
+    "wait-missing": (lambda client, seat: client.wait(seat, {"task": "task-1"}, seconds=0), b"{}"),
+    "wait-no-list": (lambda client, seat: client.wait(seat, {"task": "task-1"}, seconds=0), b'{"seen": 5}'),
+    "turn-pull-missing": (lambda client, seat: client.turn(seat).pull(["task-1"]), b'{"pull": {}}'),
+    "turn-pull-no-list": (lambda client, seat: client.turn(seat).pull(["task-1"]), b'{"pull": {"shown": 5}}'),
+}
+
+
+@pytest.mark.parametrize(("call", "body"), WRONG_FIELDS.values(), ids=WRONG_FIELDS)
+def test_a_200_without_the_part_or_the_list_the_client_reads_is_not_the_shape(server, seats, call, body):
+    """A 200 whose JSON object lacks what the client reads of it itself, a signal's named part or
+    a wait's or a pull's list, is no answer of the call: it raises `NotTheShape`, of status 200 and
+    that object, never a bare error, and the call is not made again.
+
+    Scenario: ana makes a pull, a cursor, a door, a card, a wait on a task, or a pull of a turn
+    of hers, through a proxy that passes the call on and answers it in the server's place a 200
+    whose object lacks the part the call reads, or holds it as no object, or lacks the list it
+    reads, or holds it as no list.
+
+    Expected behavior:
+    - the call raises `NotTheShape`, its status 200 and its body the object answered;
+    - the proxy took one call.
+    """
+    ana, seat, _ = seats
+    proxy = Proxy(server.api, lose=1)
+    proxy.instead = ok(body)
+    client = Client(proxy.url, lambda: server.token, principal=ana)
+    try:
+        with pytest.raises(NotTheShape) as raised:
+            call(client, seat)
+    finally:
+        proxy.close()
+
+    assert (raised.value.status, json.loads(raised.value.body)) == (200, json.loads(body))
+    assert len(proxy.bodies) == 1
+
+
+def problem_of(status: str, reason: str) -> bytes:
+    """A whole answer of the status line `status`, its body the plane's problem of `reason`."""
+    problem = {
+        "type": f"https://w3id.org/munus/reasons/{reason}",
+        "status": int(status.split()[0]),
+        "title": "A refusal.",
+        "code": REASONS[reason].code,
+        "reason": reason,
+        "details": {},
+        "fix": "Read the server's reasons.",
+    }
+    body = json.dumps(problem).encode()
+    head = f"HTTP/1.1 {status}\r\ncontent-type: application/problem+json\r\ncontent-length: {len(body)}\r\n\r\n"
+    return head.encode() + body
+
+
+def test_an_act_answered_200_that_is_no_receipt_then_refused_is_unsure_with_its_retry(server, seats):
+    """A 200 that is a JSON object and no receipt answers an attempt the plane may have recorded,
+    so a refusal of the retry on the next attempt leaves the act unsure, never refused.
+
+    Scenario: ana sends bo a task through a proxy that passes each call on and answers the first in
+    the server's place a 200 of `{"x": 1}`, and the second a 400 that is the plane's problem
+    `malformed`.
+
+    Expected behavior:
+    - the send raises `Unsure`, whose retry holds the bytes the proxy passed, both attempts the
+      same;
+    - the proxy took two calls.
+    """
+    ana, seat, to = seats
+    proxy = Proxy(server.api, lose=2)
+    proxy.instead = ok(b'{"x": 1}')
+    proxy.before[2] = lambda: setattr(proxy, "instead", problem_of("400 Bad Request", "malformed"))
+    client = Client(proxy.url, lambda: server.token, principal=ana, deadline=2, pause=0.01, longest=0.05)
+    try:
+        with pytest.raises(Unsure) as unsure:
+            client.send(seat, to, "status?")
+    finally:
+        proxy.close()
+
+    assert proxy.bodies == [unsure.value.retry.body] * 2
+
