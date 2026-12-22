@@ -25,7 +25,10 @@
 //! - `ci kept --base DIR --change DIR --against REF` holds that every test
 //!   the base's runners run, by their own lists in `DIR`, is one that the
 //!   change's run ([`kept`]).
+//! - `ci floor` runs the TypeScript client's suite on the Node that `node`
+//!   names, and refuses any other Node than the pin `node-floor` ([`floor`]).
 
+pub mod floor;
 pub mod held;
 pub mod kept;
 pub mod plan;
@@ -95,6 +98,8 @@ pub enum Ask {
         /// The commit the base was listed at.
         against: String,
     },
+    /// Run the TypeScript client's suite on the oldest Node it promises.
+    Floor,
 }
 
 impl Ask {
@@ -102,14 +107,14 @@ impl Ask {
     #[must_use]
     pub const fn reads_workspace(&self) -> bool {
         match self {
-            Self::Pins | Self::Plan { .. } => true,
+            Self::Pins | Self::Plan { .. } | Self::Floor => true,
             Self::Shape | Self::Verdict { .. } | Self::Rules { .. } | Self::Kept { .. } => false,
         }
     }
 }
 
 /// The instruction that every refused `ci` command line gets.
-const USAGE: &str = "Run `cargo xtask ci pins`, `ci plan --event EVENT [--ref REF] [--base BASE]`, `ci shape`, `ci verdict --due JOBS --jobs FILE`, `ci rules --rules FILE` or `ci kept --base DIR --change DIR --against REF`.";
+const USAGE: &str = "Run `cargo xtask ci pins`, `ci plan --event EVENT [--ref REF] [--base BASE]`, `ci shape`, `ci verdict --due JOBS --jobs FILE`, `ci rules --rules FILE`, `ci kept --base DIR --change DIR --against REF` or `ci floor`.";
 
 /// Reads the arguments that follow `cargo xtask ci`.
 ///
@@ -150,6 +155,7 @@ pub fn parse(args: &[String]) -> Result<Ask, ToolFailure> {
     match what.as_str() {
         "pins" => Ok(Ask::Pins),
         "shape" => Ok(Ask::Shape),
+        "floor" => Ok(Ask::Floor),
         "plan" => Ok(Ask::Plan {
             event: needed("--event")?,
             reference: value("--ref"),
@@ -203,7 +209,7 @@ pub fn answer(ask: &Ask, system: &dyn System) -> Outcome {
             change,
             against,
         } => kept::judge(system, base, change, against),
-        Ask::Pins | Ask::Plan { .. } => {
+        Ask::Pins | Ask::Plan { .. } | Ask::Floor => {
             Outcome::failed(refused("This command reads the workspace."))
         }
     }
@@ -297,7 +303,7 @@ pub fn lines(ask: &Ask, context: &Context, system: &dyn System) -> Result<Vec<St
                 .chain(against.map(|against| format!("against={against}")))
                 .collect())
         }
-        Ask::Shape | Ask::Verdict { .. } | Ask::Rules { .. } | Ask::Kept { .. } => {
+        Ask::Shape | Ask::Verdict { .. } | Ask::Rules { .. } | Ask::Kept { .. } | Ask::Floor => {
             Err(answer(ask, system))
         }
     }

@@ -12,7 +12,7 @@ use crate::{Member, tree};
 pub const REPORT: &str = "/r/target/xtask/node/sdk-typescript.xml";
 
 /// Node's report of a run whose two cases passed.
-const PASSED: &str = include_str!("cases/node/pass.xml");
+pub const PASSED: &str = include_str!("cases/node/pass.xml");
 
 /// Node's report of a run in which a case's `assert.equal(2, 3)` threw, at line 7 of its file,
 /// beside two that passed; Node exited 1 and printed nothing.

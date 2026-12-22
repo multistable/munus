@@ -89,7 +89,8 @@ pub enum Pinned {
     /// the portal.
     Pnpm,
     /// The oldest Node that the repository's code for Node runs on: known
-    /// to `doctor` as a pin, and checked by no run of it.
+    /// to `doctor` as a pin, and checked by no run of it; `ci floor` runs
+    /// the TypeScript client's suite on it, and refuses any other Node.
     NodeFloor,
     /// The workflows' linter, which the job `verify` of CI runs.
     Zizmor,

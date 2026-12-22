@@ -182,6 +182,7 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
         Command::Doctor { format, tools } => {
             finish(&doctor::check(&context, system, tools), format, out, err)
         }
+        Command::Ci(ci::Ask::Floor) => floor(&context, system, out, err),
         Command::Ci(ask) => match ci::lines(&ask, &context, system) {
             Ok(lines) => print(&lines, out),
             Err(outcome) => finish(&outcome, Format::Text, out, err),
@@ -204,6 +205,16 @@ pub fn run(args: &[String], system: &dyn System, out: &mut dyn Write, err: &mut 
             a2a_kit(&context, system, (file, munus.as_deref()), (out, err))
         }
     }
+}
+
+/// Runs `cargo xtask ci floor`: the suite of the TypeScript client on the Node of the pin
+/// `node-floor`, or the refusal of any other Node; it prints the suite's outcome, as `verify` does.
+fn floor(context: &Context, system: &dyn System, out: &mut dyn Write, err: &mut dyn Write) -> Exit {
+    if let Some(refused) = ci::floor::refused(context, system) {
+        return finish(&refused, Format::Text, out, err);
+    }
+    let suite = stages::suites::node::Node::new(ci::floor::MEMBER);
+    finish(&suite.run(context, system), Format::Text, out, err)
 }
 
 /// Runs `cargo xtask a2a-kit`, prints the lines the tool printed, then its outcome, and returns
