@@ -8,7 +8,7 @@ npm install @munus/client
 
 ## A first test
 
-`serve()` starts `munus serve` in development, the program that `MUNUS_BIN` names, or the one its `program` option gives, at a port the system chooses, and answers once it is ready; `served.client(principal)` is a client of it. This file runs as it is, with `node --test`:
+`serve()` starts `munus serve` in development, the program that `MUNUS_BIN` names, or the one its `program` option gives, at a port the system chooses, and answers once it is ready; `served.client(principal)` is a client of it. The program is munus itself, installed as [the install guide](https://github.com/multistable/munus/blob/main/docs/install.md) says. This file runs as it is, with `node --test`:
 
 <!-- tests/consumer/readme.ts -->
 
@@ -66,7 +66,7 @@ Two things end the program `serve` starts: `stop()`, which also removes the fold
 
 `new Client({ server, token })` sends the acts, signals, reads and waits of one principal, `principal`, in one space, `space`, of a server. A server is `http://` on this machine, `127.0.0.1`, `[::1]` or `localhost`; any other is refused, `https` too until the client calls over TLS. `token` is a function, called for every attempt, so a token is always fresh; a call answered 401 calls it again, once. Times the client takes are milliseconds: `timeout` for one attempt, `deadline` for the whole call. Each call takes `signal`, an `AbortSignal`.
 
-A wait is held by the server: `waitTask(as, task, { seconds })` answers once the task ends, with the answer beside it in `answer`, its `text` what it says; `waitSeat(seat)` once a task waits at a runtime's own seat; `waitChanged(seat, task, { joined, position })` once the task changes past what the seat saw. A wait whose connection drops asks again for the seconds left of it.
+A wait is held by the server: `waitTask(as, task, { seconds })` answers once the task ends, with the answer beside it in `answer`, its `text` what it says; `waitSeat(seat)` once a task waits at a runtime's own seat; `waitChanged(seat, task, { joined, position })` once the task changes past what the seat saw. Its `seconds` are a whole number from 0 to 300, 60 where none are given; a wait whose connection drops asks again for the seconds left of it.
 
 ## When a call fails
 
@@ -76,6 +76,6 @@ A call fails with one of five errors. Each has `kind`, `why`, what happened, and
 - `unsure`: an act that may or may not have landed. Send it again with `client.again(error.retry)`, as often as it takes: it lands once. A `Retry` is JSON (`JSON.stringify(retry)`, `Retry.fromJSON(text)`), so a later process can send it. An `Unsure` after a timeout may be a server that was never reached; `again` settles it either way.
 - `unauthenticated`: the server did not take the token, read twice. Give a token it issues.
 - `not_the_shape`: the answer is none of munus's. On a first call it means the address is not a munus server's, or something stands in front of it: check the address; nothing was recorded.
-- `unreachable`: a read or a wait came to no answer by its deadline, or its host cannot be reached. Make it again.
+- `unreachable`: a read, a signal or a wait came to no answer by its deadline, or its host cannot be reached. Make it again.
 
 A caller's own mistake, found before anything is sent, is a `RangeError` or a `TypeError` that names it.
