@@ -86,12 +86,13 @@ import time
 import uuid
 from collections.abc import Callable, Sequence
 from typing import Any, Literal, NotRequired
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from . import digest
 from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure, Untrusted
 from .reasons import REFUSALS, EmptySelection, PlanEnded, SelectionRepeats
 from .retry import Retry
+from .server import address, written
 from .turn import Turn
 from .wire.receipt import Receipt
 from .wire.seen import Seen
@@ -118,9 +119,6 @@ PLANE = 409
 #: call's head into 16 KiB and answers 431 past it, having read nothing of the call; a token past
 #: this is refused before anything is sent, so that an act is never left unsure by it.
 LONGEST_TOKEN = 8 * 1024
-
-#: The port of each scheme the client calls, where the server's URL names none.
-PORTS = {"https": 443, "http": 80}
 
 #: The networks of this machine and of private networks, the only ones a call in plain `http` is
 #: made to: loopback, IPv4's private ranges, its shared range, link-local of both kinds, and IPv6's
@@ -169,34 +167,6 @@ def _left(hold: float, elapsed: float) -> int:
     """What is left of `hold` once `elapsed` has passed, in whole seconds, and never more than is
     left: none once it has passed."""
     return math.floor(max(hold - elapsed, 0.0))
-
-
-def _address(server: str) -> tuple[bool, str, int]:
-    """Whether `server` is called over TLS, and the host and the port it names: a URL
-    `https://<host>[:<port>]` or `http://<host>[:<port>]`, its scheme's port where it names none
-    (`PORTS`). Raises `ValueError` for any other text, for a port that is not from 1 to 65535, for
-    a URL with a user, a password, a path, a query or a fragment, and for one with a space, a
-    control character or DEL anywhere, which the standard library would drop or quote, saying what
-    a server is and nothing of the text, which may hold a secret."""
-    try:
-        parts = urlsplit(server)
-        host, port = parts.hostname, parts.port
-    except ValueError:
-        # What it says may quote the text.
-        host = port = None
-    else:
-        written = parts.scheme in PORTS and parts.path in ("", "/") and not parts.netloc.endswith(":")
-        blank = any(character <= " " or character == "\x7f" for character in server)
-        if not written or blank or "@" in parts.netloc or "?" in server or "#" in server:
-            host = None
-        elif port is None:
-            port = PORTS[parts.scheme]
-    if not host or not port:
-        raise ValueError(
-            "a server is `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine or a private network, "
-            "with no user, path, query or fragment"
-        )
-    return parts.scheme == "https", host, port
 
 
 def private(address: str) -> bool:
@@ -333,7 +303,9 @@ class Client:
         longest: float = 1.0,
         context: ssl.SSLContext | None = None,
     ) -> None:
-        secured, self._host, self._port = _address(server)
+        secured, self._host, self._port = address(server)
+        #: The server's URL in its one written form, which this client's retries name.
+        self._written = written(server)
         #: What checks the server's certificate, over `https`; none over `http`.
         self._context = (ssl.create_default_context() if context is None else context) if secured else None
         self.server = server
@@ -359,7 +331,7 @@ class Client:
         if "id" not in act:
             act = {"id": "c-" + uuid.uuid4().hex, **act}
         body = json.dumps(act, separators=(",", ":"), ensure_ascii=False).encode()
-        retry = Retry(self.server, self.space, self.principal, act["id"], digest.of(act), body)
+        retry = Retry(self._written, self.space, self.principal, act["id"], digest.of(act), body)
         return self._kept(retry, landed=False)
 
     def again(self, retry: Retry) -> Receipt:
@@ -369,7 +341,7 @@ class Client:
         as an act that may have landed: only its receipt, or the plane's refusal, a 409 that is the
         wire's, makes it sure, and a second 401, a refusal given before the act's id is read, as a
         proxy's 429 or 409, a token it cannot send, or an issuer that raises, leaves it unsure."""
-        if (retry.server, retry.space, retry.principal) != (self.server, self.space, self.principal):
+        if (written(retry.server), retry.space, retry.principal) != (self._written, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
         return self._kept(retry, landed=True)
 
