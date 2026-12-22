@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client (TypeScript)"]
+text = "The TypeScript client waits: `wait`, `waitTask`, `waitSeat` and `waitChanged`, each held by the server its seconds, 60 where none are given, and a wait on a task that an answer ended gives that message beside it, `answer`. A wait that is dropped asks again for the whole seconds left of it, a `Retry-After` is waited but never past the call's deadline, and a retry written as JSON by the Python client is sent by this one. The package has a README whose first example runs as a test. CI runs the client's suite on Node 22.24.0, the oldest it promises."
