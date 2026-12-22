@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["kit"]
+text = "The reference model reads an approval gate that names no one, the wire's `{\"approval\": []}`, as the specification and the kernel do: it is the scope's owner's to give, never the act's author's principal's, so the owner sees the act it gates and passes it, unless the owner made it, and its entry says `waits` as `approval` (§5); the kit gains the seven vectors of its tests, three of which the kernel passes."
