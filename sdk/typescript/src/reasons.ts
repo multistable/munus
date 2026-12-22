@@ -852,7 +852,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   store_ahead: {
     code: "generic",
     message: "A later release of munus has written this store, in a form this one does not read.",
-    fix: "Leave this store as it is: start the release that wrote it again, or put back a copy of the store alone, taken with the server stopped before the upgrade, and keep the anchor as it stands.",
+    fix: "Leave this store as it is: start the release that wrote it again, the only way when the anchor is ahead; or put back the store from a copy taken before the upgrade with the server stopped, keeping the anchor.",
     details: ["of", "holds", "reads"],
     also: [],
   },
