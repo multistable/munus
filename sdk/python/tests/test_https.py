@@ -107,6 +107,86 @@ def test_a_server_over_https_answers_a_read_an_act_and_a_wait_as_over_http(serve
     assert relay.passed > 0
 
 
+def answer(caller: ssl.SSLSocket) -> bytes:
+    """The status line of the whole answer `caller` reads to one call, by its `content-length`, not
+    waiting for the connection to end; an assertion where the connection ends first, or the answer
+    states no length."""
+    got = b""
+    while b"\r\n\r\n" not in got:
+        part = caller.recv(65536)
+        assert part, f"the connection ended before the whole answer: {got!r}"
+        got += part
+    head, _, body = got.partition(b"\r\n\r\n")
+    stated = (line for line in head.split(b"\r\n") if line.lower().startswith(b"content-length:"))
+    length = next(stated, None)
+    assert length is not None, f"the answer states no length: {head!r}"
+    while len(body) < int(length.split(b":", 1)[1]):
+        part = caller.recv(65536)
+        assert part, f"the connection ended before the whole answer: {head!r}"
+        body += part
+    return head.split(b"\r\n", 1)[0]
+
+
+def test_nothing_reaches_the_socket_given_a_closed_caller_s_number_once_the_relay_finished(server, authority):
+    """The relay closes a caller's socket only once neither of its directions may be inside a call
+    on it, so nothing it does after reaches whatever is given that number next. This test can fail
+    only on Linux, where CI runs it: there a close does not wake the thread reading the socket, the
+    number goes to the next socket opened at once, and the TLS library, which kept the number,
+    writes its alert there once the caller leaves. On macOS a close wakes the reader, and the test
+    passes either way. It holds the path where the server closes first; the one where the caller
+    leaves first, the relay perhaps still writing to it, could show the fault only through a race,
+    and is held by the rule in the relay's docstring alone. The relay's listener is closed once the
+    caller's handshake is done, so that no `accept` the relay makes again is given the freed number
+    first, as Linux gives an `accept` the lowest free number when it starts to wait; it assumes no
+    other thread of the test's process opens a socket or starts an `accept` in that window, as none
+    does while it runs, the server being a process of its own.
+
+    Scenario: a relay over TLS before the module's server, which answers one call per connection
+    and closes it; a caller shakes hands, the relay then takes no more connections, and the caller
+    sends one call, reads its whole answer and stays; once the relay says it closed the caller's
+    socket, socket pairs are opened until one is given that number; then the caller leaves, and the
+    relay says the connection finished.
+
+    Expected behavior:
+    - the server answered the call;
+    - a pair was given the number;
+    - nothing reached the pair's other end.
+    """
+    relay = Relay(server.api, authority.issue_cert("127.0.0.1"))
+    port = int(relay.url.rsplit(":", 1)[1])
+    opened = socket.create_connection(("127.0.0.1", port), timeout=5)
+    caller = trusting(authority).wrap_socket(opened, server_hostname="127.0.0.1")
+    pairs: list[tuple[socket.socket, socket.socket]] = []
+    try:
+        relay.close()
+        caller.sendall(b"GET /v1/spaces/dev/nothing HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n")
+        status = answer(caller)
+        assert relay.until(lambda: len(relay.closed) == 1), "the relay never closed the caller's socket"
+        number = relay.closed[0]
+        while len(pairs) < 64 and all(number not in (near.fileno(), far.fileno()) for near, far in pairs):
+            pairs.append(socket.socketpair())
+        given = [(near, far) if near.fileno() == number else (far, near) for near, far in pairs if number in (near.fileno(), far.fileno())]
+        caller.close()
+        assert relay.until(lambda: relay.finished == 1), "the relay never finished the connection"
+        received = b""
+        for _, far in given:
+            far.setblocking(False)
+            try:
+                received = far.recv(65536)
+            except BlockingIOError:
+                pass
+    finally:
+        caller.close()
+        for near, far in pairs:
+            near.close()
+            far.close()
+        relay.close()
+
+    assert status.startswith(b"HTTP/1.1 ")
+    assert len(given) == 1
+    assert received == b""
+
+
 def test_a_wait_over_https_is_held_for_its_seconds_and_its_deadline_as_over_http(server, authority):
     """A wait over `https` is held as over `http`: its attempt's read is given the client's timeout
     and the seconds the wait holds, and the call its deadline and those seconds.
