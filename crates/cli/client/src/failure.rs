@@ -179,7 +179,36 @@ impl fmt::Display for Failure {
 impl std::error::Error for Failure {}
 
 /// The class of a failure: refused, unauthenticated, transport, an answer that is not the call's shape, or withheld by the client.
+///
+/// # Examples
+///
+/// A release may add a member, so a match ends in a wildcard arm under every member it names:
+///
+/// ```
+/// use munus_client::{Class, Transport};
+///
+/// fn said(class: &Class) -> &'static str {
+///     match class {
+///         Class::Refused(_) => "refused",
+///         Class::Unauthenticated => "unauthenticated",
+///         Class::Transport(_) => "transport",
+///         Class::NotTheShape { .. } => "not the shape",
+///         Class::Withheld(_) => "withheld",
+///         _ => "another",
+///     }
+/// }
+/// assert_eq!(said(&Class::Transport(Transport::Late)), "transport");
+/// ```
+///
+/// Without that arm, the match does not compile:
+///
+/// ```compile_fail,E0004
+/// # use munus_client::Class; fn said(class: &Class) {
+/// match class { Class::Refused(_) | Class::Unauthenticated | Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_) => {} }
+/// # }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Class {
     /// The server refused the call, in the problem it answered: its code, reason, details, fix and the rule that refused.
     Refused(Box<Problem>),
@@ -199,7 +228,34 @@ pub enum Class {
 }
 
 /// Why no whole answer came.
+///
+/// # Examples
+///
+/// A release may add a member, so a match ends in a wildcard arm under every member it names:
+///
+/// ```
+/// use munus_client::Transport;
+///
+/// fn said(transport: &Transport) -> &'static str {
+///     match transport {
+///         Transport::Unreached | Transport::Refused | Transport::Nowhere | Transport::Unconnected => "unreached",
+///         Transport::Unsent | Transport::Dropped | Transport::Late => "unanswered",
+///         Transport::Untrusted { .. } => "untrusted",
+///         _ => "another",
+///     }
+/// }
+/// assert_eq!(said(&Transport::Nowhere), "unreached");
+/// ```
+///
+/// Without that arm, the match does not compile:
+///
+/// ```compile_fail,E0004
+/// # use munus_client::Transport; fn said(transport: &Transport) {
+/// match transport { Transport::Unsent | Transport::Unreached | Transport::Refused | Transport::Nowhere | Transport::Unconnected | Transport::Dropped | Transport::Late | Transport::Untrusted { .. } => {} }
+/// # }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Transport {
     /// The call was not sent: its request could not be made, or the client could not start.
     Unsent,
@@ -229,7 +285,33 @@ pub enum Transport {
 }
 
 /// Why a server called over `https` is not trusted.
+///
+/// # Examples
+///
+/// A release may add a member, so a match ends in a wildcard arm under every member it names:
+///
+/// ```
+/// use munus_client::Distrust;
+///
+/// fn said(cause: &Distrust) -> &'static str {
+///     match cause {
+///         Distrust::Certificate => "certificate",
+///         Distrust::Handshake => "handshake",
+///         _ => "another",
+///     }
+/// }
+/// assert_eq!(said(&Distrust::Handshake), "handshake");
+/// ```
+///
+/// Without that arm, the match does not compile:
+///
+/// ```compile_fail,E0004
+/// # use munus_client::Distrust; fn said(cause: &Distrust) {
+/// match cause { Distrust::Certificate | Distrust::Handshake => {} }
+/// # }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Distrust {
     /// Its certificate is not one the client's trust holds for its host, or no certificate can be
     /// checked: the platform's trust could not be made.
@@ -278,7 +360,33 @@ impl Transport {
 /// assert_eq!(failure.class(), &Class::Withheld(Withheld::TooLong));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
+///
+/// A release may add a member, so a match ends in a wildcard arm under every member it names:
+///
+/// ```
+/// use munus_client::Withheld;
+///
+/// fn said(withheld: &Withheld) -> &'static str {
+///     match withheld {
+///         Withheld::AnotherServer | Withheld::AnotherPrincipal => "another's retry",
+///         Withheld::TooLong | Withheld::TooLarge => "too long",
+///         Withheld::Unreadable { .. } => "unreadable",
+///         Withheld::InClear => "in clear",
+///         _ => "another",
+///     }
+/// }
+/// assert_eq!(said(&Withheld::InClear), "in clear");
+/// ```
+///
+/// Without that arm, the match does not compile:
+///
+/// ```compile_fail,E0004
+/// # use munus_client::Withheld; fn said(withheld: &Withheld) {
+/// match withheld { Withheld::AnotherServer | Withheld::AnotherPrincipal | Withheld::TooLong | Withheld::TooLarge | Withheld::Unreadable { .. } | Withheld::InClear => {} }
+/// # }
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Withheld {
     /// The retry is of an act sent to another server than the client's, where it would be another act.
     AnotherServer,
@@ -339,7 +447,31 @@ impl fmt::Display for Withheld {
 /// assert_eq!(made.unwrap_err(), Unsendable::Token);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
+///
+/// A release may add a member, so a match ends in a wildcard arm under every member it names:
+///
+/// ```
+/// use munus_client::Unsendable;
+///
+/// fn said(unsendable: &Unsendable) -> &'static str {
+///     match unsendable {
+///         Unsendable::Token | Unsendable::LongToken => "token",
+///         Unsendable::Principal => "principal",
+///         _ => "another",
+///     }
+/// }
+/// assert_eq!(said(&Unsendable::Principal), "principal");
+/// ```
+///
+/// Without that arm, the match does not compile:
+///
+/// ```compile_fail,E0004
+/// # use munus_client::Unsendable; fn said(unsendable: &Unsendable) {
+/// match unsendable { Unsendable::Token | Unsendable::LongToken | Unsendable::Principal => {} }
+/// # }
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Unsendable {
     /// The token holds a character that a header cannot carry, a control character.
     Token,

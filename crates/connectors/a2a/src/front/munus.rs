@@ -222,6 +222,9 @@ impl Munus {
                 | Class::Unauthenticated
                 | Class::NotTheShape { .. }
                 | Class::Withheld(_) => Err(failure),
+                // A class a later client adds is the caller's to read.
+                #[expect(clippy::match_same_arms, reason = "the wildcard stands alone, so that clippy names this match when the client adds a member")]
+                _ => Err(failure),
             }
         })
         .await
@@ -295,12 +298,20 @@ fn missed(class: &Class) -> Missed {
             }
         },
         Class::Unauthenticated => Missed::Ended(Box::new(Refusal::unauthenticated())),
-        Class::Transport(Transport::Untrusted { cause }) => untrusted(match cause {
-            Distrust::Certificate => "certificate",
-            Distrust::Handshake => "handshake",
-        }),
+        Class::Transport(Transport::Untrusted { cause }) => match cause {
+            Distrust::Certificate => untrusted("certificate"),
+            Distrust::Handshake => untrusted("handshake"),
+            // A cause a later client adds names none the wire knows: made again after a second.
+            _ => later,
+        },
         Class::Transport(_) | Class::NotTheShape { .. } => later,
         Class::Withheld(withheld) => withheld_as(withheld),
+        // A class a later client adds: made again after a second.
+        #[expect(
+            clippy::match_same_arms,
+            reason = "the wildcard stands alone, so that clippy names this match when the client adds a member"
+        )]
+        _ => later,
     }
 }
 
@@ -327,6 +338,8 @@ fn withheld_as(withheld: &Withheld) -> Missed {
         Withheld::AnotherServer | Withheld::AnotherPrincipal | Withheld::TooLong => {
             Missed::Unmade(withheld.to_string())
         }
+        // A reason a later client adds: withheld, so nothing was sent, and not made here.
+        _ => Missed::Unmade(withheld.to_string()),
     }
 }
 

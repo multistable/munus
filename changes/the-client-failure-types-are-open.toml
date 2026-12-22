@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-client"]
+text = "The client crate's failure types, `Class`, `Transport`, `Distrust`, `Withheld` and `Unsendable`, are `#[non_exhaustive]`, so a release may add a member to one without a break: a caller's `match` that named every member adds a wildcard arm."
