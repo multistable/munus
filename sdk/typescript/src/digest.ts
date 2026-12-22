@@ -413,7 +413,7 @@ async function hashedAct(act: Fields): Promise<string> {
  * The digest of a plan whose form is `form`, as a read of its gated act shows it (§5): the digest
  * an `apply` of that plan names. Throws `TypeError` where `form` is no value (`valued`).
  */
-// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's form as JSON gives it, whose open names the rule reads as mutable
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's form as the generated type gives it, whose fields the rule reads as mutable
 export async function digestOfPlan(form: Value | Plan): Promise<string> {
   valued(form, "plan");
   const hashed = canonical({ plan: form });

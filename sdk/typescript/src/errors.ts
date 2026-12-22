@@ -72,8 +72,10 @@ export abstract class MunusError extends Error {
  * The plane refused the call: the problem it answered, field by field. `reason` names the refusal
  * and `code` its class, which a program branches on; `details` holds its facts by name; `fix` says
  * what to do; `rule` names the guard that refused, where one did. A refusal the client gives
- * before anything is sent has no status. `receipt` is the act's own where the plane recorded it
- * though it refuses what the act asked, as an apply whose plan's pass failed (`Client.apply`).
+ * before anything is sent has no status, where Python's has 0; nor has the `plan_ended` that
+ * `Client.apply` makes from a recorded receipt, after the plane answered. `receipt` is the act's
+ * own where the plane recorded it though it refuses what the act asked, as an apply whose plan's
+ * pass failed (`Client.apply`).
  */
 export class Refused extends MunusError {
   readonly kind = "refused";
