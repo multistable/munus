@@ -64,18 +64,18 @@ fn copied(from: &Path, to: &Path) {
 /// as nothing.
 ///
 /// Scenario: the built program on a directory of the test's own where nothing is. The owner
-/// declares `agent`, ana and bo register, and ana sends bo two messages, which open `task-1` and
-/// `task-2`; the server is stopped by `SIGINT`, and the store's files that stand, `ledger` and
-/// any `ledger-wal` and `ledger-shm`, are copied together. Started again, ana sends three more,
-/// which open `task-3`, `task-4` and `task-5`; it is stopped. The copy is put back together in
-/// place of the store's files, the file `anchor` left as it stands, and the server started again:
-/// ana sends two more, and bo reads `task-3`.
+/// declares `agent`, ana and bo register, and ana sends bo two messages, each opening a task; the
+/// server is stopped by `SIGINT`, and the store's files that stand, `ledger` and any `ledger-wal`
+/// and `ledger-shm`, are copied together. Started again, ana sends three more, each opening a
+/// task; it is stopped. The copy is put back together in place of the store's files, the file
+/// `anchor` left as it stands, and the server started again: ana sends two more, and bo reads the
+/// first task made after the copy, by the id the log gave it.
 ///
 /// Expected behavior:
 /// - the start on the copy says it is ready;
-/// - the two sends open `task-6` and `task-7`, no id made before;
-/// - they land at the revisions `task-3` and `task-4` were opened at;
-/// - bo's read of `task-3` sees nothing.
+/// - the two sends open two tasks, each under an id none of the five tasks made before had;
+/// - they land at the revisions the first two tasks made after the copy were opened at;
+/// - bo's read of the first task made after the copy sees nothing.
 #[test]
 fn a_store_put_back_beside_its_kept_anchor_makes_no_id_twice_and_issues_lost_revisions_again() {
     let data = missing("munus-put-back");
@@ -89,7 +89,7 @@ fn a_store_put_back_beside_its_kept_anchor_makes_no_id_twice_and_issues_lost_rev
     for n in 1..=2 {
         first.client("ana").act(&dev(), &send(n)).unwrap();
     }
-    landed(&first, 2);
+    let before_the_copy = landed(&first, 2);
     stopped(first);
     copied(&data, &copy);
 
@@ -109,13 +109,24 @@ fn a_store_put_back_beside_its_kept_anchor_makes_no_id_twice_and_issues_lost_rev
     let put_back = landed(&third, 2);
     let read = Read::new(
         MadeAs::Seat(Text::new("agent/bo").unwrap()),
-        Thing::Task(Text::new("task-3").unwrap()),
+        Thing::Task(Text::new(&after_the_copy[0].0).unwrap()),
     );
     let lost = third.client("bo").read(&dev(), &read).unwrap();
 
     assert!(ready.is_some(), "{}", third.err());
-    let tasks: Vec<&str> = put_back.iter().map(|(task, _)| task.as_str()).collect();
-    assert_eq!(tasks, ["task-6", "task-7"]);
+    let made: Vec<&str> = (before_the_copy.iter().chain(&after_the_copy))
+        .map(|(task, _)| task.as_str())
+        .collect();
+    let [(one, _), (two, _)] = put_back.as_slice() else {
+        panic!("{put_back:?}");
+    };
+    assert_ne!(one, two);
+    for task in [one, two] {
+        assert!(
+            !made.contains(&task.as_str()),
+            "{task} was made before: {made:?}"
+        );
+    }
     let again: Vec<&str> = put_back.iter().map(|(_, at)| at.as_str()).collect();
     let before: Vec<&str> = (after_the_copy.iter().take(2))
         .map(|(_, at)| at.as_str())
