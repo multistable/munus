@@ -108,7 +108,7 @@ export class Retry implements Kept {
     const named = written(server);
     if (named === undefined) {
       throw new TypeError(
-        "a retry's `server` is no server's URL: `https://<host>[:<port>]` or `http://<host>[:<port>]`",
+        "a retry's `server` is no server's URL: `https://<host>[:<port>]` or `http://<host>[:<port>]`, its host an IPv6 address in brackets, an IPv4 address of four decimal numbers from 0 to 255 with no leading zero, or a name of ASCII letters, digits and `-._~!$&'()*+,;=` whose last label is no number, a name outside ASCII written in its `xn--` form",
       );
     }
     const digest = await digestOf(actOf(body, id));

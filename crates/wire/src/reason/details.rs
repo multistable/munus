@@ -111,6 +111,19 @@ const INVALID_SETTING: &[(&str, &str)] = &[
     ("expected", "The values that the setting takes."),
 ];
 
+/// The keys that `server_not_plain` declares: the key the session is kept at, and the server it
+/// names, given only where it reads as a URL's scheme, host and port and nothing else.
+const SERVER_NOT_PLAIN: &[(&str, &str)] = &[
+    (
+        "key",
+        "The key the session is kept at: `MUNUS_KEY`, or the worktree's name where it is unset.",
+    ),
+    (
+        "server",
+        "The server the session names, or one an act it keeps was sent to, whose host is not plain; given only where it reads as a scheme, a host and a port and nothing else, and left out otherwise.",
+    ),
+];
+
 /// The keys that `schema_unmigrated` declares: the version the schema holds and the one this
 /// program reads.
 const SCHEMA_UNMIGRATED: &[(&str, &str)] = &[
@@ -211,7 +224,8 @@ impl Reason {
             | Self::ForeignHost
             | Self::WrongMethod
             | Self::NoServer
-            | Self::NoCredential => Code::Usage,
+            | Self::NoCredential
+            | Self::ServerNotPlain => Code::Usage,
             Self::UnknownName
             | Self::UnknownRoute
             | Self::UnknownSpace
@@ -362,6 +376,7 @@ impl Reason {
             )],
             Self::UnknownName => &[("name", "The name or the path, as it was asked about.")],
             Self::InvalidSetting => INVALID_SETTING,
+            Self::ServerNotPlain => SERVER_NOT_PLAIN,
             Self::UnknownRoute => &[("path", "The path of the call, as it came.")],
             Self::WrongMethod => &[("method", "The method of the call, as it came.")],
             Self::TooLarge => &[(

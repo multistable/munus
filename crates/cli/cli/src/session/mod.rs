@@ -100,8 +100,9 @@ pub(crate) fn ran(
 /// command lists, so that the leaf's help follows; and, for
 /// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
 /// saying that instant; for `plan_ended`, what [`acts::waits::after_ended`] offers of its
-/// `state`, with no read of a gated act to offer; and for `server_untrusted`, its description,
-/// which says each cause's move, where the leaf's help names none.
+/// `state`, with no read of a gated act to offer; for `server_untrusted`, its description,
+/// which says each cause's move, where the leaf's help names none; and for `server_not_plain`, a
+/// start at the key, its server a placeholder, never the one the session kept.
 fn following(
     path: &str,
     args: &serde_json::Map<String, serde_json::Value>,
@@ -137,6 +138,12 @@ fn following(
         (wire::Open::Known(Reason::ServerUntrusted), _) => Some(NextAction::new(
             Text::new("munus describe server_untrusted")?,
             Text::new("Show each cause of `server_untrusted` and what mends it")?,
+        )),
+        (wire::Open::Known(Reason::ServerNotPlain), _) => Some(NextAction::new(
+            Text::new("munus register --server <server>")?,
+            Text::new(
+                "Start the session again at its key, its server written plainly, which gives up each act kept for the old spelling and names it",
+            )?,
         )),
         (wire::Open::Known(Reason::PlanEnded), _) => match detail("state") {
             Some(state) => acts::waits::after_ended(None, state)?.into_iter().next(),

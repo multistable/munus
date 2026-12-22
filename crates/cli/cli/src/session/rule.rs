@@ -41,8 +41,9 @@ const TEMPLATE: &str = "munus rule <role> [--data <data>] [--server <server>] [-
 /// which no line that `cli::run` runs in the census's one world, which holds a credential, can
 /// provoke: the plane's refusals of the rule, a server's of a role its settings declare, the
 /// transport's, an answer lost, a credential none names, the command could not get or the server
-/// did not take, and a server the client cannot trust with the token.
-const UNPROVOKED: [Reason; 12] = [
+/// did not take, a server the client cannot trust with the token, and an owner's file kept for a
+/// server whose host is not plain.
+const UNPROVOKED: [Reason; 13] = [
     Reason::NotHolder,
     Reason::BuiltIn,
     Reason::Chartered,
@@ -55,6 +56,7 @@ const UNPROVOKED: [Reason; 12] = [
     Reason::CredentialUnusable,
     Reason::CredentialRefused,
     Reason::ServerUntrusted,
+    Reason::ServerNotPlain,
 ];
 
 /// The longest it runs, in seconds, as an act's leaf does.

@@ -1372,6 +1372,17 @@ result:
                 properties:
                   code:
                     const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: server_not_plain
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: usage
         Code:
           oneOf:
             -
@@ -1845,6 +1856,10 @@ result:
               type: string
               const: server_untrusted
               description: The command did not call the server, because it cannot trust the server with the token.
+            -
+              type: string
+              const: server_not_plain
+              description: The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -3408,6 +3423,21 @@ result:
                   details:
                     required:
                       - cause
+            -
+              if:
+                properties:
+                  name:
+                    const: server_not_plain
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: usage
+                  details:
+                    required:
+                      - key
+                      - server
         CodeEntry:
           type: object
           properties:

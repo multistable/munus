@@ -179,6 +179,6 @@ fn sent_again(world: &World, args: &Map<String, Value>) -> Result<(wire::Receipt
 fn owned(world: &World, owner: &str) -> Result<(Sessions, Key, Option<Session>), Stopped> {
     let key = key(world, Some(owner))?;
     let owners = Sessions::owners(&state_directory(world).ok_or(Error::Session)?)?;
-    let session = owners.read(key.text.as_str())?;
+    let session = owners.called(key.text.as_str())?;
     Ok((owners, key, session))
 }

@@ -107,7 +107,7 @@ pub struct Uncallable;
 impl fmt::Display for Uncallable {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(
-            "The server is no URL the client calls. Write it `https://<host>` or `https://<host>:<port>`, or `http://<host>:<port>` for a server on this machine or a private network, the port in digits from 1 to 65535, with no user, path, query or fragment.",
+            "The server is no URL the client calls. Write it `https://<host>` or `https://<host>:<port>`, or `http://<host>:<port>` for a server on this machine or a private network, the port in digits from 1 to 65535, with no user, path, query or fragment; its host an IPv6 address in brackets, an IPv4 address of four decimal numbers from 0 to 255 with no leading zero, or a name of ASCII letters, digits and `-._~!$&'()*+,;=` whose last label is no number, a name outside ASCII written in its `xn--` form.",
         )
     }
 }

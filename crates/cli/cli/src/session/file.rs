@@ -142,6 +142,18 @@ impl Sessions {
         Session::read(&value).map(Some).ok_or(Error::Session)
     }
 
+    /// Returns the session kept at `key`, as [`Sessions::read`] does, where it can be called.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sessions::read`]; and [`Stopped::Refused`] with `server_not_plain` where the session's
+    /// server, or one an act it keeps was sent to, has a host that is not plain ([`Session::plain`]).
+    pub fn called(&self, key: &str) -> Result<Option<Session>, Stopped> {
+        let session = self.read(key)?;
+        session.as_ref().map(Session::plain).transpose()?;
+        Ok(session)
+    }
+
     /// Writes `session` at its key, whole: under the lock of `<key>.lock`, to a draft named at
     /// random from `random`, flushed, renamed into place, and the directory flushed.
     ///
@@ -163,9 +175,10 @@ impl Sessions {
     ///
     /// # Errors
     ///
-    /// What `change` stops with; [`Error::Session`] when the key is one [`holds`] refuses, or the
-    /// file cannot be read, written or removed; [`Error::Random`] when a draft's name cannot be
-    /// drawn.
+    /// What `change` stops with; [`Stopped::Refused`] with `server_not_plain`, before `change` is
+    /// given anything, where the session kept there cannot be called ([`Sessions::called`]), so the
+    /// file is left as it is; [`Error::Session`] when the key is one [`holds`] refuses, or the file
+    /// cannot be read, written or removed; [`Error::Random`] when a draft's name cannot be drawn.
     pub fn change<R>(
         &self,
         key: &str,
@@ -173,7 +186,7 @@ impl Sessions {
         change: impl FnOnce(Option<Session>) -> Result<(Change, R), Stopped>,
     ) -> Result<R, Stopped> {
         let lock = self.locked(key)?;
-        let (change, returned) = change(self.read(key)?)?;
+        let (change, returned) = change(self.called(key)?)?;
         match change {
             Change::Keep => {}
             Change::Write(session) => self.put(&session, random)?,

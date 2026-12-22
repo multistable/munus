@@ -2,8 +2,9 @@
 //! A session's world in a test: a directory of its own holding a data directory with a token and a
 //! state directory, `MUNUS_KEY` set, and a plane that answers a take of a seat with a receipt and no
 //! server, never the machine's own. And what a session holds: a start and a second start at its key
-//! (`register`); its file's modes, its draft and its lock under two writers at once (`file`); and
-//! the guards of its leaves (`guards`).
+//! (`register`); its file's modes, its draft and its lock under two writers at once (`file`); a
+//! session an earlier release kept for a server whose host is not plain (`stranded`); and the
+//! guards of its leaves (`guards`).
 
 mod acts;
 mod attends;
@@ -17,6 +18,7 @@ mod register;
 mod rules;
 mod said;
 mod seen;
+mod stranded;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -158,6 +160,7 @@ impl Place {
             taken: Vec::new(),
             inherits: false,
             unsure: Vec::new(),
+            stranded: Vec::new(),
         }
     }
 

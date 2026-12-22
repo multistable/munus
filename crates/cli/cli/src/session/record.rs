@@ -3,11 +3,12 @@
 
 use std::path::PathBuf;
 
-use client::Retry;
+use client::{Retry, Server};
 use serde_json::{Value, json};
-use wire::{Act, MadeAs, Natural, Text, Under};
+use wire::{Act, MadeAs, Natural, Refusal, Text, Under};
 
-use super::kept::Kept;
+use super::Stopped;
+use super::kept::{Kept, Stranded};
 
 /// The format the file is written in, which a reader of another refuses.
 const FORMAT: u64 = 1;
@@ -66,6 +67,9 @@ pub struct Session {
     /// Its acts whose answer was lost, each kept with its literal retry until an answer decides
     /// it.
     pub unsure: Vec<Kept>,
+    /// The acts whose answer was lost that an earlier release kept for a server whose host is not
+    /// plain: read from the file, never written to it.
+    pub stranded: Vec<Stranded>,
 }
 
 /// How a session reaches its server, which says where each call's token comes from and whether
@@ -191,6 +195,13 @@ impl Session {
             return None;
         }
         let turn = value.get("turn")?;
+        let (mut unsure, mut stranded) = (Vec::new(), Vec::new());
+        for kept in value.get("unsure")?.as_array()? {
+            match Kept::read(kept) {
+                Some(kept) => unsure.push(kept),
+                None => stranded.push(Stranded::read(kept)?),
+            }
+        }
         let reach = match value.get("reach").map(Value::as_str) {
             None => Reach::Local {
                 data: path("data")?,
@@ -218,11 +229,64 @@ impl Session {
             owed: texts(turn.get("owed")),
             taken: texts(value.get("taken")),
             inherits: value.get("inherits").and_then(Value::as_bool) == Some(true),
-            unsure: (value.get("unsure")?.as_array()?.iter())
-                .map(Kept::read)
-                .collect::<Option<_>>()?,
+            unsure,
+            stranded,
         })
     }
+
+    /// Returns the server whose host is not plain that this session names, or that an act it keeps
+    /// was sent to, as written; none where each is plain, so that the session can be called.
+    #[must_use]
+    pub fn unplain(&self) -> Option<&str> {
+        if self.server.parse::<Server>().is_err() {
+            return Some(&self.server);
+        }
+        self.stranded
+            .first()
+            .map(|stranded| stranded.server.as_str())
+    }
+
+    /// Returns nothing where the session can be called: its server, and each server an act it keeps
+    /// was sent to, has a plain host.
+    ///
+    /// # Errors
+    ///
+    /// [`Stopped::Refused`] with `server_not_plain`, its key, and the server where it reads as a
+    /// scheme, a host and a port and nothing else ([`bare`]): no other text of the file.
+    pub fn plain(&self) -> Result<(), Stopped> {
+        let Some(server) = self.unplain() else {
+            return Ok(());
+        };
+        let server = Some(server).filter(|server| bare(server));
+        let server = server.and_then(|server| Text::new(server).ok());
+        let refusal = Refusal::server_not_plain(&Text::new(&self.key)?, server.as_ref());
+        Err(Stopped::Refused(Box::new(refusal)))
+    }
+}
+
+/// Whether `server` reads as a URL's scheme, `http` or `https`, a host and a port and nothing else:
+/// no user, path, query or fragment, no white space and no control character, so that a refusal
+/// may show it, as it shows no other text of a session's file.
+fn bare(server: &str) -> bool {
+    let Some((host, port)) = (server.strip_prefix("http://"))
+        .or_else(|| server.strip_prefix("https://"))
+        .and_then(|rest| rest.rsplit_once(':'))
+    else {
+        return false;
+    };
+    let inner = (host.strip_prefix('[')).and_then(|host| host.strip_suffix(']'));
+    let plain = |host: &str, apart: &str| {
+        !host.is_empty()
+            && host.chars().all(|character| {
+                !character.is_whitespace() && !character.is_control() && !apart.contains(character)
+            })
+    };
+    (1..=5).contains(&port.len())
+        && port.bytes().all(|byte| byte.is_ascii_digit())
+        && inner.map_or_else(
+            || plain(host, "@/?#\\[]:"),
+            |inner| plain(inner, "@/?#\\[]"),
+        )
 }
 
 /// Returns the texts of the list `list`, none where it is missing or holds no text.

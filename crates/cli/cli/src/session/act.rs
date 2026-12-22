@@ -23,7 +23,7 @@ use crate::{Call, Error, Unanswered, World, act_id};
 
 mod ended;
 
-pub(crate) use ended::{called, joined, settled};
+pub(crate) use ended::{answered, begins, called, joined, settled};
 
 /// What an act's leaf makes of its arguments: the act, under the id given, made as the session's
 /// seat where the arguments state nothing else, in the world given.
@@ -45,7 +45,8 @@ pub(crate) struct Through {
 /// # Errors
 ///
 /// [`Stopped::Refused`] with `no_session` where none is kept at the key, or the one kept there is
-/// another's; and the refusals and faults of [`key`].
+/// another's; with `server_not_plain` where it cannot be called ([`Session::plain`]); and the
+/// refusals and faults of [`key`].
 pub(crate) fn through(world: &World) -> Result<Through, Stopped> {
     let key = key(world, None)?;
     let none = || Stopped::Refused(Box::new(Refusal::no_session(&key.text)));
@@ -54,6 +55,7 @@ pub(crate) fn through(world: &World) -> Result<Through, Stopped> {
     let session = (sessions.read(key.text.as_str())?)
         .filter(|session| own(world, &key, session))
         .ok_or_else(none)?;
+    session.plain()?;
     Ok(Through {
         sessions,
         key,
@@ -153,14 +155,15 @@ pub(crate) fn kept_first(
 ///
 /// # Errors
 ///
-/// [`Error::Session`] where the session's server is no URL a client calls; [`Error::Plane`] where
-/// the act is one no server could read.
+/// [`Stopped::Refused`] with `server_not_plain` where the session cannot be called
+/// ([`Session::plain`]); [`Error::Plane`] where the act is one no server could read.
 pub(crate) fn keep(
     session: &Session,
     says: String,
     act: &Act,
     start: Option<Value>,
 ) -> Result<Kept, Stopped> {
+    session.plain()?;
     let server = session
         .server
         .parse::<Server>()

@@ -63,7 +63,8 @@ pub(crate) fn command() -> Result<Command, Error> {
         (Reason::UnknownOption, "munus session --seat agent/ana"),
         (Reason::InvalidUsage, "munus session ana"),
     ];
-    Command::listing_unprovoked(leaf, options_alone, run, &refusing, &[Reason::KeyUnusable])
+    let unprovoked = [Reason::KeyUnusable, Reason::ServerNotPlain];
+    Command::listing_unprovoked(leaf, options_alone, run, &refusing, &unprovoked)
 }
 
 /// Returns the schema of the leaf's result: the session as its file keeps it, the token aside.
@@ -118,6 +119,7 @@ fn shown(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
         .read(key.text.as_str())?
         .filter(|session| own(world, &key, session))
         .ok_or_else(none)?;
+    session.plain()?;
     let principal = session
         .principal()
         .map(|principal| ("principal", json!(principal)));

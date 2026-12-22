@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The constructors of the refusals that a leaf gives about its session, before or around a call:
-//! no session at its key, no server at the address the session names, an act whose answer was
-//! lost, and a token it could not read.
+//! no session at its key, a session whose server's host is not plain, no server at the address
+//! the session names, an act whose answer was lost, and a token it could not read.
 //!
 //! Each carries the one value its fix needs, the key, the address, the act's id or the token's
 //! path, and never the token, which no leaf prints.
@@ -24,6 +24,30 @@ impl Refusal {
     #[must_use]
     pub fn no_session(key: &Text) -> Self {
         Self::new(Reason::NoSession, &[key])
+    }
+
+    /// Returns the refusal of a command whose session, at the key `key`, names a server whose host
+    /// is not plain, in itself or in an act it keeps; with `server`, that server, where it reads as
+    /// a scheme, a host and a port and nothing else, and without it otherwise.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let server = Text::new("http://127.1:7117")?;
+    /// let refusal = Refusal::server_not_plain(&Text::new("ana")?, Some(&server));
+    /// assert_eq!(refusal.code(), Code::Usage);
+    /// assert_eq!(refusal.details()["server"], "http://127.1:7117");
+    /// assert!(!Refusal::server_not_plain(&Text::new("ana")?, None).details().contains_key("server"));
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn server_not_plain(key: &Text, server: Option<&Text>) -> Self {
+        match server {
+            Some(server) => Self::new(Reason::ServerNotPlain, &[key, server]),
+            None => Self::new(Reason::ServerNotPlain, &[key]),
+        }
     }
 
     /// Returns the refusal of a command whose session names an address at which no server

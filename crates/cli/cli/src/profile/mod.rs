@@ -54,7 +54,7 @@ pub const SPACE: &str = "MUNUS_SPACE";
 const LONGEST: u64 = 1 << 16;
 
 /// What a server's URL takes, as a refusal says it.
-const URL: &str = "a URL `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine or a private network";
+const URL: &str = "a URL `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine or a private network, its host an IPv6 address in brackets, an IPv4 address of four decimal numbers from 0 to 255 with no leading zero, or a name of ASCII letters, digits and `-._~!$&'()*+,;=` whose last label is no number, a name outside ASCII written in its `xn--` form";
 
 /// The keys of the file, in the order the page gives them.
 const KEYS: [&str; 5] = ["server", "space", CREDENTIAL, "credential_wait", "output"];
