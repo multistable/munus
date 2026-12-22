@@ -683,22 +683,34 @@ fn doctor_finds_a_second_home_of_a_version_in_a_project_s_manifest() {
 /// whole, and finds a second home in its manifest as in the others'.
 ///
 /// Scenario: the client's `package.json` as the tree holds it, then with
-/// `engines.node`, at line 24, changed to `>=22.12.0`, then to `>=24.0.0`;
-/// then with `engines` removed, which leaves line 1; then with
-/// `"packageManager": "pnpm@12.26.0"` put before `"type"`, at line 11; the
-/// pin `node-floor` is 22.24.0.
+/// `engines.node` changed to `>=22.12.0`, then to `>=24.0.0`; then with
+/// `engines` removed, which leaves line 1; then with
+/// `"packageManager": "pnpm@12.26.0"` put before the package's `"type"`, at
+/// its line; the pin `node-floor` is 22.24.0. Each line is found in the
+/// manifest's text, by the line that holds the field.
 ///
 /// Expected behavior:
 /// - the tree's own gives no finding, and `doctor` exits 0;
-/// - each changed range gives one `PIN-001` finding at line 24, naming the
-///   range and the floor, with the fix to set `>=22.24.0` from the pin;
+/// - each changed range gives one `PIN-001` finding at the line of
+///   `"node":`, naming the range and the floor, with the fix to set
+///   `>=22.24.0` from the pin;
 /// - with no `engines`, the finding is at line 1 and says none is stated;
-/// - `packageManager` gives the second home's finding at line 11.
+/// - `packageManager` gives the second home's finding at its line, where
+///   `"type"` stood.
 #[test]
 fn doctor_holds_the_typescript_client_s_node_to_the_floor_s_pin() {
     const CLIENT: &str = "/r/sdk/typescript/package.json";
     let text = include_str!("../../../../sdk/typescript/package.json");
     let doctor = |text: &str| run("doctor", &Fake::clean().with_file(CLIENT, text));
+    // The line of the manifest's text, counted from 1, that `holds` says is the field's.
+    let line = |holds: &dyn Fn(&str) -> bool| {
+        text.lines()
+            .position(holds)
+            .map(|index| index + 1)
+            .expect("the manifest holds the field")
+    };
+    let node = line(&|line| line.trim_start().starts_with("\"node\":"));
+    let kind = line(&|line| line == "  \"type\": \"module\",");
     let fix = "Set `engines.node` to `>=22.24.0`, from the pin `node-floor` of `[package.metadata.pins]` of `tools/xtask/Cargo.toml`; move both together.";
 
     let tree = doctor(text);
@@ -710,7 +722,7 @@ fn doctor_holds_the_typescript_client_s_node_to_the_floor_s_pin() {
         assert_eq!(
             moved.out,
             [format!(
-                "[PIN-001] sdk/typescript/package.json:24: `sdk/typescript/package.json` promises Node `{range}` in `engines.node`, where the oldest Node its suite is run on is 22.24.0. — fix: {fix}"
+                "[PIN-001] sdk/typescript/package.json:{node}: `sdk/typescript/package.json` promises Node `{range}` in `engines.node`, where the oldest Node its suite is run on is 22.24.0. — fix: {fix}"
             )]
         );
     }
@@ -729,9 +741,9 @@ fn doctor_holds_the_typescript_client_s_node_to_the_floor_s_pin() {
     ));
     assert_eq!(
         homed.out,
-        [
-            "[PIN-001] sdk/typescript/package.json:11: `packageManager` in `sdk/typescript/package.json` names a version of pnpm or of Node beside their one home, `[package.metadata.pins]` of `tools/xtask/Cargo.toml`. — fix: Remove `packageManager`, and move a version by changing its pin."
-        ]
+        [format!(
+            "[PIN-001] sdk/typescript/package.json:{kind}: `packageManager` in `sdk/typescript/package.json` names a version of pnpm or of Node beside their one home, `[package.metadata.pins]` of `tools/xtask/Cargo.toml`. — fix: Remove `packageManager`, and move a version by changing its pin."
+        )]
     );
 }
 
