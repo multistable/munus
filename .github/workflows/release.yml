@@ -764,7 +764,7 @@ jobs:
       # depends on nothing, so npm asks no registry. It runs against the
       # program of this platform's package, named by `MUNUS_BIN`.
       - name: Install the TypeScript client from its npm package, with no registry, and run it against the platform's program
-        run: |
+        run: | # zizmor: ignore[adhoc-packages] the package just packed is the subject, installed from its file offline
           mkdir program consumer
           tar -xzf "artefacts/$PLATFORM_PACKAGE" -C program
           cd consumer
