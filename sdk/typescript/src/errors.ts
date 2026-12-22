@@ -8,18 +8,28 @@
  * do next, `fix`, as fields; none holds the token or the server's URL in its text. Each is known
  * by its predicate, `refused`, `unsure`, `unauthenticated`, `notTheShape` or `unreachable`, from
  * any copy of the package, which `instanceof` would not know.
+ *
+ * A turn's end that hands back tasks its caller was never shown, as `Turn.run` tells it, is a
+ * `MunusError` of a kind of its own, `UnseenTasks`, known by `unseenTasks`: no call failed, so it is
+ * none of the five.
  */
 
 import type { Json } from "./json.ts";
 import type { Code } from "./reasons.ts";
 import type { Retry } from "./retry.ts";
+import type { Turn } from "./turn.ts";
 import type { OpenReason, Problem, Reason } from "./wire/problem.ts";
+import type { Shown } from "./wire/signalled.ts";
 
 /** The mark of an error of this package, by which another copy of it knows one. */
 const MARK = Symbol.for("munus.error");
 
-/** The kind of a failure of a call: one of five, each the kind of one class. */
-export type Kind = "refused" | "unsure" | "unauthenticated" | "not_the_shape" | "unreachable";
+/**
+ * The kind of an error of this package, each the kind of one class: the five a call fails with, a
+ * `Failure`, and the kind a turn's end tells of tasks its caller was never shown.
+ */
+export type Kind =
+  "refused" | "unsure" | "unauthenticated" | "not_the_shape" | "unreachable" | "unseen_tasks";
 
 /**
  * What a call fails with: one of the five errors, a closed sum whose `kind` a `switch` names in
@@ -27,9 +37,12 @@ export type Kind = "refused" | "unsure" | "unauthenticated" | "not_the_shape" | 
  */
 export type Failure = Refused | Unsure | Unauthenticated | NotTheShape | Unreachable;
 
-/** A call to munus that came to no answer of the shape it asked for: one of five kinds. */
+/**
+ * An error of this package: a call to munus that came to no answer of the shape it asked for, one
+ * of the five kinds of a `Failure`; or a turn's end that handed back tasks, `UnseenTasks`.
+ */
 export abstract class MunusError extends Error {
-  /** Which of the five it is: a `switch` over it names each. */
+  /** Which kind it is: a `switch` over a `Failure`'s names each of the five. */
   abstract readonly kind: Kind;
   /** What happened, in words that hold no token and no server's URL. */
   readonly why: string;
@@ -135,6 +148,27 @@ export class Unreachable extends MunusError {
   }
 }
 
+/**
+ * A turn's end found tasks it holds that its caller was never shown: no cursor and no `attend` were
+ * made, and the turn is open. `tasks` are those tasks, now shown, each with its message.
+ */
+export class UnseenTasks extends MunusError {
+  readonly kind = "unseen_tasks";
+  readonly turn: Turn;
+  readonly tasks: readonly Shown[];
+  readonly fix: string =
+    "Handle each of `tasks`, now shown, then end the `turn` again: it attends nothing unseen.";
+
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the turn, which stays open
+  constructor(turn: Turn, tasks: readonly Shown[]) {
+    const names = tasks.map((shown) => shown.task).join(", ");
+    const why = `the turn \`${turn.name}\` holds tasks its caller was never shown: ${names}`;
+    super(why, why);
+    this.turn = turn;
+    this.tasks = tasks;
+  }
+}
+
 /** Whether `error` is an error of this package, of any copy of it, of the kind `kind`. */
 function marked(error: unknown, kind: Kind): error is MunusError {
   return (
@@ -174,4 +208,9 @@ export function notTheShape(error: unknown): error is NotTheShape {
 /** Whether `error` is a read or a signal that came to no answer, `Unreachable`, of any copy. */
 export function unreachable(error: unknown): error is Unreachable {
   return marked(error, "unreachable");
+}
+
+/** Whether `error` is a turn's end that handed back tasks, `UnseenTasks`, of any copy. */
+export function unseenTasks(error: unknown): error is UnseenTasks {
+  return marked(error, "unseen_tasks");
 }

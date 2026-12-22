@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * How a runtime's turn ends, against a server whose clock is held: it reports the cursor through
+ * the last task its caller was shown, then attends, so that a task shown and left unanswered is
+ * completed by attention and nothing unseen is; a task a refused pull named is never fetched by
+ * the end; a turn whose body throws is left to end unfinished; and a turn past its line is told.
+ */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { refused } from "../src/errors.ts";
+import { served } from "./served.ts";
+import { calls, principalOf, sent, through } from "./turns.ts";
+
+const server = served(true);
+
+/**
+ * A turn whose body returns reports the cursor through what it showed, then attends.
+ *
+ * Scenario: bo's turn at his seat, through a proxy that loses nothing, pulls the first task,
+ * answers it, and returns; then bo pulls in that turn again.
+ *
+ * Expected behavior:
+ * - the calls are the pull, the answer, the cursor through the task, and the attend;
+ * - the pull showed ana's first message, and the task reads completed by its answer;
+ * - the pull after the turn is refused `turn_ended`.
+ */
+test("a turn pulls, answers, and ends by its cursor and attend", async () => {
+  const { ana, from, at, tasks } = await sent(server());
+  const [task = ""] = tasks;
+  const [proxy, bo] = await through(server(), at);
+  const turn = bo.turn(at);
+  let text: unknown;
+  try {
+    await turn.run(async () => {
+      const kept = await turn.pull([task]);
+      text = kept.shown[0]?.message.text;
+      await turn.answer(task, "done");
+    });
+  } finally {
+    await proxy.close();
+  }
+  const seen = (await ana.readTask(from, task)).task;
+
+  assert.deepEqual(calls(proxy.bodies), [
+    ["pull", [task]],
+    ["answer", [task]],
+    ["cursor", [task]],
+    ["attend", [turn.name]],
+  ]);
+  assert.equal(text, "first");
+  assert.deepEqual([seen?.ending, seen?.detail], ["completed", "answer"]);
+  await assert.rejects(server().client(principalOf(at)).pull(at, turn.name, [task]), (error) =>
+    refused(error, "turn_ended"),
+  );
+});
+
+/**
+ * A task a turn showed its caller and that nothing else ended is completed by the attend.
+ *
+ * Scenario: bo's turn at his seat pulls the first task and returns, answering nothing; ana waits
+ * on each task for no seconds.
+ *
+ * Expected behavior:
+ * - the first task has ended, completed by attention;
+ * - the second, which no pull fetched, is still `taken`.
+ */
+test("a task a turn showed and left unanswered is completed by attention", async () => {
+  const { ana, from, at, tasks } = await sent(server());
+  const [first = "", second = ""] = tasks;
+  const bo = server().client(principalOf(at));
+
+  await bo.turn(at).run(async (turn) => {
+    await turn.pull([first]);
+  });
+  const waited = [
+    await ana.waitTask(from, first, { seconds: 0 }),
+    await ana.waitTask(from, second, { seconds: 0 }),
+  ];
+
+  const [ended, kept] = waited.map((each) => each.seen[0]?.task);
+  assert.deepEqual(
+    [waited[0]?.waited, ended?.ending, ended?.detail],
+    ["ended", "completed", "attention"],
+  );
+  assert.deepEqual([waited[1]?.waited, kept?.position], ["not_ended", "taken"]);
+});
+
+/**
+ * A pull refused `not_held` fetched nothing, so a task it named and the turn then took is not
+ * taken again, and the end neither pulls nor ends it.
+ *
+ * Scenario: bo holds the first task, not the second; his turn, through a proxy that loses
+ * nothing, pulls both and is refused `not_held`; it takes the second to keep for later, pulls the
+ * first, and returns.
+ *
+ * Expected behavior:
+ * - the calls are the refused pull, the take, the pull of the first, the cursor through it, and
+ *   the attend: no pull of the second;
+ * - the first reads completed by attention; the second is still `taken`.
+ */
+test("a task a refused pull named, then taken, is never fetched by the end", async () => {
+  const { ana, from, at, tasks } = await sent(server(), 1);
+  const [first = "", second = ""] = tasks;
+  const [proxy, bo] = await through(server(), at);
+  const turn = bo.turn(at);
+  try {
+    await turn.run(async () => {
+      await assert.rejects(turn.pull([first, second]), (error) => refused(error, "not_held"));
+      await turn.take(second);
+      await turn.pull([first]);
+    });
+  } finally {
+    await proxy.close();
+  }
+  const ended = (await ana.readTask(from, first)).task;
+  const kept = (await ana.readTask(from, second)).task;
+
+  assert.deepEqual(calls(proxy.bodies), [
+    ["pull", [first, second]],
+    ["take", [second]],
+    ["pull", [first]],
+    ["cursor", [first]],
+    ["attend", [turn.name]],
+  ]);
+  assert.deepEqual([ended?.ending, ended?.detail], ["completed", "attention"]);
+  assert.equal(kept?.position, "taken");
+});
+
+/**
+ * A turn whose body throws is left open, to end unfinished at its line.
+ *
+ * Scenario: bo's turn at his seat pulls the first task, then its body throws.
+ *
+ * Expected behavior:
+ * - that very error reaches the caller;
+ * - a pull in that turn is still answered, so no `attend` ended it;
+ * - the task still reads `taken`.
+ */
+test("a turn whose body throws neither pulls again nor attends", async () => {
+  const { ana, from, at, tasks } = await sent(server());
+  const [task = ""] = tasks;
+  const bo = server().client(principalOf(at));
+  const turn = bo.turn(at);
+  const failed = new Error("the runtime failed");
+
+  await assert.rejects(
+    turn.run(async () => {
+      await turn.pull([task]);
+      throw failed;
+    }),
+    (error) => error === failed,
+  );
+
+  assert.equal((await bo.pull(at, turn.name, [task])).turn, turn.name);
+  assert.equal((await ana.readTask(from, task)).task?.position, "taken");
+});
+
+/**
+ * A turn whose body ran past its line of an hour, owing nothing, is refused `turn_ended` as it
+ * closes, as one that owed a pull is.
+ *
+ * Scenario: bo's turn at his seat pulls the first task; the clock moves past the hour from that
+ * pull; the body returns.
+ *
+ * Expected behavior:
+ * - the turn's close is refused `turn_ended`, and the turn says it has ended.
+ */
+test("a turn past its line with nothing owed is told turn_ended", async () => {
+  const { at, tasks } = await sent(server());
+  const [task = ""] = tasks;
+  const turn = server().client(principalOf(at)).turn(at);
+
+  await assert.rejects(
+    turn.run(async () => {
+      await turn.pull([task]);
+      await server().moved((await server().moved(0)) + 3601);
+    }),
+    (error) => refused(error, "turn_ended"),
+  );
+
+  assert.equal(turn.ended, true);
+});
