@@ -208,6 +208,7 @@ impl std::error::Error for Failure {}
 /// # }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Class {
     /// The server refused the call, in the problem it answered: its code, reason, details, fix and the rule that refused.
     Refused(Box<Problem>),
@@ -254,6 +255,7 @@ pub enum Class {
 /// # }
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Transport {
     /// The call was not sent: its request could not be made, or the client could not start.
     Unsent,
@@ -309,6 +311,7 @@ pub enum Transport {
 /// # }
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Distrust {
     /// Its certificate is not one the client's trust holds for its host, or no certificate can be
     /// checked: the platform's trust could not be made.
@@ -383,6 +386,7 @@ impl Transport {
 /// # }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Withheld {
     /// The retry is of an act sent to another server than the client's, where it would be another act.
     AnotherServer,
@@ -467,6 +471,7 @@ impl fmt::Display for Withheld {
 /// # }
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Unsendable {
     /// The token holds a character that a header cannot carry, a control character.
     Token,

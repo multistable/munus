@@ -101,24 +101,28 @@ impl Unanswered {
         if let (Some(cause), false) = (untrusted(class), kept) {
             return Self::Untrusted { cause };
         }
-        match (class, kept) {
-            (Class::Refused(problem), false) => refused(problem.refusal()),
-            (Class::Refused(problem), true) if problem.status() == REFUSED => {
+        let undecided = || {
+            if kept {
+                Self::Unsure
+            } else {
+                Self::Fault(format!("{class:?}"))
+            }
+        };
+        match class {
+            Class::Refused(problem) if !kept || problem.status() == REFUSED => {
                 refused(problem.refusal())
             }
-            (Class::Unauthenticated, kept) => Self::Unauthenticated { kept },
-            (Class::Transport(transport), true) if unreached(*transport, landed) => Self::Unreached,
-            (
-                Class::Refused(_)
-                | Class::Transport(_)
-                | Class::NotTheShape { .. }
-                | Class::Withheld(_),
-                true,
-            ) => Self::Unsure,
-            (
-                class @ (Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_)),
-                false,
-            ) => Self::Fault(format!("{class:?}")),
+            Class::Refused(_) => Self::Unsure,
+            Class::Unauthenticated => Self::Unauthenticated { kept },
+            Class::Transport(transport) if kept && unreached(*transport, landed) => Self::Unreached,
+            Class::Transport(_) | Class::NotTheShape { .. } | Class::Withheld(_) => undecided(),
+            // A class a later client adds: may have landed where a retry is kept, and a fault
+            // where none is.
+            #[expect(
+                clippy::match_same_arms,
+                reason = "the wildcard stands alone, so that clippy names this match when the client adds a member"
+            )]
+            _ => undecided(),
         }
     }
 }
@@ -150,9 +154,13 @@ impl Unanswered {
             Class::Unauthenticated => Self::Unauthenticated { kept: false },
             Class::Transport(transport) if unreached(*transport, landed) => Self::Unreached,
             Class::Transport(_) => Self::Unsure,
-            class @ (Class::NotTheShape { .. } | Class::Withheld(_)) => {
-                Self::Fault(format!("{class:?}"))
-            }
+            Class::NotTheShape { .. } | Class::Withheld(_) => Self::Fault(format!("{class:?}")),
+            // A class a later client adds: an attempt may have reached the server.
+            #[expect(
+                clippy::match_same_arms,
+                reason = "the wildcard stands alone, so that clippy names this match when the client adds a member"
+            )]
+            _ => Self::Unsure,
         }
     }
 }
@@ -173,6 +181,12 @@ const fn untrusted(class: &Class) -> Option<&'static str> {
         | Class::Transport(_)
         | Class::NotTheShape { .. }
         | Class::Withheld(_) => None,
+        // A class a later client adds names no cause the wire knows.
+        #[expect(
+            clippy::match_same_arms,
+            reason = "the wildcard stands alone, so that clippy names this match when the client adds a member"
+        )]
+        _ => None,
     }
 }
 
@@ -190,6 +204,12 @@ const fn unreached(transport: Transport, landed: Landed) -> bool {
         Transport::Unsent | Transport::Dropped | Transport::Late | Transport::Untrusted { .. } => {
             false
         }
+        // A transport a later client adds is never taken for one that reached nothing.
+        #[expect(
+            clippy::match_same_arms,
+            reason = "the wildcard stands alone, so that clippy names this match when the client adds a member"
+        )]
+        _ => false,
     }
 }
 
