@@ -22,7 +22,8 @@ from . import digest
 from .server import written
 from .wire.act import Act
 
-#: The fields every act holds, read off the wire's `Act`: a body without one of them is no act.
+#: The fields every act holds, read off the wire's `Act`: a body without one of them is no act. Only
+#: that each is present is checked, not what it holds; the server reads the rest.
 ACT = sorted(Act.__required_keys__)
 
 #: The fields a retry is kept with, in their order: each a text that is not empty, but `principal`,
@@ -65,7 +66,7 @@ class Retry:
         among them, which the body gives again. Raises `ValueError` for text that is no JSON, and
         for JSON that is no retry, naming the field: one missing or not a text, an empty text, a
         server that is no server's URL (saying nothing of the text), or a body that is not the act
-        of its id, or lacks a field every act holds; and `Malformed`, as the act's digest does, for a body that holds a number the
+        of its id, or lacks one of the four fields every act holds (`ACT`; present, whatever it holds); and `Malformed`, as the act's digest does, for a body that holds a number the
         wire's reader refuses, which no client sends."""
         kept = json.loads(text)
         if not isinstance(kept, dict):
@@ -90,7 +91,8 @@ def _text(kept: dict[str, Any], name: str) -> str:
 
 def _act(body: str, id_: str) -> dict[str, Any]:
     """The act that the retry's `body` is, read as JSON. Raises `ValueError` where it is no JSON
-    object, one that lacks a field every act holds (`ACT`), or an act of another id than `id_`."""
+    object, one that lacks one of the four fields every act holds (`ACT`), whatever each holds where
+    it is present, or an act of another id than `id_`."""
     try:
         act = json.loads(body)
     except ValueError:
