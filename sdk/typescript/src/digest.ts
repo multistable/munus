@@ -335,7 +335,6 @@ export async function sha256(text: string): Promise<string> {
  * anything is hashed; and with `Refused` (`malformed`) where it holds a number that the wire's
  * reader refuses, the one it names (`judged`).
  */
-// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's act as JSON gives it, whose open names the rule reads as mutable
 export async function digestOf(act: Act | Fields): Promise<string> {
   valued(act, "act");
   const fields = present(act, "act");

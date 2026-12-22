@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "types": [],
     "strict": true,
     "skipLibCheck": false,
     "noEmit": true

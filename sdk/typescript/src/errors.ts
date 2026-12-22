@@ -1,21 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * What a call to munus fails with: the plane's refusal, as the wire's problem says it, one class
- * whose `reason` names it, and `refused`, the branch a program takes on it.
+ * What a call to munus fails with, five kinds under one base, `MunusError`, whose `kind` names
+ * each, so that a `switch` over it is whole: the plane's refusal, as the wire's problem says it
+ * (`Refused`); an act left unsure, which hands back its retry (`Unsure`); a call the server did not
+ * let in (`Unauthenticated`); an answer that is not the call's shape (`NotTheShape`); and a read
+ * or a signal that came to no answer (`Unreachable`). Each says what happened, `why`, and what to
+ * do next, `fix`, as fields; none holds the token or the server's URL in its text. Each is known
+ * by its predicate, `refused`, `unsure`, `unauthenticated`, `notTheShape` or `unreachable`, from
+ * any copy of the package, which `instanceof` would not know.
  */
 
 import type { Json } from "./json.ts";
 import type { Code } from "./reasons.ts";
+import type { Retry } from "./retry.ts";
 import type { OpenReason, Problem, Reason } from "./wire/problem.ts";
 
-/** The mark of an error of this package, by which `refused` knows one of another copy of it. */
+/** The mark of an error of this package, by which another copy of it knows one. */
 const MARK = Symbol.for("munus.error");
 
-/** A call to munus that came to no answer of the shape it asked for. */
-export class MunusError extends Error {
-  constructor(message: string) {
-    super(message);
+/** The kind of a failure of a call: one of five, each the kind of one class. */
+export type Kind = "refused" | "unsure" | "unauthenticated" | "not_the_shape" | "unreachable";
+
+/** A call to munus that came to no answer of the shape it asked for: one of five kinds. */
+export abstract class MunusError extends Error {
+  /** Which of the five it is: a `switch` over it names each. */
+  abstract readonly kind: Kind;
+  /** What happened, in words that hold no token and no server's URL. */
+  readonly why: string;
+  /** What to do next. */
+  abstract readonly fix: string;
+
+  constructor(why: string, message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = new.target.name;
+    this.why = why;
     Object.defineProperty(this, MARK, { value: true });
   }
 }
@@ -27,6 +45,7 @@ export class MunusError extends Error {
  * before anything is sent has no status.
  */
 export class Refused extends MunusError {
+  readonly kind = "refused";
   readonly problem: Problem | Omit<Problem, "status">;
   readonly status: number | undefined;
   readonly code: Code;
@@ -38,7 +57,7 @@ export class Refused extends MunusError {
 
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's problem as JSON gives it, whose open reason the rule reads as mutable
   constructor(problem: Problem | Omit<Problem, "status">) {
-    super(`${problem.reason}: ${problem.title} ${problem.fix}`);
+    super(problem.title, `${problem.reason}: ${problem.title} ${problem.fix}`);
     this.problem = problem;
     this.status = "status" in problem ? problem.status : undefined;
     this.code = problem.code;
@@ -51,6 +70,76 @@ export class Refused extends MunusError {
 }
 
 /**
+ * An act whose call ended with no answer that says whether it was recorded: it may have landed,
+ * or the server may never have been reached. Its `retry` sends it again, byte for byte, under its
+ * id, through `Client.again`, which settles it either way. `cause` is the caller's reason where
+ * the caller aborted the call.
+ */
+export class Unsure extends MunusError {
+  readonly kind = "unsure";
+  readonly retry: Retry;
+  readonly fix: string =
+    "Send the act again with `client.again(error.retry)`, as often as it takes: it lands once.";
+
+  constructor(retry: Retry, why: string, options?: ErrorOptions) {
+    super(why, `the act \`${retry.id}\` may or may not have landed: ${why}`, options);
+    this.retry = retry;
+  }
+}
+
+/** The server did not let the call in: its token was refused, read twice, with nothing more said. */
+export class Unauthenticated extends MunusError {
+  readonly kind = "unauthenticated";
+  readonly fix: string =
+    "Give the client a token this server issues: it did not take the one the client read twice.";
+
+  constructor(why: string) {
+    super(why, why);
+  }
+}
+
+/** The server's answer was not the call's shape: its status, and its body as it came. */
+export class NotTheShape extends MunusError {
+  readonly kind = "not_the_shape";
+  readonly status: number;
+  readonly body: string;
+  readonly fix: string =
+    "Give the client the URL of munus's API, the `api` its `serve` prints: this answer is none of its shapes.";
+
+  constructor(status: number, body: string) {
+    const why = `an answer of status ${status} that is not the call's shape`;
+    super(why, why);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+/**
+ * A read or a signal that came to no whole answer by the client's deadline, or at once from a host
+ * that cannot be reached. A read or a signal changes nothing, so it is safe to make again. `cause`
+ * is the caller's reason where the caller aborted the call.
+ */
+export class Unreachable extends MunusError {
+  readonly kind = "unreachable";
+  readonly fix: string =
+    "See that munus is serving at the client's server, then make the call again: it changes nothing.";
+
+  constructor(why: string, options?: ErrorOptions) {
+    super(why, why, options);
+  }
+}
+
+/** Whether `error` is an error of this package, of any copy of it, of the kind `kind`. */
+function marked(error: unknown, kind: Kind): error is MunusError {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    MARK in error &&
+    Reflect.get(error, "kind") === kind
+  );
+}
+
+/**
  * Whether `error` is the plane's refusal, of `reason` where one is named: a `Refused` of this copy
  * of the package or of another, which `instanceof` would not know.
  */
@@ -59,4 +148,24 @@ export function refused(error: unknown, reason?: Reason): error is Refused {
     return false;
   }
   return reason === undefined || Reflect.get(error, "reason") === reason;
+}
+
+/** Whether `error` is an act left unsure, `Unsure`, of any copy of the package. */
+export function unsure(error: unknown): error is Unsure {
+  return marked(error, "unsure");
+}
+
+/** Whether `error` is a call the server did not let in, `Unauthenticated`, of any copy. */
+export function unauthenticated(error: unknown): error is Unauthenticated {
+  return marked(error, "unauthenticated");
+}
+
+/** Whether `error` is an answer not of the call's shape, `NotTheShape`, of any copy. */
+export function notTheShape(error: unknown): error is NotTheShape {
+  return marked(error, "not_the_shape");
+}
+
+/** Whether `error` is a read or a signal that came to no answer, `Unreachable`, of any copy. */
+export function unreachable(error: unknown): error is Unreachable {
+  return marked(error, "unreachable");
 }

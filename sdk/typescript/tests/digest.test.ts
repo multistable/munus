@@ -503,7 +503,6 @@ function holding(held: unknown): Act {
  * What the digest makes of `act`: refused with `TypeError`; or its digest, which is that of what
  * `JSON.stringify` sends for it, read back; or a digest of something else, which no act may have.
  */
-// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's act as its type gives it, whose open arms the rule reads as mutable
 async function sent(act: Act): Promise<string> {
   let digest: string;
   try {
