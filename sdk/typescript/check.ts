@@ -34,11 +34,7 @@ const CONSUMERS: readonly string[] = ["tsconfig.default.json", "tsconfig.stricte
 const UNJUDGED: ReadonlySet<string> = new Set(["node10", "node16-cjs"]);
 
 /** The fields of `package.json` whose packages a consumer's install fetches, a peer's too. */
-const AT_RUN_TIME: readonly string[] = [
-  "dependencies",
-  "optionalDependencies",
-  "peerDependencies",
-];
+const AT_RUN_TIME: readonly string[] = ["dependencies", "optionalDependencies", "peerDependencies"];
 
 /** Where the consumer finds the package: its name under the consumer's `node_modules`. */
 const INSTALLED: string = join("node_modules", "@munus", "client");
