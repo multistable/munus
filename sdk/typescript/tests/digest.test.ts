@@ -633,3 +633,29 @@ test("a text or a key that is not well formed has no digest", async () => {
 
   assert.deepEqual(named, ["`act.capacity.held`", '`act.capacity.held["\\udc00"]`']);
 });
+
+/**
+ * Of a whole number past the limit in what the act states and one in a field before it, the one
+ * the act states is named, as Python's client names it: the reader judges what the act states
+ * once it has read the whole act, before the hashed form is written.
+ *
+ * Scenario: ana's send to bo with no content, whose `capacity`, before what it states, holds 2^61
+ * in an open arm, and which states `["n", 2^62]`.
+ *
+ * Expected behavior:
+ * - the digest is refused `malformed`, saying what the reader says of 2^62, as Python's
+ *   `digest.of` says of the same act.
+ */
+test("a number past the limit in what the act states is named before one in a field before it", async () => {
+  const act: Act = {
+    id: "a1",
+    act: "send",
+    as: { seat: "agent/ana" },
+    capacity: { held: 2 ** 61 },
+    declared: ["agent/bo", ["n", 2 ** 62]],
+  };
+
+  const refused = await rejection(() => digestOf(act));
+
+  assert.equal(refused.details["said"], past(String(2 ** 62)));
+});
