@@ -63,7 +63,7 @@ const TASK: &str = r#"{"read":{"task":"@task1"},"answer":{"to":"agent/bo"}}"#;
 ///   `time`, `courier`, `read task`, `read head`, `read measure` and `read head of a set`, and
 ///   nothing else.
 #[test]
-fn a_vector_holds_a_thing_once_by_its_step_or_its_read_and_a_a_set_s_is_no_seat_s() {
+fn a_vector_holds_a_thing_once_by_its_step_or_its_read_and_a_set_s_head_is_no_seat_s() {
     let head_of_a_seat = r#"{"read":{"head":"agent/bo"},"answer":[]}"#;
     let head_of_one_set = r#"{"read":{"head":{"set":"@set1"}},"answer":[]}"#;
     let both = format!("{TASK},{head_of_a_seat}");
