@@ -154,7 +154,7 @@ pub(super) fn client_faults(client: &Value, stated: &Stated) -> Vec<String> {
         ));
     }
     let publish = client.get("publishConfig").unwrap_or(&Value::Null);
-    if publish.to_string() != PUBLISH_CONFIG {
+    if *publish != serde_json::from_str::<Value>(PUBLISH_CONFIG).unwrap_or_default() {
         faults.push(format!(
             "The npm package `{name}` states `publishConfig` `{publish}`, and the TypeScript client's is `{PUBLISH_CONFIG}` alone: where the package goes, under which tag and with what provenance are the release's to say, never its file's"
         ));
