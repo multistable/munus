@@ -158,6 +158,9 @@ pub struct Context {
     pub packages: Vec<Package>,
     /// Each model's folder, from the root, such as `models/reference`.
     pub models: Vec<String>,
+    /// Each folder under `sdk/` that holds a `package.json`, a member in TypeScript, from the
+    /// root, such as `sdk/typescript`.
+    pub node_projects: Vec<String>,
     /// The pins of `[package.metadata.pins]`, sorted by tool.
     pub pins: Vec<Pin>,
     /// This crate's folder, from the root.
@@ -207,12 +210,14 @@ impl Context {
         let mut context = Self::from_metadata(&output.stdout, &cargo).map_err(|why| {
             ToolFailure::new("cargo", &format!("`cargo metadata` printed {why}"), fix)
         })?;
-        context.models = models(system, &context.root);
+        let root = &context.root;
+        context.models = holding(system, root, &[MODELS, SDK, EXAMPLES], "pyproject.toml");
+        context.node_projects = holding(system, root, &[SDK], "package.json");
         Ok(context)
     }
 
     /// Reads the context from the text that `cargo metadata` printed; it finds
-    /// no model, since models are found on disk.
+    /// no model and no project of Node, since both are found on disk.
     ///
     /// # Errors
     ///
@@ -263,6 +268,7 @@ impl Context {
             cargo: cargo.to_owned(),
             packages,
             models: Vec::new(),
+            node_projects: Vec::new(),
             pins,
             home,
             change: Change::Unknown("The changed set was not read.".to_owned()),
@@ -311,18 +317,15 @@ impl Context {
     }
 }
 
-/// Every folder under `models/`, `sdk/` and `examples/` that holds a `pyproject.toml`, from the
-/// root.
-fn models(system: &dyn System, root: &Path) -> Vec<String> {
-    [MODELS, SDK, EXAMPLES]
-        .iter()
+/// Every folder under each of `tops` that holds a file named `manifest`, from the root.
+fn holding(system: &dyn System, root: &Path, tops: &[&str], manifest: &str) -> Vec<String> {
+    tops.iter()
         .flat_map(|top| system.list(&root.join(top)))
         .filter(|folder| {
-            system.list(folder).iter().any(|entry| {
-                entry
-                    .file_name()
-                    .is_some_and(|name| name == "pyproject.toml")
-            })
+            system
+                .list(folder)
+                .iter()
+                .any(|entry| entry.file_name().is_some_and(|name| name == manifest))
         })
         .map(|folder| relative(&folder.to_string_lossy(), root))
         .collect()

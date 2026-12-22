@@ -186,6 +186,11 @@ impl Place {
     /// Returns the world of this place, with `variables` set beside `MUNUS_STATE_DIR` and
     /// `MUNUS_KEY`, which a variable of `variables` given `None` leaves unset.
     pub fn world(&self, variables: &[(&str, Option<&str>)]) -> World {
+        self.world_from(self.root(), variables)
+    }
+
+    /// Returns the world of this place as [`Place::world`] does, its working directory `directory`.
+    pub fn world_from(&self, directory: &Path, variables: &[(&str, Option<&str>)]) -> World {
         let mut set: Vec<(String, Option<OsString>)> = vec![
             (STATE_DIR.to_owned(), Some(self.state().into_os_string())),
             ("MUNUS_KEY".to_owned(), Some(KEY.into())),
@@ -200,7 +205,7 @@ impl Place {
                     .find(|(held, _)| held == name)
                     .and_then(|(_, value)| value.clone())
             },
-            Some(self.root().to_path_buf()),
+            Some(directory.to_path_buf()),
             SystemRandom,
             Shared(Arc::clone(&self.plane)),
         )
@@ -209,6 +214,16 @@ impl Place {
     /// Returns the program's tree in this place's world, with `variables` set.
     pub fn tree(&self, variables: &[(&str, Option<&str>)]) -> Result<Tree, Failed> {
         Ok(tree_in(self.world(variables))?)
+    }
+
+    /// Returns the program's tree in this place's world, with `variables` set, run from
+    /// `directory`.
+    pub fn tree_from(
+        &self,
+        directory: &Path,
+        variables: &[(&str, Option<&str>)],
+    ) -> Result<Tree, Failed> {
+        Ok(tree_in(self.world_from(directory, variables))?)
     }
 
     /// Returns the session kept at `key`, as its file holds it.

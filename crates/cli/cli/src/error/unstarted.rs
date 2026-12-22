@@ -9,8 +9,8 @@ use wire::{Refusal, Text};
 /// Why a server's start did not come to listen, each with the change that clears it.
 ///
 /// Each is refused with the reason of what it met, [`Error::refusal`](crate::Error::refusal) says which, and its note
-/// says the change; but [`Unstarted::Unbound`] and [`Unstarted::Unrun`], which no change of the
-/// line clears, are faults of the program.
+/// says the change; but [`Unstarted::Unbound`], [`Unstarted::Unrun`] and [`Unstarted::Untrusting`],
+/// which no change of the line clears, are answered as faults, each note saying what it met.
 ///
 /// # Examples
 ///
@@ -45,6 +45,9 @@ pub enum Unstarted {
     Ahead,
     /// The server's runtime, its threads or its store in memory could not be started.
     Unrun,
+    /// The platform's certificate roots could not be read, so no door over `https` could be
+    /// trusted.
+    Untrusting,
 }
 
 impl fmt::Display for Unstarted {
@@ -77,6 +80,9 @@ impl fmt::Display for Unstarted {
             Self::Unrun => {
                 "the server's runtime, its threads or its store in memory could not be started: start again"
             }
+            Self::Untrusting => {
+                "the platform's certificate roots cannot be read, so no door over `https` could be trusted: install the system's CA certificates, or on Linux name a PEM bundle in `SSL_CERT_FILE` or folders of certificates in `SSL_CERT_DIR`, then start again"
+            }
         })
     }
 }
@@ -89,4 +95,34 @@ pub(super) fn taken(setting: &str) -> Refusal {
         |_| Refusal::port_taken(),
         |setting| Refusal::port_taken_at(&setting),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Unstarted;
+
+    /// A start whose platform's certificate roots cannot be read says so, and the move that mends
+    /// it, never that its runtime could not be started.
+    ///
+    /// Scenario: the words of `Untrusting`.
+    ///
+    /// Expected behavior:
+    /// - they name the roots, the doors over `https` they leave untrusted, the system's CA
+    ///   certificates, the two variables a bundle is named by on Linux, and a start again.
+    #[test]
+    fn a_start_whose_roots_cannot_be_read_names_them_and_the_move() {
+        let said = Unstarted::Untrusting.to_string();
+
+        let named = [
+            "the platform's certificate roots cannot be read",
+            "no door over `https` could be trusted",
+            "install the system's CA certificates",
+            "`SSL_CERT_FILE`",
+            "`SSL_CERT_DIR`",
+            "then start again",
+        ]
+        .map(|words| said.contains(words));
+
+        assert_eq!(named, [true; 6], "{said}");
+    }
 }

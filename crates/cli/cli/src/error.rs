@@ -270,7 +270,7 @@ impl Error {
             Self::Ahead(ahead) => ahead.refusal().ok(),
             Self::Charter(why) => why.refusal(),
             Self::Limit(why) => why.refusal(),
-            Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun)
+            Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun | Unstarted::Untrusting)
             | Self::Unidentified(_)
             | Self::Unmigrated
             | Self::Wire(_)
@@ -326,8 +326,9 @@ mod tests {
     /// a stream not written.
     ///
     /// Expected behavior:
-    /// - a port another program holds is `port_taken`; a bind the system refuses otherwise, and a
-    ///   runtime not started, are faults, which `internal_error` answers;
+    /// - a port another program holds is `port_taken`; a bind the system refuses otherwise, a
+    ///   runtime not started, and certificate roots not read, are faults, which `internal_error`
+    ///   answers;
     /// - a store or an anchor not opened, one at another version, and a space not made, are
     ///   `store_unopened`, and a volume with no room for them is `volume_full`;
     /// - a kept time ahead of the clock is `data_unusable`;
@@ -346,6 +347,7 @@ mod tests {
             Unstarted::Version,
             Unstarted::Ahead,
             Unstarted::Unrun,
+            Unstarted::Untrusting,
         ]
         .map(|why| refused(Error::Unstarted(why)))
         .into();
@@ -377,6 +379,7 @@ mod tests {
                 Some("volume_full"),
                 Some("store_unopened"),
                 Some("data_unusable"),
+                None,
                 None
             ]
         );

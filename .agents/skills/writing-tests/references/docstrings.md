@@ -33,13 +33,14 @@ fn <the_sentence_in_snake_case>() {
 
 The docstring sits above the test's attributes: above `#[test]`, and above
 any `#[expect]` or `#[should_panic]` beside it. In a model's test, the same
-three parts are the function's `"""` docstring.
+three parts are the function's `"""` docstring; in a TypeScript member's
+test, the `/** … */` just above its `test(`.
 
 The two labels are written exactly `Scenario:` and `Expected behavior:`,
-with that spelling and that case, in Rust as in Python. The three parts come
-in that order, a blank line between each. `verify` holds the parts and their
-order in Rust's tests as `TEST-005`; the items' punctuation, and whether each
-item is asserted, are the review's.
+with that spelling and that case, in Rust as in Python and TypeScript. The
+three parts come in that order, a blank line between each. `verify` holds the
+parts and their order in Rust's and TypeScript's tests as `TEST-005`; the
+items' punctuation, and whether each item is asserted, are the review's.
 
 ## What each part holds, and what it must not
 

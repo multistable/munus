@@ -207,6 +207,7 @@ mod tests {
             cargo: "cargo".to_owned(),
             packages: Vec::new(),
             models: vec!["sdk/python".to_owned()],
+            node_projects: Vec::new(),
             pins: Vec::new(),
             home: "tools/xtask".to_owned(),
             change: Change::Unknown(String::new()),

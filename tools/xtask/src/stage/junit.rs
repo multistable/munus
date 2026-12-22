@@ -4,7 +4,8 @@
 //!
 //! A case is a `<testcase>`; it failed when it holds a `<failure>` or an
 //! `<error>`, whose `message` and text, CDATA and references included, are
-//! kept as the report says them.
+//! kept as the report says them, and it did not run when it holds a
+//! `<skipped>`.
 
 use std::borrow::Cow;
 use std::time::Duration;
@@ -138,6 +139,72 @@ fn attribute(tag: &BytesStart<'_>, name: &str) -> Result<Option<String>, String>
         .transpose()
 }
 
+/// Holds one case that its run skipped, or left to do.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Skipped {
+    /// The case's `name`.
+    pub name: String,
+    /// The file that the report names in `file`.
+    pub file: Option<String>,
+    /// The case's `line`, as the report gives it: pytest counts from 0, and Node gives none.
+    pub line: Option<u32>,
+    /// The `<skipped>`'s `type`, such as Node's `skipped` or `todo`.
+    pub kind: String,
+    /// The `<skipped>`'s `message`.
+    pub message: String,
+}
+
+/// Returns every case of `xml` that holds a `<skipped>`, with its type and message.
+///
+/// # Errors
+///
+/// Returns the reader's reason, with its position, when `xml` is not well
+/// formed.
+pub fn skipped(xml: &str) -> Result<Vec<Skipped>, String> {
+    let mut reader = Reader::from_str(xml);
+    let mut found = Vec::new();
+    let mut case: Option<Skipped> = None;
+    loop {
+        let event = reader.read_event().map_err(|error| {
+            format!(
+                "the report is not well formed at byte {}: {error}",
+                reader.error_position()
+            )
+        })?;
+        match event {
+            Event::Eof => return Ok(found),
+            Event::Start(tag) if is(&tag, "testcase") => {
+                case = Some(Skipped {
+                    name: attribute(&tag, "name")?.unwrap_or_default(),
+                    file: attribute(&tag, "file")?,
+                    line: attribute(&tag, "line")?.and_then(|line| line.parse().ok()),
+                    ..Skipped::default()
+                });
+            }
+            Event::End(tag) if tag.name().as_ref() == "testcase" => case = None,
+            Event::Start(tag) | Event::Empty(tag) if is(&tag, "skipped") => {
+                if let Some(mut skipped) = case.take() {
+                    skipped.kind = attribute(&tag, "type")?.unwrap_or_default();
+                    skipped.message = attribute(&tag, "message")?.unwrap_or_default();
+                    found.push(skipped);
+                }
+            }
+            // Every other event, such as a case with no `<skipped>`, carries
+            // nothing that a skipped case is read from.
+            Event::Start(_)
+            | Event::End(_)
+            | Event::Empty(_)
+            | Event::Text(_)
+            | Event::CData(_)
+            | Event::Comment(_)
+            | Event::Decl(_)
+            | Event::PI(_)
+            | Event::DocType(_)
+            | Event::GeneralRef(_) => {}
+        }
+    }
+}
+
 /// Holds how long one case of a report ran.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Timed {
@@ -145,6 +212,8 @@ pub struct Timed {
     pub class: String,
     /// The case's `name`.
     pub name: String,
+    /// The file that the report names in `file`.
+    pub file: Option<String>,
     /// The case's `time`, which the report gives in seconds.
     pub took: Duration,
 }
@@ -183,6 +252,7 @@ pub fn timed(xml: &str) -> Result<Vec<Timed>, String> {
             found.push(Timed {
                 class: attribute(&tag, "classname")?.unwrap_or_default(),
                 name: attribute(&tag, "name")?.unwrap_or_default(),
+                file: attribute(&tag, "file")?,
                 took,
             });
         }
@@ -419,6 +489,27 @@ tests/test_decisions.py:33: AssertionError</failure></testcase><testcase classna
 
         assert_eq!(cases.len(), 1);
         assert_eq!(cases[0].took, Duration::from_millis(4500));
+    }
+
+    /// A case whose `file` cannot be read makes its report's times unreadable, as
+    /// its name or its class does, rather than a case with no file.
+    ///
+    /// Scenario: a report of two cases of 4.5 seconds, the second naming its file
+    /// by `&nowhere;`, an entity that XML does not know.
+    ///
+    /// Expected behavior:
+    /// - the times are refused, with the reason that opens with ``the attribute
+    ///   `file` cannot be read:``.
+    #[test]
+    fn a_case_whose_file_cannot_be_read_makes_the_times_unreadable() {
+        let xml = r#"<testcase name="a" classname="b" time="4.5" file="/r/a.test.ts"/><testcase name="c" classname="d" time="4.5" file="&nowhere;"/>"#;
+
+        let refused = timed(xml).expect_err("the second file holds an unknown entity");
+
+        assert!(
+            refused.starts_with("the attribute `file` cannot be read:"),
+            "{refused}"
+        );
     }
 
     /// A report that is not well formed is refused.

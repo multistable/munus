@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-029-nested, and each of `invalid` must.
+id: TEST-029-nested
+valid:
+  - |
+    test("a plain case", () => {
+      assert.ok(true);
+    });
+  - |
+    test.skip("a skipped case", () => {
+      assert.ok(true);
+    });
+  - |
+    test("with a subtest", async (t) => {
+      await t.test("inner", () => {
+        assert.ok(true);
+      });
+    });
+invalid:
+  - |
+    if (process.env.SLOW) {
+      test("behind a condition", () => {
+        assert.ok(true);
+      });
+    }
+  - |
+    function each() {
+      test("in a function", () => {
+        assert.ok(true);
+      });
+    }
+  - |
+    describe("a group", () => {
+      test("in a group", () => {
+        assert.ok(true);
+      });
+    });
+  - |
+    await test("awaited", () => {
+      assert.ok(true);
+    });

@@ -290,3 +290,30 @@ fn a_retry_kept_before_an_act_is_sent_is_the_one_its_failure_hands_back() {
         assert_eq!(written(failure.retry().unwrap()), written(&kept), "{line}");
     }
 }
+
+/// A retry kept for a server written `http` is withheld from a client of the same host and port
+/// written `https`: the scheme is part of the server's name, so the act sent again there would be
+/// another act, over another channel.
+///
+/// Scenario: the retry of an act dropped by a scripted server at `http://127.0.0.1:<port>`; then
+/// it is sent by a client of `https://127.0.0.1:<port>`, the same host and port.
+///
+/// Expected behavior:
+/// - it is withheld for its server, and hands back the same retry;
+/// - the scripted server heard no request but the first's own drop.
+#[test]
+fn a_retry_kept_for_http_is_withheld_from_https_at_the_same_host_and_port() {
+    let first = Scripted::start(vec![Step::Drop, Step::Answer(200, written(&receipt()))]);
+    let failure = dropped(&first);
+    let retry = failure.retry().unwrap();
+    let secured: Server = format!("https://{}", first.address()).parse().unwrap();
+    let ana = Client::new(secured, TOKEN, &principal()).unwrap();
+
+    let elsewhere = ana.again(retry).unwrap_err();
+
+    assert_eq!(
+        (elsewhere.class(), elsewhere.retry()),
+        (&Class::Withheld(Withheld::AnotherServer), Some(retry))
+    );
+    assert_eq!(first.rest().len(), 1);
+}

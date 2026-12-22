@@ -2,14 +2,17 @@
 //! A scripted server: a loopback listener that answers the requests it hears, in the order their
 //! connections come, each with the next step of its script, and tells the test what it heard. It
 //! holds no machine: every answer is a fixed value of the wire, written as JSON, or the receipt the
-//! plane makes of the act it heard.
+//! plane makes of the act it heard. It speaks plain HTTP, or TLS under a configuration a test gives,
+//! and counts the connections it took.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use socket2::{Domain, Socket, Type};
 
 /// How long a test waits to hear a request before it fails.
@@ -49,6 +52,7 @@ pub struct Scripted {
     address: SocketAddr,
     heard: Receiver<Heard>,
     release: Sender<()>,
+    taken: Arc<AtomicUsize>,
 }
 
 impl Scripted {
@@ -59,23 +63,58 @@ impl Scripted {
 
     /// Starts a server that answers as [`Scripted::start`]'s, listening on `address`.
     pub fn start_at(address: SocketAddr, script: Vec<Step>) -> Self {
+        Self::listening(address, script, None)
+    }
+
+    /// Starts a server that answers as [`Scripted::start`]'s over TLS, under `config`: a request
+    /// is heard only once a handshake is done, and a connection whose handshake fails is closed.
+    pub fn secured(config: Arc<ServerConfig>, script: Vec<Step>) -> Self {
+        Self::listening("127.0.0.1:0".parse().unwrap(), script, Some(config))
+    }
+
+    /// Starts a server listening on `address`, over TLS where `secured` gives a configuration.
+    fn listening(
+        address: SocketAddr,
+        script: Vec<Step>,
+        secured: Option<Arc<ServerConfig>>,
+    ) -> Self {
         let listener = TcpListener::bind(address).unwrap();
         let address = listener.local_addr().unwrap();
         let (tell, heard) = channel();
         let (release, released) = channel();
         let released = Arc::new(Mutex::new(released));
+        let taken = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&taken);
         std::thread::spawn(move || {
             for (at, stream) in listener.incoming().enumerate() {
+                counted.fetch_add(1, Ordering::SeqCst);
                 let step = script.get(at).or(script.last()).unwrap().clone();
                 let (tell, released) = (tell.clone(), Arc::clone(&released));
-                std::thread::spawn(move || serve(stream.unwrap(), &step, &tell, &released));
+                let secured = secured.clone();
+                std::thread::spawn(move || {
+                    let stream = stream.unwrap();
+                    match secured {
+                        None => serve(stream, &step, &tell, &released),
+                        Some(config) => {
+                            if let Some(tls) = shaken(config, stream) {
+                                serve(tls, &step, &tell, &released);
+                            }
+                        }
+                    }
+                });
             }
         });
         Self {
             address,
             heard,
             release,
+            taken,
         }
+    }
+
+    /// How many connections it took, a handshake done or not.
+    pub fn taken(&self) -> usize {
+        self.taken.load(Ordering::SeqCst)
     }
 
     /// The address it listens on.
@@ -191,23 +230,53 @@ pub fn swallowing() -> Swallowing {
     panic!("the listener's queue took 64 connections and was never full");
 }
 
+/// A connection a request is read from and an answer written to: plain, or over TLS.
+trait Served: Read + Write {
+    /// Closes the connection without answering.
+    fn close(&mut self);
+}
+
+impl Served for TcpStream {
+    fn close(&mut self) {
+        self.shutdown(Shutdown::Both).unwrap();
+    }
+}
+
+impl Served for StreamOwned<ServerConnection, TcpStream> {
+    fn close(&mut self) {
+        self.sock.shutdown(Shutdown::Both).unwrap();
+    }
+}
+
+/// Returns `stream` over TLS under `config` once its handshake is done, or none where it failed.
+fn shaken(
+    config: Arc<ServerConfig>,
+    mut stream: TcpStream,
+) -> Option<StreamOwned<ServerConnection, TcpStream>> {
+    let mut connection = ServerConnection::new(config).unwrap();
+    while connection.is_handshaking() {
+        connection.complete_io(&mut stream).ok()?;
+    }
+    Some(StreamOwned::new(connection, stream))
+}
+
 /// Reads one request from `stream`, tells it, and does what `step` says.
-fn serve(stream: TcpStream, step: &Step, tell: &Sender<Heard>, released: &Mutex<Receiver<()>>) {
-    let mut reader = BufReader::new(stream.try_clone().unwrap());
+fn serve(stream: impl Served, step: &Step, tell: &Sender<Heard>, released: &Mutex<Receiver<()>>) {
+    let mut reader = BufReader::new(stream);
     let heard = read(&mut reader);
     let body = heard.body.clone();
     tell.send(heard).unwrap();
-    let mut stream = stream;
+    let stream = reader.get_mut();
     match step {
-        Step::Answer(status, body) => answer(&mut stream, *status, body),
+        Step::Answer(status, body) => answer(stream, *status, body),
         Step::Paused(status, body, seconds) => {
             let asked = format!("retry-after: {seconds}\r\n");
-            answered(&mut stream, *status, body, &asked);
+            answered(stream, *status, body, &asked);
         }
-        Step::Drop => stream.shutdown(Shutdown::Both).unwrap(),
+        Step::Drop => stream.close(),
         Step::Held(status, body) => {
             released.lock().unwrap().recv().unwrap();
-            answer(&mut stream, *status, body);
+            answer(stream, *status, body);
         }
         Step::Silent => {
             let mut rest = Vec::new();
@@ -216,13 +285,13 @@ fn serve(stream: TcpStream, step: &Step, tell: &Sender<Heard>, released: &Mutex<
         Step::Receipt => {
             let act: wire::Act = serde_json::from_str(&body).unwrap();
             let receipt = wire::Receipt::new(&act).unwrap();
-            answer(&mut stream, 200, &serde_json::to_string(&receipt).unwrap());
+            answer(stream, 200, &serde_json::to_string(&receipt).unwrap());
         }
     }
 }
 
 /// Reads one request: its line, its headers, and the body its `content-length` gives.
-fn read(reader: &mut BufReader<TcpStream>) -> Heard {
+fn read(reader: &mut BufReader<impl Read>) -> Heard {
     let mut line = String::new();
     reader.read_line(&mut line).unwrap();
     let mut headers = Vec::new();
@@ -250,12 +319,12 @@ fn read(reader: &mut BufReader<TcpStream>) -> Heard {
 }
 
 /// Writes an answer of `status` carrying `body`, and closes the connection.
-fn answer(stream: &mut TcpStream, status: u16, body: &str) {
+fn answer(stream: &mut impl Write, status: u16, body: &str) {
     answered(stream, status, body, "");
 }
 
 /// Writes the answer of `status` carrying `body`, with the header lines `more` beside its own.
-fn answered(stream: &mut TcpStream, status: u16, body: &str, more: &str) {
+fn answered(stream: &mut impl Write, status: u16, body: &str, more: &str) {
     let kind = if (400..600).contains(&status) {
         "application/problem+json"
     } else {

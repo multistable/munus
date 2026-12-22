@@ -59,8 +59,8 @@ pub enum Unrung {
     TooLarge,
     /// The connection broke, or what came back was no HTTP answer.
     Broken,
-    /// The door's URL is one that is never called, or names an address that is refused: in
-    /// words that say which.
+    /// The door's URL is one that is never called, or names an address that is refused, or a
+    /// server it does not trust: in words that say which.
     Refused(String),
     /// The credential that a bell carries could not be read: in words that say which.
     Credential(String),

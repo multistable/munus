@@ -257,6 +257,8 @@ pub enum Reason {
     PlanDigest,
     /// The apply names a plan that no longer waits.
     PlanEnded,
+    /// The command did not call the server, because it cannot trust the server with the token.
+    ServerUntrusted,
 }
 
 impl Reason {
@@ -376,6 +378,7 @@ impl Reason {
         Self::CopiesOnASelection,
         Self::PlanDigest,
         Self::PlanEnded,
+        Self::ServerUntrusted,
     ];
 }
 

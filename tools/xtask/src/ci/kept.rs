@@ -33,6 +33,11 @@
 //!   the same;
 //! - the doc tests, which nextest does not run, and whatever runs outside
 //!   nextest and pytest;
+//! - a TypeScript member's tests, which Node's runner has no way to list:
+//!   the member's stage holds them in place of a list, each test of its
+//!   source a case of its run, none skipped and none run alone
+//!   ([`crate::stages::suites::node::held`]), and the rule on sources reads
+//!   one removed or loosened;
 //! - a test skipped as it runs, which is listed: pytest's counts in the
 //!   stage of each model and client find it, and a Rust test cannot skip itself but by
 //!   returning.

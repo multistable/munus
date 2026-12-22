@@ -43,9 +43,15 @@ jsonschema = { version = "=0.64.1", default-features = false }
 # nothing listens by a stream's port, bound before the stream connects, which std's stream cannot
 # do. No program ships it.
 socket2 = { version = "0.6.5", default-features = false }
+# The same server speaks TLS too, under a configuration a test gives, as the client's own tests
+# take it; the provider the workspace already builds. No program ships it.
+rustls = { version = "0.23.46", default-features = false, features = ["std", "tls12", "aws_lc_rs"] }
+# A certificate authority and a certificate it signs, made by each test run, which that server
+# presents; pinned exactly, as the workspace pins it. No program ships it.
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 # cargo-shear reads only this crate's own folder, and the session tests take the client's scripted
-# server, which uses socket2, from the client's through `#[path]`; it says so here if it ever finds
-# the use itself.
+# server, which uses socket2 and rustls, from the client's through `#[path]`; it says so here if it
+# ever finds the use itself.
 [package.metadata.cargo-shear]
-ignored = ["socket2"]
+ignored = ["rustls", "socket2"]

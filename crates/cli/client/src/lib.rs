@@ -14,8 +14,11 @@
 //! and nothing else: the client holds no rule of the plane, and no word but
 //! the wire's.
 //!
-//! A client calls one [`Server`], named by its URL, `http://`, a host and a
-//! port. A call with no typed answer fails with one [`Failure`], whose
+//! A client calls one [`Server`], named by its URL, `https://` or `http://`,
+//! a host and a port. Over `https`, the server is trusted by the platform's
+//! roots, or by a bundle the program gives ([`Client::trusting`]); `http` is
+//! called only at an address of this machine or a private network, so that a
+//! token never crosses the internet in clear. A call with no typed answer fails with one [`Failure`], whose
 //! [`Class`] says which: refused, with the problem the server answered;
 //! unauthenticated; [`Transport`], where no whole answer came; an answer that
 //! is not the call's shape; or [`Withheld`], where the client sent nothing, as
@@ -52,13 +55,16 @@
 //! | a problem of 400 to 499 whose reason is `id_conflict` | sure: not recorded, as another act holds its id | sure: not recorded |
 //! | 401 | unsure | sure: not recorded |
 //! | any other problem of 400 to 499, or of 501, a stop as not built | unsure | sure: not recorded |
+//! | 431, whatever its body: a head past the server's bound, which no route read | unsure | sure: not recorded |
 //! | a problem of 500 to 599 but 501, or of any status with the code `transient` | unsure | unsure: it may have landed |
-//! | an answer that is not the shape: another status, a body that is neither a receipt nor a problem, a problem that says another status than the answer's, or a receipt of another id or digest | unsure | unsure: it may have landed |
+//! | an answer that is not the shape: another status but 431, a body that is neither a receipt nor a problem, a problem that says another status than the answer's, or a receipt of another id or digest | unsure | unsure: it may have landed |
 //! | no whole answer: the connection dropped, or the answer was late | unsure | unsure: it may have landed |
 //! | no connection: refused, not made in time, a host that cannot be reached; or no request that could be sent | unsure | unsure, as no answer came, though nothing landed |
+//! | a server over `https` not trusted: its certificate, or its handshake | unsure | sure: not recorded, as nothing was sent |
 //! | a retry withheld from another server or principal | unsure, as it was | never read so |
 //! | an act withheld, its body past [`BODY_BOUND`] | unsure, as it was | sure: not recorded, as nothing was sent |
 //! | an act withheld, as no server could read it | never read so | sure: not recorded, as nothing was sent |
+//! | a call withheld, as its server is written `http` and its host has no address of this machine or a private network | unsure, as it was | sure: not recorded, as nothing was sent and no connection made |
 //!
 //! A retry may have been sent before, by this process or by another that read
 //! it, so the first column is always [`Client::again`]'s. Which column a call
@@ -75,14 +81,17 @@
 mod attempt;
 mod client;
 mod failure;
+mod private;
 mod retries;
 mod retry;
 mod server;
+mod tls;
 mod verdict;
 mod waits;
 
 pub use client::Client;
-pub use failure::{Class, Failure, Transport, Unsendable, Withheld};
+pub use failure::{Class, Distrust, Failure, Transport, Unsendable, Withheld};
 pub use retries::Told;
 pub use retry::Retry;
 pub use server::{Server, Uncallable};
+pub use tls::Untrustworthy;

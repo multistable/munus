@@ -31,7 +31,7 @@ fn gone(id: &str) -> bool {
 /// not end within the profile's `credential_wait` is killed with every program it started, and one
 /// that prints more than 8 KiB is ended there, each refused `credential_unusable` before any call.
 /// A credential of more than 8 KiB in `MUNUS_TOKEN` is refused before any call too, so that no
-/// start is left unsure by a server's 431.
+/// start sends a token that a server must refuse with a 431.
 ///
 /// Scenario: no server running, and for each line a profile of its own, named by `MUNUS_PROFILE`,
 /// naming one and a `credential_wait` of 1 second. At once, `munus register` as `ana`, `bo` and

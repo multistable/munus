@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The files that the fake machine is asked to write or to remove: it changes none, and records
-//! each, a removal with its place among the programs it runs.
+//! The files that the fake machine is asked to write or to remove, and the folders it is asked to
+//! make: it changes none, and records each, a removal and a folder with its place among the
+//! programs it runs.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use super::Fake;
 
-/// The files a fake machine was asked to change.
+/// The files and folders a fake machine was asked to change.
 #[derive(Default)]
 pub struct Changed {
     /// Each file it was asked to write, with its text, in order.
     written: Mutex<Vec<(PathBuf, String)>>,
     /// Each file it was asked to remove, in order, with how many programs it had run before.
     removed: Mutex<Vec<(PathBuf, usize)>>,
+    /// Each folder it was asked to make, in order, with how many programs it had run before.
+    made: Mutex<Vec<(PathBuf, usize)>>,
 }
 
 impl Changed {
@@ -28,6 +31,13 @@ impl Changed {
     pub fn remove(&self, path: &Path, ran: usize) {
         if let Ok(mut removed) = self.removed.lock() {
             removed.push((path.to_path_buf(), ran));
+        }
+    }
+
+    /// Records that `folder` was to be made after `ran` programs had run.
+    pub fn make(&self, folder: &Path, ran: usize) {
+        if let Ok(mut made) = self.made.lock() {
+            made.push((folder.to_path_buf(), ran));
         }
     }
 }
@@ -52,6 +62,11 @@ impl Fake {
                     .collect()
             },
         )
+    }
+
+    /// Each folder it was asked to make, in order, with how many programs it had run before.
+    pub fn made(&self) -> Vec<(PathBuf, usize)> {
+        (self.changed.made.lock()).map_or_else(|_| Vec::new(), |made| made.clone())
     }
 
     /// Each program it ran whose command line holds `key`, in order, as how many it had run

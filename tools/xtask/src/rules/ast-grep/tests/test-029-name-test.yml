@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-029-name, and each of `invalid` must.
+id: TEST-029-name
+valid:
+  - |
+    test("a plain case", () => {
+      assert.ok(true);
+    });
+  - |
+    test.skip("a skipped case", () => {
+      assert.ok(true);
+    });
+  - |
+    test('a single-quoted case', () => {
+      assert.ok(true);
+    });
+invalid:
+  - |
+    test(`a templated ${"case"}`, () => {
+      assert.ok(true);
+    });
+  - |
+    const name = "a case by a value";
+    test(name, () => {
+      assert.ok(true);
+    });
+  - |
+    test.skip(`a plain template`, () => {});

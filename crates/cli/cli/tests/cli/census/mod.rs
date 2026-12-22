@@ -2,20 +2,23 @@
 //! The census of the command tree: it reads the whole tree, runs each leaf on
 //! the lines its declaration gives, through the program's outermost writer,
 //! and finds each leaf that breaks the contract for agents. Each check is a
-//! function of `checks` or `refusals`, and each is seen to fail, on a leaf or
-//! a run made wrong for it, in `planted`.
+//! function of `checks`, `refusals` or `shell`, and each is seen to fail, on a
+//! leaf or a run made wrong for it, in `planted`.
 //!
 //! What it runs, for each leaf: each example, within the limit and past it;
 //! `<path> --help`; each line the leaf states will refuse; the reader's own
 //! refusals, made from the leaf's declaration (`reader_lines`); its first
 //! example under a value of `MUNUS_OUTPUT` that is not understood; and, in
-//! the check of next actions, each next action that any of these offers. It holds what
+//! the check of next actions, each next action that any of these offers; and, in the check of
+//! next actions under another key, each line a leaf states and its next actions again, in a
+//! place of the line's own whose key keeps no session. It holds what
 //! `munus_cli::run` writes and returns in the form of JSON. The process itself, its
 //! exit status as the system sees it, its streams and the readable form, are
 //! the host's to hold, in the tests of `munus`.
 
 mod checks;
 mod refusals;
+mod shell;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;

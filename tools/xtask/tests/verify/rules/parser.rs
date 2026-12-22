@@ -202,8 +202,8 @@ fn a_change_that_only_adds_a_configuration_outside_every_crate_runs_the_stage() 
 /// Expected behavior:
 /// - `verify --fast` gives no finding of the stage `ast-grep`;
 /// - the stage's note says it did not run, since the change touches no Rust
-///   crate, no file of the workspace's build, no configuration of ast-grep
-///   and no `.gitignore`.
+///   crate, no TypeScript member, no file of the workspace's build, no
+///   configuration of ast-grep and no `.gitignore`.
 #[test]
 fn a_change_that_touches_no_crate_no_configuration_and_no_gitignore_runs_no_stage_ast_grep() {
     let fake = Fake::clean().in_git("M\0docs/kit.md\0", "");
@@ -216,7 +216,7 @@ fn a_change_that_touches_no_crate_no_configuration_and_no_gitignore_runs_no_stag
         run.out
     );
     assert!(
-        run.err.contains(&"note: `ast-grep` did not run. The change touches no Rust crate, no file of the workspace's build, no configuration of ast-grep and no `.gitignore`.".to_owned()),
+        run.err.contains(&"note: `ast-grep` did not run. The change touches no Rust crate, no TypeScript member, no file of the workspace's build, no configuration of ast-grep and no `.gitignore`.".to_owned()),
         "{:?}",
         run.err
     );

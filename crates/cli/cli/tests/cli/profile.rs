@@ -189,10 +189,10 @@ fn a_profile_not_understood_refuses_every_line_naming_its_setting() -> Result<()
             "region".to_owned(),
         ),
         (
-            "server = \"https://munus.example\"\n",
+            "server = \"ftp://munus.example\"\n",
             vec![],
             format!("{shown}: server"),
-            "https://munus.example".to_owned(),
+            "ftp://munus.example".to_owned(),
         ),
         (
             "output = \"loud\"\n",

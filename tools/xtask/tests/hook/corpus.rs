@@ -29,7 +29,7 @@ const PASSED_OVER: [&str; 5] = ["target", "node_modules", ".git", ".venv", "__py
 
 /// Adds to `found` every hub under `folder`, and every file of the skills.
 fn guides(folder: &Path, found: &mut Vec<String>) {
-    for entry in OsSystem.list(folder) {
+    for entry in OsSystem::default().list(folder) {
         let name = entry
             .file_name()
             .map_or_default(|name| name.to_string_lossy().into_owned());
@@ -108,7 +108,7 @@ fn the_guard_refuses_no_command_line_that_the_guides_give() {
     let lines: Vec<(String, String)> = files
         .iter()
         .flat_map(|file| {
-            let text = OsSystem
+            let text = OsSystem::default()
                 .read(&Path::new(&top).join(file))
                 .unwrap_or_default();
             commands(&text)
