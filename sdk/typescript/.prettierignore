@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # What Prettier does not lay out: the generated files, which `tests/generated.test.ts`
-# holds, the lock, which pnpm writes, and the build.
+# holds, the lock, which pnpm writes, the build, and the retry the Python client wrote, kept
+# byte for byte as it wrote it.
 src/wire/
 src/reasons.ts
 tests/examples.ts
 pnpm-lock.yaml
 dist/
+tests/fixtures/

@@ -1,0 +1,81 @@
+# @munus/client
+
+The TypeScript client of [munus](https://github.com/multistable/munus) over its HTTP API: its calls, the wire's shapes as types, its reasons, its refusal and failures as errors, an act's digest, and `@munus/client/serve`, which starts munus for a test. It has no dependency, and runs on Node 22.24 or later.
+
+```sh
+npm install @munus/client
+```
+
+## A first test
+
+`serve()` starts `munus serve` in development, the program that `MUNUS_BIN` names, or the one its `program` option gives, at a port the system chooses, and answers once it is ready; `served.client(principal)` is a client of it. The program is munus itself, installed as [the install guide](https://github.com/multistable/munus/blob/main/docs/install.md) says. This file runs as it is, with `node --test`:
+
+<!-- tests/consumer/readme.ts -->
+
+```ts
+import assert from "node:assert/strict";
+import { after, test } from "node:test";
+
+import { refused } from "@munus/client";
+import { serve } from "@munus/client/serve";
+
+// `munus serve` in development, the program `MUNUS_BIN` names, at a port the system chooses.
+const served = await serve();
+after(() => served.stop());
+
+const owner = served.client("owner");
+const ana = served.client("ana");
+const bo = served.client("bo");
+
+/**
+ * Bo answers the task ana sent, and ana's wait gives her the answer.
+ *
+ * Scenario: the owner lets any principal register as an `agent`; ana and bo register; ana sends
+ * bo a task, which bo takes and answers.
+ *
+ * Expected behavior:
+ * - ana's wait on the task gives bo's answer, `all well`;
+ * - the task is closed: bo cannot take it again.
+ */
+test("ana sends bo a task, and bo answers it", async () => {
+  await owner.rule("agent", { eligible: "any", scope: "key" });
+  await ana.register("agent/ana");
+  await bo.register("agent/bo");
+
+  const receipt = await ana.send("agent/ana", "agent/bo", "status?");
+  const task = receipt.opened?.[0]?.fact ?? "";
+  await bo.take("agent/bo", task);
+  await bo.answer("agent/bo", task, "all well");
+  const waited = await ana.waitTask("agent/ana", task, { seconds: 0 });
+
+  assert.equal(waited.answer?.text, "all well");
+  await assert.rejects(bo.take("agent/bo", task), (error) => refused(error, "closed"));
+});
+```
+
+<!-- end -->
+
+Two things end the program `serve` starts: `stop()`, which also removes the folder it ran in, or a normal exit of the process that started it. A process killed by a signal leaves it running, so a test stops it in its `after`.
+
+## What each entry needs
+
+- `@munus/client` uses only `fetch`, `AbortSignal`, Web Crypto, `TextEncoder`, `setTimeout` and `performance`, so it runs wherever those exist. A consumer's TypeScript needs their types and nothing of Node's: `"lib"` holding `"dom"` (or a runtime's own types of them), and `"types"` may be `[]`.
+- `@munus/client/serve` runs on Node alone, and its consumer's `"types"` holds `"node"`.
+
+## A client
+
+`new Client({ server, token })` sends the acts, signals, reads and waits of one principal, `principal`, in one space, `space`, of a server. A server is `http://` on this machine, `127.0.0.1`, `[::1]` or `localhost`; any other is refused, `https` too until the client calls over TLS. `token` is a function, called for every attempt, so a token is always fresh; a call answered 401 calls it again, once. Times the client takes are milliseconds: `timeout` for one attempt, `deadline` for the whole call. Each call takes `signal`, an `AbortSignal`.
+
+A wait is held by the server: `waitTask(as, task, { seconds })` answers once the task ends, with the answer beside it in `answer`, its `text` what it says; `waitSeat(seat)` once a task waits at a runtime's own seat; `waitChanged(seat, task, { joined, position })` once the task changes past what the seat saw. Its `seconds` are a whole number from 0 to 300, 60 where none are given; a wait whose connection drops asks again for the seconds left of it.
+
+## When a call fails
+
+A call fails with one of five errors. Each has `kind`, `why`, what happened, and `fix`, what to do next; `Failure` is their union, so a `switch` on `kind` reads each one's own fields:
+
+- `refused`: munus refused it. `reason` names why, one of `REASONS`, with `details` and a `fix`; `refused(error, "closed")` asks for one reason.
+- `unsure`: an act that may or may not have landed. Send it again with `client.again(error.retry)`, as often as it takes: it lands once. A `Retry` is JSON (`JSON.stringify(retry)`, `Retry.fromJSON(text)`), so a later process can send it. An `Unsure` after a timeout may be a server that was never reached; `again` settles it either way.
+- `unauthenticated`: the server did not take the token, read twice. Give a token it issues.
+- `not_the_shape`: the answer is none of munus's. On a first call it means the address is not a munus server's, or something stands in front of it: check the address; nothing was recorded.
+- `unreachable`: a read, a signal or a wait came to no answer by its deadline, or its host cannot be reached. Make it again.
+
+A caller's own mistake, found before anything is sent, is a `RangeError` or a `TypeError` that names it.

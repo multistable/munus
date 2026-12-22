@@ -8,7 +8,8 @@
 //!
 //! Node is started with the stage's own arguments alone, never a script of the member's
 //! `package.json`, and without the variables of [`NODE_UNSET`], so that no variable of the caller's
-//! chooses what it runs; a file that holds a test marked `only` fails. A case the run skipped or
+//! chooses what it runs; a file that holds a test marked `only` fails, but on the oldest Node the
+//! member promises, which knows no `--test-forbid-only` ([`Node::on_the_floor`]). A case the run skipped or
 //! left to do is a finding, as a failed one is: the run holds no result of it; and so is a test of
 //! the source that the report holds no case of, a case that passed and is no test of the source,
 //! and a test file that ran no test ([`held`]). A case past the allowance of `TEST-027`
@@ -47,11 +48,28 @@ pub const TESTS: &str = "tests/*.test.ts";
 /// past the allowance of `TEST-027` is not ended by Node, but timed again alone.
 const HANG: u32 = 60_000;
 
-/// The command that runs `target` of the suite as the stage runs it, but that Node writes its
-/// output to the terminal: the command a fix gives to read a failure.
+/// The flag that fails a file holding a test marked `only`, which Node 22 does not know.
+const FORBID_ONLY: &str = "--test-forbid-only";
+
+/// The Node a member's suite runs on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum On {
+    /// The pin `node`, `verify`'s.
+    Pin,
+    /// The oldest Node the member promises, the pin `node-floor`, `ci floor`'s: Node 22, which
+    /// knows no `--test-forbid-only`.
+    Floor,
+}
+
+/// The command that runs `target` of the suite as the stage runs it on `on`, but that Node writes
+/// its output to the terminal: the command a fix gives to read a failure.
 #[must_use]
-pub fn by_hand(target: &str) -> String {
-    format!("node --test --test-forbid-only --test-timeout={HANG} {target}")
+pub fn by_hand(target: &str, on: On) -> String {
+    let forbid = match on {
+        On::Pin => format!(" {FORBID_ONLY}"),
+        On::Floor => String::new(),
+    };
+    format!("node --test{forbid} --test-timeout={HANG} {target}")
 }
 
 /// How long the run of the whole suite may take before it is killed: five of Node's minutes for
@@ -69,6 +87,8 @@ pub const FILE: Duration = Duration::from_secs(120);
 pub struct Node {
     /// The member's folder, from the root, such as `sdk/typescript`.
     project: String,
+    /// The Node it runs on.
+    on: On,
 }
 
 impl Node {
@@ -77,6 +97,19 @@ impl Node {
     pub fn new(project: &str) -> Self {
         Self {
             project: project.to_owned(),
+            on: On::Pin,
+        }
+    }
+
+    /// Returns the stage that runs the tests of the member in `project` on the oldest Node it
+    /// promises, as `ci floor` does. Node 22 knows no `--test-forbid-only`, so a test marked `only`
+    /// is held by the run on the pin `node`, `verify`'s, which CI's job runs first; and its report
+    /// names no case's file, so a case is matched to its test by its name alone ([`held`]).
+    #[must_use]
+    pub fn on_the_floor(project: &str) -> Self {
+        Self {
+            project: project.to_owned(),
+            on: On::Floor,
         }
     }
 
@@ -88,13 +121,15 @@ impl Node {
     fn invocation(&self, context: &Context, report: &str, chosen: &[&str]) -> Invocation {
         let timeout = format!("--test-timeout={HANG}");
         let destination = format!("--test-reporter-destination={report}");
-        let mut args = vec![
-            "--test",
-            "--test-forbid-only",
+        let mut args = vec!["--test"];
+        if self.on == On::Pin {
+            args.push(FORBID_ONLY);
+        }
+        args.extend_from_slice(&[
             timeout.as_str(),
             "--test-reporter=junit",
             destination.as_str(),
-        ];
+        ]);
         args.extend_from_slice(chosen);
         let invocation = Invocation::new("node", &args, &context.root.join(&self.project));
         NODE_UNSET
@@ -104,18 +139,39 @@ impl Node {
 }
 
 impl Node {
+    /// The file of the case `name`, from the root: the one the report names, `file`; else, on the
+    /// floor, whose report names none, the one test file whose source holds a test of that name, as
+    /// `lines` gives them; none where no file or two do.
+    fn file_of(
+        &self,
+        context: &Context,
+        lines: &held::Lines,
+        (name, file): (&str, Option<&str>),
+    ) -> Option<String> {
+        if let Some(file) = file {
+            return Some(relative(file, &context.root));
+        }
+        if self.on == On::Pin {
+            return None;
+        }
+        let key = held::key(name);
+        let mut files = (lines.keys())
+            .filter(|(_, test)| *test == key)
+            .map(|(file, _)| file);
+        let first = files.next()?;
+        files.next().is_none().then(|| first.clone())
+    }
+
     /// Returns the finding for one failed case: at the line of its file where it threw, else at
     /// its test's line as the source gives it in `lines`, as for a test expected to fail that
     /// passed, else at its file's first line, as for a file that failed to load, else at the
     /// member's `package.json`.
     #[must_use]
     pub fn finding(&self, context: &Context, lines: &held::Lines, case: &Failed) -> Finding {
-        let file = case.file.as_deref();
-        let path = file.map_or_else(
-            || format!("{}/package.json", self.project),
-            |file| relative(file, &context.root),
-        );
-        let line = (file.and_then(|file| thrown(&case.text, file)))
+        let file = self.file_of(context, lines, (&case.name, case.file.as_deref()));
+        let path = (file.clone()).unwrap_or_else(|| format!("{}/package.json", self.project));
+        let line = (file.as_ref())
+            .and_then(|file| thrown(&case.text, &context.root.join(file).to_string_lossy()))
             .or_else(|| lines.get(&(path.clone(), held::key(&case.name))).copied())
             .unwrap_or(1);
         let said = said(&case.message);
@@ -130,7 +186,7 @@ impl Node {
             .unwrap_or(TESTS);
         let fix = format!(
             "Run `{}` in `{}` to read its output, and correct the test or the code.",
-            by_hand(target),
+            by_hand(target, self.on),
             self.project
         );
         Finding::new(Staged::Node, &path, line, &message, &fix)
@@ -144,10 +200,9 @@ impl Node {
     /// Node's report holds `true` for a call that gave none.
     #[must_use]
     pub fn skipped(&self, context: &Context, lines: &held::Lines, case: &Skipped) -> Finding {
-        let path = case.file.as_deref().map_or_else(
-            || format!("{}/package.json", self.project),
-            |file| relative(file, &context.root),
-        );
+        let path = self
+            .file_of(context, lines, (&case.name, case.file.as_deref()))
+            .unwrap_or_else(|| format!("{}/package.json", self.project));
         let line = (lines.get(&(path.clone(), held::key(&case.name)))).copied();
         let state = if case.kind == "todo" {
             "is left to do"
@@ -174,8 +229,13 @@ impl Node {
 impl Node {
     /// Runs the one case `case` alone, by its file and its whole name, and returns how long it
     /// took; `None` when it could not be run or timed.
-    fn again(&self, context: &Context, system: &dyn System, case: &Timed) -> Option<Duration> {
-        let file = relative(case.file.as_deref()?, &context.root);
+    fn again(
+        &self,
+        (context, system): (&Context, &dyn System),
+        lines: &held::Lines,
+        case: &Timed,
+    ) -> Option<Duration> {
+        let file = self.file_of(context, lines, (&case.name, case.file.as_deref()))?;
         let inner = file.strip_prefix(&format!("{}/", self.project))?;
         let report = (context.scratch("node")).join(format!("{}-alone.xml", self.key()));
         system.remove(&report).ok()?;
@@ -196,14 +256,14 @@ impl Node {
     /// The file and line of a case's test: its line in its file as the facts read it, else its
     /// file's first line, else the member's `package.json`.
     fn place(&self, context: &Context, lines: &held::Lines, case: &Timed) -> (String, u32) {
-        case.file.as_deref().map_or_else(
-            || (format!("{}/package.json", self.project), 1),
-            |file| {
-                let file = relative(file, &context.root);
-                let line = (lines.get(&(file.clone(), held::key(&case.name)))).copied();
-                (file, line.unwrap_or(1))
-            },
-        )
+        self.file_of(context, lines, (&case.name, case.file.as_deref()))
+            .map_or_else(
+                || (format!("{}/package.json", self.project), 1),
+                |file| {
+                    let line = (lines.get(&(file.clone(), held::key(&case.name)))).copied();
+                    (file, line.unwrap_or(1))
+                },
+            )
     }
 }
 
@@ -299,9 +359,12 @@ impl Stage for Node {
                     ),
                     &format!(
                         "Run `{}` in `{}`, and remove what keeps it from writing its report.",
-                        by_hand(&format!(
-                            "--test-reporter=junit --test-reporter-destination=report.xml {TESTS}"
-                        )),
+                        by_hand(
+                            &format!(
+                                "--test-reporter=junit --test-reporter-destination=report.xml {TESTS}"
+                            ),
+                            self.on
+                        ),
                         self.project
                     ),
                 ));
@@ -343,10 +406,11 @@ impl Node {
                 ));
             }
         };
-        let (unrun, lines, unscanned) = match held::unrun(context, system, &self.project, xml) {
-            Ok((unrun, lines)) => (unrun, lines, None),
-            Err(failed) => (Vec::new(), held::Lines::new(), Some(failed)),
-        };
+        let (unrun, lines, unscanned) =
+            match held::unrun(context, system, (&self.project, self.on), xml) {
+                Ok((unrun, lines)) => (unrun, lines, None),
+                Err(failed) => (Vec::new(), held::Lines::new(), Some(failed)),
+            };
         let mut findings: Vec<Finding> = (failed.iter())
             .map(|case| self.finding(context, &lines, case))
             .chain(
@@ -365,7 +429,7 @@ impl Node {
             .collect();
         findings.extend(time::judge(
             &cases,
-            |case| self.again(context, system, case),
+            |case| self.again((context, system), &lines, case),
             |case| self.place(context, &lines, case),
         ));
         let mut outcome = tool.judge(invocation, output, findings);

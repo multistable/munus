@@ -3,8 +3,8 @@
  * The bearer token, read from the caller's callable at every attempt: a call answered 401 reads
  * the token again and is sent once more, a second 401 failing `Unauthenticated`. A token past
  * `LONGEST_TOKEN`, or one a header cannot carry, is refused before anything is sent, in words
- * that hold none of it. (A token read again after a lost answer needs a proxy that loses it: the
- * next pull request's.)
+ * that hold none of it. An act sent again after a lost answer carries the token read for that
+ * attempt, and one too long then leaves the act unsure.
  */
 
 import assert from "node:assert/strict";
@@ -15,6 +15,7 @@ import { LONGEST_TOKEN } from "../src/attempt.ts";
 import { Client } from "../src/client.ts";
 import { unauthenticated, unreachable, unsure } from "../src/errors.ts";
 import { listening } from "./listener.ts";
+import { Proxy } from "./proxy.ts";
 import { said } from "./said.ts";
 import { registered, served, unattended } from "./served.ts";
 
@@ -317,4 +318,71 @@ test("a call that comes to no connection says nothing of its token", async () =>
   assert.ok(unreachable(read), String(read));
   assert.ok(unsure(act), String(act));
   assert.ok(!said(read).includes(token) && !said(act).includes(token));
+});
+
+/**
+ * Each attempt reads the token again, so an act sent again carries the token minted for it.
+ *
+ * Scenario: ana's issuer mints `minted-1`, then `minted-2`; she sends bo a task through a proxy
+ * that loses the first answer, and that passes each call on with the server's own token.
+ *
+ * Expected behavior:
+ * - the proxy took the first attempt with `minted-1` and the second with `minted-2`;
+ * - the act lands once: one task waits at bo's seat.
+ */
+test("an act sent again after a lost answer carries the token read for that attempt", async () => {
+  const [, from] = await registered(server(), "ana");
+  const [, to] = await registered(server(), "bo");
+  const proxy = await Proxy.start(server().api, 1, server().token);
+  try {
+    const ana = new Client({
+      server: proxy.url,
+      token: issuer(["minted-1", "minted-2"]),
+      principal: from.slice("agent/".length),
+      pause: 10,
+    });
+
+    await ana.send(from, to, "status?");
+
+    assert.deepEqual(proxy.tokens, ["minted-1", "minted-2"]);
+    assert.equal(await unattended(server(), to), "1");
+  } finally {
+    await proxy.close();
+  }
+});
+
+/**
+ * Once an attempt may have landed, a token past `LONGEST_TOKEN` bytes leaves the act unsure, with
+ * its retry, and never refused as though nothing was sent.
+ *
+ * Scenario: ana's issuer mints `minted-1`, then a token a byte past `LONGEST_TOKEN`; she sends bo a
+ * task through a proxy that loses the first answer, and that passes each call on with the
+ * server's own token.
+ *
+ * Expected behavior:
+ * - the send fails `Unsure` with the act's retry, naming the bound and nothing of the token;
+ * - the proxy passed one call alone;
+ * - the act landed once: one task waits at bo's seat.
+ */
+test("a token past the longest after a lost answer leaves the act unsure", async () => {
+  const [, from] = await registered(server(), "ana");
+  const [, to] = await registered(server(), "bo");
+  const proxy = await Proxy.start(server().api, 1, server().token);
+  try {
+    const ana = new Client({
+      server: proxy.url,
+      token: issuer(["minted-1", "Q".repeat(LONGEST_TOKEN + 1)]),
+      principal: from.slice("agent/".length),
+      pause: 10,
+    });
+
+    const error = await ana.send(from, to, "status?").catch((thrown: unknown) => thrown);
+
+    assert.ok(unsure(error) && error.retry.id !== "", String(error));
+    assert.ok(said(error).includes(String(LONGEST_TOKEN)) && !said(error).includes("QQ"));
+    assert.equal(proxy.bodies.length, 1);
+    assert.equal(await unattended(server(), to), "1");
+  } finally {
+    await proxy.close();
+  }
 });

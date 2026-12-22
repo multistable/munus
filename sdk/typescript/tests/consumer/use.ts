@@ -30,6 +30,7 @@ import type {
   ActOptions,
   CallOptions,
   Carding,
+  ChangeOptions,
   ClientOptions,
   Code,
   Failure,
@@ -41,6 +42,9 @@ import type {
   Ruling,
   Sending,
   Unnamed,
+  UntilOptions,
+  WaitedWithAnswer,
+  WaitOptions,
   Wire,
 } from "@munus/client";
 
@@ -95,6 +99,23 @@ export async function sendAndRule(
   return [
     await ana.send("agent/ana", "agent/bo", "ten", sending),
     await owner.rule("desk", ruling),
+  ];
+}
+
+/** A sender's wait until its task is asked or ends, a runtime's wait on its seat, and a holder's for a change. */
+export async function waits(
+  ana: Client,
+  bo: Client,
+  signal: AbortSignal,
+): Promise<[Json | undefined, WaitedWithAnswer, Wire.waited.Waited]> {
+  const until: UntilOptions = { seconds: 10, until: "asked", signal };
+  const onSeat: WaitOptions = { seconds: 0 };
+  const changed: ChangeOptions = { joined: 1, position: "input_required", seconds: 10 };
+  const asked = await ana.waitTask("agent/ana", "task-1", until);
+  return [
+    asked.answer?.text,
+    await bo.waitSeat("agent/bo", onSeat),
+    await bo.waitChanged("agent/bo", "task-1", changed),
   ];
 }
 
