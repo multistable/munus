@@ -134,7 +134,8 @@ test("a retry kept before is written back in the one shape", async () => {
  * Every invalid retry of the wire is refused.
  *
  * Scenario: the wire's invalid retries: a list, each required field missing, a field of no text,
- * an empty text, a body that is no JSON, no object, no act with an id, or the act of another id.
+ * an empty text, a body that is no JSON, no object, no act with an id, an id alone with none of
+ * the other fields every act holds, or the act of another id.
  *
  * Expected behavior:
  * - each rejects, with a `TypeError` naming what is wrong.
@@ -143,7 +144,7 @@ test("every invalid retry of the wire is refused", async () => {
   await Promise.all(
     INVALID.map(({ example }) => assert.rejects(Retry.fromJSON(example), TypeError, example)),
   );
-  assert.equal(INVALID.length, 13);
+  assert.equal(INVALID.length, 14);
 });
 
 /**

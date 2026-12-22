@@ -48,16 +48,16 @@ fn every_valid_retry_is_written_back_byte_for_byte_whatever_its_body_holds() {
 /// TypeScript client wrote it, with `principal` `null` and a `digest`; one with a field that this
 /// version does not know; and the retries that every client must refuse: a list, each of the
 /// four required fields missing, a server of no text, an empty space, a principal of no text, a
-/// body that is an object, a body that is no JSON, a body that is a list, a body with no id, and
-/// a body of another id.
+/// body that is an object, a body that is no JSON, a body that is a list, a body with no id, a
+/// body of an id alone, and a body of another id.
 ///
 /// Expected behavior:
 /// - each newer line is written back as its line written back: three;
-/// - each invalid example is refused for its reason: thirteen.
+/// - each invalid example is refused for its reason: fourteen.
 #[test]
 fn a_retry_kept_before_is_written_back_in_the_one_shape_and_an_invalid_one_refused() {
     assert_eq!(newer_written_back::<Retry>(RETRY_NEWER), Ok(3));
-    assert_eq!(refused::<Retry>(RETRY_INVALID), Ok(13));
+    assert_eq!(refused::<Retry>(RETRY_INVALID), Ok(14));
 }
 
 /// A retry's `Debug` names its act and leaves the act's bytes out.

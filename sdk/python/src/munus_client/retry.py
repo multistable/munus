@@ -20,6 +20,10 @@ from typing import Any
 
 from . import digest
 from .server import written
+from .wire.act import Act
+
+#: The fields every act holds, read off the wire's `Act`: a body without one of them is no act.
+ACT = sorted(Act.__required_keys__)
 
 #: The fields a retry is kept with, in their order: each a text that is not empty, but `principal`,
 #: which is left out where none is stated.
@@ -61,7 +65,7 @@ class Retry:
         among them, which the body gives again. Raises `ValueError` for text that is no JSON, and
         for JSON that is no retry, naming the field: one missing or not a text, an empty text, a
         server that is no server's URL (saying nothing of the text), or a body that is not the act
-        of its id; and `Malformed`, as the act's digest does, for a body that holds a number the
+        of its id, or lacks a field every act holds; and `Malformed`, as the act's digest does, for a body that holds a number the
         wire's reader refuses, which no client sends."""
         kept = json.loads(text)
         if not isinstance(kept, dict):
@@ -86,13 +90,16 @@ def _text(kept: dict[str, Any], name: str) -> str:
 
 def _act(body: str, id_: str) -> dict[str, Any]:
     """The act that the retry's `body` is, read as JSON. Raises `ValueError` where it is no JSON
-    object, or an act of another id than `id_`."""
+    object, one that lacks a field every act holds (`ACT`), or an act of another id than `id_`."""
     try:
         act = json.loads(body)
     except ValueError:
         raise ValueError("the retry's `body` is not an act: it is no JSON") from None
     if not isinstance(act, dict):
         raise ValueError("the retry's `body` is not an act: it is no JSON object")
+    lacking = [name for name in ACT if name not in act]
+    if lacking:
+        raise ValueError(f"the retry's `body` is not an act: it lacks `{lacking[0]}`, which every act holds")
     if act.get("id") != id_:
         raise ValueError(f"the retry's `body` is the act {json.dumps(act.get('id'))}, and its `id` is {json.dumps(id_)}")
     return act

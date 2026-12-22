@@ -442,6 +442,6 @@ fn a_retry_is_written_in_the_wire_s_one_shape_and_read_from_each_shape_kept() {
     }
     assert_eq!(
         (valid.lines().count(), newer.len(), invalid.len()),
-        (4, 3, 13)
+        (4, 3, 14)
     );
 }

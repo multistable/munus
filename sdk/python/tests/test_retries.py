@@ -126,7 +126,7 @@ def test_a_retry_is_kept_in_the_wire_s_one_shape_and_read_from_each_shape_kept()
     for example in invalid:
         with pytest.raises(ValueError):
             Retry.from_json(example["example"])
-    assert (len(valid), len(newer), len(invalid)) == (4, 3, 13)
+    assert (len(valid), len(newer), len(invalid)) == (4, 3, 14)
 
 
 def test_a_retry_names_its_server_in_one_written_form_by_the_table_every_client_shares():

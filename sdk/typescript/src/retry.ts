@@ -16,7 +16,25 @@
 import { digestOf } from "./digest.ts";
 import type { Fields } from "./digest.ts";
 import { written } from "./server.ts";
+import type { Act } from "./wire/act.ts";
 import type { Retry as Shape } from "./wire/retry.ts";
+
+/** The names of `T`'s fields that are not optional. */
+type Needed<T> = { [Name in keyof T]-?: object extends Pick<T, Name> ? never : Name }[keyof T];
+
+/**
+ * The fields every act holds, as the wire's `Act` requires them: a body without one of them is no
+ * act. Its type holds it to the wire's: it does not build where one is missing or extra.
+ */
+const NEEDED: Readonly<Record<Needed<Act>, true>> = {
+  act: true,
+  as: true,
+  declared: true,
+  id: true,
+};
+
+/** The names of the fields every act holds (`NEEDED`). */
+const ACT = Object.keys(NEEDED);
 
 /** A retry's fields, as `Retry` holds them. */
 export interface Kept {
@@ -71,7 +89,8 @@ export class Retry implements Kept {
    * it does not know is ignored, an earlier `digest` among them, and the act's digest is made of
    * its body. Throws `SyntaxError` for text that is not JSON, and `TypeError` for JSON that is not
    * a retry's, naming the field: one missing or not a text, an empty text, a server that is no
-   * server's URL (saying nothing of the text), or a body that is not the act of its id; and
+   * server's URL (saying nothing of the text), or a body that is not the act of its id, or lacks
+   * a field every act holds; and
    * rejects as the act's digest does for a body that holds no value or a number the wire refuses,
    * which no client sends.
    */
@@ -106,7 +125,7 @@ function textOf(read: object, name: string): string {
   return value;
 }
 
-/** The act that a retry's `body` is, as JSON reads it; throws `TypeError` where it is no JSON object, or an act of another id than `id`. */
+/** The act that a retry's `body` is, as JSON reads it; throws `TypeError` where it is no JSON object, one that lacks a field every act holds (`ACT`), or an act of another id than `id`. */
 function actOf(body: string, id: string): Fields {
   let act: unknown;
   try {
@@ -116,6 +135,12 @@ function actOf(body: string, id: string): Fields {
   }
   if (typeof act !== "object" || act === null || Array.isArray(act)) {
     throw new TypeError("the retry's `body` is not an act: it is no JSON object");
+  }
+  const lacking = ACT.find((name) => !Object.hasOwn(act, name));
+  if (lacking !== undefined) {
+    throw new TypeError(
+      `the retry's \`body\` is not an act: it lacks \`${lacking}\`, which every act holds`,
+    );
   }
   const named: unknown = Reflect.get(act, "id");
   if (named !== id) {

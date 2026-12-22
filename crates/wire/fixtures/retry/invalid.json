@@ -60,6 +60,11 @@
     "rust": "the retry's `body` is not an act: missing field `id`"
   },
   {
+    "example": "{\"server\":\"http://127.0.0.1:7117\",\"space\":\"dev\",\"id\":\"a1\",\"body\":\"{\\\"id\\\":\\\"a1\\\"}\"}",
+    "because": "A retry's body is an act, which holds every field an act holds.",
+    "rust": "the retry's `body` is not an act: missing field `act`"
+  },
+  {
     "example": "{\"server\":\"http://127.0.0.1:7117\",\"principal\":\"ana\",\"space\":\"dev\",\"id\":\"a2\",\"body\":\"{\\\"id\\\":\\\"a1\\\",\\\"act\\\":\\\"attend\\\",\\\"as\\\":\\\"owner\\\",\\\"declared\\\":[]}\"}",
     "because": "A retry's body is the act of its own id.",
     "rust": "the retry's `body` is the act `a1`, and its `id` is `a2`"
