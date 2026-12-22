@@ -1,0 +1,42 @@
+{
+  "name": "@munus/client",
+  "version": "0.0.0",
+  "description": "The client of munus over its HTTP API, in TypeScript: the wire's shapes as types, and its reasons.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/multistable/munus.git",
+    "directory": "sdk/typescript"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22.24.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "gen": "node gen.ts",
+    "build": "tsc -p tsconfig.build.json"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
+    "@types/node": "22.20.7",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "prettier": "3.10.2",
+    "publint": "0.3.25",
+    "typescript": "7.0.2"
+  }
+}
