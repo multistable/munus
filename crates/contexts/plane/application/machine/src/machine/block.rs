@@ -18,6 +18,14 @@
 //! each step that makes an id past its count or lands past the highest revision issued, and never
 //! on a read.
 //!
+//! A write holds the space's one place to write (`Machine::writers`) from before its conversation
+//! until its commit is answered, and the making of the space from before its read of the anchor
+//! until its advance is answered, so in this process no write moves the reservation under another.
+//! The claim, and the drop of the reservation, take the place held, [`Writing`], which only
+//! [`Machine::writing`] makes, so a write that does not hold it does not compile: that, and no
+//! check of the counts read or of the loads at the claim, is what keeps two landings of one machine
+//! from one id.
+//!
 //! A loaded mark is spent: what a load reads of the anchor is taken as used up to each count's
 //! mark, since another writer, or this one before its stop, may
 //! have made any id below it; so the ids of a kind go on past the mark, and none is made twice. An
@@ -27,6 +35,8 @@
 
 use std::collections::BTreeMap;
 use std::sync::{MutexGuard, PoisonError};
+
+use tokio::sync::MutexGuard as Held;
 
 use kernel::shape::ledger::{Name, Revision, Space};
 use store::{Advance, Anchor, Anchored, Count, Error, Step};
@@ -44,20 +54,17 @@ const fn ahead_of(last: u64) -> u64 {
     last.saturating_add(BLOCK - 1)
 }
 
-/// What a machine holds of its anchor: how many times it loaded it, and its reservation.
+/// What a machine holds of its anchor: its reservation, none before the first conversation, after
+/// the space is made and after an advance that failed.
 #[derive(Debug)]
 pub(crate) struct Reserved {
-    /// How many times the anchor was loaded.
-    loads: u64,
-    /// The reservation, none before the first conversation and after an advance refused.
+    /// The reservation, where there is one.
     reservation: Option<Reservation>,
 }
 
 /// The anchor as a machine last read or advanced it, and the ids it made below its marks.
 #[derive(Clone, Debug)]
 struct Reservation {
-    /// The load it began at.
-    load: u64,
     /// What the anchor held at the load, each value this machine advanced since at its mark.
     marks: Anchored,
     /// The ids of each kind made in the space, by the kind's word: at a load, its mark.
@@ -67,23 +74,19 @@ struct Reservation {
 impl Reserved {
     /// Returns what a machine holds before it read its anchor: nothing.
     pub(crate) const fn new() -> Self {
-        Self {
-            loads: 0,
-            reservation: None,
-        }
+        Self { reservation: None }
     }
 }
 
 impl Reservation {
-    /// Returns the reservation of what an anchor held, `anchored`, at the load `load`: each count
-    /// of `space` used up to its mark.
-    fn loaded(anchored: Anchored, space: &Space, load: u64) -> Self {
+    /// Returns the reservation of what an anchor held, `anchored`: each count of `space` used up to
+    /// its mark.
+    fn loaded(anchored: Anchored, space: &Space) -> Self {
         let used = (anchored.counts.iter())
             .filter(|((of, _), _)| of == space)
             .map(|((_, word), count)| (word.clone(), *count))
             .collect();
         Self {
-            load,
             marks: anchored,
             used,
         }
@@ -161,14 +164,31 @@ impl Reservation {
     }
 }
 
-/// Why a landing goes no further than its claim: another landing of this machine claimed its ids,
-/// or another writer passed a mark, so the head has moved or will; or the anchor failed.
+/// Why a landing goes no further than its claim: another writer passed a mark, so the head has
+/// moved or will; or the anchor failed.
 #[derive(Debug)]
 pub(crate) enum Unreserved {
     /// The ids or the marks the conversation read have moved.
     Moved,
     /// The anchor's error.
     Anchor(Error),
+}
+
+/// The space's place to write, held until it is dropped: what a claim of ids takes, so that only a
+/// write that holds it claims any. Only [`Machine::writing`] makes one.
+pub(crate) struct Writing<'a> {
+    /// The place, held.
+    _held: Held<'a, ()>,
+}
+
+impl<S, A> Machine<S, A> {
+    /// Waits for the space's place to write, first come first served, and holds it until what it
+    /// answers is dropped; a caller dropped while it waits leaves its place.
+    pub(crate) async fn writing(&self) -> Writing<'_> {
+        Writing {
+            _held: self.writers.lock().await,
+        }
+    }
 }
 
 impl<S, A: Anchor> Machine<S, A> {
@@ -188,36 +208,33 @@ impl<S, A: Anchor> Machine<S, A> {
         }
         let anchored = self.anchor.read().await?;
         let mut reserved = self.reserved();
-        let loads = reserved.loads.saturating_add(1);
-        let reservation = (reserved.reservation)
-            .get_or_insert_with(|| Reservation::loaded(anchored, space, loads));
-        let read = reservation.read(space);
-        if reservation.load == loads {
-            reserved.loads = loads;
-        }
-        Ok(read)
+        let reservation =
+            (reserved.reservation).get_or_insert_with(|| Reservation::loaded(anchored, space));
+        Ok(reservation.read(space))
     }
 
-    /// Claims the most ids of each kind `handed`, each from the count `read` says the
-    /// conversation read, and advances the anchor before `step` lands where it passes a mark.
+    /// Claims the most ids of each kind `handed`, each past the count `read` says the conversation
+    /// read, and advances the anchor before `step` lands where it passes a mark. It takes the
+    /// space's place to write, held (`writing`), so no other landing of this machine claims ids or
+    /// drops the reservation between the conversation and the claim.
     ///
     /// # Errors
     ///
-    /// [`Unreserved::Moved`] where another landing of this machine claimed ids since the
-    /// conversation read them, the reservation was dropped, or another writer passed a mark; and
-    /// the anchor's error. A refused advance drops the reservation, which the next conversation
-    /// loads again.
+    /// [`Unreserved::Moved`] where the reservation was dropped, or another writer passed a mark;
+    /// and the anchor's error. An advance that fails drops the reservation, which the next
+    /// conversation loads again.
     pub(crate) async fn reserving(
         &self,
+        writing: &Writing<'_>,
         handed: &BTreeMap<Name, u32>,
         read: impl Fn(&Name) -> u64,
         step: &Step,
     ) -> Result<(), Unreserved> {
-        let Some((advance, load)) = self.claimed(handed, read, step)? else {
+        let Some(advance) = self.claimed(handed, read, step)? else {
             return Ok(());
         };
         if let Err(error) = self.anchor.advance(advance.clone()).await {
-            self.forget();
+            self.forget(writing);
             // Another writer moved the anchor past what this advance names: its step landed or
             // is landing, so the head has moved, or will, under this decision.
             return Err(if error == Error::AdvanceBehind {
@@ -226,46 +243,35 @@ impl<S, A: Anchor> Machine<S, A> {
                 Unreserved::Anchor(error)
             });
         }
-        let mut reserved = self.reserved();
-        match reserved.reservation.as_mut() {
-            // A reservation loaded since the claim may have read the anchor before this advance,
-            // and holds ids this step makes as its own: it is loaded again.
-            Some(reservation) if reservation.load == load => reservation.marked(&advance),
-            Some(_) | None => reserved.reservation = None,
+        if let Some(reservation) = self.reserved().reservation.as_mut() {
+            reservation.marked(&advance);
         }
         Ok(())
     }
 
-    /// Claims the most ids of each kind `handed`, each from the count `read` says, and returns
-    /// the advance `step` needs before it lands, with the load it was claimed at, where it passes a
-    /// mark.
+    /// Claims the most ids of each kind `handed`, each past the count `read` says, and returns
+    /// the advance `step` needs before it lands, where it passes a mark.
     fn claimed(
         &self,
         handed: &BTreeMap<Name, u32>,
         read: impl Fn(&Name) -> u64,
         step: &Step,
-    ) -> Result<Option<(Advance, u64)>, Unreserved> {
+    ) -> Result<Option<Advance>, Unreserved> {
         let space = &self.setting.space;
         let mut reserved = self.reserved();
         let Some(reservation) = reserved.reservation.as_mut() else {
             return Err(Unreserved::Moved);
         };
         let claimed = (handed.iter())
-            .map(|(word, most)| {
-                let read = read(word);
-                let used = reservation.used.get(word).copied().unwrap_or_default();
-                (used == read).then(|| (word.clone(), read.saturating_add(u64::from(*most))))
-            })
-            .collect::<Option<Vec<_>>>()
-            .ok_or(Unreserved::Moved)?;
+            .map(|(word, most)| (word.clone(), read(word).saturating_add(u64::from(*most))));
         reservation.used.extend(claimed);
         let last = step.entries.last().map(|last| last.at.revision);
-        Ok((reservation.passes(space, last))
-            .then(|| (reservation.ahead(space, last), reservation.load)))
+        Ok((reservation.passes(space, last)).then(|| reservation.ahead(space, last)))
     }
 
-    /// Drops the reservation, so that the next conversation loads the anchor again.
-    pub(crate) fn forget(&self) {
+    /// Drops the reservation, so that the next conversation loads the anchor again: only a holder
+    /// of the place to write, so that no load comes between a claim and its advance.
+    pub(crate) fn forget(&self, _writing: &Writing<'_>) {
         self.reserved().reservation = None;
     }
 

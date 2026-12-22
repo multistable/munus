@@ -24,7 +24,7 @@ use store::{
 
 use crate::answer::{as_message, as_role};
 use crate::converse::{Asking, Halt, Stood};
-use crate::machine::{Failed, Machine};
+use crate::machine::{Failed, Machine, Writing};
 use crate::spell::{self, NotSpelled};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -81,13 +81,18 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// [`Halt::Moved`] where another landing claimed the ids first, another writer moved the
-    /// anchor past a mark, the head moved, or the store refuses the step as behind in time; unsure,
+    /// [`Halt::Moved`] where another writer moved the anchor past a mark, the head moved, or the
+    /// store refuses the step as behind in time; unsure,
     /// where the commit was made and not answered; and the store's or the anchor's error.
-    pub(crate) async fn landing(&self, asking: &Asking<'_>, step: Step) -> Result<Bookmark, Halt> {
+    pub(crate) async fn landing(
+        &self,
+        writing: &Writing<'_>,
+        asking: &Asking<'_>,
+        step: Step,
+    ) -> Result<Bookmark, Halt> {
         let space = &self.setting.space;
         let read = |word: &_| asking.count(space, word);
-        self.reserving(&asking.handed, read, &step).await?;
+        self.reserving(writing, &asking.handed, read, &step).await?;
         match self.store.commit(step).await {
             Ok(Commit::Landed(at)) => {
                 self.nudger.nudge(&self.setting.space);

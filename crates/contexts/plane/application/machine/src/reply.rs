@@ -19,7 +19,7 @@ use store::{Anchor, Beside, Ledger};
 
 use crate::admit::step::{not_built, recorded, rests};
 use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
-use crate::machine::{Failed, Machine};
+use crate::machine::{Failed, Machine, Writing};
 use crate::spell::door::rows;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -53,7 +53,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         happened: &D::Happened,
     ) -> Result<Replied, Failed> {
         for _ in 0..AGAIN {
-            match self.replied::<D>(happened).await {
+            let writing = self.writing().await;
+            match self.replied::<D>(&writing, happened).await {
                 Ok(replied) => return Ok(replied),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -65,6 +66,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Decides what a door said once, from the store's time, and commits what it records.
     async fn replied<D: Decider<Output = Replied>>(
         &self,
+        writing: &Writing<'_>,
         happened: &D::Happened,
     ) -> Result<Replied, Halt> {
         let now = self.store.time().await?;
@@ -75,7 +77,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 known,
             } => {
                 if output.refused.is_none() && !output.entries.is_empty() {
-                    self.commit_reply(&output, &mut asking, &known).await?;
+                    (self.commit_reply(writing, &output, &mut asking, &known)).await?;
                 }
                 Ok(output)
             }
@@ -86,6 +88,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Commits what a reply recorded, at the conversation's era and head.
     async fn commit_reply(
         &self,
+        writing: &Writing<'_>,
         replied: &Replied,
         asking: &mut Asking<'_>,
         known: &Answers,
@@ -103,7 +106,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         step.values = rests(known, &asking.stood);
         step.facts
             .extend(rows(replied.door.as_slice(), replied.ended.as_slice()));
-        self.landing(asking, step).await?;
+        self.landing(writing, asking, step).await?;
         Ok(())
     }
 }

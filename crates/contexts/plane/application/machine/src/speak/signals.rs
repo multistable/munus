@@ -67,7 +67,7 @@ use wire::{
 use super::message::{Viewed, message_seen, spelled, text};
 use super::{cards, forms, reason};
 use crate::converse::{AGAIN, Halt, overtaken};
-use crate::machine::{Failed, Machine};
+use crate::machine::{Failed, Machine, Writing};
 use crate::signal::{Decided, settled};
 
 /// What the machine answers a signal the wire carried, in the wire's words.
@@ -113,12 +113,16 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let hearing = hearing(&self.setting.space, principal, signal)?;
         let mut messages = Messages::new();
         for _ in 0..AGAIN {
+            let writing = self.writing().await;
+            let (writing, acting) = (&writing, &acting);
             let heard = match &hearing {
-                Hearing::Pull(pull) => self.pulled(&acting, pull, &mut messages).await,
-                Hearing::Cursor(show, seat) => self.shown_through(&acting, show, seat).await,
-                Hearing::Door(opening) => self.door_opened(&acting, opening).await,
+                Hearing::Pull(pull) => self.pulled(writing, acting, pull, &mut messages).await,
+                Hearing::Cursor(show, seat) => {
+                    self.shown_through(writing, acting, show, seat).await
+                }
+                Hearing::Door(opening) => self.door_opened(writing, acting, opening).await,
                 Hearing::Card(carding, says) => {
-                    self.card_said(&acting, carding, says.as_deref()).await
+                    (self.card_said(writing, acting, carding, says.as_deref())).await
                 }
             };
             if let Some(heard) = settled(heard)? {
@@ -133,6 +137,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// since what it rests on may have moved while the store was read.
     async fn pulled(
         &self,
+        writing: &Writing<'_>,
         acting: &Principal,
         pull: &Pull,
         messages: &mut Messages,
@@ -173,7 +178,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             })
             .collect::<Result<_, Failed>>()?;
         let turn = text(&pull.turn.0)?;
-        let heard = self.keep_decided(decided).await?;
+        let heard = self.keep_decided(writing, decided).await?;
         if !matches!(heard.kept, Ok(Some(Kept::Pull { .. }))) {
             return Ok(answered("pull", &heard)?);
         }
@@ -230,6 +235,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Hears a cursor once, made as `seat`: decided, held to be one its seat reports, then kept.
     async fn shown_through(
         &self,
+        writing: &Writing<'_>,
         acting: &Principal,
         show: &Show,
         seat: &Seat,
@@ -245,7 +251,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 spelled(at)
             ))));
         }
-        let heard = self.keep_decided(decided).await?;
+        let heard = self.keep_decided(writing, decided).await?;
         let position = match &heard.kept {
             Ok(Some(Kept::Cursor { position, .. })) => Some(Natural::from(position.0)),
             Ok(None) => None,
@@ -259,11 +265,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Hears a door once: decided, kept, and answered as it stands.
     pub(super) async fn door_opened(
         &self,
+        writing: &Writing<'_>,
         acting: &Principal,
         opening: &Opening,
     ) -> Result<Heard, Halt> {
         let decided = self.decided::<Open>(acting, opening).await?;
-        let heard = self.keep_decided(decided).await?;
+        let heard = self.keep_decided(writing, decided).await?;
         match &heard.kept {
             Ok(Some(Kept::Door { door, wakes, .. })) => {
                 let woken = u64::try_from(wakes.len()).unwrap_or(u64::MAX);
@@ -283,12 +290,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// answered as it stands, with its registration.
     pub(super) async fn card_said(
         &self,
+        writing: &Writing<'_>,
         acting: &Principal,
         carding: &Carding,
         says: Option<&str>,
     ) -> Result<Heard, Halt> {
         let decided = self.decided::<Describe>(acting, carding).await?;
-        let heard = self.keep_card(decided, says).await?;
+        let heard = self.keep_card(writing, decided, says).await?;
         match &heard.kept {
             Ok(Some(Kept::Card {
                 registration, card, ..

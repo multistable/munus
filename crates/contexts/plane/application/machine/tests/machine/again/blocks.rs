@@ -4,21 +4,18 @@
 //! again, since what a machine loads of its anchor it takes as used (§1.1; §9, clause 3).
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
 
 use kernel::acts::{Canceling, Stated};
-use kernel::project::{Read, Reader, Thing};
+use kernel::project::Thing;
 use kernel::saying::send::Addressed;
 use kernel::shape::ledger::{Fact, Id, Name};
 use kernel::shape::machine::Referred;
-use kernel::shape::parties::Credential;
 use munus_machine::{Admission, BLOCK, Failed, Machine};
-use store::{Anchor, Error};
+use store::Anchor;
 use store_embedded::Embedded;
 
 use super::seated;
-use crate::moving::Point;
-use crate::space::{Hands, Store, World, agent, answered, declare, lines, made, principal, send};
+use crate::space::{Hands, World, agent, answered, declare, lines, made, principal, send};
 
 /// What a landed send opened, by its receipt; none where it did not land.
 fn opened(sent: &Result<Admission, Failed>) -> Option<Referred> {
@@ -160,117 +157,6 @@ fn an_advance_another_writer_passed_is_decided_again_past_its_block() {
         matches!(selected, Ok(Admission::Landed { .. })),
         "{selected:?}"
     );
-}
-
-/// A landing of the same machine between a conversation's start and its first read takes the ids
-/// the conversation would make, which then decides again and makes the next.
-///
-/// Scenario: the space where the owner declared `agent` and `bo` and `ana` took a seat, served by
-/// a machine started on it; as `ana` sends `status?` to `agent/bo` through it, the same machine
-/// lands `bo`'s send of `hello` to `agent/ana` after her conversation began and before its first
-/// read.
-///
-/// Expected behavior:
-/// - `bo`'s send opens `task-1`;
-/// - hers lands after it, and opens `task-2`.
-#[test]
-fn a_landing_of_the_same_machine_before_a_first_read_leaves_the_next_ids() {
-    let world = seated("claimed");
-    let machine: Arc<Machine<Store, crate::moving::Shared>> = Arc::new(world.restarted());
-    let inner = Arc::downgrade(&machine);
-    let his = Arc::new(Mutex::new(None));
-    let kept = Arc::clone(&his);
-    machine.store().arm(Point::Read(0), move || {
-        if let Some(machine) = inner.upgrade() {
-            let hello = made(
-                "bo",
-                Some(agent("bo")),
-                "bo's send",
-                send(agent("ana"), "hello"),
-            );
-            let came = answered(machine.admit(&principal("bo"), &hello, b"content"));
-            *kept.lock().unwrap_or_else(PoisonError::into_inner) = Some(came);
-        }
-    });
-
-    let status = made(
-        "ana",
-        Some(agent("ana")),
-        "ana's send",
-        send(agent("bo"), "status?"),
-    );
-    let hers = answered(machine.admit(&principal("ana"), &status, b"content"));
-
-    let his = his.lock().unwrap_or_else(PoisonError::into_inner).take();
-    assert_eq!(his.as_ref().and_then(opened), Some(task(1)));
-    assert_eq!(opened(&hers), Some(task(2)));
-}
-
-/// An advance answered after the machine loaded its anchor again leaves the machine to load it
-/// once more, since the load may have read the anchor before the advance and would hold the ids
-/// the advance's step made as its own.
-///
-/// Scenario: the space where the owner declared `agent` and `bo` and `ana` took a seat, served by
-/// a machine started on it; as `ana` sends `status?` to `agent/bo` through it, the space's first
-/// send, and just before her advance of the anchor, the anchor refuses the advance of `bo`'s send
-/// of `hello` to `agent/ana` through the same machine as unavailable, which drops what the
-/// machine held of its anchor, and `bo` then reads his seat, which loads it again. Then `ana`
-/// sends `again?` to `agent/bo`.
-///
-/// Expected behavior:
-/// - `bo`'s send fails as the anchor's refusal, unavailable;
-/// - her first send opens `task-1`;
-/// - her second opens the first task past the block her first reserved, `task-65`.
-#[test]
-fn an_advance_answered_after_a_load_leaves_the_machine_to_load_again() {
-    let world = seated("loaded between");
-    let machine: Arc<Machine<Store, crate::moving::Shared>> = Arc::new(world.restarted());
-    let (inner, anchor) = (Arc::downgrade(&machine), world.anchor().clone());
-    let his = Arc::new(Mutex::new(None));
-    let kept = Arc::clone(&his);
-    world.anchor().arm(move || {
-        let Some(machine) = inner.upgrade() else {
-            return;
-        };
-        anchor.refuse(Error::Unavailable);
-        let hello = made(
-            "bo",
-            Some(agent("bo")),
-            "bo's send",
-            send(agent("ana"), "hello"),
-        );
-        let came = answered(machine.admit(&principal("bo"), &hello, b"content"));
-        *kept.lock().unwrap_or_else(PoisonError::into_inner) = Some(came);
-        let seat = Read {
-            reader: Reader {
-                credential: Credential("bo".to_owned()),
-                seat: agent("bo"),
-                capacity: None,
-            },
-            of: Thing::Seat(agent("bo")),
-        };
-        assert!(answered(machine.read(&principal("bo"), &seat)).is_ok());
-    });
-
-    let status = made(
-        "ana",
-        Some(agent("ana")),
-        "ana's send",
-        send(agent("bo"), "status?"),
-    );
-    let first = answered(machine.admit(&principal("ana"), &status, b"content"));
-    let again = made(
-        "ana",
-        Some(agent("ana")),
-        "ana's again",
-        send(agent("bo"), "again?"),
-    );
-    let second = answered(machine.admit(&principal("ana"), &again, b"content"));
-
-    let his = his.lock().unwrap_or_else(PoisonError::into_inner).take();
-    assert_eq!(his, Some(Err(Failed::Store(Error::Unavailable))));
-    assert_eq!(opened(&first), Some(task(1)));
-    assert_eq!(opened(&second), Some(task(BLOCK + 1)));
 }
 
 /// A space made after a conversation found it unmade is served: what the machine held of its

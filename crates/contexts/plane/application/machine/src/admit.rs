@@ -34,7 +34,7 @@ use kernel::shape::parties::{Attributes, Principal};
 use store::{Anchor, Beside, Ledger};
 
 use crate::converse::{AGAIN, Asking, Conversed, Halt, overtaken};
-use crate::machine::{Admission, CHARTER, Failed, Machine};
+use crate::machine::{Admission, CHARTER, Failed, Machine, Writing};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Admits the act `made`, made by `acting`, for which the identity seam asserts nothing,
@@ -81,7 +81,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             )));
         }
         for _ in 0..AGAIN {
-            match self.decide(acting, asserted, made, content).await {
+            let writing = self.writing().await;
+            match self.decide(&writing, acting, asserted, made, content).await {
                 Ok(admission) => return Ok(admission),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -93,6 +94,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Decides the act once, from the store's time: a conversation, then its verdict settled.
     async fn decide(
         &self,
+        writing: &Writing<'_>,
         acting: &Principal,
         asserted: &Attributes,
         made: &Made,
@@ -105,7 +107,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 mut asking,
                 known,
             } => {
-                self.settle(made, output, &mut asking, &known, content)
+                self.settle(writing, made, output, &mut asking, &known, content)
                     .await
             }
             Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
@@ -117,6 +119,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// nothing (§8.1, step 2).
     async fn settle(
         &self,
+        writing: &Writing<'_>,
         made: &Made,
         verdict: Verdict,
         asking: &mut Asking<'_>,
@@ -139,7 +142,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 .recorded_content(made, &verdict, asking, content)
                 .await?;
             let step = self.step(&verdict, asking, known, &content).await?;
-            Some(self.landing(asking, step).await?)
+            Some(self.landing(writing, asking, step).await?)
         } else {
             None
         };
