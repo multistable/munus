@@ -1009,3 +1009,61 @@ def test_an_act_gated_on_an_approval_that_names_a_principal_is_seen_by_that_prin
     assert [code(S.send, w, "owner", OWN, RAE, "re", about=gated), code(S.send, w, "pia", PIA, RAE, "re", about=gated),
             code(S.send, w, "uma", UMA, RAE, "re", about=gated), code(S.send, w, "rae", RAE, UMA, "re", about=gated)] \
         == ["no_such_fact", "not_a_thread", "not_a_thread", "no_such_fact"]
+
+
+@pytest.mark.parametrize("reader", ["author", "owner", "another"])
+def test_an_act_gated_on_an_approval_that_names_no_one_is_seen_and_passed_by_the_scopes_owner(reader):
+    """An approval gate that names no one, `("approval", set())` as the wire's `{"approval": []}` reads, is the scope's
+    owner's to give, as a bare approval is: the act is seen by its author's seat and by the owner, as any seat it acts
+    as, and the owner's approval passes it; another party neither sees it nor passes it.
+
+    Scenario: the owner takes `agent/own`; pia sends quin a message gated on an approval that names no one, as
+    `agent/pia`. One reader, then, sends rae a message about that gated act, and approves it: pia as `agent/pia`, its
+    author; the owner as `agent/own`; or uma as `agent/uma`, another party (§4.3; §5; §6.3; §8.3). What varies is the
+    reader.
+
+    Expected behavior:
+    - the act waits;
+    - pia's message is refused `not_a_thread`, and her approval `not_distinct`; the act still waits;
+    - the owner's message is refused `not_a_thread`, and her approval passes the act;
+    - uma's message is refused `no_such_fact`, and her approval `no_power`; the act still waits.
+    """
+    w, _ = S.take(space(), "owner", "agent", "own")
+    w, gated = S.send(w, "pia", PIA, QUIN, "needs someone's approval", gate=("approval", set()))
+    principal, seat = {"author": ("pia", PIA), "owner": ("owner", OWN), "another": ("uma", UMA)}[reader]
+    waiting = S.read(w, {"gated": gated})["state"]
+
+    sight = code(S.send, w, principal, seat, RAE, "re", about=gated)
+    approval = code(S.witness, w, principal, seat, gated)
+    after = S.read(S.witness(w, principal, seat, gated), {"gated": gated})["state"] if approval == "admitted" else waiting
+
+    assert waiting == "waiting"
+    assert (sight, approval, after) == {"author": ("not_a_thread", "not_distinct", "waiting"),
+                                        "owner": ("not_a_thread", "admitted", "passed"),
+                                        "another": ("no_such_fact", "no_power", "waiting")}[reader]
+
+
+def test_an_act_the_owner_gates_on_an_approval_that_names_no_one_is_seen_by_its_seat_alone_and_passed_by_no_one():
+    """Where the scope's owner is the author of an act gated on an approval that names no one, the gate is the owner's to
+    give and never the act's author's principal's (§5, §6.3): no one's approval passes it, and only its author's seat
+    sees it.
+
+    Scenario: the owner takes `agent/own` and `agent/boss`; as `agent/own` it sends quin a message gated on an approval
+    that names no one. The owner as `agent/own`, the owner as `agent/boss` and uma as `agent/uma` each send rae a message
+    about that gated act; the owner as `agent/own` and uma as `agent/uma` each approve it (§4.3; §5; §6.3; §8.3).
+
+    Expected behavior:
+    - the act waits;
+    - the owner's message as `agent/own` is refused `not_a_thread`, and as `agent/boss` `no_such_fact`, as uma's is;
+    - the owner's approval is refused `not_distinct`, and uma's `no_power`.
+    """
+    boss = ("agent", "boss")
+    w, _ = S.take(space(), "owner", "agent", "own")
+    w, _ = S.take(w, "owner", "agent", "boss")
+    w, gated = S.send(w, "owner", OWN, QUIN, "needs someone's approval", gate=("approval", set()))
+
+    assert S.read(w, {"gated": gated})["state"] == "waiting"
+    assert [code(S.send, w, "owner", OWN, RAE, "re", about=gated), code(S.send, w, "owner", boss, RAE, "re", about=gated),
+            code(S.send, w, "uma", UMA, RAE, "re", about=gated)] == ["not_a_thread", "no_such_fact", "no_such_fact"]
+    assert [code(S.witness, w, "owner", OWN, gated), code(S.witness, w, "uma", UMA, gated)] \
+        == ["not_distinct", "no_power"]
