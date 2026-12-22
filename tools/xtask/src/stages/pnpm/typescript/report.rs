@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a TypeScript member's compiler, linter and formatter print, read into findings at each
-//! file of the member and its line, under each tool's own code. A path that a tool prints is
-//! from the member's folder, where the stage runs it; a finding's is from the root. oxlint and
-//! Prettier read the member's folder alone, `.`; the compiler reads what the configuration takes
-//! in, which may lie outside it, and its path is made one from the root
-//! ([`super::super::from_project`]).
+//! What a TypeScript member's compiler, linter, formatter and package's check print, read into
+//! findings at each file of the member and its line, under each tool's own code, and the check's
+//! under `package`. A path that a tool prints is from the member's folder, where the stage runs
+//! it; a finding's is from the root. oxlint, Prettier and the check read the member's folder
+//! alone, `.`; the compiler reads what the configuration takes in, which may lie outside it, and
+//! its path is made one from the root ([`super::super::from_project`]).
 
 use serde_json::Value;
 
@@ -198,6 +198,41 @@ fn listed(printed: &str, project: &str) -> Vec<Finding> {
                     super::PRETTIER
                 ),
             )
+        })
+        .collect()
+}
+
+/// The package's check's code for a step of its own that could not run, such as a program it
+/// needs that will not start: the stage takes it for a failed tool, whatever else it printed.
+pub const STOPPED: i32 = 2;
+
+/// Reads the package's check's lines on standard output, `<path>:<line>: <checker>: <message>`,
+/// the path from the member, into a finding under `package` at the file and line, its message
+/// the checker's name, quoted as the check wrote it, and what it said, so that a checker's own
+/// code stays in the message. A line of another form is not the check's finding.
+#[must_use]
+pub fn package(output: &Output, project: &str) -> Vec<Finding> {
+    let fix = format!(
+        "Correct what the check names; `{}` in `{project}` prints the package's whole check",
+        super::ran(super::CHECK)
+    );
+    (output.stdout.lines())
+        .filter_map(|line| {
+            let (path, rest) = line.split_once(':')?;
+            let (at, said) = rest.split_once(": ")?;
+            let at = at.parse::<u32>().ok()?;
+            let path = Some(path).filter(|path| !path.is_empty())?;
+            let message = said.split_once(": ").map_or_else(
+                || said.to_owned(),
+                |(checker, words)| format!("`{checker}`: {words}"),
+            );
+            Some(Finding::new(
+                Staged::Package,
+                &format!("{project}/{path}"),
+                at,
+                &message,
+                &fix,
+            ))
         })
         .collect()
 }

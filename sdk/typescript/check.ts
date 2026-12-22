@@ -17,7 +17,7 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
 import { publint } from "publint";
 import { formatMessage } from "publint/utils";
@@ -75,18 +75,20 @@ function lineOf(source: string, key: string): number {
 
 /**
  * The compiler's errors in what it printed, each a fault: where `place` says it is, then its code
- * and its message, with the lines it indents below joined to it.
+ * and its message, with the lines it indents below joined to it. An error that names no file is
+ * its configuration's, `config`, from the folder where it ran, and is said at its first line.
  */
 function compiled(
   out: string,
-  checker: string,
+  config: string,
   place: (path: string, line: number) => Place,
 ): string[] {
+  const checker = `tsc (${basename(config)})`;
   const errors: string[] = [];
   for (const line of out.split("\n")) {
-    const error = /^(.+)\((\d+),\d+\): error (TS\d+): (.*)$/u.exec(line);
+    const error = /^(?:(.+)\((\d+),\d+\): )?error (TS\d+): (.*)$/u.exec(line);
     if (error !== null) {
-      const [, path = "", at = "1", code = "", message = ""] = error;
+      const [, path = config, at = "1", code = "", message = ""] = error;
       const { at: where, note } = place(path, Number(at));
       errors.push(`${where}: ${checker}: ${note}${code}: ${message}`);
     } else if (/^\s+\S/u.test(line) && errors.length > 0) {
@@ -105,7 +107,7 @@ function packed(folder: string): string | string[] {
     HERE,
   );
   if (built.code !== 0) {
-    const errors = compiled(built.out, "tsc (build)", (path, line) => ({
+    const errors = compiled(built.out, "tsconfig.build.json", (path, line) => ({
       at: `${path}:${line}`,
       note: "",
     }));
@@ -115,7 +117,7 @@ function packed(folder: string): string | string[] {
     return errors;
   }
   copyFileSync(join(HERE, "package.json"), join(into, "package.json"));
-  const pack = run("pnpm", ["pack", "--pack-destination", folder], into);
+  const pack = run("pnpm", ["pack", "--ignore-scripts", "--pack-destination", folder], into);
   const tarball = readdirSync(folder).find((file) => file.endsWith(".tgz"));
   if (pack.code !== 0 || tarball === undefined) {
     throw new Stopped(`\`pnpm pack\` ended with code ${pack.code}: ${pack.out.trim()}`);
@@ -199,7 +201,7 @@ function consumed(folder: string, tarball: string): string[] {
   };
   return CONSUMERS.flatMap((config) => {
     const ran = run(join(LINKED, "tsc"), ["--project", config, "--pretty", "false"], consumer);
-    const errors = compiled(ran.out, `tsc (${config})`, place);
+    const errors = compiled(ran.out, config, place);
     if (ran.code !== 0 && errors.length === 0) {
       throw new Stopped(
         `the consumer's \`${config}\` ended with code ${ran.code}: ${ran.out.trim()}`,

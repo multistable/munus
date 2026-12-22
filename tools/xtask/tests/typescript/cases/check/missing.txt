@@ -1,0 +1,3 @@
+package.json:12: publint: pkg.exports["."].types is ./dist/missing.d.ts but the file does not exist.
+package.json:12: attw: FallbackCondition at `.` under node16-esm
+package.json:12: attw: FallbackCondition at `.` under bundler
