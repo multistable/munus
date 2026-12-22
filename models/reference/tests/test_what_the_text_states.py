@@ -617,6 +617,12 @@ def test_a_gated_acts_waits_is_approval_or_approval_and_its_witnesses():
     assert stated(w.entries[-1])["waits"] == "approval"
     w, _ = S.send(base(), "ana", ANA, BO, "x", gate=("approval", {"cy", "bo"}))
     assert stated(w.entries[-1])["waits"] == ("approval", {"bo", "cy"})
+    w, _ = S.send(base(), "ana", ANA, BO, "x", gate=("approval", set()))
+    assert stated(w.entries[-1])["waits"] == "approval"
+    # The kit writes the default mode with no mode, so it has no step for this send: it goes on from the case above,
+    # whose vector then ends before it, and the model's test alone holds it.
+    w, _ = S.send(w, "ana", ANA, BO, "y", gate=("approval", set(), "distinct"))
+    assert stated(w.entries[-1])["waits"] == "approval"
 
 
 # §5: at a pass, the repeats guard is read before the `pass` entry, which it stops; the caps after it, as tasks open

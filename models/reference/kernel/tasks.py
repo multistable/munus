@@ -235,14 +235,22 @@ def sees_message(w, principal, as_seat, mid, capacity=None):
                for t in w.tasks.values())
 
 
+def approvers(g):
+    """Whose approval lets the gated act `g`, which waits on an approval gate `("approval", …)`, pass (§5): the
+    principals the gate names; or, where it names no one, the scope's owner, never the act's author's principal
+    (§6.3), so that no one's approval passes a gate that names no one on an act the owner made."""
+    named = set(g["gate"][1])
+    return named or ({"owner"} - {g.get("principal")})
+
+
 def _sees(w, principal, as_seat, fid):
     """A fact that is no thread is seen by the same rule, as the seat an act is made as: a hold, as the seat that holds
     it or the seat it is a registration of, the seats that may release it; a gated act, as its author's seat, which
-    may apply or revoke it, and, as any seat they attend, by the principals a gate `("approval", …)` names, or else by
-    the scope's owner, an act that waits on a bare approval or on a judged clause among them; and by no one else for a
-    plan, which its author's `apply` alone passes, or for an act that waits on a set, which the set's close passes
-    (§5); a grant, by its grantor and its grantee, which act on it as any seat they attend; a record, by its author,
-    its witness and its audience. None, for an id that names nothing."""
+    may apply or revoke it, and, as any seat they attend, by the principals whose approval passes an approval gate
+    `("approval", …)` (`approvers`), or else by the scope's owner, an act that waits on a bare approval or on a judged
+    clause among them; and by no one else for a plan, which its author's `apply` alone passes, or for an act that waits
+    on a set, which the set's close passes (§5); a grant, by its grantor and its grantee, which act on it as any seat
+    they attend; a record, by its author, its witness and its audience. None, for an id that names nothing."""
     if fid in w.bindings:
         b = w.bindings[fid]
         return as_seat is not None and (b["holder"] == as_seat
@@ -250,7 +258,7 @@ def _sees(w, principal, as_seat, fid):
     if fid in w.gated:
         g = w.gated[fid]
         gate = g.get("gate")
-        witnesses = gate[1] if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}
+        witnesses = approvers(g) if isinstance(gate, tuple) and gate[0] == "approval" else {"owner"}
         if g.get("kind") == "plan" or (isinstance(gate, tuple) and gate[0] == "set"):
             witnesses = ()                            # §5: no approval passes a plan, or an act after a set
         return (principal == g.get("principal") and as_seat == g.get("as_seat")) or principal in witnesses
@@ -571,7 +579,9 @@ def commit_send(w, v):
     G.count(w, v.get("sent"))                         # counted when admitted, gated or not
     if v["gate"]:                                     # gated: recorded, and not in effect
         gid = _made(w, "g")
-        gated_entry = w.entry(v["as_seat"], ("send", v["to"]), outcome="gated", waits=v["gate"], **_said(v.get("turn")))
+        named_no_one = v["gate"][:2] == ("approval", set()) and v["gate"][2:] in ((), ("distinct",))
+        waits = "approval" if named_no_one else v["gate"]   # §5: a gate that names no one, in the default mode, says `approval`
+        gated_entry = w.entry(v["as_seat"], ("send", v["to"]), outcome="gated", waits=waits, **_said(v.get("turn")))
         w.gated[gid] = dict(v, id_=gid, state="waiting", expires=_expiry(w, v.get("expires"), v["deadline"]),
                             admitted_at=w.now, task_deadline=_deadline(w, v["deadline"]))   # §4.2: from admission
         if v["id"]:                                   # §9 clause 3: a gated act is remembered from its admission
