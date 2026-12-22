@@ -151,23 +151,21 @@ test("every invalid retry of the wire is refused", async () => {
  * is no server's URL is refused, naming the field.
  *
  * Scenario: the first valid retry, its `server` set in turn to each URL of the wire's table of
- * servers, those read and those refused; beside them, three spellings the table leaves out, since
- * another language's reader writes them otherwise: an IPv4 address written in IPv6, one in its
- * short form, and a name outside ASCII.
+ * servers, those read and those refused, among them a name outside ASCII, a name with `%`, an
+ * IPv6 address with a zone, and a host the URL's parse would take for an IPv4 address written
+ * otherwise than as four decimal numbers; each also as the server a client is made with. Beside
+ * them, a spelling the table leaves out, since another language's reader writes it otherwise: an
+ * IPv4 address written in IPv6.
  *
  * Expected behavior:
- * - each URL read is the retry's server in the form the table writes it; of the three, as the
- *   WHATWG URL writes it: the address in IPv6 in hexadecimal, the short form in full, and the
- *   name in Punycode;
- * - each URL refused rejects with a `TypeError` naming `server`, and quoting nothing of the text.
+ * - each URL read is the retry's server in the form the table writes it; the address in IPv6 as
+ *   the WHATWG URL writes it, in hexadecimal;
+ * - each URL refused rejects with a `TypeError` naming `server`, and quoting nothing of the text;
+ *   a client made with it throws `RangeError`.
  */
 test("a retry names its server in the one written form the wire's table gives", async () => {
   const [first = ""] = VALID;
-  const own = [
-    { url: "http://[::FFFF:127.0.0.1]:7117", written: "http://[::ffff:7f00:1]:7117" },
-    { url: "http://127.1:7117", written: "http://127.0.0.1:7117" },
-    { url: "http://bücher.example:7117", written: "http://xn--bcher-kva.example:7117" },
-  ];
+  const own = [{ url: "http://[::FFFF:127.0.0.1]:7117", written: "http://[::ffff:7f00:1]:7117" }];
 
   const rows = [...SERVERS.read, ...own];
 
@@ -188,7 +186,10 @@ test("a retry names its server in the one written form the wire's table gives", 
       }),
     ),
   );
-  assert.deepEqual([SERVERS.read.length, SERVERS.refused.length], [14, 28]);
+  for (const url of SERVERS.refused) {
+    assert.throws(() => new Client({ server: url, token: () => "t" }), RangeError, url);
+  }
+  assert.deepEqual([SERVERS.read.length, SERVERS.refused.length], [16, 43]);
 });
 
 /**

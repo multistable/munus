@@ -131,30 +131,30 @@ def test_a_retry_is_kept_in_the_wire_s_one_shape_and_read_from_each_shape_kept()
 
 def test_a_retry_names_its_server_in_one_written_form_by_the_table_every_client_shares():
     """A retry's server is read in its one written form, by the table every client shares, and a
-    retry whose server is no server's URL is refused, naming the field.
+    retry whose server is no server's URL is refused, naming the field, as a client of it is.
 
     Scenario: the wire's table of servers (`crates/wire/fixtures/retry/servers.json`), each URL
-    read, and each refused, as a retry's `server`; beside them, two spellings the table leaves out,
-    since another language's reader writes them otherwise: an IPv4 address in its short form, and
-    a name outside ASCII.
+    read, and each refused, among them a name outside ASCII, a name with `%`, an IPv6 address with
+    a zone, and a host a reader of URLs would take for an IPv4 address written otherwise than as
+    four decimal numbers; each as a retry's `server`, and as the server a client is made with.
 
     Expected behavior:
-    - each URL read is the retry's server in the form the table writes it, and each of the two as
-      it is;
-    - each URL refused raises `ValueError` naming `server`, and quoting nothing of the text.
+    - each URL read is the retry's server in the form the table writes it;
+    - each URL refused raises `ValueError` naming `server`, and quoting nothing of the text; a
+      client made with it raises `ValueError` too.
     """
     table = json.loads((RETRIES / "servers.json").read_text())
     kept = json.loads((RETRIES / "valid.ndjson").read_text().split("\n")[0])
 
-    own = [{"url": url, "written": url} for url in ("http://127.1:7117", "http://bücher.example:7117")]
-
-    read = [Retry.from_json(json.dumps({**kept, "server": row["url"]})).server for row in table["read"] + own]
-    assert read == [row["written"] for row in table["read"] + own]
+    read = [Retry.from_json(json.dumps({**kept, "server": row["url"]})).server for row in table["read"]]
+    assert read == [row["written"] for row in table["read"]]
     for url in table["refused"]:
         with pytest.raises(ValueError, match="`server`") as refused:
             Retry.from_json(json.dumps({**kept, "server": url}))
         assert url == "" or url not in str(refused.value), url
-    assert (len(table["read"]), len(table["refused"])) == (14, 28)
+        with pytest.raises(ValueError):
+            Client(url, lambda: "t")
+    assert (len(table["read"]), len(table["refused"])) == (16, 43)
 
 
 def test_a_retry_is_sent_again_by_a_client_of_its_server_however_either_spells_it(server, seats):

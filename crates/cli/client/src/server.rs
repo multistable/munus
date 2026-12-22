@@ -38,6 +38,15 @@ const HTTPS_PORT: u16 = 443;
 /// otherwise is refused, never read as none, so that no call goes to a port its
 /// caller did not name.
 ///
+/// A host is taken only where it is plain, so that every client, in any
+/// language, reads it as the one host it connects to, and none rewrites it: an
+/// IPv6 address in brackets; an IPv4 address written as four decimal numbers
+/// from 0 to 255 with no leading zero; or a name of ASCII letters, digits and
+/// `-._~!$&'()*+,;=`, whose last label is no number. A name outside ASCII is
+/// written in its `xn--` form. A host that a reader of URLs would take for an
+/// IPv4 address written otherwise, short, octal, hexadecimal or with a last
+/// dot, is refused, since readers disagree on the address it is.
+///
 /// # Examples
 ///
 /// ```
@@ -145,9 +154,10 @@ impl FromStr for Server {
             Some(inner) => written(IpAddr::V6(
                 inner.parse::<Ipv6Addr>().map_err(|_| Uncallable)?,
             )),
-            None => host
+            None if plain(host) => host
                 .parse::<IpAddr>()
                 .map_or_else(|_| host.to_ascii_lowercase(), written),
+            None => return Err(Uncallable),
         };
         let named = if secured { HTTPS_PORT } else { HTTP_PORT };
         Ok(Self {
@@ -210,6 +220,33 @@ impl<'de> Deserialize<'de> for Server {
         let text = String::deserialize(deserializer)?;
         text.parse().map_err(serde::de::Error::custom)
     }
+}
+
+/// Whether `host`, a host written outside brackets, is plain: a name of ASCII letters, digits and
+/// `-._~!$&'()*+,;=` whose last label, a last dot aside, is no number as the URL standard reads one
+/// (digits, or `0x` and hexadecimal digits); or an IPv4 address of four decimal numbers from 0 to
+/// 255, each with no leading zero, and no last dot. Every client takes the same hosts.
+fn plain(host: &str) -> bool {
+    let named = host
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=".contains(&byte));
+    let last = (host.strip_suffix('.').unwrap_or(host).rsplit('.').next()).unwrap_or_default();
+    let hexadecimal = last.strip_prefix("0x").or_else(|| last.strip_prefix("0X"));
+    let numeric = (!last.is_empty() && last.bytes().all(|byte| byte.is_ascii_digit()))
+        || hexadecimal.is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    named && (!numeric || dotted(host))
+}
+
+/// Whether `host` is four decimal numbers from 0 to 255 joined by dots, each with no leading zero.
+fn dotted(host: &str) -> bool {
+    let parts: Vec<&str> = host.split('.').collect();
+    parts.len() == 4
+        && parts.iter().all(|part| {
+            (1..=3).contains(&part.len())
+                && part.bytes().all(|byte| byte.is_ascii_digit())
+                && (part.len() == 1 || !part.starts_with('0'))
+                && part.parse::<u16>().is_ok_and(|number| number <= 255)
+        })
 }
 
 /// Returns `address` as a URL's host writes it: as the standard library writes it, one of IPv6 in brackets.

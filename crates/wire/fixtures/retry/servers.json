@@ -1,5 +1,5 @@
 {
-  "about": "How every client reads a retry's `server`: each URL of `read` is the server written in the one form beside it, and each of `refused` is no server's URL. It holds only the spellings on which the Rust, Python and TypeScript clients agree; a spelling that one language's own URL reader writes otherwise, as a short form of an IPv4 address, an IPv4 address inside IPv6 or a name outside ASCII, stays in that client's own tests.",
+  "about": "How every client reads a retry's `server`: each URL of `read` is the server written in the one form beside it, and each of `refused` is no server's URL. A host is taken only where it is plain, so that every client connects to the host it keeps and none rewrites it: an IPv6 address in brackets; an IPv4 address of four decimal numbers from 0 to 255 with no leading zero; or a name of ASCII letters, digits and `-._~!$&'()*+,;=` whose last label is no number, a name outside ASCII written in its `xn--` form. It holds only the spellings on which the Rust, Python and TypeScript clients agree; an IPv4 address inside IPv6, which each reads as the one address but writes in its own form, stays in each client's own tests.",
   "read": [
     {
       "url": "http://127.0.0.1:7117",
@@ -56,6 +56,14 @@
     {
       "url": "https://[::1]",
       "written": "https://[::1]:443"
+    },
+    {
+      "url": "https://xn--strae-oqa.invalid",
+      "written": "https://xn--strae-oqa.invalid:443"
+    },
+    {
+      "url": "http://localhost.:7117",
+      "written": "http://localhost.:7117"
     }
   ],
   "refused": [
@@ -86,6 +94,21 @@
     "https://munus.example/?a=b",
     "https://munus.example/#top",
     "https://:8443",
-    ""
+    "",
+    "https://straße.invalid",
+    "https://ςa.invalid",
+    "https://bücher.invalid",
+    "https://Key.invalid",
+    "https://ｌｏｃａｌｈｏｓｔ",
+    "http://0177.0.0.1:7117",
+    "http://0x7f.1:7117",
+    "https://0x:7117",
+    "http://127.1:7117",
+    "http://2130706433:7117",
+    "http://1.2.3.4.:7117",
+    "http://127.0.0.1.:7117",
+    "http://loc%61lhost:7117",
+    "http://[fe80::1%25en0]:7117",
+    "http://[fe80::1%en0]:7117"
   ]
 }

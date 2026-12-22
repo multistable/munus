@@ -32,17 +32,47 @@ const HERE: ReadonlySet<string> = new Set(["127.0.0.1", "[::1]", "localhost"]);
  */
 const UNTAKEN = /[\s\p{Cc}@?#\\]/u;
 
+/** A name a host may be: ASCII letters, digits and `-._~!$&'()*+,;=`, as the Rust client takes. */
+const NAME = /^[A-Za-z0-9\-._~!$&'()*+,;=]+$/u;
+
+/** A label that the URL standard reads as a number: digits, or `0x` and hexadecimal digits. */
+const NUMBER = /^(?:[0-9]+|0[xX][0-9A-Fa-f]*)$/u;
+
+/** An IPv4 address as four decimal numbers from 0 to 255, each with no leading zero. */
+const DOTTED =
+  /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])$/u;
+
+/**
+ * Whether `host`, as the text writes it outside brackets, is plain, so that every client connects
+ * to the host it keeps and the URL's parse changes nothing of it but its case: a name of `NAME`'s
+ * characters whose last label, a last dot aside, is no `NUMBER`, or else an address `DOTTED`. A
+ * name outside ASCII is refused, so its user writes its `xn--` form; so is a short, octal or
+ * hexadecimal IPv4 address, which the URL's parse would read as another address than a resolver.
+ */
+function plain(host: string): boolean {
+  const last = (host.endsWith(".") ? host.slice(0, -1) : host).split(".").pop() ?? "";
+  return NAME.test(host) && (!NUMBER.test(last) || DOTTED.test(host));
+}
+
 /** What a server is, and what to do with plain `http` to another host; nothing of the text. */
 const SERVER =
-  "a server is `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine, its host `127.0.0.1`, `[::1]` or `localhost`, with no user, path, query or fragment: for plain `http` to another host, write `https://` or reach the server through a port-forward on this machine, as this client cannot check that an address is private";
+  "a server is `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine, its host `127.0.0.1`, `[::1]` or `localhost`, with no user, path, query or fragment; a host is an IPv6 address in brackets, an IPv4 address of four decimal numbers, or a name of ASCII letters, digits and `-._~!$&'()*+,;=` whose last label is no number, a name outside ASCII written in its `xn--` form: for plain `http` to another host, write `https://` or reach the server through a port-forward on this machine, as this client cannot check that an address is private";
 
 /**
  * `server` as the URL it parses to, with its port, where it is a server's URL at all: `https://` or
- * `http://`, either in any case, a host, and a port of digits from 1 to 65535 or none, then at
- * most a `/`, as the Rust client reads one; else nothing. What a client calls is `origin`'s.
+ * `http://`, either in any case, a host that is an IPv6 address in brackets or else `plain`, and a
+ * port of digits from 1 to 65535 or none, then at most a `/`, as the Rust client reads one; else
+ * nothing. What a client calls is `origin`'s.
  */
 function spelled(server: string): { readonly url: URL; readonly port: number } | undefined {
-  if (UNTAKEN.test(server) || !/^https?:\/\/[^/]+\/?$/iu.test(server) || /:\/?$/u.test(server)) {
+  const authority = /^https?:\/\/([^/]+)\/?$/iu.exec(server)?.[1];
+  if (UNTAKEN.test(server) || authority === undefined || /:\/?$/u.test(server)) {
+    return undefined;
+  }
+  const host = authority.startsWith("[")
+    ? authority.slice(0, authority.indexOf("]") + 1)
+    : authority.split(":")[0];
+  if (host === undefined || (host.startsWith("[") ? host.includes("%") : !plain(host))) {
     return undefined;
   }
   let url: URL;

@@ -337,55 +337,63 @@ fn a_retry_kept_for_http_is_withheld_from_https_at_the_same_host_and_port() {
 }
 
 /// A URL is read as the server it names, in one written form, and a URL the client cannot call
-/// is refused, by the table every client shares.
+/// is refused, by the table every client shares, as a server and as a retry's `server`.
 ///
 /// Scenario: the wire's table of servers (`fixtures/retry/servers.json`): URLs of `http` and of
-/// `https`, of a name and of addresses of both kinds, with and without a port and a last `/`, in
-/// upper case and lower, the ports 1 and 65535 among them; and URLs of either scheme that name a
-/// port past 65535, of letters, of letters after digits, 0, with a sign or empty, another scheme,
-/// no scheme, a user, a path, a query, a fragment, no host, or an address of IPv6 that is not one.
-/// Beside them, the spellings the table leaves out, since a URL's reader in another language
-/// writes them otherwise: an IPv4 address written in IPv6, an IPv4 address in its short form, and
-/// a name outside ASCII.
+/// `https`, of a name, a name in its `xn--` form, a name with a last dot and addresses of both
+/// kinds, with and without a port and a last `/`, in upper case and lower, the ports 1 and 65535
+/// among them; and URLs of either scheme that name a port past 65535, of letters, of letters after
+/// digits, 0, with a sign or empty, another scheme, no scheme, a user, a path, a query, a fragment,
+/// no host, an address of IPv6 that is not one or that names a zone, a name outside ASCII, a name
+/// with `%`, or a host a reader of URLs would take for an IPv4 address written otherwise than as
+/// four decimal numbers: short, octal, hexadecimal, one number or with a last dot. Each is read as
+/// a server, and as the `server` of the wire's first valid retry. Beside them, an IPv4 address
+/// written in IPv6, which the table leaves out, since a URL's reader in another language writes
+/// it otherwise.
 ///
 /// Expected behavior:
 /// - each of the first is the server written with its scheme in lower case, the host in lower
 ///   case or as the standard library writes its address, and the port: 443 for `https` and 80
-///   for `http` where none is named; the IPv4 address in IPv6 is written in its dotted form, and
-///   the short form as it is;
-/// - each of the second, and the name outside ASCII, is refused as a URL the client does not
-///   call, and none is read as either scheme's port.
+///   for `http` where none is named; the IPv4 address in IPv6 is written in its dotted form; a
+///   retry read with it names its server so, and is written with that `server`;
+/// - each of the second is refused as a URL the client does not call, as a server and as a
+///   retry's `server`, and none is read as either scheme's port.
 #[test]
 fn a_url_is_read_as_the_server_it_names_in_one_form_by_the_table_every_client_shares() {
     let table: Servers = serde_json::from_str(SERVERS).unwrap();
-    let own = [
-        (
-            "http://[::FFFF:127.0.0.1]:7117",
-            "http://[::ffff:127.0.0.1]:7117",
-        ),
-        ("http://127.1:7117", "http://127.1:7117"),
-    ]
-    .map(|(url, written)| Spelled {
-        url: url.to_owned(),
-        written: written.to_owned(),
-    });
+    let own = Spelled {
+        url: "http://[::FFFF:127.0.0.1]:7117".to_owned(),
+        written: "http://[::ffff:127.0.0.1]:7117".to_owned(),
+    };
+    let valid = include_str!("../../../../wire/fixtures/retry/valid.ndjson");
+    let first: serde_json::Value = serde_json::from_str(valid.split('\n').next().unwrap()).unwrap();
+    let kept = |url: &str| {
+        let mut line = first.clone();
+        line["server"] = url.into();
+        serde_json::from_value::<Retry>(line)
+    };
 
-    for Spelled { url, written } in table.read.iter().chain(&own) {
+    for Spelled { url, written } in table.read.iter().chain([&own]) {
+        let retry = kept(url).unwrap();
         assert_eq!(
             url.parse::<Server>().map(|server| server.to_string()),
             Ok(written.clone()),
             "{url}"
         );
+        assert_eq!(
+            (
+                retry.server().to_string(),
+                serde_json::to_value(&retry).unwrap()["server"].clone()
+            ),
+            (written.clone(), written.as_str().into()),
+            "{url}"
+        );
     }
-    for url in table
-        .refused
-        .iter()
-        .map(String::as_str)
-        .chain(["http://bücher.example:7117"])
-    {
+    for url in &table.refused {
         assert_eq!(url.parse::<Server>(), Err(Uncallable), "{url}");
+        assert!(kept(url).is_err(), "{url}");
     }
-    assert_eq!((table.read.len(), table.refused.len()), (14, 28));
+    assert_eq!((table.read.len(), table.refused.len()), (16, 43));
 }
 
 /// A retry is written in the wire's one shape and read from each shape a client kept.
