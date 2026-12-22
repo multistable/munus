@@ -266,7 +266,8 @@ def test_an_issuer_that_raises_before_any_attempt_raises_its_own_error_and_sends
 
 
 def test_a_read_whose_issuer_raises_raises_the_issuer_s_error(server, seats):
-    """A read lands nothing, so an issuer's error is raised as it is, never as an unsure act.
+    """A read is no act, and has no retry: an issuer's error is raised as it is, never as an unsure
+    act.
 
     Scenario: ana's issuer raises `ConnectionError` at its first read; she reads her seat.
 
@@ -280,6 +281,54 @@ def test_a_read_whose_issuer_raises_raises_the_issuer_s_error(server, seats):
         Client(server.api, failing([], down), principal=ana).read(from_, {"seat": from_})
 
     assert raised.value is down
+
+
+def test_again_with_an_issuer_that_raises_at_once_leaves_the_act_unsure_with_the_retry_given(server, seats):
+    """A retry may have landed before, so an issuer that raises as `again` reads its first token
+    leaves the act unsure, with the very retry it was given.
+
+    Scenario: ana's issuer mints `minted-1`, then raises; she sends bo a task through a proxy that
+    loses the first answer, and is left the act's retry. She sends it again with an issuer that
+    raises at its first read.
+
+    Expected behavior:
+    - `again` raises `Unsure` whose retry is the one given, raised from the second issuer's error;
+    - the proxy passed no call of `again`.
+    """
+    ana, from_, to = seats
+    proxy = Proxy(server.api, lose=1, token=server.token)
+    down = ConnectionError("the issuer is down again")
+    try:
+        with pytest.raises(Unsure) as lost:
+            Client(proxy.url, failing(["minted-1"], ConnectionError("down")), principal=ana).send(from_, to, "status?")
+        passed = len(proxy.bodies)
+        with pytest.raises(Unsure) as raised:
+            Client(proxy.url, failing([], down), principal=ana).again(lost.value.retry)
+    finally:
+        proxy.close()
+
+    assert raised.value.retry is lost.value.retry and raised.value.__cause__ is down
+    assert len(proxy.bodies) == passed
+
+
+def test_an_issuer_that_raises_after_a_first_401_raises_its_own_error(server, seats):
+    """A 401 is given before the act's id is read, so nothing may have landed: an issuer that then
+    raises, as the token is read again, has its own error raised.
+
+    Scenario: ana's issuer mints a token the server never issued, then raises; she sends bo a task.
+
+    Expected behavior:
+    - the send raises the issuer's very error, never `Unsure`;
+    - no task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    down = ConnectionError("the issuer is down")
+
+    with pytest.raises(ConnectionError) as raised:
+        Client(server.api, failing([unissued()], down), principal=ana).send(from_, to, "status?")
+
+    assert raised.value is down
+    assert server.unattended(to) == "0"
 
 
 def test_an_issuer_that_gives_no_text_after_a_lost_answer_leaves_the_act_unsure_with_its_retry(server, seats):
