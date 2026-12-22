@@ -288,6 +288,41 @@ test("a pull answered 200 with a pull that shows nothing is owed to the duty", a
 });
 
 /**
+ * Only munus's own refusal says that its attempt moved nothing: another service's problem says
+ * nothing of munus, so a pull it ends owes what it named. The Python client takes any problem
+ * whose status a refusal has as a refusal, and owes nothing there.
+ *
+ * Scenario: bo's turn pulls the first task through a proxy that passes the call to nothing, never
+ * reaching munus, and answers in its place a 403 problem that is not the wire's; the caller catches
+ * what the pull throws, and ends the turn.
+ *
+ * Expected behavior:
+ * - the pull throws `NotTheShape`, of status 403;
+ * - the end pulls the task again and hands it back, making no cursor and no attend.
+ */
+test("a pull answered by another service's 403 problem is owed to the duty", async () => {
+  const { at, tasks } = await sent(server());
+  const [task = ""] = tasks;
+  const proxy = await Proxy.start(server().api, 0);
+  proxy.held = 1;
+  proxy.instead = answered(
+    "403 Forbidden",
+    "application/problem+json",
+    JSON.stringify({ type: "about:blank", title: "Forbidden", status: 403 }),
+  );
+  const bo = beside(server(), proxy, at);
+
+  const { thrown, handed, after } = await ended(proxy, bo, at, [task]);
+
+  assert.ok(notTheShape(thrown) && thrown.status === 403, String(thrown));
+  assert.deepEqual(
+    handed.map((shown) => shown.task),
+    [task],
+  );
+  assert.deepEqual(calls(after), [["pull", [task]]]);
+});
+
+/**
  * A pull owes what it named once an attempt of it may have reached the plane, whatever then ended
  * the call: so too a second 401.
  *
@@ -358,7 +393,9 @@ test("a pull refused after an attempt whose answer was lost is owed to the duty"
  *
  * Scenario: bo's turn pulls the first task through a proxy that has stopped, so every attempt's
  * connection is refused until the client's deadline; a proxy then listens at that port again, and
- * the turn ends.
+ * the turn ends. It counts on the port the stopped proxy leaves staying free until the test listens
+ * there again, which nothing holds: another listener on the machine that takes it meanwhile fails
+ * the test, at the listen or at what the pull is answered, never silently.
  *
  * Expected behavior:
  * - the pull comes to no answer, `Unreachable`;

@@ -7,7 +7,8 @@
  * that attend alone, settled through its client's `again`, whatever an earlier one threw, or at
  * its next end where another client settled it, and then carries as after a clean end, its client
  * keeping nothing of it; and only a turn no pull opened ends quietly where the plane does not
- * know it.
+ * know it. A task still owed when its turn ends is carried, and a task whose read is refused
+ * stays.
  */
 
 import assert from "node:assert/strict";
@@ -18,6 +19,7 @@ import type { Unsure } from "../src/errors.ts";
 import type { Turn } from "../src/turn.ts";
 import type { Shown } from "../src/wire/signalled.ts";
 import type { Proxy } from "./proxy.ts";
+import { answered } from "./proxy.ts";
 import { served } from "./served.ts";
 import { EVERY, beside, calls, sent, through } from "./turns.ts";
 
@@ -445,4 +447,87 @@ test("an opened turn the plane does not know is refused, and one never opened en
   } finally {
     await proxy.close();
   }
+});
+
+/**
+ * A task a failed pull owed is carried when the turn ends before the duty could pull it again, as
+ * a task shown is.
+ *
+ * Scenario: bo's turn pulls the first task through a proxy that loses every answer; the clock
+ * then moves past the hour from that pull; the proxy passes answers, and the turn ends, its duty
+ * refused `turn_ended`; bo reads the turn's carry.
+ *
+ * Expected behavior:
+ * - the end is refused `turn_ended`, and the turn says it has ended;
+ * - the carry names the first task.
+ */
+test("a task still owed when its turn ends is carried", async () => {
+  const { at, tasks } = await sent(server());
+  const [task = ""] = tasks;
+  const [proxy, bo] = await through(server(), at, EVERY);
+  const turn = bo.turn(at);
+  let carry: string[] = [];
+  try {
+    await assert.rejects(turn.pull([task]));
+    await server().moved((await server().moved(0)) + 3601);
+    proxy.lose = 0;
+    await assert.rejects(turn.end(), (error) => refused(error, "turn_ended"));
+    carry = await turn.carried();
+  } finally {
+    await proxy.close();
+  }
+
+  assert.equal(turn.ended, true);
+  assert.deepEqual(carry, [task]);
+});
+
+/**
+ * A carried task whose read is refused stays in the carry: the refusal says nothing of where the
+ * task is.
+ *
+ * Scenario: ana sends bo two tasks, and he takes them; his turn, through a proxy, pulls the
+ * second, then the first, and returns, answering nothing; the proxy then answers the next call in
+ * its place with the wire's refusal `not_held`, and bo reads the turn's carry.
+ *
+ * Expected behavior:
+ * - the carry reads the second, refused, then the first, which has ended;
+ * - the carry names the second.
+ */
+test("a carried task whose read is refused stays in the carry", async () => {
+  const { at, tasks } = await sent(server());
+  const [first = "", second = ""] = tasks;
+  const [proxy, bo] = await through(server(), at);
+  const turn = bo.turn(at);
+  let carry: string[] = [];
+  let mark = 0;
+  try {
+    await turn.run(async () => {
+      await turn.pull([second]);
+      await turn.pull([first]);
+    });
+    proxy.instead = answered(
+      "409 Conflict",
+      "application/problem+json",
+      JSON.stringify({
+        type: "https://w3id.org/munus/reasons/not_held",
+        status: 409,
+        title: "A refusal.",
+        code: "refused",
+        reason: "not_held",
+        details: {},
+        fix: "Read the server's reasons.",
+      }),
+    );
+    proxy.lose = 1;
+    mark = proxy.bodies.length;
+    carry = await turn.carried();
+  } finally {
+    await proxy.close();
+  }
+
+  assert.deepEqual(calls(proxy.bodies.slice(mark)), [
+    ["read", [second]],
+    ["read", [first]],
+  ]);
+  assert.deepEqual(carry, [second]);
 });
