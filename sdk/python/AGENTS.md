@@ -26,7 +26,7 @@ Pure Python with no dependency, a `uv` project; it speaks munus's HTTP API, and 
 Owns:
 
 - **retry**: an act left unsure, its bytes as first sent, its id and digest, sent again by `Client.again`; **settled** once that answers its receipt.
-- **duty**: what a turn owes before `attend`: the pull again of each task an unanswered pull named, or that it took again after the turn fetched it, or that the turn before it carried, that it still holds.
+- **duty**: what a turn owes before `attend`: the pull again of each task named by a pull that failed after an attempt of it may have reached the plane, or came to no answer, or that it took again after the turn fetched it, or that the turn before it carried, that it still holds.
 - **carry**: what an ended turn gives the next turn at its seat: each task it showed or owed that still stays held, its attend having left it.
 - **shown**: of a task in a turn, returned to the caller by a pull of the turn; what the cursor reports, and the attend may end.
 

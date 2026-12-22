@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-client (Python)"]
+text = "A Python turn's pull whose first attempt reached the plane, its answer lost, and whose call then ended another way than with no answer, owed nothing: the issuer raising, a token it could not send, a server not trusted, a second 401, an answer of no shape, or the plane's refusal on a later attempt, as `not_held` where a task it named ended meanwhile. The turn's end then attended with no pull again, and a task the first attempt fetched stayed `taken` to its deadline, carried by no turn. A pull now owes what it named once an attempt of it was sent and may have reached the plane, whatever then ended it, so the end pulls it again and hands it back; a pull that sent nothing that may have reached the plane owes nothing, as before."

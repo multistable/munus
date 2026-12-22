@@ -11,10 +11,12 @@ caller, and only then: what `Turn.pull` answers, and what `Turn.end` hands back.
 pulls show nothing.
 
 **The duty before `attend`.** An `attend` may end any task its turn fetched, and the plane cannot
-know which answers reached the runtime. So where a pull of the turn went unanswered, which may have
-fetched what it named, or the runtime took again a task the turn had fetched, a take whose answer
-was lost counting as held, the turn pulls again before it attends, naming each such task it has not
-seen end or given back. A pull refused, `not_held` or otherwise, fetched nothing, and owes nothing.
+know which answers reached the runtime. So where a pull of the turn failed after an attempt of it
+was sent and may have reached the plane, whatever then ended it, a refusal on a later attempt
+among them, or came to no answer, either of which may have fetched what it named, or the runtime
+took again a task the turn had fetched, a take whose answer was lost counting as held, the turn
+pulls again before it attends, naming each such task it has not seen end or given back. A pull that
+failed before anything it sent may have reached the plane fetched nothing, and owes nothing.
 A duty's pull refused `not_held` is made again a task at a time, each refused one given up; the
 duty is met once each is answered or given up, and once the turn has ended.
 
@@ -117,13 +119,17 @@ class Turn:
 
     def pull(self, tasks: list[str]) -> PullKept:
         """Fetches `tasks`, held at the turn's seat, into the turn, and answers what it shows the
-        caller. A pull that comes to no answer may have fetched them, and is owed again before the
-        turn attends; a refused one fetched nothing."""
+        caller. A pull that fails after an attempt of it may have reached the plane, whatever ended
+        it, a refusal among them, or that comes to no answer, may have fetched them, and is owed
+        again before the turn attends; one that sent nothing that may have reached fetched nothing,
+        and owes nothing."""
+        reached = [False]
         try:
-            kept = self.client.pull(self.seat, self.name, tasks)
-        except Unreachable:
-            joined(self.fetched, tasks)
-            joined(self.owed, tasks)
+            kept = self.client._pull(self.seat, self.name, tasks, None, reached)
+        except Exception as error:
+            if reached[0] or isinstance(error, Unreachable):
+                joined(self.fetched, tasks)
+                joined(self.owed, tasks)
             raise
         joined(self.fetched, tasks)
         self.opened = True

@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 """A turn's duty before it attends, against a server whose clock is held, its calls read through
-a proxy: a turn whose pull went unanswered, or that took again a task it fetched, a take whose
-answer was lost counting, pulls again before it attends; a task those pulls list that its caller
+a proxy: a turn whose pull went unanswered, or failed after an attempt that may have reached the
+plane, a refusal on a later attempt among them, or that took again a task it fetched, a take whose
+answer was lost counting, pulls again before it attends, and one whose pull sent nothing owes
+nothing; a task those pulls list that its caller
 was never shown is handed back, with no cursor and no attend, even by an end after one that
 raised; each task no longer held is given up a task at a time; and a turn past its line is
 told."""
 
 from __future__ import annotations
 
-import pytest
-from turns import calls, sent, through
+from collections.abc import Callable
 
-from munus_client import UnseenTasks, Unreachable, Unsure
-from munus_client.reasons import TurnEnded
+import pytest
+from proxy import Proxy
+from turns import beside, calls, sent, through
+
+from munus_client import Unauthenticated, UnseenTasks, Unreachable, Unsure
+from munus_client.reasons import NotHeld, TurnEnded
 
 
 def test_a_task_an_unanswered_pull_fetched_is_handed_back_before_any_cursor_or_attend(held):
@@ -266,4 +271,137 @@ def test_a_turn_past_its_line_with_a_pull_owed_is_told_turn_ended(held):
         proxy.close()
 
     assert calls(proxy.bodies[mark:]) == [("pull", [task]), ("attend", [turn.name])]
+    assert turn.ended
+
+
+def minting(held, failing: dict[int, BaseException | str]) -> Callable[[], str]:
+    """An issuer that, at each read numbered in `failing` from 1, raises what it holds there or
+    gives the text it holds, and otherwise gives the server's own token."""
+    reads: list[int] = []
+
+    def mint() -> str:
+        reads.append(1)
+        given = failing.get(len(reads), held.token)
+        if isinstance(given, BaseException):
+            raise given
+        return given
+
+    return mint
+
+
+def test_a_pull_whose_answer_was_lost_then_whose_issuer_raises_is_owed_to_the_duty(held):
+    """An attempt of a pull that reached the plane may have fetched what it named, so the pull owes
+    it, though a later attempt of the same call failed another way.
+
+    Scenario: bo's turn pulls the first task through a proxy that loses the first answer; the
+    issuer raises at the next read; the caller catches it, and ends the turn.
+
+    Expected behavior:
+    - the pull raises the issuer's error;
+    - the end pulls the task again and hands it back, with ana's message, making no cursor and no
+      attend, the turn still open.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=1)
+    down = ConnectionError("the issuer is down")
+    bo = beside(held, proxy, at, minting(held, {2: down}))
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(ConnectionError) as raised:
+            turn.pull([task])
+        mark = len(proxy.bodies)
+        handed = turn.end()
+    finally:
+        proxy.close()
+
+    assert raised.value is down
+    assert [(shown["task"], shown["message"]["text"]) for shown in handed] == [(task, "first")]
+    assert calls(proxy.bodies[mark:]) == [("pull", [task])]
+    assert not turn.ended
+
+
+def test_a_pull_whose_answer_was_lost_then_answered_401_twice_is_owed_to_the_duty(held):
+    """A pull owes what it named once an attempt of it may have reached the plane, whatever then
+    ended the call: so too a second 401.
+
+    Scenario: bo's issuer gives the server's own token, then twice one the server never issued,
+    then its own again; his turn pulls the first task through a proxy that loses the first answer,
+    and ends.
+
+    Expected behavior:
+    - the pull raises `Unauthenticated`;
+    - the end pulls the task again and hands it back, making no cursor and no attend.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=1)
+    unissued = "dev_" + "0" * 32
+    bo = beside(held, proxy, at, minting(held, {2: unissued, 3: unissued}))
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(Unauthenticated):
+            turn.pull([task])
+        mark = len(proxy.bodies)
+        handed = turn.end()
+    finally:
+        proxy.close()
+
+    assert [shown["task"] for shown in handed] == [task]
+    assert calls(proxy.bodies[mark:]) == [("pull", [task])]
+
+
+def test_a_pull_refused_after_an_attempt_whose_answer_was_lost_is_owed_to_the_duty(held):
+    """A refusal says only that its own attempt fetched nothing: an earlier attempt of the same
+    call, whose answer was lost, may have fetched what it named.
+
+    Scenario: bo's turn pulls both tasks through a proxy that loses the first answer; ana cancels
+    the second before the next attempt, which is refused `not_held`; the turn ends.
+
+    Expected behavior:
+    - the pull raises `NotHeld`;
+    - the end pulls both, refused; the first alone, answered; the second alone, refused, and given
+      up; it hands back the first, with ana's message.
+    """
+    ana, seat, at, (first, second) = sent(held)
+    proxy = Proxy(held.api, lose=1)
+    proxy.before[2] = lambda: ana.act({"act": "cancel", "as": {"seat": seat}, "declared": [["task", second]]})
+    bo = beside(held, proxy, at)
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(NotHeld):
+            turn.pull([first, second])
+        mark = len(proxy.bodies)
+        handed = turn.end()
+    finally:
+        proxy.close()
+
+    assert calls(proxy.bodies[mark:]) == [("pull", [first, second]), ("pull", [first]), ("pull", [second])]
+    assert [(shown["task"], shown["message"]["text"]) for shown in handed] == [(first, "first")]
+
+
+def test_a_pull_whose_issuer_raises_before_anything_is_sent_owes_nothing(held):
+    """A pull that sent nothing fetched nothing, and owes nothing.
+
+    Scenario: bo's issuer raises at its first read, then gives the server's own token; his turn
+    pulls the first task through a proxy, and ends.
+
+    Expected behavior:
+    - the pull raises the issuer's error, and the proxy passed no call;
+    - the end makes the attend alone, and the turn has ended.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=0)
+    down = ConnectionError("the issuer is down")
+    bo = beside(held, proxy, at, minting(held, {1: down}))
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(ConnectionError):
+            turn.pull([task])
+        passed = len(proxy.bodies)
+        handed = turn.end()
+    finally:
+        proxy.close()
+
+    assert passed == 0
+    assert handed == []
+    assert calls(proxy.bodies) == [("attend", [turn.name])]
     assert turn.ended
