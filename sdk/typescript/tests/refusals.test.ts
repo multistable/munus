@@ -231,6 +231,44 @@ test("a 200 whose body is no JSON object is not the shape of a signal, a read or
 });
 
 /**
+ * An act answered a 200 whose body is no object at every call is answered no receipt each time:
+ * it may have landed, so it is sent again until its deadline and is then `Unsure` with its retry,
+ * as an act answered any other answer that is no receipt; the check of a read's answer does not
+ * reach it.
+ *
+ * Scenario: for each of `null`, `5`, `"x"`, `true` and `[]`, a proxy that answers every call a 200
+ * of that body, passing none on; a client of it, whose deadline is 300 ms, sends an act of its own
+ * id.
+ *
+ * Expected behavior:
+ * - each act is `Unsure`, its retry holding the act's id, and no `NotTheShape`, however many times
+ *   it was sent.
+ */
+test("an act answered a 200 whose body is no JSON object is unsure with its retry", async () => {
+  const told = await Promise.all(
+    SHAPELESS.map(async (body, at) => {
+      const proxy = await shapeless(body);
+      try {
+        const id = `c-shapeless-${at}`;
+        const act = { id, act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] } as const;
+        const error = await through(proxy)
+          .act(act)
+          .catch((thrown: unknown) => thrown);
+        const kept = unsure(error) && error.retry.id === id && !notTheShape(error);
+        return kept ? "unsure, its retry kept" : String(error);
+      } finally {
+        await proxy.close();
+      }
+    }),
+  );
+
+  assert.deepEqual(
+    told,
+    SHAPELESS.map(() => "unsure, its retry kept"),
+  );
+});
+
+/**
  * An act answered a 200 whose body is no object is answered no receipt: it may have landed, so it
  * is sent again, and the receipt its second send is answered ends it; the check of a read's answer
  * does not reach it.
