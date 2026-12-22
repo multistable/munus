@@ -798,6 +798,13 @@ REASONS: dict[str, Reason] = {
         "Give the apply up. Where `state` is `passed`, the plan's send was made already; else make the plan again, once what `state` names is fixed, and apply the digest that its admission answers.",
         ("state",),
     ),
+    "server_untrusted": Reason(
+        "server_untrusted",
+        "generic",
+        "The command did not call the server, because it cannot trust the server with the token.",
+        "By `cause`: `in_clear`, name the server `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register` again; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.",
+        ("cause",),
+    ),
 }
 
 
@@ -1443,6 +1450,12 @@ class PlanEnded(Refused):
     reason = "plan_ended"
 
 
+class ServerUntrusted(Refused):
+    """`server_untrusted`: The command did not call the server, because it cannot trust the server with the token."""
+
+    reason = "server_untrusted"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1552,4 +1565,5 @@ REFUSALS: dict[str, type[Refused]] = {
     "copies_on_a_selection": CopiesOnASelection,
     "plan_digest": PlanDigest,
     "plan_ended": PlanEnded,
+    "server_untrusted": ServerUntrusted,
 }

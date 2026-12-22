@@ -40,7 +40,7 @@ fn the_tree_s_rules_each_report_and_state_their_floor_and_hold_both_labels() {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.env"),
     ];
 
-    let tree = read(&perch, &OsSystem, &GATING);
+    let tree = read(&perch, &OsSystem::default(), &GATING);
 
     assert_eq!(GATING, [""; 0]);
     assert_eq!(tree.findings, Vec::new());
@@ -55,7 +55,9 @@ fn the_tree_s_rules_each_report_and_state_their_floor_and_hold_both_labels() {
     for rule in &tree.rules {
         assert!(!rule.gates, "{}", rule.name);
         let inside = rule.file.strip_prefix(".perch/").unwrap_or(&rule.file);
-        let text = OsSystem.read(&perch.join(inside)).unwrap_or_default();
+        let text = OsSystem::default()
+            .read(&perch.join(inside))
+            .unwrap_or_default();
         let stated: Vec<&str> = text.lines().map(str::trim).collect();
         assert!(stated.contains(&"gate: false"), "{}", rule.file);
         assert!(stated.contains(&"min: 70"), "{}", rule.file);

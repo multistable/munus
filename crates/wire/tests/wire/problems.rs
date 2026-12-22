@@ -297,6 +297,7 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::CopiesOnASelection => Some(Refusal::copies_on_a_selection()),
             Reason::PlanDigest => Some(Refusal::plan_digest()),
             Reason::PlanEnded => Some(Refusal::plan_ended(&one)),
+            Reason::ServerUntrusted => Some(Refusal::server_untrusted(&one)),
             _ => None,
         };
         let page = Problem::new(refusal.unwrap(), 409, None)

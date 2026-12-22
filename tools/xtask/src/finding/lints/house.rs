@@ -70,10 +70,14 @@ registered! {
         /// `LINTS-002`.
         Lints002 => Entry {
             id: "LINTS-002",
-            rule: "No inner `#![allow]` and no `ast-grep-ignore` comment silences a lint: a suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires.",
+            rule: "No inner `#![allow]` and no `ast-grep-ignore` comment silences a lint: a suppression is `#[expect(lint, reason = \"…\")]` on the item where the lint fires; in TypeScript, `// oxlint-disable-next-line <rule> -- <reason>` on the line before it, or `// @ts-expect-error <reason>`, and no `oxlint-disable` of a whole file or block and no `eslint-disable`; a `@ts-expect-error`, `@ts-ignore` or `@ts-nocheck`, in each spelling the compiler reads, says its reason after its name, in words.",
             reason: "so that a suppression is judged where it sits and fails once it is stale",
-            fix: Fix::Note(include_str!("../../rules/ast-grep/rules/lints-002.yml")),
-            held: &[rule!("lints-002"), "tools/xtask/src/rules/structural.rs"],
+            fix: Fix::Said("Put `#[expect(lint, reason = \"...\")]` on the item where the lint fires, or in TypeScript `// oxlint-disable-next-line <rule> -- <reason>` on the line before it; write `// @ts-expect-error <reason>`, `// @ts-ignore <reason>` or `// @ts-nocheck <reason>`; remove an inner `allow`, a whole file's `oxlint-disable` and an `eslint-disable`."),
+            held: &[
+                rule!("lints-002"),
+                rule!("lints-002-typescript"),
+                "tools/xtask/src/rules/structural.rs",
+            ],
             case: case!("known/reader-suppressed.txt"),
             shown: None,
         },
@@ -353,6 +357,22 @@ registered! {
                 "tools/xtask/src/change/reads.rs",
             ],
             case: rule_cases!("test-028"),
+            shown: None,
+        },
+        /// `TEST-029`.
+        Test029 => Entry {
+            id: "TEST-029",
+            rule: "A TypeScript member's test is a call of `test`, or of `test.skip`, `test.todo` or `test.only`, standing as a statement at its file's top level and named by a plain string: no `describe`, `it` or `suite`, no subtest, no test behind a condition, in a function or a group or within an expression, no test named by a template or a value, and no import from `node:test` that calls a test or a group by another name, or takes the module's default by another name than `test`, or its namespace.",
+            reason: "because the stage, `TEST-016` and `TEST-005` read a test of that shape alone, and a test of another that never ran would be reported by nothing",
+            fix: Fix::Said("Write each test as `test(\"<name>\", …)`, a statement at its file's top level named by a plain string: no `describe`, `it` or subtest, no test behind a condition or in a function, and `test` imported by its own name."),
+            held: &[
+                rule!("test-029-groups"),
+                rule!("test-029-nested"),
+                rule!("test-029-subtest"),
+                rule!("test-029-name"),
+                rule!("test-029-import"),
+            ],
+            case: rule_cases!("test-029-nested"),
             shown: None,
         },
     }

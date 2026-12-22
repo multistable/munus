@@ -242,7 +242,8 @@ impl Reason {
             | Self::CharterRefused
             | Self::LimitRefused
             | Self::CredentialUnusable
-            | Self::AgentUnfit => Code::Generic,
+            | Self::AgentUnfit
+            | Self::ServerUntrusted => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused | Self::CredentialRefused => {
                 Code::Unauthenticated
             }
@@ -398,6 +399,10 @@ impl Reason {
             Self::CredentialRefused => &[SOURCE],
             Self::StoreAhead => STORE_AHEAD,
             Self::StoreUntrusted => STORE_UNTRUSTED,
+            Self::ServerUntrusted => &[(
+                "cause",
+                "Why the server is not trusted with the token: `in_clear`, `certificate` or `handshake`.",
+            )],
             Self::SchemaUnmigrated => SCHEMA_UNMIGRATED,
             Self::SchemaLocked => SCHEMA_LOCKED,
             Self::DatabaseRefused => DATABASE_REFUSED,

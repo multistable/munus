@@ -308,9 +308,10 @@ const TREE_READS: [(&str, &str); 75] = [
 ///   folder outside its crate that a test or a source of it names.
 #[test]
 fn the_rules_find_each_read_of_the_tree_s_crates_outside_their_folders() {
-    let context = Context::load(&OsSystem).unwrap_or_else(|failure| panic!("{failure:?}"));
+    let context =
+        Context::load(&OsSystem::default()).unwrap_or_else(|failure| panic!("{failure:?}"));
 
-    let found = reads::read(&context, &OsSystem);
+    let found = reads::read(&context, &OsSystem::default());
 
     let Reads::Known(found) = found else {
         panic!("the sources could not be read: {found:?}");
@@ -337,7 +338,8 @@ fn the_rules_find_each_read_of_the_tree_s_crates_outside_their_folders() {
 ///   `scratch`, and the rule names a file of each.
 #[test]
 fn each_unit_test_module_of_its_own_file_is_one_that_test_028_reads() {
-    let context = Context::load(&OsSystem).unwrap_or_else(|failure| panic!("{failure:?}"));
+    let context =
+        Context::load(&OsSystem::default()).unwrap_or_else(|failure| panic!("{failure:?}"));
     let args = [
         "--inline-rules",
         OWN_FILE_TEST_MODULES,
@@ -347,7 +349,7 @@ fn each_unit_test_module_of_its_own_file_is_one_that_test_028_reads() {
     ];
     let invocation = Invocation::parser(Parser::Scan, &context.home, &args, &context.root);
 
-    let output = OsSystem
+    let output = OsSystem::default()
         .run(&invocation)
         .unwrap_or_else(|failure| panic!("{failure:?}"));
 

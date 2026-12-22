@@ -100,6 +100,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`schema_unmigrated`](reasons/schema_unmigrated.md) | `generic` | The store's schema holds no store yet, or one older than this `munus` reads. |
 | [`selection_cap`](reasons/selection_cap.md) | `refused` | The selection names more seats than the line on selections allows. |
 | [`selection_repeats`](reasons/selection_repeats.md) | `invalid_input` | The selection names a seat more than once. |
+| [`server_untrusted`](reasons/server_untrusted.md) | `generic` | The command did not call the server, because it cannot trust the server with the token. |
 | [`settings_refused`](reasons/settings_refused.md) | `generic` | The start's settings hold a value that its mode does not serve, or that no setting takes. |
 | [`share`](reasons/share.md) | `refused` | The send would pass its principal's share of the cap of gated tasks at an address it names. |
 | [`store_ahead`](reasons/store_ahead.md) | `generic` | A later release of munus has written this store, in a form this one does not read. |

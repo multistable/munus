@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A connection that is not made within the time to connect: it fails as one not made, never as
 //! a late answer, and is tried again only for as long as the caller lets connections fail in a
-//! row; and one that the call's deadline cuts as it connects fails as one not made too.
+//! row; one that the call's deadline cuts as it connects fails as one not made too; and a server
+//! written `http` whose host has no private address is called by no connection at all.
 
 use std::time::Duration;
 
-use munus_client::{Class, Transport};
+use munus_client::{Class, Client, Server, Transport, Withheld};
 
-use crate::given::{act, client, read, space};
+use crate::given::{TOKEN, act, client, principal, read, space};
 use crate::scripted::swallowing;
 
 /// A connection not made within the time to connect fails `Unconnected`, for each call, and ends
@@ -73,4 +74,35 @@ fn a_call_cut_by_its_deadline_as_it_connects_fails_unconnected_not_late() {
         (unconnected, false)
     );
     assert!(acted.retry().is_some(), "{acted:?}");
+}
+
+/// A server written `http` whose host has no address of this machine or a private network is
+/// called by no connection: each call is withheld before one is tried, whatever it is, so its
+/// token never crosses the internet in clear.
+///
+/// Scenario: a client of `http://192.0.2.1:7117`, an address of IPv4's documentation range, which
+/// is public and routed nowhere, and whose time to connect is 2 s; it reads the task `t1`, then
+/// sends the act `a1`. The client counts no connection it tries, so the test reads the order by
+/// the ending's class: a connection tried there would end `Unconnected` or `Nowhere`, never
+/// withheld.
+///
+/// Expected behavior:
+/// - the read is withheld `InClear`, and nothing of it may have landed;
+/// - the act is withheld so too, sure that it was not recorded: no attempt may have landed.
+#[test]
+fn a_server_in_clear_at_a_public_address_is_called_by_no_connection() {
+    let public: Server = "http://192.0.2.1:7117".parse().unwrap();
+    let client = Client::new(public, TOKEN, &principal())
+        .unwrap()
+        .connect_within(Duration::from_secs(2));
+
+    let failed = client.read(&space(), &read()).unwrap_err();
+    let acted = client.act(&space(), &act()).unwrap_err();
+
+    let in_clear = &Class::Withheld(Withheld::InClear);
+    assert_eq!(
+        (failed.class(), failed.may_have_landed()),
+        (in_clear, false)
+    );
+    assert_eq!((acted.class(), acted.may_have_landed()), (in_clear, false));
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testsuite name="by an alias" time="0.001239" disabled="0" errors="0" tests="1" failures="0" skipped="0" timestamp="2026-12-21T17:07:35.917Z" hostname="localhost">
+		<testcase name="alias inner" time="0.000774" classname="by an alias" file="/r/sdk/typescript/tests/alias.test.ts"/>
+	</testsuite>
+	<testcase name="by import()" time="0.000336" classname="test" file="/r/sdk/typescript/tests/dyn.test.ts"/>
+	<testcase name="by a re-export" time="0.000964" classname="test" file="/r/sdk/typescript/tests/reexport.test.ts"/>
+	<testcase name="by require" time="0.000822" classname="test" file="/r/sdk/typescript/tests/req.test.ts"/>
+	<!-- tests 5 -->
+	<!-- suites 0 -->
+	<!-- pass 5 -->
+	<!-- fail 0 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 0 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 71.191209 -->
+</testsuites>

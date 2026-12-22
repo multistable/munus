@@ -32,7 +32,7 @@ use super::{CREDENTIAL, Source, TOKEN};
 use crate::bound::cut;
 
 /// The longest credential, in bytes, as `credential_unusable` says: the client's longest token,
-/// 8 KiB, so that none is sent that a server must answer 431, which leaves an act unsure.
+/// 8 KiB, so that none is sent that a server must refuse with a 431.
 const LONGEST: usize = client::Client::LONGEST_TOKEN;
 
 /// The most bytes read from a command: a credential of [`LONGEST`] and the end of its line,

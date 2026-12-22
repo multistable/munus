@@ -4,13 +4,14 @@
 //! of a stage that runs cargo, and a finding about a whole file.
 
 use std::path::Path;
+use std::time::Instant;
 
 use crate::affected;
 use crate::context::Context;
 use crate::finding::{Code, Finding, Outcome, ToolFailure};
 use crate::stage::Decision;
 use crate::stage::junit::{self, Failed};
-use crate::system::{Invocation, Output, System};
+use crate::system::{Ended, Invocation, Output, RunError, System};
 
 /// How to install cargo, which every cargo command needs.
 pub const CARGO_INSTALL: &str =
@@ -43,16 +44,40 @@ impl Tool {
     ///
     /// Returns an [`Outcome`] that holds the failure when it cannot start.
     pub fn launch(&self, system: &dyn System, invocation: &Invocation) -> Result<Output, Outcome> {
-        system.run(invocation).map_err(|error| {
-            let program = invocation.name();
-            let message = error.sentence(&program);
-            let install = if program == "cargo" && self.name != "cargo" {
-                CARGO_INSTALL
-            } else {
-                &self.install
-            };
-            Outcome::failed(ToolFailure::new(&program, &message, install))
-        })
+        system
+            .run(invocation)
+            .map_err(|error| self.unstarted(invocation, &error))
+    }
+
+    /// Runs `invocation` as this tool until it ends or the clock reaches
+    /// `deadline`, at which the program is killed with every program it
+    /// started ([`System::run_until`]). A program that cannot start is
+    /// failed as [`Tool::launch`] fails it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Outcome`] that holds the failure when it cannot start.
+    pub fn launch_until(
+        &self,
+        system: &dyn System,
+        invocation: &Invocation,
+        deadline: Instant,
+    ) -> Result<Ended, Outcome> {
+        system
+            .run_until(invocation, deadline)
+            .map_err(|error| self.unstarted(invocation, &error))
+    }
+
+    /// The failure of the program of `invocation`, which could not start.
+    fn unstarted(&self, invocation: &Invocation, error: &RunError) -> Outcome {
+        let program = invocation.name();
+        let message = error.sentence(&program);
+        let install = if program == "cargo" && self.name != "cargo" {
+            CARGO_INSTALL
+        } else {
+            &self.install
+        };
+        Outcome::failed(ToolFailure::new(&program, &message, install))
     }
 
     /// Returns the failed cases of the `JUnit` report at `report`. No report

@@ -44,9 +44,9 @@ const TEMPLATE: &str = "munus register [--data <data>] [--server <server>] [--ke
 /// The reasons that only a running server relays, a lost answer gives, a worktree's name or a
 /// profile's credential gives, which no line that `cli::run` runs in the census's one world, which
 /// holds a credential, can provoke: the plane's refusals of the take, an answer lost, a key at
-/// which no session can be kept, and a credential none names, the command could not get or the
-/// server did not take.
-pub(crate) const UNPROVOKED: [Reason; 11] = [
+/// which no session can be kept, a credential none names, the command could not get or the server
+/// did not take, and a server the client cannot trust with the token.
+pub(crate) const UNPROVOKED: [Reason; 12] = [
     Reason::NotHolder,
     Reason::BuiltIn,
     Reason::NotEligible,
@@ -58,6 +58,7 @@ pub(crate) const UNPROVOKED: [Reason; 11] = [
     Reason::NoCredential,
     Reason::CredentialUnusable,
     Reason::CredentialRefused,
+    Reason::ServerUntrusted,
 ];
 
 /// The longest a start's take takes, in seconds: the client's deadline and its answer's.
@@ -156,7 +157,7 @@ pub(crate) fn reaching() -> Map<String, Value> {
             "maxLength": DIRECTORY
         },
         "server": {
-            "description": "The URL of a served munus, `http://<host>:<port>`, whose credential the profile names: by default `MUNUS_SERVER`, else the profile's `server`. Not with `--data` or `--port`.",
+            "description": "The URL of a served munus, `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine or a private network, whose credential the profile names: by default `MUNUS_SERVER`, else the profile's `server`. Not with `--data` or `--port`.",
             "type": "string",
             "minLength": 1,
             "maxLength": ARGUMENT

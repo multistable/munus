@@ -68,7 +68,7 @@ fn run() -> Result<(Vec<String>, ExitCode), String> {
             ));
         }
     };
-    let system = OsSystem;
+    let system = OsSystem::default();
     let context = Context::load(&system).map_err(|failed| failed.to_string())?;
     let mut lines = Vec::new();
     for (path, text) in copies::stale(&context, &system)? {
