@@ -1,0 +1,404 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The client of munus over its HTTP API: an act, a signal or a read at a time, each a `POST` under
+ * `/v1/spaces/<space>/`, sending one of the wire's shapes and answered with another, or with the
+ * wire's problem, thrown as `Refused`.
+ *
+ * **Whether an act was recorded.** An act carries the id its author made before it was first sent,
+ * and every attempt sends the same bytes, the text `JSON.stringify` wrote of the very value the
+ * digest read. A call ends sure, where an answer says whether the act was recorded, or unsure,
+ * where none does, throwing `Unsure` with the act's `Retry`. The verdict over the attempts is the
+ * Python client's, line for line (`attempt.ts`).
+ *
+ * The token is read from the callable the caller gives at every attempt, and one a header cannot
+ * carry, or past `LONGEST_TOKEN` bytes, is refused, `RangeError`, before anything is sent; in
+ * development the principal is stated in `munus-principal`, which the server believes there alone.
+ * The client keeps no token between calls; of what its calls answered it keeps only the hold that
+ * each seat it registered began, which its acts as that seat say they are made under.
+ *
+ * Every call takes the caller's `AbortSignal`. Times the client keeps are milliseconds; times the
+ * wire keeps, a deadline or a wait's seconds, are the wire's seconds.
+ */
+
+import { begun, cardOf, doorOf, madeAs, ruleDeclared, sendDeclared, underOf } from "./acts.ts";
+import type { Carding, Ruling, Sending } from "./acts.ts";
+import { called, origin, sent } from "./attempt.ts";
+import type { Calling } from "./attempt.ts";
+import { sendable } from "./digest.ts";
+import type { Fields, Value } from "./digest.ts";
+import { NotTheShape } from "./errors.ts";
+import type { Json } from "./json.ts";
+import { Retry } from "./retry.ts";
+import type { Act, Under } from "./wire/act.ts";
+import type { Thing } from "./wire/read.ts";
+import type { Receipt } from "./wire/receipt.ts";
+import type { Seen } from "./wire/seen.ts";
+import type { Signal } from "./wire/signal.ts";
+import type { CardKept, CursorKept, DoorKept, PullKept, Signalled } from "./wire/signalled.ts";
+
+/** How a client is made. Times are milliseconds. */
+export interface ClientOptions {
+  /** The server's URL: `http://<host>[:<port>]` on this machine, its host `127.0.0.1`, `[::1]` or `localhost`. */
+  readonly server: string;
+  /** Called for the bearer token at every attempt; the white space round what it gives is left out. */
+  readonly token: () => string | Promise<string>;
+  /** The principal, stated in development; left out where the token says who calls. */
+  readonly principal?: string;
+  /** The space: `dev` where none is given. */
+  readonly space?: string;
+  /** How long one attempt waits for its answer, beside what a wait holds: 10 000. */
+  readonly timeout?: number;
+  /** How long every attempt of one call may take: 10 000. */
+  readonly deadline?: number;
+  /** The first pause between attempts, which doubles: 50. */
+  readonly pause?: number;
+  /** The longest pause between attempts: 1 000. */
+  readonly longest?: number;
+}
+
+/** An act as the wire spells it, its id left out where the client is to make one. */
+export type Unnamed = Omit<Act, "id"> & { readonly id?: string };
+
+/** What every call takes: the caller's signal, which ends it. */
+export interface CallOptions {
+  readonly signal?: AbortSignal;
+}
+
+/** What every act takes beside: the id it is sent under, made by the client where none is given. */
+export interface ActOptions extends CallOptions {
+  readonly id?: string;
+}
+
+/** A client of one munus server, in one space, as one principal. */
+export class Client {
+  readonly server: string;
+  readonly space: string;
+  readonly principal: string | undefined;
+  readonly timeout: number;
+  readonly deadline: number;
+  readonly pause: number;
+  readonly longest: number;
+  readonly #calling: Calling;
+  /** What the acts made as each seat this client registered say they are made under. */
+  readonly #under = new Map<string, Under>();
+
+  /**
+   * A client of `options.server`. Throws `RangeError` for a server it does not call, saying what a
+   * server is and nothing of the text, or naming a port `fetch` refuses.
+   */
+  constructor(options: ClientOptions) {
+    const { server, token, principal, space = "dev" } = options;
+    const { timeout = 10_000, deadline = 10_000, pause = 50, longest = 1000 } = options;
+    const at = origin(server);
+    [this.server, this.space, this.principal] = [server, space, principal];
+    [this.timeout, this.deadline, this.pause, this.longest] = [timeout, deadline, pause, longest];
+    this.#calling = { origin: at, token, principal, space, timeout, deadline, pause, longest };
+  }
+
+  // Acts: each answers its receipt, or throws `Refused`, `Unsure` or `Unauthenticated`.
+
+  /**
+   * Sends `act`, as the wire spells it, and answers its receipt. An act with no `id` is given one
+   * first, which every attempt sends; one whose `id` is not a text is refused, `RangeError`,
+   * before anything is sent. Throws `TypeError` or `Refused` (`malformed`) for an act
+   * that has no digest (`digestOf`), before anything is sent. The act is read once, at the call:
+   * what is sent and what is hashed are what it held then (`sendable`).
+   */
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's act as JSON gives it, whose open names the rule reads as mutable
+  async act(act: Unnamed | Fields, options: CallOptions = {}): Promise<Receipt> {
+    const { id: named, ...rest } = act;
+    if (named !== undefined && typeof named !== "string") {
+      throw new RangeError(
+        `an act's \`id\` is a text where one is given; this one is a ${typeof named}`,
+      );
+    }
+    const id = named ?? `c-${minted()}`;
+    const { body, digest } = sendable({ id, ...rest });
+    const where = { server: this.server, space: this.space, principal: this.principal };
+    const retry = new Retry({ ...where, id, digest: await digest, body });
+    return this.#kept(retry, false, options.signal);
+  }
+
+  /**
+   * Sends `retry` again, byte for byte, under its id, and answers the act's receipt: what an
+   * `Unsure` asks for, as often as it takes, since the act lands once. A retry may have been sent
+   * before, by this client or another, so it is sent as an act that may have landed: only its
+   * receipt, or the plane's refusal, makes it sure. Throws `RangeError`, before anything is sent,
+   * for a retry kept for another server, space or principal than this client's.
+   */
+  async again(retry: Retry, options: CallOptions = {}): Promise<Receipt> {
+    const ours = [this.server, this.space, this.principal];
+    if (
+      [retry.server, retry.space, retry.principal].some((field, index) => field !== ours[index])
+    ) {
+      throw new RangeError("a retry is sent again only to its own server, space and principal");
+    }
+    const answered = await this.#kept(retry, true, options.signal);
+    return answered;
+  }
+
+  /** Sends `retry`, which may have landed before where `landed` says, and keeps the hold it began. */
+  async #kept(retry: Retry, landed: boolean, signal: AbortSignal | undefined): Promise<Receipt> {
+    const receipt = await sent(this.#calling, retry, landed, signal);
+    const act: unknown = JSON.parse(retry.body);
+    if (typeof act === "object" && act !== null && !Array.isArray(act)) {
+      const word: unknown = Reflect.get(act, "act");
+      const as: unknown = Reflect.get(act, "as");
+      const declared: unknown = Reflect.get(act, "declared");
+      if (typeof word === "string" && Array.isArray(declared) && (as === "owner" || isSeat(as))) {
+        const held = begun(word, as, declared, receipt);
+        if (held !== undefined) {
+          this.#under.set(...held);
+        }
+      }
+    }
+    return receipt;
+  }
+
+  /** The act `word`, made as `as`, stating `declared`, with what it holds beside, and its id. */
+  #act(
+    word: string,
+    as: string,
+    declared: readonly Json[],
+    beside: Fields,
+    id: string | undefined,
+  ): Unnamed {
+    const under = underOf(this.#under, word, as, declared);
+    return {
+      ...(id === undefined ? {} : { id }),
+      act: word,
+      as: madeAs(as),
+      declared: [...declared],
+      ...beside,
+      ...(under === undefined ? {} : { under: { ...under } }),
+    };
+  }
+
+  /**
+   * Sends `content` to the seat `to`, made as `as`, stating what `options` give (`Sending`). Throws
+   * `RangeError`, before anything is sent, where two of them say what no one send does.
+   */
+  async send(
+    as: string,
+    to: string,
+    content: Value,
+    options: Sending & ActOptions = {},
+  ): Promise<Receipt> {
+    const asks = options.wake === true ? { wake: true } : {};
+    const act = this.#act("send", as, sendDeclared(to, options), { content, ...asks }, options.id);
+    const answered = await this.act(act, options);
+    return answered;
+  }
+
+  /** Answers `task` with `content`, made as `as` (§4.3). */
+  async answer(
+    as: string,
+    task: string,
+    content: Value,
+    options: ActOptions = {},
+  ): Promise<Receipt> {
+    const answered = await this.act(
+      this.#act("answer", as, [["task", task]], { content }, options.id),
+      options,
+    );
+    return answered;
+  }
+
+  /** Refuses `task`, made as `as`, giving `reason` where given (§4.5). */
+  async refuse(
+    as: string,
+    task: string,
+    options: ActOptions & { readonly reason?: "declined" | "failed" | "gone" } = {},
+  ): Promise<Receipt> {
+    const reason: Json[] = options.reason === undefined ? [] : [["reason", options.reason]];
+    const answered = await this.act(
+      this.#act("refuse", as, [...reason, ["task", task]], {}, options.id),
+      options,
+    );
+    return answered;
+  }
+
+  /**
+   * Gives back a task, or ends a hold, made as `as`: `what` names one of the two (§4.4, §3.3).
+   * Throws `RangeError` where it names both or neither.
+   */
+  async release(
+    as: string,
+    what:
+      | { readonly task: string; readonly hold?: never }
+      | { readonly hold: string; readonly task?: never },
+    options: ActOptions = {},
+  ): Promise<Receipt> {
+    const { task, hold } = what;
+    if ((task === undefined) === (hold === undefined)) {
+      throw new RangeError("a release names a task or a hold, one of the two");
+    }
+    const named: Json = task === undefined ? ["hold", hold ?? ""] : ["task", task];
+    const answered = await this.act(this.#act("release", as, [named], {}, options.id), options);
+    return answered;
+  }
+
+  /** Takes `task` into custody, made as `as` (§4.4). */
+  async take(as: string, task: string, options: ActOptions = {}): Promise<Receipt> {
+    const answered = await this.act(
+      this.#act("take", as, [["task", task]], {}, options.id),
+      options,
+    );
+    return answered;
+  }
+
+  /**
+   * Takes `seat` as its principal's registration, made as that seat, presenting the live
+   * `incarnation` where a replica joins it (§3.3). Each act this client then makes as the seat, or
+   * as one under it, says the start it is made under: once a newer start has replaced it, each is
+   * refused `superseded`. A take that fails leaves the client acting under the start it had.
+   */
+  async register(
+    seat: string,
+    options: ActOptions & { readonly incarnation?: string } = {},
+  ): Promise<Receipt> {
+    const declared: Json[] = [seat];
+    if (options.incarnation !== undefined) {
+      declared.push(["incarnation", options.incarnation]);
+    }
+    const answered = await this.act(this.#act("take", seat, declared, {}, options.id), options);
+    return answered;
+  }
+
+  /**
+   * Declares `role`, made as the space's owner (§3.1, §3.2), stating what `options` give
+   * (`Ruling`). A later rule of the role replaces what it states of it, and ends no hold. Throws
+   * `RangeError`, before anything is sent, where `eligible` is another text or names nobody.
+   */
+  async rule(role: string, options: Ruling & ActOptions = {}): Promise<Receipt> {
+    const answered = await this.act(
+      this.#act("rule", "owner", ruleDeclared(role, options), {}, options.id),
+      options,
+    );
+    return answered;
+  }
+
+  /** Ends the turn `turn`, made as `as` (§4.6). */
+  async attend(as: string, turn: string, options: ActOptions = {}): Promise<Receipt> {
+    const answered = await this.act(this.#act("attend", as, [turn], {}, options.id), options);
+    return answered;
+  }
+
+  // Signals: each answers what was kept, or throws `Refused`, `Unreachable`, `Unauthenticated` or `NotTheShape`.
+
+  /** Sends `signal`, as the wire spells it, and answers what was kept. */
+  async signal(signal: Signal, options: CallOptions = {}): Promise<Signalled> {
+    const answered = await this.#call<Signalled>("signals", signal, 0, options.signal);
+    return answered;
+  }
+
+  /** Fetches `tasks` into the turn `turn`, made as `as`, at the seat `at` where given (§4.6). */
+  async pull(
+    as: string,
+    turn: string,
+    tasks: readonly string[],
+    options: CallOptions & { readonly at?: string } = {},
+  ): Promise<PullKept> {
+    const at = options.at === undefined ? {} : { at: options.at };
+    const pull = { as: { seat: as }, turn, tasks: [...tasks], ...at };
+    return kept(await this.signal({ pull }, options), "pull");
+  }
+
+  /**
+   * Reports, made as `as`, that its runtime has shown its agent every task through `task` on the
+   * seat's head: what an `attend` may end (§4.6, §7).
+   */
+  async cursor(as: string, task: string, options: CallOptions = {}): Promise<CursorKept> {
+    return kept(await this.signal({ cursor: { as: { seat: as }, task } }, options), "cursor");
+  }
+
+  /** Opens the door of `registration` at `url`, with its wait and its hands at once where given (§3.4). */
+  async door(
+    registration: string,
+    url: string,
+    options: CallOptions & { readonly wait?: number; readonly atOnce?: number } = {},
+  ): Promise<DoorKept> {
+    const door = doorOf(registration, url, options.wait, options.atOnce);
+    return kept(await this.signal({ door }, options), "door");
+  }
+
+  /**
+   * States the card of `registration` (§8.4, §12), in place of the one before it, whole: what it
+   * leaves out is no longer said. Throws `RangeError`, before anything is sent, where a list is a
+   * text.
+   */
+  async card(registration: string, options: Carding & CallOptions = {}): Promise<CardKept> {
+    return kept(await this.signal({ card: cardOf(registration, options) }, options), "card");
+  }
+
+  // Reads.
+
+  /** Reads `of`, a thing as the wire names it, made as `as` (§8.3). */
+  async read(as: string, of: Thing, options: CallOptions = {}): Promise<Seen> {
+    const answered = await this.#call<Seen>("reads", { as: madeAs(as), of }, 0, options.signal);
+    return answered;
+  }
+
+  /** Reads the task `task`, made as `as`. */
+  async readTask(as: string, task: string, options: CallOptions = {}): Promise<Seen> {
+    const answered = await this.read(as, { task }, options);
+    return answered;
+  }
+
+  /**
+   * Reads the message `message`, made as `as`, its sender's seat or the seat it is to: who said it,
+   * and its `text`, what it says (§8.3); any other reader sees `nothing`.
+   */
+  async readMessage(as: string, message: string, options: CallOptions = {}): Promise<Seen> {
+    const answered = await this.read(as, { message }, options);
+    return answered;
+  }
+
+  /** Reads the hold `hold`, made as `as`: a replica learns the live incarnation so (§3.3). */
+  async readHold(as: string, hold: string, options: CallOptions = {}): Promise<Seen> {
+    const answered = await this.read(as, { hold }, options);
+    return answered;
+  }
+
+  /** Reads the card of the address `seat`, made as `as`: what its runtime says it is for (§12). */
+  async readCard(as: string, seat: string, options: CallOptions = {}): Promise<Seen> {
+    const answered = await this.read(as, { card: seat }, options);
+    return answered;
+  }
+
+  /** Sends `shape` on `route`, held by the server up to `hold` milliseconds, and answers what came. */
+  async #call<T>(
+    route: string,
+    shape: object,
+    hold: number,
+    signal: AbortSignal | undefined,
+  ): Promise<T> {
+    const answer = await called(this.#calling, route, JSON.stringify(shape), hold, signal);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the client validates no answer, as the Python client does: the server's tests hold its shapes
+    return answer as T;
+  }
+}
+
+/** A new act id's hexadecimal part: 32 digits, as the Python client makes one. */
+function minted(): string {
+  return crypto.randomUUID().replaceAll("-", "");
+}
+
+/** Whether `value` is an agent's seat as an act is made as one. */
+function isSeat(value: unknown): value is { seat: string } {
+  return (
+    typeof value === "object" && value !== null && typeof Reflect.get(value, "seat") === "string"
+  );
+}
+
+/** What `signalled` kept of the signal `name`. Throws `NotTheShape` where it names none. */
+function kept<K extends "pull" | "cursor" | "door" | "card">(
+  signalled: Signalled,
+  name: K,
+): NonNullable<Signalled[K]> {
+  const held: Signalled[K] | undefined = signalled[name];
+  if (held === undefined || held === null) {
+    throw new NotTheShape(200, JSON.stringify(signalled));
+  }
+  return held;
+}

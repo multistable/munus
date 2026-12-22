@@ -15,7 +15,13 @@
       "error",
       {
         "ignoreVoid": false,
-        "allowForKnownSafeCalls": [{ "from": "package", "name": "test", "package": "node:test" }]
+        "allowForKnownSafeCalls": [
+          {
+            "from": "package",
+            "name": "test",
+            "package": "node:test"
+          }
+        ]
       }
     ],
     "typescript/no-misused-promises": "error",
@@ -23,28 +29,104 @@
     "typescript/only-throw-error": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
-    "typescript/ban-ts-comment": ["error", { "ts-expect-error": "allow-with-description" }],
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": "allow-with-description"
+      }
+    ],
     "typescript/consistent-type-imports": "error",
     "typescript/switch-exhaustiveness-check": [
       "error",
-      { "considerDefaultExhaustiveForUnions": false, "requireDefaultForNonUnion": true }
+      {
+        "considerDefaultExhaustiveForUnions": false,
+        "requireDefaultForNonUnion": true
+      }
     ],
     "no-console": "error",
-    "max-lines": ["error", { "max": 500, "skipComments": true, "skipBlankLines": true }],
+    "max-lines": [
+      "error",
+      {
+        "max": 500,
+        "skipComments": true,
+        "skipBlankLines": true
+      }
+    ],
     "max-lines-per-function": [
       "error",
-      { "max": 80, "skipComments": true, "skipBlankLines": true }
+      {
+        "max": 80,
+        "skipComments": true,
+        "skipBlankLines": true
+      }
     ],
-    "consistent-return": "off"
+    "consistent-return": "off",
+    "typescript/prefer-readonly-parameter-types": [
+      "error",
+      {
+        "treatMethodsAsReadonly": true,
+        "ignoreInferredTypes": true,
+        "allow": [
+          {
+            "from": "lib",
+            "name": ["AbortSignal", "ErrorOptions"]
+          },
+          {
+            "from": "file",
+            "name": ["Json"],
+            "path": "src/json.ts"
+          },
+          {
+            "from": "file",
+            "name": ["MadeAs", "MadeAsSeat", "Under", "Act"],
+            "path": "src/wire/act.ts"
+          },
+          {
+            "from": "file",
+            "name": ["Problem"],
+            "path": "src/wire/problem.ts"
+          },
+          {
+            "from": "package",
+            "name": ["AbortSignal"],
+            "package": "@types/node"
+          },
+          {
+            "from": "file",
+            "name": ["Skill", "Signal"],
+            "path": "src/wire/signal.ts"
+          },
+          {
+            "from": "file",
+            "name": ["Receipt"],
+            "path": "src/wire/receipt.ts"
+          },
+          {
+            "from": "file",
+            "name": ["Thing"],
+            "path": "src/wire/read.ts"
+          },
+          {
+            "from": "file",
+            "name": ["Signalled"],
+            "path": "src/wire/signalled.ts"
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {
       "files": ["gen.ts"],
-      "rules": { "no-console": "off" }
+      "rules": {
+        "no-console": "off"
+      }
     },
     {
       "files": ["src/errors.ts"],
-      "rules": { "max-classes-per-file": "off" }
+      "rules": {
+        "max-classes-per-file": "off"
+      }
     },
     {
       "files": ["src/wire/**", "src/reasons.ts", "tests/examples.ts"],

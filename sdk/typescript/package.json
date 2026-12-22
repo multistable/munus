@@ -1,7 +1,7 @@
 {
   "name": "@munus/client",
   "version": "0.0.0",
-  "description": "The client of munus over its HTTP API, in TypeScript: the wire's shapes as types, its reasons, its refusal as one error, and an act's digest.",
+  "description": "The client of munus over its HTTP API, in TypeScript: its calls, the wire's shapes as types, its reasons, its refusal and failures as errors, an act's digest, and a helper that serves munus to tests.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -13,6 +13,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./serve": {
+      "types": "./dist/serve.d.ts",
+      "default": "./dist/serve.js"
     },
     "./package.json": "./package.json"
   },

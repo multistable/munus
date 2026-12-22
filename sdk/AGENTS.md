@@ -11,5 +11,5 @@ A member outside the Rust workspace. It imports nothing of the workspace, and no
 
 <!-- begin generated map -->
 - [`python/`](python/AGENTS.md): the Python client, `munus-client`: the wire's shapes as typed models, its refusals as exceptions, and the rules on retrying an act.
-- [`typescript/`](typescript/AGENTS.md): the TypeScript client, `@munus/client`: the wire's shapes as types, its reasons, its refusal as one error, and an act's digest.
+- [`typescript/`](typescript/AGENTS.md): the TypeScript client, `@munus/client`: its calls, the wire's shapes as types, its reasons, its failures as errors, and an act's digest.
 <!-- end generated map -->

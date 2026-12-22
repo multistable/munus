@@ -1,14 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * What a call to munus fails with: the plane's refusal, the wire's problem field by field, and the
- * one branch a program takes on it, `refused`, which knows a refusal of another copy of the
- * package too.
+ * What a call to munus fails with: five kinds under one base, each saying what happened and what
+ * to do next as fields; the plane's refusal, the wire's problem field by field; and the branch a
+ * program takes on each, which knows an error of another copy of the package too.
  */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MunusError, Refused, refused } from "../src/errors.ts";
+import {
+  MunusError,
+  NotTheShape,
+  Refused,
+  Unauthenticated,
+  Unreachable,
+  Unsure,
+  notTheShape,
+  refused,
+  unauthenticated,
+  unreachable,
+  unsure,
+} from "../src/errors.ts";
+import type { Failure, Kind } from "../src/errors.ts";
+import { Retry } from "../src/retry.ts";
 
 /** The problem the plane answers a send to a seat that is not held. */
 const NOT_HELD = {
@@ -79,7 +93,7 @@ test("refused knows the plane's refusal, of its reason, whichever copy of the pa
     Symbol.for("munus.error"),
     { value: true },
   );
-  const others = [new Error("lost"), new MunusError("no answer"), "not_held"];
+  const others = [new Error("lost"), new Unauthenticated("no answer"), "not_held"];
 
   const answers = [mine, theirs].map((error: unknown) => [
     refused(error),
@@ -95,4 +109,104 @@ test("refused knows the plane's refusal, of its reason, whichever copy of the pa
     others.map((error: unknown) => refused(error)),
     [false, false, false],
   );
+});
+
+/** A retry of an act, as an act left unsure hands it back. */
+const RETRY = new Retry({
+  server: "http://127.0.0.1:7117",
+  space: "dev",
+  principal: "ana",
+  id: "c-1",
+  digest: "sha256:00",
+  body: "{}",
+});
+
+/** What a program does with each kind of failure: one arm of a `switch` over `kind` each, reading its own fields. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- an error, whose fields `Error` leaves mutable
+function handled(failure: Failure): string {
+  switch (failure.kind) {
+    case "refused":
+      return `branch on ${failure.reason}`;
+    case "unsure":
+      return `send ${failure.retry.id} again`;
+    case "unauthenticated":
+      return `give another token: ${failure.why}`;
+    case "not_the_shape":
+      return `check the server's URL: ${failure.status}`;
+    case "unreachable":
+      return `make the call again: ${failure.why}`;
+  }
+}
+
+/**
+ * Each failure is one of five kinds, which a `switch` over `kind` names in full, and says what
+ * happened and what to do next as fields, not only in its message.
+ *
+ * Scenario: one error of each kind: a refusal of a send to a seat not held; an act left unsure,
+ * its answer lost; a token refused twice; an answer of status 404 that is no shape of the call;
+ * a read that came to no answer.
+ *
+ * Expected behavior:
+ * - their kinds are the five, in that order, each with its own arm;
+ * - each has a `why` and a `fix`, neither empty, and is a `MunusError` and an `Error`;
+ * - the unsure act holds its retry and says to send it again with `again`.
+ */
+test("each failure is one of five kinds, and says what happened and what to do as fields", () => {
+  const errors: readonly Failure[] = [
+    new Refused(NOT_HELD),
+    new Unsure(RETRY, "no whole answer"),
+    new Unauthenticated("the server did not take the call's token, read twice"),
+    new NotTheShape(404, "<html>"),
+    new Unreachable("no connection: ECONNREFUSED"),
+  ];
+
+  const kinds: Kind[] = errors.map((error) => error.kind);
+
+  assert.deepEqual(kinds, ["refused", "unsure", "unauthenticated", "not_the_shape", "unreachable"]);
+  assert.equal(new Set(errors.map((error) => handled(error))).size, 5);
+  for (const error of errors) {
+    assert.ok(error.why !== "" && error.fix !== "", error.name);
+    assert.ok(error instanceof MunusError && error instanceof Error);
+  }
+  const [, left] = errors;
+  assert.ok(left instanceof Unsure);
+  assert.equal(left.retry, RETRY);
+  assert.match(left.fix, /client\.again\(error\.retry\)/u);
+});
+
+/**
+ * Each kind's predicate knows its errors, of this copy of the package or another, and no other
+ * kind's.
+ *
+ * Scenario: an error of each of the four kinds the client makes itself, and an error of another
+ * copy of the package for each, marked as this package marks its errors and holding its kind.
+ *
+ * Expected behavior:
+ * - `unsure`, `unauthenticated`, `notTheShape` and `unreachable` each answer true for the two of
+ *   their kind, and false for every other.
+ */
+test("each kind's predicate knows its errors, whichever copy of the package made them", () => {
+  const mine = [
+    new Unsure(RETRY, "lost"),
+    new Unauthenticated("twice"),
+    new NotTheShape(404, ""),
+    new Unreachable("no connection"),
+  ];
+  const theirs = mine.map((error) =>
+    Object.defineProperty(
+      Object.assign(new Error(error.message), { kind: error.kind }),
+      Symbol.for("munus.error"),
+      { value: true },
+    ),
+  );
+  const predicates = [unsure, unauthenticated, notTheShape, unreachable];
+
+  const answers = predicates.map((known) => [...mine, ...theirs].map((error) => known(error)));
+
+  assert.deepEqual(answers, [
+    [true, false, false, false, true, false, false, false],
+    [false, true, false, false, false, true, false, false],
+    [false, false, true, false, false, false, true, false],
+    [false, false, false, true, false, false, false, true],
+  ]);
 });
