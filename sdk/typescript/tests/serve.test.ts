@@ -132,6 +132,20 @@ test("stop leaves no program and no folder", async () => {
   assert.deepEqual(await readdir(folder), []);
 });
 
+/** Ends every process of the group `leader` leads, where any is left; none left is no fault. */
+function killedGroup(leader: number | undefined): void {
+  if (leader === undefined) {
+    return;
+  }
+  try {
+    process.kill(-leader, "SIGKILL");
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) {
+      throw error;
+    }
+  }
+}
+
 /**
  * A process that starts the helper and ends normally, never calling `stop()`, ends with it the
  * program it started, and removes its folder: once ready, the helper keeps no process open.
@@ -146,30 +160,33 @@ test("stop leaves no program and no folder", async () => {
 test("a process that ends normally ends the program it started", async () => {
   const folder = await fresh();
   const helper = new URL("../src/serve.ts", import.meta.url).href;
-  // A `SIGTERM` the test sends where the script never ends exits it normally, so that its server ends.
-  const script = `process.once("SIGTERM", () => process.exit(1)); const { serve } = await import(${JSON.stringify(helper)}); const served = await serve(); process.stdout.write(served.api);`;
+  const script = `const { serve } = await import(${JSON.stringify(helper)}); const served = await serve(); process.stdout.write(served.api);`;
 
+  // Its own process group, which the program it starts joins, so that whatever the assertions
+  // find, the test ends all it started.
   const ran = spawn(process.execPath, ["--input-type=module", "--eval", script], {
     env: { ...process.env, TMPDIR: folder },
     stdio: ["ignore", "pipe", "inherit"],
+    detached: true,
   });
-  let api = "";
-  ran.stdout.setEncoding("utf8");
-  ran.stdout.on("data", (chunk: string) => {
-    api += chunk;
-  });
-  const code = await Promise.race([
-    once(ran, "close").then((ended: readonly unknown[]) => ended[0]),
-    setTimeout(10_000, "still running", { ref: false }),
-  ]);
-  if (code === "still running") {
-    ran.kill("SIGTERM");
-  }
+  try {
+    let api = "";
+    ran.stdout.setEncoding("utf8");
+    ran.stdout.on("data", (chunk: string) => {
+      api += chunk;
+    });
+    const code = await Promise.race([
+      once(ran, "close").then((ended: readonly unknown[]) => ended[0]),
+      setTimeout(10_000, "still running", { ref: false }),
+    ]);
 
-  assert.equal(code, 0);
-  assert.match(api, /^http:\/\/127\.0\.0\.1:\d+$/u);
-  assert.equal(await answers(api), false);
-  assert.deepEqual(await readdir(folder), []);
+    assert.equal(code, 0);
+    assert.match(api, /^http:\/\/127\.0\.0\.1:\d+$/u);
+    assert.equal(await answers(api), false);
+    assert.deepEqual(await readdir(folder), []);
+  } finally {
+    killedGroup(ran.pid);
+  }
 });
 
 /**
