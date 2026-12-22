@@ -19,7 +19,7 @@ pub(crate) mod follower;
 mod space;
 
 pub use block::BLOCK;
-pub(crate) use block::Unreserved;
+pub(crate) use block::{Unreserved, Writing};
 pub(crate) use space::bound;
 #[cfg(test)]
 mod tests;
@@ -41,6 +41,10 @@ pub struct Machine<S, A> {
     /// What it holds of its anchor: the marks it last read or advanced it to, and the ids it made
     /// below them.
     pub(crate) reserved: std::sync::Mutex<block::Reserved>,
+    /// One write of the space at a time: each try of a write holds it from before its first read
+    /// until its commit is answered, first come first served, so that in this process no write
+    /// moves the head under another; a caller dropped while it waits leaves its place.
+    pub(crate) writers: tokio::sync::Mutex<()>,
     /// The space it serves.
     pub(crate) setting: Setting,
     /// What it nudges its space's follower through.
@@ -73,6 +77,7 @@ impl<S, A> Machine<S, A> {
             store,
             anchor,
             reserved: std::sync::Mutex::new(block::Reserved::new()),
+            writers: tokio::sync::Mutex::const_new(()),
             setting,
             nudger: Nudger(None),
             follower: Follower::new(),

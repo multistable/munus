@@ -17,7 +17,7 @@ use store::{Anchor, Beside, By, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded, rests};
 use crate::converse::{AGAIN, Asking, Conversed, Halt, ROUNDS, UNASSERTED, capped, overtaken};
-use crate::machine::{Failed, Machine, Pass};
+use crate::machine::{Failed, Machine, Pass, Writing};
 use crate::spell;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -47,7 +47,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             return Err(self.stalled(at));
         }
         for _ in 0..AGAIN {
-            match self.pass().await {
+            let writing = self.writing().await;
+            match self.pass(&writing).await {
                 Ok(pass) => {
                     *self.stall() = None;
                     return Ok(pass);
@@ -95,7 +96,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Passes once, from the store's time.
-    async fn pass(&self) -> Result<Pass, Halt> {
+    async fn pass(&self, writing: &Writing<'_>) -> Result<Pass, Halt> {
         let now = self.store.time().await?;
         let space = self.setting.space.clone();
         match self
@@ -106,7 +107,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 output,
                 mut asking,
                 known,
-            } => self.land(output, &mut asking, &known).await,
+            } => self.land(writing, output, &mut asking, &known).await,
             Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
         }
     }
@@ -115,6 +116,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// and held a fact is held.
     async fn land(
         &self,
+        writing: &Writing<'_>,
         reacted: Reacted,
         asking: &mut Asking<'_>,
         known: &Answers,
@@ -127,7 +129,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             });
         }
         let step = self.reacted(&reacted, asking, known).await?;
-        let at = self.landing(asking, step).await?;
+        let at = self.landing(writing, asking, step).await?;
         Ok(Pass::Landed {
             at,
             reacted: Box::new(reacted),

@@ -51,7 +51,8 @@ impl Standing {
 impl<S: Ledger, A: Anchor> Machine<S, A> {
     /// Makes the space it serves where it is new: where the anchor holds no generation of it and
     /// its ledger holds no entry, the anchor moves to its first generation. Where the anchor holds
-    /// one, nothing changes, as at a restart.
+    /// one, nothing changes, as at a restart. It holds the space's place to write throughout, as a
+    /// write does, so that a write of this machine waits for it.
     ///
     /// # Errors
     ///
@@ -60,6 +61,7 @@ impl<S: Ledger, A: Anchor> Machine<S, A> {
     /// no generation of a space whose ledger holds entries, since no generation is the machine's to
     /// guess. Neither moves the anchor.
     pub async fn make(&self) -> Result<(), Failed> {
+        let writing = self.writing().await;
         let space = &self.setting.space;
         let anchored = self.anchor.read().await.map_err(Failed::Store)?;
         if anchored.generations.contains_key(space) {
@@ -77,7 +79,7 @@ impl<S: Ledger, A: Anchor> Machine<S, A> {
             ..Advance::default()
         };
         self.anchor.advance(first).await.map_err(Failed::Store)?;
-        self.forget();
+        self.forget(&writing);
         Ok(())
     }
 

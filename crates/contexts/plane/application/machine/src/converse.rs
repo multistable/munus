@@ -31,10 +31,11 @@ pub(crate) static UNASSERTED: Attributes = Attributes::new();
 pub(crate) const ROUNDS: usize = 16;
 
 /// The most times an act is decided, or a read made, again from the time, the head having moved
-/// under it. Each move is another writer's step landing first, so a call that loses a round
-/// against a dozen writers at once loses the next most of the time: against twelve senders at
-/// once, 16 tries left one act in six without an answer and 64 one in six hundred, in the same
-/// time for them all, since each try spent here spares its caller a pause and a call again.
+/// under it. Each move is another writer's step landing first: in one process a write waits for
+/// the one before it (`Machine::writers`), so only a writer of another process, or another machine on the same store, moves the
+/// head under a write; a read waits for none, and any writer moves the head under it. Against
+/// twelve senders at once, before writes waited, 16 tries left one act in six without an answer and
+/// 64 one in six hundred.
 pub(crate) const AGAIN: usize = 64;
 
 /// Returns what a call answers once the head moved under it [`AGAIN`] times in a row: the store's
