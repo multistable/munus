@@ -45,7 +45,7 @@ use store::{Anchor, Beside, Keep, Ledger};
 
 use crate::admit::step::{over, recorded};
 use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
-use crate::machine::{Failed, Machine};
+use crate::machine::{Failed, Machine, Writing};
 use crate::spell;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -65,8 +65,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         happened: &D::Happened,
     ) -> Result<Heard, Failed> {
         for _ in 0..AGAIN {
+            let writing = self.writing().await;
             let kept = match self.decided::<D>(acting, happened).await {
-                Ok(decided) => self.keep_decided(decided).await,
+                Ok(decided) => self.keep_decided(&writing, decided).await,
                 Err(halt) => Err(halt),
             };
             if let Some(heard) = settled(kept)? {
@@ -104,14 +105,18 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// Keeps what was heard of a signal decided, then commits what followed on its way, and gives
     /// what was heard, a cursor at the position the plane holds after it.
-    pub(crate) async fn keep_decided(&self, decided: Decided<'_>) -> Result<Heard, Halt> {
+    pub(crate) async fn keep_decided(
+        &self,
+        writing: &Writing<'_>,
+        decided: Decided<'_>,
+    ) -> Result<Heard, Halt> {
         let Decided {
             mut heard,
             mut asking,
             known,
         } = decided;
         self.keep(&mut heard, &mut asking).await?;
-        self.follow(&heard, &mut asking, &known).await?;
+        self.follow(writing, &heard, &mut asking, &known).await?;
         Ok(heard)
     }
 
@@ -120,6 +125,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// stands without the other.
     pub(crate) async fn keep_card(
         &self,
+        writing: &Writing<'_>,
         decided: Decided<'_>,
         says: Option<&str>,
     ) -> Result<Heard, Halt> {
@@ -132,13 +138,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             })),
         ) = (says, &decided.heard.kept)
         else {
-            return self.keep_decided(decided).await;
+            return self.keep_decided(writing, decided).await;
         };
         let (about, kept) = ((Signal::Card, registration), *kept);
         let value = spell::door::carded(card, says);
         let mut asking = decided.asking;
         self.keep_door(&mut asking, about, kept, value).await?;
-        self.follow(&decided.heard, &mut asking, &decided.known)
+        self.follow(writing, &decided.heard, &mut asking, &decided.known)
             .await?;
         Ok(decided.heard)
     }
@@ -319,6 +325,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// that step, over the turn its decider was answered.
     async fn follow(
         &self,
+        writing: &Writing<'_>,
         heard: &Heard,
         asking: &mut Asking<'_>,
         known: &Answers,
@@ -334,7 +341,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if let Ok(Some(Signalled::Pull { turn: pulled, .. })) = &heard.kept {
             step.turns = vec![over(pulled, &asking.stood)];
         }
-        self.landing(asking, step).await?;
+        self.landing(writing, asking, step).await?;
         Ok(())
     }
 }
