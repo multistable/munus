@@ -43,6 +43,10 @@
       "rules": { "no-console": "off" }
     },
     {
+      "files": ["src/errors.ts"],
+      "rules": { "max-classes-per-file": "off" }
+    },
+    {
       "files": ["src/wire/**", "src/reasons.ts", "tests/examples.ts"],
       "rules": {
         "max-lines": "off",
