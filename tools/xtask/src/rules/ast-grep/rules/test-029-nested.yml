@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# TEST-029, in a TypeScript member's test file: no test but at its file's top level, as
+# a statement of its own. The stage, `TEST-016`
+# and `TEST-005` read a test as a call of `test` (or `test.skip`, `test.todo`,
+# `test.only`) standing as a statement at its file's top level, named by a
+# plain string; a test of any other shape is seen by none of them, so one
+# that never ran would be reported by nothing. ast-grep holds one rule to one
+# id, so its findings carry the lint its `metadata` names.
+id: TEST-029-nested
+language: TypeScript
+severity: error
+message: 'The test is not a statement at its file''s top level: behind a condition, in a function or a group, or within an expression, none of the stage, `TEST-016` and `TEST-005` sees it.'
+note: 'Write each test as `test("<name>", …)`, a statement at its file''s top level named by a plain string: no `describe`, `it` or subtest, and no test behind a condition or in a function.'
+files:
+  - "**/*.test.ts"
+rule:
+  kind: call_expression
+  has: { field: function, regex: '^test(\.(skip|todo|only))?$' }
+  not:
+    inside:
+      kind: expression_statement
+      inside: { kind: program }
+metadata:
+  lint: TEST-029

@@ -84,7 +84,9 @@ pub(crate) fn render(output: &Output, colour: Colour) -> Result<String, Error> {
 
 /// Returns the rendering of `event`, an event of a server's log as its line
 /// carries it, painted when `colour` is on: its name, bold, then each other
-/// field on a line of its own, indented, as an output's fields are.
+/// field on a line of its own, indented, as an output's fields are; and, where
+/// it offers next actions, as `server.ready` does, those last, written out as
+/// an output's are.
 ///
 /// # Errors
 ///
@@ -103,8 +105,11 @@ pub(crate) fn event(
         0,
         &[&painted(&escaped(name), Paint::Bold, colour)],
     );
-    for (key, value) in event.iter().filter(|(key, _)| *key != EVENT) {
+    for (key, value) in (event.iter()).filter(|(key, _)| *key != EVENT && *key != NEXT_ACTIONS) {
         field(&mut text, 1, &escaped(key), value);
+    }
+    if let Some(actions) = event.get(NEXT_ACTIONS) {
+        next(&mut text, 1, Some(actions), colour);
     }
     Ok(text)
 }
@@ -123,7 +128,7 @@ fn top(fields: &serde_json::Map<String, Value>, colour: Colour) -> String {
             _ => field(&mut text, 0, &shown, value),
         }
     }
-    next(&mut text, fields.get(NEXT_ACTIONS), colour);
+    next(&mut text, 0, fields.get(NEXT_ACTIONS), colour);
     text
 }
 
@@ -136,27 +141,27 @@ fn push(text: &mut String, depth: usize, parts: &[&str]) {
     text.push('\n');
 }
 
-/// Writes the next commands, each with its description indented below it.
-fn next(text: &mut String, next_actions: Option<&Value>, colour: Colour) {
+/// Writes the next commands at `depth`, each with its description indented below it.
+fn next(text: &mut String, depth: usize, next_actions: Option<&Value>, colour: Colour) {
     let shown = painted("next", Paint::Bold, colour);
     let actions = next_actions
         .and_then(Value::as_array)
         .filter(|actions| !actions.is_empty());
     let Some(actions) = actions else {
-        push(text, 0, &[&shown, ": none"]);
+        push(text, depth, &[&shown, ": none"]);
         return;
     };
-    push(text, 0, &[&shown, ":"]);
+    push(text, depth, &[&shown, ":"]);
     for action in actions {
         let part = |name| action.get(name).and_then(Value::as_str).unwrap_or_default();
         push(
             text,
-            1,
+            depth + 1,
             &[&painted(&escaped(part("command")), Paint::Cyan, colour)],
         );
         push(
             text,
-            2,
+            depth + 2,
             &[&painted(&escaped(part("description")), Paint::Dim, colour)],
         );
     }

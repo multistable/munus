@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# TEST-029, in a TypeScript member's test file: no `describe`, `it` or `suite`. The stage, `TEST-016`
+# and `TEST-005` read a test as a call of `test` (or `test.skip`, `test.todo`,
+# `test.only`) standing as a statement at its file's top level, named by a
+# plain string; a test of any other shape is seen by none of them, so one
+# that never ran would be reported by nothing. ast-grep holds one rule to one
+# id, so its findings carry the lint its `metadata` names.
+id: TEST-029-groups
+language: TypeScript
+severity: error
+message: 'The call is a `describe`, `it` or `suite`, whose tests none of the stage, `TEST-016` and `TEST-005` reads.'
+note: 'Write each test as `test("<name>", …)`, a statement at its file''s top level named by a plain string: no `describe`, `it` or subtest, and no test behind a condition or in a function.'
+files:
+  - "**/*.test.ts"
+rule:
+  kind: call_expression
+  has: { field: function, regex: '^(describe|it|suite)(\.(skip|todo|only))?$' }
+metadata:
+  lint: TEST-029

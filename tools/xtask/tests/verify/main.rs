@@ -25,6 +25,8 @@
 //! - what a change's tests are, and what may switch a test off: each fault
 //!   a scratch repository planted, with what nextest and ast-grep reported
 //!   for it in `cases/selection/` and `cases/pytest/`, in `selection/`;
+//! - the suite of a member in TypeScript: what Node's runner wrote of a
+//!   scratch member, in the binary `tests/typescript/`, over this fake;
 //! - any other stage: its tool's failing output, in its own tests.
 
 mod changes;

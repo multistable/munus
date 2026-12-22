@@ -30,6 +30,7 @@ use crate::retries::{self, Missed, Retries, Told};
 mod timing;
 use crate::retry::Retry;
 use crate::server::{Server, route};
+use crate::tls::{Tls, Untrustworthy};
 use crate::verdict::{Ended, Landed};
 
 /// A client of one munus server: the token and the principal it calls with, or none where its token names it, the session's own seat, and how it times and tries a call again.
@@ -148,11 +149,39 @@ impl Client {
                 server,
                 authorization,
                 principal: stated,
+                tls: Tls::default(),
             },
             principal: principal.cloned(),
             seat: None,
             retries: Retries::DEFAULT,
             told: None,
+        })
+    }
+
+    /// Returns the client, calling over `https`, trusting the certificates of the PEM bundle `pem`
+    /// alone, and not the platform's roots: an operator's own authority, or a test's.
+    ///
+    /// # Errors
+    ///
+    /// [`Untrustworthy`] where the bundle holds no certificate, or one that does not read.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::net::SocketAddr;
+    /// use munus_client::{Client, Server};
+    /// use wire::Text;
+    ///
+    /// let server: Server = "https://munus.example".parse()?;
+    /// let client = Client::new(server, "dev_0123", &Text::new("ana")?)?;
+    /// assert!(client.trusting(b"no certificate").is_err());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn trusting(self, pem: &[u8]) -> Result<Self, Untrustworthy> {
+        let tls = Tls::bundle(pem)?;
+        Ok(Self {
+            stated: Stated { tls, ..self.stated },
+            ..self
         })
     }
 
@@ -399,8 +428,7 @@ impl Client {
             let within = (connected, answer.saturating_add(left));
             async move {
                 let request = stated.request(&path, body.to_owned())?;
-                let (status, asked, answer) =
-                    attempt::exchange(&stated.server, request, within).await?;
+                let (status, asked, answer) = attempt::exchange(stated, request, within).await?;
                 attempt::answered(status, &answer).map_err(|class| Missed { class, asked })
             }
         };

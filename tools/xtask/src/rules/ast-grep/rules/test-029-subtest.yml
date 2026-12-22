@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# TEST-029, in a TypeScript member's test file: no subtest, made by a call of `test` on a
+# test's context. The stage, `TEST-016`
+# and `TEST-005` read a test as a call of `test` (or `test.skip`, `test.todo`,
+# `test.only`) standing as a statement at its file's top level, named by a
+# plain string; a test of any other shape is seen by none of them, so one
+# that never ran would be reported by nothing. ast-grep holds one rule to one
+# id, so its findings carry the lint its `metadata` names.
+id: TEST-029-subtest
+language: TypeScript
+severity: error
+message: 'The call makes a subtest, which Node reports within its test''s suite, and which none of `TEST-016` and `TEST-005` reads.'
+note: 'Write each test as `test("<name>", …)`, a statement at its file''s top level named by a plain string: no `describe`, `it` or subtest, and no test behind a condition or in a function.'
+files:
+  - "**/*.test.ts"
+# A subtest is a call of `test` on the context that Node gives a test's function, its first
+# parameter: `t.test(…)` inside `(t) => …`, `async (t) => …` or `function (t) { … }` given to a
+# call of `test` (or its `skip`, `todo`, `only`), or of a subtest. A `.test` of anything else,
+# such as a pattern's `PATTERN.test(text)`, or a callback's `(pattern) => pattern.test(text)`, is
+# no subtest. A callback's parameter that has the context's name, inside a test's function, is
+# taken for the context. A subtest of another spelling, such as one by an alias of the context or
+# in a helper, is not seen here: the stage's read of the run holds it, since every case of the
+# report that did not fail must be a test this rule's siblings read.
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: '^\w+\.test(\.(skip|todo|only))?$'
+    any:
+      - pattern: $T.test
+      - pattern: $T.test.$M
+  inside:
+    stopBy: end
+    any:
+      - kind: arrow_function
+        has: { field: parameter, pattern: $T }
+      - any:
+          - kind: arrow_function
+          - kind: function_expression
+        has:
+          field: parameters
+          has:
+            nthChild: 1
+            kind: required_parameter
+            has: { field: pattern, pattern: $T }
+    inside:
+      kind: arguments
+      inside:
+        kind: call_expression
+        has:
+          field: function
+          regex: '^(test|\w+\.test)(\.(skip|todo|only))?$'
+metadata:
+  lint: TEST-029

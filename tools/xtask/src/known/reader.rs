@@ -25,7 +25,7 @@ use crate::context::Context;
 use crate::doctor::Pinned;
 use crate::finding::{Outcome, ToolFailure, relative};
 use crate::known::branch::{LINE, at_base, batches};
-use crate::known::facts::{self, Facts, RULES};
+use crate::known::facts::{self, Facts};
 use crate::rules::parser;
 use crate::system::{Invocation, Parser, System};
 
@@ -276,7 +276,8 @@ impl<'a> Reader<'a> {
         let mut answered = BTreeMap::new();
         for batch in batches(&given, LINE) {
             let batch: Vec<String> = batch.iter().map(|copy| (*copy).to_owned()).collect();
-            let printed = run(self.context, self.system, RULES, &["--"], &batch)?;
+            let rules = facts::rules::over(&batch);
+            let printed = run(self.context, self.system, &rules, &["--"], &batch)?;
             answered.extend(facts::read(&printed));
         }
         let mut read = Vec::new();

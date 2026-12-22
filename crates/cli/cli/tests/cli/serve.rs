@@ -4,8 +4,8 @@
 //! no other user can change (`kept`), whole however starts race or are cut
 //! short (`race`), and what another user's directory, or a volume that fails
 //! a step or is full, gives (`files`); its refusals within their bound
-//! (`widest`); its events, whose rendering says what their line says; and its
-//! log, which never keeps a teller waiting on its stream (`log`).
+//! (`widest`); its events, whose rendering says what their line says; what its ready line offers
+//! next (`ready`); and its log, which never keeps a teller waiting on its stream (`log`).
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -25,6 +25,7 @@ mod files;
 mod kept;
 mod log;
 mod race;
+mod ready;
 mod widest;
 
 /// Returns the output of `munus <line>` on the program's tree, as JSON.
@@ -506,7 +507,8 @@ fn logged(event: &Event, form: Form) -> Result<String, Failed> {
 /// - each line is one line of JSON, an object whose `event` is the event's name;
 /// - each rendering is, asserted whole, the line's `event` on a line of its own, then each
 ///   other field of the line as `  key: value`, or a list as `  key:` and each of it under that
-///   as `    - value`, in the line's order.
+///   as `    - value`, in the line's order; but the ready line's next actions, last, as an
+///   output's readable form ends: `  next:`, then each command, and its description under it.
 #[test]
 fn the_rendering_of_each_event_says_what_its_line_says() -> Result<(), Failed> {
     for event in each_event()? {
@@ -519,6 +521,18 @@ fn the_rendering_of_each_event_says_what_its_line_says() -> Result<(), Failed> {
         assert_eq!(fields["event"], event.name());
         let mut said = format!("{}\n", event.name());
         for (key, value) in fields.iter().filter(|(key, _)| *key != "event") {
+            if key == "next_actions" {
+                writeln!(said, "  next:")?;
+                for one in value.as_array().ok_or("a list")? {
+                    writeln!(said, "    {}", one["command"].as_str().ok_or("a text")?)?;
+                    writeln!(
+                        said,
+                        "      {}",
+                        one["description"].as_str().ok_or("a text")?
+                    )?;
+                }
+                continue;
+            }
             let Value::Array(each) = value else {
                 writeln!(said, "  {key}: {}", value.as_str().ok_or("a text")?)?;
                 continue;

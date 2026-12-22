@@ -220,6 +220,7 @@ mod tests {
                 package("graphs", "crates/graphs/Cargo.toml"),
             ],
             models: Vec::new(),
+            node_projects: Vec::new(),
             pins: Vec::new(),
             home: "tools/xtask".to_owned(),
             change: Change::Known {

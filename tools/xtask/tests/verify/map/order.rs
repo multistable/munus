@@ -41,7 +41,7 @@ fn the_tool_s_top_level_modules_run_in_the_order_of_its_constant_which_its_table
     let read = tree::read(
         "src/lib.rs",
         Path::new(env!("CARGO_MANIFEST_DIR")),
-        &OsSystem,
+        &OsSystem::default(),
     );
     let top: BTreeSet<&str> = read
         .modules

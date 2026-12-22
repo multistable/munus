@@ -33,6 +33,10 @@ From the tree, the chart's version is `0.0.0`: the program's version has one hom
 
 The chart renders the settings into `munus.toml`, in a ConfigMap. The server's settings are mounted by `subPath`, which the kubelet never updates, and it reads them at its start alone: so its pod carries the settings' SHA-256 as `checksum/config`, and a changed setting replaces the pod. The doors' token and each Secret are mounted whole as files, never by `subPath`, so a rotated one reaches the files: the server reads the doors' token again at every bell, and the password at each new connection. The chart makes no Secret, and takes no token or password as a value.
 
+## Reaching munus from outside the cluster
+
+The chart makes a ClusterIP Service alone: it publishes no host and holds no certificate, so TLS ends at your gateway. A client outside the cluster reaches the gateway's host over `https://`. The client calls a server written `http://` only at an address of its own machine or of a private network, so a caller inside the cluster may call the Service over `http://`, as its address is private, and so may a port-forward's `http://127.0.0.1:<port>`.
+
 ## The doors' token
 
 A bell carries the server's own token, which a door verifies to know that munus rang it. The chart makes a ServiceAccount for the pods, with no role, and projects its token for `doors.token.audience` into `/etc/munus/doors/token` of the server's pod, the file `doors.token` names; the migration's pod, which rings no door, holds none. The token's `iss` is the cluster's issuer, its `aud` the audience, and its `sub` `system:serviceaccount:<namespace>:<name>`; a door checks all three against the cluster's published keys. The Kubernetes API refuses it, since its audience is not the API's.

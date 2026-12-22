@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+# `valid` must not match TEST-029-subtest, and each of `invalid` must.
+id: TEST-029-subtest
+valid:
+  - |
+    test("a plain case", () => {
+      assert.ok(true);
+    });
+  - |
+    test.skip("a skipped case", () => {
+      assert.ok(true);
+    });
+  - |
+    test.todo("a case left to do");
+  - |
+    const PATTERN = /^ok$/;
+    test("a pattern's test is no subtest", () => {
+      assert.ok(PATTERN.test("ok"));
+    });
+  - |
+    test("a pattern's test in a test that takes its context", (t) => {
+      const re = /x/;
+      assert.ok(re.test("x"));
+      t.diagnostic("read");
+    });
+  - |
+    const PATTERNS = [/^a/, /b$/];
+    test("a pattern given to a callback is no context", () => {
+      assert.ok(PATTERNS.every((pattern) => pattern.test("ab")));
+    });
+  - |
+    const PATTERNS = [/^a/, /b$/];
+    test("a pattern given to a function is no context", () => {
+      assert.ok(PATTERNS.some(function (p) { return p.test("ab"); }));
+    });
+invalid:
+  - |
+    test("with a subtest", async (t) => {
+      await t.test("inner", () => {
+        assert.ok(true);
+      });
+    });
+  - |
+    test("with a skipped subtest", async (context) => {
+      await context.test.skip("inner", () => {});
+    });
+  - |
+    test("with a subtest in a function", async function (t) {
+      await t.test("inner", () => {});
+    });
+  - |
+    test("with a subtest of a bare parameter", async t => {
+      await t.test("inner", () => {});
+    });
+  - |
+    test("with a subtest of a typed context", async (t: TestContext) => {
+      await t.test.only("inner", () => {});
+    });
+  - |
+    test("with a subtest of a subtest", async (t) => {
+      await t.test("inner", async (u) => {
+        await u.test("innermost", () => {});
+      });
+    });

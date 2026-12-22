@@ -116,7 +116,7 @@ pub fn unrun(
         .into_iter()
         .map(|case| (case.class, unparametrised(&case.name).to_owned()))
         .collect();
-    let stdout = scanned(context, system, facts::RULES, &files)?;
+    let stdout = scanned(context, system, &facts::rules::over(&files), &files)?;
     let mut found = Vec::new();
     for (file, tests) in facts::tests(&stdout) {
         let file = given(file, &files, context);

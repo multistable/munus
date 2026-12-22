@@ -219,6 +219,23 @@ pub enum Transport {
     Dropped,
     /// The whole answer did not come within the call's time.
     Late,
+    /// The server, called over `https`, is not trusted, for the cause it names, and is never
+    /// tried again: nothing was sent. A platform whose trust cannot be made, as one whose roots
+    /// cannot be read, ends so too, with the cause [`Distrust::Certificate`].
+    Untrusted {
+        /// Why it is not trusted.
+        cause: Distrust,
+    },
+}
+
+/// Why a server called over `https` is not trusted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Distrust {
+    /// Its certificate is not one the client's trust holds for its host, or no certificate can be
+    /// checked: the platform's trust could not be made.
+    Certificate,
+    /// The handshake failed otherwise, as where the server speaks no TLS.
+    Handshake,
 }
 
 impl Transport {
@@ -236,6 +253,12 @@ impl Transport {
             Self::Unconnected => "No connection was made to the server within the time to connect.",
             Self::Dropped => "The connection closed before the whole answer came.",
             Self::Late => "The whole answer did not come within the call's time.",
+            Self::Untrusted {
+                cause: Distrust::Certificate,
+            } => "The server's certificate is not one this client trusts for its host.",
+            Self::Untrusted {
+                cause: Distrust::Handshake,
+            } => "The server answered no TLS handshake this client takes.",
         }
     }
 }
@@ -270,6 +293,10 @@ pub enum Withheld {
         /// What the wire's reader said of the act.
         said: String,
     },
+    /// The server is written `http`, and its host has no address on this machine or a private
+    /// network: the call would carry its token in clear across the internet, so nothing was sent,
+    /// and no connection was made.
+    InClear,
 }
 
 impl fmt::Display for Withheld {
@@ -291,6 +318,9 @@ impl fmt::Display for Withheld {
                 wire::BODY_BOUND
             ),
             Self::Unreadable { said } => write!(formatter, "no server could read the act: {said}"),
+            Self::InClear => formatter.write_str(
+                "the server is written `http://`, and its host has no address on this machine or a private network, so its token would cross the internet in clear: write it `https://`",
+            ),
         }
     }
 }

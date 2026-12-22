@@ -17,6 +17,11 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
-    let exit = xtask::run(&args, &OsSystem, &mut io::stdout(), &mut io::stderr());
+    let exit = xtask::run(
+        &args,
+        &OsSystem::default(),
+        &mut io::stdout(),
+        &mut io::stderr(),
+    );
     ExitCode::from(exit.code())
 }

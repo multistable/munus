@@ -1028,6 +1028,16 @@
       "details": {
         "state": "How the plan stopped waiting: `passed`, `expired`, or the code its pass was refused with."
       }
+    },
+    {
+      "name": "server_untrusted",
+      "code": "generic",
+      "message": "The command did not call the server, because it cannot trust the server with the token.",
+      "causes": "`in_clear`: the server is written `http://`, and its host is on the public internet, where the token would cross in clear. `certificate`: the server's certificate is not one this machine trusts for the server's host. It was issued by an authority the machine does not trust, it is for another host, or it is out of date; or the machine's trust could not be read. `handshake`: the server at that address speaks no TLS this client does (1.2 or 1.3), as a server speaking plain HTTP there does. In each, nothing was sent. This machine trusts the authorities in the keychain on macOS, in the certificate store on Windows, and in the system bundle or `SSL_CERT_FILE` on Linux.",
+      "fix": "By `cause`: `in_clear`, name the server `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register` again; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.",
+      "details": {
+        "cause": "Why the server is not trusted with the token: `in_clear`, `certificate` or `handshake`."
+      }
     }
   ]
 }
