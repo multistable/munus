@@ -114,9 +114,20 @@ function comment(text: Value | undefined): string[] {
   return ["/**", ...lines.map((each) => each.replaceAll("*/", "*\\/")), " */"];
 }
 
+/**
+ * `value` as a literal of TypeScript, as JSON writes it but with U+2028 and U+2029 escaped: JSON
+ * leaves them bare in a string, where the compiler counts each as a line's end, and a finding on
+ * any line after it would name a line below the one a reader sees.
+ */
+function literal(value: Value | undefined): string {
+  return JSON.stringify(value ?? null)
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
+}
+
 /** `key` as a property's name: bare where it is an identifier, else quoted. */
 function property(key: string): string {
-  return /^[A-Za-z_$][\w$]*$/u.test(key) ? key : JSON.stringify(key);
+  return /^[A-Za-z_$][\w$]*$/u.test(key) ? key : literal(key);
 }
 
 /** `value` as a schema: an object, else none. */
@@ -223,11 +234,11 @@ class Module {
       return this.nameOf(ref);
     }
     if ("const" in schema) {
-      return JSON.stringify(schema["const"]);
+      return literal(schema["const"]);
     }
     const members = listOf(schema["enum"]);
     if (members !== undefined) {
-      return members.map((member) => JSON.stringify(member)).join(" | ");
+      return members.map((member) => literal(member)).join(" | ");
     }
     const branches = listOf(schema["oneOf"]) ?? listOf(schema["anyOf"]);
     if (branches !== undefined) {
@@ -261,7 +272,7 @@ class Module {
         (branch) => schemaOf(branch) !== undefined && "const" in (schemaOf(branch) ?? {}),
       )
     ) {
-      return branches.map((branch) => JSON.stringify(schemaOf(branch)?.["const"])).join(" | ");
+      return branches.map((branch) => literal(schemaOf(branch)?.["const"])).join(" | ");
     }
     const keys = [...others, ...keysOf(branches).filter((key) => !others.includes(key))];
     const kinds: string[] = [];
@@ -366,12 +377,12 @@ function models(): Map<string, string> {
 
 /** `value`, a text of the registry, as a literal of TypeScript. */
 function quoted(value: Value | undefined): string {
-  return JSON.stringify(textOf(value));
+  return literal(textOf(value));
 }
 
 /** The keys of `value`, an object of the registry, as a list of TypeScript's. */
 function keyList(value: Value | undefined): string {
-  const named = Object.keys(schemaOf(value) ?? {}).map((key) => JSON.stringify(key));
+  const named = Object.keys(schemaOf(value) ?? {}).map((key) => literal(key));
   return `[${named.join(", ")}]`;
 }
 
@@ -468,7 +479,7 @@ function examples(): string {
       lines.push(
         "",
         `// ${name}: ${shown.length} example(s).`,
-        ...shown.map((value) => `of<${type}>()(${JSON.stringify(value)});`),
+        ...shown.map((value) => `of<${type}>()(${literal(value)});`),
       );
     }
   }

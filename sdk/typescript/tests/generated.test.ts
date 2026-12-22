@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { stale } from "../gen.ts";
+import { stale, written } from "../gen.ts";
 
 /**
  * Every generated file is what the generator writes now, and none is left over.
@@ -21,4 +21,25 @@ import { stale } from "../gen.ts";
  */
 test("the types, the reasons and the examples are what the generator writes from the wire", () => {
   assert.deepEqual(stale(), []);
+});
+
+/**
+ * A generated file ends a line only where it holds a newline, as the compiler counts lines.
+ *
+ * Scenario: every file `gen.ts` writes, of which the wire's fixtures give examples holding U+2028
+ * and U+2029, which JSON leaves bare in a string and the compiler counts as a line's end.
+ *
+ * Expected behavior:
+ * - no file holds U+2028 or U+2029 bare, so that a finding of the compiler or the linter in it
+ *   names the line a reader sees.
+ */
+test("a generated file ends a line only at a newline, so that a finding names its line", () => {
+  const bare: string[] = [];
+  for (const [path, text] of written()) {
+    if (/[\u2028\u2029]/u.test(text)) {
+      bare.push(path);
+    }
+  }
+
+  assert.deepEqual(bare, []);
 });
