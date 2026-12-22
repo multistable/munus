@@ -2,14 +2,25 @@
 /**
  * An act's retry: the act's text as it was first sent, with the server, the space and the
  * principal it was sent to, its id and its digest, so that it is sent again byte for byte, under
- * its id, by this process or by a later one that reads it back (`toJSON`, `Retry.fromJSON`), in
- * the JSON the Python client's `Retry` writes and reads. It holds the act whole, the message's
- * content among it, so it is as private as the message.
+ * its id, by this process or by a later one that reads it back (`toJSON`, `Retry.fromJSON`), of
+ * this client or another. It holds the act whole, the message's content among it, so it is as
+ * private as the message.
+ *
+ * It is kept in the wire's one shape for a retry (`crates/wire/schemas/retry.v1.json`), which
+ * every client writes and reads: `server`, its URL in the one written form; `principal`, left out
+ * where none is stated; `space`; `id`; and `body`. The digest is not kept: the body gives it again,
+ * which is why `Retry.fromJSON` answers a promise. A retry an earlier client kept, with its `digest`
+ * and `principal` `null`, as the Python client of an earlier release wrote it, is read too.
  */
+
+import { digestOf } from "./digest.ts";
+import type { Fields } from "./digest.ts";
+import { written } from "./server.ts";
+import type { Retry as Shape } from "./wire/retry.ts";
 
 /** A retry's fields, as `Retry` holds them. */
 export interface Kept {
-  /** The server's URL, as the client was made with it. */
+  /** The server's URL in its one written form, `<scheme>://<host>:<port>`. */
   readonly server: string;
   /** The space it was sent in. */
   readonly space: string;
@@ -23,8 +34,8 @@ export interface Kept {
   readonly body: string;
 }
 
-/** The fields a retry is written with, `principal` `null` where none is stated. */
-const FIELDS = ["server", "space", "id", "digest", "body"] as const;
+/** The fields a retry is kept with, in their order, each a text that is not empty: `principal` is left out where none is stated. */
+const FIELDS = "`server`, `principal`, `space`, `id` and `body`";
 
 /** An act to send again exactly as it was first sent. */
 export class Retry implements Kept {
@@ -44,41 +55,71 @@ export class Retry implements Kept {
     this.body = kept.body;
   }
 
-  /** The retry as JSON gives it, to keep until it is sent again: `JSON.stringify` writes it. */
-  toJSON(): {
-    server: string;
-    space: string;
-    principal: string | null;
-    id: string;
-    digest: string;
-    body: string;
-  } {
-    const { server, space, principal, id, digest, body } = this;
-    return { server, space, principal: principal ?? null, id, digest, body };
+  /** The retry in the wire's one shape, to keep until it is sent again: `JSON.stringify` writes it. */
+  toJSON(): Shape {
+    const { server, principal, space, id, body } = this;
+    return principal === undefined
+      ? { server, space, id, body }
+      : { server, principal, space, id, body };
   }
 
   /**
-   * The retry that `text` holds, as `JSON.stringify` of a retry or the Python client's `to_json`
-   * writes it. Throws `SyntaxError` for text that is not JSON, and `TypeError` for JSON that is
-   * not a retry's, naming the field.
+   * The retry that `text` holds, as any client keeps it, or as an earlier client kept it: a field
+   * it does not know is ignored, an earlier `digest` among them, and the act's digest is made of
+   * its body. Throws `SyntaxError` for text that is not JSON, and `TypeError` for JSON that is not
+   * a retry's, naming the field: one missing or not a text, an empty text, a server that is no
+   * server's URL (saying nothing of the text), or a body that is not the act of its id; and
+   * rejects as the act's digest does for a body that holds no value or a number the wire refuses,
+   * which no client sends.
    */
-  static fromJSON(text: string): Retry {
+  static async fromJSON(text: string): Promise<Retry> {
     const read: unknown = JSON.parse(text);
     if (typeof read !== "object" || read === null || Array.isArray(read)) {
-      throw new TypeError("a retry is a JSON object of its six fields");
+      throw new TypeError(`a retry is a JSON object of its fields: ${FIELDS}`);
     }
-    const texts = FIELDS.map((name) => {
-      const value: unknown = Reflect.get(read, name);
-      if (typeof value !== "string") {
-        throw new TypeError(`a retry's \`${name}\` is a text`);
-      }
-      return value;
-    });
-    const principal: unknown = Reflect.get(read, "principal");
-    if (principal !== null && typeof principal !== "string") {
-      throw new TypeError("a retry's `principal` is a text, or `null` where none is stated");
+    const [server = "", space = "", id = "", body = ""] = (
+      ["server", "space", "id", "body"] as const
+    ).map((name) => textOf(read, name));
+    const stated: unknown = Reflect.get(read, "principal");
+    const principal =
+      stated === undefined || stated === null ? undefined : textOf(read, "principal");
+    const named = written(server);
+    if (named === undefined) {
+      throw new TypeError(
+        "a retry's `server` is no server's URL: `https://<host>[:<port>]` or `http://<host>[:<port>]`",
+      );
     }
-    const [server = "", space = "", id = "", digest = "", body = ""] = texts;
-    return new Retry({ server, space, principal: principal ?? undefined, id, digest, body });
+    const digest = await digestOf(actOf(body, id));
+    return new Retry({ server: named, space, principal, id, digest, body });
   }
+}
+
+/** The text that `read` holds as `name`; throws `TypeError`, naming the field, where it is missing, no text or empty. */
+function textOf(read: object, name: string): string {
+  const value: unknown = Reflect.get(read, name);
+  if (typeof value !== "string" || value === "") {
+    throw new TypeError(`a retry's \`${name}\` is a text that is not empty`);
+  }
+  return value;
+}
+
+/** The act that a retry's `body` is, as JSON reads it; throws `TypeError` where it is no JSON object, or an act of another id than `id`. */
+function actOf(body: string, id: string): Fields {
+  let act: unknown;
+  try {
+    act = JSON.parse(body);
+  } catch {
+    throw new TypeError("the retry's `body` is not an act: it is no JSON");
+  }
+  if (typeof act !== "object" || act === null || Array.isArray(act)) {
+    throw new TypeError("the retry's `body` is not an act: it is no JSON object");
+  }
+  const named: unknown = Reflect.get(act, "id");
+  if (named !== id) {
+    throw new TypeError(
+      `the retry's \`body\` is the act ${JSON.stringify(named) ?? "of no id"}, and its \`id\` is ${JSON.stringify(id)}`,
+    );
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an act's fields as JSON gave them, which the digest judges
+  return act as Fields;
 }

@@ -36,9 +36,13 @@ const UNTAKEN = /[\s\p{Cc}@?#\\]/u;
 const SERVER =
   "a server is `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine, its host `127.0.0.1`, `[::1]` or `localhost`, with no user, path, query or fragment: for plain `http` to another host, write `https://` or reach the server through a port-forward on this machine, as this client cannot check that an address is private";
 
-/** `server` as the URL it parses to, where it is one a client calls; else nothing. */
-function parsed(server: string): URL | undefined {
-  if (UNTAKEN.test(server) || !/^https?:\/\/[^/]+\/?$/u.test(server)) {
+/**
+ * `server` as the URL it parses to, with its port, where it is a server's URL at all: `https://` or
+ * `http://`, either in any case, a host, and a port of digits from 1 to 65535 or none, then at
+ * most a `/`, as the Rust client reads one; else nothing. What a client calls is `origin`'s.
+ */
+function spelled(server: string): { readonly url: URL; readonly port: number } | undefined {
+  if (UNTAKEN.test(server) || !/^https?:\/\/[^/]+\/?$/iu.test(server) || /:\/?$/u.test(server)) {
     return undefined;
   }
   let url: URL;
@@ -47,30 +51,41 @@ function parsed(server: string): URL | undefined {
   } catch {
     return undefined;
   }
-  const scheme = url.protocol === "https:" || (url.protocol === "http:" && HERE.has(url.hostname));
-  return scheme && url.pathname === "/" ? url : undefined;
+  if (url.pathname !== "/" || !(url.protocol === "https:" || url.protocol === "http:")) {
+    return undefined;
+  }
+  const port = url.port === "" ? (url.protocol === "https:" ? 443 : 80) : Number(url.port);
+  return port >= 1 && port <= 65_535 ? { url, port } : undefined;
 }
 
 /**
- * The origin of `server`, `<scheme>://<host>:<port>`: a URL `https://<host>[:<port>]`, port 443
- * where it names none, or `http://<host>[:<port>]` whose host parses as `127.0.0.1`, `[::1]` or
- * `localhost`, port 80 where it names none. Throws `RangeError` for any other text, and for a port
- * that is not from 1 to 65535, saying what a server is and nothing of the text, which may hold a
- * secret; and for a port that `fetch` refuses to call, naming it.
+ * `server` in its one written form, `<scheme>://<host>:<port>`, as a retry names it: the scheme
+ * and the host as the URL parses them, in lower case, and the port always, the scheme's where none
+ * is named; nothing where it is no server's URL. The wire's `fixtures/retry/servers.json` holds
+ * the spellings every client writes alike.
+ */
+export function written(server: string): string | undefined {
+  const at = spelled(server);
+  return at === undefined ? undefined : `${at.url.protocol}//${at.url.hostname}:${at.port}`;
+}
+
+/**
+ * The origin of `server`, `<scheme>://<host>:<port>`, its one written form (`written`): a URL
+ * `https://<host>[:<port>]`, port 443 where it names none, or `http://<host>[:<port>]` whose host
+ * parses as `127.0.0.1`, `[::1]` or `localhost`, port 80 where it names none. Throws `RangeError`
+ * for any other text, and for a port that is not from 1 to 65535, saying what a server is and
+ * nothing of the text, which may hold a secret; and for a port that `fetch` refuses to call,
+ * naming it.
  */
 export function origin(server: string): string {
-  const url = parsed(server);
-  const port =
-    url === undefined
-      ? 0
-      : Number(url.port === "" ? (url.protocol === "https:" ? 443 : 80) : url.port);
-  if (url === undefined || port < 1 || port > 65_535) {
+  const at = spelled(server);
+  if (at === undefined || (at.url.protocol === "http:" && !HERE.has(at.url.hostname))) {
     throw new RangeError(SERVER);
   }
-  if (BLOCKED.has(port)) {
+  if (BLOCKED.has(at.port)) {
     throw new RangeError(
-      `the port ${port} is one \`fetch\` refuses to call, as the Fetch standard blocks it: serve munus on another`,
+      `the port ${at.port} is one \`fetch\` refuses to call, as the Fetch standard blocks it: serve munus on another`,
     );
   }
-  return `${url.protocol}//${url.hostname}:${port}`;
+  return `${at.url.protocol}//${at.url.hostname}:${at.port}`;
 }

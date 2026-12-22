@@ -27,7 +27,7 @@ import { begun, cardOf, doorOf, madeAs, ruleDeclared, sendDeclared, underOf } fr
 import type { Carding, Ruling, Sending } from "./acts.ts";
 import { called, sent } from "./attempt.ts";
 import type { Calling, Reached } from "./attempt.ts";
-import { origin } from "./server.ts";
+import { origin, written } from "./server.ts";
 import { digestOfPlan, problem, sendable } from "./digest.ts";
 import type { Fields, Value } from "./digest.ts";
 import { NotTheShape, Refused, notTheShape, refused, unauthenticated } from "./errors.ts";
@@ -177,7 +177,7 @@ export class Client {
     }
     const id = named ?? `c-${minted()}`;
     const { body, digest } = sendable({ id, ...rest });
-    const where = { server: this.server, space: this.space, principal: this.principal };
+    const where = { server: this.#calling.origin, space: this.space, principal: this.principal };
     const retry = new Retry({ ...where, id, digest: await digest, body });
     return this.#kept(retry, false, options.signal);
   }
@@ -187,12 +187,15 @@ export class Client {
    * `Unsure` asks for, as often as it takes, since the act lands once. A retry may have been sent
    * before, by this client or another, so it is sent as an act that may have landed: only its
    * receipt, or the plane's refusal, makes it sure. Throws `RangeError`, before anything is sent,
-   * for a retry kept for another server, space or principal than this client's.
+   * for a retry kept for another server, by its URL in its one written form, or for another space
+   * or principal than this client's.
    */
   async again(retry: Retry, options: CallOptions = {}): Promise<Receipt> {
-    const ours = [this.server, this.space, this.principal];
+    const ours = [this.#calling.origin, this.space, this.principal];
     if (
-      [retry.server, retry.space, retry.principal].some((field, index) => field !== ours[index])
+      [written(retry.server), retry.space, retry.principal].some(
+        (field, index) => field !== ours[index],
+      )
     ) {
       throw new RangeError("a retry is sent again only to its own server, space and principal");
     }

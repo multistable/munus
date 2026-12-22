@@ -145,6 +145,15 @@ of<Wire.read.Read>()({"as":{"seat":"agent/bo"},"of":{"task":"t1"},"grade":"envel
 ({"id":"a15","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[{"kind":"message","fact":"m7"}]}) satisfies Wire.receipt.Receipt;
 of<Wire.receipt.Receipt>()({"id":"a1","digest":"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c","outcome":"admitted","opened":[{"kind":"task","fact":"t1"}],"wake":{"decision":"granted"},"signature":"a later signature"});
 
+// retry: 4 valid and 3 newer example(s).
+({"server":"http://127.0.0.1:7117","principal":"ana","space":"dev","id":"a1","body":"{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}"}) satisfies Wire.retry.Retry;
+({"server":"https://munus.example:443","space":"dev","id":"a1","body":"{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}"}) satisfies Wire.retry.Retry;
+({"server":"http://[::1]:7117","principal":"ana","space":"dev","id":"c-text","body":"{\"id\":\"c-text\",\"act\":\"send\",\"as\":{\"seat\":\"agent/ana\"},\"declared\":[\"agent/bo\",[\"deadline\",\"4102444800\"]],\"content\":{\"text\":\"é \\\" \\\\ \\u0001 \\n \u2028 😀 \"}}"}) satisfies Wire.retry.Retry;
+({"server":"http://localhost:7117","space":"desk","id":"a3","body":"{\"id\":\"a3\",\n\t\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}"}) satisfies Wire.retry.Retry;
+of<Wire.retry.Retry>()({"server":"http://127.0.0.1:1","space":"dev","principal":"ana","id":"c-crossed","digest":"sha256:791019a0e153275347772e330ea46588bd69571af7c18e701a681edd3e20905b","body":"{\"id\":\"c-crossed\",\"act\":\"send\",\"as\":{\"seat\":\"agent/ana\"},\"declared\":[\"agent/bo\",[\"deadline\",\"4102444800\"]],\"content\":{\"text\":\"é\u2028\",\"most\":9007199254740991,\"zero\":-0.0,\"nested\":[[1,[2.5,\"b\"]],[]],\"ﬁ\":\"ligature\",\"😀\":\"face\"}}"});
+of<Wire.retry.Retry>()({"server":"http://127.0.0.1:7117","space":"dev","principal":null,"id":"a1","digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","body":"{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}"});
+of<Wire.retry.Retry>()({"server":"https://munus.example:443","space":"dev","id":"a1","body":"{\"id\":\"a1\",\"act\":\"attend\",\"as\":\"owner\",\"declared\":[]}","kept_at":"1800000000"});
+
 // rung: 3 valid and 1 newer example(s).
 ({"reply":"taken"}) satisfies Wire.rung.Rung;
 ({"reply":"refused"}) satisfies Wire.rung.Rung;
