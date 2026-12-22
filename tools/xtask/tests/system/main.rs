@@ -115,17 +115,25 @@ fn a_copy_holds_the_files_named_and_nothing_else() {
 /// copied.
 ///
 /// Expected behavior:
-/// - the copy is an error, which names `b.rs`.
+/// - the copy is an error, which names `b.rs`;
+/// - every file under the test's folder can be read once the test is over, as CI keeps the build
+///   folder for later runs by reading all of it.
 #[test]
 fn a_file_that_is_there_and_cannot_be_copied_is_an_error() {
     let (tree, copy) = places("unreadable").unwrap();
     written(&tree, &["a.rs", "b.rs"]).unwrap();
-    fs::set_permissions(tree.join("b.rs"), Permissions::from_mode(0o000)).unwrap();
+    let unread = tree.join("b.rs");
+    let readable = fs::metadata(&unread).unwrap().permissions();
+    fs::set_permissions(&unread, Permissions::from_mode(0o000)).unwrap();
 
     let made = OsSystem::default().copy(&tree, &named(&["a.rs", "b.rs"]), &copy);
+    // Before any assertion, so that one that fails leaves nothing unreadable behind.
+    fs::set_permissions(&unread, readable).unwrap();
 
     let why = made.unwrap_err();
     assert!(why.starts_with("`b.rs`: "), "{why}");
+    let left = held(tree.parent().unwrap());
+    assert!(left.is_ok(), "{left:?}");
 }
 
 /// A copy that would hold nothing is an error, as a tool passes a folder with no file.
