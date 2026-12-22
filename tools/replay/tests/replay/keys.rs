@@ -16,17 +16,23 @@
 //!
 //! The driver's transcript keeps only the questions of the kinds compared here ([`compared`]),
 //! since a replay asks many more of other kinds; a test holds that it keeps each of those it is
-//! asked, and each that [`both`] answers again.
+//! asked, and each that [`both`] answers again. Beside it, the driver counts each question its
+//! deciders asked, where it answers them, and each part holds that the questions compared of each
+//! kind are those asked, take by take (`tally`), so that a question the comparison never sees,
+//! sees twice or sees at another take fails a part (`whole`). The count and the transcript share
+//! one listener, so each space a step hands back must still carry the driver's own (`made`).
 
+mod made;
 mod parts;
-
-use std::collections::BTreeMap;
+mod tally;
+mod whole;
 
 use kernel::seats::region::{covers, overlaps};
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::ledger::{Id, Keys};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::Hold;
+use made::{AS_MADE, Made, Took};
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::floor;
 use replay::form::{self, Query};
@@ -34,6 +40,7 @@ use replay::kernel::answer::{Kinds, Questioned, Transcript, counted, facts};
 use replay::kernel::{Kernel, KernelDriver};
 use replay::replay::{Replayed, vector};
 use serde_json::{Map, Value};
+use tally::{Tallies, Variants};
 
 /// The facts of a space as the keys find them: each with its id, the hold it is where it is one,
 /// and its keys.
@@ -64,25 +71,43 @@ struct Agreeing {
     transcript: Transcript,
     /// The keys of the space the reads since the last step were asked of, once one asked.
     keyed: Option<Keyed>,
-    /// How many questions of each kind were answered both ways.
-    asked: BTreeMap<&'static str, usize>,
+    /// How it was made: as [`AS_MADE`] makes it, but in the tests that hold that a fault between
+    /// the driver and the comparison fails a part.
+    made: Made,
+    /// What [`Made::alter`] held back from the last take.
+    held: Questioned,
+    /// The vector it replays, by its name.
+    vector: String,
+    /// How many steps of the vector it has taken.
+    steps: usize,
+    /// Whether a space of the vector no longer carries its listener.
+    deaf: bool,
+    /// Each vector whose space stopped carrying its listener, and after which step, in words.
+    unheard: Vec<String>,
+    /// Each kind the keys answer again, by its name and its variant.
+    variants: Variants,
+    /// How many questions of each kind were asked, and answered both ways.
+    tallies: Tallies,
     /// Each difference, in words.
     differences: Vec<String>,
 }
 
 impl Agreeing {
-    /// Puts the keys' answer to each question of `asked` beside the driver's, from `keyed`.
-    fn agree(&mut self, keyed: &Keyed, asked: &[(Question, Answers)]) {
-        for (question, answers) in asked {
-            let Some((name, by_keys, by_driver)) = both(keyed, question, answers) else {
-                continue;
-            };
-            *self.asked.entry(name).or_default() += 1;
-            if by_keys != by_driver {
-                self.differences.push(format!(
-                    "{question:?}: the keys answer {by_keys:?}, the driver {by_driver:?}"
-                ));
-            }
+    /// The agreeing driver, made as `made` says.
+    fn made(made: Made) -> Self {
+        Self {
+            driver: KernelDriver,
+            transcript: Transcript::listening(made.kinds),
+            keyed: None,
+            made,
+            held: Questioned::new(),
+            vector: String::new(),
+            steps: 0,
+            deaf: false,
+            unheard: Vec::new(),
+            variants: tally::variants(),
+            tallies: Tallies::new(),
+            differences: Vec::new(),
         }
     }
 }
@@ -91,7 +116,7 @@ impl Driver for Agreeing {
     type State = Kernel;
 
     fn new(&mut self, settings: &Map<String, Value>) -> Result<Built<Kernel>, Fault> {
-        self.keyed = None;
+        (self.keyed, self.steps, self.deaf) = (None, 0, false);
         Ok(listened(self.driver.new(settings)?, &self.transcript))
     }
 
@@ -101,15 +126,16 @@ impl Driver for Agreeing {
         input: &Map<String, Value>,
     ) -> Result<Built<(Kernel, Observation)>, Fault> {
         let keyed = self.keyed.take().unwrap_or_else(|| Keyed::new(&space));
-        let taken = self.driver.step(space, input);
-        self.agree(&keyed, &self.transcript.take());
+        let mut taken = self.driver.step(space, input);
+        self.take(&keyed, Took::Step);
+        self.handed(&mut taken);
         taken
     }
 
     fn read(&mut self, space: &Kernel, query: &Query) -> Result<Built<Value>, Fault> {
         let seen = self.driver.read(space, query);
         let keyed = self.keyed.take().unwrap_or_else(|| Keyed::new(space));
-        self.agree(&keyed, &self.transcript.take());
+        self.take(&keyed, Took::Read);
         self.keyed = Some(keyed);
         seen
     }
@@ -223,22 +249,31 @@ fn vectors() -> std::path::PathBuf {
 const PARTS: usize = 32;
 
 /// What a part of the floor came to: the vectors that did not pass, each answer from the keys
-/// that was not the driver's, and whether any question was answered both ways.
+/// that was not the driver's, each kind whose questions compared were not those asked, each
+/// vector whose space stopped carrying the driver's listener, and whether any question was
+/// answered both ways.
 #[derive(Debug, PartialEq, Eq)]
 struct Agreed {
     /// The names of the vectors that did not pass.
     failed: Vec<String>,
     /// Each difference, in words.
     differences: Vec<String>,
+    /// Each kind whose questions compared were not those asked, in words (`tally::miscounted`).
+    miscounted: Vec<String>,
+    /// Each vector whose space stopped carrying the driver's listener, in words.
+    unheard: Vec<String>,
     /// Whether any question was answered both ways.
     asked: bool,
 }
 
-/// A part in which every vector passed, the keys answered each question as the driver did, and
+/// A part in which every vector passed, the keys answered each question as the driver did, each
+/// question asked of their kinds was compared once, each space carried the driver's listener, and
 /// some question was asked.
 const AGREED: Agreed = Agreed {
     failed: Vec::new(),
     differences: Vec::new(),
+    miscounted: Vec::new(),
+    unheard: Vec::new(),
     asked: true,
 };
 
@@ -260,27 +295,32 @@ fn agree_over(part: usize) -> Agreed {
     let share = (floor::shares(&weighed(), PARTS).into_iter())
         .nth(part)
         .unwrap_or_default();
-    let mut agreeing = Agreeing {
-        driver: KernelDriver,
-        transcript: Transcript::listening(by_keys),
-        keyed: None,
-        asked: BTreeMap::new(),
-        differences: Vec::new(),
-    };
+    replayed(&share, AS_MADE).0
+}
+
+/// Replays the vectors `names` on the agreeing driver made as `made` says, and says what it came
+/// to, with how many questions of each kind were asked and compared.
+fn replayed(names: &[impl AsRef<str>], made: Made) -> (Agreed, Tallies) {
+    let mut agreeing = Agreeing::made(made);
     let mut failed = Vec::new();
-    for name in share {
+    for name in names {
+        let name = name.as_ref();
+        name.clone_into(&mut agreeing.vector);
         let path = vectors().join(format!("{name}.jsonl"));
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         let replayed = form::read(&text).map(|read| vector(&mut agreeing, &read));
         if !matches!(replayed, Ok(Replayed::Passed { .. })) {
-            failed.push(name);
+            failed.push(name.to_owned());
         }
     }
-    Agreed {
+    let agreed = Agreed {
         failed,
         differences: agreeing.differences,
-        asked: agreeing.asked.values().sum::<usize>() > 0,
-    }
+        miscounted: tally::miscounted(&agreeing.tallies),
+        unheard: agreeing.unheard,
+        asked: agreeing.tallies.values().any(|tally| tally.compared > 0),
+    };
+    (agreed, agreeing.tallies)
 }
 
 /// The parts hold every vector of the floor, each once, and none is empty.
