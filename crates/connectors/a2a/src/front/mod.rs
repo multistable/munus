@@ -41,7 +41,7 @@ use self::munus::{Away, Missed, Munus, Says, says};
 use self::state::State;
 use crate::Agent;
 
-pub use start::{policy, reached};
+pub use start::{policy, reached, reached_by};
 
 /// The program's front: what [`cli::main`] hands each start of `munus front`.
 #[derive(Clone, Copy, Debug, Default)]

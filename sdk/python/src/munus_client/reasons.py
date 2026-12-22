@@ -383,7 +383,7 @@ REASONS: dict[str, Reason] = {
         "door_unreachable",
         "invalid_input",
         "The door names a URL at which the plane never rings a bell.",
-        "Open the door again at an `http` URL with no user or password, at a public address or one the server's `doors.allow` names; for a door inside the server's network, ask whoever runs the server to name its range there.",
+        "Open the door again at an `https` URL with no user or password, or in `http` within a range the server's `doors.allow` names; for a door inside its network, ask whoever runs the server to name the range there.",
         ("url", "why"),
     ),
     "token_refused": Reason(

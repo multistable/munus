@@ -72,61 +72,37 @@ mod tests {
     use crate::server::Server;
 
     /// An address of this machine or of a private network is private, and one of the internet is
-    /// not, an IPv4 address written inside IPv6 judged as the IPv4 address it is.
+    /// not, row by row as the server's egress names them, an IPv4 address written inside IPv6
+    /// judged as the IPv4 address it is.
     ///
-    /// Scenario: loopback of both kinds, an address of each IPv4 private range and of its ends, of
-    /// the shared range, link-local of both kinds, unique-local, and a private IPv4 address written
-    /// inside IPv6; then a public IPv4 address, the addresses just past the private and the shared
-    /// ranges, IPv6's documentation range, a public IPv4 address written inside IPv6, and one of
-    /// NAT64's prefix; and the IPv6 forms that carry a private IPv4 address, of 6to4, Teredo and
-    /// IPv4-compatible, the unspecified address, and multicast of both kinds.
+    /// Scenario: each row of the egress's table, `private.txt`, an address and its verdict:
+    /// loopback, the private, shared and link-local ranges, unique-local, IPv4 inside IPv6; then
+    /// the internet's addresses, the documentation's, the special ranges, multicast, and the IPv6
+    /// forms of NAT64, 6to4, Teredo and IPv4-compatible that carry an IPv4 address.
     ///
     /// Expected behavior:
-    /// - each of the first eleven is private;
-    /// - each of the last twelve is not.
+    /// - the table has its 52 rows;
+    /// - each address is judged as its row says.
     #[test]
     fn an_address_of_this_machine_or_a_private_network_is_private_and_one_of_the_internet_is_not() {
-        let private_ones = [
-            "127.0.0.1",
-            "::1",
-            "10.0.0.1",
-            "172.16.0.1",
-            "172.31.255.255",
-            "192.168.1.1",
-            "100.64.0.1",
-            "169.254.1.1",
-            "fe80::1",
-            "fd00::1",
-            "::ffff:10.0.0.1",
-        ];
-        let public_ones = [
-            "8.8.8.8",
-            "172.32.0.1",
-            "100.128.0.1",
-            "2001:db8::1",
-            "::ffff:8.8.8.8",
-            "64:ff9b::808:808",
-            "2002:a00:1::1",
-            "2001:0:4136:e378:8000:63bf:f5ff:fffe",
-            "::10.0.0.1",
-            "0.0.0.0",
-            "224.0.0.1",
-            "ff02::1",
-        ];
+        let rows: Vec<(&str, &str)> =
+            (include_str!("../../../utils/egress/tests/egress/private.txt").lines())
+                .filter_map(|row| row.split_once(' '))
+                .collect();
 
-        let judged = |addresses: &[&str]| -> Vec<(String, bool)> {
-            (addresses.iter())
-                .map(|address| ((*address).to_owned(), private(address.parse().unwrap())))
-                .collect()
-        };
+        let judged: Vec<(&str, &str)> = (rows.iter())
+            .map(|(address, _)| {
+                let verdict = if private(address.parse().unwrap()) {
+                    "private"
+                } else {
+                    "not"
+                };
+                (*address, verdict)
+            })
+            .collect();
 
-        let expected = |addresses: &[&str], is: bool| -> Vec<(String, bool)> {
-            (addresses.iter())
-                .map(|address| ((*address).to_owned(), is))
-                .collect()
-        };
-        assert_eq!(judged(&private_ones), expected(&private_ones, true));
-        assert_eq!(judged(&public_ones), expected(&public_ones, false));
+        assert_eq!(rows.len(), 52);
+        assert_eq!(judged, rows);
     }
 
     /// The addresses a call may connect to are chosen from the resolved list alone: for a server

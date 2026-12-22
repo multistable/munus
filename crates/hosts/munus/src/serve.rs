@@ -22,6 +22,7 @@
 mod a2a;
 mod charter;
 mod clock;
+mod doors;
 mod identity;
 mod kept;
 mod landed;
@@ -40,11 +41,9 @@ use std::time::Duration;
 use api_http::{Clock, HeldClock, Mode, Server};
 use cli::serve::settings::Mode as Moded;
 use cli::serve::{
-    Asked, Doors, Event, FILE, Identity, LOCK, Logs, Migrated, Postgres, Serve, Serving, Storage,
-    Why,
+    Asked, Event, FILE, Identity, LOCK, Logs, Migrated, Postgres, Serve, Serving, Storage, Why,
 };
 use cli::{Ahead, AheadOf, Database, Error, Unstarted};
-use door_http::{Caps, DoorHttp, Policy, Unread};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
 use listen::Stop;
@@ -230,7 +229,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         Space(Name(start.space().to_owned())),
         Principal(Name(start.owner().to_owned())),
     );
-    let door = Arc::new(rung(start.doors()).map_err(|_| Error::Unstarted(Unstarted::Unrun))?);
+    let door = Arc::new(doors::rung(start.doors())?);
     let chartering = (start.charter().names().into_iter()).map(Name).collect();
     let machine = Machine::new(store, anchor, setting)
         .nudging(seam.clone())
@@ -431,21 +430,6 @@ fn unmade(storage: &Storage, error: &store::Error) -> Error {
             kept::stepped(error, Unstarted::Unmade),
         )),
     }
-}
-
-/// Returns the door's adapter over HTTP that `doors` say: the addresses that are not public which
-/// a bell may reach, under the standard caps, each bell carrying the token in `doors`' file.
-///
-/// # Errors
-///
-/// The range that is no range, which the settings' check has refused before.
-fn rung(doors: &Doors) -> Result<DoorHttp, Unread> {
-    let allow: Vec<&str> = doors.allow.iter().map(String::as_str).collect();
-    Ok(DoorHttp::new(
-        Policy::read(&allow)?,
-        Caps::STANDARD,
-        doors.token.clone(),
-    ))
 }
 
 /// Returns the listener that `bind` gives at `address`, on `runtime`, and the port it holds.
