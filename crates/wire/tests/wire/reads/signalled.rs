@@ -8,9 +8,9 @@ use crate::derived;
 use crate::fixtures::{newer_written_back, refused, written_back, written_by_the_library};
 use crate::shapes::shape_breaks;
 
-const SIGNALLED_VALID: &str = include_str!("../../fixtures/signalled/valid.ndjson");
-const SIGNALLED_NEWER: &str = include_str!("../../fixtures/signalled/newer.json");
-const SIGNALLED_INVALID: &str = include_str!("../../fixtures/signalled/invalid.json");
+const SIGNALLED_VALID: &str = include_str!("../../../fixtures/signalled/valid.ndjson");
+const SIGNALLED_NEWER: &str = include_str!("../../../fixtures/signalled/newer.json");
+const SIGNALLED_INVALID: &str = include_str!("../../../fixtures/signalled/invalid.json");
 
 written_by_the_library!(Signalled);
 
