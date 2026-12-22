@@ -104,7 +104,10 @@ pub fn table(rows: &[Row], vectors: &[(String, BTreeSet<String>)], passes: &Pass
         let counted = count(&|held: &BTreeSet<String>| held.contains(&row.held));
         lines.push(format!("| `{}` | {} | {counted} |", row.served, row.kind));
     }
-    lines.push(format!("| every vector | | {} |", count(&|_: &BTreeSet<String>| true)));
+    lines.push(format!(
+        "| every vector | | {} |",
+        count(&|_: &BTreeSet<String>| true)
+    ));
     lines.join("\n")
 }
 

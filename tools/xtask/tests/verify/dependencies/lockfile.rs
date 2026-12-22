@@ -238,6 +238,7 @@ fn every_cargo_that_verify_starts_asserts_the_lockfile_but_those_whose_module_sa
             "cargo run --quiet --message-format json -p munus-cli --example words -- --check",
             "cargo run --quiet --message-format json -p munus-wire --example reasons -- --check",
             "cargo run --quiet --message-format json -p munus-wire --example schemas -- --check",
+            "cargo run --quiet --message-format json -p replay --example profile -- --check",
             "cargo run --quiet --message-format json -p replay --example schema -- --check",
             "cargo run --quiet --message-format json -p xtask --example copies -- --check",
             "cargo run --quiet --message-format json -p xtask --example hubs -- --check",

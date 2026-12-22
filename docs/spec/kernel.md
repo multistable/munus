@@ -933,9 +933,9 @@ Each word has one meaning in this text. Words that a section defines where it fi
 
 | Served | As | Vectors that hold it | Of them, pass against the kernel | Of them, pass through the machine |
 |---|---|---|---|---|
-| `rule` | act | 2919 | 1501 | 215 |
-| `take` | act | 2921 | 1503 | 216 |
-| `send` | act | 2467 | 1318 | 165 |
+| `rule` | act | 2926 | 1506 | 215 |
+| `take` | act | 2928 | 1508 | 216 |
+| `send` | act | 2474 | 1323 | 165 |
 | `apply` | act | 85 | 55 | 18 |
 | `answer` | act | 401 | 328 | 10 |
 | `attend` | act | 233 | 60 | 0 |
@@ -947,14 +947,15 @@ Each word has one meaning in this text. Words that a section defines where it fi
 | `cursor` | signal | 370 | 195 | 0 |
 | `door` | a registration's door | 126 | 80 | 28 |
 | `card` | a registration's card | 112 | 70 | 31 |
-| `task` | read | 1879 | 1159 | 146 |
-| `message` | read | 1882 | 1159 | 146 |
-| `seat` | read | 2920 | 1502 | 215 |
-| `head` | read | 2274 | 1199 | 146 |
-| `hold` | read | 2920 | 1502 | 215 |
+| `task` | read | 1880 | 1160 | 146 |
+| `message` | read | 1883 | 1160 | 146 |
+| `seat` | read | 2927 | 1507 | 215 |
+| `head` | read | 2275 | 1200 | 146 |
+| `hold` | read | 2927 | 1507 | 215 |
 | `card` | read | 0 | 0 | 0 |
-| `gated` | read | 749 | 75 | 6 |
-| every vector | | 2921 | 1503 | 216 |
+| `gated` | read | 756 | 80 | 6 |
+| `door` | read | 119 | 73 | 28 |
+| every vector | | 2928 | 1508 | 216 |
 
 A wait (§1.3) is served too; the kit has no step for one, so no vector holds it.
 

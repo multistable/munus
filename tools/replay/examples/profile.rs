@@ -62,15 +62,19 @@ fn run() -> Result<(Option<String>, ExitCode), Box<dyn std::error::Error>> {
         }
     };
     // jscpd:ignore-end
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
-        .canonicalize()?;
+    // each path is joined to the crate's folder in one call, so that `verify` reads it as this
+    // crate's (`tools/xtask/src/change/reads.rs`)
     let passes = Passes {
-        kernel: names(&root.join("spec/passed.txt"))?,
-        machine: names(&root.join("spec/machine-passed.txt"))?,
+        kernel: names(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/passed.txt"))?,
+        machine: names(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/machine-passed.txt"),
+        )?,
     };
-    let table = profile::table(&rows()?, &vectors(&root.join("spec/vectors"))?, &passes);
-    let page = root.join("docs/spec/kernel.md");
+    let kit = vectors(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors"))?;
+    let table = profile::table(&rows()?, &kit, &passes);
+    let page = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/spec/kernel.md")
+        .canonicalize()?;
     let text = std::fs::read_to_string(&page)
         .map_err(|error| format!("the text `{}` cannot be read: {error}", page.display()))?;
     let written = profile::place(&text, &table)?;

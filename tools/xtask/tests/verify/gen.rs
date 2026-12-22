@@ -673,7 +673,8 @@ fn gen_writes_the_table_of_words_and_names_it() {
 /// - the generator `munus-wire schemas` ran neither with `--check` nor with
 ///   `--base`;
 /// - the note of `gen` says that it ran `munus-wire reasons`, whose pages link the
-///   specification's sections, and `munus-cli` with `--check`.
+///   specification's sections, `munus-cli` and `replay profile`, whose table is in
+///   the specification, with `--check`.
 #[test]
 fn a_change_to_the_specification_alone_checks_the_words_and_not_the_wire() {
     let fake = Fake::clean().in_git("M\0docs/spec/kernel.md\0", "");
@@ -684,7 +685,7 @@ fn a_change_to_the_specification_alone_checks_the_words_and_not_the_wire() {
     assert_eq!(fake.lines(WORDS).len(), 1);
     assert!(!fake.ran(CHECK) && !fake.ran(BASE));
     assert!(note(&run.err).is_some_and(|line| {
-        line.contains("It ran `munus-wire reasons`, `munus-cli` with `--check`.")
+        line.contains("It ran `munus-wire reasons`, `munus-cli`, `replay profile` with `--check`.")
     }));
 }
 

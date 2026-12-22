@@ -8,16 +8,21 @@ use std::collections::BTreeSet;
 use replay::form;
 use replay::profile::{self, HEADER, Passes, Row};
 
-/// A vector named `name` whose steps are `steps`, each a step's line without `step`, which is
-/// numbered in order, and with `expect` as `expect` gives it, with what it holds.
+/// A vector named `name`, with what it holds, whose steps are `steps`: each its input, the
+/// fields of its line beside `step` and `expect`, and the reads it expects, numbered in order.
 fn vector(name: &str, steps: &[(&str, &str)]) -> (String, BTreeSet<String>) {
-    let mut text = format!("{{\"vector\":\"{name}\",\"settings\":{{}}}}\n");
-    for (number, (input, reads)) in steps.iter().enumerate() {
-        text.push_str(&format!(
-            "{{\"step\":{},{input},\"expect\":{{\"outcome\":\"ok\",\"entries\":[],\"reads\":[{reads}]}}}}\n",
-            number + 1
-        ));
-    }
+    let lines: Vec<String> = (steps.iter().enumerate())
+        .map(|(number, (input, reads))| {
+            format!(
+                "{{\"step\":{},{input},\"expect\":{{\"outcome\":\"ok\",\"entries\":[],\"reads\":[{reads}]}}}}",
+                number + 1
+            )
+        })
+        .collect();
+    let text = format!(
+        "{{\"vector\":\"{name}\",\"settings\":{{}}}}\n{}",
+        lines.join("\n")
+    );
     let read = form::read(&text).unwrap();
     (name.to_owned(), profile::held(&read))
 }
@@ -40,7 +45,8 @@ fn list(names: &[&str]) -> BTreeSet<String> {
 const SEND: &str = r#""do":"act","act":"send","by":"ana","as":"agent/ana","to":"agent/bo""#;
 
 /// A pull by bo, in a turn `u`, of a task.
-const PULL: &str = r#""do":"signal","signal":"pull","by":"bo","as":"agent/bo","turn":"u","fetch":["@task1"]"#;
+const PULL: &str =
+    r#""do":"signal","signal":"pull","by":"bo","as":"agent/bo","turn":"u","fetch":["@task1"]"#;
 
 /// A standing read of a task.
 const TASK: &str = r#"{"read":{"task":"@task1"},"answer":{"to":"agent/bo"}}"#;
@@ -57,10 +63,10 @@ const TASK: &str = r#"{"read":{"task":"@task1"},"answer":{"to":"agent/bo"}}"#;
 ///   `time`, `courier`, `read task`, `read head`, `read measure` and `read head of a set`, and
 ///   nothing else.
 #[test]
-fn a_vector_holds_a_thing_once_by_its_step_or_its_read_and_a_set_s_head_is_no_seat_s() {
-    let seat = r#"{"read":{"head":"agent/bo"},"answer":[]}"#;
-    let set = r#"{"read":{"head":{"set":"@set1"}},"answer":[]}"#;
-    let both = format!("{TASK},{seat}");
+fn a_vector_holds_a_thing_once_by_its_step_or_its_read_and_a_a_set_s_is_no_seat_s() {
+    let head_of_a_seat = r#"{"read":{"head":"agent/bo"},"answer":[]}"#;
+    let head_of_one_set = r#"{"read":{"head":{"set":"@set1"}},"answer":[]}"#;
+    let both = format!("{TASK},{head_of_a_seat}");
 
     let (_, held) = vector(
         "v",
@@ -71,8 +77,11 @@ fn a_vector_holds_a_thing_once_by_its_step_or_its_read_and_a_set_s_head_is_no_se
             (r#""do":"door","by":"bo","registration":"@hold1""#, ""),
             (r#""do":"card","by":"bo","registration":"@hold1""#, ""),
             (r#""do":"time","advance":10"#, ""),
-            (r#""do":"read","read":{"measure":"k","by":"f","absent":"skip"}"#, ""),
-            (r#""do":"courier""#, set),
+            (
+                r#""do":"read","read":{"measure":"k","by":"f","absent":"skip"}"#,
+                "",
+            ),
+            (r#""do":"courier""#, head_of_one_set),
         ],
     );
 
@@ -164,7 +173,10 @@ fn the_kernel_s_column_counts_the_names_on_its_list_and_the_machine_s_those_on_i
 
     assert_eq!(
         table.lines().skip(2).collect::<Vec<_>>(),
-        ["| `send` | act | 3 | 2 | 1 |", "| every vector | | 3 | 2 | 1 |"]
+        [
+            "| `send` | act | 3 | 2 | 1 |",
+            "| every vector | | 3 | 2 | 1 |"
+        ]
     );
 }
 
@@ -195,13 +207,18 @@ fn the_table_is_written_under_its_header_row_and_refused_where_the_row_is_not_on
     let cases = [
         (
             format!("a\n\n{HEADER}\n{rule}\n| old |\n| old |\n\n| H |\n|---|\n| x |\nb"),
-            Ok(format!("a\n\n{HEADER}\n{rule}\n| new |\n\n| H |\n|---|\n| x |\nb")),
+            Ok(format!(
+                "a\n\n{HEADER}\n{rule}\n| new |\n\n| H |\n|---|\n| x |\nb"
+            )),
         ),
         (
             format!("{HEADER}\n{rule}\n| old | A sentence.\nc"),
             Ok(format!("{HEADER}\n{rule}\n| new | A sentence.\nc")),
         ),
-        (format!("a\n{HEADER}\n{rule}\n| old |"), Ok(format!("a\n{table}"))),
+        (
+            format!("a\n{HEADER}\n{rule}\n| old |"),
+            Ok(format!("a\n{table}")),
+        ),
         (format!("{HEADER}\n{rule}\n\n{HEADER}\n{rule}"), refused(2)),
         ("a\n| H |\n|---|\nb".to_owned(), refused(0)),
     ];
