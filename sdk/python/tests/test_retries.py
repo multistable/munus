@@ -157,18 +157,18 @@ def test_a_retry_is_sent_again_by_a_client_of_its_server_however_either_spells_i
     the retry were made with, and withheld from a client of another.
 
     Scenario: ana sends bo a task through a proxy that loses every answer, by a client made with the
-    proxy's URL in upper case and with a last `/`; then the proxy passes answers again, and a client
-    made with the proxy's URL as it is sends again the retry, read back from its JSON; a client of
-    the server itself is given it too.
+    proxy's URL in upper case; then the proxy passes answers again, and a client made with the
+    proxy's URL and a last `/` sends again the retry, read back from its JSON; a client of the
+    server itself is given it too.
 
     Expected behavior:
-    - the retry names the proxy in its one written form;
+    - the retry, as raised and as read back, names the proxy in its one written form;
     - the second client is answered the receipt of its id;
     - the client of the server itself raises `ValueError` before sending anything.
     """
     ana, from_, to = seats
     proxy = Proxy(server.api, lose=1_000)
-    spelled = proxy.url.replace("http://", "HTTP://") + "/"
+    spelled = proxy.url.replace("http://", "HTTP://")
     try:
         with pytest.raises(Unsure) as unsure:
             Client(spelled, lambda: server.token, principal=ana, deadline=1.0, pause=0.01, longest=0.1).send(
@@ -176,13 +176,13 @@ def test_a_retry_is_sent_again_by_a_client_of_its_server_however_either_spells_i
             )
         proxy.lose = 0
         kept = Retry.from_json(unsure.value.retry.to_json())
-        receipt = Client(proxy.url, lambda: server.token, principal=ana).again(kept)
+        receipt = Client(proxy.url + "/", lambda: server.token, principal=ana).again(kept)
         with pytest.raises(ValueError, match="its own server"):
             Client(server.api, lambda: server.token, principal=ana).again(kept)
     finally:
         proxy.close()
 
-    assert kept.server == proxy.url.lower() and kept.server.count(":") == 2
+    assert unsure.value.retry.server == kept.server == proxy.url
     assert receipt["id"] == kept.id
     assert server.unattended(to) == "1"
 
