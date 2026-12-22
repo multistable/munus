@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-client (Python)"]
+text = "A Python call answered 200 with a body that is JSON but no object, a number, a text, a boolean or an array, was taken as answered: a signal, a read or `wait_changed` handed that value back, and a turn's pull or another wait raised a bare `TypeError`; each now raises `NotTheShape` of status 200 and that body, as an answer of `null` did, the call counted as having reached the server. A door whose clock gives NaN or minus infinity read every bell and wake's call as fresh, and one whose clock gives infinity read every one as stale; such a clock now raises `ValueError` naming `now`. A door's clock may give a float, as `time.time` does, and is typed so. Only another service answering in the server's place, or a caller's own broken clock, reaches either."

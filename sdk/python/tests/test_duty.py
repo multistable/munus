@@ -401,11 +401,13 @@ def answering(status: str, kind: str, body: bytes) -> bytes:
 
 
 #: What the proxy answers in place of an answer to a call it passed on, the issuer's reads that
-#: raise, and what the pull raises: a 200 holding no `pull`, and a redirect, each ending the call;
+#: raise, and what the pull raises: a 200 holding no `pull`, a 200 that is a number and no object,
+#: and a redirect, each ending the call;
 #: a 503 problem of code `transient`, tried again at a read of the issuer that raises.
 DOWN = ConnectionError("the issuer is down")
 INSTEAD = [
     pytest.param(answering("200 OK", "application/json", b"{}"), {}, KeyError, id="200-no-pull"),
+    pytest.param(answering("200 OK", "application/json", b"5"), {}, NotTheShape, id="200-a-number"),
     pytest.param(answering("302 Found", "text/plain", b""), {}, NotTheShape, id="302"),
     pytest.param(
         answering(
@@ -428,12 +430,13 @@ def test_a_pull_answered_not_its_answer_after_the_call_was_passed_on_is_owed_to_
     plane, so the pull owes what it named, whatever then ended it.
 
     Scenario: bo's turn pulls the first task through a proxy that passes the call on, then answers
-    in its place a 200 holding no `pull`, a redirect, or a 503 problem of code `transient`, after
-    which the issuer raises at its next read; the caller catches what the pull raises, and ends
-    the turn.
+    in its place a 200 holding no `pull`, a 200 of `5`, a redirect, or a 503 problem of code
+    `transient`, after which the issuer raises at its next read; the caller catches what the pull
+    raises, and ends the turn.
 
     Expected behavior:
-    - the pull raises `KeyError`, `NotTheShape`, or the issuer's error;
+    - the pull raises `KeyError`, `NotTheShape` (for the `5` and the redirect), or the issuer's
+      error;
     - the end pulls the task again and hands it back, making no cursor and no attend.
     """
     _, _, at, (task, _) = sent(held)

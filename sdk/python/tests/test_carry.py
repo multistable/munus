@@ -5,17 +5,19 @@ the carry, shows it again before its attend ends it; a carried task that has sin
 given back, is given up with nothing raised. A turn whose attend's answers were lost ends by that
 attend alone, settled through its client's `again`, whatever an earlier one raised, or at its next
 end where another client settled it, and then carries as after a clean end, its client keeping
-nothing of it; and only a turn no pull opened ends quietly where the plane does not know it."""
+nothing of it; and only a turn no pull opened ends quietly where the plane does not know it. A
+task still owed when its turn ends is carried, and a task whose read is refused stays."""
 
 from __future__ import annotations
 
+import json
 import uuid
 
 import pytest
 from turns import beside, calls, sent, through
 
-from munus_client.errors import Unsure
-from munus_client.reasons import NoSuchTurn
+from munus_client.errors import Unreachable, Unsure
+from munus_client.reasons import NoSuchTurn, TurnEnded
 
 #: More answers than a test's calls, for a proxy to lose every one.
 EVERY = 10**6
@@ -386,3 +388,80 @@ def test_an_opened_turn_the_plane_does_not_know_raises_and_one_never_opened_ends
     assert (other.opened, other.ended) == (True, False)
     assert quiet == []
     assert (never.opened, never.ended) == (False, True)
+
+
+def test_a_task_still_owed_when_its_turn_ends_is_carried(held):
+    """A task a failed pull owed is carried when the turn ends before the duty could pull it again,
+    as a task shown is.
+
+    Scenario: bo's turn pulls the first task through a proxy that loses every answer; the clock
+    then moves past the hour from that pull; the proxy passes answers, and the turn ends, its duty
+    refused `turn_ended`; bo reads the turn's carry.
+
+    Expected behavior:
+    - the end raises `TurnEnded`, and the turn says it has ended;
+    - the carry names the first task.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy, bo = through(held, at, lose=EVERY)
+    turn = bo.turn(at)
+    try:
+        with pytest.raises(Unreachable):
+            turn.pull([task])
+        held.moved(held.now() + 3_601)
+        proxy.lose = 0
+        with pytest.raises(TurnEnded):
+            turn.end()
+        carry = turn.carried()
+    finally:
+        proxy.close()
+
+    assert turn.ended
+    assert carry == [task]
+
+
+#: The wire's refusal `not_held`, as a problem's body.
+NOT_HELD = json.dumps(
+    {
+        "type": "https://w3id.org/munus/reasons/not_held",
+        "status": 409,
+        "title": "A refusal.",
+        "code": "refused",
+        "reason": "not_held",
+        "details": {},
+        "fix": "Read the server's reasons.",
+    }
+).encode()
+
+
+def test_a_carried_task_whose_read_is_refused_stays_in_the_carry(held):
+    """A carried task whose read is refused stays in the carry: the refusal says nothing of where
+    the task is.
+
+    Scenario: ana sends bo two tasks, and he takes them; his turn, through a proxy, pulls the
+    second, then the first, and returns, answering nothing; the proxy then answers the next call
+    in its place with the wire's refusal `not_held`, and bo reads the turn's carry.
+
+    Expected behavior:
+    - the carry reads the second, refused, then the first, which has ended;
+    - the carry names the second.
+    """
+    _, _, at, (first, second) = sent(held)
+    proxy, bo = through(held, at)
+    try:
+        with bo.turn(at) as turn:
+            turn.pull([second])
+            turn.pull([first])
+        proxy.instead = (
+            b"HTTP/1.1 409 Conflict\r\ncontent-type: application/problem+json\r\n"
+            + f"content-length: {len(NOT_HELD)}\r\n\r\n".encode()
+            + NOT_HELD
+        )
+        proxy.lose = 1
+        mark = len(proxy.bodies)
+        carry = turn.carried()
+    finally:
+        proxy.close()
+
+    assert calls(proxy.bodies[mark:]) == [("read", [second]), ("read", [first])]
+    assert carry == [second]
