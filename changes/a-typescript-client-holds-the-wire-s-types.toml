@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["munus-client (TypeScript)"]
-text = "A TypeScript client begins under `sdk/typescript/`, `@munus/client`: the wire's shapes as types, one module for each schema, and its reasons with each code's exit class, each generated from the wire and checked against it whenever the wire changes. It makes no call yet, and is not published."
+text = "The TypeScript client, `@munus/client` under `sdk/typescript/`, holds the wire's shapes as types, one module for each schema, and its reasons with each code's exit class, each generated from the wire and checked against it whenever the wire changes."
