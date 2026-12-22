@@ -29,7 +29,7 @@ use serde_json::Value;
 use wire::{Act, ActName, MadeAs, Text};
 
 use plane::Shared;
-pub use plane::{Answering, CARD, HOLD};
+pub use plane::{Answering, CARD, DOOR, HOLD};
 
 /// The token kept in a test world's data directory, which no line may ever carry.
 pub const TOKEN: &str = "dev_c0ffeec0ffeec0ffeec0ffeec0ffee00";

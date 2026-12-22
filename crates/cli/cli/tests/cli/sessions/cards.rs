@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaf `card`, which says what a session's address is for from a file that holds the whole
-//! card, and the read of an address's card.
+//! card, the read of an address's card, and the read of the door of a session's own registration.
 
 use munus_cli::SystemRandom;
 use munus_cli::session::Sessions;
 use serde_json::{Value, json};
 
-use super::{CARD, Failed, KEY, Place, answered};
+use super::{CARD, DOOR, Failed, KEY, Place, answered};
 
 /// Returns what `munus card <file>` answers in `place`, whose directory holds `text` at `file`.
 fn said(place: &Place, file: &str, text: &str) -> Result<Value, Failed> {
@@ -138,5 +138,29 @@ fn a_card_needs_a_hold_to_say_it_and_an_address_to_read_it() -> Result<(), Faile
     assert_eq!(read["result"], card);
     assert_eq!(read["args"], json!({ "thing": "card", "id": "agent/bo" }));
     assert_eq!(no_address["error"]["reason"], "invalid_usage");
+    Ok(())
+}
+
+/// A session reads its own registration's door by the registration's id, the hold its start
+/// answered, as the server's log line `bell.unanswered` names it; a read that names none is
+/// refused.
+///
+/// Scenario: the session `ana`, whose hold is `hold-0`; `munus read door hold-0`, then `munus read
+/// door` with no registration.
+///
+/// Expected behavior:
+/// - the read answers the door as the plane gave it, of `hold-0`;
+/// - the read of no registration is refused `invalid_usage`.
+#[test]
+fn a_session_reads_its_own_registration_s_door_by_its_id() -> Result<(), Failed> {
+    let place = Place::new("door-read")?;
+
+    let read = answered(&place.tree(&[])?, &["read", "door", "hold-0"])?;
+    let none = answered(&place.tree(&[])?, &["read", "door"])?;
+
+    let door: Value = serde_json::from_str(DOOR)?;
+    assert_eq!(read["result"], door);
+    assert_eq!(read["args"], json!({ "thing": "door", "id": "hold-0" }));
+    assert_eq!(none["error"]["reason"], "invalid_usage");
     Ok(())
 }
