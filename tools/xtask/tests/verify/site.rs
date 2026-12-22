@@ -679,6 +679,62 @@ fn doctor_finds_a_second_home_of_a_version_in_a_project_s_manifest() {
     assert_eq!((tree.exit, tree.out), (Exit::Clean, Vec::<String>::new()));
 }
 
+/// `doctor` holds the TypeScript client's promised Node to the floor's pin
+/// whole, and finds a second home in its manifest as in the others'.
+///
+/// Scenario: the client's `package.json` as the tree holds it, then with
+/// `engines.node`, at line 24, changed to `>=22.12.0`, then to `>=24.0.0`;
+/// then with `engines` removed, which leaves line 1; then with
+/// `"packageManager": "pnpm@12.26.0"` put before `"type"`, at line 11; the
+/// pin `node-floor` is 22.24.0.
+///
+/// Expected behavior:
+/// - the tree's own gives no finding, and `doctor` exits 0;
+/// - each changed range gives one `PIN-001` finding at line 24, naming the
+///   range and the floor, with the fix to set `>=22.24.0` from the pin;
+/// - with no `engines`, the finding is at line 1 and says none is stated;
+/// - `packageManager` gives the second home's finding at line 11.
+#[test]
+fn doctor_holds_the_typescript_client_s_node_to_the_floor_s_pin() {
+    const CLIENT: &str = "/r/sdk/typescript/package.json";
+    let text = include_str!("../../../../sdk/typescript/package.json");
+    let doctor = |text: &str| run("doctor", &Fake::clean().with_file(CLIENT, text));
+    let fix = "Set `engines.node` to `>=22.24.0`, from the pin `node-floor` of `[package.metadata.pins]` of `tools/xtask/Cargo.toml`; move both together.";
+
+    let tree = doctor(text);
+    assert_eq!((tree.exit, tree.out), (Exit::Clean, Vec::<String>::new()));
+    for range in [">=22.12.0", ">=24.0.0"] {
+        let moved = doctor(&text.replace("\">=22.24.0\"", &format!("\"{range}\"")));
+
+        assert_eq!(moved.exit, Exit::Findings, "{range}");
+        assert_eq!(
+            moved.out,
+            [format!(
+                "[PIN-001] sdk/typescript/package.json:24: `sdk/typescript/package.json` promises Node `{range}` in `engines.node`, where the oldest Node its suite is run on is 22.24.0. — fix: {fix}"
+            )]
+        );
+    }
+    let unstated =
+        doctor(&text.replace("  \"engines\": {\n    \"node\": \">=22.24.0\"\n  },\n", ""));
+    assert_eq!(
+        unstated.out,
+        [format!(
+            "[PIN-001] sdk/typescript/package.json:1: `sdk/typescript/package.json` is published and states no `engines.node`, the range of Node it promises its users. — fix: {fix}"
+        )]
+    );
+    let homed = doctor(&text.replacen(
+        "  \"type\": \"module\",",
+        "  \"packageManager\": \"pnpm@12.26.0\",\n  \"type\": \"module\",",
+        1,
+    ));
+    assert_eq!(
+        homed.out,
+        [
+            "[PIN-001] sdk/typescript/package.json:11: `packageManager` in `sdk/typescript/package.json` names a version of pnpm or of Node beside their one home, `[package.metadata.pins]` of `tools/xtask/Cargo.toml`. — fix: Remove `packageManager`, and move a version by changing its pin."
+        ]
+    );
+}
+
 /// `doctor` exits 2 when Node or pnpm is missing.
 ///
 /// Scenario: one of two programs is not on `PATH`, which is what varies:
