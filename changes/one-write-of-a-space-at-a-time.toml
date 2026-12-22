@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus serve", "munus-machine"]
+text = "A server writes a space one act at a time: inside one process each write waits for the one before it, first come first served, so that many senders at once are each answered at the first decision and none is decided again for another's; a read waits for none, a space waits for no other, and a caller that hangs up while it waits leaves its place. Two servers on one store still decide again where the other wrote first, as before."

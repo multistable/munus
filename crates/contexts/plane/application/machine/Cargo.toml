@@ -27,6 +27,10 @@ door.workspace = true
 identity.workspace = true
 kernel.workspace = true
 store.workspace = true
+# One write of a space at a time, first come first served and safe to drop
+# while waited on (`Machine::writers`): the `sync` feature alone, so that the
+# machine holds no runtime and no timer.
+tokio = { version = "1.54.1", default-features = false, features = ["sync"] }
 # The published language, which the machine reads an act in and answers it in.
 wire.workspace = true
 # The machine spells an entry and a fact as JSON, as the wire does.
