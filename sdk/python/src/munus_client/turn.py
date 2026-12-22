@@ -126,7 +126,7 @@ class Turn:
         reached = [False]
         try:
             kept = self.client._pull(self.seat, self.name, tasks, None, reached)
-        except Exception as error:
+        except BaseException as error:
             if reached[0] or isinstance(error, Unreachable):
                 joined(self.fetched, tasks)
                 joined(self.owed, tasks)

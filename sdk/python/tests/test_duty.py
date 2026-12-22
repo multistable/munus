@@ -320,6 +320,35 @@ def test_a_pull_whose_answer_was_lost_then_whose_issuer_raises_is_owed_to_the_du
     assert not turn.ended
 
 
+def test_a_pull_whose_answer_was_lost_then_interrupted_is_owed_to_the_duty(held):
+    """An interrupt ends a call as any error does: a pull whose earlier attempt may have reached the
+    plane owes what it named, though an interrupt ended it.
+
+    Scenario: bo's turn pulls the first task through a proxy that loses the first answer; the
+    issuer raises `KeyboardInterrupt` at the next read; the caller catches it, and ends the turn.
+
+    Expected behavior:
+    - the pull raises that very interrupt;
+    - the end pulls the task again and hands it back, making no cursor and no attend.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=1)
+    stopped = KeyboardInterrupt()
+    bo = beside(held, proxy, at, minting(held, {2: stopped}))
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(KeyboardInterrupt) as raised:
+            turn.pull([task])
+        mark = len(proxy.bodies)
+        handed = turn.end()
+    finally:
+        proxy.close()
+
+    assert raised.value is stopped
+    assert [shown["task"] for shown in handed] == [task]
+    assert calls(proxy.bodies[mark:]) == [("pull", [task])]
+
+
 def test_a_pull_whose_answer_was_lost_then_answered_401_twice_is_owed_to_the_duty(held):
     """A pull owes what it named once an attempt of it may have reached the plane, whatever then
     ended the call: so too a second 401.
@@ -378,30 +407,30 @@ def test_a_pull_refused_after_an_attempt_whose_answer_was_lost_is_owed_to_the_du
     assert [(shown["task"], shown["message"]["text"]) for shown in handed] == [(first, "first")]
 
 
-def test_a_pull_whose_issuer_raises_before_anything_is_sent_owes_nothing(held):
-    """A pull that sent nothing fetched nothing, and owes nothing.
+@pytest.mark.parametrize("down", [ConnectionError("the issuer is down"), KeyboardInterrupt()])
+def test_a_pull_whose_issuer_raises_before_anything_is_sent_owes_nothing(held, down):
+    """A pull that sent nothing fetched nothing, and owes nothing, an interrupt as any error.
 
-    Scenario: bo's issuer raises at its first read, then gives the server's own token; his turn
-    pulls the first task through a proxy, and ends.
+    Scenario: bo's issuer raises a `ConnectionError`, or a `KeyboardInterrupt`, at its first read,
+    then gives the server's own token; his turn pulls the first task through a proxy, and ends.
 
     Expected behavior:
-    - the pull raises the issuer's error, and the proxy passed no call;
+    - the pull raises that very error, and the proxy passed no call;
     - the end makes the attend alone, and the turn has ended.
     """
     _, _, at, (task, _) = sent(held)
     proxy = Proxy(held.api, lose=0)
-    down = ConnectionError("the issuer is down")
     bo = beside(held, proxy, at, minting(held, {1: down}))
     try:
         turn = bo.turn(at)
-        with pytest.raises(ConnectionError):
+        with pytest.raises(type(down)) as raised:
             turn.pull([task])
         passed = len(proxy.bodies)
         handed = turn.end()
     finally:
         proxy.close()
 
-    assert passed == 0
+    assert raised.value is down and passed == 0
     assert handed == []
     assert calls(proxy.bodies) == [("attend", [turn.name])]
     assert turn.ended
