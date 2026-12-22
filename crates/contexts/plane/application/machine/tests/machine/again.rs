@@ -10,6 +10,7 @@
 mod blocks;
 mod faulted;
 mod overtaken;
+mod placed;
 mod queued;
 
 use std::collections::BTreeMap;
