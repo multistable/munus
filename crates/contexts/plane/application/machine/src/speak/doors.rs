@@ -7,8 +7,9 @@
 //! the seat it reads as by; another reader stops as not built, with the projection's reason,
 //! whether or not a door is there (`kernel::project::door`). What waits behind it is munus's own
 //! read, made once the projection has shown the door: the tasks waiting under the registration's
-//! region, from one read by overlap of regions, and the last hand ended at each of its keys, from
-//! one read by the start of their key. Neither grows with what it finds, and nothing is kept.
+//! region, from one read by overlap of regions, and the last hand ended at each key where one of
+//! them waits, from one read by the ids of those keys' rows, asked together. The first is sized by
+//! what waits, the second by the keys it waits at, and nothing is kept.
 
 use kernel::project::{self, Read, Seen as Shown};
 use kernel::saying::task;
@@ -19,12 +20,11 @@ use kernel::shape::ledger::Time;
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::{Hold, Seat};
 use kernel::shape::task::Task;
-use store::{Anchor, Beside, By, Ledger};
+use store::{Anchor, Beside, Ledger};
 use wire::{DoorSeen, DoorState, Natural, Open, Text};
 
 use crate::converse::{AGAIN, Conversed, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
-use crate::spell::{self, door::Row};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Returns what `read`, a read of a registration's door made by `acting`, shows in the wire's
@@ -100,16 +100,20 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .get::<kind::Under>(&region)
             .cloned()
             .unwrap_or_default();
-        let start = spell::door::ended_start(&registration);
-        let mut ended = Vec::new();
-        for row in self.rows(&mut asking, By::Begins(start)).await? {
-            if let Row::Ended(last) = spell::door::read_row(&row.written)
-                .map_err(|spell::Unread(what)| Halt::fault(format!("a row reads as {what}")))?
-                && last.door.registration == registration
-            {
-                ended.push(last);
-            }
+        let mut keys: Vec<(kernel::shape::ledger::Id, Seat)> = (under.iter())
+            .map(|found| (registration.clone(), task::to(found).clone()))
+            .collect();
+        keys.sort_unstable();
+        keys.dedup();
+        let asked: Vec<Question> = keys.iter().cloned().map(Question::Keyed).collect();
+        self.gather(&mut asking, &asked.iter().collect::<Vec<_>>())
+            .await?;
+        for question in &asked {
+            self.answer(&mut asking, question, &mut known).await?;
         }
+        let ended: Vec<Ended> = (keys.iter())
+            .filter_map(|key| known.get::<kind::Keyed>(key).cloned().flatten())
+            .collect();
         let behind = Behind::of(&hands, &under, &ended, now);
         seen(&hands, (wait, carries), &behind)
             .map(Some)
@@ -117,14 +121,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-/// What waits behind a door, by its keys: how many tasks, since when the oldest, the attempt its
-/// keys have come to and when the next falls due.
+/// What waits behind a door, by its keys: how many tasks, since when the oldest, the attempt
+/// reached at the keys where they wait and when the next falls due.
 struct Behind {
     /// How many tasks wait at a key it still serves.
     waiting: usize,
     /// How long the oldest of them has been open.
     oldest: Option<Time>,
-    /// The attempt its keys have come to.
+    /// The attempt reached at the keys where a task waits.
     attempt: u32,
     /// When a key's next attempt first falls due.
     next: Option<Time>,
@@ -132,9 +136,10 @@ struct Behind {
 
 impl Behind {
     /// Returns what waits behind a door whose hands are `hands`, of `under`, the tasks waiting
-    /// under its registration's region, where `ended` holds the last hand ended at each of its
-    /// keys, at `now`: a key where it said `gone` hands nothing more, so what waits there is left
-    /// out (§8.4, rules 2, 4 and 9).
+    /// under its registration's region, where `ended` holds the last hand ended at each key where
+    /// one of them waits, at `now`: a key where it said `gone` hands nothing more, so what waits
+    /// there is left out, and the attempt is of the keys where a task waits (§8.4, rules 2, 4 and
+    /// 9).
     fn of(hands: &Hands, under: &[Task], ended: &[Ended], now: Time) -> Self {
         let last = |key: &Seat| ended.iter().find(|last| last.key == *key);
         let served: Vec<&Task> = (under.iter())
@@ -142,9 +147,7 @@ impl Behind {
             .collect();
         let started = |found: &&Task| task::envelope(found).lifetime.started;
         let oldest = (served.iter().map(started).min()).map(|at| Time(now.0.saturating_sub(at.0)));
-        let ran_out = (ended.iter()).filter(|last| {
-            last.reply.is_none() && served.iter().any(|found| *task::to(found) == last.key)
-        });
+        let ran_out = (ended.iter()).filter(|last| last.reply.is_none());
         let attempt = (hands.outstanding.iter().map(|hand| hand.attempt))
             .chain(ran_out.map(|last| last.attempt))
             .max()
