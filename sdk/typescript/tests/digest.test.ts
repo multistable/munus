@@ -503,7 +503,6 @@ function holding(held: unknown): Act {
  * What the digest makes of `act`: refused with `TypeError`; or its digest, which is that of what
  * `JSON.stringify` sends for it, read back; or a digest of something else, which no act may have.
  */
-// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's act as its type gives it, whose open arms the rule reads as mutable
 async function sent(act: Act): Promise<string> {
   let digest: string;
   try {
@@ -698,4 +697,72 @@ test("a number past the limit in what the act states is named before one in a fi
   const refused = await rejection(() => digestOf(act));
 
   assert.equal(refused.details["said"], past(String(2 ** 62)));
+});
+
+/**
+ * The digest is of the value as it was when it was asked: the value is read once, before the
+ * digest awaits anything, so a change made on the next line is not in it.
+ *
+ * Scenario: the digest of an act whose content and capacity are objects is asked, and on the next
+ * line both are changed; then the digest of a plan is asked, and its form changed on the next line;
+ * each is compared with the digest of an untouched copy of the first state.
+ *
+ * Expected behavior:
+ * - each answers the digest of the value as it was when asked.
+ */
+test("a digest is of the value as it was asked, whatever changes after", async () => {
+  const content = { text: "first" };
+  const capacity = { lock: 1 };
+  const act = {
+    id: "c-1",
+    act: "send",
+    as: { seat: "agent/ana" },
+    declared: ["agent/bo"],
+    content,
+    capacity,
+  };
+  const form = { steps: ["one"] };
+
+  const asked = digestOf(act);
+  content.text = "second";
+  capacity.lock = 2;
+  const plan = digestOfPlan(form);
+  form.steps.push("two");
+
+  const first = { ...act, content: { text: "first" }, capacity: { lock: 1 } };
+  assert.equal(await asked, await digestOf(first));
+  assert.equal(await plan, await digestOfPlan({ steps: ["one"] }));
+});
+
+/**
+ * An act that is not an object has no digest: it is refused with `TypeError`, naming what was
+ * given and that an act is an object, as the digest's other refusals say what they found.
+ *
+ * Scenario: the digest of a list, a text, a number, a boolean and `null`, each given as an act.
+ *
+ * Expected behavior:
+ * - each is refused, saying `act` has no digest, what it is, and that an act is an object.
+ */
+test("an act that is not an object has no digest, naming what it is", async () => {
+  const given: readonly unknown[] = [[1, 2], "send", 1, true, null];
+
+  const refusals = await Promise.all(
+    given.map(async (act) => {
+      try {
+        // @ts-expect-error -- an act that is not an object, as a caller without types may give one (TS2345)
+        await digestOf(act);
+        return "hashed";
+      } catch (error) {
+        return error instanceof TypeError ? error.message : String(error);
+      }
+    }),
+  );
+
+  assert.deepEqual(refusals, [
+    "`act` has no digest: it is a list, and an act is an object.",
+    "`act` has no digest: it is a text, and an act is an object.",
+    "`act` has no digest: it is a number, and an act is an object.",
+    "`act` has no digest: it is a boolean, and an act is an object.",
+    "`act` has no digest: it is `null`, and an act is an object.",
+  ]);
 });

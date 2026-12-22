@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client (TypeScript)"]
+text = "The TypeScript client calls munus on this machine: it sends, takes, answers, refuses, releases, registers, rules and attends, pulls, opens a door, states a card, and reads a task, a message, a hold and a card. An act carries one id and the bytes its digest was made of, and a call fails with one of five errors, each with its `kind`, `why` and `fix`, an act that may have landed holding its retry. Its token is read at every attempt, and a server is `http://` on this machine alone. `@munus/client/serve` starts `munus serve` for a test. It is not published."

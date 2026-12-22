@@ -4,10 +4,13 @@
  * build as the registry would hold it, in a folder of its own outside the member, then judges the
  * packed tarball: publint, on its fields and files; attw, under `--profile esm-only`, on whether its
  * types resolve as its code does; no dependency at run time in `package.json`; and a consumer,
- * `tests/consumer/`, compiled against the unpacked package under each of its two configurations,
- * the compiler's defaults but `strict`, and the strictest, each with the package's declarations
- * checked. `tests/consumer/deep.ts` holds a deep import that the package's exports refuse, by a
- * directive that is itself an error where the import resolves.
+ * `tests/consumer/`, compiled against the unpacked package under each of its three
+ * configurations, each with the package's declarations checked. The main entry is compiled under
+ * the compiler's defaults but `strict`, and under the strictest, each with no types of Node's, as
+ * code that runs where `fetch` does finds it; `./serve`, which runs on Node alone, under the
+ * strictest with Node's types, linked from the member's install. `tests/consumer/deep.ts` holds a
+ * deep import that the package's exports refuse, by a directive that is itself an error where the
+ * import resolves.
  *
  * Run from `sdk/typescript`: `node check.ts`. It prints one line for each fault,
  * `<path>:<line>: <checker>: <message>`, the path from the member, and exits 1 where it printed
@@ -15,7 +18,16 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 
@@ -27,8 +39,15 @@ const HERE: string = import.meta.dirname;
 /** The member's programs, by their path in its install. */
 const LINKED: string = join(HERE, "node_modules", ".bin");
 
-/** The consumer's two configurations, each compiled. */
-const CONSUMERS: readonly string[] = ["tsconfig.default.json", "tsconfig.strictest.json"];
+/** The consumer's three configurations, each compiled: two of the main entry, and `./serve`'s. */
+const CONSUMERS: readonly string[] = [
+  "tsconfig.default.json",
+  "tsconfig.strictest.json",
+  "tsconfig.serve.json",
+];
+
+/** Node's types, which `./serve`'s configuration reads: the member's, by their path in its install. */
+const NODE_TYPES: string = join("node_modules", "@types", "node");
 
 /** The resolutions that `--profile esm-only` leaves unjudged: a package that is ESM alone. */
 const UNJUDGED: ReadonlySet<string> = new Set(["node10", "node16-cjs"]);
@@ -205,6 +224,8 @@ function consumed(folder: string, tarball: string): string[] {
   for (const file of readdirSync(source)) {
     copyFileSync(join(source, file), join(consumer, file));
   }
+  mkdirSync(join(consumer, "node_modules", "@types"));
+  symlinkSync(realpathSync(join(HERE, NODE_TYPES)), join(consumer, NODE_TYPES), "dir");
   // A path from the consumer: one of its files, or one of the package's declarations, said at
   // the module of `src/` it declares, whose lines its declaration does not keep.
   const place = (path: string, line: number): Place => {
