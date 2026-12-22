@@ -11,6 +11,7 @@
 | a public item's use | its doc comment's `# Examples`, run as a doc test | `crates/wire/src/exit.rs` |
 | the program as a reader meets it | the host's tests, against snapshots | `crates/hosts/munus/tests/munus/main.rs` |
 | a model's | `tests/test_<concern>.py` in the model | `models/reference/tests/test_switches.py` |
+| the TypeScript client's | `tests/<module>.test.ts`, each test a top-level `test(` of `node:test`, with no `describe`; assertions from `node:assert/strict` | `sdk/typescript/tests/generated.test.ts` |
 
 A binary's `main.rs` opens with a `//!` block that says what the binary
 holds, then its `mod` lines. When a module of a binary
@@ -36,7 +37,10 @@ failure reads as the claim that broke:
   in `tools/xtask/tests/verify/guides.rs`;
 - a model's test opens with `test_` and the rule's name in the
   specification: `test_c1_two_overlapping_exclusive_claims`, in
-  `models/reference/tests/test_switches.py`.
+  `models/reference/tests/test_switches.py`;
+- a TypeScript test's name is the sentence in plain words, a string:
+  `the types, the reasons and the examples are what the generator writes from the wire`,
+  in `sdk/typescript/tests/generated.test.ts`.
 
 Never a name that says nothing (`works`, `basic`, `test_1`), and never two
 claims joined where two tests would each fail alone. The same sentence opens

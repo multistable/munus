@@ -9,7 +9,7 @@ description: >-
   reports TEST-002, TEST-005, TEST-016, TEST-017, TEST-027, TEST-028,
   TEST-029, [rewrite] or a failing test.
 metadata:
-  globs: "crates/**/tests/** crates/**/src/**/tests.rs tools/**/tests/** tools/xtask/src/rules/ast-grep/tests/** models/**/tests/**"
+  globs: "crates/**/tests/** crates/**/src/**/tests.rs tools/**/tests/** tools/xtask/src/rules/ast-grep/tests/** models/**/tests/** sdk/typescript/tests/**/*.ts"
 ---
 
 # Writing tests

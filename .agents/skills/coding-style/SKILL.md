@@ -1,15 +1,16 @@
 ---
 name: coding-style
 description: >-
-  How Rust and Python are written here: modules and sizes, closed sums,
-  failure as a value, suppressions, ports as one value, the one output,
-  doc comments, names and messages, and what speed and a bound cost. Use
-  when planning, writing or reviewing code under crates/, tools/ or
-  models/, before the first edit of a .rs or .py file, or when verify
-  reports a finding of Clippy, rustdoc, STRUCT-001, STRUCT-006,
-  LINTS-002, PORT-001, SUM-001 or OUT-001.
+  How Rust, Python and TypeScript are written here: modules and sizes,
+  closed sums, failure as a value, suppressions, ports as one value, the
+  one output, doc comments, names and messages, and what speed and a bound
+  cost. Use when planning, writing or reviewing code under crates/,
+  tools/, models/ or sdk/typescript/, before the first edit of a .rs, .py
+  or .ts file, or when verify reports a finding of Clippy, rustdoc, the
+  TypeScript compiler, oxlint, STRUCT-001, STRUCT-006, LINTS-002,
+  PORT-001, SUM-001 or OUT-001.
 metadata:
-  globs: "crates/**/*.rs tools/**/*.rs models/**/*.py"
+  globs: "crates/**/*.rs tools/**/*.rs models/**/*.py sdk/typescript/**/*.ts"
 ---
 
 # Coding style
@@ -41,18 +42,19 @@ well. Load only the reference that the task touches.
 | writing a doc comment, a comment, a name, or the message of a finding | [`words.md`](references/words.md) |
 | making something faster, reading the store in a loop, or setting a bound | [`speed.md`](references/speed.md) |
 | changing a model under `models/` | [`python.md`](references/python.md) |
+| changing the TypeScript client under `sdk/typescript/` | [`typescript.md`](references/typescript.md) |
 
 ## Where each rule is stated, and what holds it
 
 | Rule | Stated in | Held by | Reference |
 |---|---|---|---|
-| sizes of a file, a function, a folder | the root hub | `STRUCT-001`, `clippy::too_many_lines`, `STRUCT-006` | `modules.md` |
-| a closed sum is matched in full | the root hub | `clippy::wildcard_enum_match_arm`, `SUM-001` in the kernel | `sums-and-failure.md` |
+| sizes of a file, a function, a folder | the root hub | `STRUCT-001`, `clippy::too_many_lines`, `STRUCT-006`; in TypeScript, oxlint's `max-lines` and `max-lines-per-function` | `modules.md` |
+| a closed sum is matched in full | the root hub | `clippy::wildcard_enum_match_arm`, `SUM-001` in the kernel; in TypeScript, `switch-exhaustiveness-check` | `sums-and-failure.md` |
 | no panic, no `unsafe` | the root hub | `[workspace.lints]` of the root `Cargo.toml` | `sums-and-failure.md` |
-| a suppression names its lint and its reason | the root hub; `tools/AGENTS.md` | `clippy::allow_attributes`, `LINTS-002`, `KNOWN-001` | `sums-and-failure.md` |
+| a suppression names its lint and its reason | the root hub; `tools/AGENTS.md` | `clippy::allow_attributes`, `LINTS-002`, `KNOWN-001`; in TypeScript, `ban-ts-comment` and an unused directive (`oxlint`, TS2578) | `sums-and-failure.md` |
 | ports arrive as one value | the root hub | `PORT-001` | `ports-and-output.md` |
 | the clock is a parameter, nothing sleeps | the root hub | the disallowed methods of `clippy.toml` | `ports-and-output.md` |
-| nothing prints but the one output | the root hub; `crates/cli/AGENTS.md` | `OUT-001`, `clippy::print_stdout`, `clippy::print_stderr` | `ports-and-output.md` |
+| nothing prints but the one output | the root hub; `crates/cli/AGENTS.md` | `OUT-001`, `clippy::print_stdout`, `clippy::print_stderr`; in TypeScript, `no-console` | `ports-and-output.md` |
 | every public item is documented | `[workspace.lints]` of the root `Cargo.toml` | `missing_docs`, the rustdoc lints | `words.md` |
 | a finding's form and its words | `tools/AGENTS.md` | the tests of `tools/xtask/src/finding.rs` | `words.md` |
 | a model is a pure state machine | `models/AGENTS.md` | each model's tests | `python.md` |
