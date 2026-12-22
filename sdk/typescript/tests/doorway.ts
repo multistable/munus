@@ -8,7 +8,6 @@
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { setTimeout as slept } from "node:timers/promises";
 
 import type { Client } from "../src/client.ts";
 import type { Served } from "../src/serve.ts";
@@ -32,7 +31,7 @@ export interface Doorway {
   readonly rung: readonly Rang[];
   /** Each status answered, in the same order. */
   readonly answered: readonly number[];
-  /** The first `count` that came, once they have, within ten seconds. */
+  /** The first `count` that came, once they have: the runner's own timeout ends a test that waits on more. */
   bells(count: number): Promise<readonly Rang[]>;
   /** Stops answering. */
   close(): Promise<void>;
@@ -75,22 +74,18 @@ export async function doorway(handler: Handler): Promise<Doorway> {
     rung,
     answered,
     bells: async (count) => {
-      const { promise, resolve, reject } = Promise.withResolvers<readonly Rang[]>();
+      const { promise, resolve } = Promise.withResolvers<readonly Rang[]>();
       const woken = (): void => {
         if (rung.length >= count) {
           resolve(rung.slice(0, count));
         }
       };
-      const late = setTimeout(() => {
-        reject(new Error(`${rung.length} bell(s) came, not ${count}`));
-      }, 10_000);
       waiting.add(woken);
       woken();
       try {
         const came = await promise;
         return came;
       } finally {
-        clearTimeout(late);
         waiting.delete(woken);
       }
     },
@@ -128,18 +123,22 @@ export async function opened(
 }
 
 /**
- * Returns once `as`'s `task` reads `taken`, within ten seconds: munus records a door's `taken`
- * once the door has answered, so a pull made as the answer goes can come before it.
+ * Returns once `as`'s `task` reads `taken`: munus records a door's `taken` once the door has
+ * answered, so a pull made as the answer goes can come before it. Each time it reads otherwise,
+ * it waits for the task to change past what it read, a wait the server holds; under a held clock
+ * that wait ends at a change alone, so nothing here counts on time.
  */
 export async function taken(client: Client, as: string, task: string): Promise<void> {
-  const deadline = Date.now() + 10_000;
-  // oxlint-disable-next-line no-await-in-loop -- each read waits on the one before
-  while ((await client.readTask(as, task)).task?.position !== "taken") {
-    if (Date.now() > deadline) {
-      throw new Error(`the task does not read taken: ${task}`);
+  let seen = (await client.readTask(as, task)).task;
+  while (seen?.position !== "taken") {
+    const read = { joined: seen?.joined_messages?.length ?? 0, position: seen?.position ?? "" };
+    // oxlint-disable-next-line no-await-in-loop -- each wait starts from the read before it
+    const waited = await client.waitChanged(as, task, { ...read, seconds: 60 });
+    if (waited.waited !== "changed") {
+      throw new Error(`the task did not move from ${read.position}: ${task}`);
     }
-    // oxlint-disable-next-line no-await-in-loop -- the reads are spaced
-    await slept(10);
+    // oxlint-disable-next-line no-await-in-loop -- each read follows the change it waited for
+    seen = (await client.readTask(as, task)).task;
   }
 }
 

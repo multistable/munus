@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  DoorRefused,
   MunusError,
   NotTheShape,
   Refused,
@@ -16,6 +17,7 @@ import {
   Unreachable,
   Unsure,
   UnseenTasks,
+  doorRefused,
   notTheShape,
   refused,
   unauthenticated,
@@ -181,13 +183,13 @@ test("each failure is one of five kinds, and says what happened and what to do a
  * Each kind's predicate knows its errors, of this copy of the package or another, and no other
  * kind's.
  *
- * Scenario: an error of each of the five kinds the client makes itself, a turn's end that handed
- * back tasks among them, and an error of another copy of the package for each, marked as this
- * package marks its errors and holding its kind.
+ * Scenario: an error of each of the six kinds the client makes itself, a turn's end that handed
+ * back tasks and a door's refusal among them, and an error of another copy of the package for
+ * each, marked as this package marks its errors and holding its kind.
  *
  * Expected behavior:
- * - `unsure`, `unauthenticated`, `notTheShape`, `unreachable` and `unseenTasks` each answer true for
- *   the two of their kind, and false for every other.
+ * - `unsure`, `unauthenticated`, `notTheShape`, `unreachable`, `unseenTasks` and `doorRefused` each
+ *   answer true for the two of their kind, and false for every other.
  */
 test("each kind's predicate knows its errors, whichever copy of the package made them", () => {
   const mine = [
@@ -199,6 +201,7 @@ test("each kind's predicate knows its errors, whichever copy of the package made
       new Client({ server: "http://127.0.0.1:7117", token: () => "" }).turn("agent/bo"),
       [],
     ),
+    new DoorRefused("bell", "unsigned", "the bell's bearer token is not one this door lets in"),
   ];
   const theirs = mine.map((error) =>
     Object.defineProperty(
@@ -207,15 +210,16 @@ test("each kind's predicate knows its errors, whichever copy of the package made
       { value: true },
     ),
   );
-  const predicates = [unsure, unauthenticated, notTheShape, unreachable, unseenTasks];
+  const predicates = [unsure, unauthenticated, notTheShape, unreachable, unseenTasks, doorRefused];
 
   const answers = predicates.map((known) => [...mine, ...theirs].map((error) => known(error)));
 
   assert.deepEqual(answers, [
-    [true, false, false, false, false, true, false, false, false, false],
-    [false, true, false, false, false, false, true, false, false, false],
-    [false, false, true, false, false, false, false, true, false, false],
-    [false, false, false, true, false, false, false, false, true, false],
-    [false, false, false, false, true, false, false, false, false, true],
+    [true, false, false, false, false, false, true, false, false, false, false, false],
+    [false, true, false, false, false, false, false, true, false, false, false, false],
+    [false, false, true, false, false, false, false, false, true, false, false, false],
+    [false, false, false, true, false, false, false, false, false, true, false, false],
+    [false, false, false, false, true, false, false, false, false, false, true, false],
+    [false, false, false, false, false, true, false, false, false, false, false, true],
   ]);
 });

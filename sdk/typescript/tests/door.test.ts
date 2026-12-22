@@ -121,9 +121,10 @@ test("a bell that passes the checks answered taken hands the task to the runtime
   try {
     const [runtime, region] = await opened(server(), door);
     const task = fact(await ana.send(seat, `${region}/k1`, "status?"));
+    const taking = taken(ana, seat, task);
     await server().moved(moment);
     const [rang] = await door.bells(1);
-    await taken(ana, seat, task);
+    await taking;
     await runtime.turn(`${region}/k1`).run(async (turn) => {
       shown = (await turn.pull([task])).shown[0]?.message.text;
       await turn.answer(task, "done");
