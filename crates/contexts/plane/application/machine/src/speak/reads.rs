@@ -16,7 +16,9 @@
 //! (§3.3); an address's card is the machine's own read, which the projection has no part in
 //! (`speak/cards.rs`), so it is shown whatever its read is made as; a gated act is shown to its
 //! author alone, with its plan and what its act said (`speak/planned.rs`), as the kernel decides,
-//! and another seat reads a plan as no such act, as the kernel answers it (§5, §8.1); a read of a set, which the wire's `Seen` names no word for in this version, stops as not
+//! and another seat reads a plan as no such act, as the kernel answers it (§5, §8.1); a
+//! registration's door is shown to its registrant alone, as the kernel decides, with what waits
+//! behind it (`speak/doors.rs`); a read of a set, which the wire's `Seen` names no word for in this version, stops as not
 //! built before anything is read, and so does a wait on one. A wait on a message is answered each
 //! task it opened that the waiter sees (§4.7), and a wait says which message is a task's answer as
 //! a read of the task does. A wait on its waiter's own seat is answered `waiting` once a task waits
@@ -77,7 +79,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if let Named::Set(_) = &of {
             return Err(Failed::NotBuilt(
                 "the wire's `Seen` names a task, a message, a seat, a seat's head, a hold, a \
-                 gated act or an address's card; a set is a later version's"
+                 gated act, a registration's door or an address's card; a set is a later \
+                 version's"
                     .to_owned(),
             ));
         }
@@ -85,6 +88,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if let Some(seat) = seat {
             let now = self.seat_now(&acting, &reading, &seat, Order::Head).await?;
             return Ok(now.map(Seen::Seat));
+        }
+        if let (Thing::Door(_), Reading::Seat(read)) = (&read.of, &reading) {
+            return Ok(self.door_seen(&acting, read).await?.map(Seen::Door));
         }
         match self.sight(&acting, &reading).await {
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => Ok(None),
@@ -348,6 +354,9 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
     if let Thing::Gated(gated) = thing {
         return Ok(Named::Gated(id(gated)));
     }
+    if let Thing::Door(registration) = thing {
+        return Ok(Named::Door(id(registration)));
+    }
     if let Thing::Card(_) = thing {
         return Err(Failed::NotBuilt(
             "a wait names a message, a task or a set (§1.3), and never an address's card"
@@ -355,8 +364,8 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
         ));
     }
     Err(Failed::NotBuilt(format!(
-        "the machine reads a task, a message, a set, a seat, a seat's head, a hold, a gated act or \
-         an address's card from the wire, and no other thing: {thing:?}"
+        "the machine reads a task, a message, a set, a seat, a seat's head, a hold, a gated act, \
+         a registration's door or an address's card from the wire, and no other thing: {thing:?}"
     )))
 }
 

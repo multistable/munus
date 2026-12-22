@@ -86,7 +86,7 @@
       "description": "The name of a wait's answer, as `waited` spells it."
     },
     "Seen": {
-      "description": "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated` or `nothing`.",
+      "description": "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated`, `door` or `nothing`.",
       "anyOf": [
         {
           "oneOf": [
@@ -177,6 +177,18 @@
             {
               "type": "object",
               "properties": {
+                "door": {
+                  "$ref": "#/$defs/DoorSeen"
+                }
+              },
+              "required": [
+                "door"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
                 "nothing": {
                   "$ref": "#/$defs/NothingSeen"
                 }
@@ -203,6 +215,7 @@
                 "hold",
                 "card",
                 "gated",
+                "door",
                 "nothing"
               ]
             }
@@ -1036,6 +1049,105 @@
           "const": "owner"
         }
       ]
+    },
+    "DoorSeen": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/OpenDoorState",
+          "description": "Whether its last hand was answered: `present`, or `unreached` from a hand that ran out unanswered until the door next replies (§8.4, rule 8)."
+        },
+        "outstanding": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]*)$",
+                "maxLength": 20
+              }
+            ],
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "Its hands awaiting a reply, in the order handed, each a pair of its task's id and the attempt it belongs to (§8.4, rules 4 and 9)."
+        },
+        "wait": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The seconds a hand waits for a reply (§8.4, rule 2)."
+        },
+        "push": {
+          "type": "boolean",
+          "description": "Whether its hands carry the task's content: true for a push, false for a bell (§8.4, rule 1)."
+        },
+        "waiting": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many tasks wait under its registration to be handed at a key it still serves, its hands outstanding among them, those set aside and those at a key where it said `gone` not (§8.4, rules 2 and 4)."
+        },
+        "oldest": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many seconds, by the store's clock, the oldest of those has been open; absent where none waits (§4.2)."
+        },
+        "attempt": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The attempt reached at the keys where a task waits, since their last reply: the highest of its hands outstanding and of those keys' last hand that ran out; `0` where no such key has gone unanswered, as once the task that waited there is taken, though the door may still read `unreached` (§8.4, rules 4 and 9)."
+        },
+        "next": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When a key's next attempt first falls due, in seconds of the store's time since 1970, as a bell's `counts_until` is; absent where no key waits on the schedule of retries (§8.4, rule 9)."
+        }
+      },
+      "required": [
+        "state",
+        "outstanding",
+        "wait",
+        "push",
+        "waiting",
+        "attempt"
+      ],
+      "description": "What a door's registrant sees of its door (§8.4; §13, the read `{door}`): whether its last hand was answered, its hands outstanding, its wait, and the tasks waiting behind it, how long the oldest has been open, the attempt reached at the keys where they wait and when the next falls due."
+    },
+    "OpenDoorState": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DoorState"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "DoorState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "present",
+          "description": "It replied to its last hand, or none has run out unanswered."
+        },
+        {
+          "type": "string",
+          "const": "unreached",
+          "description": "Its last hand ran out unanswered, and it has not replied since."
+        }
+      ],
+      "description": "Whether a door's last hand was answered (§8.4, rule 8; §13, the read `{door}`)."
     },
     "NothingSeen": {
       "type": "object",

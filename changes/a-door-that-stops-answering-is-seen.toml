@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "munus read", "munus-wire", "read.v1", "seen.v1", "munus-client"]
+text = "A door that stops answering is seen. Each bell that gets no reply is a line of the server's log, `bell.unanswered`, never folded: the door's `registration`, the `task`, its `attempt` at its key, `why`, in the port's words (`status`, with the status, `timed_out`, `unreached`, `too_large`, `broken`) or the server's (`garbled`, `late`), and `next`, when the key is next tried, in the store's seconds since 1970. Its registrant reads the door by the registration's id, `munus read door <registration>` or the API's read `{\"door\": \"<registration>\"}`: §13's `state`, `outstanding`, `wait` and `push`, then how many tasks wait behind it, how long the oldest has been open, the attempt reached at the keys where they wait and when the next falls due. Another seat's read is refused `not_built`, door or no door, and the owner reads nothing there. The doors page says what each line means and what to do."

@@ -31,7 +31,7 @@ use crate::space::{Store, World, agent, answered, declare, lines, principal, sen
 mod answered;
 mod blocked;
 mod capped;
-mod doors;
+pub(crate) mod doors;
 mod left;
 mod many;
 mod prefixed;

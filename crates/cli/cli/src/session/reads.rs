@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaves that write nothing a retry keeps: `cursor`, the signal that reports a task shown;
 //! `card`, the signal that says what the session's address is for (`reads/card.rs`); `read`, of a
-//! task, a message, the session's seat or its head, an address's card or a gated act, a plan's
-//! read offering its apply while it waits (`reads/gated.rs`), made as the session's
+//! task, a message, the session's seat or its head, an address's card, a gated act, a plan's
+//! read offering its apply while it waits (`reads/gated.rs`), or the door of the session's own
+//! registration, made as the session's
 //! seat or, with `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names
 //! has ended, or, for `seat`, until a task waits at the session's seat, or its seconds have passed,
 //! then a read of the answer that ended it (`reads/said.rs`); a wait on a message leads with the
@@ -127,13 +128,13 @@ fn cursor() -> Result<Command, Error> {
 /// Returns the leaf `read`.
 fn read() -> Result<Command, Error> {
     let properties = json!({
-        "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, a hold its principal holds, whose incarnation a replica presents to join it, an address's card, what it says it is for, or a gated act of the seat's own, a plan among them, and what it holds.", "enum": ["task", "message", "seat", "head", "hold", "card", "gated"] },
-        "id": text("The task's id, for a read of a task; the message's, the hold's or the gated act's, for a read of one, as the plane names it; the address, `<role>/<key>`, for a read of its card."),
+        "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, a hold its principal holds, whose incarnation a replica presents to join it, an address's card, what it says it is for, a gated act of the seat's own, a plan among them, and what it holds, or the door of the session's own registration, what waits behind it and when it is next tried.", "enum": ["task", "message", "seat", "head", "hold", "card", "gated", "door"] },
+        "id": text("The task's id, for a read of a task; the message's, the hold's or the gated act's, for a read of one, as the plane names it; the address, `<role>/<key>`, for a read of its card; the registration's id, for a read of its door: the `hold` that `munus register` answers, and the `registration` that the server's log line `bell.unanswered` names."),
         "as": { "description": "`owner`, for a read made as the scope's owner.", "enum": ["owner"] }
     });
     declared(
         ("read", Effect::Read),
-        "Reads a task, a message and what it says, the session's seat, its head, a hold it holds, an address's card or a gated act; `--as owner` reads as the scope's owner.",
+        "Reads a task, a message and what it says, the seat, its head, a hold it holds, an address's card, a gated act or its door; `--as owner` reads as the scope's owner.",
         "munus read <thing> [<id>] [--as <as>]",
         (properties, &["thing"]),
         (serde_json::from_str(wire::SEEN_SCHEMA)?, READS),
@@ -145,6 +146,7 @@ fn read() -> Result<Command, Error> {
             "munus read hold hold-1",
             "munus read card agent/bo",
             "munus read gated gated-act-1",
+            "munus read door hold-1",
         ],
         &[
             (Reason::Unavailable, "munus read task task-lost"),
@@ -198,11 +200,14 @@ pub(super) fn task_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value
 }
 
 /// Reads what `read` reads: `task <id>`, `message <id>`, `hold <id>`, `card <seat>`, `gated <id>`,
-/// `seat` or `head`.
+/// `door <registration>`, `seat` or `head`.
 fn thing_words(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
     let thing = |thing: &str| ("thing".to_owned(), Value::from(thing));
     match words {
-        [one @ ("task" | "message" | "hold" | "card" | "gated"), id] => Ok(Map::from_iter([
+        [
+            one @ ("task" | "message" | "hold" | "card" | "gated" | "door"),
+            id,
+        ] => Ok(Map::from_iter([
             thing(one),
             ("id".to_owned(), Value::from(*id)),
         ])),
@@ -380,6 +385,7 @@ fn made(session: &Session, args: &Map<String, Value>) -> Result<Read, crate::Una
         "hold" => Thing::Hold(text(&arg(args, "id"))?),
         "card" => Thing::Card(text(&arg(args, "id"))?),
         "gated" => Thing::Gated(text(&arg(args, "id"))?),
+        "door" => Thing::Door(text(&arg(args, "id"))?),
         "head" => Thing::Head(seat.clone()),
         _ => Thing::Seat(seat.clone()),
     };

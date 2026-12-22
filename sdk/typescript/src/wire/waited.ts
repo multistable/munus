@@ -32,9 +32,9 @@ export type WaitedName = "ended" | "asked" | "waiting" | "changed" | "not_ended"
 
 /**
  * What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`,
- * `hold`, `card`, `gated` or `nothing`.
+ * `hold`, `card`, `gated`, `door` or `nothing`.
  */
-export type Seen = SeenTask | SeenMessage | SeenSeat | SeenHead | SeenHold | SeenCard | SeenGated | SeenNothing | { [key: string]: unknown; task?: never; message?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; nothing?: never; };
+export type Seen = SeenTask | SeenMessage | SeenSeat | SeenHead | SeenHold | SeenCard | SeenGated | SeenDoor | SeenNothing | { [key: string]: unknown; task?: never; message?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; door?: never; nothing?: never; };
 
 export interface SeenTask {
   task: TaskSeen;
@@ -44,6 +44,7 @@ export interface SeenTask {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
   nothing?: never;
 }
 
@@ -109,6 +110,7 @@ export interface SeenMessage {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
   nothing?: never;
 }
 
@@ -150,6 +152,7 @@ export interface SeenSeat {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
   nothing?: never;
 }
 
@@ -173,6 +176,7 @@ export interface SeenHead {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
   nothing?: never;
 }
 
@@ -211,6 +215,7 @@ export interface SeenHold {
   head?: never;
   card?: never;
   gated?: never;
+  door?: never;
   nothing?: never;
 }
 
@@ -234,6 +239,7 @@ export interface SeenCard {
   head?: never;
   hold?: never;
   gated?: never;
+  door?: never;
   nothing?: never;
 }
 
@@ -275,6 +281,7 @@ export interface SeenGated {
   head?: never;
   hold?: never;
   card?: never;
+  door?: never;
   nothing?: never;
 }
 
@@ -340,6 +347,45 @@ export interface MadeAsSeat {
   seat: string;
 }
 
+export interface SeenDoor {
+  door: DoorSeen;
+  task?: never;
+  message?: never;
+  seat?: never;
+  head?: never;
+  hold?: never;
+  card?: never;
+  gated?: never;
+  nothing?: never;
+}
+
+/**
+ * What a door's registrant sees of its door (§8.4; §13, the read `{door}`): whether its last hand
+ * was answered, its hands outstanding, its wait, and the tasks waiting behind it, how long the
+ * oldest has been open, the attempt reached at the keys where they wait and when the next falls
+ * due.
+ */
+export interface DoorSeen {
+  state: OpenDoorState;
+  outstanding: (Json[])[];
+  wait: string;
+  push: boolean;
+  waiting: string;
+  oldest?: string;
+  attempt: string;
+  next?: string;
+}
+
+/**
+ * A member, or the text of a member that this version does not know.
+ */
+export type OpenDoorState = DoorState | (string & {});
+
+/**
+ * Whether a door's last hand was answered (§8.4, rule 8; §13, the read `{door}`).
+ */
+export type DoorState = "present" | "unreached";
+
 export interface SeenNothing {
   nothing: NothingSeen;
   task?: never;
@@ -349,6 +395,7 @@ export interface SeenNothing {
   hold?: never;
   card?: never;
   gated?: never;
+  door?: never;
 }
 
 /**
