@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * What a call to munus fails with, five kinds under one base, `MunusError`, whose `kind` names
+ * What a call to munus fails with, six kinds under one base, `MunusError`, whose `kind` names
  * each, so that a `switch` over it is whole: the plane's refusal, as the wire's problem says it
  * (`Refused`); an act left unsure, which hands back its retry (`Unsure`); a call the server did not
- * let in (`Unauthenticated`); an answer that is not the call's shape (`NotTheShape`); and a read
- * or a signal that came to no answer (`Unreachable`). Each says what happened, `why`, and what to
+ * let in (`Unauthenticated`); an answer that is not the call's shape (`NotTheShape`); a read or a
+ * signal that came to no answer (`Unreachable`); and a server whose certificate the runtime does
+ * not trust, to which nothing was sent (`Untrusted`). Each says what happened, `why`, and what to
  * do next, `fix`, as fields; none holds the token or the server's URL in its text. Each is known
- * by its predicate, `refused`, `unsure`, `unauthenticated`, `notTheShape` or `unreachable`, from
- * any copy of the package, which `instanceof` would not know.
+ * by its predicate, `refused`, `unsure`, `unauthenticated`, `notTheShape`, `unreachable` or
+ * `untrusted`, from any copy of the package, which `instanceof` would not know.
  *
  * A turn's end that hands back tasks its caller was never shown, as `Turn.run` tells it, is a
  * `MunusError` of a kind of its own, `UnseenTasks`, known by `unseenTasks`; so is what a door's
  * checks refuse of a bell or a wake's call, `DoorRefused`, known by `doorRefused`. No call failed,
- * so neither is one of the five.
+ * so neither is one of the six.
  */
 
 import type { Json } from "./json.ts";
@@ -26,7 +27,7 @@ import type { Shown } from "./wire/signalled.ts";
 const MARK = Symbol.for("munus.error");
 
 /**
- * The kind of an error of this package, each the kind of one class: the five a call fails with, a
+ * The kind of an error of this package, each the kind of one class: the six a call fails with, a
  * `Failure`; the kind a turn's end tells of tasks its caller was never shown; and a door's refusal.
  */
 export type Kind =
@@ -35,22 +36,23 @@ export type Kind =
   | "unauthenticated"
   | "not_the_shape"
   | "unreachable"
+  | "untrusted"
   | "unseen_tasks"
   | "door_refused";
 
 /**
- * What a call fails with: one of the five errors, a closed sum whose `kind` a `switch` names in
+ * What a call fails with: one of the six errors, a closed sum whose `kind` a `switch` names in
  * full, each arm reading its own fields.
  */
-export type Failure = Refused | Unsure | Unauthenticated | NotTheShape | Unreachable;
+export type Failure = Refused | Unsure | Unauthenticated | NotTheShape | Unreachable | Untrusted;
 
 /**
  * An error of this package: a call to munus that came to no answer of the shape it asked for, one
- * of the five kinds of a `Failure`; a turn's end that handed back tasks, `UnseenTasks`; or what a
+ * of the six kinds of a `Failure`; a turn's end that handed back tasks, `UnseenTasks`; or what a
  * door's checks refused, `DoorRefused`.
  */
 export abstract class MunusError extends Error {
-  /** Which kind it is: a `switch` over a `Failure`'s names each of the five. */
+  /** Which kind it is: a `switch` over a `Failure`'s names each of the six. */
   abstract readonly kind: Kind;
   /** What happened, in words that hold no token and no server's URL. */
   readonly why: string;
@@ -157,6 +159,23 @@ export class Unreachable extends MunusError {
 }
 
 /**
+ * A server whose certificate the runtime does not trust for its host: issued by an authority it
+ * does not trust, for another host, or out of its dates, as Node names each. The handshake ended
+ * before the request was written, so nothing was sent, and the call is not made again; an act is
+ * left unsure only where an attempt before it may have landed. `why` names Node's code. Trust is
+ * the runtime's: Node's own list of authorities and `NODE_EXTRA_CA_CERTS`.
+ */
+export class Untrusted extends MunusError {
+  readonly kind = "untrusted";
+  readonly fix: string =
+    "If your organisation issues the server's certificate, name its authority in `NODE_EXTRA_CA_CERTS` for the process; else tell whoever runs the server. Never write the server `http://`: the token would cross the network in clear.";
+
+  constructor(why: string) {
+    super(why, why);
+  }
+}
+
+/**
  * A turn's end found tasks it holds that its caller was never shown: no cursor and no `attend` were
  * made, and the turn is open. `tasks` are those tasks, now shown, each with its message.
  */
@@ -250,6 +269,11 @@ export function notTheShape(error: unknown): error is NotTheShape {
 /** Whether `error` is a read or a signal that came to no answer, `Unreachable`, of any copy. */
 export function unreachable(error: unknown): error is Unreachable {
   return marked(error, "unreachable");
+}
+
+/** Whether `error` is a server whose certificate was not trusted, `Untrusted`, of any copy. */
+export function untrusted(error: unknown): error is Untrusted {
+  return marked(error, "untrusted");
 }
 
 /** Whether `error` is a turn's end that handed back tasks, `UnseenTasks`, of any copy. */
