@@ -33,6 +33,20 @@
  * a kind not yet read. Only then is the body read, once, and its kind told by the rule of §8.4: a
  * call is an object that names `wake` and no `hand`; anything else is checked as a bell. A body
  * that cannot be read is its kind's `malformed`, from any of the three.
+ *
+ * **Where it differs from the Python client's door**, by intent; none is to be mended back:
+ *
+ * - a body is a `Uint8Array` alone, a text a `TypeError`: a decoded text is not the bytes the
+ *   digest was made of;
+ * - a `now()` that is not finite is a `RangeError`: Python's reads `NaN` as a time no bell is past,
+ *   so every stale bell would read fresh;
+ * - a count is read up to 2^53−1, where Python's bounds its digits: past it a number of JavaScript
+ *   is no longer whole, so the bound is on the value;
+ * - a header given twice is joined by `, `, as HTTP joins it, where Python's takes a `Mapping`: a
+ *   `Headers` and Node's server give both values;
+ * - a body that is not UTF-8, or starts with a byte order mark, is `malformed`, where Python's
+ *   reader detects UTF-16, UTF-32 and the mark: munus writes plain UTF-8, and the difference only
+ *   refuses.
  */
 
 import { DoorRefused } from "./errors.ts";
@@ -180,7 +194,7 @@ export function called(): string {
 }
 
 /**
- * Whether the texts `left` and `right` are the same, by an XOR fold over their bytes that reads
+ * Whether the UTF-8 bytes of the texts `left` and `right` are the same, by an XOR fold that reads
  * every byte of either at equal lengths; a length that differs is no match, and nothing throws.
  * It compares a digest, which is no secret (the header and the body are both the sender's): the
  * fold is the Python client's own care, `hmac.compare_digest`, not a boundary. The secret is the
