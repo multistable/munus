@@ -7,12 +7,20 @@
  *
  * The program is the one the caller names, else the one `MUNUS_BIN` names, which the repository's
  * stage sets to the program the workspace's tests build. The helper never chooses a port and never
- * runs the launcher of the program's npm package; it stops the program with `SIGTERM` and waits
- * for it, and ends it when the process that started it exits.
+ * runs the launcher of the program's npm package.
+ *
+ * Two things end the program: `stop()`, which sends it `SIGTERM`, waits for it and removes its
+ * folder; and a normal exit of the process that started it, which kills it and removes its folder
+ * as that process exits. Once the program is ready the helper keeps its process open no longer, so
+ * a process that never calls `stop()` still ends. A process killed by a signal runs no code as it
+ * ends, and leaves the program running: a test calls `stop()` in its `after`.
  */
 
 import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
+import { rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
+import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -22,6 +30,9 @@ import type { ClientOptions } from "./client.ts";
 
 /** The variable that names the program, as the repository's stage sets it. */
 const VARIABLE = "MUNUS_BIN";
+
+/** What a caller does where the program cannot be used. */
+const NAME_IT = `give \`serve\` the path of munus as its \`program\`, or set \`${VARIABLE}\` to it`;
 
 /** How a test's munus is started. */
 export interface ServeOptions {
@@ -54,8 +65,10 @@ export interface Served {
 
 /**
  * Starts `munus serve` in development, and answers it once it has said it is ready. Rejects with
- * an `Error` that names the two ways to give the program, where neither does; and with one that
- * names the code it ended with, where it ends, or says something else, before it is ready.
+ * an `Error` that names the two ways to give the program, where neither does; and, where the
+ * program cannot be started, ends before it is ready or says something else first, with one that
+ * names the program, the system's code or the code it ended with, and those two ways, and nothing
+ * of what it printed, having removed its folder.
  */
 export async function serve(options: ServeOptions = {}): Promise<Served> {
   const program = options.program ?? process.env[VARIABLE];
@@ -73,30 +86,45 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
   });
   const killed = (): void => {
     child.kill("SIGKILL");
+    rmSync(folder, { recursive: true, force: true });
   };
   process.once("exit", killed);
+  let unstarted: string | undefined;
   const ended = new Promise<void>((resolve) => {
     child.once("close", () => {
+      resolve();
+    });
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the error Node gives a program it could not start
+    child.once("error", (error: NodeJS.ErrnoException) => {
+      unstarted = error.code ?? error.message;
       resolve();
     });
   });
   const stop = async (): Promise<void> => {
     process.removeListener("exit", killed);
+    held(child, true);
     if (child.exitCode === null && child.signalCode === null) {
       child.kill("SIGTERM");
     }
     await ended;
     await rm(folder, { recursive: true, force: true });
   };
-  let ready: Ready;
+  let ready: Ready | string;
   try {
-    ready = await readied(child.stdout, ended);
-    // What it says after, which no one reads, never fills the pipe it writes to.
-    child.stdout.resume();
+    ready = await readied(child.stdout, ended, child);
   } catch (error) {
     await stop();
     throw error;
   }
+  if (typeof ready === "string") {
+    await stop();
+    const said = unstarted === undefined ? ready : `could not be started: ${unstarted}`;
+    throw new Error(`the program \`${program}\` ${said}: ${NAME_IT}`);
+  }
+  // What it says after, which no one reads, never fills the pipe it writes to; and the process
+  // that started it is not kept open by it.
+  child.stdout.resume();
+  held(child, false);
   return {
     ...ready,
     client: (principal, settings = {}) =>
@@ -112,6 +140,23 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
   };
 }
 
+/** Whether `child` and its output keep the process that started it open, as `keep` says. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a child process, held or let go
+function held(child: ChildProcess, keep: boolean): void {
+  const output = child.stdout;
+  if (keep) {
+    child.ref();
+    if (output instanceof Socket) {
+      output.ref();
+    }
+  } else {
+    child.unref();
+    if (output instanceof Socket) {
+      output.unref();
+    }
+  }
+}
+
 /** What the program says once it is ready. */
 interface Ready {
   readonly api: string;
@@ -120,14 +165,17 @@ interface Ready {
 }
 
 /**
- * What the first line of `output` says, which must be the event `server.ready`. Rejects where the
- * program ends first, or says something else, naming nothing of what it said, which holds a token.
+ * What the first line of `output` says, which must be the event `server.ready`; where the program
+ * ends first, or says something else, why it cannot be used, naming nothing of what it said,
+ * which holds a token.
  */
 async function readied(
   // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a stream is read, which changes it
   output: NodeJS.ReadableStream,
   ended: Promise<void>,
-): Promise<Ready> {
+  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a child process, whose end is read
+  child: ChildProcess,
+): Promise<Ready | string> {
   const lines = createInterface({ input: output });
   const next = lines[Symbol.asyncIterator]().next();
   const first = await Promise.race([
@@ -149,11 +197,15 @@ async function readied(
       return { api, a2a, token };
     }
   }
-  throw new Error(
-    first === null
-      ? "the program ended before it said it was ready"
-      : "the program's first line was not `server.ready` with its `api`, `a2a` and `token`",
-  );
+  if (first !== null) {
+    return "did not say `server.ready`, with its `api`, `a2a` and `token`, on its first line";
+  }
+  await ended;
+  const how =
+    child.exitCode === null
+      ? `by ${child.signalCode ?? "a signal"}`
+      : `with code ${child.exitCode}`;
+  return `ended ${how} before it said it was ready`;
 }
 
 /** Moves the held clock of the server `ready` to `to`, and answers the time it holds. */
