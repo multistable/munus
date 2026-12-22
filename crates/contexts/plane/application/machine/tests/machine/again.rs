@@ -4,8 +4,10 @@
 //! anchor that another writer passed; an advance the anchor refuses otherwise, and a commit the
 //! store refuses as of a stale era or as a fact made twice, which fail; and an act that stops,
 //! where the store is not the one the anchor vouches for: restored under another era, or a space
-//! the anchor holds no generation of. A call the head moves under at every try, in `overtaken`.
+//! the anchor holds no generation of. A call the head moves under at every try, in `overtaken`;
+//! the anchor written once a block, in `blocks`.
 
+mod blocks;
 mod faulted;
 mod overtaken;
 
@@ -15,7 +17,7 @@ use kernel::project::Thing;
 use kernel::shape::ledger::{Generation, Id, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::rules::{Bound, Line};
-use munus_machine::{Acted, Admission, Failed, Standing};
+use munus_machine::{Acted, Admission, BLOCK, Failed, Standing};
 use store::{Advance, Anchor, Count, Error};
 use wire::{Act, Fact, FactKind, Text};
 
@@ -168,12 +170,13 @@ fn a_sum_read_at_a_moved_head_decides_again() {
 /// An advance of the anchor that another writer passed decides the act again: the other's step
 /// has landed under it, or is landing.
 ///
-/// Scenario: as `ana` sends `status?` to `agent/bo`, another machine commits `bo`'s send of
-/// `hello` to `agent/ana`, which opens `task-1`, between her conversation and her advance of the
-/// anchor.
+/// Scenario: as `ana` sends `status?` to `agent/bo`, the space's first, another machine on the
+/// same store and anchor commits `bo`'s send of `hello` to `agent/ana`, which opens `task-1` and
+/// moves the anchor a block ahead, between her conversation and her advance of the anchor.
 ///
 /// Expected behavior:
-/// - her send lands after his, and opens `task-2`.
+/// - her send lands after his, and opens the task after the block his machine reserved, `task-65`:
+///   her machine takes what it reads of the anchor again as used, and makes no id below it.
 #[test]
 fn an_advance_another_writer_passed_decides_again() {
     let mut world = seated("passed");
@@ -201,7 +204,10 @@ fn an_advance_another_writer_passed_decides_again() {
             verdict.act.map(|entry| entry.revision.0),
             verdict.receipt.map(|receipt| receipt.refers)
         ),
-        (Ok(5), Some(Referred::One(Id("task-2".to_owned()))))
+        (
+            Ok(5),
+            Some(Referred::One(Id(format!("task-{}", BLOCK + 1))))
+        )
     );
 }
 

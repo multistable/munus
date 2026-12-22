@@ -150,7 +150,8 @@ fn an_exchange_is_said_a_line_an_act_and_its_ending_once_with_no_word_of_a_calle
 /// registers, and the server is sent `SIGTERM`.
 ///
 /// Expected behavior:
-/// - the second server's log says bo's take of its seat alone, at the revision 3.
+/// - the second server's log says bo's take of its seat alone, at the revision 3, opening
+///   `hold-65`: the ids of a kind go on past the block of 64 the first server reserved.
 #[test]
 fn a_server_that_starts_again_says_nothing_of_what_its_ledger_holds() {
     let data = missing("munus-landed-again");
@@ -177,7 +178,7 @@ fn a_server_that_starts_again_says_nothing_of_what_its_ledger_holds() {
         .unwrap();
     second.signalled("TERM").unwrap();
 
-    let taken = json!({ "as": "agent", "opened": ["hold-2"] });
+    let taken = json!({ "as": "agent", "opened": [format!("hold-{}", machine::BLOCK + 1)] });
     assert_eq!(landed(&second), [line("take", Some("r-bo"), 3, &taken)]);
 }
 
