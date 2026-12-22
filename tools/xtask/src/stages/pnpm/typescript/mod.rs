@@ -12,11 +12,11 @@
 //! `tsconfig.json`, checking alone; oxlint with its `.oxlintrc.json`, its type-aware rules on,
 //! and its type-aware linter named by its path in the install too, which oxlint would otherwise
 //! look up for itself, on `PATH` where the install has none; Prettier with its
-//! `.prettierrc.json`, listing each file it would format. Before each tool runs, the stage looks
-//! for each program it needs in the install, to name the package that brings a missing one. A
-//! tool that cannot start, one whose program the install did not link, one that ends with the
-//! code by which it says it could not do its work, or one that fails with nothing it reports as a
-//! fault, is a failed tool.
+//! `.prettierrc.json` and no `.editorconfig` of the folder or above it, listing each file it
+//! would format. Before each tool runs, the stage looks for each program it needs in the install,
+//! to name the package that brings a missing one. A tool that cannot start, one whose program the
+//! install did not link, one that ends with the code by which it says it could not do its work, or
+//! one that fails with nothing it reports as a fault, is a failed tool.
 //!
 //! The package checks, publint and attw, are not run here: `check.ts` of the member runs both,
 //! and is read where it is added.
@@ -136,9 +136,15 @@ const CHECKS: [Check; 3] = [
         }],
         args: |folder| {
             let config = folder.join(PRETTIER).to_string_lossy().into_owned();
-            ["--config", &config, "--list-different", "."]
-                .map(str::to_owned)
-                .to_vec()
+            [
+                "--config",
+                &config,
+                "--no-editorconfig",
+                "--list-different",
+                ".",
+            ]
+            .map(str::to_owned)
+            .to_vec()
         },
         read: report::prettier,
         broken: Some(report::BROKEN),

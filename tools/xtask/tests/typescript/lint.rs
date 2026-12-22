@@ -42,7 +42,7 @@ pub fn found(out: &[String]) -> Vec<String> {
 ///   `/r/sdk/typescript/node_modules/.bin/` start, by those paths: `tsc --project
 ///   /r/sdk/typescript/tsconfig.json --noEmit --pretty false`, `oxlint --config
 ///   /r/sdk/typescript/.oxlintrc.json --type-aware --format json --deny-warnings .` and
-///   `prettier --config /r/sdk/typescript/.prettierrc.json --list-different .`;
+///   `prettier --config /r/sdk/typescript/.prettierrc.json --no-editorconfig --list-different .`;
 /// - `verify --fast` finds nothing in the member.
 #[test]
 fn the_member_is_installed_from_its_lock_then_each_tool_runs_with_its_configuration_by_path() {
@@ -56,7 +56,7 @@ fn the_member_is_installed_from_its_lock_then_each_tool_runs_with_its_configurat
     let tools = [
         "tsc --project /r/sdk/typescript/tsconfig.json --noEmit --pretty false",
         "oxlint --config /r/sdk/typescript/.oxlintrc.json --type-aware --format json --deny-warnings .",
-        "prettier --config /r/sdk/typescript/.prettierrc.json --list-different .",
+        "prettier --config /r/sdk/typescript/.prettierrc.json --no-editorconfig --list-different .",
     ];
     assert_eq!(
         fake.lines("pnpm "),
@@ -228,7 +228,7 @@ fn a_file_the_formatter_would_change_is_a_finding_at_the_file() {
     assert_eq!(
         found(&run.out),
         [
-            "[prettier] sdk/typescript/src/ugly.ts:1: The file is not formatted as Prettier formats it under the member's `.prettierrc.json`. — fix: Run `node_modules/.bin/prettier --config .prettierrc.json --write src/ugly.ts` in `sdk/typescript`, and keep what it writes."
+            "[prettier] sdk/typescript/src/ugly.ts:1: The file is not formatted as Prettier formats it under the member's `.prettierrc.json`. — fix: Run `node_modules/.bin/prettier --config .prettierrc.json --no-editorconfig --write src/ugly.ts` in `sdk/typescript`, and keep what it writes."
         ]
     );
 }
@@ -368,6 +368,35 @@ fn a_linked_tool_that_cannot_start_is_a_failed_tool_and_nothing_runs_in_its_plac
         programs(&fake, "prettier"),
         ["/r/sdk/typescript/node_modules/.bin/prettier"]
     );
+}
+
+/// The formatter reads the member's configuration alone: an `.editorconfig` of the folder or
+/// above it changes nothing it finds.
+///
+/// Scenario: in git, a change of the member's `src/index.ts`; a scratch member with an
+/// `.editorconfig` that sets `root = true` and tabs, under which Prettier, run without
+/// `--no-editorconfig`, listed five files, as recorded; run with it, Prettier listed none.
+///
+/// Expected behavior:
+/// - Prettier is run with `--no-editorconfig`;
+/// - `verify --fast` finds nothing in the member.
+#[test]
+fn an_editorconfig_does_not_change_what_the_formatter_finds() {
+    let fake = member()
+        .answering(
+            "oxlint --config",
+            exits(0, include_str!("cases/oxlint/clean.txt")),
+        )
+        .answering(
+            "prettier --config /r/sdk/typescript/.prettierrc.json --list-different",
+            exits(1, include_str!("cases/prettier/editorconfig.txt")),
+        )
+        .answering("--no-editorconfig --list-different", exits(0, ""));
+
+    let run = run("verify --fast", &fake);
+
+    assert_eq!(fake.lines("--no-editorconfig").len(), 1);
+    assert_eq!(found(&run.out), Vec::<String>::new());
 }
 
 /// A diagnostic of the linter's own, under no rule, is a finding under `oxlint` at its line.

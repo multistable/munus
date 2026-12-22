@@ -219,7 +219,7 @@ registered! {
             id: "prettier",
             rule: "Every file of a TypeScript member is laid out as Prettier lays it out under the member's `.prettierrc.json`, every option of which Prettier reads.",
             reason: "so that a diff shows only what changed",
-            fix: Fix::Said("Run `node_modules/.bin/prettier --config .prettierrc.json --write .` in the member's folder, and keep what it writes."),
+            fix: Fix::Said("Run `node_modules/.bin/prettier --config .prettierrc.json --no-editorconfig --write .` in the member's folder, and keep what it writes."),
             held: &["tools/xtask/src/stages/pnpm/typescript/report.rs"],
             case: "tools/xtask/tests/typescript/lint.rs::a_file_the_formatter_would_change_is_a_finding_at_the_file",
             shown: None,

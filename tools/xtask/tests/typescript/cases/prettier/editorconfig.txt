@@ -1,0 +1,5 @@
+.oxlintrc.json
+.prettierrc.json
+package.json
+src/index.ts
+tsconfig.json
