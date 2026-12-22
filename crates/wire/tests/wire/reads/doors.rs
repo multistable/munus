@@ -88,9 +88,9 @@ fn a_door_seen_says_its_four_fields_then_what_waits_behind_it() {
     let behind = |door: &DoorSeen| {
         (
             door.waiting.get(),
-            door.oldest.as_ref().map(|oldest| oldest.get()),
+            door.oldest.as_ref().map(munus_wire::Natural::get),
             door.attempt.get(),
-            door.next.as_ref().map(|next| next.get()),
+            door.next.as_ref().map(munus_wire::Natural::get),
         )
     };
 
@@ -99,6 +99,6 @@ fn a_door_seen_says_its_four_fields_then_what_waits_behind_it() {
     assert_eq!((unreached.wait.get(), unreached.push), (30, false));
     assert_eq!(behind(unreached), (3, Some(3600), 20, Some(1_800_050_400)));
     assert_eq!(present.state, Open::Known(DoorState::Present));
-    assert!(present.outstanding.is_empty());
+    assert_eq!(present.outstanding, []);
     assert_eq!(behind(present), (0, None, 0, None));
 }
