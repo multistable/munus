@@ -234,7 +234,14 @@ def test_a_token_a_header_cannot_carry_is_refused_and_never_printed(server, seat
         "http://127.0.0.1:7117/?token=planted",
         "http://127.0.0.1:7117/#planted",
         "http://[planted",
-        "https://planted:7117",
+        "http://127.0.0.1:7117/planted",
+        "ftp://planted:7117",
+        "http://a planted:7117",
+        "http://planted:71\t17",
+        "https://planted\x01",
+        "http://planted\x7f:7117",
+        " http://planted:7117",
+        "http://planted:7117\n",
         "planted",
     ],
 )
@@ -244,7 +251,9 @@ def test_a_server_the_client_does_not_take_is_never_printed(written):
 
     Scenario: a client made with a text that holds `planted`: as the password in a URL with no port,
     with one, with no host, and after an `@` of its own; in a query; in a fragment; in an address
-    that is none; as the host of an `https` URL; and as the whole text.
+    that is none; in a path; as the host of a URL of another scheme; beside a space, a tab, a
+    control character or DEL in the host or the port, or white space at either end; and as the
+    whole text.
 
     Expected behavior:
     - each raises `ValueError`, saying what a server is;
@@ -254,5 +263,18 @@ def test_a_server_the_client_does_not_take_is_never_printed(written):
         Client(written, lambda: "t")
 
     words = said(raised.value)
-    assert "a server is `http://<host>:<port>`" in words
+    assert "a server is `https://<host>[:<port>]`, or `http://<host>[:<port>]`" in words
     assert "planted" not in words
+
+
+def test_a_server_written_https_is_taken():
+    """A server written `https` is taken, its port given or not.
+
+    Scenario: a client made for `https://planted:7117`, and one for `https://planted`.
+
+    Expected behavior:
+    - each is made, its server as it was written.
+    """
+    made = [Client(written, lambda: "t").server for written in ("https://planted:7117", "https://planted")]
+
+    assert made == ["https://planted:7117", "https://planted"]

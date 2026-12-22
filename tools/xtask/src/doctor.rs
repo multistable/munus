@@ -308,10 +308,15 @@ pub fn check(context: &Context, system: &dyn System, tools: Tools) -> Outcome {
         }
     }
     if tools == Tools::Verify {
+        let floor = context.pin(pins::FLOOR).unwrap_or_default();
         for project in pins::PROJECTS {
+            let project = read(project.to_owned());
             outcome
                 .findings
-                .extend(second_homes(&read(project.to_owned()), &manifest.path));
+                .extend(second_homes(&project, &manifest.path));
+            outcome
+                .findings
+                .extend(promise(&project, floor, &manifest.path));
         }
         outcome.findings.extend(toolchain::unnamed(&toolchain.text));
         for target in toolchain::targets(&toolchain.text) {
@@ -399,6 +404,23 @@ fn compare(
         ),
         &format!("{} {}", tool.install(pin), tool.moved(&found)),
     )])
+}
+
+/// The finding of a range of Node that the published project, `project`,
+/// promises other than `>=` the pin of the oldest Node its suite is run on,
+/// `floor`, of `manifest`; or of none stated.
+fn promise(project: &Pins, floor: &str, manifest: &str) -> Option<Finding> {
+    let (said, line) = pins::promised(&project.text, floor)?;
+    Some(Finding::new(
+        LINT,
+        &project.path,
+        line,
+        &format!("`{}` {said}.", project.path),
+        &format!(
+            "Set `engines.node` to `>={floor}`, from the pin `{}` of `{TABLE}` of `{manifest}`; move both together.",
+            pins::FLOOR
+        ),
+    ))
 }
 
 /// The finding of each second home of Node's or pnpm's version that the

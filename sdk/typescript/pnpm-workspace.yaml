@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# The member's pnpm settings, where pnpm reads them: a version is installed 14
+# days after its release, as Dependabot's cooldown says; no install script
+# runs; no dependency of a dependency comes from git or a URL; and an added
+# tool is written at its exact version.
+minimumReleaseAge: 20160
+strictDepBuilds: true
+blockExoticSubdeps: true
+savePrefix: ""
