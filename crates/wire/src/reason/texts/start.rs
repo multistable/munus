@@ -77,4 +77,4 @@ pub(super) const STORE_AHEAD_MESSAGE: &str =
 /// The usual causes of `store_ahead`.
 pub(super) const STORE_AHEAD: &str = "This release was started on a store that a later release served, as after an upgrade and a return to the release before it on the same data directory or database. The store's tables, its anchor or what the plane wrote in them are at a version or a spelling newer than this release reads, which the details name. A store only moves forward.";
 /// What `store_ahead` asks.
-pub(super) const STORE_AHEAD_FIX: &str = "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.";
+pub(super) const STORE_AHEAD_FIX: &str = "Leave this store as it is: start the release that wrote it again, or put back a copy of the store alone, taken with the server stopped before the upgrade, and keep the anchor as it stands.";

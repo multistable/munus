@@ -760,7 +760,7 @@ REASONS: dict[str, Reason] = {
         "store_ahead",
         "generic",
         "A later release of munus has written this store, in a form this one does not read.",
-        "Leave this store as it is: start the release that wrote it again, or restore a copy of the store and its anchor taken before the upgrade.",
+        "Leave this store as it is: start the release that wrote it again, or put back a copy of the store alone, taken with the server stopped before the upgrade, and keep the anchor as it stands.",
         ("of", "holds", "reads"),
     ),
     "empty_selection": Reason(
