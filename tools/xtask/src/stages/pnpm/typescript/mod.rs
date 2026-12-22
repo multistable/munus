@@ -313,3 +313,46 @@ impl Stage for TypeScript {
         outcome
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::ran;
+    use crate::args::explain::answer;
+    use crate::finding::lints::{Lint, Staged};
+
+    /// Each command line an agent is told to run is the one the stage runs.
+    ///
+    /// Scenario: the commands the stage runs, as [`ran`] gives them, beside the three texts that
+    /// tell an agent to run one: the `oxlint` entry's fix, the `prettier` entry's fix, and
+    /// `explain`'s answer for a code of the compiler's, `TS2322`.
+    ///
+    /// Expected behavior:
+    /// - the `oxlint` entry's fix holds oxlint's command whole;
+    /// - the `prettier` entry's fix holds Prettier's command whole, `--write` in place of
+    ///   `--list-different`;
+    /// - `explain`'s answer for `TS2322` holds the compiler's command whole.
+    #[test]
+    fn each_command_an_agent_is_told_to_run_is_the_one_the_stage_runs() {
+        let fix = |lint: Staged| Lint::Staged(lint).entry().fix.text();
+        let quoted = |command: &str| format!("`{command}`");
+        let compiler = answer("TS2322").map_err(|refused| refused.to_string());
+
+        assert!(
+            fix(Staged::Oxlint).contains(&quoted(&ran("oxlint"))),
+            "{}",
+            fix(Staged::Oxlint)
+        );
+        let write = ran("prettier").replace("--list-different", "--write");
+        assert!(
+            fix(Staged::Prettier).contains(&quoted(&write)),
+            "{}",
+            fix(Staged::Prettier)
+        );
+        assert!(
+            compiler
+                .as_ref()
+                .is_err_and(|line| line.contains(&quoted(&ran("tsc")))),
+            "{compiler:?}"
+        );
+    }
+}
