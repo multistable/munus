@@ -14,7 +14,7 @@ from dataclasses import dataclass
 class Retry:
     """An act to send again exactly as it was first sent."""
 
-    #: The server's URL, `http://<host>:<port>`.
+    #: The server's URL, as the client was made with it: `https://<host>[:<port>]` or `http://<host>[:<port>]`.
     server: str
     #: The space it was sent in.
     space: str

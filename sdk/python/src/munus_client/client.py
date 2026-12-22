@@ -28,14 +28,19 @@ attempt of it is always taken to have landed before the first:
 - any other answer, a problem of 500 to 599 but 501 or of the code `transient`, no whole answer, or
   no connection: the act may have landed, and it is sent again, the same bytes, after a pause that
   doubles, until it is sure or the client's deadline passes, unsure;
-- a host whose name has no address, or to which no route leads: unsure at once, never sent again.
+- a host whose name has no address, or to which no route leads: unsure at once, never sent again;
+- a server the client does not trust with the token (`errors.Untrusted`): a certificate the
+  context does not trust for its host, no TLS handshake, or a server written `http` whose host has
+  no address of this machine or a private network: nothing was sent, so not recorded where no
+  attempt before it may have landed, else unsure; never sent again.
 
 An answer that asks for a pause in `Retry-After`, as a `busy` does, is tried again no sooner than
 that: a second where the server is full, what is left of its drain where it is stopping. A pause
 asked past the call's deadline is not waited: the call fails at once, as at the deadline.
 
 A read and a signal are sent again so too, a 401 once, and fail `errors.Unreachable` at the
-deadline, or at once from a host that cannot be reached. A wait is a read held by the server until
+deadline, or at once from a host that cannot be reached, and `errors.Untrusted` at once from a
+server not trusted. A wait is a read held by the server until
 what it names has ended or its seconds have passed: each attempt's timeout, and the call's
 deadline, are the client's own and those seconds.
 Where the one task it saw ended by an answer, the client then reads that message, a call of its own,
@@ -60,8 +65,10 @@ from __future__ import annotations
 
 import errno
 import http.client
+import ipaddress
 import json
 import socket
+import ssl
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -69,7 +76,7 @@ from typing import Any, Literal, NotRequired
 from urllib.parse import quote, urlsplit
 
 from . import digest
-from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure
+from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure, Untrusted
 from .reasons import REFUSALS, EmptySelection, PlanEnded, SelectionRepeats
 from .retry import Retry
 from .turn import Turn
@@ -96,6 +103,27 @@ PLANE = 409
 #: this is refused before anything is sent, so that an act is never left unsure by it.
 LONGEST_TOKEN = 8 * 1024
 
+#: The port of each scheme the client calls, where the server's URL names none.
+PORTS = {"https": 443, "http": 80}
+
+#: The networks of this machine and of private networks, the only ones a call in plain `http` is
+#: made to: loopback, IPv4's private ranges, its shared range, link-local of both kinds, and IPv6's
+#: unique-local range; the list of the Rust client (`crates/cli/client/src/private.rs`).
+PRIVATE = tuple(
+    ipaddress.ip_network(network)
+    for network in (
+        "127.0.0.0/8",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+        "169.254.0.0/16",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+    )
+)
+
 
 def _seconds(retry_after: str) -> float:
     """The pause in seconds that a `Retry-After` of whole seconds asks for; none where it asks none
@@ -103,10 +131,13 @@ def _seconds(retry_after: str) -> float:
     return float(retry_after) if retry_after.isdigit() else 0.0
 
 
-def _address(server: str) -> tuple[str, int]:
-    """The host and the port `server` names, a URL `http://<host>:<port>`. Raises `ValueError` for
-    any other text, and for a URL with a user, a password, a query or a fragment, saying what a
-    server is and nothing of the text, which may hold a secret."""
+def _address(server: str) -> tuple[bool, str, int]:
+    """Whether `server` is called over TLS, and the host and the port it names: a URL
+    `https://<host>[:<port>]` or `http://<host>[:<port>]`, its scheme's port where it names none
+    (`PORTS`). Raises `ValueError` for any other text, for a port that is not from 1 to 65535, for
+    a URL with a user, a password, a path, a query or a fragment, and for one with a space, a
+    control character or DEL anywhere, which the standard library would drop or quote, saying what
+    a server is and nothing of the text, which may hold a secret."""
     try:
         parts = urlsplit(server)
         host, port = parts.hostname, parts.port
@@ -114,11 +145,29 @@ def _address(server: str) -> tuple[str, int]:
         # What it says may quote the text.
         host = port = None
     else:
-        if parts.scheme != "http" or "@" in parts.netloc or parts.query or parts.fragment:
+        written = parts.scheme in PORTS and parts.path in ("", "/") and not parts.netloc.endswith(":")
+        blank = any(character <= " " or character == "\x7f" for character in server)
+        if not written or blank or "@" in parts.netloc or "?" in server or "#" in server:
             host = None
+        elif port is None:
+            port = PORTS[parts.scheme]
     if not host or not port:
-        raise ValueError("a server is `http://<host>:<port>`, with no user, query or fragment")
-    return host, port
+        raise ValueError(
+            "a server is `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine or a private network, "
+            "with no user, path, query or fragment"
+        )
+    return parts.scheme == "https", host, port
+
+
+def private(address: str) -> bool:
+    """Whether `address`, as a lookup gives it, is of this machine or a private network (`PRIVATE`).
+    An IPv4 address written inside IPv6 (`::ffff:a.b.c.d`) is the IPv4 address it is; any other
+    IPv6 address is judged as itself, so one of NAT64's prefix, which leads to a public IPv4
+    address, is public."""
+    judged = ipaddress.ip_address(address)
+    if isinstance(judged, ipaddress.IPv6Address) and judged.ipv4_mapped is not None:
+        judged = judged.ipv4_mapped
+    return any(judged in network for network in PRIVATE)
 
 
 def _bearer(token: str) -> str:
@@ -217,11 +266,15 @@ def _nowhere(error: OSError) -> bool:
 class Client:
     """A client of one munus server, in one space, as one principal.
 
-    `server` is the server's URL, `http://<host>:<port>`; `token` is called for the bearer token
-    at every attempt, and the white space round what it gives is left out; `principal` is stated in
-    development, and left out where the token says who calls. `timeout` bounds one attempt's
-    connection, and its answer beside what a wait holds; `deadline` bounds every attempt of one
-    call. A host whose name has no address, or to which no route leads, is said at once.
+    `server` is the server's URL: `https://<host>[:<port>]`, port 443 where it names none, its
+    certificate checked by `context`, the system's roots and the host's name where none is given;
+    or `http://<host>[:<port>]`, port 80 where it names none, called only at an address of this
+    machine or a private network, which the client looks up and connects to itself, and never
+    with `context`. `token` is called for the bearer token at every attempt, and the white space
+    round what it gives is left out; `principal` is stated in development, and left out where the
+    token says who calls. `timeout` bounds one attempt's connection, and its answer beside what a
+    wait holds; `deadline` bounds every attempt of one call. A host whose name has no address, or
+    to which no route leads, is said at once, and so is a server the client does not trust.
     """
 
     def __init__(
@@ -235,8 +288,11 @@ class Client:
         deadline: float = 10.0,
         pause: float = 0.05,
         longest: float = 1.0,
+        context: ssl.SSLContext | None = None,
     ) -> None:
-        self._host, self._port = _address(server)
+        secured, self._host, self._port = _address(server)
+        #: What checks the server's certificate, over `https`; none over `http`.
+        self._context = (ssl.create_default_context() if context is None else context) if secured else None
         self.server = server
         self.token = token
         self.principal = principal
@@ -324,9 +380,10 @@ class Client:
                 why = missing.why
                 if missing.nowhere:
                     raise Unsure(retry, why) from None
-            except ValueError as unsendable:
-                # A token this attempt cannot send sends nothing, but an attempt before it may
-                # have landed: the act is then unsure, never refused as though nothing was sent.
+            except (ValueError, Untrusted) as unsendable:
+                # A token this attempt cannot send, or a server it does not trust with it, is sent
+                # nothing, but an attempt before it may have landed: the act is then unsure, never
+                # refused as though nothing was sent.
                 if landed:
                     raise Unsure(retry, f"{unsendable}, after an attempt that may have landed") from None
                 raise
@@ -782,7 +839,8 @@ class Client:
     def _attempt(self, route: str, body: bytes, *, hold: float = 0.0) -> tuple[int, dict[str, Any] | None, Any, float]:
         """One attempt, given the client's timeout and `hold`: its status, the problem or the
         answer it carries, and the seconds its `Retry-After` asks the client to pause before the
-        next, none where it asks none."""
+        next, none where it asks none. Raises `Untrusted` where the server is not trusted with the
+        token, having sent nothing."""
         path = f"/v1/spaces/{quote(self.space, safe='')}/{route}"
         headers = {
             "authorization": _bearer(self.token()),
@@ -791,10 +849,26 @@ class Client:
         }
         if self.principal is not None:
             headers["munus-principal"] = self.principal
-        connection = http.client.HTTPConnection(self._host, self._port, timeout=self.timeout)
+        if self._context is not None:
+            connection = http.client.HTTPSConnection(
+                self._host, self._port, timeout=self.timeout, context=self._context
+            )
+        else:
+            connection = http.client.HTTPConnection(self._host, self._port, timeout=self.timeout)
         try:
             try:
-                connection.connect()
+                if self._context is not None:
+                    connection.connect()
+                else:
+                    connection.sock = self._checked()
+            except ssl.SSLCertVerificationError as error:
+                raise Untrusted("certificate") from error
+            except (ssl.SSLEOFError, ssl.SSLZeroReturnError) as error:
+                # A handshake the server cut short, as one going down does, says nothing of its
+                # TLS: no connection was made, as the Rust client reads it, and it is tried again.
+                raise _NoAnswer(f"no connection: {error}", sent=False) from error
+            except ssl.SSLError as error:
+                raise Untrusted("handshake") from error
             except TimeoutError as error:
                 raise _NoAnswer(f"no connection within {self.timeout:g} s", sent=False) from error
             except OSError as error:
@@ -820,3 +894,26 @@ class Client:
                 return response.status, value, None, asked
             return response.status, None, value, asked
         return response.status, None, value, asked
+
+    def _checked(self) -> socket.socket:
+        """A socket connected in plain `http` to the server, at the first of its host's addresses
+        of this machine or a private network that takes it, in the lookup's order: the host is
+        looked up once, and the address checked is the address connected to. Raises `Untrusted`,
+        `in_clear`, where none is private, before any socket opens; else the last attempt's error
+        where none takes it."""
+        resolved = socket.getaddrinfo(self._host, self._port, 0, socket.SOCK_STREAM)
+        checked = [found for found in resolved if private(str(found[4][0]))]
+        if not checked:
+            raise Untrusted("in_clear")
+        failed = OSError(errno.ECONNREFUSED, "no address took the connection")
+        for family, kind, protocol, _, address in checked:
+            made = socket.socket(family, kind, protocol)
+            try:
+                made.settimeout(self.timeout)
+                made.connect(address)
+            except OSError as error:
+                made.close()
+                failed = error
+            else:
+                return made
+        raise failed

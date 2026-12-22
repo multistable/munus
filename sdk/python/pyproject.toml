@@ -13,6 +13,9 @@ dev = [
     # imports nothing of this project.
     "a2a-sdk[http-server]==1.4.1",
     "pytest>=9.2.0",
+    # The certificate authority the tests of `https` trust, and the certificates it signs for a
+    # relay that ends TLS before the server.
+    "trustme==1.2.1",
     "uvicorn==0.38.0",
 ]
 
