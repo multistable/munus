@@ -19,12 +19,13 @@
  * refusal has no status; its page is its reason's. A key whose value is `undefined`, which
  * `JSON.stringify` leaves out, is left out here too.
  *
- * The digest takes a value only where its canonical form is that of what `JSON.stringify` sends for
- * it, read back, and whose texts are well formed (`valued`): any other, a `Date`, a list with a
- * hole, an instance of a class, a lone surrogate, a value that holds itself, has no digest, and
- * raises `TypeError` naming where it is, before anything is hashed. An object whose reads differ from one read to the next, as a
- * `Proxy`'s may, cannot be held to that, and is refused where the difference is met. Numbers alone
- * raise the wire's refusal.
+ * The digest takes a value only where its canonical form is that of what `JSON.stringify` sends
+ * for it, read back, and whose texts are well formed (`valued`): any other, a `Date`, a list with
+ * a hole, an instance of a class, a lone surrogate, a value that holds itself, has no digest, and
+ * raises `TypeError` naming where it is, before anything is hashed. An object whose reads differ
+ * from one read to the next, as a `Proxy`'s may, cannot be held to that: it is refused where a
+ * read gives what is no value, and one whose every read gives a value is hashed as one of them.
+ * Numbers alone raise the wire's refusal.
  */
 
 import { Refused } from "./errors.ts";
@@ -97,7 +98,10 @@ function written(value: Value, at: string): string {
       .join(",")}]`;
   }
   const fields = present(value, at).toSorted(([one], [other]) => (one < other ? -1 : 1));
-  return `{${fields.map(([key, item]) => `${JSON.stringify(key)}:${written(item, `${at}.${key}`)}`).join(",")}}`;
+  const pairs = fields.map(
+    ([key, item]) => `${JSON.stringify(key)}:${written(item, `${at}.${key}`)}`,
+  );
+  return `{${pairs.join(",")}}`;
 }
 
 /** Whether `value` is a list, which `Array.isArray` does not tell a readonly one by its type. */
@@ -277,7 +281,10 @@ function parsed(value: Value, at: string): void {
   }
 }
 
-/** Throws what the reader says of the first whole number of 64 bits of `value`, at `at`, past the limit. */
+/**
+ * Throws what the reader says of the first whole number of 64 bits of `value`, at `at`, past the
+ * limit.
+ */
 function limited(value: Value, at: string): void {
   for (const held of numbers(value, at)) {
     const read = whole(held);
