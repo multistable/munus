@@ -5,6 +5,8 @@
  * Python client's raise `ValueError`.
  */
 
+import { problem } from "./digest.ts";
+import { Refused } from "./errors.ts";
 import type { Json } from "./json.ts";
 import type { MadeAs, Under } from "./wire/act.ts";
 import type { Card, Door, Skill } from "./wire/signal.ts";
@@ -28,6 +30,13 @@ export interface Sending {
   readonly turn?: string;
   /** Whether the send asks for a wake at its seat (§8.4, rule 7). */
   readonly wake?: boolean;
+  /**
+   * Whether the send is a plan, recorded and sending nothing until its author applies it
+   * (`Client.applyRead`, `Client.apply`) (§5).
+   */
+  readonly plan?: boolean;
+  /** An instant of the ledger's time, in seconds, by which a plan expires unapplied: a plan's alone. */
+  readonly expires?: number;
 }
 
 /** What a rule of a role states, each where given (§3.1, §3.2). */
@@ -63,12 +72,16 @@ export function madeAs(seat: string): MadeAs {
 }
 
 /**
- * What a send to `to` states, from `sending`. Throws `RangeError` where two of its words say what
- * no one send does: `about` with `thread`, `context` with either, `replyBy` or `joins` without
- * `about`, or `joins` with a deadline.
+ * What a send to `to`, a seat or a list of seats, states, from `sending`, the list first in its
+ * order. Throws `RangeError` where two of its words say what no one send does: `about` with
+ * `thread`, `context` with either, `replyBy` or `joins` without `about`, `joins` with a deadline,
+ * or `expires` without `plan`; and `Refused` where the list names no seat, `empty_selection`, or a
+ * seat twice, `selection_repeats`, its `address` the seat whose second mention comes first, as the
+ * plane refuses each.
  */
-export function sendDeclared(to: string, sending: Sending): Json[] {
+export function sendDeclared(to: string | readonly string[], sending: Sending): Json[] {
   const { about, replyBy, joins = false, thread, context, deadline, turn } = sending;
+  const { plan = false, expires } = sending;
   if (about !== undefined && thread !== undefined) {
     throw new RangeError("a send is about a task, or in the thread of a message, one of the two");
   }
@@ -83,16 +96,47 @@ export function sendDeclared(to: string, sending: Sending): Json[] {
   if (joins && deadline !== undefined) {
     throw new RangeError("a send that may only join opens no task for a deadline to end");
   }
+  if (expires !== undefined && !plan) {
+    throw new RangeError("a send expires unapplied only as a plan");
+  }
+  if (typeof to !== "string" && to.length === 0) {
+    throw new Refused(problem("empty_selection", {}));
+  }
+  const twice = typeof to === "string" ? undefined : namedTwice(to);
+  if (twice !== undefined) {
+    throw new Refused(problem("selection_repeats", { address: twice }));
+  }
   const stated: [string, Json | undefined][] = [
     ["about", about === undefined ? undefined : ["task", about]],
     ["about", thread === undefined ? undefined : ["message", thread]],
     ["context", context],
     ["deadline", deadline === undefined ? undefined : String(deadline)],
+    ["expires", expires === undefined ? undefined : String(expires)],
     ["joins", joins ? true : undefined],
+    ["plan", plan ? true : undefined],
     ["reply_by", replyBy === undefined ? undefined : String(replyBy)],
     ["turn", turn],
   ];
-  return [to, ...stated.flatMap(([word, value]) => (value === undefined ? [] : [[word, value]]))];
+  const named: Json = typeof to === "string" ? to : [...to];
+  return [
+    named,
+    ...stated.flatMap(([word, value]) => (value === undefined ? [] : [[word, value]])),
+  ];
+}
+
+/**
+ * The seat of `seats` named a second time first, in the list's order, which `selection_repeats`
+ * names as its `address`; `undefined` where each is named once.
+ */
+function namedTwice(seats: readonly string[]): string | undefined {
+  const seen = new Set<string>();
+  for (const seat of seats) {
+    if (seen.has(seat)) {
+      return seat;
+    }
+    seen.add(seat);
+  }
+  return undefined;
 }
 
 /**

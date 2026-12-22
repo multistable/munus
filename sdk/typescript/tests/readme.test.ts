@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The README's first screen is `tests/consumer/readme.ts`, which the package's check compiles as a
- * consumer of the packed package, and this file runs as a consumer writes it; its door is
- * `tests/consumer/door.ts`, which the check compiles too, and `came.test.ts` runs.
+ * The README's first screen is `tests/consumer/readme.ts`, and its notice to a group
+ * `tests/consumer/group.ts`, which the package's check compiles as consumers of the packed
+ * package, and this file runs as a consumer writes them; its door is `tests/consumer/door.ts`,
+ * which the check compiles too, and `came.test.ts` runs.
  */
 
 import assert from "node:assert/strict";
@@ -20,6 +21,9 @@ const SCREEN = "tests/consumer/readme.ts";
 
 /** The door's file, from the member. */
 const DOOR = "tests/consumer/door.ts";
+
+/** The notice to a group's file, from the member. */
+const GROUP = "tests/consumer/group.ts";
 
 /** The code block of the README between the marker naming `file` and the next `<!-- end -->`. */
 function shown(readme: string, file: string): string | undefined {
@@ -41,6 +45,34 @@ function killedGroup(leader: number | undefined): void {
     if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) {
       throw error;
     }
+  }
+}
+
+/**
+ * Runs `file` as a consumer writes it, the package's name resolved to its sources, in a process
+ * group of its own, which the program it starts joins, ended whatever it finds: answers the code it
+ * ended with, and what it printed.
+ */
+async function ran(file: string): Promise<[unknown, string]> {
+  const running = spawn(process.execPath, ["--import", "./tests/resolving.ts", file], {
+    cwd: MEMBER,
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+  try {
+    let said = "";
+    running.stdout.setEncoding("utf8");
+    running.stderr.setEncoding("utf8");
+    running.stdout.on("data", (chunk: string) => {
+      said += chunk;
+    });
+    running.stderr.on("data", (chunk: string) => {
+      said += chunk;
+    });
+    const ended = await once(running, "close").then((args: readonly unknown[]) => args[0]);
+    return [ended, said];
+  } finally {
+    killedGroup(running.pid);
   }
 }
 
@@ -86,26 +118,38 @@ test("the readme shows its door's file whole", () => {
  * - the process ends with code 0: its test passed, and it stopped its server.
  */
 test("the readme's first screen runs", async () => {
-  const ran = spawn(process.execPath, ["--import", "./tests/resolving.ts", SCREEN], {
-    cwd: MEMBER,
-    stdio: ["ignore", "pipe", "pipe"],
-    detached: true,
-  });
-  try {
-    let said = "";
-    ran.stdout.setEncoding("utf8");
-    ran.stderr.setEncoding("utf8");
-    ran.stdout.on("data", (chunk: string) => {
-      said += chunk;
-    });
-    ran.stderr.on("data", (chunk: string) => {
-      said += chunk;
-    });
+  const [ended, said] = await ran(SCREEN);
 
-    const ended = await once(ran, "close").then((args: readonly unknown[]) => args[0]);
+  assert.equal(ended, 0, said);
+});
 
-    assert.equal(ended, 0, said);
-  } finally {
-    killedGroup(ran.pid);
-  }
+/**
+ * The README shows its notice to a group's file whole, its licence line aside.
+ *
+ * Scenario: the README's block between the marker naming `tests/consumer/group.ts` and the next
+ * `<!-- end -->`, and that file.
+ *
+ * Expected behavior:
+ * - the block is the file, but for its first line, its licence's.
+ */
+test("the readme shows its notice to a group's file whole", () => {
+  const readme = readFileSync(join(MEMBER, "README.md"), "utf8");
+  const file = readFileSync(join(MEMBER, GROUP), "utf8");
+
+  assert.equal(shown(readme, GROUP), file.slice(file.indexOf("\n") + 1));
+});
+
+/**
+ * The README's notice to a group runs as a consumer writes it, against `munus serve`.
+ *
+ * Scenario: Node runs `tests/consumer/group.ts`, the package's name resolved to its sources, in a
+ * process group of its own, which the program it starts joins, ended whatever the test finds.
+ *
+ * Expected behavior:
+ * - the process ends with code 0: its test passed, and it stopped its server.
+ */
+test("the readme's notice to a group runs", async () => {
+  const [ended, said] = await ran(GROUP);
+
+  assert.equal(ended, 0, said);
 });
