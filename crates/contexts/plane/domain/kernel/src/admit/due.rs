@@ -356,21 +356,7 @@ pub fn fallen(
         };
         let ending = Ending::Lapse(lapse);
         let place = crate::ledger::order::next(fallen.after(at));
-        fallen.due.push(Entry {
-            generation: place.generation,
-            revision: place.revision,
-            time: now,
-            author: Author::Plane(Plane),
-            act: Act::Reaction(Reaction::End),
-            declared: Declared {
-                said: vec![Said::Name(Name(end::word(&ending).into()))],
-                ..Declared::default()
-            },
-            id: Id(format!("end:{}:{}", live.id.0, place.generation.0)),
-            digest: Digest(alloc::string::String::new()),
-            outcome: Outcome::Applied { due: when },
-            effects: vec![Effect::from(live.id.clone())],
-        });
+        fallen.due.push(end_of(live, &ending, place, (now, when)));
         fallen.holds.push(end::ended(live, when, ending));
         let held = round.need::<kind::Sourced>(live.id.clone())?;
         fallen
@@ -378,6 +364,28 @@ pub fn fallen(
             .extend(returned(held, when).map_err(Stop::Fault)?);
     }
     Ok(fallen)
+}
+
+/// Returns the plane's `end` of `live` as `ending` says, at `place` in the order, recorded at
+/// `now` and due at `when`: the one entry the plane records of a hold's end, on an act's way, in a
+/// pass or at a restore, under an id derived from the hold and the space's generation (§8.2).
+#[must_use]
+pub fn end_of(live: &Live, ending: &Ending, place: Bookmark, (now, when): (Time, Time)) -> Entry {
+    Entry {
+        generation: place.generation,
+        revision: place.revision,
+        time: now,
+        author: Author::Plane(Plane),
+        act: Act::Reaction(Reaction::End),
+        declared: Declared {
+            said: vec![Said::Name(Name(end::word(ending).into()))],
+            ..Declared::default()
+        },
+        id: Id(format!("end:{}:{}", live.id.0, place.generation.0)),
+        digest: Digest(alloc::string::String::new()),
+        outcome: Outcome::Applied { due: when },
+        effects: vec![Effect::from(live.id.clone())],
+    }
 }
 
 /// Names the read of the tasks held under a live hold of `role` whose end has come by `now`, as
