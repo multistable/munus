@@ -1,7 +1,7 @@
 {
   "name": "@munus/client",
   "version": "0.0.0",
-  "description": "The client of munus over its HTTP API, in TypeScript: the wire's shapes as types, and its reasons.",
+  "description": "The client of munus over its HTTP API, in TypeScript: the wire's shapes as types, its reasons, its refusal as one error, and an act's digest.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
