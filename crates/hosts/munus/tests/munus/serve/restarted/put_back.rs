@@ -23,9 +23,8 @@ fn send(n: u32) -> wire::Act {
 /// Returns, once the server has said `sends` sends landed, the task each opened and the revision
 /// it landed at, in the order of the log.
 fn landed(running: &Running, sends: usize) -> Vec<(String, String)> {
-    let said = |line: &str| {
-        line.contains(r#""event":"act.landed""#) && line.contains(r#""act":"send""#)
-    };
+    let said =
+        |line: &str| line.contains(r#""event":"act.landed""#) && line.contains(r#""act":"send""#);
     let out = running.out_when(|text| text.lines().filter(|line| said(line)).count() >= sends);
     out.lines()
         .filter(|line| said(line))
@@ -118,7 +117,9 @@ fn a_store_put_back_beside_its_kept_anchor_makes_no_id_twice_and_issues_lost_rev
     let tasks: Vec<&str> = put_back.iter().map(|(task, _)| task.as_str()).collect();
     assert_eq!(tasks, ["task-6", "task-7"]);
     let again: Vec<&str> = put_back.iter().map(|(_, at)| at.as_str()).collect();
-    let before: Vec<&str> = (after_the_copy.iter().take(2)).map(|(_, at)| at.as_str()).collect();
+    let before: Vec<&str> = (after_the_copy.iter().take(2))
+        .map(|(_, at)| at.as_str())
+        .collect();
     assert_eq!(again, before);
     assert!(matches!(lost, Seen::Nothing(_)), "{lost:?}");
 }
