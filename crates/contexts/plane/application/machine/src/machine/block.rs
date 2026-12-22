@@ -164,8 +164,8 @@ impl Reservation {
     }
 }
 
-/// Why a landing goes no further than its claim: another landing of this machine claimed its ids,
-/// or another writer passed a mark, so the head has moved or will; or the anchor failed.
+/// Why a landing goes no further than its claim: another writer passed a mark, so the head has
+/// moved or will; or the anchor failed.
 #[derive(Debug)]
 pub(crate) enum Unreserved {
     /// The ids or the marks the conversation read have moved.

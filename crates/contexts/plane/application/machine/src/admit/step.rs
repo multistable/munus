@@ -81,8 +81,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// [`Halt::Moved`] where another landing claimed the ids first, another writer moved the
-    /// anchor past a mark, the head moved, or the store refuses the step as behind in time; unsure,
+    /// [`Halt::Moved`] where another writer moved the anchor past a mark, the head moved, or the
+    /// store refuses the step as behind in time; unsure,
     /// where the commit was made and not answered; and the store's or the anchor's error.
     pub(crate) async fn landing(
         &self,
