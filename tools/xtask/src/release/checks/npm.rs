@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The faults of each npm package the producer writes, by its kind: every
 //! package's name, version and `files`; a platform's `os` and `cpu`, which
-//! name its package; and the package that chooses, which depends on each
-//! platform's package at the version.
+//! name its package; the package that chooses, which depends on each
+//! platform's package at the version; and the TypeScript client, which
+//! depends on nothing, binds nothing and runs from the Node floor.
 
 use serde_json::Value;
 
@@ -18,6 +19,20 @@ const NODE_SYSTEMS: [&str; 7] = [
 const NODE_CPUS: [&str; 10] = [
     "arm", "arm64", "ia32", "loong64", "mips", "mipsel", "ppc64", "riscv64", "s390x", "x64",
 ];
+
+/// The fields that make an install fetch another package, in each spelling
+/// npm reads: the TypeScript client depends on nothing, a peer neither.
+const DEPENDING: [&str; 5] = [
+    "dependencies",
+    "optionalDependencies",
+    "peerDependencies",
+    "bundleDependencies",
+    "bundledDependencies",
+];
+
+/// The fields that bind a package to a system or a processor, or put a
+/// program on `PATH`.
+const BINDING: [&str; 3] = ["os", "cpu", "bin"];
 
 /// The faults of one npm package's name, version and `files`.
 pub(super) fn package_faults(package: &Value, stated: &Stated) -> Vec<String> {
@@ -64,7 +79,11 @@ pub(super) fn platform_fault(platform: &Value, stated: &Stated) -> Option<String
 
 /// The faults of the package that chooses: it depends on each platform's
 /// package, and on no other, at the version.
-pub(super) fn chooser_faults(chooser: &Value, platforms: &[&Value], stated: &Stated) -> Vec<String> {
+pub(super) fn chooser_faults(
+    chooser: &Value,
+    platforms: &[&Value],
+    stated: &Stated,
+) -> Vec<String> {
     let optional = chooser
         .get("optionalDependencies")
         .and_then(Value::as_object);
@@ -91,6 +110,43 @@ pub(super) fn chooser_faults(chooser: &Value, platforms: &[&Value], stated: &Sta
                 stated.version
             ));
         }
+    }
+    faults
+}
+
+/// The faults of the TypeScript client's package: those of every package;
+/// `LICENSE` beside `NOTICE` in its `files`; no field of a dependency, of any
+/// kind, and none that binds it; and `engines.node` at `>=` the pin
+/// `node-floor`.
+pub(super) fn client_faults(client: &Value, stated: &Stated) -> Vec<String> {
+    let name = text_of(client, "name");
+    let mut faults = package_faults(client, stated);
+    let files = client.get("files").and_then(Value::as_array);
+    if !files.is_some_and(|files| files.iter().any(|file| file.as_str() == Some("LICENSE"))) {
+        faults.push(format!(
+            "The npm package `{name}` names no `LICENSE` in `files`, so the licence does not travel with it"
+        ));
+    }
+    for key in DEPENDING.iter().filter(|key| client.get(**key).is_some()) {
+        faults.push(format!(
+            "The npm package `{name}` names `{key}`, and the TypeScript client depends on nothing"
+        ));
+    }
+    for key in BINDING.iter().filter(|key| client.get(**key).is_some()) {
+        faults.push(format!(
+            "The npm package `{name}` names `{key}`, and the TypeScript client binds no system, processor or program"
+        ));
+    }
+    let engines = client
+        .get("engines")
+        .and_then(|engines| engines.get("node"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let floor = format!(">={}", stated.node_floor);
+    if stated.node_floor.is_empty() || engines != floor {
+        faults.push(format!(
+            "The npm package `{name}` runs on `engines.node` `{engines}`, and the TypeScript client on `{floor}`, the pin `node-floor` of `tools/xtask/Cargo.toml`"
+        ));
     }
     faults
 }
