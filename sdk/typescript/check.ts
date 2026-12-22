@@ -246,6 +246,4 @@ async function main(): Promise<number> {
   }
 }
 
-if (process.argv[1] === import.meta.filename) {
-  process.exitCode = await main();
-}
+process.exitCode = await main();

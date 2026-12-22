@@ -6,6 +6,10 @@
  */
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { asked, moduleOf, stale, written } from "../gen.ts";
@@ -102,4 +106,30 @@ test("the generator refuses an argument it does not take rather than write", () 
       why: "`node gen.ts` writes the files and `node gen.ts --check` checks them; it takes no other argument, so `--check --quiet` wrote nothing.",
     },
   ]);
+});
+
+/**
+ * The generator runs when it is run by a path through a link, as from a checkout reached by one,
+ * and not only by its real path.
+ *
+ * Scenario: a link, in a folder of its own, to the member's folder; `node <link>/gen.ts` run with
+ * an argument it does not take, `--nothing`, which a run refuses before it writes.
+ *
+ * Expected behavior:
+ * - it exits 2, refusing the argument: it ran.
+ */
+test("the generator runs when run by a path through a link", () => {
+  const folder = mkdtempSync(join(tmpdir(), "munus-client-link-"));
+  const link = join(folder, "member");
+  symlinkSync(join(import.meta.dirname, ".."), link);
+
+  try {
+    const ran = spawnSync(process.execPath, [join(link, "gen.ts"), "--nothing"], {
+      encoding: "utf8",
+    });
+
+    assert.equal(ran.status, 2, ran.stderr);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
