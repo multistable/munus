@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Where each entry of the package runs: the main entry, `.`, wherever `fetch` and Web Crypto
- * exist, needing nothing of Node's; `./serve` on Node alone, imported by nothing the main entry
- * imports.
+ * exist, needing nothing of Node's, as its compile with the web's library alone holds; `./serve`
+ * on Node alone, imported by nothing the main entry imports.
  */
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
@@ -17,8 +18,11 @@ const SOURCES = join(import.meta.dirname, "..", "src");
 const IMPORTED =
   /^(?:import|export)\b[^;]*?\bfrom\s+"(?<specifier>[^"]+)"|^import\s+"(?<bare>[^"]+)"/gmu;
 
-/** What only Node gives, by name, which code that runs elsewhere may not read. */
-const NODE_ONLY = /\b(?:process|Buffer|require|__dirname|__filename)\b/u;
+/** The member's compiler. */
+const TSC = join(import.meta.dirname, "..", "node_modules", ".bin", "tsc");
+
+/** The configuration that compiles the main entry with the web's library and no types of Node's. */
+const WEB = join(import.meta.dirname, "..", "tsconfig.web.json");
 
 /** Each file the module `path` imports, by its path, and each specifier that is not a file of the package. */
 function imports(path: string): { files: string[]; others: string[] } {
@@ -35,13 +39,6 @@ function imports(path: string): { files: string[]; others: string[] } {
   return { files, others };
 }
 
-/** The code of `path` without its comments, which may name anything. */
-function code(path: string): string {
-  return readFileSync(path, "utf8")
-    .replaceAll(/\/\*[\s\S]*?\*\//gu, "")
-    .replaceAll(/^\s*\/\/.*$/gmu, "");
-}
-
 /** Every file `entry` reaches by its imports, itself among them, from the sources. */
 function reached(entry: string): string[] {
   const seen = new Set<string>();
@@ -56,24 +53,24 @@ function reached(entry: string): string[] {
 }
 
 /**
- * The main entry's import graph names no module of Node's, or any module but its own files, and
- * none of its files reads what Node alone gives.
+ * The main entry compiles with the compiler's web library and no types of Node's: whatever of
+ * Node's it named, a module, a global or a type, the compiler would not find.
  *
- * Scenario: every file `src/index.ts` reaches by its imports and re-exports.
+ * Scenario: the member's compiler over `src/index.ts` and every module it reaches, under
+ * `tsconfig.web.json`: the member's own settings, `lib` ES2024 and the DOM, `types` none.
  *
  * Expected behavior:
- * - each specifier any of them names is a file of the package: no `node:` module, no package;
- * - none reads `process`, `Buffer`, `require`, `__dirname` or `__filename`;
- * - `serve.ts` is not among them, and the client, its errors and its digest are.
+ * - the compiler exits 0 and prints nothing;
+ * - `serve.ts` is not among the modules the main entry reaches, and the client, its errors and its
+ *   digest are.
  */
-test("the main entry's import graph names no node: module", () => {
+test("the main entry compiles with the web's library and nothing of Node's", () => {
   const files = reached("index.ts");
 
-  const others = files.flatMap((file) => imports(join(SOURCES, file)).others);
-  const reading = files.filter((file) => NODE_ONLY.test(code(join(SOURCES, file))));
+  const compiled = spawnSync(TSC, ["--project", WEB, "--pretty", "false"], { encoding: "utf8" });
 
-  assert.deepEqual(others, []);
-  assert.deepEqual(reading, []);
+  assert.equal(compiled.status, 0, `${compiled.stdout}${compiled.stderr}`);
+  assert.equal(compiled.stdout, "");
   assert.ok(!files.includes("serve.ts"));
   assert.ok(
     ["client.ts", "attempt.ts", "errors.ts", "digest.ts"].every((file) => files.includes(file)),

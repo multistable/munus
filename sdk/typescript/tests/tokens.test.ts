@@ -8,12 +8,14 @@
  */
 
 import assert from "node:assert/strict";
+import { createServer } from "node:net";
 import { test } from "node:test";
 
 import { LONGEST_TOKEN } from "../src/attempt.ts";
 import { Client } from "../src/client.ts";
-import { unauthenticated, unsure } from "../src/errors.ts";
+import { unauthenticated, unreachable, unsure } from "../src/errors.ts";
 import { listening } from "./listener.ts";
+import { said } from "./said.ts";
 import { registered, served, unattended } from "./served.ts";
 
 const server = served();
@@ -29,15 +31,19 @@ function issuer(tokens: string[]): () => string {
   return () => (tokens.length > 1 ? (tokens.shift() ?? "") : (tokens[0] ?? ""));
 }
 
-/** What an error says, its message and its stack, and every error behind it. */
-function said(error: unknown): string {
-  const words: string[] = [];
-  let behind: unknown = error;
-  while (behind instanceof Error) {
-    words.push(String(behind), behind.stack ?? "");
-    behind = behind.cause;
-  }
-  return words.join("\n");
+/** A port of the loopback that nothing serves: one a listener held and gave back. */
+async function closed(): Promise<number> {
+  const listener = createServer((socket) => {
+    socket.destroy();
+  });
+  await new Promise<void>((resolve) => {
+    listener.listen(0, "127.0.0.1", resolve);
+  });
+  const address = listener.address();
+  await new Promise((resolve) => {
+    listener.close(resolve);
+  });
+  return typeof address === "object" && address !== null ? address.port : 0;
 }
 
 /** Ana's principal and seat, and bo's seat, each registered. */
@@ -236,7 +242,8 @@ test("a token given by a promise is awaited", async () => {
  *
  * Expected behavior:
  * - the first act is `Unsure`, with its retry, saying the token could not be read after an attempt
- *   that may have landed, the issuer's error as its `cause`; the listener took one call;
+ *   that may have landed, the issuer's error as its `cause`, and nothing of the token it minted;
+ *   the listener took one call;
  * - the second rejects with the issuer's own error, and the listener took no other call.
  */
 test("an issuer that fails after an attempt that may have landed leaves the act unsure", async () => {
@@ -248,7 +255,7 @@ test("an issuer that fails after an attempt that may have landed leaves the act 
     if (read > 1) {
       throw down;
     }
-    return "minted";
+    return "planted-minted";
   };
   const act = { act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] };
   try {
@@ -269,10 +276,45 @@ test("an issuer that fails after an attempt that may have landed leaves the act 
     assert.notEqual(later.retry.id, "");
     assert.match(later.why, /^the token could not be read, after an attempt that may have landed/u);
     assert.equal(later.cause, down);
+    assert.ok(!said(later).includes("planted-minted"));
     assert.equal(after, 1);
     assert.equal(first, down);
     assert.equal(other.calls(), 1);
   } finally {
     await other.close();
   }
+});
+
+/**
+ * A call that comes to no connection says nothing of its token: neither the read's `Unreachable`
+ * nor the act's `Unsure`, nor anything behind them.
+ *
+ * Scenario: a port of the loopback that nothing serves; a client of it whose token is a planted
+ * text and whose deadline is 200 ms reads a seat, then sends an act.
+ *
+ * Expected behavior:
+ * - the read is `Unreachable`, and the act `Unsure`;
+ * - the token is in nothing either says.
+ */
+test("a call that comes to no connection says nothing of its token", async () => {
+  const port = await closed();
+  const token = `planted-${crypto.randomUUID()}`;
+  const client = new Client({
+    server: `http://127.0.0.1:${port}`,
+    token: () => token,
+    deadline: 200,
+    pause: 10,
+    longest: 10,
+  });
+
+  const read = await client
+    .read("agent/ana", { seat: "agent/ana" })
+    .catch((error: unknown) => error);
+  const act = await client
+    .act({ act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] })
+    .catch((error: unknown) => error);
+
+  assert.ok(unreachable(read), String(read));
+  assert.ok(unsure(act), String(act));
+  assert.ok(!said(read).includes(token) && !said(act).includes(token));
 });

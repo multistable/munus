@@ -10,6 +10,7 @@ import { test } from "node:test";
 
 import { origin } from "../src/attempt.ts";
 import { Client } from "../src/client.ts";
+import { said } from "./said.ts";
 import { served } from "./served.ts";
 
 const server = served();
@@ -19,17 +20,6 @@ const PLANTED = "planted";
 
 /** What the client says of a server it does not call. */
 const SAID = "a server is `http://<host>[:<port>]` on this machine";
-
-/** What a refusal says, its message and what it holds behind it, every word of it. */
-function said(error: unknown): string {
-  const words: string[] = [];
-  let behind: unknown = error;
-  while (behind instanceof Error) {
-    words.push(String(behind), behind.stack ?? "");
-    behind = behind.cause;
-  }
-  return words.join("\n");
-}
 
 /**
  * A server on this machine is called, at its address or by the name `localhost`, and the URL is
