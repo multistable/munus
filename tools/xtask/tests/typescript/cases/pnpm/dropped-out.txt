@@ -1,0 +1,5 @@
+
+✓ Lockfile passes supply-chain policies
+· Lockfile is up to date, resolution step is skipped
+
+Done in 41ms using pnpm v12.26.0

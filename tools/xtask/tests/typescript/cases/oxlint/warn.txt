@@ -1,0 +1,7 @@
+{ "diagnostics": [{"message": "`debugger` statement is not allowed","code": "eslint(no-debugger)","severity": "warning","url": "https://oxc.rs/docs/guide/usage/linter/rules/eslint/no-debugger.html","help": "Remove the debugger statement","filename": "src/debug.ts","labels": [{"span": {"offset": 30,"length": 9,"line": 2,"column": 3}}]}],
+              "number_of_files": 2,
+              "number_of_rules": 155,
+              "threads_count": 18,
+              "start_time": 1.517340709
+            }
+            

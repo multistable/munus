@@ -7,7 +7,7 @@
 //! ([`program::runs_the_program`]); its report is kept under the target directory.
 //!
 //! Node is started with the stage's own arguments alone, never a script of the member's
-//! `package.json`, and without the variables of [`UNSET`], so that no variable of the caller's
+//! `package.json`, and without the variables of [`NODE_UNSET`], so that no variable of the caller's
 //! chooses what it runs; a file that holds a test marked `only` fails. A case the run skipped or
 //! left to do is a finding, as a failed one is: the run holds no result of it; and so is a test of
 //! the source that the report holds no case of, a case that passed and is no test of the source,
@@ -36,12 +36,9 @@ use crate::junit::{self, Failed, Skipped, Timed};
 use crate::rules::time;
 use crate::stage::tool::Tool;
 use crate::stage::{Decision, Kind, Stage};
+use crate::stages::NODE_UNSET;
 use crate::stages::suites::{prepared, program};
 use crate::system::{Ended, Invocation, Output, System};
-
-/// The variables that would add options to every run of Node, `--test-only` among them, or
-/// make its runner report as another runner's child, which the stage starts it without.
-pub const UNSET: [&str; 2] = ["NODE_OPTIONS", "NODE_TEST_CONTEXT"];
 
 /// The member's test files, as Node's runner expands the pattern itself.
 pub const TESTS: &str = "tests/*.test.ts";
@@ -100,7 +97,7 @@ impl Node {
         ];
         args.extend_from_slice(chosen);
         let invocation = Invocation::new("node", &args, &context.root.join(&self.project));
-        UNSET
+        NODE_UNSET
             .iter()
             .fold(invocation, |invocation, name| invocation.without_env(name))
     }

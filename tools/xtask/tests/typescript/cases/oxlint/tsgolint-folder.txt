@@ -1,0 +1,1 @@
+Failed to find type-aware linter executable: OXLINT_TSGOLINT_PATH points to directory '/r/sdk/typescript/node_modules/.bin/tsgolint' but no 'tsrs-lint' or 'tsgolint' binary found inside

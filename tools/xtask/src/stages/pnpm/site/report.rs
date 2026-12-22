@@ -349,19 +349,10 @@ fn is_warning(line: &str) -> bool {
     lower.contains("warning]") || lower.contains("warning:")
 }
 
-/// A path that the build prints from `site/`, made a path from the root.
+/// A path that the build prints from `site/`, made a path from the root, as each pnpm project's
+/// is ([`crate::stages::pnpm::from_project`]).
 fn from_site(file: &str) -> String {
-    let mut parts: Vec<&str> = vec!["site"];
-    for part in file.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            part => parts.push(part),
-        }
-    }
-    parts.join("/")
+    crate::stages::pnpm::from_project("site", file)
 }
 
 /// The number of the first line of `text` that holds `sought`, else 1.

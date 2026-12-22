@@ -1,0 +1,4 @@
+[error] src/syntax.ts: SyntaxError: Variable declaration expected. (1:14)
+[error] > 1 | export const = ;
+[error]     |              ^
+[error]   2 |

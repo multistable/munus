@@ -114,6 +114,17 @@ impl Invocation {
         Self::new("ast-grep", &all, root)
     }
 
+    /// Returns an invocation of the program named `program` that the
+    /// install of the pnpm project in `folder` linked, by its absolute path,
+    /// `<folder>/node_modules/.bin/<program>`, with `args`, run in `folder`:
+    /// no program of that name elsewhere, on `PATH` or in another install,
+    /// is started in its place.
+    #[must_use]
+    pub fn linked(program: &str, args: &[&str], folder: &Path) -> Self {
+        let path = folder.join(LINKED).join(program);
+        Self::new(&path.to_string_lossy(), args, folder)
+    }
+
     /// Returns this invocation with one more variable set.
     #[must_use]
     pub fn with_env(mut self, name: &str, value: &str) -> Self {
@@ -161,6 +172,10 @@ impl Invocation {
         )
     }
 }
+
+/// The folder of a pnpm project's install that holds the programs of its
+/// packages, from the project's folder.
+pub const LINKED: &str = "node_modules/.bin";
 
 /// Names why a program did not start.
 #[derive(Clone, Debug, PartialEq, Eq)]

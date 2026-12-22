@@ -17,9 +17,9 @@ pub mod graph;
 pub mod guides;
 pub mod jscpd;
 pub mod nextest;
+pub mod pnpm;
 pub mod replay;
 pub mod reuse;
-pub mod site;
 pub mod suites;
 
 use std::path::Path;
@@ -36,9 +36,17 @@ use crate::stage::tool::cargo;
 use crate::stages::graph::Graph;
 use crate::system::{Invocation, System};
 
+/// Two variables of the caller's environment: `NODE_OPTIONS`, which adds
+/// options to every run of Node, a module preloaded or `--test-only` among
+/// them, and `NODE_TEST_CONTEXT`, which makes its test runner report as
+/// another runner's child. Every stage that starts Node, or pnpm, starts it
+/// without these two.
+pub const NODE_UNSET: [&str; 2] = ["NODE_OPTIONS", "NODE_TEST_CONTEXT"];
+
 /// Returns every stage of `verify`, in the order their notes are shown: the
 /// lints, the kernel's build with no `std`, the dependency policy and the
-/// unused dependencies of [`dependencies`], the portal's build of [`site`], the checks of
+/// unused dependencies of [`dependencies`], the portal's build of [`pnpm::site`] and each TypeScript member's checks of
+/// [`pnpm::typescript`], the checks of
 /// [`crate::rules`], the map lint of [`crate::map`], code written twice of
 /// [`jscpd`], the lints on the guides of [`guides`],
 /// the known findings and the trailers of [`crate::known`], the generated
@@ -64,8 +72,11 @@ pub fn standard(context: &Context, graph: &Graph) -> Vec<Box<dyn Stage>> {
         Box::new(dependencies::shear::Shear),
         listed(Box::new(dependencies::features::Features)),
         Box::new(dependencies::package::Package),
-        Box::new(site::Site),
+        Box::new(pnpm::site::Site),
     ];
+    for project in &context.node_projects {
+        stages.push(Box::new(pnpm::typescript::TypeScript::new(project)));
+    }
     stages.extend(crate::rules::standard().into_iter().map(listed));
     stages.push(listed(Box::new(crate::map::Map)));
     stages.push(Box::new(jscpd::Jscpd));

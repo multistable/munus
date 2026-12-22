@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The suite of a TypeScript member under `sdk/`, end to end through `xtask::run`, over the fake
-//! machine of `verify`'s tests: which change runs it (`chosen`), its run, read back from the
-//! report Node writes (`run`), what ran that the source holds no test of (`unread`), a case timed again alone (`again`), and a run that does not end
-//! (`hung`). Each report here is what Node 26.15.1 wrote for a scratch project,
-//! its folder written as the fake tree's `/r/sdk/typescript`.
+//! A TypeScript member under `sdk/`, end to end through `xtask::run`, over the fake machine of
+//! `verify`'s tests: which change runs its suite (`chosen`), the suite's run, read back from the
+//! report Node writes (`run`), what ran that the source holds no test of (`unread`), a case timed
+//! again alone (`again`), a run that does not end (`hung`), the member's install (`install`), and
+//! its compiler, linter and formatter (`lint`). Each report here is what the tool wrote for a
+//! scratch project, its folder written as the fake tree's `/r/sdk/typescript`.
 
 #[expect(
     dead_code,
@@ -15,13 +16,29 @@ mod fake;
 mod again;
 mod chosen;
 mod hung;
+mod install;
+mod lint;
 mod run;
+mod tsgolint;
 mod unread;
 
 use fake::{Fake, exits};
 
-/// The member's manifest, which is all the fake tree holds of the member.
+/// Each program that `fake` was asked to start whose path holds `key`, as its invocation named it,
+/// in order: a command line names it without its folder.
+fn programs(fake: &Fake, key: &str) -> Vec<String> {
+    let all = fake
+        .started("")
+        .into_iter()
+        .map(|invocation| invocation.program);
+    all.filter(|program| program.contains(key)).collect()
+}
+
+/// The member's manifest.
 const MANIFEST: &str = "/r/sdk/typescript/package.json";
+
+/// The member's tools that its install links, each at `node_modules/.bin/<tool>`.
+const LINKED: [&str; 4] = ["tsc", "oxlint", "tsgolint", "prettier"];
 
 /// cargo's message for the program in the build of the workspace's tests, cut to the fields the
 /// stage reads.
@@ -31,8 +48,11 @@ const PROGRAM: &str = r#"{"reason":"compiler-artifact","target":{"name":"munus",
 /// Whether the fake tree holds the member `sdk/typescript`.
 #[derive(Clone, Copy, Debug)]
 enum Member {
-    /// The tree holds it, its `package.json` among its files.
+    /// The tree holds it: its `package.json`, and the link of each of its tools that its install
+    /// makes.
     Held,
+    /// The tree holds it, and its install linked each of its tools but the one named.
+    Unlinked(&'static str),
     /// No folder under `sdk/` holds a `package.json`.
     Absent,
 }
@@ -44,8 +64,16 @@ fn tree(tracked: &str, member: Member) -> Fake {
         "--no-run --workspace --message-format json",
         exits(0, PROGRAM),
     );
+    let linked = |fake: Fake, missing: Option<&str>| {
+        (LINKED.iter())
+            .filter(|tool| Some(**tool) != missing)
+            .fold(fake.with_file(MANIFEST, "{}\n"), |fake, tool| {
+                fake.with_file(&format!("/r/sdk/typescript/node_modules/.bin/{tool}"), "")
+            })
+    };
     match member {
-        Member::Held => fake.with_file(MANIFEST, "{}\n"),
+        Member::Held => linked(fake, None),
+        Member::Unlinked(tool) => linked(fake, Some(tool)),
         Member::Absent => fake,
     }
 }

@@ -1,0 +1,5 @@
+Error: ERR_PNPM_NO_LOCKFILE
+
+  × installing dependencies
+  ╰─▶ Headless installation requires a pnpm-lock.yaml file, but none was found. Run `pnpm install` without --frozen-lockfile to create one.
+

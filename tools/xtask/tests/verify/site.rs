@@ -189,6 +189,7 @@ fn a_missing_node_stops_the_build_as_a_failed_tool_with_the_pin_s_fix() {
 /// - `verify --fast` exits 2;
 /// - its one tool line says that `pnpm install` ended with code 1, and quotes
 ///   pnpm's code with its reason, not the line of help;
+/// - its fix runs the portal's install in `site/` to read pnpm's whole message;
 /// - the portal's build did not run.
 #[test]
 fn a_build_script_no_setting_decides_stops_the_install_with_pnpm_s_code() {
@@ -206,7 +207,7 @@ fn a_build_script_no_setting_decides_stops_the_install_with_pnpm_s_code() {
     assert_eq!(
         tool_lines(&run.err),
         [
-            "tool `pnpm` failed: `pnpm install` ended with code 1. It printed: ERR_PNPM_IGNORED_BUILDS Ignored build scripts: @swc/core@1.16.22, core-js@3.51.0. — fix: Install the Node and pnpm that `[package.metadata.pins]` of `tools/xtask/Cargo.toml` names; `cargo xtask doctor` shows the versions."
+            "tool `pnpm` failed: `pnpm install` ended with code 1. It printed: ERR_PNPM_IGNORED_BUILDS Ignored build scripts: @swc/core@1.16.22, core-js@3.51.0. — fix: Run `pnpm install --frozen-lockfile --prefer-offline` in `site/` to read pnpm's whole message, and correct what it names."
         ]
     );
     assert!(!fake.ran("pnpm run build"));

@@ -83,7 +83,7 @@ registered! {
             rule: "The portal builds from `docs/`, and every link and anchor of a page leads to a page that is there.",
             reason: "so that a reader of the portal never meets a dead link",
             fix: Fix::Said("Point the link at the present page or anchor, or restore the page it names."),
-            held: &["tools/xtask/src/stages/site/report.rs"],
+            held: &["tools/xtask/src/stages/pnpm/site/report.rs"],
             case: case!("site/link.txt"),
             shown: None,
         },
@@ -184,6 +184,16 @@ registered! {
             case: "tools/xtask/tests/typescript/run.rs::a_failed_case_is_a_finding_at_the_line_of_its_file_where_it_threw",
             shown: None,
         },
+        /// `oxlint`.
+        Oxlint => Entry {
+            id: "oxlint",
+            rule: "Every diagnostic of oxlint's that names no rule, such as a disable directive that silences nothing, is a finding under this id.",
+            reason: "so that what the linter says of its own is read, and printed under an id",
+            fix: Fix::Said("Do as the finding's help says; where it gives none, run `node_modules/.bin/oxlint --config .oxlintrc.json --type-aware --format json --deny-warnings .` in the member's folder to read oxlint's whole report."),
+            held: &["tools/xtask/src/stages/pnpm/typescript/report.rs"],
+            case: "tools/xtask/tests/typescript/lint.rs::a_diagnostic_of_the_linter_under_no_rule_is_a_finding_under_oxlint",
+            shown: None,
+        },
         /// `package`.
         Package => Entry {
             id: "package",
@@ -197,11 +207,21 @@ registered! {
         /// `pnpm`.
         Pnpm => Entry {
             id: "pnpm",
-            rule: "The portal's lock file matches `site/package.json`.",
-            reason: "so that the portal builds from the packages it names",
-            fix: Fix::Said("Run `pnpm install` in `site/`, and keep the lock in the change."),
-            held: &["tools/xtask/src/stages/site/mod.rs"],
+            rule: "Each pnpm project has a lock file, which matches its `package.json` and the settings it gives, and pnpm reads every setting it is given.",
+            reason: "so that a project builds from the packages and under the settings it names",
+            fix: Fix::Said("Run `pnpm install` in the project's folder, and keep the lock in the change; name each setting where pnpm reads it."),
+            held: &["tools/xtask/src/stages/pnpm/mod.rs"],
             case: case!("site/lockfile.txt"),
+            shown: None,
+        },
+        /// `prettier`.
+        Prettier => Entry {
+            id: "prettier",
+            rule: "Every file of a TypeScript member is laid out as Prettier lays it out under the member's `.prettierrc.json`, every option of which Prettier reads.",
+            reason: "so that a diff shows only what changed",
+            fix: Fix::Said("Run `node_modules/.bin/prettier --config .prettierrc.json --no-editorconfig --write .` in the member's folder, and keep what it writes."),
+            held: &["tools/xtask/src/stages/pnpm/typescript/report.rs"],
+            case: "tools/xtask/tests/typescript/lint.rs::a_file_the_formatter_would_change_is_a_finding_at_the_file",
             shown: None,
         },
         /// `pytest`.

@@ -1,0 +1,1 @@
+[warn] jsxBracketSameLine is deprecated.
