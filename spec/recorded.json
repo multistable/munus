@@ -11245,10 +11245,39 @@
   }
  },
  {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_gated_on_an_approval_that_names_no_one_is_seen_and_passed_by_the_scopes_owner[another]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_gated_on_an_approval_that_names_no_one_is_seen_and_passed_by_the_scopes_owner_another_": 10
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_gated_on_an_approval_that_names_no_one_is_seen_and_passed_by_the_scopes_owner[author]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_gated_on_an_approval_that_names_no_one_is_seen_and_passed_by_the_scopes_owner_author_": 10
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_gated_on_an_approval_that_names_no_one_is_seen_and_passed_by_the_scopes_owner[owner]",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_gated_on_an_approval_that_names_no_one_is_seen_and_passed_by_the_scopes_owner_owner_.1": 10,
+   "test_who_sees_a_thread__test_an_act_gated_on_an_approval_that_names_no_one_is_seen_and_passed_by_the_scopes_owner_owner_.2": 9
+  }
+ },
+ {
   "test": "tests/test_who_sees_a_thread.py::test_an_act_that_waits_on_a_judged_clause_is_seen_by_its_author_and_by_the_scopes_owner",
   "status": "recorded",
   "vectors": {
    "test_who_sees_a_thread__test_an_act_that_waits_on_a_judged_clause_is_seen_by_its_author_and_by_the_scopes_owner": 19
+  }
+ },
+ {
+  "test": "tests/test_who_sees_a_thread.py::test_an_act_the_owner_gates_on_an_approval_that_names_no_one_is_seen_by_its_seat_alone_and_passed_by_no_one",
+  "status": "recorded",
+  "vectors": {
+   "test_who_sees_a_thread__test_an_act_the_owner_gates_on_an_approval_that_names_no_one_is_seen_by_its_seat_alone_and_passed_by_no_one": 14
   }
  },
  {
