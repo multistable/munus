@@ -134,17 +134,22 @@ def test_a_retry_names_its_server_in_one_written_form_by_the_table_every_client_
     retry whose server is no server's URL is refused, naming the field.
 
     Scenario: the wire's table of servers (`crates/wire/fixtures/retry/servers.json`), each URL
-    read, and each refused, as a retry's `server`.
+    read, and each refused, as a retry's `server`; beside them, two spellings the table leaves out,
+    since another language's reader writes them otherwise: an IPv4 address in its short form, and
+    a name outside ASCII.
 
     Expected behavior:
-    - each URL read is the retry's server in the form the table writes it;
+    - each URL read is the retry's server in the form the table writes it, and each of the two as
+      it is;
     - each URL refused raises `ValueError` naming `server`, and quoting nothing of the text.
     """
     table = json.loads((RETRIES / "servers.json").read_text())
     kept = json.loads((RETRIES / "valid.ndjson").read_text().split("\n")[0])
 
-    read = [Retry.from_json(json.dumps({**kept, "server": row["url"]})).server for row in table["read"]]
-    assert read == [row["written"] for row in table["read"]]
+    own = [{"url": url, "written": url} for url in ("http://127.1:7117", "http://bücher.example:7117")]
+
+    read = [Retry.from_json(json.dumps({**kept, "server": row["url"]})).server for row in table["read"] + own]
+    assert read == [row["written"] for row in table["read"] + own]
     for url in table["refused"]:
         with pytest.raises(ValueError, match="`server`") as refused:
             Retry.from_json(json.dumps({**kept, "server": url}))

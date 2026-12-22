@@ -344,31 +344,45 @@ fn a_retry_kept_for_http_is_withheld_from_https_at_the_same_host_and_port() {
 /// upper case and lower, the ports 1 and 65535 among them; and URLs of either scheme that name a
 /// port past 65535, of letters, of letters after digits, 0, with a sign or empty, another scheme,
 /// no scheme, a user, a path, a query, a fragment, no host, or an address of IPv6 that is not one.
-/// Beside them, an IPv4 address written in IPv6, which the table leaves out, since a URL's reader
-/// in another language writes it in hexadecimal.
+/// Beside them, the spellings the table leaves out, since a URL's reader in another language
+/// writes them otherwise: an IPv4 address written in IPv6, an IPv4 address in its short form, and
+/// a name outside ASCII.
 ///
 /// Expected behavior:
 /// - each of the first is the server written with its scheme in lower case, the host in lower
 ///   case or as the standard library writes its address, and the port: 443 for `https` and 80
-///   for `http` where none is named; the IPv4 address in IPv6 is written in its dotted form;
-/// - each of the second is refused as a URL the client does not call, and none is read as
-///   either scheme's port.
+///   for `http` where none is named; the IPv4 address in IPv6 is written in its dotted form, and
+///   the short form as it is;
+/// - each of the second, and the name outside ASCII, is refused as a URL the client does not
+///   call, and none is read as either scheme's port.
 #[test]
 fn a_url_is_read_as_the_server_it_names_in_one_form_by_the_table_every_client_shares() {
     let table: Servers = serde_json::from_str(SERVERS).unwrap();
-    let mapped = Spelled {
-        url: "http://[::FFFF:127.0.0.1]:7117".to_owned(),
-        written: "http://[::ffff:127.0.0.1]:7117".to_owned(),
-    };
+    let own = [
+        (
+            "http://[::FFFF:127.0.0.1]:7117",
+            "http://[::ffff:127.0.0.1]:7117",
+        ),
+        ("http://127.1:7117", "http://127.1:7117"),
+    ]
+    .map(|(url, written)| Spelled {
+        url: url.to_owned(),
+        written: written.to_owned(),
+    });
 
-    for Spelled { url, written } in table.read.iter().chain([&mapped]) {
+    for Spelled { url, written } in table.read.iter().chain(&own) {
         assert_eq!(
             url.parse::<Server>().map(|server| server.to_string()),
             Ok(written.clone()),
             "{url}"
         );
     }
-    for url in &table.refused {
+    for url in table
+        .refused
+        .iter()
+        .map(String::as_str)
+        .chain(["http://bücher.example:7117"])
+    {
         assert_eq!(url.parse::<Server>(), Err(Uncallable), "{url}");
     }
     assert_eq!((table.read.len(), table.refused.len()), (14, 28));

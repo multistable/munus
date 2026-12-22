@@ -1,4 +1,5 @@
 {
+  "about": "How every client reads a retry's `server`: each URL of `read` is the server written in the one form beside it, and each of `refused` is no server's URL. It holds only the spellings on which the Rust, Python and TypeScript clients agree; a spelling that one language's own URL reader writes otherwise, as a short form of an IPv4 address, an IPv4 address inside IPv6 or a name outside ASCII, stays in that client's own tests.",
   "read": [
     {
       "url": "http://127.0.0.1:7117",

@@ -151,22 +151,33 @@ test("every invalid retry of the wire is refused", async () => {
  * is no server's URL is refused, naming the field.
  *
  * Scenario: the first valid retry, its `server` set in turn to each URL of the wire's table of
- * servers, those read and those refused.
+ * servers, those read and those refused; beside them, three spellings the table leaves out, since
+ * another language's reader writes them otherwise: an IPv4 address written in IPv6, one in its
+ * short form, and a name outside ASCII.
  *
  * Expected behavior:
- * - each URL read is the retry's server in the form the table writes it;
+ * - each URL read is the retry's server in the form the table writes it; of the three, as the
+ *   WHATWG URL writes it: the address in IPv6 in hexadecimal, the short form in full, and the
+ *   name in Punycode;
  * - each URL refused rejects with a `TypeError` naming `server`, and quoting nothing of the text.
  */
 test("a retry names its server in the one written form the wire's table gives", async () => {
   const [first = ""] = VALID;
+  const own = [
+    { url: "http://[::FFFF:127.0.0.1]:7117", written: "http://[::ffff:7f00:1]:7117" },
+    { url: "http://127.1:7117", written: "http://127.0.0.1:7117" },
+    { url: "http://bücher.example:7117", written: "http://xn--bcher-kva.example:7117" },
+  ];
+
+  const rows = [...SERVERS.read, ...own];
 
   const read = await Promise.all(
-    SERVERS.read.map(async ({ url }) => (await Retry.fromJSON(at(first, url))).server),
+    rows.map(async ({ url }) => (await Retry.fromJSON(at(first, url))).server),
   );
 
   assert.deepEqual(
     read,
-    SERVERS.read.map(({ written }) => written),
+    rows.map(({ written }) => written),
   );
   await Promise.all(
     SERVERS.refused.map((url) =>

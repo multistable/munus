@@ -126,11 +126,12 @@ test("an act that landed is settled by again with its receipt", async () => {
  * refused before anything is sent.
  *
  * Scenario: a retry of ana's, kept for the suite's server, space `dev`; `again` by bo's client of
- * the same server, and by ana's client of another space.
+ * the same server, by ana's client of another space, and by ana's client of the same address
+ * named `localhost`, which a call would reach and which would answer the act's receipt.
  *
  * Expected behavior:
  * - each throws `RangeError`, saying a retry is sent again only to its own server, space and
- *   principal.
+ *   principal; so the client of `localhost` sent nothing, since a call would have been answered.
  */
 test("a retry kept for another server, space or principal is refused", async () => {
   const [ana, from] = await registered(server(), "ana");
@@ -143,12 +144,19 @@ test("a retry kept for another server, space or principal is refused", async () 
     digest: await digestOf(act),
     body: JSON.stringify(act),
   });
-  const others = [server().client("bo"), server().client(ana.principal, { space: "other" })];
+  const named = new Client({
+    server: server().api.replace("127.0.0.1", "localhost"),
+    token: () => server().token,
+    ...(ana.principal === undefined ? {} : { principal: ana.principal }),
+  });
+  const others = [server().client("bo"), server().client(ana.principal, { space: "other" }), named];
 
   const refusals = await Promise.all(
     others.map((other) => other.again(retry).catch((error: unknown) => error)),
   );
 
+  assert.equal(refusals.length, 3);
+  assert.ok(server().api.includes("127.0.0.1"), server().api);
   for (const error of refusals) {
     assert.ok(error instanceof RangeError, String(error));
     assert.match(error.message, /only to its own server, space and principal/u);
