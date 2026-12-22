@@ -8,9 +8,20 @@ use super::model::{Hand, State, backoff};
 use super::plan::{KEYS, Outcome, WAIT};
 use super::{Journey, view};
 
-/// Returns each ending the log `told` says, as [`view`] writes one after its task's id, in their
-/// order; and how many of its lines say neither an ending nor an act that landed.
-fn said(told: &str) -> (Vec<String>, usize) {
+/// What the log of a journey said: each ending, as [`view`] writes one after its task's id, in
+/// their order; each bell that got no reply, by its task's id and its attempt, once, in their
+/// order; and how many of its lines say none of these nor an act that landed.
+struct Said {
+    /// Each ending.
+    ended: Vec<String>,
+    /// Each bell that got no reply.
+    unanswered: Vec<(String, String)>,
+    /// How many lines say something else.
+    other: usize,
+}
+
+/// Returns what the log `told` said.
+fn said(told: &str) -> Said {
     let lines: Vec<Value> = (told.lines())
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
@@ -30,23 +41,55 @@ fn said(told: &str) -> (Vec<String>, usize) {
     let landed = (lines.iter())
         .filter(|line| line["event"] == "act.landed")
         .count();
-    let other = lines.len() - ended.len() - landed;
-    (ended, other)
+    let unanswered: Vec<(String, String)> = (lines.iter())
+        .filter(|line| line["event"] == "bell.unanswered")
+        .map(|line| {
+            let word = |key: &str| line[key].as_str().unwrap_or("-").to_owned();
+            (word("task"), word("attempt"))
+        })
+        .collect();
+    let other = lines.len() - ended.len() - landed - unanswered.len();
+    let mut unanswered = unanswered;
+    unanswered.sort_unstable();
+    unanswered.dedup();
+    Said {
+        ended,
+        unanswered,
+        other,
+    }
+}
+
+/// Whether the plane's ring of a hand the door met with `outcome`, none while it was away, comes
+/// back with no reply: the door away, a status other than 200, a body that is no reply or one past
+/// the cap. A door that holds the call past the wait answers `taken` once the journey has moved the
+/// held clock past the hand's time, so its reply comes back and decides nothing; on a clock that is
+/// not held, the port gives up when the hand's time runs out, and says so as `timed_out`.
+const fn unreplied(outcome: Option<Outcome>) -> bool {
+    match outcome {
+        None | Some(Outcome::Status | Outcome::Garbled | Outcome::Oversized | Outcome::Stale) => {
+            true
+        }
+        Some(
+            Outcome::Silent | Outcome::Slow | Outcome::Taken(_) | Outcome::Refused | Outcome::Gone,
+        ) => false,
+    }
 }
 
 /// Returns each property `journey` broke: every task ended, as the model has it; no hand left
 /// outstanding; no hand rung twice; no bell for a task after its end; each key's tasks rung in the
 /// order sent; each key tried again, after a hand no reply ended, at its next attempt and no
 /// sooner than a minute after the run-out, doubling to an hour; and the program told nothing but
-/// that it was ready, what landed, and each task's ending once, as the model has it: no pass
-/// failed, nothing held, no bell refused, nothing on its error stream.
+/// that it was ready, what landed, each task's ending once, as the model has it, and each hand
+/// whose ring came back with no reply ([`unreplied`]), by its task and its attempt, as the model
+/// has them: no
+/// pass failed, nothing held, no bell refused, nothing on its error stream.
 pub fn broken(journey: &Journey) -> Vec<String> {
     let seed = journey.model.plan.seed;
     let mut broken = Vec::new();
     let ends = |text: &str| text.matches(r#""event":"task.ended""#).count();
     let told = (journey.running).out_when(|text| ends(text) == journey.model.tasks.len());
-    let (said, other) = said(&told);
-    if other != 1 || !journey.running.err().is_empty() {
+    let said = said(&told);
+    if said.other != 1 || !journey.running.err().is_empty() {
         broken.push(format!(
             "seed {seed}: the program told {told}{}",
             journey.running.err()
@@ -56,9 +99,22 @@ pub fn broken(journey: &Journey) -> Vec<String> {
         .map(|(id, task)| format!("{id} {}", view(task.state)))
         .collect();
     ended.sort_unstable();
-    if said != ended {
+    if said.ended != ended {
         broken.push(format!(
-            "seed {seed}: the log ended {said:?}, not {ended:?}"
+            "seed {seed}: the log ended {:?}, not {ended:?}",
+            said.ended
+        ));
+    }
+    let mut unanswered: Vec<(String, String)> = (journey.model.made.iter())
+        .filter(|hand| unreplied(hand.outcome))
+        .map(|hand| (journey.ids[hand.task].clone(), hand.attempt.to_string()))
+        .collect();
+    unanswered.sort_unstable();
+    unanswered.dedup();
+    if said.unanswered != unanswered {
+        broken.push(format!(
+            "seed {seed}: the log told no reply to {:?}, not {unanswered:?}",
+            said.unanswered
         ));
     }
     for (task, state) in journey.model.tasks.iter().enumerate() {

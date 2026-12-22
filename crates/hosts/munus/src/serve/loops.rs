@@ -8,16 +8,19 @@
 //! beside the loops. The courier's reports tell the held clock each pass's time, and each bell a
 //! landed pass leaves to ring, and each wake's call it recorded, is rung at its door on a task of
 //! its own, so that no door holds the loop back; a ring or a call that fails is told as the
-//! courier's (§8.4, rules 1 and 7).
+//! courier's (§8.4, rules 1 and 7). A bell that got no reply is told as `bell.unanswered`, a line
+//! each, folded by nothing: its attempt and when its key is tried again differ from one line to
+//! the next, and the door's schedule spaces them (rules 2 and 9).
 
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
 use api_http::HeldClock;
-use cli::serve::{Event, Failed as Said, Failure};
+use cli::serve::{BellUnanswered, Event, Failed as Said, Failure, NoReply};
 use door_http::DoorHttp;
 use door_http::Unrung;
+use kernel::seats::door::{self as schedule, Next};
 use kernel::shape::hand::{Call, Outstanding};
 use kernel::shape::seats::Door;
 use machine::{Called, Failed, Machine, Pass, Rung, Unreplied, courier, follow};
@@ -139,8 +142,9 @@ enum Made {
 /// Makes at `door` each bell `pass` leaves and each wake's call it recorded, each on a task of its
 /// own on the runtime the caller runs on, telling `repeats` of each that fails, for `space`, and
 /// of each refused before it left, naming the door and why and never the token, by what it was
-/// ([`refusal`]): a call travels as a bell does. A door's `ok` to a call is taken by the machine
-/// as it comes.
+/// ([`refusal`]): a call travels as a bell does; and of each bell that got no reply otherwise, as
+/// `bell.unanswered` ([`unanswered`]). A door's `ok` to a call is taken by the machine as it
+/// comes.
 fn rings<S: Kept, A: Anchor + Send + Sync + 'static>(
     pass: &Pass,
     (machine, door): (&Served<S, A>, &Arc<DoorHttp>),
@@ -153,9 +157,12 @@ fn rings<S: Kept, A: Anchor + Send + Sync + 'static>(
         let (repeats, space) = (Arc::clone(repeats), space.to_owned());
         drop(tokio::spawn(async move {
             let came = match &made {
-                Made::Bell(bell) => {
-                    (machine.ring(&*door, bell).await).map(|rung| refused(&space, bell, &rung))
-                }
+                Made::Bell(bell) => (machine.ring(&*door, bell).await).map(|rung| {
+                    if let Some(unanswered) = unanswered(&space, bell, &rung) {
+                        repeats.unfolded(&Event::BellUnanswered(unanswered));
+                    }
+                    refused(&space, bell, &rung)
+                }),
                 Made::Call(call) => (machine.call(&*door, call).await).map(|called| match called {
                     Called::Unanswered(unreplied) => unsent(&space, &call.door, &unreplied),
                     Called::Woke(_) => None,
@@ -186,6 +193,40 @@ fn refused(space: &str, bell: &Outstanding, rung: &Rung) -> Option<Said> {
         Rung::Unreplied(unreplied) => unsent(space, &bell.door, unreplied),
         Rung::Replied(_) => None,
     }
+}
+
+/// Returns what `bell.unanswered` says of `rung`, what came of `bell` in `space`, where the bell
+/// got no reply and was not refused before it left: its door's registration, its task and attempt,
+/// why, and when its key is next tried, as the kernel's schedule says of a hand that ran out
+/// unanswered at its time (§8.4, rule 9). None for a reply, and for a bell `bell.refused` tells.
+fn unanswered(space: &str, bell: &Outstanding, rung: &Rung) -> Option<BellUnanswered> {
+    let why = match rung {
+        Rung::Replied(_)
+        | Rung::Unreplied(Unreplied::Door(Unrung::Refused(_) | Unrung::Credential(_))) => {
+            return None;
+        }
+        Rung::Unreplied(Unreplied::Door(Unrung::Status(status))) => NoReply::Status(*status),
+        Rung::Unreplied(Unreplied::Door(Unrung::TimedOut)) => NoReply::TimedOut,
+        Rung::Unreplied(Unreplied::Door(Unrung::Unreached)) => NoReply::Unreached,
+        Rung::Unreplied(Unreplied::Door(Unrung::TooLarge)) => NoReply::TooLarge,
+        Rung::Unreplied(Unreplied::Door(Unrung::Broken)) => NoReply::Broken,
+        Rung::Unreplied(Unreplied::Garbled) => NoReply::Garbled,
+        Rung::Unreplied(Unreplied::Late) => NoReply::Late,
+    };
+    let ran_out = schedule::ended(bell, bell.counts_until, None);
+    let next = match schedule::next(Some(&ran_out)) {
+        Next::Again { n: _, at } => at.0,
+        // A hand that ran out with no reply is always tried again (rule 9): neither comes here.
+        Next::First | Next::Never => bell.counts_until.0,
+    };
+    Some(BellUnanswered {
+        space: space.to_owned(),
+        registration: bell.door.registration.0.clone(),
+        task: bell.task.0.clone(),
+        attempt: bell.attempt,
+        why,
+        next,
+    })
 }
 
 /// Returns what `bell.refused` or `wake.refused` says of what came of a bell or a call at `door`
