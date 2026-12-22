@@ -3,8 +3,9 @@
 lost answer carries the token read for that attempt, and a call answered 401 reads the token again
 and is sent once more, a second 401 raising `Unauthenticated`. A token past `LONGEST_TOKEN` is
 refused before anything is sent, as the command line refuses it, or leaves an act unsure once an
-attempt may have landed. And what the client says of a token or a server it cannot use, which
-never holds any of it."""
+attempt may have landed; so does an issuer that raises, whose own error is raised where nothing may
+have landed. And what the client says of a token or a server it cannot use, which never holds any
+of it."""
 
 from __future__ import annotations
 
@@ -175,6 +176,95 @@ def test_a_token_past_the_longest_after_a_lost_answer_leaves_the_act_unsure(serv
     assert "qq" not in said(raised.value)
     assert len(proxy.bodies) == 1
     assert server.unattended(to) == "1"
+
+
+def failing(tokens: list[str], error: Exception) -> Callable[[], str]:
+    """A caller's issuer that mints `tokens` in turn, then raises `error` at every read after."""
+
+    def mint() -> str:
+        if tokens:
+            return tokens.pop(0)
+        raise error
+
+    return mint
+
+
+def test_an_issuer_that_raises_after_a_lost_answer_leaves_the_act_unsure_with_its_retry(server, seats):
+    """Once an attempt may have landed, an issuer that raises leaves the act unsure, with its retry,
+    so that the caller sends it again under its id, never as a new act that would land twice.
+
+    Scenario: ana's issuer mints `minted-1`, then raises `ConnectionError` with a secret in its
+    words; she sends bo a task through a proxy that loses the first answer, and that passes each
+    call on with the server's own token. Then she sends the act's retry again with an issuer that
+    mints.
+
+    Expected behavior:
+    - the send raises `Unsure` with the act's retry, its id and its digest, saying the token could
+      not be read and naming the error's class, never its words;
+    - what it raises from is the issuer's own error;
+    - the proxy passed one call alone;
+    - `again` answers the act's receipt, and one task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    proxy = Proxy(server.api, lose=1, token=server.token)
+    down = ConnectionError(f"the issuer is down, {PLANTED}")
+    try:
+        with pytest.raises(Unsure) as raised:
+            Client(proxy.url, failing(["minted-1"], down), principal=ana).send(from_, to, "status?")
+        passed = len(proxy.bodies)
+        retry = raised.value.retry
+        receipt = Client(proxy.url, lambda: "minted-2", principal=ana).again(retry)
+    finally:
+        proxy.close()
+
+    words = "".join(traceback.format_exception_only(raised.value))
+    assert "the token could not be read (ConnectionError)" in words and PLANTED not in words
+    assert raised.value.__cause__ is down
+    assert passed == 1
+    assert (receipt["id"], receipt["digest"]) == (retry.id, retry.digest)
+    assert server.unattended(to) == "1"
+
+
+def test_an_issuer_that_raises_before_any_attempt_raises_its_own_error_and_sends_nothing(server, seats):
+    """Where nothing may have landed, an issuer's error is raised as it is: the act was never sent.
+
+    Scenario: ana's issuer raises `ConnectionError` at its first read; she sends bo a task through a
+    proxy.
+
+    Expected behavior:
+    - the send raises that very error;
+    - the proxy passed no call;
+    - no task waits at bo's seat.
+    """
+    ana, from_, to = seats
+    proxy = Proxy(server.api, lose=0)
+    down = ConnectionError("the issuer is down")
+    try:
+        with pytest.raises(ConnectionError) as raised:
+            Client(proxy.url, failing([], down), principal=ana).send(from_, to, "status?")
+    finally:
+        proxy.close()
+
+    assert raised.value is down
+    assert proxy.bodies == []
+    assert server.unattended(to) == "0"
+
+
+def test_a_read_whose_issuer_raises_raises_the_issuer_s_error(server, seats):
+    """A read lands nothing, so an issuer's error is raised as it is, never as an unsure act.
+
+    Scenario: ana's issuer raises `ConnectionError` at its first read; she reads her seat.
+
+    Expected behavior:
+    - the read raises that very error.
+    """
+    ana, from_, _ = seats
+    down = ConnectionError("the issuer is down")
+
+    with pytest.raises(ConnectionError) as raised:
+        Client(server.api, failing([], down), principal=ana).read(from_, {"seat": from_})
+
+    assert raised.value is down
 
 
 def test_a_token_read_from_a_file_is_sent_without_its_newline(server, seats):
