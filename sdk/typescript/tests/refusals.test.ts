@@ -232,29 +232,37 @@ test("a 200 whose body is no JSON object is not the shape of a signal, a read or
 
 /**
  * An act answered a 200 whose body is no object is answered no receipt: it may have landed, so it
- * is sent again until its deadline and is then `Unsure` with its retry, as an act answered any
- * other answer that is no receipt; the check of a read's answer does not reach it.
+ * is sent again, and the receipt its second send is answered ends it; the check of a read's answer
+ * does not reach it.
  *
- * Scenario: for each of `null`, `5`, `"x"`, `true` and `[]`, a proxy that answers every call a 200
- * of that body, passing none on; a client of it, whose deadline is 300 ms, sends an act of its own
- * id.
+ * Scenario: for each of `null`, `5`, `"x"`, `true` and `[]`, a proxy that passes ana's first call
+ * on to the server and answers it a 200 of that body in the server's place, then stands aside,
+ * passing every call on and its answer back; ana sends bo a task of its own text through it.
  *
  * Expected behavior:
- * - each act is `Unsure`, its retry holding the act's id, and no `NotTheShape`;
- * - each was sent more than once.
+ * - each send ends with its own receipt, and no error;
+ * - each act was sent exactly twice, the same bytes both times, which name the receipt's id.
  */
-test("an act answered a 200 whose body is no JSON object is unsure with its retry", async () => {
+test("an act answered a 200 whose body is no JSON object is sent again, and ends with its receipt", async () => {
+  const [, from] = await registered(server(), "ana");
+  const [, to] = await registered(server(), "bo");
   const told = await Promise.all(
     SHAPELESS.map(async (body, at) => {
-      const proxy = await shapeless(body);
+      const proxy = await Proxy.start(server().api, 1);
+      proxy.instead = answered("200 OK", "application/json", body);
       try {
-        const id = `c-shapeless-${at}`;
-        const act = { id, act: "attend", as: { seat: "agent/ana" }, declared: ["u1"] } as const;
-        const error = await through(proxy)
-          .act(act)
-          .catch((thrown: unknown) => thrown);
-        const kept = unsure(error) && error.retry.id === id && !notTheShape(error);
-        return [kept ? "unsure, its retry kept" : String(error), proxy.bodies.length > 1];
+        const ana = new Client({
+          server: proxy.url,
+          token: () => server().token,
+          principal: from.slice("agent/".length),
+          pause: 10,
+        });
+        const receipt = await ana.send(from, to, `status ${at}?`).catch(String);
+        if (typeof receipt === "string") {
+          return [receipt];
+        }
+        const [first, second] = proxy.bodies;
+        return [proxy.bodies.length, first === second, first?.includes(`"id":"${receipt.id}"`)];
       } finally {
         await proxy.close();
       }
@@ -263,6 +271,6 @@ test("an act answered a 200 whose body is no JSON object is unsure with its retr
 
   assert.deepEqual(
     told,
-    SHAPELESS.map(() => ["unsure, its retry kept", true]),
+    SHAPELESS.map(() => [2, true, true]),
   );
 });
