@@ -59,7 +59,8 @@ function lost(caller: Socket, instead: string): void {
  * calls, closing the connection with no answer, or answering `instead` where it is set; where
  * `passing` is set, it first answers that many calls; where `held` is set, it passes the next that
  * many calls on to nothing, answering each as it would one it loses; and where `stalled` is set, it
- * passes the next that many on to nothing and answers none while it runs. It keeps every body it
+ * passes the next that many on to nothing and answers none while it runs; where `gate` is set, it
+ * holds each answer the server gave until the gate opens. It keeps every body it
  * was sent, its request line, when each call came, and the bearer token each came with; where `token` is given, it
  * passes each call on with that token in its place, so that the server takes a token it did not
  * issue.
@@ -75,6 +76,8 @@ export class Proxy {
   stalled = 0;
   /** A whole HTTP answer, given in place of each answer lost or held; none closes the connection. */
   instead = "";
+  /** What each answer the server gave waits for before it is passed back or lost, where set. */
+  gate: Promise<void> | undefined;
   /** Each body it was sent, in order. */
   readonly bodies: string[] = [];
   /** The request line of each call it was sent, in order: its method, its path and its query. */
@@ -89,6 +92,8 @@ export class Proxy {
   readonly #token: string | undefined;
   readonly #open = new Set<Socket>();
   readonly #waiting: (() => void)[] = [];
+  /** How many answers the server has given it, passed back or not. */
+  #answers = 0;
   readonly #listener: Server;
 
   private constructor(server: string, lose: number, token: string | undefined) {
@@ -101,17 +106,18 @@ export class Proxy {
   }
 
   /**
-   * Starts a proxy on `127.0.0.1`, at a port the system chooses, before the server at `server`,
-   * losing the answers of the first `lose` calls, with `token` in place of each call's where given.
+   * Starts a proxy on `127.0.0.1`, at `port`, or one the system chooses, before the server at
+   * `server`, losing the answers of the first `lose` calls, with `token` in place of each call's
+   * where given.
    */
-  static async start(server: string, lose: number, token?: string): Promise<Proxy> {
+  static async start(server: string, lose: number, token?: string, port = 0): Promise<Proxy> {
     const proxy = new Proxy(server, lose, token);
     await new Promise<void>((resolve) => {
-      proxy.#listener.listen(0, "127.0.0.1", resolve);
+      proxy.#listener.listen(port, "127.0.0.1", resolve);
     });
     const address = proxy.#listener.address();
-    const port = typeof address === "object" && address !== null ? address.port : 0;
-    proxy.url = `http://127.0.0.1:${port}`;
+    const bound = typeof address === "object" && address !== null ? address.port : 0;
+    proxy.url = `http://127.0.0.1:${bound}`;
     return proxy;
   }
 
@@ -119,6 +125,16 @@ export class Proxy {
   async heard(count: number): Promise<void> {
     while (this.bodies.length < count) {
       // oxlint-disable-next-line no-await-in-loop -- each call heard is waited for in turn
+      await new Promise<void>((resolve) => {
+        this.#waiting.push(resolve);
+      });
+    }
+  }
+
+  /** Resolves once the server has given it `count` answers in all, whether or not it passed them back. */
+  async answered(count: number): Promise<void> {
+    while (this.#answers < count) {
+      // oxlint-disable-next-line no-await-in-loop -- each answer is waited for in turn
       await new Promise<void>((resolve) => {
         this.#waiting.push(resolve);
       });
@@ -181,6 +197,11 @@ export class Proxy {
       return;
     }
     const answer = await forwarded(this.#target, request);
+    this.#answers += 1;
+    for (const resolve of this.#waiting.splice(0)) {
+      resolve();
+    }
+    await this.gate;
     if (this.passing > 0) {
       this.passing -= 1;
     } else if (this.lose > 0) {
