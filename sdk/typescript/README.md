@@ -74,6 +74,45 @@ A wait is held by the server: `waitTask(as, task, { seconds })` answers once the
 
 A pull that fails after an attempt of it may have reached munus, or comes to no answer, may have fetched its tasks, so the end pulls each again first; where that shows a task the runtime never saw, the end hands it back, now shown, and `run` throws `UnseenTasks` with the turn still open: handle each of `tasks`, then `end()` the turn again. An `end` left `unsure` keeps its attend, and a later `end` sends that attend again. Once the turn has ended, `await turn.carried()` lists the tasks it leaves held; the next turn takes them as `client.turn(seat, { carry })` and hands them back before it ends.
 
+## A runtime's door
+
+A runtime that opens a door, `client.door(registration, url)`, answers in its own server the bells munus rings it with, and the wakes' calls where its card says it may be woken ([how a door is rung](https://github.com/multistable/munus/blob/main/docs/doors.md)). `Door` makes the door's checks, in order: the bearer token, by the `verified` it is given; the body's `content-digest`; the body's shape; and its time, by `now`, in seconds. `door.came(headers, body)` gives `{ kind: "bell", bell }` or `{ kind: "call", call }`, and `door.bell` and `door.call` read one kind. The body is the bytes as they came, never a text. What a check refuses is a `DoorRefused`: `what` is `bell` or `call`, `check` says which check, and `status` is what the door answers, which munus reads as no answer and rings again. A door in a server that hands it a `Request`:
+
+<!-- tests/consumer/door.ts -->
+
+```ts
+import { timingSafeEqual } from "node:crypto";
+
+import { Door, REPLY_TYPE, called, doorRefused, reply } from "@munus/client";
+
+/** A door that lets in `token` alone: each bell answered `taken`, each wake's call `ok`. */
+export function answering(
+  token: string,
+  now = (): number => Date.now() / 1000,
+): (request: Request) => Promise<Response> {
+  const expected = Buffer.from(token);
+  const verified = (given: string | undefined): boolean =>
+    given !== undefined &&
+    Buffer.byteLength(given) === expected.length &&
+    timingSafeEqual(Buffer.from(given), expected);
+  const door = new Door({ verified, now }); // `now` in seconds, as munus counts them
+  const headers = { "content-type": REPLY_TYPE };
+  return async (request: Request): Promise<Response> => {
+    try {
+      const came = await door.came(request.headers, new Uint8Array(await request.arrayBuffer()));
+      return new Response(came.kind === "bell" ? reply("taken") : called(), { headers });
+    } catch (error) {
+      if (!doorRefused(error)) throw error;
+      return new Response("{}", { status: error.status, headers });
+    }
+  };
+}
+```
+
+<!-- end -->
+
+The token is the secret, so it is compared in constant time, as above. Where `node:crypto` is not there, use the platform's own constant-time comparison; with Web Crypto alone, sign the expected token once with an HMAC key and check each token given with `crypto.subtle.verify`.
+
 ## When a call fails
 
 A call fails with one of five errors. Each has `kind`, `why`, what happened, and `fix`, what to do next; `Failure` is their union, so a `switch` on `kind` reads each one's own fields:
