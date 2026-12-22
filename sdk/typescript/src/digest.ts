@@ -18,6 +18,10 @@
  * read, and those of what the act states once the whole act is read. Nothing was sent, so the
  * refusal has no status; its page is its reason's. A key whose value is `undefined`, which
  * `JSON.stringify` leaves out, is left out here too.
+ *
+ * The digest takes a value only where its canonical form is that of what `JSON.stringify` sends for
+ * it, read back (`valued`): any other, a `Date`, a list with a hole, an instance of a class, has no
+ * digest, and raises `TypeError` naming where it is, before anything is hashed.
  */
 
 import { Refused } from "./errors.ts";
@@ -61,10 +65,12 @@ function unregistered(name: string): never {
 
 /**
  * `value` in the canonical JSON of RFC 8785: keys in the order of their UTF-16 code units, no
- * space, a number as ECMAScript writes it. Throws `Refused` (`malformed`) for a number that the
- * wire's reader refuses, the one it names of `value` read alone, as a content is (`judge`).
+ * space, a number as ECMAScript writes it. Throws `TypeError` for what is no value (`valued`), and
+ * `Refused` (`malformed`) for a number that the wire's reader refuses, the one it names of `value`
+ * read alone, as a content is (`judge`).
  */
 export function canonical(value: Value): string {
+  valued(value, "value");
   judge(value);
   return written(value);
 }
@@ -90,39 +96,86 @@ function isList(value: Value): value is readonly Value[] {
 }
 
 /**
- * The keys of `value` and their values, in the order `JSON.stringify` writes them, each of
- * `undefined` left out. Throws `TypeError` for a value that JSON has no form of.
+ * The keys of `value`, a value of JSON (`valued`), and their values, in the order
+ * `JSON.stringify` writes them, each of `undefined` left out.
  */
 function present(value: object): (readonly [string, Value])[] {
   const kept: (readonly [string, Value])[] = [];
   for (const key of Object.keys(value)) {
     const item: unknown = Reflect.get(value, key);
-    if (item === undefined) {
-      continue;
+    if (item !== undefined && isValue(item)) {
+      kept.push([key, item]);
     }
-    if (!isValue(item)) {
-      throw new TypeError(`The value of \`${key}\` has no form in JSON.`);
-    }
-    kept.push([key, item]);
   }
   return kept;
 }
 
-/** Whether `value` is a value of JSON, at every depth; a key of `undefined` is none. */
+/** Whether `value` is a value of JSON as the digest takes one (`valued`). */
 export function isValue(value: unknown): value is Value {
-  if (value === null || ["boolean", "number", "string"].includes(typeof value)) {
-    return true;
+  try {
+    valued(value, "value");
+  } catch (error) {
+    if (error instanceof TypeError) {
+      return false;
+    }
+    throw error;
   }
-  if (Array.isArray(value)) {
-    return value.every((item: unknown) => isValue(item));
+  return true;
+}
+
+/**
+ * Throws `TypeError` where `value`, found at `at`, is no value of JSON as the digest takes one,
+ * whose canonical form is that of what `JSON.stringify` sends for it, read back. A value is `null`,
+ * a boolean, a number or a text; a list, an `Array` with no hole, each item a value; or a plain
+ * object, of a literal or with no prototype, each own enumerable key holding a value, or
+ * `undefined`, which is left out as `JSON.stringify` leaves it. Neither a list nor an object has a
+ * `toJSON` that `JSON.stringify` would call, nor a field read by a getter.
+ */
+function valued(value: unknown, at: string): asserts value is Value {
+  if (["boolean", "number", "string"].includes(typeof value) || value === null) {
+    return;
   }
   if (typeof value !== "object") {
-    return false;
+    const what = value === undefined ? "`undefined`" : `a ${typeof value}`;
+    throw unsent(at, `${what}, which JSON leaves out or cannot send`);
   }
-  return Object.keys(value).every((key) => {
-    const item: unknown = Reflect.get(value, key);
-    return item === undefined || isValue(item);
-  });
+  if (typeof Reflect.get(value, "toJSON") === "function") {
+    throw unsent(at, "an object with a `toJSON`, which `JSON.stringify` calls");
+  }
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) {
+      valued(field(value, String(index), `${at}[${index}]`), `${at}[${index}]`);
+    }
+    return;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
+    throw unsent(at, "an instance of a class, not a plain object, which JSON sends as it chooses");
+  }
+  for (const key of Object.keys(value)) {
+    const item = field(value, key, `${at}.${key}`);
+    if (item !== undefined) {
+      valued(item, `${at}.${key}`);
+    }
+  }
+}
+
+/** The value of `value`'s own field `key`, found at `at`, which must be one of data. */
+function field(value: object, key: string, at: string): unknown {
+  const held = Object.getOwnPropertyDescriptor(value, key);
+  if (held === undefined) {
+    throw unsent(at, "a hole in a list, which `JSON.stringify` sends as `null`");
+  }
+  if (!("value" in held)) {
+    throw unsent(at, "a field read by a getter, which may give each reader another value");
+  }
+  const item: unknown = held.value;
+  return item;
+}
+
+/** The error for what is found at `at`, `what`, which has no digest. */
+function unsent(at: string, what: string): TypeError {
+  return new TypeError(`\`${at}\` has no digest: it is ${what}.`);
 }
 
 /**
@@ -228,11 +281,13 @@ export async function sha256(text: string): Promise<string> {
 
 /**
  * The digest of `act`, an act as the wire spells it: its type, or its fields as JSON gives them.
- * Rejects with `Refused` (`malformed`) where the act holds a number that the wire's reader
- * refuses, the one it names (`judged`), and with `TypeError` where a field has no form in JSON.
+ * Rejects with `TypeError` where the act, or anything it holds, is no value (`valued`), before
+ * anything is hashed; and with `Refused` (`malformed`) where it holds a number that the wire's
+ * reader refuses, the one it names (`judged`).
  */
 // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's act as JSON gives it, whose open names the rule reads as mutable
 export async function digestOf(act: Act | Fields): Promise<string> {
+  valued(act, "act");
   const fields = present(act);
   judged(fields);
   const hashed = new Map(fields.filter(([key]) => !UNHASHED.has(key)));

@@ -16,6 +16,7 @@ import { canonical, digestOf, digestOfPlan, isValue, sha256 } from "../src/diges
 import type { Fields, Value } from "../src/digest.ts";
 import { Refused } from "../src/errors.ts";
 import { REASONS } from "../src/reasons.ts";
+import type { Act } from "../src/wire/act.ts";
 
 /** `source` read as JSON, which must be a value of it. */
 function parsed(source: string): Value {
@@ -485,4 +486,120 @@ test("of several numbers the reader refuses, the one it names first is named", a
     sends.map(([, words]) => words),
   );
   assert.deepEqual([said(keyed), said(unparsed)], [sixty, "expected value"]);
+});
+
+/** ana's send to bo, `held` in an open arm of what it states, which the wire's types type `unknown`. */
+function holding(held: unknown): Act {
+  return {
+    id: "a1",
+    act: "send",
+    as: { seat: "agent/ana" },
+    declared: ["agent/bo"],
+    capacity: { held },
+  };
+}
+
+/**
+ * What the digest makes of `act`: refused with `TypeError`; or its digest, which is that of what
+ * `JSON.stringify` sends for it, read back; or a digest of something else, which no act may have.
+ */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's act as its type gives it, whose open arms the rule reads as mutable
+async function sent(act: Act): Promise<string> {
+  let digest: string;
+  try {
+    digest = await digestOf(act);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      return "refused";
+    }
+    throw error;
+  }
+  const back = fields(parsed(JSON.stringify(act)));
+  return digest === (await digestOf(back)) ? "as sent" : `hashed otherwise than sent: ${digest}`;
+}
+
+/**
+ * Of a value that `JSON.stringify` sends otherwise than it holds it, the digest either is that of
+ * what is sent or refuses it with `TypeError`, never hashing something else.
+ *
+ * Scenario: ana's send to bo holding, in an open arm of the wire's types, each value of the table:
+ * a `Date`; an instance of a class with a `toJSON`, and of one without, an `Error`; a `Map`; a boxed number; a list
+ * with a hole; a list holding `undefined`; a list with a `toJSON` of its own; an object with no
+ * prototype; an object with a getter; an object with a text key named `toJSON` holding a text; a
+ * bigint; a function.
+ *
+ * Expected behavior:
+ * - each act's digest is refused with `TypeError`, or is the digest of the act `JSON.stringify`
+ *   sends, read back.
+ */
+test("a value json sends otherwise than it holds is refused, or hashed as it is sent", async () => {
+  class Stamped {
+    readonly at = 1;
+    toJSON(): string {
+      return "stamped";
+    }
+  }
+  const holed: number[] = [];
+  holed[0] = 1;
+  holed[2] = 2;
+  const table: Record<string, unknown> = {
+    "a date": new Date(0),
+    "an instance of a class with toJSON": new Stamped(),
+    "an instance of a class without, an error": new Error("e"),
+    "a map": new Map([["a", 1]]),
+    "a boxed number": new Object(1),
+    "a list with a hole": holed,
+    "a list holding undefined": [1, undefined, 2],
+    "a list with its own toJSON": Object.assign([1, 2], { toJSON: (): string => "list" }),
+    "an object with no prototype": { __proto__: null, a: 1 },
+    "an object with a getter": {
+      get a(): number {
+        return 1;
+      },
+    },
+    "a text key named toJSON": { toJSON: "text" },
+    "a bigint": 1n,
+    "a function": (): number => 1,
+  };
+
+  const outcomes = await Promise.all(
+    Object.entries(table).map(async ([name, held]: readonly [string, unknown]) => [
+      name,
+      await sent(holding(held)),
+    ]),
+  );
+
+  assert.deepEqual(
+    outcomes.filter(
+      ([, outcome]: readonly string[]) => outcome !== "refused" && outcome !== "as sent",
+    ),
+    [],
+  );
+});
+
+/**
+ * An act typed as the wire's types type it, holding a `Date` in an open arm, which the compiler
+ * admits, has no digest: it is refused with `TypeError`, naming where it is.
+ *
+ * Scenario: ana's send to bo, typed `Act`, whose `capacity` holds `{ lock: new Date(0) }`.
+ *
+ * Expected behavior:
+ * - its digest is refused with `TypeError`, whose message names `act.capacity.lock`.
+ */
+test("an act holding a date in an open arm has no digest", async () => {
+  const act: Act = {
+    id: "a1",
+    act: "send",
+    as: { seat: "agent/ana" },
+    declared: ["agent/bo"],
+    capacity: { lock: new Date(0) },
+  };
+
+  const refused = digestOf(act);
+
+  await assert.rejects(refused, (error: unknown) => {
+    assert.ok(error instanceof TypeError);
+    assert.match(error.message, /`act\.capacity\.lock`/u);
+    return true;
+  });
 });
