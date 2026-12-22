@@ -44,6 +44,7 @@ pub mod due;
 pub mod observe;
 pub mod reader;
 pub mod resource;
+pub mod restore;
 pub mod signal;
 pub mod spell;
 pub mod start;
@@ -92,6 +93,8 @@ pub struct Kernel {
     pub now: Time,
     /// What lies outside the ledger: the tokens runtimes were issued, and the resources.
     pub outside: resource::Outside,
+    /// The copy the last backup took, which a restore puts back.
+    pub backup: Option<Box<restore::Copy>>,
     /// What the driver answered of the space while someone listens, which is no part of it.
     pub transcript: Transcript,
 }
@@ -386,6 +389,7 @@ pub fn new(settings: &Map<String, Value>) -> Result<Built<Kernel>, Fault> {
             steps: 0,
             now: Time(0),
             outside: resource::Outside::default(),
+            backup: None,
             transcript: Transcript::default(),
         }),
         Built::NotBuilt(what) => Built::NotBuilt(what),
@@ -470,28 +474,19 @@ impl Driver for KernelDriver {
         if let Some(passed) = due::courier(&space, input) {
             return passed;
         }
+        if let Some(taken) = restore::step(&space, input) {
+            return taken;
+        }
         if let Some(heard) = signal::step(&space, input).or_else(|| door::step(&space, input)) {
-            return heard.map(issued);
+            return heard.map(resource::issued);
         }
         if let Some(shown) = resource::step(&space, input) {
             return Ok(shown);
         }
-        step::<Admit>(space, input).map(issued)
+        step::<Admit>(space, input).map(resource::issued)
     }
 
     fn read(&mut self, space: &Kernel, query: &Query) -> Result<Built<Value>, Fault> {
         read(&Seeing::<Project>::new(space), query)
-    }
-}
-
-/// Returns a step's outcome with the tokens its state now issues recorded outside the ledger, as
-/// each runtime keeps the one last issued to it.
-fn issued(taken: Built<(Kernel, Observation)>) -> Built<(Kernel, Observation)> {
-    match taken {
-        Built::Answered((mut space, observed)) => {
-            resource::issue(&mut space);
-            Built::Answered((space, observed))
-        }
-        Built::NotBuilt(what) => Built::NotBuilt(what),
     }
 }

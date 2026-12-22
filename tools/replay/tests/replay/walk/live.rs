@@ -71,19 +71,21 @@ fn against_the_kernel(vector: &Vector) -> Replayed {
 /// model's next step.
 ///
 /// Scenario: a model whose script gives the head of the walk recorded with the seed 15, its
-/// first step, a backup as step 2, which the kernel has not built, then the walk's own step 2,
-/// and the end (§9, §13).
+/// first step, a grant as step 2, which the kernel has not built, then the walk's own step 2,
+/// and the end (§2, §13).
 ///
 /// Expected behavior:
-/// - the model is told the walk, then that step 1 is kept, the backup withdrawn and step 2 kept;
+/// - the model is told the walk, then that step 1 is kept, the grant withdrawn and step 2 kept;
 /// - the walk ends with the head and the two steps kept, no difference, and a census of two steps
-///   kept and one withdrawn, the backup.
+///   kept and one withdrawn, the grant.
 #[test]
 fn a_step_the_kernel_has_not_built_is_withdrawn_and_the_walk_goes_on() {
     let recorded = lines(15, 2);
-    let backup = json!({"step": 2, "do": "backup", "expect": {"outcome": "ok", "entries": []}});
+    let grant = json!({"step": 2, "do": "act", "act": "grant", "by": "ana", "as": "agent/ana",
+                       "to": "eli", "acts": ["send"],
+                       "expect": {"outcome": "admitted", "entries": []}});
     let mut script = recorded.clone();
-    script.insert(2, backup);
+    script.insert(2, grant);
     script.push(json!({"end": true}));
 
     let (walk, told) = walked(15, script, &mut against_the_kernel);
@@ -104,7 +106,7 @@ fn a_step_the_kernel_has_not_built_is_withdrawn_and_the_walk_goes_on() {
             ended: Ended::Walked,
             census: Census {
                 kept: 2,
-                withdrawn: BTreeMap::from([("backup".to_owned(), 1)]),
+                withdrawn: BTreeMap::from([("act grant".to_owned(), 1)]),
                 unread: BTreeMap::new(),
                 answered: BTreeMap::new(),
                 known: BTreeMap::new(),
