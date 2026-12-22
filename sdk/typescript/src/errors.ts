@@ -154,6 +154,19 @@ export class NotTheShape extends MunusError {
 }
 
 /**
+ * `list`, a list the client reads itself of `answer`, a 200's JSON object, as a wait's `seen` or a
+ * pull's `shown`, where it is one: its type says what the wire gives, not what came. Throws
+ * `NotTheShape`, of status 200 and `answer` as its body, where it is missing or no list.
+ */
+export function listOf<T>(list: readonly T[], answer: unknown): readonly T[] {
+  const came: unknown = list;
+  if (!Array.isArray(came)) {
+    throw new NotTheShape(200, JSON.stringify(answer));
+  }
+  return list;
+}
+
+/**
  * A read or a signal that came to no whole answer by the client's deadline, or at once from a host
  * that cannot be reached. A read or a signal changes nothing, so it is safe to make again. `cause`
  * is the caller's reason where the caller aborted the call.

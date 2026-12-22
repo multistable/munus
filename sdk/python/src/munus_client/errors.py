@@ -8,6 +8,7 @@ and a turn whose end found tasks its caller was never shown."""
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
@@ -70,6 +71,26 @@ class NotTheShape(MunusError):
         self.status = status
         self.body = body
         super().__init__(f"an answer of status {status} that is not the call's shape")
+
+
+def part_of(answer: dict[str, Any], name: str) -> Any:
+    """The part `name` of `answer`, a 200's JSON object, that the client reads itself, as a signal's
+    answer names what it kept: a JSON object. Raises `NotTheShape`, of status 200 and `answer` as
+    its body, where it holds none, or one that is no object."""
+    held = answer.get(name)
+    if not isinstance(held, dict):
+        raise NotTheShape(200, json.dumps(answer).encode())
+    return held
+
+
+def list_of(holder: Any, name: str, answer: dict[str, Any]) -> list[Any]:
+    """The list `name` of `holder`, `answer` or a part of it, a 200's JSON object, that the client
+    reads itself, as a wait's `seen` or a pull's `shown`. Raises `NotTheShape`, of status 200 and
+    `answer` as its body, where it holds none, or one that is no list."""
+    held = holder.get(name) if isinstance(holder, dict) else None
+    if not isinstance(held, list):
+        raise NotTheShape(200, json.dumps(answer).encode())
+    return held
 
 
 class Unreachable(MunusError):

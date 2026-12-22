@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = true
+surfaces = ["munus-client (Python)"]
+text = "The Python client's `Client.again` of an apply whose plan's pass failed answered the receipt alone, its `ended` set, where `apply` raises `PlanEnded`: it now raises `PlanEnded` too, its `details` the state a read of the plan shows and the failed check's values, and its `receipt` the apply's own. A program that read `ended` from what `again` answered catches `PlanEnded` and reads its `receipt` instead."

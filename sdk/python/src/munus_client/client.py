@@ -89,7 +89,7 @@ from typing import Any, Literal, NotRequired
 from urllib.parse import quote
 
 from . import digest
-from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure, Untrusted
+from .errors import NotTheShape, Refused, Unauthenticated, Unreachable, Unsure, Untrusted, list_of, part_of
 from .reasons import REFUSALS, EmptySelection, PlanEnded, SelectionRepeats
 from .retry import Retry
 from .server import address, written
@@ -208,6 +208,18 @@ def _planes(problem: dict[str, Any]) -> bool:
     (`reasons.REFUSALS`); a problem of anything in front of the server is not."""
     texts = all(isinstance(problem.get(field), str) for field in ("type", "title", "code", "fix"))
     return texts and isinstance(problem.get("details"), dict) and problem.get("reason") in REFUSALS
+
+
+def _applied(receipt: Receipt) -> Receipt:
+    """`receipt`, where it is no receipt of an apply whose pass failed; where it is, raises
+    `PlanEnded`, its details the state a read of the plan's gated act shows and the failed check's
+    values, and its `receipt` this one, which the plane recorded: what `apply` and `again` answer."""
+    ended = receipt.get("ended")
+    if ended is None:
+        return receipt
+    refused = PlanEnded(digest.problem("plan_ended", {**ended["details"], "state": ended["ending"]}))
+    refused.receipt = receipt
+    raise refused
 
 
 def refusal(problem: dict[str, Any]) -> Refused:
@@ -340,10 +352,11 @@ class Client:
         `again` raised. A retry may have been sent before, by this client or another, so it is sent
         as an act that may have landed: only its receipt, or the plane's refusal, a 409 that is the
         wire's, makes it sure, and a second 401, a refusal given before the act's id is read, as a
-        proxy's 429 or 409, a token it cannot send, or an issuer that raises, leaves it unsure."""
+        proxy's 429 or 409, a token it cannot send, or an issuer that raises, leaves it unsure. An
+        apply whose pass failed raises `PlanEnded` with its receipt, as `apply` does."""
         if (written(retry.server), retry.space, retry.principal) != (self._written, self.space, self.principal):
             raise ValueError("a retry is sent again only to its own server, space and principal")
-        return self._kept(retry, landed=True)
+        return _applied(self._kept(retry, landed=True))
 
     def _kept(self, retry: Retry, *, landed: bool) -> Receipt:
         """Sends `retry`, where `landed` says whether it may have landed before, and answers the
@@ -543,13 +556,7 @@ class Client:
         its `details` hold the `state` a read of its gated act shows, and the failed check's
         values, and its `receipt` the apply's own, which the plane recorded and a retry is answered
         with."""
-        receipt = self.act(self._act("apply", as_, [["plan", plan]], id))
-        ended = receipt.get("ended")
-        if ended is None:
-            return receipt
-        refused = PlanEnded(digest.problem("plan_ended", {**ended["details"], "state": ended["ending"]}))
-        refused.receipt = receipt
-        raise refused
+        return _applied(self.act(self._act("apply", as_, [["plan", plan]], id)))
 
     def apply_read(self, as_: str, seen: Seen, *, id: str | None = None) -> Receipt:
         """Applies the plan that `seen`, a read of its gated act (`read_gated`), shows, made as
@@ -642,13 +649,13 @@ class Client:
         pull: dict[str, Any] = {"as": made_as(as_), "turn": turn, "tasks": tasks}
         if at is not None:
             pull["at"] = at
-        return self._call("signals", {"pull": pull}, reached=reached)["pull"]  # type: ignore[no-any-return]
+        return part_of(self._call("signals", {"pull": pull}, reached=reached), "pull")  # type: ignore[no-any-return]
 
     def cursor(self, as_: str, task: str) -> CursorKept:
         """Reports, made as `as_`, that its runtime has shown its agent every task through `task`
         on the seat's head, after the showing: what an `attend` may end (§4.6, §7)."""
         signal = {"cursor": {"as": made_as(as_), "task": task}}
-        return self.signal(signal)["cursor"]  # type: ignore[typeddict-item]
+        return part_of(self.signal(signal), "cursor")  # type: ignore[arg-type,no-any-return]
 
     def door(
         self, registration: str, url: str, *, wait: int | None = None, at_once: int | None = None
@@ -660,7 +667,7 @@ class Client:
             door["wait"] = str(wait)
         if at_once is not None:
             door["at_once"] = str(at_once)
-        return self.signal({"door": door})["door"]  # type: ignore[typeddict-item]
+        return part_of(self.signal({"door": door}), "door")  # type: ignore[arg-type,no-any-return]
 
     def card(
         self,
@@ -711,7 +718,7 @@ class Client:
                 raise ValueError(f"`{field}` is a sequence, and never a text: {values!r}")
             if values:
                 card[field] = list(values)
-        return self.signal({"card": card})["card"]  # type: ignore[typeddict-item]
+        return part_of(self.signal({"card": card}), "card")  # type: ignore[arg-type,no-any-return]
 
     # Reads.
 
@@ -772,7 +779,8 @@ class Client:
         waited: WaitedWithAnswer = self._call(
             lambda left: f"waits?seconds={left}{also}", {"as": made_as(as_), "of": of}, hold=hold
         )
-        answers = [seen["task"].get("answer") for seen in waited["seen"] if "task" in seen]
+        listed = list_of(waited, "seen", waited)  # type: ignore[arg-type]
+        answers = [seen["task"].get("answer") for seen in listed if "task" in seen]
         if len(answers) == 1 and answers[0] is not None:
             try:
                 said = self.read_message(as_, answers[0])

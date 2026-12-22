@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """A plan against a live server in development (§5): a send that states `plan`, recorded as a gated
 act that sends nothing; its read, which shows its form; its apply by the digest of that form, which
-this client computes, sending what it holds; an apply whose pass failed raised `PlanEnded` with how
-the plan ended and the apply's receipt, and a retry of it raised the same; and an expiry stated on
-a send that is no plan refused before it is sent; and an apply made under the hold of its seat,
+this client computes, sending what it holds, and an apply of a read whose form was altered refused
+`plan_digest`; an apply whose pass failed raised `PlanEnded` with how the plan ended and the
+apply's receipt, and a retry of it raised the same, by `apply` or by `again`; and an expiry stated
+on a send that is no plan refused before it is sent; and an apply made under the hold of its seat,
 which a newer start at that seat fences."""
 
 from __future__ import annotations
@@ -14,8 +15,10 @@ from typing import Any
 
 import pytest
 
-from munus_client import Client, digest
-from munus_client.reasons import PlanEnded, Superseded
+from proxy import Proxy
+
+from munus_client import Client, Unsure, digest
+from munus_client.reasons import PlanDigest, PlanEnded, Superseded
 
 
 def registered(server: Any, name: str) -> tuple[Client, str]:
@@ -70,6 +73,33 @@ def test_a_plan_is_read_and_applied_by_the_digest_of_the_form_its_read_shows(ser
     assert [(task["to"], task["id"].startswith("task-")) for task in tasks] == [(bo, True), (cy, True)]
 
 
+def test_an_apply_of_a_read_whose_form_was_altered_is_refused_plan_digest_sending_nothing(server):
+    """What is applied is the form that was read: `apply_read` hashes the form it is given, so a
+    read whose form was altered after it came names another plan, which the plane refuses, and
+    nothing is sent.
+
+    Scenario: ana, bo and cy each register at their own seat; ana plans `status?` to bo and cy as
+    a list and reads its gated act; she applies that read with the list of its form reversed (§5).
+
+    Expected behavior:
+    - the apply raises `PlanDigest`;
+    - nothing waits at bo's seat or at cy's.
+    """
+    ana, from_ = registered(server, "ana")
+    _, bo = registered(server, "bo")
+    _, cy = registered(server, "cy")
+    planned = ana.send(from_, [bo, cy], "status?", plan=True)
+    seen = ana.read_gated(from_, gated_of(planned))
+    form = seen["gated"]["plan"]["form"]
+    altered: Any = {"gated": {**seen["gated"], "plan": {**seen["gated"]["plan"], "form": {**form, "to": form["to"][::-1]}}}}
+
+    with pytest.raises(PlanDigest):
+        ana.apply_read(from_, altered)
+    waiting = [server.unattended(bo), server.unattended(cy)]
+
+    assert waiting == ["0", "0"]
+
+
 def test_an_apply_whose_pass_failed_raises_plan_ended_with_its_values_and_its_receipt(server):
     """An apply whose pass failed is recorded, and ends its plan: it raises `PlanEnded` with the
     state a read of the plan shows and the failed check's values, keeping the apply's receipt; a
@@ -108,6 +138,42 @@ def test_an_apply_whose_pass_failed_raises_plan_ended_with_its_values_and_its_re
     assert (retried.value.details, retried.value.receipt) == (first.value.details, receipt)
     assert (anew.value.details, anew.value.receipt) == ({"state": "undeclared"}, None)
     assert (seen["gated"]["state"], seen["gated"].get("ending")) == ("ended", "undeclared")
+
+
+def test_an_apply_left_unsure_whose_pass_failed_raises_plan_ended_when_sent_again(server):
+    """`again` answers an apply as `apply` does: a retry of an apply whose pass failed raises
+    `PlanEnded` with its values and the apply's receipt, never the receipt alone.
+
+    Scenario: ana and bo register; ana plans `status?` to bo and to `agnet/k2`, a seat of a role no
+    one declared; she applies it through a proxy that passes each call on and loses every answer,
+    so the apply is unsure; the proxy then passes answers, and she sends its retry again (§5).
+
+    Expected behavior:
+    - the apply raises `Unsure`;
+    - the retry raises `PlanEnded`, its details the state `undeclared`, the nearest role, `agent`,
+      and the address `agnet/k2`, and its receipt that of the retry's id, naming the plan's gated
+      act and how it ended.
+    """
+    ana, from_ = registered(server, "ana")
+    _, bo = registered(server, "bo")
+    planned = ana.send(from_, [bo, "agnet/k2"], "status?", plan=True)
+    proxy = Proxy(server.api, lose=10**6)
+    through = Client(
+        proxy.url, lambda: server.token, principal=ana.principal, deadline=0.3, pause=0.01, longest=0.05
+    )
+    try:
+        with pytest.raises(Unsure) as unsure:
+            through.apply(from_, planned["plan"]["digest"])
+        proxy.lose = 0
+        with pytest.raises(PlanEnded) as again:
+            through.again(unsure.value.retry)
+    finally:
+        proxy.close()
+
+    assert again.value.details == {"state": "undeclared", "nearest": ["agent"], "address": "agnet/k2"}
+    receipt = again.value.receipt
+    assert receipt is not None and receipt["id"] == unsure.value.retry.id, receipt
+    assert (receipt["ended"]["gated"], receipt["ended"]["ending"]) == (gated_of(planned), "undeclared")
 
 
 def test_an_expiry_on_a_send_that_is_no_plan_and_a_read_with_no_form_are_refused_before_any_call(server):

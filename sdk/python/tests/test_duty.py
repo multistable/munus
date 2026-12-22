@@ -406,7 +406,7 @@ def answering(status: str, kind: str, body: bytes) -> bytes:
 #: a 503 problem of code `transient`, tried again at a read of the issuer that raises.
 DOWN = ConnectionError("the issuer is down")
 INSTEAD = [
-    pytest.param(answering("200 OK", "application/json", b"{}"), {}, KeyError, id="200-no-pull"),
+    pytest.param(answering("200 OK", "application/json", b"{}"), {}, NotTheShape, id="200-no-pull"),
     pytest.param(answering("200 OK", "application/json", b"5"), {}, NotTheShape, id="200-a-number"),
     pytest.param(answering("302 Found", "text/plain", b""), {}, NotTheShape, id="302"),
     pytest.param(
@@ -435,8 +435,7 @@ def test_a_pull_answered_not_its_answer_after_the_call_was_passed_on_is_owed_to_
     raises, and ends the turn.
 
     Expected behavior:
-    - the pull raises `KeyError`, `NotTheShape` (for the `5` and the redirect), or the issuer's
-      error;
+    - the pull raises `NotTheShape` (for the 200s and the redirect), or the issuer's error;
     - the end pulls the task again and hands it back, making no cursor and no attend.
     """
     _, _, at, (task, _) = sent(held)
@@ -466,7 +465,7 @@ def test_a_pull_answered_200_with_a_pull_that_shows_nothing_is_owed_to_the_duty(
     turn.
 
     Expected behavior:
-    - the pull raises `KeyError`;
+    - the pull raises `NotTheShape`;
     - the end pulls the task again and hands it back, making no cursor and no attend.
     """
     _, _, at, (task, _) = sent(held)
@@ -475,7 +474,7 @@ def test_a_pull_answered_200_with_a_pull_that_shows_nothing_is_owed_to_the_duty(
     bo = beside(held, proxy, at)
     try:
         turn = bo.turn(at)
-        with pytest.raises(KeyError):
+        with pytest.raises(NotTheShape):
             turn.pull([task])
         mark = len(proxy.bodies)
         handed = turn.end()
@@ -485,6 +484,95 @@ def test_a_pull_answered_200_with_a_pull_that_shows_nothing_is_owed_to_the_duty(
     assert calls(proxy.bodies[:mark]) == [("pull", [task])]
     assert [shown["task"] for shown in handed] == [task]
     assert calls(proxy.bodies[mark:]) == [("pull", [task])]
+
+
+def test_a_duty_s_pull_answered_200_whose_pull_shows_no_list_is_not_the_shape(held):
+    """The duty's pull reads the list its answer shows, as a turn's pull does: a 200 whose `pull`
+    holds no list there raises `NotTheShape`, never a bare error.
+
+    Scenario: bo's turn pulls the first task through a proxy that passes each call on, then
+    answers in its place a 200 of `{"pull": {"shown": 5}}`; the caller catches what the pull
+    raises, and ends the turn, whose duty pulls the task again.
+
+    Expected behavior:
+    - the pull and the end each raise `NotTheShape`, of status 200 and that object;
+    - the end's one call is the duty's pull of the task.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=2)
+    body = b'{"pull": {"shown": 5}}'
+    proxy.instead = answering("200 OK", "application/json", body)
+    bo = beside(held, proxy, at)
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(NotTheShape) as pulled:
+            turn.pull([task])
+        mark = len(proxy.bodies)
+        with pytest.raises(NotTheShape) as ended:
+            turn.end()
+    finally:
+        proxy.close()
+
+    shapes = [(raised.value.status, json.loads(raised.value.body)) for raised in (pulled, ended)]
+    assert shapes == [(200, json.loads(body))] * 2
+    assert calls(proxy.bodies[mark:]) == [("pull", [task])]
+
+
+def test_a_pull_answered_a_pull_that_shows_an_empty_list_shows_nothing(held):
+    """An empty list is a list: a turn's pull answered a 200 whose `pull` shows no task reads as
+    nothing shown, and raises nothing.
+
+    Scenario: bo's turn pulls the first task through a proxy that passes the call on, then answers
+    in its place a 200 of `{"pull": {"turn": "t", "shown": []}}`.
+
+    Expected behavior:
+    - the pull answers that `pull`, its `shown` empty;
+    - the turn has shown nothing.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=1)
+    proxy.instead = answering("200 OK", "application/json", b'{"pull": {"turn": "t", "shown": []}}')
+    bo = beside(held, proxy, at)
+    try:
+        turn = bo.turn(at)
+        kept = turn.pull([task])
+    finally:
+        proxy.close()
+
+    assert (kept, turn.shown) == ({"turn": "t", "shown": []}, [])
+
+
+def test_a_duty_s_pull_answered_a_pull_that_shows_an_empty_list_goes_on_to_attend(held):
+    """The duty's pull reads an empty list as nothing listed: the turn goes on from it to its
+    attend, as one whose pull showed nothing does.
+
+    Scenario: bo's turn pulls the first task through a proxy that passes each call on, answers the
+    pull in its place a 200 of `{}`, so the pull raises and owes the task, then answers every later
+    call a 200 of `{"pull": {"turn": "t", "shown": []}}`; the caller ends the turn, whose duty pulls
+    the task again.
+
+    Expected behavior:
+    - the end raises `Unsure`, the attend it made answered no receipt, never `NotTheShape`;
+    - the end's first call is the duty's pull of the task, and its next the turn's attend: the
+      duty's pull raised nothing.
+    """
+    _, _, at, (task, _) = sent(held)
+    proxy = Proxy(held.api, lose=10**6)
+    proxy.instead = answering("200 OK", "application/json", b"{}")
+    empty = answering("200 OK", "application/json", b'{"pull": {"turn": "t", "shown": []}}')
+    proxy.before[2] = lambda: setattr(proxy, "instead", empty)
+    bo = beside(held, proxy, at)
+    try:
+        turn = bo.turn(at)
+        with pytest.raises(NotTheShape):
+            turn.pull([task])
+        mark = len(proxy.bodies)
+        with pytest.raises(Unsure):
+            turn.end()
+    finally:
+        proxy.close()
+
+    assert [name for name, _ in calls(proxy.bodies[mark:])][:2] == ["pull", "attend"]
 
 
 def test_a_pull_whose_answer_was_lost_then_answered_401_twice_is_owed_to_the_duty(held):

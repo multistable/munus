@@ -132,7 +132,10 @@ test("stop leaves no program and no folder", async () => {
   assert.deepEqual(await readdir(folder), []);
 });
 
-/** Ends every process of the group `leader` leads, where any is left; none left is no fault. */
+/**
+ * Ends every process of the group `leader` leads, where any is left; none left is no fault, nor a
+ * group whose last member is exiting, which macOS may answer `EPERM`.
+ */
 function killedGroup(leader: number | undefined): void {
   if (leader === undefined) {
     return;
@@ -140,7 +143,11 @@ function killedGroup(leader: number | undefined): void {
   try {
     process.kill(-leader, "SIGKILL");
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      ["ESRCH", "EPERM"].includes(String(error.code))
+    )) {
       throw error;
     }
   }
