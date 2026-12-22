@@ -133,10 +133,10 @@ missing_crate_level_docs = "deny"
 [workspace.lints.cargo]
 unused_dependencies = "deny"
 
-# A test that writes contents of a mebibyte spends most of its time escaping them as JSON and
-# hashing them, a byte at a time, which an unoptimised build does slowly. So the dependencies
-# are built at the first level of optimisation, and so is the wire: the loop that escapes a
-# string is made there, for every crate above it to share.
+# A test that writes a text of 900,000 bytes six times spends most of its time escaping it as
+# JSON and hashing it, a byte at a time, which an unoptimised build does slowly. So the
+# dependencies are built at the first level of optimisation, and so is the wire: the loop that
+# escapes a string is made there, for every crate above it to share.
 [profile.dev.package."*"]
 opt-level = 1
 
