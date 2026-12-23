@@ -15,7 +15,7 @@ munus serve --data ./data
 ```
 
 ```json
-{"event":"server.ready","mode":"development",…,"api":"http://127.0.0.1:7117","a2a":"http://127.0.0.1:7118","space":"dev",…}
+{"event":"server.ready","level":"info","mode":"development",…,"api":"http://127.0.0.1:7117","a2a":"http://127.0.0.1:7118","space":"dev",…}
 ```
 
 Everything else runs in a second terminal, in the same folder. Every address of the space is an agent, at `<a2a>/a2a/<space>/<role>/<key>`. The key is one segment of that path, so a `/` in it is written `%2F`: the agent `agent/team/ana` is at `<a2a>/a2a/dev/agent/team%2Fana`, and `<a2a>/a2a/dev/agent/team/ana` is answered 404, as a path under `agent/team` where no operation is. A call that carries the server's token alone is made by `guest`, who acts as the address `a2a/guest`. munus declares no role for A2A's callers, so the space's owner declares `a2a` once; and bob registers, to answer:
@@ -391,7 +391,7 @@ munus front https://agents.example/translator/.well-known/agent-card.json \
 Its first line says what it fronts, then it serves until `SIGINT` or `SIGTERM`, which it writes as `front.stopped`:
 
 ```json
-{"event":"front.ready","card":"Translator","binding":"JSONRPC","seat":"agent/translator","at_once":"4"}
+{"event":"front.ready","level":"info","card":"Translator","binding":"JSONRPC","seat":"agent/translator","at_once":"4"}
 ```
 
 Any sender of munus then works with the agent as with any session: `munus send agent/translator --text "translate 'bonjour'"`, then `munus wait <id>` of the task its receipt names. `munus front` is a runtime like any other. munus's server never calls the agent: `munus front` waits on its seat, takes what waits there, and carries each task to the agent and back.
@@ -450,7 +450,7 @@ cat front.jsonl
 ```
 
 ```json
-{"event":"front.ready","card":"Sums","binding":"JSONRPC","seat":"agent/sums","at_once":"4"}
+{"event":"front.ready","level":"info","card":"Sums","binding":"JSONRPC","seat":"agent/sums","at_once":"4"}
 ```
 
 ana, a sender of munus, asks it a sum, waits until the agent asks back, and reads the question, which the front put to her on the task:
@@ -503,7 +503,7 @@ kill $AGENT_PID
 ```
 
 ```json
-{"event":"front.stopped","why":"terminated"}
+{"event":"front.stopped","level":"info","why":"terminated"}
 ```
 
 ## Not here yet

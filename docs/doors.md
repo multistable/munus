@@ -80,13 +80,13 @@ A pull takes nothing. The task is the runtime's once munus has recorded its `tak
 Each bell that gets no reply is a line of the server's log, `bell.unanswered`. A door that stops answering at its first bell writes:
 
 ```json
-{"event":"bell.unanswered","space":"dev","registration":"hold-3","task":"task-41","attempt":"1","why":"timed_out","next":"1800000090"}
+{"event":"bell.unanswered","level":"info","space":"dev","registration":"hold-3","task":"task-41","attempt":"1","why":"timed_out","next":"1800000090"}
 ```
 
 and, still down at its twentieth attempt at that key:
 
 ```json
-{"event":"bell.unanswered","space":"dev","registration":"hold-3","task":"task-41","attempt":"20","why":"status","status":"503","next":"1800050400"}
+{"event":"bell.unanswered","level":"info","space":"dev","registration":"hold-3","task":"task-41","attempt":"20","why":"status","status":"503","next":"1800050400"}
 ```
 
 The line names the door's `registration`, the `task` its bell named and the `attempt` at its key. `next` is when that key is next tried, in whole seconds since 1970 by the clock of the server's store, as a bell's `counts_until` is. `why` says what came instead of a reply. Five words are the port's, which calls the door: `status`, another status than 200, which `status` gives; `timed_out`, no answer before `counts_until`; `unreached`, no connection to the door; `too_large`, an answer past 64 KiB; and `broken`, a connection that failed on the way. Two are the server's own: `garbled`, a 200 whose body is no reply; and `late`, a hand whose time had passed by the store's clock before it was rung, so it was not. The `why` word `unreached` is a bell that could not connect; a door's state `unreached`, below, is the text's, a door whose last hand ran out unanswered. A bell refused before it left is `bell.refused`, above, and never this.
