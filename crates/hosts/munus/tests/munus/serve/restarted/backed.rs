@@ -2,7 +2,9 @@
 //! `munus backup` on a data directory a server serves: a copy of the store beside it, which the
 //! store's own restore takes whole; a copy never written over another; a directory that holds no
 //! store, and a store at a version before or after this build's, each refused as the backup's own
-//! `store_uncopied`, whose fix moves no store.
+//! `store_uncopied`, whose fix moves no store. The same on Postgres is `postgres`'s.
+
+mod postgres;
 
 use std::path::Path;
 use std::process::Command;
