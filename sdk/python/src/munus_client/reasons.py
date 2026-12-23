@@ -826,6 +826,20 @@ REASONS: dict[str, Reason] = {
         "By `why`: `none`, name in `--data` or the settings the store a server serves; `behind` or `ahead`, copy it with the release that serves it, or by hand, its servers stopped; `unreadable`, run as a user able to read it.",
         ("why",),
     ),
+    "anchor_behind": Reason(
+        "anchor_behind",
+        "generic",
+        "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.",
+        "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.",
+        ("space", "head_generation", "head_revision", "anchor_generation", "anchor_issued"),
+    ),
+    "era_behind": Reason(
+        "era_behind",
+        "generic",
+        "The store is at an era before its anchor's, so the server did not start.",
+        "Put back the store that stood beside this anchor when it last served; where the anchor is not this store's own, put its own in its place, or give a store made anew a data directory of its own.",
+        ("store", "anchor"),
+    ),
 }
 
 
@@ -1495,6 +1509,18 @@ class StoreUncopied(Refused):
     reason = "store_uncopied"
 
 
+class AnchorBehind(Refused):
+    """`anchor_behind`: The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start."""
+
+    reason = "anchor_behind"
+
+
+class EraBehind(Refused):
+    """`era_behind`: The store is at an era before its anchor's, so the server did not start."""
+
+    reason = "era_behind"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1608,4 +1634,6 @@ REFUSALS: dict[str, type[Refused]] = {
     "server_not_plain": ServerNotPlain,
     "copy_unwritten": CopyUnwritten,
     "store_uncopied": StoreUncopied,
+    "anchor_behind": AnchorBehind,
+    "era_behind": EraBehind,
 }

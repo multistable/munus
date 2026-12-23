@@ -5,6 +5,8 @@
 //! journey, each made through the machine. A store in memory answers each call at its first poll,
 //! so the machine's futures are polled once, with no runtime.
 
+mod kept;
+
 use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,12 +30,11 @@ use kernel::shape::turn::Turn;
 use munus_machine::courier::{self, Passes};
 use munus_machine::follow::Nudge;
 use munus_machine::{Admission, Failed, Machine, Pass, Setting, Standing, spell};
-use store::{
-    Advance, Anchor, Due, Era, Error, Fed, Feed, Followers, Ledger, Operator, Sink, Supply, TurnBy,
-};
+use store::{Advance, Anchor, Due, Era, Fed, Feed, Followers, Ledger, Operator, TurnBy};
 use store_embedded::{Clock, Embedded, Memory};
 use store_suite::Faults;
 
+use self::kept::Kept;
 use crate::moving::{Moving, Shared};
 
 /// The length of a day, which is the `repeats` line's window at its default (§6.7).
@@ -51,31 +52,6 @@ impl Clock for Hands {
 
 /// The store the tests' machine writes through.
 pub type Store = Moving<Faults<Embedded<Hands>>>;
-
-/// A backup kept in memory, which a restore reads back once.
-#[derive(Default)]
-struct Kept {
-    bytes: Vec<u8>,
-    read: bool,
-}
-
-impl Sink for Kept {
-    fn write(
-        &mut self,
-        chunk: &[u8],
-    ) -> impl Future<Output = Result<(), Error>> + std::marker::Send {
-        self.bytes.extend_from_slice(chunk);
-        std::future::ready(Ok(()))
-    }
-}
-
-impl Supply for Kept {
-    fn read(&mut self) -> impl Future<Output = Result<Option<Vec<u8>>, Error>> + std::marker::Send {
-        let chunk = (!self.read).then(|| self.bytes.clone());
-        self.read = true;
-        std::future::ready(Ok(chunk))
-    }
-}
 
 /// A space the machine serves: the place its store is kept, the clock, the anchor, and the
 /// machine.
@@ -200,6 +176,18 @@ impl World {
     /// The anchor the machine and every other writer share.
     pub const fn anchor(&self) -> &Shared {
         &self.anchor
+    }
+
+    /// A backup of the store as it stands, kept in memory, which [`World::put_back`] restores.
+    pub fn backed_up(&self) -> Kept {
+        let mut kept = Kept::default();
+        answered(self.place.open().unwrap().backup(&mut kept)).unwrap();
+        kept
+    }
+
+    /// Restores `kept` through the store's port under `era`, with no start after it.
+    pub fn put_back(&self, mut kept: Kept, era: u64) {
+        answered(self.place.open().unwrap().restore(&mut kept, Era(era))).unwrap();
     }
 
     /// Backs the store up and restores it at once under `era`, as an operator would after a loss.

@@ -31,6 +31,11 @@ pub(crate) use follower::Follower;
 /// store's (`store::Ledger::time`; §1.1). It nudges its space for each step it lands, through the
 /// host's seam where one was given ([`Machine::nudging`]), and holds the waits on its space in its
 /// follower ([`Machine::wait`]).
+///
+/// A start makes its space ([`Machine::make`]), then records a restore owed its reaction
+/// ([`Machine::restored`]), before it serves. A machine made without the second records none: it
+/// refuses every act and read past a restore that no start recorded, as not built, and never
+/// serves one.
 #[derive(Debug)]
 pub struct Machine<S, A> {
     /// The store it reads and commits through.

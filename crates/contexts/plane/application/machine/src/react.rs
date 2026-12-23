@@ -10,6 +10,8 @@
 //! The pass acts for no principal: its conversation is read as the space's owner, whom no
 //! question of `React` asks after.
 
+mod restored;
+
 use kernel::react::React;
 use kernel::shape::ask::{Answers, Reacted};
 use kernel::shape::ledger::Bookmark;
@@ -19,6 +21,8 @@ use crate::admit::step::{not_built, recorded, rests};
 use crate::converse::{AGAIN, Asking, Conversed, Halt, ROUNDS, UNASSERTED, capped, overtaken};
 use crate::machine::{Failed, Machine, Pass, Writing};
 use crate::spell;
+
+pub use restored::Found;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Passes over the space once, as the courier: the kernel's `React` decides what has fallen

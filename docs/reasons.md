@@ -20,6 +20,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 |---|---|---|
 | [`about_on_a_selection`](reasons/about_on_a_selection.md) | `invalid_input` | The send to a selection states a fact it is about. |
 | [`agent_unfit`](reasons/agent_unfit.md) | `generic` | The agent at the card's URL cannot be fronted: its card, its interface, its credential or its address is one this runtime cannot use. |
+| [`anchor_behind`](reasons/anchor_behind.md) | `generic` | The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start. |
 | [`anchor_unmatched`](reasons/anchor_unmatched.md) | `generic` | The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued. |
 | [`answer_a_copy`](reasons/answer_a_copy.md) | `refused` | The answer names a set of copies, which no answer completes. |
 | [`budget_without_task`](reasons/budget_without_task.md) | `invalid_input` | The act states a budget, and opens no task to carry it. |
@@ -40,6 +41,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`database_refused`](reasons/database_refused.md) | `generic` | The store's database refuses what the start or the migration needs of it, or holds what the store does not take. |
 | [`door_unreachable`](reasons/door_unreachable.md) | `invalid_input` | The door names a URL at which the plane never rings a bell. |
 | [`empty_selection`](reasons/empty_selection.md) | `invalid_input` | The send names a selection of no seats. |
+| [`era_behind`](reasons/era_behind.md) | `generic` | The store is at an era before its anchor's, so the server did not start. |
 | [`fetch_unnamed`](reasons/fetch_unnamed.md) | `refused` | The pull names no task. |
 | [`foreign_host`](reasons/foreign_host.md) | `usage` | The call named a host other than `127.0.0.1` or `localhost`. |
 | [`full`](reasons/full.md) | `refused` | The take would take a place at a seat whose places are all held. |

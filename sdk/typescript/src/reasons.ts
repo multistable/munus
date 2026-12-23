@@ -121,6 +121,8 @@ export type Reason =
   | "server_not_plain"
   | "copy_unwritten"
   | "store_uncopied"
+  | "anchor_behind"
+  | "era_behind"
   | (string & {});
 
 /** What the registry says of a reason: its code, its message, its fix, and its details' keys. */
@@ -920,6 +922,20 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     message: "The backup could not read the store that its settings name, and wrote no copy.",
     fix: "By `why`: `none`, name in `--data` or the settings the store a server serves; `behind` or `ahead`, copy it with the release that serves it, or by hand, its servers stopped; `unreadable`, run as a user able to read it.",
     details: ["why"],
+    also: [],
+  },
+  anchor_behind: {
+    code: "generic",
+    message: "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.",
+    fix: "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.",
+    details: ["space", "head_generation", "head_revision", "anchor_generation", "anchor_issued"],
+    also: [],
+  },
+  era_behind: {
+    code: "generic",
+    message: "The store is at an era before its anchor's, so the server did not start.",
+    fix: "Put back the store that stood beside this anchor when it last served; where the anchor is not this store's own, put its own in its place, or give a store made anew a data directory of its own.",
+    details: ["store", "anchor"],
     also: [],
   },
 };

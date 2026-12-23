@@ -22,8 +22,9 @@ use std::io;
 use std::path::Path;
 
 use cli::serve::Storage;
-use cli::{Error, Uncopied, Unstarted};
+use cli::{Behind, Error, Uncopied, Unstarted};
 pub use disk::{Disk, SystemDisk, Unopened};
+use machine::Found;
 use store::{Anchor, Anchored, MemoryAnchor};
 use store_embedded::{Embedded, File, Memory};
 
@@ -225,6 +226,28 @@ fn drafted(disk: &impl Disk, directory: &Path, hands: &Hands) -> Result<(), Erro
         .map_err(|failure| unwritten(&failure))?;
     disk.flushed(directory)
         .map_err(|failure| unwritten(&failure))
+}
+
+/// Returns the error of a start whose store and anchor `found` found out of step, in the space
+/// `space`: `anchor_behind` or `era_behind`; none where the store stood, or a restore's reaction
+/// landed.
+///
+/// # Errors
+///
+/// [`Error::Behind`], where the two are out of step.
+pub fn behind(found: &Found, space: &str) -> Result<(), Error> {
+    match *found {
+        Found::Standing | Found::Reacted { .. } => Ok(()),
+        Found::AnchorBehind { head, anchored } => Err(Error::Behind(Behind::Anchor {
+            space: space.to_owned(),
+            head: (head.generation.0, head.revision.0),
+            anchor: (anchored.generation.0, anchored.revision.0),
+        })),
+        Found::EraBehind { store, anchor } => Err(Error::Behind(Behind::Era {
+            store: store.0,
+            anchor: anchor.0,
+        })),
+    }
 }
 
 #[cfg(test)]
