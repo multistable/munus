@@ -39,16 +39,26 @@ overrides:
   # ^0.7.4, under webpack-dev-server 5; drop it when Docusaurus moves to
   # webpack-dev-server 6, which does not use sockjs.
   websocket-driver: 0.8.3
-  # domutils 2.8.0 and 3.2.2 (GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr,
-  # GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj,
-  # GHSA-pvqx-4ghw-x6gp; fixed in 4.1.0, and in no release below 4): 3.2.2
-  # asked for by cheerio 1.2.0 under @easyops-cn/docusaurus-search-local
-  # 0.55.3 and cheerio 1.0.0-rc.12 under @docusaurus/plugin-content-blog
-  # 3.10.2, with their cheerio-select, css-select 5 and htmlparser2, and by
-  # svgo 3.3.5 through css-select 5; 2.8.0 by css-select 4 and htmlparser2 6
-  # under renderkid 3.0.0, in html-webpack-plugin 5 of @docusaurus/core 3.10.2.
-  # Drop it when nothing asks for a domutils below 4.1.0.
-  domutils: 4.1.2
+
+# Advisories that `pnpm audit` passes over, each by its id. One is here only
+# while no version that this tree can take fixes it, and it goes when one can.
+auditConfig:
+  ignoreGhsas:
+    # domutils 2.8.0 and 3.2.2: six advisories, fixed in 4.1.0 and in no 2.x or
+    # 3.x release, each a cost in time or stack on a deeply nested or very wide
+    # document. An override to 4.1.2 breaks the build: css-select 5.2.2, under
+    # cheerio-select 2.1.0 and svgo 3.3.5, calls `isTag`, which domutils 4 no
+    # longer exports, and no release of cheerio, cheerio-select, svgo or
+    # renderkid asks for domutils 4. It is a dependency of the portal's
+    # toolchain alone. Drop the six when the lockfile can hold no domutils
+    # below 4.1.0: take this block out, run `pnpm --dir site audit`, and close
+    # issue 490, which says how.
+    - GHSA-42h4-gpjh-8xhf # high: excessive CPU use in removeSubsets()
+    - GHSA-67qx-9g9r-35qr # high: getFeed() multiplies media objects
+    - GHSA-qx47-vpjg-465w # moderate: find() and findAll() take quadratic time
+    - GHSA-f3vc-4w2g-4762 # moderate: text extraction overflows the call stack
+    - GHSA-5pwf-qwq7-cwxj # moderate: findOne(), existsOne() and getElementById() overflow the call stack
+    - GHSA-pvqx-4ghw-x6gp # moderate: comparing the positions of nodes takes quadratic time
 
 # No package's install script runs: these two ask for one, and the portal
 # needs neither's.
