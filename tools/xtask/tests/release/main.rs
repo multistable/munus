@@ -459,18 +459,18 @@ fn a_home_that_states_no_scope_is_a_finding_at_the_home_and_nothing_else_is_judg
 /// The stage finds an artefact that the producer names at another version.
 ///
 /// Scenario: the producer lists its files with the `darwin-arm64` npm package
-/// at `0.0.9`, and every other file at its version as the tree holds it.
+/// at `0.0.0`, and every other file at its version as the tree holds it.
 ///
 /// Expected behavior:
 /// - the stage runs with no tool failure and gives one finding, at
 ///   `packaging/package.py:1`;
 /// - its message holds
-///   `` `munus-darwin-arm64-0.0.9.tgz` does not carry the workspace's version``.
+///   `` `munus-darwin-arm64-0.0.0.tgz` does not carry the workspace's version``.
 #[test]
 fn an_artefact_the_producer_names_at_another_version_is_a_finding() {
     let listing = release_listing().replace(
         &format!("munus-darwin-arm64-{}.tgz", release_version()),
-        "munus-darwin-arm64-0.0.9.tgz",
+        "munus-darwin-arm64-0.0.0.tgz",
     );
     let fake = tree().answering("package.py files", exits(0, &listing));
 
@@ -478,7 +478,7 @@ fn an_artefact_the_producer_names_at_another_version_is_a_finding() {
 
     assert_eq!(heads(&found), ["[release] packaging/package.py:1"]);
     assert!(
-        found[0].contains("`munus-darwin-arm64-0.0.9.tgz` does not carry the workspace's version")
+        found[0].contains("`munus-darwin-arm64-0.0.0.tgz` does not carry the workspace's version")
     );
 }
 

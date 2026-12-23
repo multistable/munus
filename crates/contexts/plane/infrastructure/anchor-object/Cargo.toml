@@ -6,7 +6,7 @@ name = "munus-anchor-object"
 description = "The anchor as an object: the store port's anchor kept in one object of an object store, written whole by a conditional write."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.8"
+version = "0.0.9"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
