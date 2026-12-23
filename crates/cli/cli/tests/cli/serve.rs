@@ -5,7 +5,8 @@
 //! short (`race`), and what another user's directory, or a volume that fails
 //! a step or is full, gives (`files`); its refusals within their bound
 //! (`widest`); its events, whose rendering says what their line says; what its ready line offers
-//! next (`ready`); and its log, which never keeps a teller waiting on its stream (`log`).
+//! next (`ready`); its log, which never keeps a teller waiting on its stream (`log`); and the leaf
+//! `backup`, on the same settings (`backup`).
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -21,6 +22,7 @@ use wire::{ActName, Content, Detail, Ending, Open};
 use crate::census::{census_of, runs_of};
 use crate::planted::Failed;
 
+pub mod backup;
 mod files;
 mod kept;
 mod log;

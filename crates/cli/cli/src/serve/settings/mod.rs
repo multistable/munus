@@ -134,7 +134,7 @@ impl Source {
 pub enum Reading {
     /// `serve` and `config check`: each bell carries the token, and the store gives the password.
     Serving,
-    /// `munus migrate`: the store gives the password, and no bell is rung.
+    /// `munus migrate` and `munus backup`: the store gives the password, and no bell is rung.
     Migrating,
 }
 

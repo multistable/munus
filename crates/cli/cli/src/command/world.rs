@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use client::{Class, Failure, Retry, Server};
 use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Until, Waited};
 
-use super::migrating::Migrating;
+use super::backing::Composition;
 use super::random::{Random, SystemRandom};
 use crate::profile::credential::Fetched;
 
@@ -247,8 +247,9 @@ struct Held {
     /// The time now, in seconds since the Unix epoch, as the ledger of a server on the system's
     /// clock counts it.
     seconds: Box<Seconds>,
-    /// The program's composition, where the program gave it one: what migrates a store.
-    server: OnceLock<&'static dyn Migrating>,
+    /// The program's composition, where the program gave it one: what migrates a store and
+    /// copies one.
+    server: OnceLock<&'static dyn Composition>,
     /// The credential the profile's command printed in this process, kept in its memory alone.
     fetched: Fetched,
     /// Standard input, where the program gave the world one, until a leaf reads it.
@@ -346,9 +347,9 @@ impl World {
     }
 
     /// Returns the same world, holding `server`, the program's composition, which migrates a
-    /// store: the first one given stands.
+    /// store and copies one: the first one given stands.
     #[must_use]
-    pub fn serving(self, server: &'static dyn Migrating) -> Self {
+    pub fn serving(self, server: &'static dyn Composition) -> Self {
         let _first = self.0.server.set(server);
         self
     }
@@ -356,7 +357,7 @@ impl World {
     /// Returns the program's composition, where the program gave the world one: none in a world a
     /// test or the tree made.
     #[must_use]
-    pub fn server(&self) -> Option<&'static dyn Migrating> {
+    pub fn server(&self) -> Option<&'static dyn Composition> {
         self.0.server.get().copied()
     }
 

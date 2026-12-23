@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The constructors of the refusals that a server's start gives where it does not come to listen:
 //! its port, its data directory, its store, the volume the directory is on, and its settings;
-//! and of those `munus migrate` shares with it, of the store's database.
+//! and of those `munus migrate` shares with it, of the store's database; and of a backup's copy
+//! that `munus backup` could not write, or of the store it could not read for it.
 //!
 //! Each but the settings', `store_untrusted`, `schema_unmigrated`, `schema_locked`,
-//! `database_refused`, `anchor_unmatched` and `charter_refused` declares no key: what the start
+//! `database_refused`, `anchor_unmatched`, `charter_refused`, `copy_unwritten` and
+//! `store_uncopied` declares no key: what the start
 //! met is the program's note to say, in its own words, and each fix is the one change that clears
 //! every case of its reason. A refused setting declares which, where its value came from and the change it needs,
 //! since each setting has a change of its own; a store that is not trusted, or whose database
@@ -269,5 +271,41 @@ impl Refusal {
     #[must_use]
     pub fn limit_refused(line: &Text, cause: &Text) -> Self {
         Self::new(Reason::LimitRefused, &[line, cause])
+    }
+
+    /// Returns the refusal of a backup whose copy could not be written at the path its command
+    /// names; it declares `why`: `exists`, `full` or `unwritable`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::copy_unwritten(&Text::new("exists")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["why"], "exists");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn copy_unwritten(why: &Text) -> Self {
+        Self::new(Reason::CopyUnwritten, &[why])
+    }
+
+    /// Returns the refusal of a backup that could not read the store its settings name; it
+    /// declares `why`: `none`, `behind`, `ahead` or `unreadable`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::store_uncopied(&Text::new("behind")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["why"], "behind");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn store_uncopied(why: &Text) -> Self {
+        Self::new(Reason::StoreUncopied, &[why])
     }
 }

@@ -261,6 +261,10 @@ pub enum Reason {
     ServerUntrusted,
     /// The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.
     ServerNotPlain,
+    /// The backup's copy could not be written at the path that `--to` names, and nothing was written there.
+    CopyUnwritten,
+    /// The backup could not read the store that its settings name, and wrote no copy.
+    StoreUncopied,
 }
 
 impl Reason {
@@ -382,6 +386,8 @@ impl Reason {
         Self::PlanEnded,
         Self::ServerUntrusted,
         Self::ServerNotPlain,
+        Self::CopyUnwritten,
+        Self::StoreUncopied,
     ];
 }
 

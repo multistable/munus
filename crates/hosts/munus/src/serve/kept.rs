@@ -22,7 +22,7 @@ use std::io;
 use std::path::Path;
 
 use cli::serve::Storage;
-use cli::{Error, Unstarted};
+use cli::{Error, Uncopied, Unstarted};
 pub use disk::{Disk, SystemDisk, Unopened};
 use store::{Anchor, Anchored, MemoryAnchor};
 use store_embedded::{Embedded, File, Memory};
@@ -229,3 +229,30 @@ fn drafted(disk: &impl Disk, directory: &Path, hands: &Hands) -> Result<(), Erro
 
 #[cfg(test)]
 mod tests;
+
+/// Returns a handle on the store in the data directory `directory`, opened as it stands, for a
+/// copy of it: with no lock, beside any server that serves it, the anchor never opened, and
+/// nothing moved forward: its content and its version are as they were. As any opening of the
+/// file does, it applies a log that a stop which was not clean left beside it.
+///
+/// # Errors
+///
+/// [`Error::Uncopied`] with [`Uncopied::Absent`] where the directory holds no store, and never
+/// makes one; [`Uncopied::Behind`] where its file is at a version before the one this program
+/// reads; [`Uncopied::Ahead`] where a later release wrote it; [`Uncopied::Unreadable`] where it
+/// cannot be opened otherwise.
+pub fn standing(directory: &Path) -> Result<Embedded<Hands>, Error> {
+    let uncopied = |why| Error::Uncopied(Some(why));
+    let ledger = directory.join(LEDGER);
+    if !ledger.is_file() {
+        return Err(uncopied(Uncopied::Absent));
+    }
+    let place = File::standing(&ledger, Hands::System).map_err(|refused| {
+        uncopied(match disk::stored(&refused) {
+            Unopened::Ahead(_) => Uncopied::Ahead,
+            Unopened::Version => Uncopied::Behind,
+            Unopened::Full | Unopened::Other => Uncopied::Unreadable,
+        })
+    })?;
+    place.open().map_err(|_| uncopied(Uncopied::Unreadable))
+}

@@ -17,9 +17,11 @@
 //!
 //! [`Composed`]'s start makes all of it and listens before it returns, so `server.ready`, which
 //! the command tree writes once it returns, says a port that is listened on. Every rule it meets
-//! is the crate's that owns it; this module only joins them.
+//! is the crate's that owns it; this module only joins them. It copies a store for `munus backup`
+//! too ([`backup`]), and migrates one on Postgres for `munus migrate`.
 
 mod a2a;
+mod backup;
 mod charter;
 mod clock;
 mod doors;
@@ -125,6 +127,16 @@ impl cli::serve::Server for Composed {
                 listening(runtime, start, composing, log, bound)
             }
         }
+    }
+}
+
+impl cli::serve::Backing for Composed {
+    fn backup(
+        &self,
+        stored: cli::serve::Stored<'_>,
+        into: &mut (dyn std::io::Write + Send),
+    ) -> Result<cli::serve::Backed, Error> {
+        backup::copied(stored, into)
     }
 }
 

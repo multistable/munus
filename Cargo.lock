@@ -1378,6 +1378,7 @@ dependencies = [
 name = "munus-cli"
 version = "0.0.9"
 dependencies = [
+ "hmac-sha256",
  "jsonschema",
  "munus-client",
  "munus-postgres-address",
