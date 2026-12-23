@@ -40,6 +40,26 @@ overrides:
   # webpack-dev-server 6, which does not use sockjs.
   websocket-driver: 0.8.3
 
+# Advisories that `pnpm audit` passes over, each by its id. One is here only
+# while no version that this tree can take fixes it, and it goes when one can.
+auditConfig:
+  ignoreGhsas:
+    # domutils 2.8.0 and 3.2.2: six advisories, fixed in 4.1.0 and in no 2.x or
+    # 3.x release, each a cost in time or stack on a deeply nested or very wide
+    # document. An override to 4.1.2 breaks the build: css-select 5.2.2, under
+    # cheerio-select 2.1.0 and svgo 3.3.5, calls `isTag`, which domutils 4 no
+    # longer exports, and no release of cheerio, cheerio-select, svgo or
+    # renderkid asks for domutils 4. It is a dependency of the portal's
+    # toolchain alone. Drop the six when the lockfile can hold no domutils
+    # below 4.1.0: take this block out, run `pnpm --dir site audit`, and close
+    # issue 490, which says how.
+    - GHSA-42h4-gpjh-8xhf # high: excessive CPU use in removeSubsets()
+    - GHSA-67qx-9g9r-35qr # high: getFeed() multiplies media objects
+    - GHSA-qx47-vpjg-465w # moderate: find() and findAll() take quadratic time
+    - GHSA-f3vc-4w2g-4762 # moderate: text extraction overflows the call stack
+    - GHSA-5pwf-qwq7-cwxj # moderate: findOne(), existsOne() and getElementById() overflow the call stack
+    - GHSA-pvqx-4ghw-x6gp # moderate: comparing the positions of nodes takes quadratic time
+
 # No package's install script runs: these two ask for one, and the portal
 # needs neither's.
 allowBuilds:
