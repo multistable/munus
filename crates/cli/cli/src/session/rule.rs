@@ -189,9 +189,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 
 /// Returns what the leaf at `path` ran to with `args` where it made an act as the space's owner
 /// `owner`: the act's receipt, or its refusal; where its answer was lost, followed by `munus again
-/// <id> --owner <owner>`, which sends it again from the owner's own file. The owner's word is the
-/// caller's, so it is written as the literal retry writes a word ([`shell::line`]), and the line
-/// runs back as printed whatever it holds.
+/// <id> --owner <owner>` ([`again_as_owner`]), which sends it again from the owner's own file.
 pub(super) fn answered_as_owner(
     path: &str,
     args: Map<String, Value>,
@@ -211,18 +209,29 @@ pub(super) fn answered_as_owner(
         _ => None,
     };
     if let Some((refusal, id)) = lost {
-        let words = ["again", id].map(str::to_owned).into_iter();
-        let again = NextAction::new(
-            Text::new(&shell::line(words.chain(shell::option("owner", owner))))?,
-            Text::new("Send the owner's act again under its id")?,
-        );
         return Ok(crate::answer::followed(
             Some(args),
             (**refusal).clone(),
-            vec![again],
+            vec![again_as_owner(id, owner)?],
         ));
     }
     receipted(path, args, came)
+}
+
+/// Returns `munus again <id> --owner <owner>`, which sends the act kept under `id` in the owner's
+/// own file again: the one line that follows a lost answer of an act made as the owner, whether
+/// first made by its leaf or sent again by `again --owner`. The owner's word is the caller's, so it
+/// is written as the literal retry writes a word ([`shell::line`]).
+///
+/// # Errors
+///
+/// [`Error`] where the line is one no next action can be, a fault of the program.
+pub(super) fn again_as_owner(id: &str, owner: &str) -> Result<NextAction, Error> {
+    let words = ["again", id].map(str::to_owned).into_iter();
+    Ok(NextAction::new(
+        Text::new(&shell::line(words.chain(shell::option("owner", owner))))?,
+        Text::new("Send the owner's act again under its id")?,
+    ))
 }
 
 /// What `--eligible` takes, said where `any` is given beside a principal.

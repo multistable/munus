@@ -111,7 +111,7 @@ A door that stops answering is the runtime's to mend. `why` says where to look: 
 
 ## A task set aside
 
-A task shown to its holder three times with no turn finished, or given back twelve times, is set aside: munus stops offering it, so that one bad task cannot loop for ever, and its sender is told. `munus redrive <task>` sends it again, both its counts started afresh: from the session of the role's declarer, or as the space's owner with `--owner`, as `munus rule` is made. Where a door had handed the task, the redrive makes its hand due at once, and the courier's next pass hands it there. Anyone else is refused `no_power`, a task that is not set aside `not_set_aside`, and one its author may not see, or none, `no_such_fact`.
+A task shown to its holder three times with no turn finished, or given back twelve times, is set aside: munus stops offering it, so that one bad task cannot loop for ever, and its sender is told. `munus redrive <task>` sends it again, both its counts started afresh: from the session of the role's declarer, or as the space's owner with `--owner`, as `munus rule` is made. Where a door had handed the task, the redrive makes its hand due at once, and the courier's next pass hands it there. Anyone else is refused `no_power`, a task that is not set aside `not_set_aside`, and one its author may not see, or none, `no_such_fact`. Neither client has a helper of its own for it: a redrive goes through `act`, as a `cancel` does, and no A2A method offers a task again.
 
 ## A wake's call
 

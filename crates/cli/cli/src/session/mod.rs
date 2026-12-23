@@ -95,8 +95,9 @@ pub(crate) fn ran(
 
 /// Returns what follows `refusal` of the leaf at `path`, called with `args`, where it is not the
 /// leaf's help as it stands: `munus again <id>` for an act left unsure, which sends it again under
-/// its id; `munus session`, which lists the session's unsure acts, for an id that `again` finds no
-/// act kept under (`nothing_to_send_again`), but where `--owner` named the owner's file, which no
+/// its id, with `--owner <owner>` where `--owner` named the owner's file it is kept in
+/// ([`rule::again_as_owner`]); `munus session`, which lists the session's unsure acts, for an id
+/// that `again` finds no act kept under (`nothing_to_send_again`), but where `--owner` named the owner's file, which no
 /// command lists, so that the leaf's help follows; and, for
 /// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
 /// saying that instant; for `plan_ended`, what [`acts::waits::after_ended`] offers of its
@@ -116,11 +117,15 @@ fn following(
             .get(key)
             .and_then(serde_json::Value::as_str)
     };
+    let owner = args.get("owner").and_then(serde_json::Value::as_str);
     Ok(match (refusal.reason(), detail("id")) {
-        (wire::Open::Known(Reason::Unsure), Some(id)) => Some(NextAction::new(
-            Text::new(&format!("munus again {id}"))?,
-            Text::new("Send the same act again under its id")?,
-        )),
+        (wire::Open::Known(Reason::Unsure), Some(id)) => Some(match owner {
+            Some(owner) => rule::again_as_owner(id, owner)?,
+            None => NextAction::new(
+                Text::new(&format!("munus again {id}"))?,
+                Text::new("Send the same act again under its id")?,
+            ),
+        }),
         (wire::Open::Known(Reason::NothingToSendAgain), _) if args.contains_key("owner") => None,
         (wire::Open::Known(Reason::NothingToSendAgain), _) => Some(NextAction::new(
             Text::new("munus session")?,

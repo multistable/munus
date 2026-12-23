@@ -199,6 +199,78 @@ fn a_lost_rule_names_again_with_the_owner_s_word_quoted() -> Result<(), Failed> 
     Ok(())
 }
 
+/// An owner's `again` whose answer is lost again names the same line, `--owner` and the owner's
+/// word quoted with it, so that it sends the act again from the owner's file and not the session.
+///
+/// Scenario: the client's scripted server, which drops the first two acts and answers the next
+/// with its receipt; `munus rule agent --owner "ana o'neil" --data data --port <its port>`; then its
+/// next action, split as a shell splits it, twice.
+///
+/// Expected behavior:
+/// - the rule and the first `again` are each refused `unsure`, each followed by the one line
+///   `munus again <id> --owner 'ana o'\''neil'`;
+/// - the second `again` prints the receipt of that id; the server heard the same bytes three times.
+#[test]
+fn an_owner_s_again_lost_again_names_the_owner_s_line_again() -> Result<(), Failed> {
+    let place = Place::new("rule-lost-twice")?;
+    let server = scripted::Scripted::start(vec![
+        scripted::Step::Drop,
+        scripted::Step::Drop,
+        scripted::Step::Receipt,
+    ]);
+    let port = server.address().port().to_string();
+    let tree = tree(&place)?;
+    let words = |line: &Value| -> Result<Vec<String>, Failed> {
+        let line = line["next_actions"][0]["command"]
+            .as_str()
+            .ok_or("a next action")?;
+        Ok(crate::census::words_of(line).ok_or("a line of munus")?)
+    };
+    let answered_words = |words: &[String]| {
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        answered(&tree, &words)
+    };
+
+    let lost = answered(
+        &tree,
+        &[
+            "rule",
+            "agent",
+            "--owner",
+            "ana o'neil",
+            "--data",
+            "data",
+            "--port",
+            &port,
+        ],
+    )?;
+    let again = answered_words(&words(&lost)?)?;
+    let landed = answered_words(&words(&again)?)?;
+
+    let id = lost["error"]["details"]["id"]
+        .as_str()
+        .ok_or("the rule's id")?
+        .to_owned();
+    let line = json!([{
+        "command": format!(r"munus again {id} --owner 'ana o'\''neil'"),
+        "description": "Send the owner's act again under its id"
+    }]);
+    assert_eq!(
+        (&lost["error"]["reason"], &lost["next_actions"]),
+        (&json!("unsure"), &line),
+        "{lost}"
+    );
+    assert_eq!(
+        (&again["error"]["reason"], &again["next_actions"]),
+        (&json!("unsure"), &line),
+        "{again}"
+    );
+    assert_eq!(landed["result"]["id"], json!(id), "{landed}");
+    let calls = [server.heard(), server.heard(), server.heard()];
+    assert!(calls.iter().all(|call| call.body == calls[0].body));
+    Ok(())
+}
+
 /// An agent's session at the owner's name is apart from the owner's file: the owner's `rule`, its
 /// answer lost and then settled, lands, and the session is as it was throughout.
 ///
