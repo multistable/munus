@@ -30,6 +30,7 @@
 //! releases").
 
 use kernel::react::restore::{Restore, Restored};
+use kernel::shape::ask::Reacted;
 use kernel::shape::ledger::{Bookmark, Generation, Revision};
 use store::{Advance, Anchor, Beside, By, Era, Error, Ledger};
 
@@ -42,10 +43,14 @@ pub enum Found {
     /// The store stands as its anchor says, or the anchor holds no generation of the space, which
     /// its making then gives it: nothing was owed, and nothing was written.
     Standing,
-    /// A restore was owed its reaction, which landed: the space's head after it.
+    /// A restore was owed its reaction, which landed: the space's head after it, and what it
+    /// recorded.
     Reacted {
         /// The space's head after the reaction.
         at: Bookmark,
+        /// What the kernel's `Restore` recorded: the restore's own entry and the end of each live
+        /// hold, with each fact they move.
+        recorded: Box<Reacted>,
     },
     /// The store's head is past what its anchor holds: nothing was written.
     AnchorBehind {
@@ -173,15 +178,22 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                         revision: issued,
                     },
                 };
-                let at = self.reaction(writing, &restored).await?;
-                Ok(Some(Found::Reacted { at }))
+                let (at, recorded) = self.reaction(writing, &restored).await?;
+                Ok(Some(Found::Reacted {
+                    at,
+                    recorded: Box::new(recorded),
+                }))
             }
         }
     }
 
     /// Converses with the kernel's `Restore` over `restored` at the store's time, and lands what
-    /// it records as one step.
-    async fn reaction(&self, writing: &Writing<'_>, restored: &Restored) -> Result<Bookmark, Halt> {
+    /// it records as one step: the head after it, and what it recorded.
+    async fn reaction(
+        &self,
+        writing: &Writing<'_>,
+        restored: &Restored,
+    ) -> Result<(Bookmark, Reacted), Halt> {
         let now = self.store.time().await?;
         let owner = &self.setting.owner;
         let mut asking = self.asking(owner, &UNASSERTED, now).await?;
@@ -194,7 +206,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 known,
             } => {
                 let step = self.reacted(&output, &mut asking, &known).await?;
-                self.landing(writing, &asking, step).await
+                let at = self.landing(writing, &asking, step).await?;
+                Ok((at, output))
             }
             Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
         }

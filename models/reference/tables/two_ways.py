@@ -389,6 +389,15 @@ def _():
     again = [k for k, x in w.bindings.items() if x["holder"] == "di"][0]
     return "the id the restore lost, made again" if again == lost else "an id no hold had before"
 
+@case("a restore's own entry, which the text puts past every revision issued: its revision", "§1.1, §9")
+def _():
+    w, _ = S.take(S.backup(space()), "di", "agent", "di")
+    issued = max(e["revision"] for e in w.entries)
+    w = S.restore(w)
+    entry = [e for e in w.entries if e["act"] == "restore"][-1]
+    return "the next: %d, the highest issued being %d" % (entry["revision"], issued)
+
+
 def generate():
     rows = ["| The case | Sections | What the model does |", "|---|---|---|"]
     rows += ["| %s | %s | %s |" % (what, where, fn()) for what, where, fn in CASES]
