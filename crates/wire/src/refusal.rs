@@ -138,8 +138,9 @@ impl Refusal {
         &self.reason
     }
 
-    /// Returns who can clear the refusal: its reason's member, for good, and for a reason this
-    /// version does not know, what the line carried, or none. A program may branch on it.
+    /// Returns who can clear the refusal: its reason's own member, whatever the line carried, and
+    /// for a reason this version does not know, what the line carried, or none. A program may
+    /// branch on it.
     ///
     /// # Examples
     ///

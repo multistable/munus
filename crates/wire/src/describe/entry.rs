@@ -56,7 +56,7 @@ struct ReasonEntryLine {
     name: Open<Reason>,
     /// The code a refusal for the reason carries.
     code: Code,
-    /// Who can clear a refusal for the reason, as its `answers` says; a reason's member is its own for good.
+    /// Who can clear a refusal for the reason, as its `answers` says; a known reason gives its own member.
     #[serde(default, deserialize_with = "expect::present")]
     #[schemars(with = "Open<Answers>")]
     answers: Option<Open<Answers>>,
@@ -87,7 +87,7 @@ impl TryFrom<ReasonEntryLine> for ReasonEntry {
 
     fn try_from(line: ReasonEntryLine) -> Result<Self, String> {
         check_code(line.code, &line.name)?;
-        let answers = answered(&line.name, line.answers)?;
+        let answers = answered(&line.name, line.answers);
         let keys: Vec<&str> = line.details.0.iter().map(|(key, _)| key.as_str()).collect();
         check_keys(&line.name, &keys)?;
         Ok(Self {
@@ -159,8 +159,8 @@ impl ReasonEntry {
         self.code
     }
 
-    /// Returns who can clear a refusal for the reason: the reason's member, for good, and for a
-    /// reason this version does not know, what the line carried, or none.
+    /// Returns who can clear a refusal for the reason: the reason's own member, whatever the line
+    /// carried, and for a reason this version does not know, what the line carried, or none.
     ///
     /// # Examples
     ///

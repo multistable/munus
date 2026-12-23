@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who can clear a refusal, `answers`, as an output, a problem and a reason's entry carry it: a known reason's member is its own, wherever it travels.
+//! Who can clear a refusal, `answers`, as an output, a problem and a reason's entry carry it: a known reason gives its own member, whatever its line carries.
 
 use munus_wire::{Answers, Open, Outcome, Output, Problem, Reason, ReasonEntry, Refusal, Text};
 use serde_json::{Value, json};
@@ -105,36 +105,44 @@ fn a_known_reason_gives_its_own_member_whether_or_not_the_line_carries_it() {
     assert_eq!(read, problem);
 }
 
-/// A known reason that carries another member is refused, as a wrong code is.
+/// A known reason that carries another member is read as its own, and written back so.
 ///
 /// Scenario: the refusal `full`, whose member is `owner`, as an output, a problem and its
-/// reason's entry, each carrying `caller`, and once a member this version does not know.
+/// reason's entry, each carrying `caller`, and once a member this version does not know, as a
+/// later version that moved the reason or added a member would write it.
 ///
 /// Expected behavior:
-/// - each is refused, and the reader's words name the reason, its member and the one carried.
+/// - each is read, never refused for its member, and gives `owner`;
+/// - each is the one the plane makes for `full`, and is written back with `owner`.
 #[test]
-fn a_known_reason_that_carries_another_member_is_refused() {
-    let output = serde_json::to_value(refused(Refusal::full(&[])).unwrap()).unwrap();
-    let problem =
-        serde_json::to_value(Problem::new(Refusal::full(&[]), 409, None).unwrap()).unwrap();
-    let entry = serde_json::to_value(ReasonEntry::from(Reason::Full)).unwrap();
+fn a_known_reason_that_carries_another_member_is_read_as_its_own_and_written_back_so() {
+    let output = refused(Refusal::full(&[])).unwrap();
+    let problem = Problem::new(Refusal::full(&[]), 409, None).unwrap();
+    let entry = ReasonEntry::from(Reason::Full);
     for member in ["caller", "a_later_member"] {
-        let words = format!("the reason `full` is answered by `owner` alone, not `{member}`");
-        let line = with_answers(output.clone(), &["error"], Some(member)).unwrap();
-        let error = serde_json::from_str::<Output>(&line)
-            .unwrap_err()
-            .to_string();
-        assert!(error.starts_with(&words), "{error}");
-        let line = with_answers(problem.clone(), &[], Some(member)).unwrap();
-        let error = serde_json::from_str::<Problem>(&line)
-            .unwrap_err()
-            .to_string();
-        assert!(error.starts_with(&words), "{error}");
-        let line = with_answers(entry.clone(), &[], Some(member)).unwrap();
-        let error = serde_json::from_str::<ReasonEntry>(&line)
-            .unwrap_err()
-            .to_string();
-        assert!(error.starts_with(&words), "{error}");
+        let line = with_answers(
+            serde_json::to_value(&output).unwrap(),
+            &["error"],
+            Some(member),
+        )
+        .unwrap();
+        let read: Output = serde_json::from_str(&line).unwrap();
+        let own = Some(&Open::Known(Answers::Owner));
+        assert_eq!(refusal_of(&read).unwrap().answers(), own);
+        assert_eq!(read, output);
+        assert_eq!(read.line().unwrap(), output.line().unwrap());
+        let line =
+            with_answers(serde_json::to_value(&problem).unwrap(), &[], Some(member)).unwrap();
+        let read: Problem = serde_json::from_str(&line).unwrap();
+        assert_eq!(read.refusal().answers(), own);
+        assert_eq!(
+            serde_json::to_string(&read).unwrap(),
+            serde_json::to_string(&problem).unwrap()
+        );
+        let line = with_answers(serde_json::to_value(&entry).unwrap(), &[], Some(member)).unwrap();
+        let read: ReasonEntry = serde_json::from_str(&line).unwrap();
+        assert_eq!(read.answers(), own);
+        assert_eq!(read, entry);
     }
 }
 

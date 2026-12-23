@@ -89,7 +89,7 @@ impl TryFrom<ProblemLine<'static>> for Problem {
 
     fn try_from(line: ProblemLine<'static>) -> Result<Self, String> {
         check_code(line.code, &line.reason)?;
-        let answers = answered(&line.reason, line.answers.map(Cow::into_owned))?;
+        let answers = answered(&line.reason, line.answers.map(Cow::into_owned));
         check_details(&line.reason, &line.details)?;
         let refusal = Refusal::read(
             line.code,

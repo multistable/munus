@@ -85,35 +85,35 @@ fn every_valid_problem_is_written_back_byte_for_byte_and_each_form_is_there() {
 
 /// Every problem that a later version wrote is written back without what it added.
 ///
-/// Scenario: two problems that carry members a later version may add, RFC
-/// 9457's `detail` and `instance` on one and `next_actions` on the other, each
-/// with the line that this version writes back.
+/// Scenario: three problems that carry what a later version may write, RFC
+/// 9457's `detail` and `instance` on one, `next_actions` on another, and on the
+/// third a known reason with another member of `answers`, as a later version that
+/// moved it would write, each with the line that this version writes back.
 ///
 /// Expected behavior:
-/// - each of the two lines differs from its line written back, is read, and is
+/// - each of the three lines differs from its line written back, is read, and is
 ///   written back as that line, which is itself written back byte for byte.
 #[test]
 fn every_newer_problem_is_written_back_without_what_it_added() {
-    assert_eq!(newer_written_back::<Problem>(PROBLEM_NEWER), Ok(2));
+    assert_eq!(newer_written_back::<Problem>(PROBLEM_NEWER), Ok(3));
 }
 
 /// Every invalid problem is refused, in the words that its example states.
 ///
-/// Scenario: thirteen problems that every language must refuse, each with
+/// Scenario: twelve problems that every language must refuse, each with
 /// `because`, a sentence that says why, and `rust`, what this crate's reader
 /// says: among them a status given as a string, as a success's and with a
 /// fraction; no type, or an empty one; no title; a known reason under another
-/// code, with another member of `answers`, or without a key it declares; a
-/// rule given as `null`; a member given
+/// code, or without a key it declares; a rule given as `null`; a member given
 /// twice; and the problem given as a list.
 ///
 /// Expected behavior:
-/// - each of the thirteen has a `because` that ends with a full stop;
+/// - each of the twelve has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
 ///   are its `rust`.
 #[test]
 fn every_invalid_problem_is_refused_for_its_reason() {
-    assert_eq!(refused::<Problem>(PROBLEM_INVALID), Ok(13));
+    assert_eq!(refused::<Problem>(PROBLEM_INVALID), Ok(12));
 }
 
 /// The problems of the examples, each read as JSON where it is an object: every line of
@@ -148,7 +148,7 @@ fn examples() -> Vec<serde_json::Map<String, serde_json::Value>> {
 /// Expected behavior:
 /// - its `title`, where it is a text, is its reason's message;
 /// - its `fix`, where it is a text, is its reason's fix;
-/// - the examples hold twenty-one such fixes, of the valid, the newer and the invalid problems,
+/// - the examples hold twenty-two such fixes, of the valid, the newer and the invalid problems,
 ///   `turn_ended`'s among them.
 #[test]
 fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
@@ -169,7 +169,7 @@ fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
             fixed.push(reason.name());
         }
     }
-    assert_eq!(fixed.len(), 21, "{fixed:?}");
+    assert_eq!(fixed.len(), 22, "{fixed:?}");
     assert!(fixed.contains(&"turn_ended"), "{fixed:?}");
 }
 

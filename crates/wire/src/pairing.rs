@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a known reason carries for good, wherever it travels: its one code, who can clear it, and the keys of its details, each always present.
+//! What a known reason carries for good, wherever it travels: its one code and the keys of its details, each always present; and who can clear it.
 //!
-//! The reader refuses a line that breaks it, and the schema states it, as one
-//! `if`/`then` clause for each reason, so that the two hold one rule. A key
-//! that the reason does not declare is accepted: a later version may add one.
-//! Who can clear it, `answers`, may be absent, as an older writer's line has
-//! it: a known reason then gives its own. The schema describes that field
-//! once, with its three members, and pairs no reason with one, since a clause
-//! is fixed when its reason is added: the registry, which names each reason's
-//! member, and the reader hold it.
+//! The reader refuses a line that breaks the first two, and the schema states
+//! them, as one `if`/`then` clause for each reason, so that the two hold one
+//! rule. A key that the reason does not declare is accepted: a later version
+//! may add one. Who can clear it, `answers`, is never refused: a known reason
+//! gives its own member, whatever the line carries or if it carries none, as
+//! an older writer's line has it, so that a member moved or added in a later
+//! version leaves a refusal readable. The schema describes that field once,
+//! with its three members, and pairs no reason with one, since a clause is
+//! fixed when its reason is added: the registry names each reason's member.
 
 use schemars::Schema;
 use serde_json::{Map, Value, json};
@@ -29,30 +30,17 @@ pub(crate) fn check_code(code: Code, reason: &Open<Reason>) -> Result<(), String
     }
 }
 
-/// Says why a member cannot travel with a reason, and returns who can clear the refusal: a known
-/// reason's own member, whether or not `carried` is there, and for one this version does not
-/// know, what `carried` is. A known reason is answered by one member for good, so no writer of
-/// any version sends it with another.
+/// Returns who can clear a refusal: a known reason's own member, whatever `carried` is or if it
+/// is absent, and for a reason this version does not know, what `carried` is, a later member kept
+/// as its text, or none. A refusal is never refused for its member: one a later version moved or
+/// added reads as this version's own.
 pub(crate) fn answered(
     reason: &Open<Reason>,
     carried: Option<Open<Answers>>,
-) -> Result<Option<Open<Answers>>, String> {
-    let Open::Known(reason) = reason else {
-        return Ok(carried);
-    };
-    let own = reason.answers();
-    match carried {
-        Some(Open::Known(member)) if member == own => Ok(Some(Open::Known(own))),
-        None => Ok(Some(Open::Known(own))),
-        Some(other) => Err(format!(
-            "the reason `{}` is answered by `{}` alone, not `{}`",
-            reason.name(),
-            own.name(),
-            match &other {
-                Open::Known(member) => member.name(),
-                Open::Unknown(text) => text.as_str(),
-            }
-        )),
+) -> Option<Open<Answers>> {
+    match reason {
+        Open::Known(reason) => Some(Open::Known(reason.answers())),
+        Open::Unknown(_) => carried,
     }
 }
 

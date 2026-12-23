@@ -59,7 +59,7 @@ fn refused(line: Map<String, Value>) -> Result<Output, String> {
         serde_json::from_value(Value::Object(line)).map_err(|error| error.to_string())?;
     let error = refused.error;
     check_code(error.code, &error.reason)?;
-    let answers = answered(&error.reason, error.answers.map(Cow::into_owned))?;
+    let answers = answered(&error.reason, error.answers.map(Cow::into_owned));
     check_details(&error.reason, &error.details)?;
     let refusal = Refusal::read(
         error.code,
