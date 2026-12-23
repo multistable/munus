@@ -5,7 +5,9 @@
 // `docs/`, and its relative `.md` links lead to other pages' Markdown; every page
 // of the site has one; `llms.txt` links to each and to nothing that is not a
 // file of the site; and `llms-full.txt` holds each source whole. Usage: `node build.mjs [out-dir]`
-// (default `build`); exit 0 when clean, 1 otherwise, each fault on a line.
+// (default `build`); exit 0 when clean, 1 otherwise, each fault on a line. When
+// the generator itself fails, its cause is the last line of standard error, which
+// opens with `error`, as the stage `site` shows a failed tool's last words.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -18,6 +20,14 @@ const listFile = path.resolve('.docusaurus/for-agents/pages.json');
 const notDocuments = new Set(['index.html', 'search/index.html', '404.html']);
 /** A warning, of Docusaurus (`[WARNING]`), of Node (`ExperimentalWarning:`) or of any tool. */
 const warning = /warning(\]|:)/i;
+/** How many of the generator's last lines of each stream are kept to find its cause in. */
+const KEPT = 60;
+/** How many frames of each error's stack that name a package are told. */
+const FRAMES = 3;
+/** A line that opens an error: Docusaurus's `[ERROR]`, a cause of a chain, an error's name, or Node's code. */
+const errorLine = /^(\[ERROR\] |\[cause\]: |[A-Z]\w*Error\b|Error\b|code: ')/;
+/** A path into a package: pnpm's folder with its version where there is one, the package, the file and its line. */
+const packagePath = /node_modules\/(?:\.pnpm\/([^/]+)\/node_modules\/)?((?:@[^/]+\/)?[^/]+)\/([^:()\s]+)(?::(\d+))?/;
 // Docusaurus's renderer copies every global, and on Node 26 reading `localStorage`
 // warns; a page rendered at build time has no browser storage, so it is turned off.
 const NODE_OPTIONS = [process.env.NODE_OPTIONS, '--no-experimental-webstorage'].filter(Boolean).join(' ');
@@ -28,17 +38,56 @@ const build = spawn('docusaurus', ['build', '--out-dir', outDir], {
   env: { ...process.env, NODE_OPTIONS },
 });
 let warnings = 0;
-for (const [stream, sink] of [
-  [build.stdout, process.stdout],
-  [build.stderr, process.stderr],
+/** The generator's last lines of standard error, then of standard output. */
+const kept = { stderr: [], stdout: [] };
+for (const [lines, stream, sink] of [
+  [kept.stdout, build.stdout, process.stdout],
+  [kept.stderr, build.stderr, process.stderr],
 ]) {
   createInterface({ input: stream }).on('line', (line) => {
     if (warning.test(line)) warnings += 1;
     sink.write(`${line}\n`);
+    lines.push(line);
+    if (lines.length > KEPT) lines.shift();
   });
 }
 const code = await new Promise((resolve) => build.on('close', resolve));
-if (code !== 0) process.exit(1);
+if (code !== 0) {
+  console.error(cause(code, [...kept.stderr, ...kept.stdout]));
+  process.exit(1);
+}
+
+/** Where a line names a file of a package: the package, at its version where pnpm's folder gives it, and the file and line. */
+function inPackage(line) {
+  const found = packagePath.exec(line);
+  if (!found) return undefined;
+  const [, folder, name, file, at] = found;
+  const version = folder?.split('_')[0].replace(/\+/g, '/');
+  return `${version ?? name} ${file}${at ? `:${at}` : ''}`;
+}
+
+/**
+ * Why the generator failed, in one line that opens with `error`: each error
+ * line among its last `lines` (its message, each cause of a chain, Node's
+ * code), once, each with the first frames of its stack that name a file of a
+ * package. A line with neither says so, and the output above is the whole.
+ */
+function cause(code, lines) {
+  const parts = [];
+  let frames = FRAMES;
+  for (const line of lines.map((text) => text.trim())) {
+    if (errorLine.test(line)) {
+      parts.push(line);
+      frames = 0;
+    } else if (frames < FRAMES && inPackage(line)) {
+      parts.push(`at ${inPackage(line)}`);
+      frames += 1;
+    }
+  }
+  const ended = code === null ? 'a signal' : `code ${code}`;
+  const said = parts.length > 0 ? [...new Set(parts)].join(' | ') : 'it printed no error line, and its output above is all it said';
+  return `error: \`docusaurus build\` ended with ${ended}: ${said}`;
+}
 
 const faults = [];
 if (warnings > 0) faults.push(`The build printed ${warnings} warning(s), and warnings are denied.`);
