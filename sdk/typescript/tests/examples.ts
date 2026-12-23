@@ -4,7 +4,9 @@
  * Each valid and newer example of the wire's fixtures, given to the type of its shape, so that
  * the compiler refuses a type that the wire outgrew. A valid example `satisfies` its type, which
  * refuses a field the type does not name; a newer one is given through `of`, which lets such a
- * field through, as a newer server's is.
+ * field through, as a newer server's is. A newer one whose field holds a value of another kind
+ * than this version writes back, as an `answers` that is no member's name, is no such value and
+ * is left to its reader's tests.
  */
 
 import type * as Wire from "../src/wire/index.ts";
@@ -87,7 +89,7 @@ of<Wire.entry.Entry>()({"generation":"1","revision":"4","time":"0","author":{"pa
 ({"type":"a_later_type"}) satisfies Wire.field.Field;
 of<Wire.field.Field>()({"type":"number","unit":"usd","example":"25000"});
 
-// output: 14 valid and 8 newer example(s).
+// output: 14 valid and 7 newer example(s), and 1 newer of another kind left to its reader.
 ({"ok":true,"command":"describe","args":{"name":"describe"},"result":{"leaf":{"path":"describe","description":"Describes a command, or a name that a reader meets.","template":"munus describe describe","parameters":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]},"result":{"type":"object"},"examples":["munus describe unknown_name"],"effect":"read","errors":[{"code":"not_found","reason":"unknown_name","fix":"Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists."}],"timeout_seconds":5}},"next_actions":[]}) satisfies Wire.output.Output;
 ({"ok":true,"command":"describe","args":{},"result":null,"next_actions":[{"command":"munus describe describe","description":"Describe one name"}]}) satisfies Wire.output.Output;
 ({"ok":true,"command":"describe","args":{"zeta":"z","alpha":["a",1,-2,true,false,null]},"result":{"zeta":{"b":"é, \"quoted\", \\ and\na second line","a":[]},"alpha":{}},"next_actions":[]}) satisfies Wire.output.Output;
@@ -108,10 +110,9 @@ of<Wire.output.Output>()({"ok":true,"command":"describe","args":{},"result":{},"
 of<Wire.output.Output>()({"later":1,"ok":true,"command":"describe","args":{},"result":{},"next_actions":[]});
 of<Wire.output.Output>()({"ok":true,"command":"describe","args":{"name⁦":"\u2028start, escape \u001b, delete , next line , introducer , letter mark ؜, marks ‎‏, separators \u2028\u2029, embedding and override ‪‮, isolates ⁦⁩, beside a pair 😀\u2029😀, end"},"result":{"echo‮":["\u2028start, escape \u001b, delete , next line , introducer , letter mark ؜, marks ‎‏, separators \u2028\u2029, embedding and override ‪‮, isolates ⁦⁩, beside a pair 😀\u2029😀, end"]},"next_actions":[]});
 of<Wire.output.Output>()({"later":1,"ok":false,"command":"task list","args":{"scope":"desk"},"error":{"code":"generic","reason":"internal_error","answers":"caller","message":"The program met a fault of its own, and what was asked may or may not have been done.","details":{}},"fix":"Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log.","next_actions":[]});
-of<Wire.output.Output>()({"ok":false,"command":"task list","args":{"scope":"desk"},"error":{"code":"generic","reason":"internal_error","answers":["owner"],"message":"The program met a fault of its own, and what was asked may or may not have been done.","details":{}},"fix":"Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log.","next_actions":[]});
 of<Wire.output.Output>()({"ok":false,"command":"describe","args":{},"error":{"code":"usage","reason":"invalid_usage","answers":"","message":"The command was called in a form that it does not take.","details":{"usage":"munus describe describe"}},"fix":"Call the command in the form that its template shows, which its `--help` prints.","next_actions":[]});
 
-// problem: 6 valid and 6 newer example(s).
+// problem: 6 valid and 5 newer example(s), and 1 newer of another kind left to its reader.
 ({"type":"https://w3id.org/munus/reasons/pair","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","answers":"caller","details":{},"fix":"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.","rule":"limit for a pair"}) satisfies Wire.problem.Problem;
 ({"type":"https://w3id.org/munus/reasons/id_conflict","status":409,"title":"Another act of the author is recorded under the act's id.","code":"refused","reason":"id_conflict","answers":"caller","details":{"recorded":"t1"},"fix":"Make each act under an id of its own, and send a retry exactly as the act was first sent."}) satisfies Wire.problem.Problem;
 ({"type":"https://w3id.org/munus/reasons/id_conflict","status":409,"title":"Another act of the author is recorded under the act's id.","code":"refused","reason":"id_conflict","answers":"caller","details":{"recorded":null},"fix":"Make each act under an id of its own, and send a retry exactly as the act was first sent."}) satisfies Wire.problem.Problem;
@@ -122,7 +123,6 @@ of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/turn_ended","
 of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","answers":"caller","details":{},"fix":"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.","rule":"limit for a pair","next_actions":[]});
 of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","answers":"owner","details":{},"fix":"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.","instance":"/v1/spaces/dev/signals"});
 of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","answers":"a_later_member","details":{},"fix":"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.","instance":"/v1/spaces/dev/signals"});
-of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","answers":{"member":"owner"},"details":{},"fix":"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.","rule":"limit for a pair"});
 of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","answers":"Owner","details":{},"fix":"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.","rule":"limit for a pair"});
 
 // read: 11 valid and 1 newer example(s).

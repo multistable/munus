@@ -486,7 +486,32 @@ function reasons(): string {
 }
 
 /** The fixtures of `shape`, as values: its valid lines, and its newer examples. */
-function fixtures(shape: string): { valid: Value[]; newer: Value[] } {
+/** The kind of JSON `value` is: `null`, a boolean, a number, a text, a list or an object. */
+function kindOf(value: Value | undefined): string {
+  if (value === null) {
+    return "null";
+  }
+  return isList(value) ? "list" : typeof value;
+}
+
+/**
+ * Whether `example`, in each field it shares with `written`, the line this version writes back
+ * from it, holds a value of the same kind. A newer example that does not, as one whose `answers`
+ * is a list that this version reads as none carried, is no value of its type with fields added,
+ * so `of` cannot take it: its reader, not the compiler, is what holds it.
+ */
+function kindsAgree(example: Value | undefined, written: Value | undefined): boolean {
+  const read = schemaOf(example);
+  const back = schemaOf(written);
+  if (read === undefined || back === undefined) {
+    return kindOf(example) === kindOf(written);
+  }
+  return Object.keys(back).every(
+    (key) => !Object.hasOwn(read, key) || kindsAgree(read[key], back[key]),
+  );
+}
+
+function fixtures(shape: string): { valid: Value[]; newer: Value[]; apart: number } {
   const folder = join(WIRE, "fixtures", shape);
   const files = readdirSync(folder);
   const valid = files.includes("valid.ndjson")
@@ -495,12 +520,14 @@ function fixtures(shape: string): { valid: Value[]; newer: Value[] } {
         .filter((line) => line.trim() !== "")
         .map((line) => parse(line))
     : [];
-  const newer = files.includes("newer.json")
-    ? (listOf(read(join(folder, "newer.json"))) ?? []).map((entry) =>
-        parse(textOf(schemaOf(entry)?.["example"] ?? null)),
-      )
+  const cases = files.includes("newer.json")
+    ? (listOf(read(join(folder, "newer.json"))) ?? []).map((entry) => ({
+        example: parse(textOf(schemaOf(entry)?.["example"] ?? null)),
+        written: parse(textOf(schemaOf(entry)?.["written_back"] ?? null)),
+      }))
     : [];
-  return { valid, newer };
+  const newer = cases.filter((each) => kindsAgree(each.example, each.written));
+  return { valid, newer: newer.map((each) => each.example), apart: cases.length - newer.length };
 }
 
 /** The text of `tests/examples.ts`: each example of the wire's fixtures, given to its type. */
@@ -512,7 +539,9 @@ function examples(): string {
     " * Each valid and newer example of the wire's fixtures, given to the type of its shape, so that",
     " * the compiler refuses a type that the wire outgrew. A valid example `satisfies` its type, which",
     " * refuses a field the type does not name; a newer one is given through `of`, which lets such a",
-    " * field through, as a newer server's is.",
+    " * field through, as a newer server's is. A newer one whose field holds a value of another kind",
+    " * than this version writes back, as an `answers` that is no member's name, is no such value and",
+    " * is left to its reader's tests.",
     " */",
     "",
     'import type * as Wire from "../src/wire/index.ts";',
@@ -525,11 +554,12 @@ function examples(): string {
   for (const [file, schema] of schemas()) {
     const name = moduleName(file);
     const type = `Wire.${name}.${titleOf(file, schema)}`;
-    const { valid, newer } = fixtures(name);
+    const { valid, newer, apart } = fixtures(name);
     if (valid.length + newer.length > 0) {
+      const left = apart > 0 ? `, and ${apart} newer of another kind left to its reader` : "";
       lines.push(
         "",
-        `// ${name}: ${valid.length} valid and ${newer.length} newer example(s).`,
+        `// ${name}: ${valid.length} valid and ${newer.length} newer example(s)${left}.`,
         ...valid.map((value) => `(${literal(value)}) satisfies ${type};`),
         ...newer.map((value) => `of<${type}>()(${literal(value)});`),
       );
