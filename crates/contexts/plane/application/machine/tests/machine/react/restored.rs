@@ -119,12 +119,12 @@ fn a_start_after_a_restore_records_it_past_every_revision_issued_then_serves() {
 
     let restore = restores(&ledger)[0];
     let first = place(restore);
-    assert_eq!(
-        found,
-        Ok(Found::Reacted {
-            at: at(2, first.revision.0 + 2)
-        })
-    );
+    let Ok(Found::Reacted { at: head, recorded }) = &found else {
+        panic!("{found:?}");
+    };
+    assert_eq!(*head, at(2, first.revision.0 + 2));
+    let recorded: Vec<Bookmark> = recorded.due.iter().map(place).collect();
+    assert_eq!(recorded, [first, at(2, first.revision.0 + 1), *head]);
     assert!(matches!(taken, Ok(Admission::Landed { .. })), "{taken:?}");
     assert!(matches!(landed, Ok(Admission::Landed { .. })), "{landed:?}");
     assert_eq!(ledger.len(), 3 + 1 + 2 + 2, "{ledger:#?}");
