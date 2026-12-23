@@ -124,6 +124,14 @@ fn step<D: Driver>(
         Ok(Built::NotBuilt(what)) => return Err(Stop::OutOfScope(at, what)),
         Err(fault) => return Err(Stop::Failed(raised(&at, &fault))),
     };
+    if input.get("do").and_then(Value::as_str) == Some("restore") {
+        let wanted = recorded
+            .expect
+            .get("entries")
+            .cloned()
+            .unwrap_or(Value::Null);
+        names.restored(&wanted, &Value::Array(observed.entries.clone()), &at)?;
+    }
     observation(names, &recorded.expect, &observed, &at)?;
     let order = stand(standing, &recorded.expect);
     for index in order {
