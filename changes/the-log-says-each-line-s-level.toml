@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["log"]
+text = "Every line of the server's log, and of a front's, gains `level`, second after its name: `error` where a person must act before it works (`bell.refused`, `wake.refused`, `call.failed`, `caller.unseated`, `courier.held`), `info` for everything the server goes on from by itself; the log is now a stable surface, `log`, and a program that compares whole lines, or holds a line's keys as a closed set, meets the new field."

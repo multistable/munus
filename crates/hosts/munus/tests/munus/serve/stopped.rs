@@ -92,7 +92,9 @@ fn a_signal_stops_a_server_answering_its_held_wait_or_letting_it_go() {
         );
         assert_eq!(
             last,
-            Some(format!(r#"{{"event":"server.stopped","why":"{why}"}}"#))
+            Some(format!(
+                r#"{{"event":"server.stopped","level":"info","why":"{why}"}}"#
+            ))
         );
         assert_eq!((code, err.as_str()), (Some(0), ""));
     }
