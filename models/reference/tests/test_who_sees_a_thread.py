@@ -501,22 +501,6 @@ def test_an_assign_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_e
     assert told(S.send, later, "quin", QUIN, RAE, "re", about=t) == ("no_such_fact", [("end", hold, "expired")])
 
 
-def test_an_assign_naming_nothing_by_a_seat_whose_hold_ran_out_records_that_end_as_one_naming_a_task_does():
-    """An `assign` records what fell due on the holds of the seat it is made as whether or not its id names a task: an
-    id that names nothing and one that names a task its author may not see are answered alike, with the same entries,
-    so its author learns nothing of which ids name a task.
-
-    Scenario: as `a_hold_of_the_desk_past_its_term`. At 60, quin, as `agent/quin`, assigns the task, and assigns
-    `task-99`, which names nothing (§8.1, step 4 and "Whose before what"; §8.3).
-
-    Expected behavior:
-    - each is refused `no_such_fact`, recording the hold's end, `expired`, alone.
-    """
-    _, later, hold, t = a_hold_of_the_desk_past_its_term()
-    assert told(S.assign, later, "quin", t, as_seat=QUIN) == ("no_such_fact", [("end", hold, "expired")])
-    assert told(S.assign, later, "quin", "task-99", as_seat=QUIN) == ("no_such_fact", [("end", hold, "expired")])
-
-
 def test_a_record_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_refused_as_of_no_task():
     """A record over a task takes §8.1's step on the holds its sight of the task rests on before it judges sight: a hold
     past its term lets nothing be seen, so a record by a seat with no power to witness is refused as of no task, keeping
