@@ -148,14 +148,13 @@ impl Names {
                         return differ(format!("`{key}` is missing"));
                     };
                     let shifted = (key == "revision")
-                        .then(|| item.as_u64().map(|revision| self.shifted(revision)))
+                        .then(|| item.as_u64().map(|revision| self.shifted(revision).into()))
                         .flatten();
-                    match shifted {
-                        Some(revision) => {
-                            self.matches(&revision.into(), given, &format!("{at}.{key}"))?
-                        }
-                        None => self.matches(item, given, &format!("{at}.{key}"))?,
-                    }
+                    self.matches(
+                        shifted.as_ref().unwrap_or(item),
+                        given,
+                        &format!("{at}.{key}"),
+                    )?;
                 }
                 Ok(())
             }
