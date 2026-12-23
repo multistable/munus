@@ -21,9 +21,9 @@ mod journey;
 mod limits;
 mod lists;
 mod planned;
-mod relay;
+pub(super) mod relay;
 mod selected;
-mod sql;
+pub(super) mod sql;
 mod stalled;
 mod streams;
 
@@ -40,15 +40,15 @@ use super::missing;
 use super::running::{RULE, Running, act, dev};
 
 /// The version of the store the program reads.
-const READS: i64 = 7;
+pub(super) const READS: i64 = 7;
 
 /// Returns a name of the test's own, for a schema or a role: `word` and the process.
-fn named(word: &str) -> String {
+pub(super) fn named(word: &str) -> String {
     format!("munus_program_{word}_{}", std::process::id())
 }
 
 /// Makes the schema `schema` empty in the tests' database, dropping one a run before left.
-fn emptied(database: &Database, schema: &str) {
+pub(super) fn emptied(database: &Database, schema: &str) {
     database.ask(&format!(
         "DROP SCHEMA IF EXISTS {schema} CASCADE; CREATE SCHEMA {schema}"
     ));
@@ -57,7 +57,7 @@ fn emptied(database: &Database, schema: &str) {
 /// Writes a settings file to `folder`, its data directory `data`, that keeps the store in the
 /// schema `schema` at `url`, its CA bundle `ca` where there is one, with `more` before it:
 /// development, unless `more` says otherwise; a stop by `SIGTERM` serves on for no time.
-fn settings(
+pub(super) fn settings(
     folder: &Path,
     data: &Path,
     (url, schema, ca): (&str, &str, Option<&Path>),
@@ -74,11 +74,11 @@ fn settings(
 
 /// The settings of production known by a platform's issuer, whose keys are at a port where nothing
 /// listens, and owned by an operator its tokens name.
-const PRODUCTION: &str = "mode = \"production\"\nowner = \"pf:operator:7\"\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"https://platform.example\"\njwks = \"http://127.0.0.1:9/keys\"\naudience = \"munus-dev\"\nprefix = \"pf\"\n";
+pub(super) const PRODUCTION: &str = "mode = \"production\"\nowner = \"pf:operator:7\"\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"https://platform.example\"\njwks = \"http://127.0.0.1:9/keys\"\naudience = \"munus-dev\"\nprefix = \"pf\"\n";
 
 /// Returns how `munus migrate` with `words` ended in `folder`: its exit code and its one line read
 /// as JSON.
-fn migrated(folder: &Path, words: &[&str]) -> (Option<i32>, Value) {
+pub(super) fn migrated(folder: &Path, words: &[&str]) -> (Option<i32>, Value) {
     let output = Command::new(env!("CARGO_BIN_EXE_munus"))
         .arg("migrate")
         .args(["--config", "munus.toml"])
@@ -106,7 +106,7 @@ fn refused(folder: &Path) -> (Option<i32>, Value, String) {
 }
 
 /// Returns a folder of the test's own for its settings, and a missing data directory.
-fn folders(word: &str) -> (PathBuf, PathBuf) {
+pub(super) fn folders(word: &str) -> (PathBuf, PathBuf) {
     let folder =
         PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{}-settings", named(word)));
     (folder, missing(&named(word)))

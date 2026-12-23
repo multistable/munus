@@ -2936,6 +2936,66 @@
       "if": {
         "properties": {
           "reason": {
+            "const": "copy_unwritten"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "why": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "why"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
+            "const": "store_uncopied"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "then": {
+        "properties": {
+          "code": {
+            "const": "generic"
+          },
+          "details": {
+            "properties": {
+              "why": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "why"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "reason": {
             "const": "anchor_behind"
           }
         },
@@ -3619,6 +3679,16 @@
           "type": "string",
           "const": "server_not_plain",
           "description": "The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server."
+        },
+        {
+          "type": "string",
+          "const": "copy_unwritten",
+          "description": "The backup's copy could not be written at the path that `--to` names, and nothing was written there."
+        },
+        {
+          "type": "string",
+          "const": "store_uncopied",
+          "description": "The backup could not read the store that its settings name, and wrote no copy."
         },
         {
           "type": "string",

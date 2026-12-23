@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus backup", "munus-wire", "munus-client"]
+text = "`munus backup --to <file>`, on the same settings as `serve`, writes the store's own backup, in a data directory or on Postgres, to a new file beside any server that serves it. The file is written to a draft, flushed and linked at `--to` only once it is whole, and the command prints its length, its sha256 and each space's generation and revision in it. It never writes over anything: a path where something is, a volume with no room left, or a directory it may not write is refused as `copy_unwritten`, a new reason, with `why` saying which, and `--to` is left as it was; a `--to` in the data directory is refused as `invalid_value`. A store it cannot read is refused as `store_uncopied`, a new reason, with `why` `none`, `behind`, `ahead` or `unreadable`, whose fix never moves the store before its copy. The copy is held whole in memory, as every backup of the port is; past that, copy the store by hand with its servers stopped, or the database with its own tools."

@@ -29,7 +29,7 @@ const DOWNLOAD: &str = "actions/download-artifact@";
 
 /// An artefact's name as the stage reads it: the text before any expression
 /// or `*`, in lower case, and whether more may follow.
-type Named = (String, bool);
+pub(crate) type Named = (String, bool);
 
 /// Every string value of `value`, at any depth, its keys left out.
 pub(crate) fn values(value: &Value) -> Vec<&str> {
@@ -94,7 +94,7 @@ fn globbed(text: &str) -> Named {
 }
 
 /// Whether two names may be the same artefact.
-fn overlap((one, more): &Named, (other, also): &Named) -> bool {
+pub(crate) fn overlap((one, more): &Named, (other, also): &Named) -> bool {
     match (more, also) {
         (false, false) => one == other,
         (true, false) => other.starts_with(one.as_str()),
@@ -104,7 +104,7 @@ fn overlap((one, more): &Named, (other, also): &Named) -> bool {
 }
 
 /// Whether a step uses the action that `prefix` names.
-fn uses(step: &Value, prefix: &str) -> bool {
+pub(crate) fn uses(step: &Value, prefix: &str) -> bool {
     step.get("uses")
         .and_then(Value::as_str)
         .is_some_and(|uses| uses.starts_with(prefix))
@@ -112,7 +112,7 @@ fn uses(step: &Value, prefix: &str) -> bool {
 
 /// The names of the artefacts a job uploads; an upload that names none
 /// uploads `artifact`.
-fn uploads(job: &Value) -> Vec<Named> {
+pub(crate) fn uploads(job: &Value) -> Vec<Named> {
     parsed::steps(job)
         .iter()
         .filter(|step| uses(step, UPLOAD))
@@ -128,7 +128,7 @@ fn uploads(job: &Value) -> Vec<Named> {
 
 /// The names of the artefacts a job downloads: by `name`, by `pattern`, or
 /// every artefact where it names neither.
-fn downloads(job: &Value) -> Vec<Named> {
+pub(crate) fn downloads(job: &Value) -> Vec<Named> {
     parsed::steps(job)
         .iter()
         .filter(|step| uses(step, DOWNLOAD))
@@ -266,6 +266,14 @@ fn before<'a>(id: &str, jobs: &[(&'a str, &'a Value)]) -> Vec<&'a str> {
     found
 }
 
+/// The jobs of a workflow's `document` by id, as in `reach`, so that the
+/// findings do not hang on the order the jobs are written in.
+pub(crate) fn by_id(document: &Value) -> Vec<(&str, &Value)> {
+    let mut jobs = parsed::jobs(document);
+    jobs.sort_by_key(|(id, _)| *id);
+    jobs
+}
+
 /// The finding of each job of the workflow's `text` that may download an
 /// artefact that a job beside it uploads: another entry of its own matrix,
 /// or a job that `needs` orders neither before nor after it. An upload's
@@ -276,10 +284,7 @@ pub fn beside(text: &str) -> Vec<Finding> {
     let Ok(document) = parsed::document(text) else {
         return Vec::new();
     };
-    // By id, as in `reach`, so that the findings do not hang on the order
-    // the jobs are written in.
-    let mut jobs = parsed::jobs(&document);
-    jobs.sort_by_key(|(id, _)| *id);
+    let jobs = by_id(&document);
     let mut found = Vec::new();
     for (id, job) in &jobs {
         let wanted = downloads(job);

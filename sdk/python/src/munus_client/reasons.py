@@ -812,6 +812,20 @@ REASONS: dict[str, Reason] = {
         "Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
         ("key", "server"),
     ),
+    "copy_unwritten": Reason(
+        "copy_unwritten",
+        "generic",
+        "The backup's copy could not be written at the path that `--to` names, and nothing was written there.",
+        "Name with `--to` a path where nothing is, in a directory this user may write, on a volume with hard links and room for the store; with `why` `exists`, keep the copy there, or move it away first.",
+        ("why",),
+    ),
+    "store_uncopied": Reason(
+        "store_uncopied",
+        "generic",
+        "The backup could not read the store that its settings name, and wrote no copy.",
+        "By `why`: `none`, name in `--data` or the settings the store a server serves; `behind` or `ahead`, copy it with the release that serves it, or by hand, its servers stopped; `unreadable`, run as a user able to read it.",
+        ("why",),
+    ),
     "anchor_behind": Reason(
         "anchor_behind",
         "generic",
@@ -1483,6 +1497,18 @@ class ServerNotPlain(Refused):
     reason = "server_not_plain"
 
 
+class CopyUnwritten(Refused):
+    """`copy_unwritten`: The backup's copy could not be written at the path that `--to` names, and nothing was written there."""
+
+    reason = "copy_unwritten"
+
+
+class StoreUncopied(Refused):
+    """`store_uncopied`: The backup could not read the store that its settings name, and wrote no copy."""
+
+    reason = "store_uncopied"
+
+
 class AnchorBehind(Refused):
     """`anchor_behind`: The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start."""
 
@@ -1606,6 +1632,8 @@ REFUSALS: dict[str, type[Refused]] = {
     "plan_ended": PlanEnded,
     "server_untrusted": ServerUntrusted,
     "server_not_plain": ServerNotPlain,
+    "copy_unwritten": CopyUnwritten,
+    "store_uncopied": StoreUncopied,
     "anchor_behind": AnchorBehind,
     "era_behind": EraBehind,
 }

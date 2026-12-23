@@ -154,11 +154,7 @@ impl Serve {
     ) -> Result<Self, Error> {
         let text = |path: &str| settings.text(path).map(str::to_owned).ok_or(Error::Json);
         let clock = Clock::named(&text("clock")?).ok_or(Error::Json)?;
-        let storage = match settings.text("store.kind") {
-            Some("directory") => Storage::Directory(PathBuf::from(text("store.data")?)),
-            Some("postgres") => Storage::Postgres(Box::new(Postgres::of(settings)?)),
-            Some(_) | None => Storage::Memory,
-        };
+        let storage = Storage::of(settings)?;
         let identity = match settings.text("identity.kind") {
             // A directory orders the starts on it by the lock of a file; with an issuer's
             // identity it keeps no token for it, which would let no call in, but an empty file

@@ -163,7 +163,7 @@ result:
             -
               type: string
               const: destructive
-              description: The leaf performs an act that cannot be undone, and takes `--yes`.
+              description: The leaf performs an act that cannot be undone. It is planned first, and applied only by the digest of that plan.
           description: What a leaf does to the plane: exactly one of four, in order of consequence.
         LeafError:
           type: object
@@ -1387,6 +1387,28 @@ result:
               if:
                 properties:
                   reason:
+                    const: copy_unwritten
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: store_uncopied
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
+            -
+              if:
+                properties:
+                  reason:
                     const: anchor_behind
                 required:
                   - reason
@@ -1882,6 +1904,14 @@ result:
               type: string
               const: server_not_plain
               description: The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.
+            -
+              type: string
+              const: copy_unwritten
+              description: The backup's copy could not be written at the path that `--to` names, and nothing was written there.
+            -
+              type: string
+              const: store_uncopied
+              description: The backup could not read the store that its settings name, and wrote no copy.
             -
               type: string
               const: anchor_behind
@@ -3468,6 +3498,34 @@ result:
                     required:
                       - key
                       - server
+            -
+              if:
+                properties:
+                  name:
+                    const: copy_unwritten
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - why
+            -
+              if:
+                properties:
+                  name:
+                    const: store_uncopied
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - why
             -
               if:
                 properties:
