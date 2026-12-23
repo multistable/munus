@@ -355,7 +355,7 @@ pub fn refusals_read(runs: &[Run]) -> usize {
 
 /// Answers: every refusal a line writes says who can clear it, `answers`, beside its reason,
 /// and for a reason of the registry it is that reason's member. It reads the line as written,
-/// since the wire's reader gives a known reason its own member whatever the line carries.
+/// since the wire's reader gives a known reason its own member where the line carries none.
 pub(super) fn answers(_: &Tree, runs: &[Run]) -> Vec<Finding> {
     let wrong = |run: &Run| -> Option<String> {
         let error = error_of(run)?;

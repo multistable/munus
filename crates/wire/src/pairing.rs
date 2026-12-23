@@ -4,10 +4,10 @@
 //! The reader refuses a line that breaks the first two, and the schema states
 //! them, as one `if`/`then` clause for each reason, so that the two hold one
 //! rule. A key that the reason does not declare is accepted: a later version
-//! may add one. Who can clear it, `answers`, is never refused: a known reason
-//! gives its own member, whatever the line carries or if it carries none, as
-//! an older writer's line has it, so that a member moved or added in a later
-//! version leaves a refusal readable. The schema describes that field once,
+//! may add one. Who can clear it, `answers`, is never refused: a line keeps
+//! the member it carries, one a later version moved or added among them, and a
+//! known reason whose line carries none, as an older writer's, gives its own.
+//! The schema describes that field once,
 //! with its three members, and pairs no reason with one, since a clause is
 //! fixed when its reason is added: the registry names each reason's member.
 
@@ -30,16 +30,15 @@ pub(crate) fn check_code(code: Code, reason: &Open<Reason>) -> Result<(), String
     }
 }
 
-/// Returns who can clear a refusal: a known reason's own member, whatever `carried` is or if it
-/// is absent, and for a reason this version does not know, what `carried` is, a later member kept
-/// as its text, or none. A refusal is never refused for its member: one a later version moved or
-/// added reads as this version's own.
+/// Returns who can clear a refusal: what `carried` is, a later member kept as its text, and where
+/// it is absent, a known reason's own member, or none for a reason this version does not know. A
+/// refusal is never refused for its member, and keeps the one its line carried beside its fix.
 pub(crate) fn answered(
     reason: &Open<Reason>,
     carried: Option<Open<Answers>>,
 ) -> Option<Open<Answers>> {
     match reason {
-        Open::Known(reason) => Some(Open::Known(reason.answers())),
+        Open::Known(reason) => carried.or(Some(Open::Known(reason.answers()))),
         Open::Unknown(_) => carried,
     }
 }

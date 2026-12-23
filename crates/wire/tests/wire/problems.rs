@@ -85,17 +85,19 @@ fn every_valid_problem_is_written_back_byte_for_byte_and_each_form_is_there() {
 
 /// Every problem that a later version wrote is written back without what it added.
 ///
-/// Scenario: three problems that carry what a later version may write, RFC
-/// 9457's `detail` and `instance` on one, `next_actions` on another, and on the
-/// third a known reason with another member of `answers`, as a later version that
-/// moved it would write, each with the line that this version writes back.
+/// Scenario: four problems that carry what a later version may write, RFC
+/// 9457's `detail` and `instance` on one, `next_actions` on another, and on two
+/// a known reason with another member of `answers`, `owner` and one this version
+/// does not know, as a later version that moved it or added one would write, each
+/// with `instance` and with the line that this version writes back, which keeps
+/// the member.
 ///
 /// Expected behavior:
-/// - each of the three lines differs from its line written back, is read, and is
+/// - each of the four lines differs from its line written back, is read, and is
 ///   written back as that line, which is itself written back byte for byte.
 #[test]
 fn every_newer_problem_is_written_back_without_what_it_added() {
-    assert_eq!(newer_written_back::<Problem>(PROBLEM_NEWER), Ok(3));
+    assert_eq!(newer_written_back::<Problem>(PROBLEM_NEWER), Ok(4));
 }
 
 /// Every invalid problem is refused, in the words that its example states.
@@ -148,7 +150,7 @@ fn examples() -> Vec<serde_json::Map<String, serde_json::Value>> {
 /// Expected behavior:
 /// - its `title`, where it is a text, is its reason's message;
 /// - its `fix`, where it is a text, is its reason's fix;
-/// - the examples hold twenty-two such fixes, of the valid, the newer and the invalid problems,
+/// - the examples hold twenty-four such fixes, of the valid, the newer and the invalid problems,
 ///   `turn_ended`'s among them.
 #[test]
 fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
@@ -169,7 +171,7 @@ fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
             fixed.push(reason.name());
         }
     }
-    assert_eq!(fixed.len(), 22, "{fixed:?}");
+    assert_eq!(fixed.len(), 24, "{fixed:?}");
     assert!(fixed.contains(&"turn_ended"), "{fixed:?}");
 }
 

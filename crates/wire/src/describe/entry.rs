@@ -159,8 +159,9 @@ impl ReasonEntry {
         self.code
     }
 
-    /// Returns who can clear a refusal for the reason: the reason's own member, whatever the line
-    /// carried, and for a reason this version does not know, what the line carried, or none.
+    /// Returns who can clear a refusal for the reason: the member its line carried, a later one kept
+    /// as its text; where the line carried none, the reason's own, or none for a reason this
+    /// version does not know.
     ///
     /// # Examples
     ///
