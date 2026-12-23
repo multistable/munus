@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The act leaves, flat, in the specification's words: `send`, `apply`, `answer`, `report`,
-//! `refuse`, `release`, `cancel` and `take`: their declarations, and how each runs. Each makes its
-//! act as `made` says, keeps its retry before its first attempt ([`super::act`]), and prints the
-//! act's receipt as one line. `send` is declared and run in `send`, which reads a list's addresses
-//! as `listed` says, and `apply` in `apply`, which answers a plan whose pass failed as refused.
+//! `refuse`, `release`, `cancel`, `take` and `redrive`: their declarations, and how each runs. Each
+//! makes its act as `made` says, keeps its retry before its first attempt ([`super::act`]), and
+//! prints the act's receipt as one line. `send` is declared and run in `send`, which reads a list's
+//! addresses as `listed` says, `apply` in `apply`, which answers a plan whose pass failed as
+//! refused, and `redrive` in `redrive`, which is made from the session or as the space's owner.
 
 pub(super) mod apply;
 mod listed;
+pub(super) mod redrive;
 mod send;
 pub(super) mod waits;
 
@@ -120,6 +122,7 @@ pub(crate) fn commands() -> Result<Vec<Command>, Error> {
             None,
             run_take,
         ),
+        redrive::redrive_leaf(),
     ]
     .iter()
     .map(command)
