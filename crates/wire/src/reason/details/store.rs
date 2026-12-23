@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The keys of the details of a refusal about a store's copy or its version: `copy_unwritten`'s,
-//! `store_uncopied`'s and `store_ahead`'s.
+//! `store_uncopied`'s, `store_ahead`'s, and a restore's `restore_moved`'s, `copy_unfit`'s and
+//! `store_unrestored`'s.
 
 /// The key that `copy_unwritten` declares: why the copy was not written where its command names.
 pub(super) const COPY_UNWRITTEN: &[(&str, &str)] = &[(
@@ -30,3 +31,28 @@ pub(super) const STORE_AHEAD: &[(&str, &str)] = &[
         "The newest version or spelling this release reads, as a whole number.",
     ),
 ];
+
+/// The keys that `restore_moved` declares: the digest the apply named, and the one a plan made now
+/// has.
+pub(super) const RESTORE_MOVED: &[(&str, &str)] = &[
+    (
+        "planned",
+        "The digest that `--apply` names, as it was given: the digest of the plan it was printed by.",
+    ),
+    (
+        "now",
+        "The digest of the plan the apply made again, of the store and the copy as they are now.",
+    ),
+];
+
+/// The key that `copy_unfit` declares: why the copy cannot be put back in this store.
+pub(super) const COPY_UNFIT: &[(&str, &str)] = &[(
+    "why",
+    "Why the file cannot be put back: `other_kind`, it is no backup of this store's kind; `other_release`, it is an image at another schema version than this release reads; or `time_ahead`, its time is past this machine's clock.",
+)];
+
+/// The key that `store_unrestored` declares: why the restore could not read or write the store.
+pub(super) const STORE_UNRESTORED: &[(&str, &str)] = &[(
+    "why",
+    "Why the store or the anchor could not be read or written: `behind`, the store is at a version before the one this release opens; `locked`, a start holds the directory's lock; `unreadable` or `unwritten`, this user cannot open, read or write them; or `full`, their volume has no room left.",
+)];

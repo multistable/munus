@@ -6,6 +6,7 @@ mod guards;
 mod http;
 mod plane;
 mod reach;
+mod restore;
 mod session;
 mod start;
 

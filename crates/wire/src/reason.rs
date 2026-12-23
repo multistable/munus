@@ -273,6 +273,12 @@ pub enum Reason {
     AnchorBehind,
     /// The store is at an era before its anchor's, so the server did not start.
     EraBehind,
+    /// The store or the copy is no longer as the plan that `--apply` names read it, and nothing was restored.
+    RestoreMoved,
+    /// The file that `--from` names is no backup this store can put back, and nothing was restored.
+    CopyUnfit,
+    /// The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.
+    StoreUnrestored,
 }
 
 impl Reason {
@@ -398,6 +404,9 @@ impl Reason {
         Self::StoreUncopied,
         Self::AnchorBehind,
         Self::EraBehind,
+        Self::RestoreMoved,
+        Self::CopyUnfit,
+        Self::StoreUnrestored,
     ];
 }
 
