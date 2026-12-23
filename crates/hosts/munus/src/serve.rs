@@ -249,6 +249,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         .chartering(chartering)
         .limiting((start.charter().lines().into_iter()).map(Name).collect());
     let (charted, present) = made(&runtime, start, &machine, held.as_deref())?;
+    let machine = machine.refusing(landed::refusals(Arc::clone(&log), start.space()));
     drop(lock);
     let (listener, port) = listened(&runtime, start.address(), bind, Unstarted::Taken)?;
     let beside = match start.a2a() {
