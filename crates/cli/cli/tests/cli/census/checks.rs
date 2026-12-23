@@ -7,7 +7,7 @@
 use munus_cli::bound::{ECHO, MARK};
 use munus_cli::{Command, Tree};
 use serde_json::{Map, Value, json};
-use wire::{Description, Open, Outcome, Output, Reason};
+use wire::{Description, Leaf, Open, Outcome, Output, Reason};
 
 use super::refusals::{next_actions, refusals};
 use super::shell::under_another_key;
@@ -173,21 +173,17 @@ pub(super) fn exit_classes(_: &Tree, runs: &[Run]) -> Vec<Finding> {
     findings
 }
 
-/// A declared effect: one that this version knows, and `--yes` on a destructive leaf.
+/// A declared effect: one that this version knows, and on a destructive leaf a plan form applied by
+/// its digest: `--plan`, which changes nothing and answers the plan and its digest, and `--apply`,
+/// which takes that digest, each in its template and a property of its parameters.
 fn effect(tree: &Tree, _: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
     for command in tree.commands() {
         let leaf = command.leaf();
         let what = match &leaf.effect {
-            Open::Known(effect) if effect.destructive() => {
-                let yes = leaf.template.as_str().contains("--yes")
-                    && leaf
-                        .parameters
-                        .get("properties")
-                        .and_then(|properties| properties.get("yes"))
-                        .is_some();
-                (!yes).then(|| "the leaf is destructive and takes no `--yes`".to_owned())
-            }
+            Open::Known(effect) if effect.destructive() => (!planned(leaf)).then(|| {
+                "the leaf is destructive and has no plan form applied by its digest".to_owned()
+            }),
             Open::Known(_) => None,
             Open::Unknown(unknown) => Some(format!(
                 "the leaf's effect {unknown:?} is none that this version knows"
@@ -196,6 +192,19 @@ fn effect(tree: &Tree, _: &[Run]) -> Vec<Finding> {
         findings.extend(what.map(|what| found("effect", leaf.path.as_str(), what)));
     }
     findings
+}
+
+/// Whether `leaf` has a plan form applied by its digest: its template takes `--plan` and
+/// `--apply`, and its parameters hold `plan` and `apply`, the latter a text, the digest.
+fn planned(leaf: &Leaf) -> bool {
+    let options = options(leaf.template.as_str());
+    let properties = leaf.parameters.get("properties");
+    let property = |name: &str| properties.and_then(|properties| properties.get(name));
+    ["--plan", "--apply"]
+        .iter()
+        .all(|option| options.iter().any(|given| given == option))
+        && property("plan").is_some()
+        && property("apply").and_then(|apply| apply.get("type")) == Some(&json!("string"))
 }
 
 /// Examples that run: at least one, each a line of this leaf that succeeds.

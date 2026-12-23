@@ -392,22 +392,43 @@ fn exit_classes_fail_a_run_whose_status_is_not_its_line_s_class() -> Result<(), 
     Ok(())
 }
 
-/// The check `effect` fails a destructive leaf without `--yes`, and an effect this version
-/// does not know.
+/// The check `effect` fails a destructive leaf with no plan form applied by its digest, even one
+/// that takes `--yes`, passes one with that form, and fails an effect this version does not know.
 ///
-/// Scenario: two leaves, each planted made right in the program's tree but for its effect:
-/// `drop`, declared destructive, whose template takes no `--yes`; and `odd`, whose declared
-/// effect is `explode`.
+/// Scenario: four leaves, each planted made right in the program's tree but for its effect:
+/// `drop`, declared destructive, whose template takes `--yes` and neither `--plan` nor
+/// `--apply`; `shown`, declared destructive, whose template takes `--plan` alone; `wipe`, declared destructive, whose template takes `--plan` and `--apply` with a
+/// digest, each a property of its parameters; and `odd`, whose declared effect is `explode`.
 ///
 /// Expected behavior:
-/// - `drop` is found by `effect` alone;
+/// - `drop` and `shown` are each found by `effect` alone;
+/// - `wipe` is found by no check;
 /// - `odd` is found by `effect` alone.
 #[test]
-fn effect_fails_a_destructive_leaf_without_yes_and_an_effect_unknown() -> Result<(), Failed> {
+fn effect_fails_a_destructive_leaf_without_a_plan_form_and_an_effect_unknown()
+-> Result<(), Failed> {
+    let confirmed = Text::new("munus drop [<name>] [--yes]")?;
     let destructive = changed("drop", fine, |leaf| {
         leaf.effect = Open::Known(Effect::Destructive);
+        leaf.template = confirmed;
+        declare(leaf, "yes", json!({ "type": "boolean" }));
     })?;
     assert_eq!(failed(&destructive, "drop"), ["effect"]);
+    let shown_only = Text::new("munus shown [<name>] [--plan]")?;
+    let shown = changed("shown", fine, |leaf| {
+        leaf.effect = Open::Known(Effect::Destructive);
+        leaf.template = shown_only;
+        declare(leaf, "plan", json!({ "type": "boolean" }));
+    })?;
+    assert_eq!(failed(&shown, "shown"), ["effect"]);
+    let planned = Text::new("munus wipe [<name>] [--plan] [--apply <apply>]")?;
+    let wipe = changed("wipe", fine, |leaf| {
+        leaf.effect = Open::Known(Effect::Destructive);
+        leaf.template = planned;
+        declare(leaf, "plan", json!({ "type": "boolean" }));
+        declare(leaf, "apply", json!({ "type": "string", "minLength": 1 }));
+    })?;
+    assert_eq!(failed(&wipe, "wipe"), Vec::<&str>::new());
     let mut declared = serde_json::to_value(planted("odd", fine)?.leaf())?;
     if let Some(effect) = declared.get_mut("effect") {
         *effect = json!("explode");
@@ -418,6 +439,13 @@ fn effect_fails_a_destructive_leaf_without_yes_and_an_effect_unknown() -> Result
         ["effect"]
     );
     Ok(())
+}
+
+/// Adds `name` to the properties of `leaf`'s parameters, with the schema `schema`.
+fn declare(leaf: &mut Leaf, name: &str, schema: Value) {
+    if let Some(Value::Object(properties)) = leaf.parameters.get_mut("properties") {
+        properties.insert(name.to_owned(), schema);
+    }
 }
 
 /// The check `examples` fails a leaf with no example, or with one of another leaf.
