@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["description.v1"]
+text = "A leaf whose effect is `destructive` is now planned first, with `--plan`, and applied only by that plan's digest, with `--apply`, where it took `--yes`: a program that reads `destructive` in `description.v1` and confirms with `--yes` meets the change, and no command of `munus` is destructive yet."
