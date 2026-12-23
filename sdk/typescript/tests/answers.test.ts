@@ -55,7 +55,7 @@ function examples(): readonly Problem[] {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the wire's own fixture, which its tests hold to this shape
   const cases = JSON.parse(fixture("problem", "newer.json")) as readonly Newer[];
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the wire's own fixtures, which its tests hold to this shape
-  const newer = cases.map((newer) => JSON.parse(newer.example) as Problem);
+  const newer = cases.map((one) => JSON.parse(one.example) as Problem);
   const outputs = lines(fixture("output", "valid.ndjson")).flatMap((line): Problem[] => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the wire's own fixtures, which its tests hold to this shape
     const output = JSON.parse(line) as Output;
@@ -93,17 +93,19 @@ function member(problem: Problem): string | undefined {
  */
 test("each refusal of the wire's examples gives the member its line carries", () => {
   const problems = examples();
-  const answered = problems.map((problem) => {
-    const refusal = new Refused(problem);
-    assert.equal(refusal.kind, "refused");
-    assert.equal(refusal.answers, member(problem), JSON.stringify(problem));
-    return refusal.answers;
-  });
+  const answered = new Set(
+    problems.map((problem) => {
+      const refusal = new Refused(problem);
+      assert.equal(refusal.kind, "refused");
+      assert.equal(refusal.answers, member(problem), JSON.stringify(problem));
+      return refusal.answers;
+    }),
+  );
 
   assert.ok(problems.length > 10);
-  assert.ok(answered.includes("owner"));
-  assert.ok(answered.includes("a_later_member"));
-  assert.ok(answered.includes(undefined));
+  assert.ok(answered.has("owner"));
+  assert.ok(answered.has("a_later_member"));
+  assert.ok(answered.has(undefined));
 });
 
 /**
