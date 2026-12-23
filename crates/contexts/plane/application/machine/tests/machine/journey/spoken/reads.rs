@@ -7,6 +7,7 @@
 mod cards;
 pub(super) mod changes;
 mod doors;
+mod health;
 mod held;
 mod sent;
 mod with_messages;

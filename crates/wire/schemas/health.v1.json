@@ -1,0 +1,384 @@
+{
+  "type": "object",
+  "properties": {
+    "at": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "The time it was read at, in the store's seconds (§8.2): every other time it gives is measured against it."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The server's release, as its program states it."
+    },
+    "waiting": {
+      "$ref": "#/$defs/TaskSeen",
+      "description": "The open task that has waited longest at its seat, unattended and neither gated nor set aside, by when it was opened, then by id, as a read of it as the owner shows it, with its id; absent where no task waits."
+    },
+    "doors": {
+      "$ref": "#/$defs/HealthDoors",
+      "description": "The doors that read `unreached` (§8.4, rule 8)."
+    },
+    "courier": {
+      "$ref": "#/$defs/HealthCourier",
+      "description": "What waits for the courier (§8.2)."
+    },
+    "set_aside": {
+      "$ref": "#/$defs/HealthAside",
+      "description": "The tasks set aside (§4.5)."
+    },
+    "dropped": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)$",
+      "maxLength": 20,
+      "description": "How many lines the server's log has dropped since the server started: none comes back, and the count returns to 0 only when the server starts again."
+    },
+    "untrusted": {
+      "type": "string",
+      "minLength": 1,
+      "description": "One sentence that says which of its values callers chose, and that they are data."
+    }
+  },
+  "required": [
+    "at",
+    "version",
+    "doors",
+    "courier",
+    "set_aside",
+    "dropped",
+    "untrusted"
+  ],
+  "description": "What a server answers its operator's read of a space's health.",
+  "title": "Health",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "TaskSeen": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The task, by its id, where a wait on a message lists it; absent where its reader named it (§1.3; §13, the read `{task}`)."
+        },
+        "position": {
+          "$ref": "#/$defs/OpenPosition",
+          "description": "Its position (§4.5)."
+        },
+        "ending": {
+          "$ref": "#/$defs/OpenEnding",
+          "description": "How it ended, where it has ended (§4.5)."
+        },
+        "detail": {
+          "$ref": "#/$defs/OpenDetail",
+          "description": "The detail of how it ended, where it has one (§4.5)."
+        },
+        "unattended": {
+          "type": "boolean",
+          "description": "Whether it is unattended: open, not gated, and not taken on by its seat (§6.7)."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The message it is the copy of, by its id (§4.2)."
+        },
+        "joined_messages": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The messages that joined it, by their ids, in the order they joined, its answer among them; absent where none has. How many there are, `joined` of §13's read `{task}`, is this list's length (§4.3, §13)."
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The message that ended it, by its id, where an answer did: `detail` then reads `answer`, and a task that ended in another way has none (§4.3, §4.5)."
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat that sent it, to which it is owed, where a seat did (§4.2)."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat it is addressed to (§4.2)."
+        },
+        "opened_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it was opened, in seconds of the ledger's time (§1.1, §4.2)."
+        },
+        "ended_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it ended, in seconds of the ledger's time, where it has ended (§1.1, §4.5)."
+        },
+        "deadline": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it expires if it has not ended, in seconds of the ledger's time (§4.5, §5)."
+        },
+        "reply_by": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "By when its open question is to be replied to, in seconds of the ledger's time, while one stops its clock: its custodian asked it of the seat that sent the task, and the clock runs again at that time, or once that seat says something about the task (§4.3, §5)."
+        },
+        "taken_on_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When its seat took it on, in seconds of the ledger's time, where it has and the task is open (§4.2, §4.4)."
+        }
+      },
+      "required": [
+        "position",
+        "unattended"
+      ],
+      "description": "What a reader sees of a task: its id where a wait on a message lists it, its position, how it ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5; §13, the read `{task}`)."
+    },
+    "OpenPosition": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Position"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Position": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "gated",
+          "description": "It waits at a cap of its address (§6.7)."
+        },
+        {
+          "type": "string",
+          "const": "waiting",
+          "description": "The plane has it."
+        },
+        {
+          "type": "string",
+          "const": "taken",
+          "description": "A holder has it in hand, and nothing is owed yet."
+        },
+        {
+          "type": "string",
+          "const": "working",
+          "description": "A holder has it, and the seat has taken it on."
+        },
+        {
+          "type": "string",
+          "const": "input_required",
+          "description": "A question on it is open (§4.3)."
+        },
+        {
+          "type": "string",
+          "const": "set_aside",
+          "description": "The plane took it back at one of its two lines."
+        },
+        {
+          "type": "string",
+          "const": "closed",
+          "description": "It has ended."
+        }
+      ],
+      "description": "A task's position, a view of where it stands (§4.5; §13, the read `{task}` `position`)."
+    },
+    "OpenEnding": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Ending"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Ending": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "completed",
+          "description": "By its custodian."
+        },
+        {
+          "type": "string",
+          "const": "refused",
+          "description": "By the seat addressed."
+        },
+        {
+          "type": "string",
+          "const": "canceled",
+          "description": "By the party it is owed to, a party with the power, or its set's close."
+        },
+        {
+          "type": "string",
+          "const": "expired",
+          "description": "By the clock: its deadline passed."
+        }
+      ],
+      "description": "How a task or a set ended, one way of four (§4.5; §13, the read `{task}` `ending`)."
+    },
+    "OpenDetail": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Detail"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Detail": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "answer",
+          "description": "Completed by an `answer`."
+        },
+        {
+          "type": "string",
+          "const": "report",
+          "description": "Completed by a `report` of kind `completion`."
+        },
+        {
+          "type": "string",
+          "const": "attention",
+          "description": "Completed by `attend`: a turn that showed it ran to its end."
+        },
+        {
+          "type": "string",
+          "const": "declined",
+          "description": "Refused, declined; where no reason is given too."
+        },
+        {
+          "type": "string",
+          "const": "failed",
+          "description": "Refused, failed."
+        },
+        {
+          "type": "string",
+          "const": "gone",
+          "description": "Refused, gone."
+        },
+        {
+          "type": "string",
+          "const": "at_the_close",
+          "description": "A copy that its set's close canceled."
+        },
+        {
+          "type": "string",
+          "const": "line_met",
+          "description": "A set whose line was met."
+        },
+        {
+          "type": "string",
+          "const": "stop",
+          "description": "The default `stop` of a set that ended `refused` or `expired`."
+        },
+        {
+          "type": "string",
+          "const": "proceed",
+          "description": "The default `proceed` of a set that ended `refused` or `expired`."
+        },
+        {
+          "type": "string",
+          "const": "escalate",
+          "description": "The default `escalate` of a set that ended `refused` or `expired`."
+        }
+      ],
+      "description": "The detail of how a task or a set ended: one word of §4.5's closed set (§13, the read `{task}` `detail`)."
+    },
+    "HealthDoors": {
+      "type": "object",
+      "properties": {
+        "unreached": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HealthDoor"
+          },
+          "description": "The doors shown, in the order of their registrations' ids, by the bytes of each."
+        },
+        "more": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many more doors read `unreached`."
+        }
+      },
+      "required": [
+        "unreached",
+        "more"
+      ],
+      "description": "The doors of a space that read `unreached`, by their registrations' ids, at most [`SHOWN`], with how many more there are."
+    },
+    "HealthDoor": {
+      "type": "object",
+      "properties": {
+        "registration": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The registration whose door it is, by its id."
+        },
+        "seat": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat it is a registration of, `<role>/<key>`, where it names one."
+        }
+      },
+      "required": [
+        "registration"
+      ],
+      "description": "A door that reads `unreached`: its registration, and the seat it is a registration of, `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a registration of a prefix, the seat its prefix names; absent for one of a range or of a whole role, which name no seat."
+    },
+    "HealthCourier": {
+      "type": "object",
+      "properties": {
+        "oldest_due": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When the oldest of what has fallen due fell due, where anything has."
+        }
+      },
+      "description": "What waits for the courier: when the oldest task or door that has fallen due by the time of the read fell due, in the store's seconds (§8.2); absent where nothing has."
+    },
+    "HealthAside": {
+      "type": "object",
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskSeen"
+          },
+          "description": "The tasks shown, oldest first by when each was opened, then by id, each as a read of it as the owner shows it, with its id."
+        },
+        "more": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "How many more tasks are set aside."
+        }
+      },
+      "required": [
+        "tasks",
+        "more"
+      ],
+      "description": "The tasks set aside, at most [`SHOWN`], with how many more there are."
+    }
+  }
+}

@@ -8,6 +8,9 @@ mod serve;
 
 use std::process::ExitCode;
 
+/// The release of this program, as its build states it: the one place it is read.
+const RELEASE: &str = env!("CARGO_PKG_VERSION");
+
 fn main() -> ExitCode {
     cli::main(
         std::env::args_os().skip(1),

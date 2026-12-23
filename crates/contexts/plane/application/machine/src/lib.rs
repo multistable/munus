@@ -67,6 +67,7 @@ pub use project::{Shown, Told};
 pub use react::Found;
 pub use ring::{Called, Rung, Unreplied};
 pub use speak::{
-    Acted, Awaited, Heard, Landed, Naming, SentTask, Speak, TaskEnded, TaskWithMessages, TasksSent,
+    Acted, Awaited, Health, Heard, Landed, Naming, SentTask, Speak, TaskEnded, TaskWithMessages,
+    TasksSent,
 };
 pub use wait::Waited;

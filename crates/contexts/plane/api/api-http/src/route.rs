@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The routes of the API's version 1, by path, each with the one method it takes: the four calls
-//! on a space, `POST /v1/spaces/{space}/acts`, `/signals`, `/reads` and `/waits`; the held clock,
+//! on a space, `POST /v1/spaces/{space}/acts`, `/signals`, `/reads` and `/waits`, and its
+//! operator's read of its health, `GET /v1/spaces/{space}/health`; the held clock,
 //! `POST /v1/clock`, a route only where the server holds one; and health, `GET /livez`, whether
 //! the server lives, and `GET /readyz`, whether it is ready. A match on the path's segments; no
 //! router.
@@ -20,6 +21,8 @@ pub(crate) enum Call {
     Read,
     /// A wait, a held read, on `waits`.
     Wait,
+    /// The operator's read of the space's health, on `health`.
+    Health,
 }
 
 /// What a path names.
@@ -43,17 +46,32 @@ pub(crate) enum Route<'a> {
 impl Route<'_> {
     /// Returns the one method the route takes.
     pub(crate) const fn method(self) -> Method {
-        match self {
-            Self::Live | Self::Ready => Method::GET,
-            Self::Clock | Self::Call { .. } => Method::POST,
+        if self.read() {
+            Method::GET
+        } else {
+            Method::POST
         }
     }
 
     /// Returns the one method the route takes, as `Allow` names it.
     pub(crate) const fn allowed(self) -> &'static str {
+        if self.read() { "GET" } else { "POST" }
+    }
+
+    /// Returns whether the route is read with `GET`, which sends nothing: health, readiness and
+    /// a space's health; every other route takes a body with `POST`.
+    const fn read(self) -> bool {
         match self {
-            Self::Live | Self::Ready => "GET",
-            Self::Clock | Self::Call { .. } => "POST",
+            Self::Live
+            | Self::Ready
+            | Self::Call {
+                call: Call::Health, ..
+            } => true,
+            Self::Clock
+            | Self::Call {
+                call: Call::Act | Call::Signal | Call::Read | Call::Wait,
+                ..
+            } => false,
         }
     }
 }
@@ -71,6 +89,7 @@ pub(crate) fn route(path: &str) -> Option<Route<'_>> {
                 "signals" => Call::Signal,
                 "reads" => Call::Read,
                 "waits" => Call::Wait,
+                "health" => Call::Health,
                 _ => return None,
             };
             Some(Route::Call { space, call })
@@ -132,6 +151,38 @@ mod tests {
             ]
         );
         assert_eq!(unnamed, [None; 8]);
+    }
+
+    /// A space's health is named by its path, and is read with `GET`, as health is, where every
+    /// call on a space is sent with `POST`.
+    ///
+    /// Scenario: the path of the health of the space `dev`, the same with a trailing segment, and
+    /// the path of `dev`'s reads beside it.
+    ///
+    /// Expected behavior:
+    /// - the first names the health of `dev`, taken with `GET`, as `Allow` names it;
+    /// - the second names none;
+    /// - `dev`'s reads are taken with `POST`.
+    #[test]
+    fn a_space_s_health_is_named_by_its_path_and_read_with_get() {
+        let health = route("/v1/spaces/dev/health");
+        let longer = route("/v1/spaces/dev/health/now");
+        let reads = route("/v1/spaces/dev/reads").unwrap();
+
+        let on_dev = Route::Call {
+            space: "dev",
+            call: Call::Health,
+        };
+        assert_eq!(health, Some(on_dev));
+        assert_eq!(
+            (on_dev.method(), on_dev.allowed()),
+            (hyper::Method::GET, "GET")
+        );
+        assert_eq!(longer, None);
+        assert_eq!(
+            (reads.method(), reads.allowed()),
+            (hyper::Method::POST, "POST")
+        );
     }
 
     /// A segment is read as the text it writes, and a broken one as none.

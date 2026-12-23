@@ -245,7 +245,8 @@ impl Section {
 }
 
 impl Text {
-    /// Returns a text of the registry, which a test holds to be no empty one.
+    /// Returns a text of the registry, or a sentence the crate fixes, which a test holds to be no
+    /// empty one.
     pub(crate) fn registered(text: &'static str) -> Self {
         Self(text.to_owned())
     }

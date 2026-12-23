@@ -28,6 +28,12 @@ pub trait Logs: Send + Sync {
     /// it while `server.stopped` waited; [`Error::Json`] when the event did not become its line,
     /// a fault of the program.
     fn event(&self, event: &Event) -> Result<(), Error>;
+
+    /// Returns how many lines it has dropped since it was made, for want of room: none for a log
+    /// that drops none.
+    fn dropped(&self) -> u64 {
+        0
+    }
 }
 
 /// What serves a start that the leaf `serve` checked: the program's composition, which

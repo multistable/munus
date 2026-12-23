@@ -59,6 +59,7 @@ mod describe;
 mod error;
 mod exit;
 mod expect;
+mod health;
 mod ledger;
 mod line;
 mod open;
@@ -75,6 +76,7 @@ pub use describe::{
 };
 pub use error::Error;
 pub use exit::{Code, ExitClass};
+pub use health::{Health, HealthAside, HealthCourier, HealthDoor, HealthDoors, SHOWN, UNTRUSTED};
 pub use ledger::{
     Act, ActName, ActOutcome, Advance, Advanced, AgentSeat, Answer, Author, Bell, Call, Called,
     Capacity, Card, CardKept, CardSeen, Content, Cursor, CursorKept, Detail, Digest, Door,
@@ -340,6 +342,18 @@ pub const BELL_SCHEMA: &str = include_str!("../schemas/bell.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const RUNG_SCHEMA: &str = include_str!("../schemas/rung.v1.json");
+
+/// The committed JSON Schema of a space's health, version 1, as its file holds it: what a server
+/// answers its operator's read of a space's health.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::HEALTH_SCHEMA)?;
+/// assert_eq!(schema["title"], "Health");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const HEALTH_SCHEMA: &str = include_str!("../schemas/health.v1.json");
 
 /// The committed JSON Schema of a wake's call, version 1, as its file holds it: what munus calls
 /// a door with over HTTP to wake what runs there, outside what the specification's conformance

@@ -360,6 +360,7 @@ fn read_by(question: &Question) -> Option<ById> {
         | Question::Door(_)
         | Question::Card(_)
         | Question::RunOut(_)
+        | Question::Doors(())
         | Question::Under(_)
         | Question::Capped(_)
         | Question::Owed(_)
