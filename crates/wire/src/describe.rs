@@ -3,9 +3,11 @@
 
 mod entry;
 mod leaf;
+mod level;
 
 pub use entry::{CodeEntry, ReasonEntry};
 pub use leaf::{Effect, Leaf, LeafError};
+pub use level::Level;
 
 use std::borrow::Cow;
 use std::fmt;

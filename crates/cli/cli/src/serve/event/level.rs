@@ -3,36 +3,9 @@
 //! `info` for everything the server goes on from by itself. Every line says it, second, after its
 //! name, so that a reader finds what asks for someone by one key.
 
+pub use wire::Level;
+
 use super::Event;
-
-/// The level of an event's line: whether a person must act before what it tells works.
-///
-/// # Examples
-///
-/// ```
-/// use munus_cli::serve::{Event, Level, Why};
-///
-/// assert_eq!(Event::Stopped(Why::Terminated).level(), Level::Info);
-/// assert_eq!(Level::Error.name(), "error");
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Level {
-    /// The server goes on from it by itself, or it says what went well.
-    Info,
-    /// A person must act before it works.
-    Error,
-}
-
-impl Level {
-    /// Returns the level's name, as a line says it under `level`.
-    #[must_use]
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Info => "info",
-            Self::Error => "error",
-        }
-    }
-}
 
 impl Event {
     /// Returns the event's level, one for each of its names: `error` for a bell or a wake's call
