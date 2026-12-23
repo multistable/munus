@@ -5,9 +5,11 @@
 
 mod also;
 mod session;
+mod store;
 
 use self::also::ALSO;
 use self::session::SERVER_NOT_PLAIN;
+use self::store::{COPY_UNWRITTEN, STORE_AHEAD};
 use super::Reason;
 use crate::Code;
 
@@ -45,23 +47,6 @@ const KEYS_UNAVAILABLE: &[(&str, &str)] = &[(
     "issuer",
     "The `iss` of the issuer whose keys could not be read, as the server's settings name it.",
 )];
-
-/// The keys that `store_ahead` declares: what is ahead, the version or the spelling it is at, and
-/// the newest this release reads.
-const STORE_AHEAD: &[(&str, &str)] = &[
-    (
-        "of",
-        "What a later release wrote ahead of this one: `schema`, the store's tables; `anchor`, the data directory's anchor; or `spelling`, what the plane wrote in them.",
-    ),
-    (
-        "holds",
-        "The version or the spelling the store is at, as a whole number; `unknown` where the store's mark is in a form this release does not read, which only a later one writes.",
-    ),
-    (
-        "reads",
-        "The newest version or spelling this release reads, as a whole number.",
-    ),
-];
 
 /// The key that `store_untrusted` declares: what the store found.
 /// The key that a credential's refusals declare: where the credential came from.
@@ -246,7 +231,8 @@ impl Reason {
             | Self::LimitRefused
             | Self::CredentialUnusable
             | Self::AgentUnfit
-            | Self::ServerUntrusted => Code::Generic,
+            | Self::ServerUntrusted
+            | Self::CopyUnwritten => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused | Self::CredentialRefused => {
                 Code::Unauthenticated
             }
@@ -366,6 +352,7 @@ impl Reason {
             Self::UnknownName => &[("name", "The name or the path, as it was asked about.")],
             Self::InvalidSetting => INVALID_SETTING,
             Self::ServerNotPlain => SERVER_NOT_PLAIN,
+            Self::CopyUnwritten => COPY_UNWRITTEN,
             Self::UnknownRoute => &[("path", "The path of the call, as it came.")],
             Self::WrongMethod => &[("method", "The method of the call, as it came.")],
             Self::TooLarge => &[(

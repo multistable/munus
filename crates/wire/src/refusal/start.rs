@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The constructors of the refusals that a server's start gives where it does not come to listen:
 //! its port, its data directory, its store, the volume the directory is on, and its settings;
-//! and of those `munus migrate` shares with it, of the store's database.
+//! and of those `munus migrate` shares with it, of the store's database; and of a backup's copy
+//! that `munus backup` could not write.
 //!
 //! Each but the settings', `store_untrusted`, `schema_unmigrated`, `schema_locked`,
 //! `database_refused`, `anchor_unmatched` and `charter_refused` declares no key: what the start
@@ -269,5 +270,23 @@ impl Refusal {
     #[must_use]
     pub fn limit_refused(line: &Text, cause: &Text) -> Self {
         Self::new(Reason::LimitRefused, &[line, cause])
+    }
+
+    /// Returns the refusal of a backup whose copy could not be written at the path its command
+    /// names; it declares `why`: `exists`, `full` or `unwritable`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::copy_unwritten(&Text::new("exists")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["why"], "exists");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn copy_unwritten(why: &Text) -> Self {
+        Self::new(Reason::CopyUnwritten, &[why])
     }
 }

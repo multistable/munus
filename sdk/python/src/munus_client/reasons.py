@@ -812,6 +812,13 @@ REASONS: dict[str, Reason] = {
         "Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
         ("key", "server"),
     ),
+    "copy_unwritten": Reason(
+        "copy_unwritten",
+        "generic",
+        "The backup's copy could not be written at the path that `--to` names, and nothing was written there.",
+        "Name with `--to` a path where nothing is, in a directory that exists and this user may write, on a volume with room for the store; with `why` `exists`, keep the copy that is there, or move it away first.",
+        ("why",),
+    ),
 }
 
 
@@ -1469,6 +1476,12 @@ class ServerNotPlain(Refused):
     reason = "server_not_plain"
 
 
+class CopyUnwritten(Refused):
+    """`copy_unwritten`: The backup's copy could not be written at the path that `--to` names, and nothing was written there."""
+
+    reason = "copy_unwritten"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1580,4 +1593,5 @@ REFUSALS: dict[str, type[Refused]] = {
     "plan_ended": PlanEnded,
     "server_untrusted": ServerUntrusted,
     "server_not_plain": ServerNotPlain,
+    "copy_unwritten": CopyUnwritten,
 }

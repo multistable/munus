@@ -22,7 +22,7 @@ use std::io;
 use std::path::Path;
 
 use cli::serve::Storage;
-use cli::{Error, Unstarted};
+use cli::{Error, Uncopied, Unstarted};
 pub use disk::{Disk, SystemDisk, Unopened};
 use store::{Anchor, Anchored, MemoryAnchor};
 use store_embedded::{Embedded, File, Memory};
@@ -229,3 +229,24 @@ fn drafted(disk: &impl Disk, directory: &Path, hands: &Hands) -> Result<(), Erro
 
 #[cfg(test)]
 mod tests;
+
+/// Returns a handle on the store in the data directory `directory`, opened as it stands, for a
+/// copy of it: with no lock, beside any server that serves it, and nothing moved forward or
+/// written there, the anchor never opened.
+///
+/// # Errors
+///
+/// [`Error::Ahead`] where its file is at a version a later release wrote; [`Error::Uncopied`]
+/// with [`Uncopied::Unopened`] where there is no store, or one at another version, or one that
+/// cannot be opened.
+pub fn standing(directory: &Path) -> Result<Embedded<Hands>, Error> {
+    let unopened = || Error::Uncopied(Some(Uncopied::Unopened));
+    let place =
+        File::standing(&directory.join(LEDGER), Hands::System).map_err(
+            |refused| match disk::stored(&refused) {
+                Unopened::Ahead(ahead) => Error::Ahead(ahead),
+                Unopened::Full | Unopened::Version | Unopened::Other => unopened(),
+            },
+        )?;
+    place.open().map_err(|_| unopened())
+}

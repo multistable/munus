@@ -122,6 +122,20 @@ impl<C: Clock> File<C> {
         Ok(Self::kept(path, Opening::WriteAhead, clock))
     }
 
+    /// Returns a store made before on a file at `path`, opened as it stands, for a copy of it:
+    /// nothing is moved forward or written, so a file at any other version than the store's,
+    /// the one before it among them, is refused.
+    ///
+    /// # Errors
+    ///
+    /// [`Unopened::Store`] when the file is missing or SQLite fails; [`Unopened::Setting`] when
+    /// a connection on it does not take a setting; [`Unopened::Version`] when it holds the schema
+    /// at another version.
+    pub fn standing(path: &Path, clock: C) -> Result<Self, Unopened> {
+        drop(connect(path)?);
+        Ok(Self::kept(path, Opening::WriteAhead, clock))
+    }
+
     /// Returns a handle on the store, a connection of its own.
     ///
     /// # Errors

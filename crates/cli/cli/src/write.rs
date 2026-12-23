@@ -39,7 +39,7 @@ use wire::{ExitClass, Outcome, Output, Refusal, Text};
 
 pub use self::log::Log;
 use crate::answer::{helped, retried};
-use crate::command::Migrating;
+use crate::command::Composition;
 use crate::render::render;
 use crate::serve::{self, Event, Logs, Ready, Server};
 use crate::session::front::{Front, Fronting};
@@ -405,7 +405,7 @@ pub fn main(
     let [stdout_colour, stderr_colour] = colours;
     let mut streams = Streams::new((&mut stdout, stdout_colour), (&mut stderr, stderr_colour));
     let tree =
-        tree_in(World::system_noting(Some(trying())).serving(server as &'static dyn Migrating));
+        tree_in(World::system_noting(Some(trying())).serving(server as &'static dyn Composition));
     let out: Box<dyn Write + Send> = Box::new(std::io::stdout());
     let status = served(
         tree.as_ref().map_err(Clone::clone),

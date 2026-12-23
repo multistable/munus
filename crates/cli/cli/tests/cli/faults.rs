@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt as _;
 
-use munus_cli::serve::{Asked, Migrated, Migrating, Postgres};
+use munus_cli::serve::{Asked, Backed, Backing, Migrated, Migrating, Postgres, Stored};
 use munus_cli::{
     Ahead, AheadOf, Colour, Ran, Settings, Streams, SystemClock, SystemPlane, SystemRandom, Tree,
     World,
@@ -85,8 +85,18 @@ fn a_fault_of_the_program_prints_internal_error_and_exits_one() -> Result<(), Fa
 }
 
 /// A composition that refuses every migration as of a store a later release wrote, its spelling 7
-/// where this release reads 6.
+/// where this release reads 6, and copies no store.
 struct Ahead7;
+
+impl Backing for Ahead7 {
+    fn backup(
+        &self,
+        _: Stored<'_>,
+        _: &mut (dyn std::io::Write + Send),
+    ) -> Result<Backed, munus_cli::Error> {
+        Err(munus_cli::Error::Uncopied(None))
+    }
+}
 
 impl Migrating for Ahead7 {
     fn migrate(&self, _: &Postgres, _: Asked) -> Result<Migrated, munus_cli::Error> {

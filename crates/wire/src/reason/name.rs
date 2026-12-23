@@ -128,6 +128,7 @@ impl Reason {
             Self::PlanEnded => "plan_ended",
             Self::ServerUntrusted => "server_untrusted",
             Self::ServerNotPlain => "server_not_plain",
+            Self::CopyUnwritten => "copy_unwritten",
         }
     }
 }

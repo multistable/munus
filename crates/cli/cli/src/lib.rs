@@ -47,7 +47,9 @@ pub use command::{
     Call, Command, Noting, Plane, Ran, Random, Resolve, Run, SHARED_REASONS, SystemPlane,
     SystemRandom, Tree, Unanswered, World, act_id, trying_again,
 };
-pub use error::{Ahead, AheadOf, Database, Error, Uncharted, Unkept, Unlimited, Unstarted};
+pub use error::{
+    Ahead, AheadOf, Database, Error, Uncharted, Uncopied, Unkept, Unlimited, Unstarted,
+};
 pub use line::{HELP, HUMAN, Read, read};
 pub use profile::Unread;
 pub use profile::form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};

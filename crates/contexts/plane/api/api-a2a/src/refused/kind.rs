@@ -257,6 +257,7 @@ pub(crate) const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::StoreUnopened,
             Reason::StoreAhead,
             Reason::VolumeFull,
+            Reason::CopyUnwritten,
             Reason::NoSession,
             Reason::NotRunning,
             Reason::NothingToWaitOn,

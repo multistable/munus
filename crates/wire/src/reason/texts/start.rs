@@ -78,3 +78,9 @@ pub(super) const STORE_AHEAD_MESSAGE: &str =
 pub(super) const STORE_AHEAD: &str = "This release was started on a store that a later release served, as after an upgrade and a return to the release before it on the same data directory or database. The store's tables, its anchor or what the plane wrote in them are at a version or a spelling newer than this release reads, which the details name. A store only moves forward.";
 /// What `store_ahead` asks.
 pub(super) const STORE_AHEAD_FIX: &str = "Leave this store as it is: start the release that wrote it again, the only way when the anchor is ahead; or put back the store from a copy taken before the upgrade with the server stopped, keeping the anchor.";
+/// What `copy_unwritten` says.
+pub(super) const COPY_UNWRITTEN_MESSAGE: &str = "The backup's copy could not be written at the path that `--to` names, and nothing was written there.";
+/// The usual causes of `copy_unwritten`.
+pub(super) const COPY_UNWRITTEN: &str = "`--to` names a path where a file, a directory or a link already is, as a copy taken before under the same name, since a backup never writes over anything; a directory that is missing, or that this user may not write; or a volume, or this user's quota on it, that has no room left for the copy, which holds the whole store. Which of the three, `why` says. Nothing was copied, and the store is as it was.";
+/// What `copy_unwritten` asks.
+pub(super) const COPY_UNWRITTEN_FIX: &str = "Name with `--to` a path where nothing is, in a directory that exists and this user may write, on a volume with room for the store; with `why` `exists`, keep the copy that is there, or move it away first.";

@@ -198,5 +198,6 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::AgentUnfit => reach::AGENT_UNFIT_FIX,
         Reason::CredentialRefused => reach::CREDENTIAL_REFUSED_FIX,
         Reason::StoreAhead => start::STORE_AHEAD_FIX,
+        Reason::CopyUnwritten => start::COPY_UNWRITTEN_FIX,
     }
 }

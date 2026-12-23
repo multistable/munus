@@ -33,6 +33,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`chartered`](reasons/chartered.md) | `refused` | The role is declared by the server's settings, `charter.roles`, which alone change it. |
 | [`closed`](reasons/closed.md) | `refused` | What the act is on has ended. |
 | [`copies_on_a_selection`](reasons/copies_on_a_selection.md) | `invalid_input` | The send to a selection states copies other than one. |
+| [`copy_unwritten`](reasons/copy_unwritten.md) | `generic` | The backup's copy could not be written at the path that `--to` names, and nothing was written there. |
 | [`credential_refused`](reasons/credential_refused.md) | `unauthenticated` | The server did not take the credential that the command sent. |
 | [`credential_unusable`](reasons/credential_unusable.md) | `generic` | The command got no credential that it can send. |
 | [`data_unusable`](reasons/data_unusable.md) | `generic` | The start cannot serve the data directory that `--data` names, as the directory stands. |

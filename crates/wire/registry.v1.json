@@ -1049,6 +1049,16 @@
         "key": "The key the session is kept at: `MUNUS_KEY`, or the worktree's name where it is unset.",
         "server": "The server the session names, or one an act it keeps was sent to, whose host is not plain; given only where it reads as a scheme, a host and a port and nothing else, and left out otherwise."
       }
+    },
+    {
+      "name": "copy_unwritten",
+      "code": "generic",
+      "message": "The backup's copy could not be written at the path that `--to` names, and nothing was written there.",
+      "causes": "`--to` names a path where a file, a directory or a link already is, as a copy taken before under the same name, since a backup never writes over anything; a directory that is missing, or that this user may not write; or a volume, or this user's quota on it, that has no room left for the copy, which holds the whole store. Which of the three, `why` says. Nothing was copied, and the store is as it was.",
+      "fix": "Name with `--to` a path where nothing is, in a directory that exists and this user may write, on a volume with room for the store; with `why` `exists`, keep the copy that is there, or move it away first.",
+      "details": {
+        "why": "Why the copy was not written there: `exists`, a file, a directory or a link is at the path; `full`, its volume or this user's quota there has no room left; or `unwritable`, its directory is missing or this user may not write there."
+      }
     }
   ]
 }

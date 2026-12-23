@@ -221,6 +221,16 @@ What each release reads and writes, and so which number in a refusal's `holds` n
 
 Each release reads every spelling and schema below its own. Whoever cuts a release adds its line here, as [the release's steps](release.md) say.
 
+## A copy of the store, `munus backup`
+
+`munus backup --to <file>`, on the same settings as `serve`, writes the store's backup to a new file, beside any server that serves it, and stops none. With `--data`, or `store.data`, it copies the store in that directory; on Postgres, the store in `store.schema`, through `store.url`. It opens the store as it stands and moves nothing: a store at another version is refused, as `store_unopened` in a directory, `schema_unmigrated` on Postgres, and `store_ahead` where a later release wrote it. A server in memory keeps nothing to copy, so the command needs `--data` or a store on Postgres.
+
+The copy is the store's own backup, as [the bytes of a backup](#the-bytes-of-a-backup-and-of-an-export) give it, at one revision of every space even while a server writes, and never the anchor. It comes back only through the port's restore, into a store of the same kind. The command prints the copy's path, its length and its sha256, and the head of each space it holds: its generation and its revision.
+
+It writes the copy to a draft beside `--to`, readable by its owner alone, flushes it, and only then links it at `--to`, so that a copy is at `--to` whole or not at all. It never writes over anything: a file, a directory or a link already there is refused as `copy_unwritten`, with `why` `exists`, before the store is read. A volume with no room left is refused with `why` `full`, and a directory that is missing or that this user may not write with `why` `unwritable`. Each refusal removes the draft and leaves `--to` as it was.
+
+On Postgres the copy is held whole in memory before a byte is written, twice at its peak, as every backup is: about 12 MB at ten thousand steps of a kilobyte. Past what the host's memory holds, copy the database with its own tools, such as `pg_dump` of the store's schema. The plane cannot see a restore of such a copy: put it back only as [a store across releases](#a-store-across-releases) puts back a copy by hand, keeping the anchor as it stands.
+
 ## What a store never does
 
 - It never ends a fact by itself.

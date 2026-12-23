@@ -119,6 +119,7 @@ export type Reason =
   | "plan_ended"
   | "server_untrusted"
   | "server_not_plain"
+  | "copy_unwritten"
   | (string & {});
 
 /** What the registry says of a reason: its code, its message, its fix, and its details' keys. */
@@ -904,6 +905,13 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     message: "The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.",
     fix: "Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
     details: ["key", "server"],
+    also: [],
+  },
+  copy_unwritten: {
+    code: "generic",
+    message: "The backup's copy could not be written at the path that `--to` names, and nothing was written there.",
+    fix: "Name with `--to` a path where nothing is, in a directory that exists and this user may write, on a volume with room for the store; with `why` `exists`, keep the copy that is there, or move it away first.",
+    details: ["why"],
     also: [],
   },
 };

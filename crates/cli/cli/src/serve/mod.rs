@@ -53,7 +53,7 @@ pub(crate) mod migrate;
 mod server;
 pub mod settings;
 mod start;
-mod store;
+pub(crate) mod store;
 mod token;
 mod warning;
 
@@ -61,7 +61,10 @@ use std::num::NonZeroU32;
 
 pub use a2a::A2a;
 
-pub use crate::command::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
+pub use crate::command::{
+    Asked, Backed, Backing, Composition, Head, Migrated, Migrating, Moved, PASSWORD, Password,
+    Postgres, Stored,
+};
 pub use data::{FILE, LOCK, locked};
 pub use doors::Doors;
 pub use event::{

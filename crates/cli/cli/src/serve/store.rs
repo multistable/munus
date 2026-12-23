@@ -2,10 +2,13 @@
 //! Where a server keeps what it serves ([`Storage`]): in memory, in a data directory, or on
 //! Postgres ([`Postgres`]), as its settings name it; how a start writes it in its value and reads
 //! it back; and the address of a database a store on Postgres is given, with the CA bundle that
-//! `store.ca` names written into it as `verify-full`.
+//! `store.ca` names written into it as `verify-full`; and the leaf that copies the store it
+//! names, `backup` (`backup`).
 //!
 //! No password is written anywhere: a start says only where its store's password is given, its
 //! file or the environment ([`Password`]), and the program reads it there.
+
+pub(crate) mod backup;
 
 use std::path::{Path, PathBuf};
 
@@ -45,6 +48,23 @@ impl Storage {
             Self::Directory(_) => "directory",
             Self::Postgres(_) => "postgres",
         }
+    }
+
+    /// Returns where the start that `settings` give, which their check has passed, keeps what it
+    /// serves.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Json`] where a setting it reads has no value of its kind, which the check and the
+    /// table give every one, so a fault of the program.
+    pub fn of(settings: &Settings) -> Result<Self, Error> {
+        Ok(match settings.text("store.kind") {
+            Some("directory") => Self::Directory(PathBuf::from(
+                settings.text("store.data").ok_or(Error::Json)?,
+            )),
+            Some("postgres") => Self::Postgres(Box::new(Postgres::of(settings)?)),
+            Some(_) | None => Self::Memory,
+        })
     }
 
     /// Returns the directory it keeps the start's token or lock in, and its store or its anchor:
