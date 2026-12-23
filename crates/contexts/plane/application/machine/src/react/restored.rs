@@ -3,33 +3,36 @@
 //! and the space's head against the anchor's generation and highest revision issued, read with
 //! the space's place to write held, so that nothing of this machine writes between.
 //!
-//! A restore through the store's port begins an era and writes nothing to the anchor; the plane
-//! records it at the next start, as the kernel's `Restore` decides, one generation on and past
-//! every revision issued. The start finds one of these:
+//! A restore through the store's port begins an era of the whole store and writes nothing to the
+//! anchor; the plane records it in each space at that space's next start, as the kernel's
+//! `Restore` decides, one generation on and past every revision issued. The start finds one of
+//! these:
 //!
-//! - The store at the anchor's era, its head within what the anchor holds: it serves.
-//! - The store at an era past the anchor's: a restore owed its reaction. The anchor moves, in
-//!   one write, to the store's era and to the space's next generation; then the reaction lands as
-//!   one step, past the anchor's highest revision issued, which a block reserved ahead moves past
-//!   the step before it lands, as for any step.
-//! - The store at the anchor's era, its head at a generation before the anchor's, or none, the
-//!   anchor having issued revisions: a reaction whose anchor moved and whose step did not land, as
-//!   a start ended between the two writes leaves it. The reaction lands at the anchor's
-//!   generation, past its highest revision issued.
+//! - The store at the anchor's era, the space's head at the anchor's generation and within what
+//!   it issued: it serves.
+//! - The store at an era past the anchor's: an era begun that the anchor has not taken. The
+//!   anchor moves, in one write, to the store's era and each space it holds to its next
+//!   generation; then the start judges again.
+//! - The store at the anchor's era, the space's head behind the anchor's generation
+//!   (`converse::behind`): a restore owed its reaction in this space, whichever start moved the
+//!   anchor, and wherever one ended. The reaction lands as one step at the anchor's generation,
+//!   past its highest revision issued, which a block reserved ahead moves past the step before it
+//!   lands, as for any step. A space with no entry is owed one only past its first generation: at
+//!   the first, nothing it issued has landed.
 //! - The store's head past the anchor's highest revision issued, or at a generation past the
 //!   anchor's: an anchor older than its store ([`Found::AnchorBehind`]). Nothing is written.
-//! - The store at an era before the anchor's: a copy older than the last restore put back by
-//!   hand ([`Found::EraBehind`]). Nothing is written.
+//! - The store at an era before the anchor's ([`Found::EraBehind`]). Nothing is written.
 //!
-//! So a start ended at any point leaves a state the next start reacts to again, and the reaction
-//! is recorded once. A copy put back by hand at the anchor's era is none of these: it is served,
-//! and what it lost is issued again (`docs/store.md`, "A store across releases").
+//! So a start ended at any point, or two at once, leave a state the next judgement takes again,
+//! and each space's reaction is recorded once. A copy put back by hand at the anchor's era is none
+//! of these: it is served, and what it lost is issued again (`docs/store.md`, "A store across
+//! releases").
 
 use kernel::react::restore::{Restore, Restored};
 use kernel::shape::ledger::{Bookmark, Generation, Revision};
 use store::{Advance, Anchor, Beside, By, Era, Error, Ledger};
 
-use crate::converse::{AGAIN, Conversed, Halt, UNASSERTED, overtaken};
+use crate::converse::{AGAIN, Conversed, Halt, UNASSERTED, behind, overtaken};
 use crate::machine::{Failed, Machine, Writing};
 
 /// What a start found of its store against its anchor, and did.
@@ -64,8 +67,10 @@ pub enum Found {
 enum Judged {
     /// Nothing.
     Standing,
-    /// A reaction, at the generation given.
-    Owed(Generation),
+    /// The anchor's move to the store's era, and of each space it holds to its next generation.
+    Begun,
+    /// A reaction, at the anchor's generation.
+    Owed,
     /// The anchor is older than the store.
     AnchorBehind,
     /// The store is older than its anchor's era.
@@ -82,18 +87,10 @@ fn judged(store: Era, head: Bookmark, anchor: Era, anchored: Bookmark) -> Judged
         return Judged::AnchorBehind;
     }
     if store > anchor {
-        return Judged::Owed(Generation(anchored.generation.0.saturating_add(1)));
+        return Judged::Begun;
     }
-    // At the anchor's era, a head behind the anchor's generation is a reaction whose anchor moved
-    // and whose step did not land. A space with no entry is one only where an era began and the
-    // anchor issued revisions: a new space, at the first era, has issued none that landed.
-    let behind = if head.revision == Revision(0) {
-        anchor > Era(0) && anchored.revision > Revision(0)
-    } else {
-        head.generation < anchored.generation
-    };
-    if behind {
-        Judged::Owed(anchored.generation)
+    if behind(head, anchored.generation) {
+        Judged::Owed
     } else {
         Judged::Standing
     }
@@ -101,9 +98,11 @@ fn judged(store: Era, head: Bookmark, anchor: Era, anchored: Bookmark) -> Judged
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Compares its store with its anchor, as a start does before it serves, and records a restore
-    /// owed its reaction: the anchor moved to the store's era and the space's next generation,
-    /// then the kernel's `Restore` committed as one step. It holds the space's place to write
-    /// throughout. Where another writer moves the head or the anchor first, it judges again.
+    /// owed its reaction: where the store's era is past the anchor's, the anchor moved to it and
+    /// each space it holds to its next generation; then, where the space's head is behind the
+    /// anchor's generation, the kernel's `Restore` committed as one step. It holds the space's
+    /// place to write throughout. Where the anchor moves, or another writer moves the head or the
+    /// anchor first, it judges again.
     ///
     /// # Errors
     ///
@@ -115,8 +114,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let writing = self.writing().await;
         for _ in 0..AGAIN {
             match self.judge(&writing).await {
-                Ok(found) => return Ok(found),
-                Err(Halt::Moved | Halt::Failed(Failed::Store(Error::AdvanceBehind))) => {
+                Ok(Some(found)) => return Ok(found),
+                Ok(None) | Err(Halt::Moved | Halt::Failed(Failed::Store(Error::AdvanceBehind))) => {
                     self.forget(&writing);
                 }
                 Err(Halt::Failed(failed)) => return Err(failed),
@@ -125,12 +124,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Err(overtaken())
     }
 
-    /// Judges the store against its anchor once, and does what is owed.
-    async fn judge(&self, writing: &Writing<'_>) -> Result<Found, Halt> {
+    /// Judges the store against its anchor once, and does what is owed: none where the anchor
+    /// moved to the store's era, which is judged again.
+    async fn judge(&self, writing: &Writing<'_>) -> Result<Option<Found>, Halt> {
         let space = &self.setting.space;
         let anchored = self.anchor.read().await?;
         let Some(generation) = anchored.generations.get(space).copied() else {
-            return Ok(Found::Standing);
+            return Ok(Some(Found::Standing));
         };
         let issued = (anchored.issued.get(space).copied()).unwrap_or(Revision(0));
         let read = self.store.read(space, By::Facts(Vec::new())).await?;
@@ -139,37 +139,37 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             revision: issued,
         };
         match judged(read.era, read.head, anchored.era, held) {
-            Judged::Standing => Ok(Found::Standing),
-            Judged::AnchorBehind => Ok(Found::AnchorBehind {
+            Judged::Standing => Ok(Some(Found::Standing)),
+            Judged::AnchorBehind => Ok(Some(Found::AnchorBehind {
                 head: read.head,
                 anchored: held,
-            }),
-            Judged::EraBehind => Ok(Found::EraBehind {
+            })),
+            Judged::EraBehind => Ok(Some(Found::EraBehind {
                 store: read.era,
                 anchor: anchored.era,
-            }),
-            Judged::Owed(at) => {
-                let advance = Advance {
-                    era: (read.era > anchored.era).then_some(read.era),
-                    generations: (at > generation)
-                        .then(|| (space.clone(), at))
-                        .into_iter()
+            })),
+            Judged::Begun => {
+                let begun = Advance {
+                    era: Some(read.era),
+                    generations: (anchored.generations.iter())
+                        .map(|(space, at)| (space.clone(), Generation(at.0.saturating_add(1))))
                         .collect(),
                     ..Advance::default()
                 };
-                if advance != Advance::default() {
-                    self.anchor.advance(advance).await?;
-                }
+                self.anchor.advance(begun).await?;
+                Ok(None)
+            }
+            Judged::Owed => {
                 self.forget(writing);
                 let restored = Restored {
                     space: space.clone(),
                     issued: Bookmark {
-                        generation: Generation(at.0.saturating_sub(1)),
+                        generation: Generation(generation.0.saturating_sub(1)),
                         revision: issued,
                     },
                 };
                 let at = self.reaction(writing, &restored).await?;
-                Ok(Found::Reacted { at })
+                Ok(Some(Found::Reacted { at }))
             }
         }
     }

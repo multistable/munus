@@ -93,6 +93,15 @@ impl From<store::Error> for Halt {
     }
 }
 
+/// Whether `head`, a space's as the store reads it, is behind `generation`, the anchor's of the
+/// space: the anchor's write that begins a restore's reaction has moved it, and the reaction's
+/// step has not landed (§9, clause 4). A space with no entry reads at generation 0, behind none of
+/// its first generation, which its making gives it (`machine/space.rs`), so it is behind a later
+/// one alone.
+pub(crate) fn behind(head: Bookmark, generation: Generation) -> bool {
+    head.generation.max(Generation(1)) < generation
+}
+
 /// What one conversation reads at and hands out: the acting principal, the time, the anchor as
 /// it stood when the conversation began, the era and the head its first read pinned, the bytes it
 /// read of what moves with no revision, and the most ids of each kind it handed.

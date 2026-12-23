@@ -2,8 +2,11 @@
 //! A start's reaction to a restore through the store's port (§1.1; §9, clause 4): the restore's
 //! entry and the end of each live hold, one generation on and past every revision issued, then
 //! served; a start ended at each of its writes, after which the next records the reaction once; a
-//! start with nothing owed, which writes nothing; and an anchor older than its store, or a store
-//! older than its anchor's era, each refused with nothing written.
+//! start with nothing owed, which writes nothing, a space first made in a later era among them;
+//! and an anchor older than its store, or a store older than its anchor's era, each refused with
+//! nothing written. A store holding two spaces is in `spaces`.
+
+mod spaces;
 
 use kernel::shape::act::Act;
 use kernel::shape::ledger::{Bookmark, Entry, Generation, Revision};
@@ -247,6 +250,48 @@ fn a_start_with_nothing_owed_finds_the_store_standing_and_writes_nothing() {
     assert_eq!(world.ledger(), ledger);
     assert_eq!(answered(world.anchor().read()), Ok(anchored));
     assert_eq!(answered(exact.read()), Ok(exactly));
+}
+
+/// A space first made after an era began, whose first step reserved a block and did not land, owes
+/// nothing: it holds no entry at its first generation.
+///
+/// Scenario: a store with no entry, restored through the port under the era 1 from its own empty
+/// backup; the anchor moved to the era 1; the machine makes the space and starts; the owner's
+/// declaration reserves a block of revisions, and its commit is never made; then a machine starts
+/// again.
+///
+/// Expected behavior:
+/// - each start finds the store standing;
+/// - the ledger holds no entry;
+/// - the anchor holds the era 1, the first generation, and a highest revision issued past 0.
+#[test]
+fn a_space_made_in_a_later_era_whose_first_step_did_not_land_owes_nothing() {
+    let mut world = World::unanchored("made in a later era", lines());
+    let empty = world.backed_up();
+    world.put_back(empty, 1);
+    let era = Advance {
+        era: Some(Era(1)),
+        ..Advance::default()
+    };
+    answered(world.anchor().advance(era)).unwrap();
+    answered(world.machine.make()).unwrap();
+
+    let first = answered(world.machine.restored());
+    world.machine.store().inner().arm(Lost::BeforeTheCommit);
+    let declared = world.act("owner", None, declare());
+    let again = answered(world.restarted().restored());
+    let anchored = answered(world.anchor().read()).unwrap();
+
+    assert_eq!(first, Ok(Found::Standing));
+    assert_eq!(declared, Err(Failed::Unsure(Error::Unavailable)));
+    assert_eq!(again, Ok(Found::Standing));
+    assert_eq!(world.ledger(), Vec::<Entry>::new());
+    assert_eq!(anchored.era, Era(1));
+    assert_eq!(anchored.generations.get(&space()), Some(&Generation(1)));
+    assert!(
+        anchored.issued.get(&space()) > Some(&Revision(0)),
+        "{anchored:?}"
+    );
 }
 
 /// An anchor older than its store, and a store older than its anchor's era, are each found and
