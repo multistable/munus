@@ -37,8 +37,8 @@ pub struct Landed {
     /// The role of the seat it was made as, `owner` for the space's owner; none for the plane's.
     pub made_as: Option<String>,
     /// The task it is on: the one task among the facts it names, where it names one; none where it
-    /// names none, as a rule or a take of a seat, or several, as a send of copies or a cancel of
-    /// them, whose tasks `opened` and `ended` say.
+    /// names none, as a rule or a take of a seat, or several, as a send of copies or a cancel that
+    /// ends several of them, whose tasks `opened` and `ended` say.
     pub task: Option<String>,
     /// The role of each address a send is to, in the order it names them; none for any other act.
     pub to: Vec<String>,

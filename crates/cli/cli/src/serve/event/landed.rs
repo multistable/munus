@@ -28,7 +28,8 @@ use wire::{ActName, Content, Detail, Digest, Ending};
 ///     opened: vec!["task-1".to_owned()],
 /// };
 /// let value = Event::ActLanded(landed).value();
-/// assert_eq!((value["act"].as_str(), value["task"].as_str()), (Some("send"), Some("task-1")));
+/// let said = (value["act"].as_str(), value["as"].as_str(), value["task"].as_str());
+/// assert_eq!(said, (Some("send"), Some("agent"), Some("task-1")));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,8 +47,8 @@ pub struct ActLanded {
     /// The role of the seat it was made as, `owner` for the space's owner; none for the plane's.
     pub made_as: Option<String>,
     /// The task it is on, as the plane names it, where it is on one; none where it is on none, as
-    /// a rule or a take of a seat, or on several, as a send of copies or a cancel of them, whose
-    /// line carries no `task`: `opened` and the lines of `task.ended` name those.
+    /// a rule or a take of a seat, or on several, as a send of copies or a cancel that ends several
+    /// of them, whose line carries no `task`: `opened` and the lines of `task.ended` name those.
     pub task: Option<String>,
     /// The role of each address a send is to, in the order it names them; none for another act,
     /// whose line carries no `to`.

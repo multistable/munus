@@ -8,10 +8,10 @@ use kernel::shape::seats::Places;
 use munus_machine::Landed;
 use wire::ActName;
 
-use super::super::wait::act;
 use super::super::wait::bells::Bells;
+use super::super::wait::{Nudged, act};
 use super::{lands, told};
-use crate::showing::landed;
+use crate::showing::{id, landed};
 use crate::space::{World, agent, answer, answered, declare, lines, register, send, take};
 
 /// Returns the word of each of `each`, with the task it is on.
@@ -19,6 +19,29 @@ fn on(each: &[Landed]) -> Vec<(ActName, Option<&str>)> {
     (each.iter())
         .map(|landed| (landed.act, landed.task.as_deref()))
         .collect()
+}
+
+/// Lands the owner's declaration of `agent` with two places a seat, then `bo`'s and `ana`'s takes
+/// of theirs.
+fn two_places(machine: &Nudged) {
+    let mut declared = declare();
+    if let Stated::Rule(Rule::Role { declaration, .. }) = &mut declared {
+        declaration.places = Some(Places {
+            lower: 1,
+            upper: Some(2),
+        });
+    }
+    landed(act(machine, "owner", None, "declare", declared));
+    landed(act(machine, "bo", None, "bo's seat", register("bo")));
+    landed(act(machine, "ana", None, "ana's seat", register("ana")));
+}
+
+/// Returns `send`, made to go in two copies.
+fn twice(mut stated: Stated) -> Stated {
+    if let Stated::Send(send) = &mut stated {
+        send.copies = 2;
+    }
+    stated
 }
 
 /// An entry is told on the one task among the facts it names, and on none where it names none or
@@ -38,24 +61,12 @@ fn an_entry_is_told_on_the_one_task_it_names_and_on_none_where_it_names_none_or_
     let world = World::new("on a task", lines());
     let machine = world.nudged(Bells::new(world.clock()));
     let through = answered(machine.present()).unwrap();
-    let mut declared = declare();
-    if let Stated::Rule(Rule::Role { declaration, .. }) = &mut declared {
-        declaration.places = Some(Places {
-            lower: 1,
-            upper: Some(2),
-        });
-    }
-    landed(act(&machine, "owner", None, "declare", declared));
-    landed(act(&machine, "bo", None, "bo's seat", register("bo")));
-    landed(act(&machine, "ana", None, "ana's seat", register("ana")));
+    two_places(&machine);
     lands(&machine, "ana", "status?", send(agent("bo"), "status?"));
     lands(&machine, "bo", "take", take("task-1"));
     lands(&machine, "bo", "answer", answer("task-1"));
-    let mut twice = send(agent("bo"), "ping?");
-    if let Stated::Send(send) = &mut twice {
-        send.copies = 2;
-    }
-    let copied = landed(act(&machine, "ana", Some(agent("ana")), "ping?", twice)).receipt;
+    let ping = twice(send(agent("bo"), "ping?"));
+    let copied = landed(act(&machine, "ana", Some(agent("ana")), "ping?", ping)).receipt;
     let Some(Referred::Message(message)) = copied.map(|receipt| receipt.refers) else {
         panic!("the send of two copies names no message");
     };
@@ -79,4 +90,48 @@ fn an_entry_is_told_on_the_one_task_it_names_and_on_none_where_it_names_none_or_
             (ActName::Cancel, None),
         ]
     );
+}
+
+/// A cancel of a message is told on the one copy it ends where the message's other copies had
+/// ended: the entry names only the copies still open.
+///
+/// Scenario: the owner declares `agent` with two places a seat; `bo` and `ana` take theirs; ana
+/// sends `status?` to `agent/bo` in two copies, opening `task-1` and `task-2` of `message-1`
+/// (§4.7); the telling begins; ana cancels `task-1` alone, then `message-1`.
+///
+/// Expected behavior:
+/// - the two cancels are told, the first on `task-1` and the second on `task-2`, the one copy
+///   still open, which it ended.
+#[test]
+fn a_cancel_of_a_message_with_one_copy_open_is_told_on_that_copy() {
+    let world = World::new("one copy left", lines());
+    let machine = world.nudged(Bells::new(world.clock()));
+    two_places(&machine);
+    let status = twice(send(agent("bo"), "status?"));
+    landed(act(&machine, "ana", Some(agent("ana")), "status?", status));
+    let through = answered(machine.present()).unwrap();
+    let first = Stated::Cancel(Canceling::Task(id("task-1")));
+    lands(&machine, "ana", "first", first);
+    let rest = Stated::Cancel(Canceling::Message(id("message-1")));
+    lands(&machine, "ana", "rest", rest);
+
+    let each = told(&machine, &through).unwrap();
+
+    let ended: Vec<Vec<&str>> = (each.iter())
+        .map(|landed| {
+            landed
+                .ended
+                .iter()
+                .map(|ended| ended.task.as_str())
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        on(&each),
+        [
+            (ActName::Cancel, Some("task-1")),
+            (ActName::Cancel, Some("task-2")),
+        ]
+    );
+    assert_eq!(ended, [["task-1"], ["task-2"]]);
 }
