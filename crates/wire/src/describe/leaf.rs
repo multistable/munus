@@ -155,7 +155,8 @@ pub enum Effect {
     Signal,
     /// The leaf performs one act.
     Act,
-    /// The leaf performs an act that cannot be undone, and takes `--yes`.
+    /// The leaf performs an act that cannot be undone. It is planned first, and applied only by the
+    /// digest of that plan.
     Destructive,
 }
 
@@ -185,7 +186,8 @@ impl Effect {
         }
     }
 
-    /// Returns whether a leaf of this effect cannot be undone, and so takes `--yes`.
+    /// Returns whether a leaf of this effect cannot be undone, and so is planned and applied by its
+    /// digest.
     ///
     /// # Examples
     ///

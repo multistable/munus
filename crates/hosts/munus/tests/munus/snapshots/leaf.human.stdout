@@ -163,7 +163,7 @@ result:
             -
               type: string
               const: destructive
-              description: The leaf performs an act that cannot be undone, and takes `--yes`.
+              description: The leaf performs an act that cannot be undone. It is planned first, and applied only by the digest of that plan.
           description: What a leaf does to the plane: exactly one of four, in order of consequence.
         LeafError:
           type: object
