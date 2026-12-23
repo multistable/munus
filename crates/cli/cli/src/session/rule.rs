@@ -10,7 +10,8 @@
 //! of the owner's own, at its principal among the owners' files of the state directory, apart from
 //! every agent's session, so that none sits where it is kept; the file lives only while the act is
 //! unsure. A lost answer names `munus again <id> --owner <owner>` as what follows, and the same
-//! line run again sends that retry again.
+//! line run again sends that retry again. `redrive` made as the owner shares both: how the act is
+//! made and kept ([`as_owner`]), and that line ([`answered_as_owner`]).
 
 use std::num::NonZeroU32;
 use std::path::Path as FilePath;
@@ -21,12 +22,12 @@ use wire::{Act, ActName, Effect, Leaf, MadeAs, NextAction, Path, Reason, Receipt
 use super::act::{keep, kept_first};
 use super::file::{Sessions, state_directory};
 use super::kept::says;
-use super::key::{KEY_LONGEST, key};
-use super::register::{Reached, option, reaching};
-use super::{Stopped, ran};
+use super::key::key;
+use super::register::{Reached, option, owning};
+use super::{Stopped, receipted};
 use crate::bound::ARGUMENT;
 use crate::serve::OWNER;
-use crate::{Command, Error, Ran, Tree, World, act_id};
+use crate::{Command, Error, Ran, Tree, World, act_id, shell};
 
 /// The leaf's path.
 pub(crate) const PATH: &str = "rule";
@@ -157,20 +158,16 @@ fn parameters() -> Value {
                 "description": "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`.",
                 "type": "string",
                 "enum": ["key"]
-            },
-            "owner": {
-                "description": format!("The space's owner, whom the call is made as, and the key the act is kept at while its answer is lost, at most {KEY_LONGEST} characters."),
-                "type": "string",
-                "minLength": 1,
-                "maxLength": KEY_LONGEST,
-                "default": OWNER
             }
         },
         "required": ["role"],
         "additionalProperties": false
     });
     if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
-        properties.extend(reaching());
+        properties.extend(owning());
+        if let Some(owner) = properties.get_mut("owner").and_then(Value::as_object_mut) {
+            owner.insert("default".to_owned(), Value::from(OWNER));
+        }
     }
     schema
 }
@@ -183,19 +180,40 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
     }
 }
 
-/// Declares the role `args` name, and gives the act's receipt; where its answer was lost, what
-/// follows is `munus again <id> --owner <owner>`, which finds it in the owner's own file.
+/// Declares the role `args` name, and gives the act's receipt, as [`answered_as_owner`] answers it.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let owner = option(&args, "owner", OWNER).to_owned();
-    let came = ruled(tree.world(), &args).and_then(|receipt| {
-        serde_json::to_value(&receipt).map_err(|_| Stopped::Fault(Error::Json))
-    });
-    if let Err(Stopped::Refused(refusal)) = &came
-        && refusal.reason() == &wire::Open::Known(Reason::Unsure)
-        && let Some(id) = refusal.details().get("id").and_then(Value::as_str)
-    {
+    let came = ruled(tree.world(), &args);
+    answered_as_owner(PATH, args, came, &owner)
+}
+
+/// Returns what the leaf at `path` ran to with `args` where it made an act as the space's owner
+/// `owner`: the act's receipt, or its refusal; where its answer was lost, followed by `munus again
+/// <id> --owner <owner>`, which sends it again from the owner's own file. The owner's word is the
+/// caller's, so it is written as the literal retry writes a word ([`shell::line`]), and the line
+/// runs back as printed whatever it holds.
+pub(super) fn answered_as_owner(
+    path: &str,
+    args: Map<String, Value>,
+    came: Result<Receipt, Stopped>,
+    owner: &str,
+) -> Ran {
+    let lost = match &came {
+        Err(Stopped::Refused(refusal))
+            if refusal.reason() == &wire::Open::Known(Reason::Unsure) =>
+        {
+            refusal
+                .details()
+                .get("id")
+                .and_then(Value::as_str)
+                .map(|id| (refusal, id))
+        }
+        _ => None,
+    };
+    if let Some((refusal, id)) = lost {
+        let words = ["again", id].map(str::to_owned).into_iter();
         let again = NextAction::new(
-            Text::new(&format!("munus again {id} --owner {owner}"))?,
+            Text::new(&shell::line(words.chain(shell::option("owner", owner))))?,
             Text::new("Send the owner's act again under its id")?,
         );
         return Ok(crate::answer::followed(
@@ -204,7 +222,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
             vec![again],
         ));
     }
-    ran(PATH, args, came, Vec::new())
+    receipted(path, args, came)
 }
 
 /// What `--eligible` takes, said where `any` is given beside a principal.
@@ -254,24 +272,41 @@ fn alone(args: &Map<String, Value>) -> Result<(), Stopped> {
     }
 }
 
-/// Declares the role that `args` name in `world`, as the space's owner, and returns its receipt.
-/// The act's retry is kept first in the owner's own file, among the owners' files apart from every
-/// agent's session, made for this line's server, space and owner, whatever another act kept there
-/// names. `any` beside a principal is refused first, before any act is kept, as [`alone`] says.
+/// Declares the role that `args` name in `world`, as the space's owner, and returns its receipt,
+/// as [`as_owner`] makes an act. `any` beside a principal is refused first, before any act is
+/// kept, as [`alone`] says.
 fn ruled(world: &World, args: &Map<String, Value>) -> Result<Receipt, Stopped> {
     alone(args)?;
+    as_owner(world, args, (PATH, TEMPLATE), |id| rule(args, id))
+}
+
+/// Makes the act that `make` makes under a new id, as the space's owner that `args` name, `--owner`
+/// or [`OWNER`], at the server they reach, for the leaf at `path` of the template `usage`, and
+/// returns its receipt. The act's retry is kept first in the owner's own file, among the owners'
+/// files apart from every agent's session, made for this line's server, space and owner, whatever
+/// another act kept there names; the same line run again sends that retry again.
+///
+/// # Errors
+///
+/// The refusals and faults of [`key`], [`Reached::by`] and [`kept_first`].
+pub(super) fn as_owner(
+    world: &World,
+    args: &Map<String, Value>,
+    (path, usage): (&str, &str),
+    make: impl FnOnce(Text) -> Act,
+) -> Result<Receipt, Stopped> {
     let owner = option(args, "owner", OWNER);
     let key = key(world, Some(owner))?;
-    let reached = Reached::by(world, args, TEMPLATE)?;
+    let reached = Reached::by(world, args, usage)?;
     let file = reached.file(world, (owner, owner, OWNED), None, String::new());
     let owners = Sessions::owners(&state_directory(world).ok_or(Error::Session)?)?;
     let (receipt, _) = kept_first(
         world,
         (&owners, &key, &reached.credential),
-        says(PATH, args),
+        says(path, args),
         |found| Ok(found.unwrap_or_else(|| file.clone())),
         |says| {
-            let act = rule(args, act_id(world.random())?);
+            let act = make(act_id(world.random())?);
             let kept = keep(&file, says, &act, None)?;
             Ok((act, kept))
         },
