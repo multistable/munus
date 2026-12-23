@@ -462,7 +462,7 @@ def _surface_step_body(fn, a, act, s):
     if fn == "amend":
         return act("amend", a["principal"], a.get("as_seat"), task=a["tid"], deadline=a["deadline"])
     if fn == "assign":
-        if a["what"] in w.tasks:
+        if a.get("region") is None and a.get("principal") is None:     # a redrive names its task alone (§4.5)
             return act("assign", a["by"], a.get("as_seat"), task=a["what"])
         return act("assign", a["by"], a.get("as_seat"), seat=s((a["what"], a["region"])), to=a["principal"])
     if fn == "revoke":

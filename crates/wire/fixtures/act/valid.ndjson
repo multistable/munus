@@ -8,3 +8,4 @@
 {"id":"a6","act":"attend","as":{"seat":"owner"},"declared":[]}
 {"id":"a7","act":"answer","as":{"seat":"agent/bo"},"declared":[["task","task-1"]],"content":"ready","under":{"hold":"hold-1","incarnation":"2"}}
 {"id":"a8","act":"release","as":{"seat":"agent/bo"},"declared":[["task","task-1"]],"under":{"hold":"hold-1"}}
+{"id":"a9","act":"assign","as":{"seat":"agent/ana"},"declared":[["task","task-1"]],"under":{"hold":"hold-1","incarnation":"2"}}

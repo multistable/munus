@@ -504,7 +504,7 @@
       "code": "refused",
       "answers": "owner",
       "message": "The principal has no power to make the act.",
-      "causes": "Only the scope's owner, or the role's declarer, makes a `rule`, a `revoke` or an `assign` of that role, and only the owner sets a rule's limits; only a witness the gate names, or the owner where it names none, approves a gated act; and a cost needs power over its meter. The principal is none of these. A `rule` made as `owner` by another principal than the space's owner is refused `not_holder` first.",
+      "causes": "Only the scope's owner, or the role's declarer, makes a `rule`, a `revoke` or an `assign` of that role, a redrive of a task addressed to it among them, and only the owner sets a rule's limits; only a witness the gate names, or the owner where it names none, approves a gated act; and a cost needs power over its meter. The principal is none of these. A `rule` made as `owner` by another principal than the space's owner is refused `not_holder` first.",
       "fix": "Give the act up, and tell the person who runs munus that this principal has no power to make it; the space's owner, or whoever the charter gives that power, makes it.",
       "details": {}
     },
@@ -855,7 +855,7 @@
       "code": "refused",
       "answers": "caller",
       "message": "The act names an id that names no fact its author may see.",
-      "causes": "What the act is `about`, the task a cost is on, the ask an addition names, or another id it names, is the id of no fact, of a fact of another kind than the act names it as, or of one its author may not see, a seat's address or a declared name among them: both miss alike, so an author learns nothing of what it may not read (§4.3, §8.1).",
+      "causes": "What the act is `about`, the task a cost is on or a redrive offers again, the ask an addition names, or another id it names, is the id of no fact, of a fact of another kind than the act names it as, or of one its author may not see, a seat's address or a declared name among them: both miss alike, so an author learns nothing of what it may not read (§4.3, §8.1).",
       "fix": "Give the act up, and read the id it named; make the act again only with an id that read shows.",
       "details": {}
     },
@@ -891,7 +891,7 @@
       "code": "refused",
       "answers": "caller",
       "message": "The act would offer again a task that is not set aside.",
-      "causes": "A redrive names a task that waits, is held or has ended, not one that its line of releases set aside (§4.5).",
+      "causes": "A redrive names a task that waits, is held or has ended, not one that its line of showings or its line of releases set aside (§4.5).",
       "fix": "Give the act up: only a task set aside is offered again.",
       "details": {}
     },

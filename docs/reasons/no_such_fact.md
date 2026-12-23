@@ -8,7 +8,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-What the act is `about`, the task a cost is on, the ask an addition names, or another id it names, is the id of no fact, of a fact of another kind than the act names it as, or of one its author may not see, a seat's address or a declared name among them: both miss alike, so an author learns nothing of what it may not read ([§4.3](../spec/kernel.md#43-joining), [§8.1](../spec/kernel.md#81-admit)).
+What the act is `about`, the task a cost is on or a redrive offers again, the ask an addition names, or another id it names, is the id of no fact, of a fact of another kind than the act names it as, or of one its author may not see, a seat's address or a declared name among them: both miss alike, so an author learns nothing of what it may not read ([§4.3](../spec/kernel.md#43-joining), [§8.1](../spec/kernel.md#81-admit)).
 
 ## What to do
 

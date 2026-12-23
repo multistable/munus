@@ -8,7 +8,7 @@ Its code is `refused`: the plane's state or one of its rules refused the act. A 
 
 ## Causes
 
-A redrive names a task that waits, is held or has ended, not one that its line of releases set aside ([§4.5](../spec/kernel.md#45-endings-positions-and-milestones)).
+A redrive names a task that waits, is held or has ended, not one that its line of showings or its line of releases set aside ([§4.5](../spec/kernel.md#45-endings-positions-and-milestones)).
 
 ## What to do
 

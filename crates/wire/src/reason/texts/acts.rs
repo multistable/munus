@@ -80,7 +80,7 @@ pub(super) const NO_SUCH_FACT_MESSAGE: &str =
     "The act names an id that names no fact its author may see.";
 
 /// The usual causes of `no_such_fact`.
-pub(super) const NO_SUCH_FACT: &str = "What the act is `about`, the task a cost is on, the ask an addition names, or another id it names, is the id of no fact, of a fact of another kind than the act names it as, or of one its author may not see, a seat's address or a declared name among them: both miss alike, so an author learns nothing of what it may not read (§4.3, §8.1).";
+pub(super) const NO_SUCH_FACT: &str = "What the act is `about`, the task a cost is on or a redrive offers again, the ask an addition names, or another id it names, is the id of no fact, of a fact of another kind than the act names it as, or of one its author may not see, a seat's address or a declared name among them: both miss alike, so an author learns nothing of what it may not read (§4.3, §8.1).";
 
 /// What to do about `no_such_fact`.
 pub(super) const NO_SUCH_FACT_FIX: &str = "Give the act up, and read the id it named; make the act again only with an id that read shows.";
@@ -139,7 +139,7 @@ pub(super) const NOT_SET_ASIDE_MESSAGE: &str =
     "The act would offer again a task that is not set aside.";
 
 /// The usual causes of `not_set_aside`.
-pub(super) const NOT_SET_ASIDE: &str = "A redrive names a task that waits, is held or has ended, not one that its line of releases set aside (§4.5).";
+pub(super) const NOT_SET_ASIDE: &str = "A redrive names a task that waits, is held or has ended, not one that its line of showings or its line of releases set aside (§4.5).";
 
 /// What to do about `not_set_aside`.
 pub(super) const NOT_SET_ASIDE_FIX: &str =

@@ -154,7 +154,7 @@ fn the_declarer_of_a_task_s_seat_s_role_answers_its_set_as_one_that_sees_it_and_
 /// Expected behavior:
 /// - the owner's message is admitted, opening a task of its own, and its `assign` is refused
 ///   `not_set_aside`, as the task is not set aside;
-/// - ed's message is refused `no_such_fact`, and its `assign` `undeclared`.
+/// - ed's message is refused `no_such_fact`, and so is its `assign`.
 #[test]
 fn the_owner_sees_every_task_as_any_seat_it_acts_as() {
     let (world, _) = benched();
@@ -174,14 +174,69 @@ fn the_owner_sees_every_task_as_any_seat_it_acts_as() {
 
     assert_eq!(
         came.iter().map(code).collect::<Vec<_>>(),
-        ["admitted", "not_set_aside", "no_such_fact", "undeclared"]
+        ["admitted", "not_set_aside", "no_such_fact", "no_such_fact"]
             .map(|code| Some(code.to_owned()))
     );
 }
 
+/// An `assign` of a task answers one that does not exist as one its author may not see, whoever
+/// makes it, after the seat it is made as and before power: its checks are `not_holder`,
+/// `no_such_fact`, `no_power`, then `not_set_aside`.
+///
+/// Scenario: as `benched`; `task-9` names nothing. As `agent/ed`, ed assigns `task-9` and
+/// `task-1`, which it may not see; as `agent/bo`, bo, which holds `bench/one` and so sees `task-1`,
+/// assigns it; di, as `agent/di`, the declarer of `bench`, and the owner, as no seat, each assign
+/// `task-9` and `task-1`; and ed, as `owner`, which it is not, assigns `task-9` (§4.5; §8.1,
+/// "Whose before what"; §8.3; §12).
+///
+/// Expected behavior:
+/// - ed's two are refused `no_such_fact`, alike, and record nothing;
+/// - bo's is refused `no_power`;
+/// - di's and the owner's of `task-9` are refused `no_such_fact`, and of `task-1` `not_set_aside`;
+/// - ed's as `owner` is refused `not_holder`, before the task is looked up.
+#[test]
+fn an_assign_of_a_task_that_does_not_exist_is_answered_as_one_its_author_may_not_see() {
+    let (world, _) = benched();
+    let none = || Stated::Assign(Assigned::Task(Id("task-9".to_owned())));
+    let redrive = || Stated::Assign(Assigned::Task(one()));
+    let stranger = |stated: Stated| {
+        let mut world = world.clone();
+        let before = world.state.entries.len();
+        let came = as_agent(&mut world, "ed", stated);
+        (code(&came), said_since(&world, before))
+    };
+
+    let strangers = [stranger(none()), stranger(redrive())];
+    let came = [
+        as_agent(&mut world.clone(), "bo", redrive()),
+        as_agent(&mut world.clone(), "di", none()),
+        as_agent(&mut world.clone(), "di", redrive()),
+        world.clone().act("owner", None, none()),
+        world.clone().act("owner", None, redrive()),
+        world.clone().act("ed", None, none()),
+    ];
+
+    assert_eq!(
+        came.iter().map(code).collect::<Vec<_>>(),
+        [
+            "no_power",
+            "no_such_fact",
+            "not_set_aside",
+            "no_such_fact",
+            "not_set_aside",
+            "not_holder"
+        ]
+        .map(|code| Some(code.to_owned()))
+    );
+    assert_eq!(
+        strangers,
+        [(); 2].map(|()| (Some("no_such_fact".to_owned()), Vec::new()))
+    );
+}
+
 /// An `assign` brings the holds its sight of the task rests on up to date before it judges sight:
-/// a hold past its lease lets nothing be seen, so the `assign` is answered as one naming a name
-/// that is no role, and carries that end, its author's own fact.
+/// a hold past its lease lets nothing be seen, so the `assign` is answered as one naming an id
+/// that names no fact, and carries that end, its author's own fact.
 ///
 /// Scenario: bo binds `review/space`, and ana sends `x` to it, opening `task-1`. bo, as
 /// `agent/bo`, assigns `task-1`; then `review` takes a lease of 100 seconds of silence, and at 150
@@ -189,9 +244,9 @@ fn the_owner_sees_every_task_as_any_seat_it_acts_as() {
 ///
 /// Expected behavior:
 /// - the first is refused `no_power`, recording nothing: bo sees the task, as a holder of its seat;
-/// - the second is refused `undeclared`, recording the end of bo's hold, `lapsed`, alone.
+/// - the second is refused `no_such_fact`, recording the end of bo's hold, `lapsed`, alone.
 #[test]
-fn an_assign_by_a_seat_whose_hold_of_the_task_s_seat_lapsed_records_that_end_and_is_answered_as_no_role()
+fn an_assign_by_a_seat_whose_hold_of_the_task_s_seat_lapsed_records_that_end_and_is_answered_as_no_fact()
  {
     let mut world = World::new(&AGENTS, &["bo"]);
     world.must(
@@ -224,7 +279,7 @@ fn an_assign_by_a_seat_whose_hold_of_the_task_s_seat_lapsed_records_that_end_and
         (
             Some("no_power".to_owned()),
             Vec::new(),
-            Some("undeclared".to_owned()),
+            Some("no_such_fact".to_owned()),
             vec![bare("lapsed")]
         )
     );
