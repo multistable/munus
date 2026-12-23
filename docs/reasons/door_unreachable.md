@@ -4,6 +4,8 @@ The door names a URL at which the plane never rings a bell.
 
 Its code is `invalid_input`: the input does not have the shape the command takes. A command that meets it ends with exit class 6, invalid input.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 The URL is in a scheme other than `http` and `https`; it names a user or a password, or no host; its host is written as an address that is not public, such as this machine's, a private network's or a cloud's metadata service, which the server's `doors.allow` does not name; or it is in `http` at an address of no private network, where a bell is rung in `https` alone.

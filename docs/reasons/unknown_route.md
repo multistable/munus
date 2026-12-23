@@ -4,6 +4,8 @@ No route of the API has this path.
 
 Its code is `not_found`: what the command was asked about does not exist. A command that meets it ends with exit class 3, not found.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 A word of the path is misspelt, its version `/v1/` is missing, or the route belongs to another version of `munus`.

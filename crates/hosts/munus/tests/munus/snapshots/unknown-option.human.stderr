@@ -3,6 +3,7 @@ command: describe
 error:
   code: usage
   reason: unknown_option
+  answers: caller
   message: The command takes no option of this name.
   details:
     option: --humn

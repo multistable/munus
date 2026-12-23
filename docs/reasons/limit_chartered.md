@@ -4,6 +4,8 @@ The guard's line ([§6.7](../spec/kernel.md#67-the-default-guards)) is set by th
 
 Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
+**Who can clear it:** `operator`. The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.
+
 ## Causes
 
 The server applies the lines of its settings' `charter.limits` at each start, as the space's owner, before it listens, and refuses every `rule` that sets one of them that the plane would admit, whoever makes it, so that the settings stay the line's one writer, while every server on the store runs them, and a start never undoes a change made since. The act is a `rule` that sets such a line; a line the settings leave out is set by hand.

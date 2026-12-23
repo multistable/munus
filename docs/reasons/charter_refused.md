@@ -4,6 +4,8 @@ A role that the start's `charter.roles` declares could not be made to stand as t
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
+**Who can clear it:** `operator`. The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.
+
 ## Causes
 
 The plane refused the owner's `rule` that the charter makes for the role, by the code `cause` names; the role stands with a field that no `rule` takes back, since a rule leaves each field it does not state as it stands: a role whose seats are its keys, `scope = "key"`, keeps that scope whatever a charter's `scope = "none"` says, as in a store where a runtime's first take declared the role before the charter named it; or the server could not make the `rule`, which `cause` says: a form it does not build yet, another act under the `rule`'s id, or the store, which a start again may pass.

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The checks of the census, each a function of the tree and of the lines it
 //! ran, which returns every leaf that breaks its clause of the contract. The
-//! checks of next actions and of refusals are `refusals`', and that of next actions run in a
-//! shell whose key keeps no session `shell`'s.
+//! checks of next actions, of refusals and of who can clear a refusal are
+//! `refusals`', and that of next actions run in a shell whose key keeps no
+//! session `shell`'s.
 
 use munus_cli::bound::{ECHO, MARK};
 use munus_cli::{Command, Tree};
 use serde_json::{Map, Value, json};
 use wire::{Description, Leaf, Open, Outcome, Output, Reason};
 
-use super::refusals::{next_actions, refusals};
+use super::refusals::{answers, next_actions, refusals};
 use super::shell::under_another_key;
 use super::{Finding, Given, Run, run, words_of};
 
@@ -33,6 +34,7 @@ pub const CHECKS: &[(&str, Check)] = &[
     ("refusals", refusals),
     ("token", token),
     ("next actions under another key", under_another_key),
+    ("answers", answers),
 ];
 
 /// A token, as the plan counts one: four characters.

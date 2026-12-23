@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use crate::expect::{Kind, Plain};
 use crate::line::{Refused, Success};
-use crate::pairing::{check_code, check_details};
+use crate::pairing::{answered, check_code, check_details};
 use crate::{Outcome, Output, Refusal};
 
 impl<'de> Deserialize<'de> for Output {
@@ -59,10 +59,12 @@ fn refused(line: Map<String, Value>) -> Result<Output, String> {
         serde_json::from_value(Value::Object(line)).map_err(|error| error.to_string())?;
     let error = refused.error;
     check_code(error.code, &error.reason)?;
+    let answers = answered(&error.reason, error.answers.map(Cow::into_owned));
     check_details(&error.reason, &error.details)?;
     let refusal = Refusal::read(
         error.code,
         error.reason.into_owned(),
+        answers,
         error.message.into_owned(),
         error.details.into_owned(),
         refused.fix.into_owned(),

@@ -3,6 +3,7 @@ command: describe
 error:
   code: usage
   reason: invalid_usage
+  answers: caller
   message: The command was called in a form that it does not take.
   details:
     usage: munus describe [<key>] [<name>]

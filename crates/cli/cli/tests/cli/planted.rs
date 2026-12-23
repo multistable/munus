@@ -8,8 +8,9 @@ use munus_cli::{Command, Ran, Tree};
 use serde_json::{Map, Value, json};
 use wire::{Leaf, LeafError, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
 
-use crate::census::{CHECKS, Given, census, census_of, run};
+use crate::census::{CHECKS, Given, census, census_of, census_read, run};
 
+mod answers;
 mod effect;
 mod next_actions;
 
@@ -128,14 +129,27 @@ fn in_part(tree: &Tree, path: &str, part: usize) -> bool {
         .is_some_and(|place| place % PARTS == part)
 }
 
+/// The fewest refusals the check `answers` reads in each part of the census: one, so that a census
+/// whose lines it cannot read fails, and does not pass on none, while the parts, dealt by
+/// position, may take any share of the leaves that refuse.
+const REFUSALS_READ: usize = 1;
+
 /// Returns what the census finds of the program's tree's part `part`, in a world of the test's
-/// own whose plane answers a take with no server, run through the outermost writer, `cli::run`.
+/// own whose plane answers a take with no server, run through the outermost writer, `cli::run`;
+/// an error where the check `answers` read fewer than [`REFUSALS_READ`] refusals in it.
 fn census_part(part: usize) -> Result<Vec<crate::census::Finding>, Failed> {
     let tree = crate::sessions::census_tree()?;
-    Ok(census_of(&tree, |path| in_part(&tree, path, part)))
+    let (findings, read) = census_read(&tree, |path| in_part(&tree, path, part));
+    if read < REFUSALS_READ {
+        return Err(format!(
+            "the check `answers` read {read} refusals in the census's part {part}, fewer than {REFUSALS_READ}"
+        )
+        .into());
+    }
+    Ok(findings)
 }
 
-/// The census's parts take each leaf of the program's tree once, and the census has fifteen
+/// The census's parts take each leaf of the program's tree once, and the census has sixteen
 /// checks: so that the parts, each finding nothing, are the whole census finding nothing.
 ///
 /// Scenario: the program's tree, each of its leaves read against each of the [`PARTS`] parts.
@@ -143,7 +157,7 @@ fn census_part(part: usize) -> Result<Vec<crate::census::Finding>, Failed> {
 /// Expected behavior:
 /// - each leaf is in one part, and no other;
 /// - each part holds a leaf;
-/// - the census has fifteen checks.
+/// - the census has sixteen checks.
 #[test]
 fn the_census_s_parts_take_each_leaf_of_the_program_once() -> Result<(), Failed> {
     let tree = crate::sessions::census_tree()?;
@@ -163,7 +177,7 @@ fn the_census_s_parts_take_each_leaf_of_the_program_once() -> Result<(), Failed>
             "{part}"
         );
     }
-    assert_eq!(CHECKS.len(), 15);
+    assert_eq!(CHECKS.len(), 16);
     Ok(())
 }
 
@@ -176,6 +190,7 @@ fn the_census_s_parts_take_each_leaf_of_the_program_once() -> Result<(), Failed>
 /// Expected behavior:
 /// - the census finds nothing of them, `register` and `session` running in a world of the
 ///   test's own with no server.
+/// - its check `answers` reads at least [`REFUSALS_READ`] refusals, so it does not pass on none.
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_first_part() -> Result<(), Failed> {
     let findings = census_part(0)?;
@@ -192,6 +207,7 @@ fn the_program_s_tree_passes_every_check_in_its_first_part() -> Result<(), Faile
 /// Expected behavior:
 /// - the census finds nothing of them, `register` and `session` running in a world of the
 ///   test's own with no server.
+/// - its check `answers` reads at least [`REFUSALS_READ`] refusals, so it does not pass on none.
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_second_part() -> Result<(), Failed> {
     let findings = census_part(1)?;
@@ -208,6 +224,7 @@ fn the_program_s_tree_passes_every_check_in_its_second_part() -> Result<(), Fail
 /// Expected behavior:
 /// - the census finds nothing of them, `register` and `session` running in a world of the
 ///   test's own with no server.
+/// - its check `answers` reads at least [`REFUSALS_READ`] refusals, so it does not pass on none.
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_third_part() -> Result<(), Failed> {
     let findings = census_part(2)?;
@@ -224,6 +241,7 @@ fn the_program_s_tree_passes_every_check_in_its_third_part() -> Result<(), Faile
 /// Expected behavior:
 /// - the census finds nothing of them, `register` and `session` running in a world of the
 ///   test's own with no server.
+/// - its check `answers` reads at least [`REFUSALS_READ`] refusals, so it does not pass on none.
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_fourth_part() -> Result<(), Failed> {
     let findings = census_part(3)?;
@@ -240,6 +258,7 @@ fn the_program_s_tree_passes_every_check_in_its_fourth_part() -> Result<(), Fail
 /// Expected behavior:
 /// - the census finds nothing of them, `register` and `session` running in a world of the
 ///   test's own with no server.
+/// - its check `answers` reads at least [`REFUSALS_READ`] refusals, so it does not pass on none.
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_fifth_part() -> Result<(), Failed> {
     let findings = census_part(4)?;
@@ -256,6 +275,7 @@ fn the_program_s_tree_passes_every_check_in_its_fifth_part() -> Result<(), Faile
 /// Expected behavior:
 /// - the census finds nothing of them, `register` and `session` running in a world of the
 ///   test's own with no server.
+/// - its check `answers` reads at least [`REFUSALS_READ`] refusals, so it does not pass on none.
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_sixth_part() -> Result<(), Failed> {
     let findings = census_part(5)?;
@@ -271,6 +291,7 @@ fn the_program_s_tree_passes_every_check_in_its_sixth_part() -> Result<(), Faile
 ///
 /// Expected behavior:
 /// - the census finds nothing of them.
+/// - its check `answers` reads at least [`REFUSALS_READ`] refusals, so it does not pass on none.
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_seventh_part() -> Result<(), Failed> {
     let findings = census_part(6)?;
@@ -286,6 +307,7 @@ fn the_program_s_tree_passes_every_check_in_its_seventh_part() -> Result<(), Fai
 ///
 /// Expected behavior:
 /// - the census finds nothing of them.
+/// - its check `answers` reads at least [`REFUSALS_READ`] refusals, so it does not pass on none.
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_eighth_part() -> Result<(), Failed> {
     let findings = census_part(7)?;
@@ -301,6 +323,7 @@ fn the_program_s_tree_passes_every_check_in_its_eighth_part() -> Result<(), Fail
 ///
 /// Expected behavior:
 /// - the census finds nothing of them.
+/// - its check `answers` reads at least [`REFUSALS_READ`] refusals, so it does not pass on none.
 #[test]
 fn the_program_s_tree_passes_every_check_in_its_ninth_part() -> Result<(), Failed> {
     let findings = census_part(8)?;

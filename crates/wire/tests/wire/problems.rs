@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A problem, a refusal as an HTTP answer carries it: its examples, its address, the refusal it carries and its status.
 
+mod answers;
+
 use std::path::Path;
 
 use munus_wire::{Code, Error, Open, Problem, Reason, ReasonEntry, Refusal, Text};
@@ -83,16 +85,19 @@ fn every_valid_problem_is_written_back_byte_for_byte_and_each_form_is_there() {
 
 /// Every problem that a later version wrote is written back without what it added.
 ///
-/// Scenario: two problems that carry members a later version may add, RFC
-/// 9457's `detail` and `instance` on one and `next_actions` on the other, each
-/// with the line that this version writes back.
+/// Scenario: four problems that carry what a later version may write, RFC
+/// 9457's `detail` and `instance` on one, `next_actions` on another, and on two
+/// a known reason with another member of `answers`, `owner` and one this version
+/// does not know, as a later version that moved it or added one would write, each
+/// with `instance` and with the line that this version writes back, which keeps
+/// the member.
 ///
 /// Expected behavior:
-/// - each of the two lines differs from its line written back, is read, and is
+/// - each of the four lines differs from its line written back, is read, and is
 ///   written back as that line, which is itself written back byte for byte.
 #[test]
 fn every_newer_problem_is_written_back_without_what_it_added() {
-    assert_eq!(newer_written_back::<Problem>(PROBLEM_NEWER), Ok(2));
+    assert_eq!(newer_written_back::<Problem>(PROBLEM_NEWER), Ok(4));
 }
 
 /// Every invalid problem is refused, in the words that its example states.
@@ -145,7 +150,7 @@ fn examples() -> Vec<serde_json::Map<String, serde_json::Value>> {
 /// Expected behavior:
 /// - its `title`, where it is a text, is its reason's message;
 /// - its `fix`, where it is a text, is its reason's fix;
-/// - the examples hold twenty such fixes, of the valid, the newer and the invalid problems,
+/// - the examples hold twenty-four such fixes, of the valid, the newer and the invalid problems,
 ///   `turn_ended`'s among them.
 #[test]
 fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
@@ -166,8 +171,133 @@ fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
             fixed.push(reason.name());
         }
     }
-    assert_eq!(fixed.len(), 20, "{fixed:?}");
+    assert_eq!(fixed.len(), 24, "{fixed:?}");
     assert!(fixed.contains(&"turn_ended"), "{fixed:?}");
+}
+
+/// Returns the refusal that `reason`'s constructor makes, each text it takes given as `one`; none
+/// for a reason this list does not name, which fails the test that asks for it.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm for each reason of the registry, by a match the compiler holds whole"
+)]
+pub(super) fn refusal_for(reason: Reason, one: &Text) -> Option<Refusal> {
+    match reason {
+        Reason::UnknownCommand => Some(Refusal::unknown_command(one)),
+        Reason::UnknownOption => Some(Refusal::unknown_option(one)),
+        Reason::MissingOption => Some(Refusal::missing_option(one)),
+        Reason::InvalidValue => Some(Refusal::invalid_value(one, one, one)),
+        Reason::InvalidUsage => Some(Refusal::invalid_usage(one)),
+        Reason::UnknownName => Some(Refusal::unknown_name(one)),
+        Reason::TimedOut => Some(Refusal::timed_out()),
+        Reason::InvalidSetting => Some(Refusal::invalid_setting(one, one, one)),
+        Reason::InternalError => Some(Refusal::internal_error()),
+        Reason::IdConflict => Some(Refusal::id_conflict(Some(one))),
+        Reason::Pair => Some(Refusal::pair()),
+        Reason::TurnEnded => Some(Refusal::turn_ended()),
+        Reason::Repeat => Some(Refusal::repeat(one, &munus_wire::Natural::from(1))),
+        Reason::NotHolder => Some(Refusal::not_holder()),
+        Reason::NotCustodian => Some(Refusal::not_custodian()),
+        Reason::NotOwed => Some(Refusal::not_owed()),
+        Reason::NoSuchTurn => Some(Refusal::no_such_turn()),
+        Reason::NotHeld => Some(Refusal::not_held()),
+        Reason::FetchUnnamed => Some(Refusal::fetch_unnamed()),
+        Reason::Unauthenticated => Some(Refusal::unauthenticated()),
+        Reason::ForeignHost => Some(Refusal::foreign_host()),
+        Reason::UnknownRoute => Some(Refusal::unknown_route(one)),
+        Reason::WrongMethod => Some(Refusal::wrong_method(one)),
+        Reason::TooLarge => Some(Refusal::too_large(one)),
+        Reason::Malformed => Some(Refusal::malformed(one)),
+        Reason::UnknownSpace => Some(Refusal::unknown_space(one)),
+        Reason::NotBuilt => Some(Refusal::not_built(one)),
+        Reason::Unavailable => Some(Refusal::unavailable()),
+        Reason::Busy => Some(Refusal::busy()),
+        Reason::BuiltIn => Some(Refusal::built_in()),
+        Reason::PortTaken => Some(Refusal::port_taken()),
+        Reason::DataUnusable => Some(Refusal::data_unusable()),
+        Reason::StoreUnopened => Some(Refusal::store_unopened()),
+        Reason::VolumeFull => Some(Refusal::volume_full()),
+        Reason::NoSession => Some(Refusal::no_session(one)),
+        Reason::NotRunning => Some(Refusal::not_running(one)),
+        Reason::NothingToWaitOn => Some(Refusal::nothing_to_wait_on(one)),
+        Reason::NothingToSendAgain => Some(Refusal::nothing_to_send_again(one)),
+        Reason::Unsure => Some(Refusal::unsure(one)),
+        Reason::TokenUnreadable => Some(Refusal::token_unreadable(one)),
+        Reason::KeyUnusable => Some(Refusal::key_unusable(one)),
+        Reason::Closed => Some(Refusal::closed()),
+        Reason::NotEligible => Some(Refusal::not_eligible()),
+        Reason::Undeclared => Some(Refusal::undeclared(std::slice::from_ref(one))),
+        Reason::NoPower => Some(Refusal::no_power()),
+        Reason::Chartered => Some(Refusal::chartered(one)),
+        Reason::LimitChartered => Some(Refusal::limit_chartered(one)),
+        Reason::SettingsRefused => Some(Refusal::settings_refused(one, one, one)),
+        Reason::DoorUnreachable => Some(Refusal::door_unreachable(one, one)),
+        Reason::TokenRefused => Some(Refusal::token_refused(one)),
+        Reason::KeysUnavailable => Some(Refusal::keys_unavailable(one)),
+        Reason::Superseded => Some(Refusal::superseded()),
+        Reason::StoreUntrusted => Some(Refusal::store_untrusted(one)),
+        Reason::SchemaUnmigrated => Some(Refusal::schema_unmigrated(one, one)),
+        Reason::SchemaLocked => Some(Refusal::schema_locked(one, one)),
+        Reason::DatabaseRefused => Some(Refusal::database_refused(one)),
+        Reason::AnchorUnmatched => Some(Refusal::anchor_unmatched(one, one)),
+        Reason::AnchorBehind => Some(Refusal::anchor_behind(one, (one, one), (one, one))),
+        Reason::EraBehind => Some(Refusal::era_behind(one, one)),
+        Reason::CharterRefused => Some(Refusal::charter_refused(one, one)),
+        Reason::LimitRefused => Some(Refusal::limit_refused(one, one)),
+        Reason::Rate => Some(Refusal::rate()),
+        Reason::Burst => Some(Refusal::burst()),
+        Reason::Hops => Some(Refusal::hops()),
+        Reason::Cap => Some(Refusal::cap()),
+        Reason::Share => Some(Refusal::share()),
+        Reason::SelectionCap => Some(Refusal::selection_cap(one)),
+        Reason::SelectionRepeats => Some(Refusal::selection_repeats(one)),
+        Reason::LineBelowOne => Some(Refusal::line_below_one()),
+        Reason::LineOverOneCopy => Some(Refusal::line_over_one_copy()),
+        Reason::LinePastCopies => Some(Refusal::line_past_copies()),
+        Reason::MoreCopiesThanPlaces => Some(Refusal::more_copies_than_places()),
+        Reason::Full => Some(Refusal::full(std::slice::from_ref(one))),
+        Reason::Gated => Some(Refusal::gated()),
+        Reason::Taken => Some(Refusal::taken()),
+        Reason::Revoked => Some(Refusal::revoked()),
+        Reason::OneCopyEach => Some(Refusal::one_copy_each()),
+        Reason::NotARegistration => Some(Refusal::not_a_registration()),
+        Reason::CapacityEnded => Some(Refusal::capacity_ended(std::slice::from_ref(one))),
+        Reason::NoSuchFact => Some(Refusal::no_such_fact()),
+        Reason::NoChange => Some(Refusal::no_change()),
+        Reason::NoOffer => Some(Refusal::no_offer()),
+        Reason::CancelTheRoot => Some(Refusal::cancel_the_root()),
+        Reason::NotSetAside => Some(Refusal::not_set_aside()),
+        Reason::ReasonClass => Some(Refusal::reason_class()),
+        Reason::AnswerACopy => Some(Refusal::answer_a_copy()),
+        Reason::NotAnAsk => Some(Refusal::not_an_ask()),
+        Reason::NotAsked => Some(Refusal::not_asked()),
+        Reason::NotDistinct => Some(Refusal::not_distinct()),
+        Reason::TurnUnnamed => Some(Refusal::turn_unnamed()),
+        Reason::ParentWithoutTurn => Some(Refusal::parent_without_turn()),
+        Reason::NotFetched => Some(Refusal::not_fetched()),
+        Reason::ParentUnnamed => Some(Refusal::parent_unnamed()),
+        Reason::OverBudget => Some(Refusal::over_budget(one)),
+        Reason::Overrun => Some(Refusal::overrun()),
+        Reason::BudgetWithoutTask => Some(Refusal::budget_without_task()),
+        Reason::UndeclaredMeter => Some(Refusal::undeclared_meter()),
+        Reason::NegativeCost => Some(Refusal::negative_cost()),
+        Reason::NoServer => Some(Refusal::no_server()),
+        Reason::NoCredential => Some(Refusal::no_credential()),
+        Reason::CredentialUnusable => Some(Refusal::credential_unusable(one, one)),
+        Reason::CredentialRefused => Some(Refusal::credential_refused(one)),
+        Reason::AgentUnfit => Some(Refusal::agent_unfit(one, one)),
+        Reason::StoreAhead => Some(Refusal::store_ahead(one, one, one)),
+        Reason::EmptySelection => Some(Refusal::empty_selection()),
+        Reason::AboutOnASelection => Some(Refusal::about_on_a_selection()),
+        Reason::CopiesOnASelection => Some(Refusal::copies_on_a_selection()),
+        Reason::PlanDigest => Some(Refusal::plan_digest()),
+        Reason::PlanEnded => Some(Refusal::plan_ended(one)),
+        Reason::ServerUntrusted => Some(Refusal::server_untrusted(one)),
+        Reason::ServerNotPlain => Some(Refusal::server_not_plain(one, Some(one))),
+        Reason::CopyUnwritten => Some(Refusal::copy_unwritten(one)),
+        Reason::StoreUncopied => Some(Refusal::store_uncopied(one)),
+        _ => None,
+    }
 }
 
 /// A problem's type is the permanent address of its reason, one for each reason.
@@ -181,130 +311,11 @@ fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
 /// - no two reasons share an address;
 /// - the addresses lie under the project's permanent base, `https://w3id.org/munus/reasons/`.
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm for each reason of the registry, by a match the compiler holds whole"
-)]
 fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
     let one = Text::new("x").unwrap();
     let mut pages = Vec::new();
     for reason in Reason::ALL {
-        let refusal = match reason {
-            Reason::UnknownCommand => Some(Refusal::unknown_command(&one)),
-            Reason::UnknownOption => Some(Refusal::unknown_option(&one)),
-            Reason::MissingOption => Some(Refusal::missing_option(&one)),
-            Reason::InvalidValue => Some(Refusal::invalid_value(&one, &one, &one)),
-            Reason::InvalidUsage => Some(Refusal::invalid_usage(&one)),
-            Reason::UnknownName => Some(Refusal::unknown_name(&one)),
-            Reason::TimedOut => Some(Refusal::timed_out()),
-            Reason::InvalidSetting => Some(Refusal::invalid_setting(&one, &one, &one)),
-            Reason::InternalError => Some(Refusal::internal_error()),
-            Reason::IdConflict => Some(Refusal::id_conflict(Some(&one))),
-            Reason::Pair => Some(Refusal::pair()),
-            Reason::TurnEnded => Some(Refusal::turn_ended()),
-            Reason::Repeat => Some(Refusal::repeat(&one, &munus_wire::Natural::from(1))),
-            Reason::NotHolder => Some(Refusal::not_holder()),
-            Reason::NotCustodian => Some(Refusal::not_custodian()),
-            Reason::NotOwed => Some(Refusal::not_owed()),
-            Reason::NoSuchTurn => Some(Refusal::no_such_turn()),
-            Reason::NotHeld => Some(Refusal::not_held()),
-            Reason::FetchUnnamed => Some(Refusal::fetch_unnamed()),
-            Reason::Unauthenticated => Some(Refusal::unauthenticated()),
-            Reason::ForeignHost => Some(Refusal::foreign_host()),
-            Reason::UnknownRoute => Some(Refusal::unknown_route(&one)),
-            Reason::WrongMethod => Some(Refusal::wrong_method(&one)),
-            Reason::TooLarge => Some(Refusal::too_large(&one)),
-            Reason::Malformed => Some(Refusal::malformed(&one)),
-            Reason::UnknownSpace => Some(Refusal::unknown_space(&one)),
-            Reason::NotBuilt => Some(Refusal::not_built(&one)),
-            Reason::Unavailable => Some(Refusal::unavailable()),
-            Reason::Busy => Some(Refusal::busy()),
-            Reason::BuiltIn => Some(Refusal::built_in()),
-            Reason::PortTaken => Some(Refusal::port_taken()),
-            Reason::DataUnusable => Some(Refusal::data_unusable()),
-            Reason::StoreUnopened => Some(Refusal::store_unopened()),
-            Reason::VolumeFull => Some(Refusal::volume_full()),
-            Reason::NoSession => Some(Refusal::no_session(&one)),
-            Reason::NotRunning => Some(Refusal::not_running(&one)),
-            Reason::NothingToWaitOn => Some(Refusal::nothing_to_wait_on(&one)),
-            Reason::NothingToSendAgain => Some(Refusal::nothing_to_send_again(&one)),
-            Reason::Unsure => Some(Refusal::unsure(&one)),
-            Reason::TokenUnreadable => Some(Refusal::token_unreadable(&one)),
-            Reason::KeyUnusable => Some(Refusal::key_unusable(&one)),
-            Reason::Closed => Some(Refusal::closed()),
-            Reason::NotEligible => Some(Refusal::not_eligible()),
-            Reason::Undeclared => Some(Refusal::undeclared(std::slice::from_ref(&one))),
-            Reason::NoPower => Some(Refusal::no_power()),
-            Reason::Chartered => Some(Refusal::chartered(&one)),
-            Reason::LimitChartered => Some(Refusal::limit_chartered(&one)),
-            Reason::SettingsRefused => Some(Refusal::settings_refused(&one, &one, &one)),
-            Reason::DoorUnreachable => Some(Refusal::door_unreachable(&one, &one)),
-            Reason::TokenRefused => Some(Refusal::token_refused(&one)),
-            Reason::KeysUnavailable => Some(Refusal::keys_unavailable(&one)),
-            Reason::Superseded => Some(Refusal::superseded()),
-            Reason::StoreUntrusted => Some(Refusal::store_untrusted(&one)),
-            Reason::SchemaUnmigrated => Some(Refusal::schema_unmigrated(&one, &one)),
-            Reason::SchemaLocked => Some(Refusal::schema_locked(&one, &one)),
-            Reason::DatabaseRefused => Some(Refusal::database_refused(&one)),
-            Reason::AnchorUnmatched => Some(Refusal::anchor_unmatched(&one, &one)),
-            Reason::AnchorBehind => Some(Refusal::anchor_behind(&one, (&one, &one), (&one, &one))),
-            Reason::EraBehind => Some(Refusal::era_behind(&one, &one)),
-            Reason::CharterRefused => Some(Refusal::charter_refused(&one, &one)),
-            Reason::LimitRefused => Some(Refusal::limit_refused(&one, &one)),
-            Reason::Rate => Some(Refusal::rate()),
-            Reason::Burst => Some(Refusal::burst()),
-            Reason::Hops => Some(Refusal::hops()),
-            Reason::Cap => Some(Refusal::cap()),
-            Reason::Share => Some(Refusal::share()),
-            Reason::SelectionCap => Some(Refusal::selection_cap(&one)),
-            Reason::SelectionRepeats => Some(Refusal::selection_repeats(&one)),
-            Reason::LineBelowOne => Some(Refusal::line_below_one()),
-            Reason::LineOverOneCopy => Some(Refusal::line_over_one_copy()),
-            Reason::LinePastCopies => Some(Refusal::line_past_copies()),
-            Reason::MoreCopiesThanPlaces => Some(Refusal::more_copies_than_places()),
-            Reason::Full => Some(Refusal::full(std::slice::from_ref(&one))),
-            Reason::Gated => Some(Refusal::gated()),
-            Reason::Taken => Some(Refusal::taken()),
-            Reason::Revoked => Some(Refusal::revoked()),
-            Reason::OneCopyEach => Some(Refusal::one_copy_each()),
-            Reason::NotARegistration => Some(Refusal::not_a_registration()),
-            Reason::CapacityEnded => Some(Refusal::capacity_ended(std::slice::from_ref(&one))),
-            Reason::NoSuchFact => Some(Refusal::no_such_fact()),
-            Reason::NoChange => Some(Refusal::no_change()),
-            Reason::NoOffer => Some(Refusal::no_offer()),
-            Reason::CancelTheRoot => Some(Refusal::cancel_the_root()),
-            Reason::NotSetAside => Some(Refusal::not_set_aside()),
-            Reason::ReasonClass => Some(Refusal::reason_class()),
-            Reason::AnswerACopy => Some(Refusal::answer_a_copy()),
-            Reason::NotAnAsk => Some(Refusal::not_an_ask()),
-            Reason::NotAsked => Some(Refusal::not_asked()),
-            Reason::NotDistinct => Some(Refusal::not_distinct()),
-            Reason::TurnUnnamed => Some(Refusal::turn_unnamed()),
-            Reason::ParentWithoutTurn => Some(Refusal::parent_without_turn()),
-            Reason::NotFetched => Some(Refusal::not_fetched()),
-            Reason::ParentUnnamed => Some(Refusal::parent_unnamed()),
-            Reason::OverBudget => Some(Refusal::over_budget(&one)),
-            Reason::Overrun => Some(Refusal::overrun()),
-            Reason::BudgetWithoutTask => Some(Refusal::budget_without_task()),
-            Reason::UndeclaredMeter => Some(Refusal::undeclared_meter()),
-            Reason::NegativeCost => Some(Refusal::negative_cost()),
-            Reason::NoServer => Some(Refusal::no_server()),
-            Reason::NoCredential => Some(Refusal::no_credential()),
-            Reason::CredentialUnusable => Some(Refusal::credential_unusable(&one, &one)),
-            Reason::CredentialRefused => Some(Refusal::credential_refused(&one)),
-            Reason::AgentUnfit => Some(Refusal::agent_unfit(&one, &one)),
-            Reason::StoreAhead => Some(Refusal::store_ahead(&one, &one, &one)),
-            Reason::EmptySelection => Some(Refusal::empty_selection()),
-            Reason::AboutOnASelection => Some(Refusal::about_on_a_selection()),
-            Reason::CopiesOnASelection => Some(Refusal::copies_on_a_selection()),
-            Reason::PlanDigest => Some(Refusal::plan_digest()),
-            Reason::PlanEnded => Some(Refusal::plan_ended(&one)),
-            Reason::ServerUntrusted => Some(Refusal::server_untrusted(&one)),
-            Reason::ServerNotPlain => Some(Refusal::server_not_plain(&one, Some(&one))),
-            Reason::CopyUnwritten => Some(Refusal::copy_unwritten(&one)),
-            Reason::StoreUncopied => Some(Refusal::store_uncopied(&one)),
-            _ => None,
-        };
+        let refusal = refusal_for(*reason, &one);
         let page = Problem::new(refusal.unwrap(), 409, None)
             .unwrap()
             .page()
@@ -352,8 +363,8 @@ fn every_reason_s_address_leads_to_its_page_in_the_tree() {
 ///
 /// Expected behavior:
 /// - the first is written as its page, the status 400, the refusal's message
-///   as `title`, its code `usage`, its reason, its details and its fix, in that
-///   order, and no rule;
+///   as `title`, its code `usage`, its reason, who can clear it, `caller`, its
+///   details and its fix, in that order, and no rule;
 /// - read back, it is the same problem, and carries the same refusal;
 /// - the second carries the code `refused` and the rule `limit for a pair`.
 #[test]
@@ -369,6 +380,7 @@ fn a_problem_carries_the_refusal_it_was_made_from_and_the_rule() {
             "title": refusal.message(),
             "code": "usage",
             "reason": "invalid_value",
+            "answers": "caller",
             "details": { "option": "--port", "value": "http", "expected": "a whole number" },
             "fix": refusal.fix()
         })

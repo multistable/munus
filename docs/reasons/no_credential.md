@@ -4,6 +4,8 @@ The command has no credential for the server it reaches.
 
 Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 The command reaches a server by its URL, which takes a credential that an issuer made, not a token from a data directory; `MUNUS_TOKEN` is unset or empty, and the profile names no `credential` command, or there is no profile.

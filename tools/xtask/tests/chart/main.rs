@@ -404,7 +404,7 @@ fn the_pods_carry_the_priority_class_the_values_name() {
 ///   the change.
 #[test]
 fn settings_the_server_refuses_are_a_finding_at_their_values() {
-    let refusal = r#"{"ok":false,"command":"config check","error":{"code":"generic","reason":"settings_refused","details":{"setting":"doors.token","source":"file","change":"Name a file this server can read."}}}"#;
+    let refusal = r#"{"ok":false,"command":"config check","error":{"code":"generic","reason":"settings_refused","answers":"operator","details":{"setting":"doors.token","source":"file","change":"Name a file this server can read."}}}"#;
     let fake = Fake::clean().answering("config check --config", exits(1, refusal));
 
     let run = run("verify --tests", &fake);

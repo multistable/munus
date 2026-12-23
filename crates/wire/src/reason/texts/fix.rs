@@ -44,7 +44,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Make each act under an id of its own, and send a retry exactly as the act was first sent."
         }
         Reason::Pair => {
-            "Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`."
+            "Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`."
         }
         Reason::TurnEnded => {
             "Give an `attend` or a pull up. Make a `send` again, under a new id, with `turn` stated as `none`."

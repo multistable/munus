@@ -68,8 +68,8 @@ fn cited(text: &str, spec: &str, anchors: &Anchors) -> Result<String, String> {
     Ok(out)
 }
 
-/// Returns `reason`'s reference page: what happened, its code and exit class, its causes, what
-/// to do, and the keys of its details, each citation of the specification a link to `spec`,
+/// Returns `reason`'s reference page: what happened, its code and exit class, who can clear it,
+/// its causes, what to do, and the keys of its details, each citation of the specification a link to `spec`,
 /// the specification's page as the reason's page reaches it.
 ///
 /// # Errors
@@ -94,6 +94,13 @@ pub fn page(reason: Reason, anchors: &Anchors, spec: &str) -> Result<String, Str
         letters.as_str(),
         class.number(),
         class.meaning(),
+    );
+    let answers = reason.answers();
+    let _ = writeln!(
+        page,
+        "**Who can clear it:** `{}`. {}\n",
+        answers.name(),
+        answers.meaning()
     );
     let _ = writeln!(page, "## Causes\n\n{}\n", link(reason.causes())?);
     let _ = writeln!(page, "## What to do\n\n{}\n", link(reason.fix())?);
@@ -198,6 +205,7 @@ mod tests {
     /// Expected behavior:
     /// - the page opens with the reason's name, then its message;
     /// - it states the code with its meaning, and the exit class with its own;
+    /// - it says who can clear it, the reason's member, with the member's meaning;
     /// - its causes follow `## Causes`, its fix `## What to do`;
     /// - each declared key is a row of the details' table, and a reason with none says so;
     /// - each key it also carries is a row of a table of its own, which a reason with none lacks,
@@ -211,17 +219,18 @@ mod tests {
         assert!(page.contains(
             "Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage."
         ));
+        assert!(page.contains(
+            "**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.\n"
+        ));
         assert!(page.contains(&format!("## Causes\n\n{}\n", reason.causes())));
         assert!(page.contains(&format!("## What to do\n\n{}\n", reason.fix())));
         for (key, meaning) in reason.details() {
             assert!(page.contains(&format!("| `{key}` | {meaning} |")), "{key}");
         }
         assert!(page.contains("](../reasons.md)"));
-        assert!(
-            super::page(Reason::Hops, &anchors(), "kernel.md")
-                .unwrap()
-                .contains("carries no details.")
-        );
+        let hops = super::page(Reason::Hops, &anchors(), "kernel.md").unwrap();
+        assert!(hops.contains("carries no details."));
+        assert!(hops.contains("**Who can clear it:** `owner`. Whoever holds the power"));
         let full = super::page(Reason::Full, &anchors(), "kernel.md").unwrap();
         for (key, meaning) in Reason::Full.also() {
             assert!(full.contains(&format!("| `{key}` | {meaning} |")), "{key}");
