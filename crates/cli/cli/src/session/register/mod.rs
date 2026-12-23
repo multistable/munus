@@ -13,7 +13,10 @@
 //! it does for a runtime that fronts an agent of another protocol.
 
 pub mod front;
+mod options;
 mod stranded;
+
+pub(crate) use options::{owning, reaching};
 
 use std::num::NonZeroU32;
 use std::path::{Path as FilePath, PathBuf};
@@ -27,7 +30,7 @@ use super::file::{Reach, Session, Sessions, state_directory};
 use super::kept::says;
 use super::key::{KEY_LONGEST, Origin, key, worktree};
 use super::{Stopped, ran};
-use crate::bound::{ARGUMENT, DIRECTORY};
+use crate::bound::ARGUMENT;
 use crate::command::{nonce, options_alone};
 use crate::profile::{self, Profile};
 use crate::serve::{FILE, PORT, SPACE, Token};
@@ -145,41 +148,6 @@ fn parameters() -> Value {
         properties.extend(reaching());
     }
     schema
-}
-
-/// Returns the schemas of the options by which a leaf reaches a running server as a start does:
-/// `--data`, a development server's data directory, whose token each call reads, with `--port`;
-/// or `--server`, a served munus's URL; and `--space`, with its default.
-pub(crate) fn reaching() -> Map<String, Value> {
-    let options = json!({
-        "data": {
-            "description": "The data directory of a development server, a `munus serve` on this machine, whose token each call reads; never the token itself. Not with `--server`.",
-            "type": "string",
-            "minLength": 1,
-            "maxLength": DIRECTORY
-        },
-        "server": {
-            "description": "The URL of a served munus, `https://<host>[:<port>]`, or `http://<host>[:<port>]` on this machine or a private network, whose credential the profile names: by default `MUNUS_SERVER`, else the profile's `server`. Not with `--data` or `--port`.",
-            "type": "string",
-            "minLength": 1,
-            "maxLength": ARGUMENT
-        },
-        "port": {
-            "description": "A development server's port on `127.0.0.1`, with `--data`.",
-            "type": "integer",
-            "minimum": 1,
-            "maximum": u16::MAX,
-            "default": PORT
-        },
-        "space": {
-            "description": "The space the server serves: by default `MUNUS_SPACE`, else the profile's `space`, else `dev`.",
-            "type": "string",
-            "minLength": 1,
-            "maxLength": ARGUMENT,
-            "default": SPACE
-        }
-    });
-    options.as_object().cloned().unwrap_or_default()
 }
 
 /// Returns the schema of the leaf's result: the session it started.
