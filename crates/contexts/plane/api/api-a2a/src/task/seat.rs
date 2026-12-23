@@ -144,8 +144,8 @@ mod tests {
     /// Expected behavior:
     /// - the error's metadata carries the reason alone, no `line` and no `until`;
     /// - its message is the reason's message and fix, which never says that no wait does;
-    /// - for the rate and the burst it says to wait until the window holds fewer messages, and names
-    ///   `until` only where it is given; for the pair it says to send again once the pair's window
+    /// - for the rate and the burst it says to make the act again once the window holds fewer
+    ///   messages, and names `until` only where it is given; for the pair it says to send again once the pair's window
     ///   holds fewer exchanges, and names `until` only to say that none is given.
     #[test]
     fn a_rate_refusal_over_a2a_promises_nothing_its_error_does_not_carry() {
@@ -156,7 +156,7 @@ mod tests {
                 Reason::Rate,
                 "2/1h",
                 Some(3_600_u64),
-                "Wait until",
+                "Make the act again once",
                 given,
             ),
             (
@@ -164,7 +164,7 @@ mod tests {
                 Reason::Burst,
                 "2/1h",
                 Some(3_600),
-                "Wait until",
+                "Make the act again once",
                 given,
             ),
             (
