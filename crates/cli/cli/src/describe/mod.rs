@@ -13,11 +13,13 @@
 //! [`ARGUMENT`](crate::bound::ARGUMENT) characters, which its declaration
 //! states, so that the reader refuses a longer one before any search.
 
+mod kind;
 mod lookup;
 
 use std::num::NonZeroU32;
 
-use lookup::{Kind, listing, lookup, nearest_names};
+use kind::Kind;
+use lookup::{listing, lookup, nearest_names};
 use serde_json::{Map, Value, json};
 use wire::{
     Description, Effect, Leaf, NextAction, Outcome, Path, Reason, Refusal, Text, TreeEntry,
