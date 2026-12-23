@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The events of a development server's log: each a fixed name, under the
-//! key `event`, and fields of ids, counts and states, never a message's
-//! content. A failure's note is the program's own words of what failed, which
+//! key `event`, its level, under `level` (`event/level.rs`), and fields of
+//! ids, counts and states, never a message's content. A failure's note is the program's own words of what failed, which
 //! no answer carries, so that the log is where a fault is read. A failure that
 //! comes again is said once, then by how many times it came again
 //! (`repeated`), and lines the log had no room for by their count
@@ -16,18 +16,13 @@
 //! the form of every line the program writes, and its rendering is made from
 //! that value alone, by the one renderer.
 
-use serde_json::{Map, Value, json};
-use wire::{Outcome, Output, Text};
-
-use super::PATH;
-use super::settings::Issuer;
-use crate::Error;
-
 mod bell;
 mod charter;
 mod failed;
 mod front;
 mod landed;
+mod level;
+mod line;
 mod ready;
 mod why;
 
@@ -36,6 +31,7 @@ pub use charter::{Applied, Change, Limit, LimitApplied};
 pub use failed::{Failed, Failure};
 pub use front::{FrontReady, FrontThrough};
 pub use landed::{ActLanded, TaskEnded};
+pub use level::Level;
 pub use ready::Ready;
 pub use why::Why;
 
@@ -73,8 +69,8 @@ pub enum Event {
     /// `charter.unread`.
     LimitsUnread(String),
     /// An issuer the start trusts that is named with no `org`, by its prefix: its tokens are taken
-    /// as a workload's, unheld to [`Issuer::UNCHECKED`], which the event names: `issuer.unchecked`,
-    /// once at the start.
+    /// as a workload's, unheld to [`Issuer::UNCHECKED`](super::settings::Issuer::UNCHECKED), which
+    /// the event names: `issuer.unchecked`, once at the start.
     IssuerUnchecked(String),
     /// The courier's loop, or its pass of a space, failed, and the loop goes on or starts again:
     /// `courier.failed`.
@@ -180,87 +176,6 @@ impl Event {
             Self::FrontStopped(_) => "front.stopped",
         }
     }
-
-    /// Returns the event as a value: its name under `event`, then its fields, in their order.
-    #[must_use]
-    pub fn value(&self) -> Map<String, Value> {
-        let mut value = Map::new();
-        value.insert("event".to_owned(), json!(self.name()));
-        match self {
-            Self::Ready(ready) => ready.fields(&mut value),
-            Self::CharterApplied(applied) => {
-                value.insert("role".to_owned(), json!(applied.role));
-                value.insert("change".to_owned(), json!(applied.change.name()));
-                value.insert("id".to_owned(), json!(applied.id));
-            }
-            Self::CharterExtra(role) => {
-                value.insert("role".to_owned(), json!(role));
-            }
-            Self::LimitApplied(applied) => {
-                value.insert("limit".to_owned(), json!(applied.limit.line));
-                value.insert("value".to_owned(), json!(applied.limit.value));
-                value.insert("change".to_owned(), json!(applied.change.name()));
-                value.insert("id".to_owned(), json!(applied.id));
-            }
-            Self::LimitExtra(limit) => {
-                value.insert("limit".to_owned(), json!(limit.line));
-                value.insert("value".to_owned(), json!(limit.value));
-            }
-            Self::LimitsUnread(cause) => {
-                value.insert("cause".to_owned(), json!(cause));
-                value.insert("note".to_owned(), json!(UNREAD));
-            }
-            Self::IssuerUnchecked(prefix) => {
-                value.insert("prefix".to_owned(), json!(prefix));
-                value.insert("unchecked".to_owned(), json!(Issuer::UNCHECKED));
-            }
-            Self::CourierFailed(failed)
-            | Self::CourierHeld(failed)
-            | Self::FollowerFailed(failed)
-            | Self::TellerFailed(failed)
-            | Self::BellRefused(failed)
-            | Self::WakeRefused(failed)
-            | Self::CallFailed(failed)
-            | Self::CallerUnseated(failed) => failed.fields("space", &mut value),
-            Self::BellUnanswered(unanswered) => unanswered.fields(&mut value),
-            Self::ActLanded(landed) => landed.fields(&mut value),
-            Self::TaskEnded(ended) => ended.fields(&mut value),
-            Self::Dropped(lines) => {
-                value.insert("lines".to_owned(), json!(lines.to_string()));
-            }
-            Self::Stopped(why) | Self::FrontStopped(why) => {
-                value.insert("why".to_owned(), json!(why.name()));
-            }
-            Self::FrontReady(ready) => ready.fields(&mut value),
-            Self::FrontFailed(failed) => failed.fields("seat", &mut value),
-            Self::FrontThrough(through) => through.fields(&mut value),
-        }
-        value
-    }
-
-    /// Returns the event's line, without its end: its value in the wire's written form, as the
-    /// wire writes an output's result.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Json`] when the wire does not write the value, a fault of the program.
-    pub fn line(&self) -> Result<String, Error> {
-        let value = Value::Object(self.value());
-        let carrier = Output::new(
-            Text::new(PATH)?,
-            Outcome::Result {
-                args: Map::new(),
-                result: value,
-            },
-            Vec::new(),
-        )?;
-        let line = carrier.line()?;
-        let before = format!(r#"{{"ok":true,"command":"{PATH}","args":{{}},"result":"#);
-        line.strip_prefix(&before)
-            .and_then(|rest| rest.strip_suffix(r#","next_actions":[]}"#))
-            .map(str::to_owned)
-            .ok_or(Error::Json)
-    }
 }
 
 #[cfg(test)]
@@ -285,31 +200,48 @@ mod tests {
         }
     }
 
-    /// Each event's name is its own and in the one list, in the order of the sum.
-    ///
-    /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
-    /// start of a line with no option and a token that the test gives, a role of the charter
-    /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
-    /// which share the two names of a role's, lines of the charter the store's could not be read
-    /// for, an issuer named with no `org`, a courier's failure, what
-    /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a bell with no reply, a wake's call
-    /// refused before it left, a call's failure, a caller with no address to act as, an act landed,
-    /// a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
-    /// let through and a front's stop.
-    ///
-    /// Expected behavior:
-    /// - their names, each at its first place, are `Event::NAMES`, in order;
-    /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
-    ///   `charter.unread`, `issuer.unchecked`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
-    ///   `bell.refused`, `bell.unanswered`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
-    ///   `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
-    ///   `front.through` and `front.stopped`, none twice.
-    #[test]
-    fn each_event_s_name_is_its_own_and_in_the_one_list() {
+    /// How many members the sum has: the places [`place`] gives run from 0 to one below it.
+    const MEMBERS: usize = 24;
+
+    /// Returns the place of `event`'s member in the order of the sum, by a match with no wildcard:
+    /// a member added to the sum does not compile until it has a place here, the next one, which
+    /// [`MEMBERS`] then counts and [`each`] must hold.
+    const fn place(event: &Event) -> usize {
+        match event {
+            Event::Ready(_) => 0,
+            Event::CharterApplied(_) => 1,
+            Event::CharterExtra(_) => 2,
+            Event::LimitApplied(_) => 3,
+            Event::LimitExtra(_) => 4,
+            Event::LimitsUnread(_) => 5,
+            Event::IssuerUnchecked(_) => 6,
+            Event::CourierFailed(_) => 7,
+            Event::CourierHeld(_) => 8,
+            Event::FollowerFailed(_) => 9,
+            Event::TellerFailed(_) => 10,
+            Event::BellRefused(_) => 11,
+            Event::BellUnanswered(_) => 12,
+            Event::WakeRefused(_) => 13,
+            Event::CallFailed(_) => 14,
+            Event::CallerUnseated(_) => 15,
+            Event::ActLanded(_) => 16,
+            Event::TaskEnded(_) => 17,
+            Event::Dropped(_) => 18,
+            Event::Stopped(_) => 19,
+            Event::FrontReady(_) => 20,
+            Event::FrontFailed(_) => 21,
+            Event::FrontThrough(_) => 22,
+            Event::FrontStopped(_) => 23,
+        }
+    }
+
+    /// Returns one event of each member of the sum, in its order, as the scenario of
+    /// `each_event_s_name_is_its_own_and_in_the_one_list` says them.
+    pub(super) fn each() -> [Event; MEMBERS] {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
         let serve = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
         let translator = failed("agent/translator", Failure::Refused, "task-1: failed");
-        let each = [
+        [
             Event::Ready(Ready::new(&serve, 7117, Some(7118))),
             Event::CharterApplied(Applied {
                 role: "agent".to_owned(),
@@ -351,7 +283,45 @@ mod tests {
                 note: "task-1: munus took its question, which a limit had held back".to_owned(),
             }),
             Event::FrontStopped(Why::Terminated),
-        ];
+        ]
+    }
+
+    /// The one list of events holds each member of the sum once, in the order of the sum.
+    ///
+    /// Scenario: the place of each event of the one list, as the match over every member gives it.
+    ///
+    /// Expected behavior:
+    /// - the places are, in order, every place from 0 to one below the count of members, none
+    ///   twice: no member is missing, none is there twice, none out of order.
+    #[test]
+    fn the_one_list_holds_each_member_of_the_sum_once_in_its_order() {
+        let places: Vec<usize> = each().iter().map(place).collect();
+
+        assert_eq!(places, (0..MEMBERS).collect::<Vec<_>>());
+    }
+
+    /// Each event's name is its own and in the one list, in the order of the sum.
+    ///
+    /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
+    /// start of a line with no option and a token that the test gives, a role of the charter
+    /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
+    /// which share the two names of a role's, lines of the charter the store's could not be read
+    /// for, an issuer named with no `org`, a courier's failure, what
+    /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a bell with no reply, a wake's call
+    /// refused before it left, a call's failure, a caller with no address to act as, an act landed,
+    /// a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
+    /// let through and a front's stop.
+    ///
+    /// Expected behavior:
+    /// - their names, each at its first place, are `Event::NAMES`, in order;
+    /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
+    ///   `charter.unread`, `issuer.unchecked`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
+    ///   `bell.refused`, `bell.unanswered`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
+    ///   `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
+    ///   `front.through` and `front.stopped`, none twice.
+    #[test]
+    fn each_event_s_name_is_its_own_and_in_the_one_list() {
+        let each = each();
         let mut names: Vec<&str> = Vec::new();
         for name in each.iter().map(Event::name) {
             if !names.contains(&name) {
@@ -409,11 +379,11 @@ mod tests {
         let stopped = Event::Stopped(Why::Interrupted);
         assert_eq!(
             courier.line().unwrap(),
-            r#"{"event":"courier.failed","space":"a\u2028b\u009b","kind":"not_built","note":"a \"step\" not built"}"#
+            r#"{"event":"courier.failed","level":"info","space":"a\u2028b\u009b","kind":"not_built","note":"a \"step\" not built"}"#
         );
         assert_eq!(
             stopped.line().unwrap(),
-            r#"{"event":"server.stopped","why":"interrupted"}"#
+            r#"{"event":"server.stopped","level":"info","why":"interrupted"}"#
         );
         for event in [courier, stopped] {
             let read: serde_json::Value = serde_json::from_str(&event.line().unwrap()).unwrap();
@@ -449,9 +419,9 @@ mod tests {
         assert_eq!(
             lines,
             [
-                r#"{"event":"follower.failed","space":"dev","kind":"store","note":"unavailable"}"#,
-                r#"{"event":"follower.failed","space":"dev","kind":"store","note":"unavailable","repeated":"18446744073709551615"}"#,
-                r#"{"event":"log.dropped","lines":"7"}"#,
+                r#"{"event":"follower.failed","level":"info","space":"dev","kind":"store","note":"unavailable"}"#,
+                r#"{"event":"follower.failed","level":"info","space":"dev","kind":"store","note":"unavailable","repeated":"18446744073709551615"}"#,
+                r#"{"event":"log.dropped","level":"info","lines":"7"}"#,
             ]
         );
     }

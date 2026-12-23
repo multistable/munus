@@ -52,7 +52,7 @@ fn told(running: &Running, count: usize) -> Vec<Value> {
 fn declared(role: &str, digest: &Value) -> Value {
     let digits = digest.as_str().unwrap().strip_prefix("sha256:").unwrap();
     json!({
-        "event": "charter.applied",
+        "event": "charter.applied", "level": "info",
         "role": role,
         "change": "declared",
         "id": format!("charter:{digits}:{role}:0"),
@@ -61,7 +61,7 @@ fn declared(role: &str, digest: &Value) -> Value {
 
 /// Returns the line of `charter.extra` that names `role`.
 fn extra(role: &str) -> Value {
-    json!({ "event": "charter.extra", "role": role })
+    json!({ "event": "charter.extra", "level": "info", "role": role })
 }
 
 /// Returns the reason and the details of the refusal `answered` came to, panicking where it was

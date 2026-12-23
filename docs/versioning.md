@@ -39,6 +39,7 @@ What is not on this list promises nothing.
 | `munus-client (Python)` | the Python client, the project `munus-client` on PyPI | stable |
 | `munus-client (TypeScript)` | the TypeScript client, the package `@munus/client` on npm | stable |
 | `store` | the form a server keeps its store in, embedded or on Postgres: its tables, and what the plane wrote in them | stable |
+| `log` | the lines a server writes once it listens, and a front's: each event's name, its fields and its `level`; [what its log says](install.md#read-what-happened) says what each level means and which names are `error` | stable |
 | `a2a` | [A2A over munus](a2a.md): the paths, what a card and a task say, and the address a caller acts as; its extensions change by [their own rule](a2a.md#extensions) | preview |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
 | `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |

@@ -1,4 +1,5 @@
 server.ready
+  level: info
   mode: development
   warning: DEVELOPMENT MODE: never expose this server
   api: http://127.0.0.1:PORT
@@ -16,4 +17,5 @@ server.ready
     munus rule agent --data FOLDER/kept --port PORT --space kit --owner owner --eligible any --scope key
       Until the owner rules so, only the first key to start a session is admitted to `agent`: run this before a second key starts. This development server takes each caller's word, so anyone who can read its token is admitted
 server.stopped
+  level: info
   why: terminated

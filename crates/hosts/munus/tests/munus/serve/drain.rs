@@ -94,7 +94,7 @@ fn a_terminated_server_fails_readiness_first_and_answers_its_call_in_flight() {
     assert!(answer.contains(r#""waited":"not_ended""#), "{answer}");
     assert_eq!(
         out.lines().last(),
-        Some(r#"{"event":"server.stopped","why":"terminated"}"#)
+        Some(r#"{"event":"server.stopped","level":"info","why":"terminated"}"#)
     );
     assert_eq!(ended.and_then(|status| status.code()), Some(0));
     assert!(TcpStream::connect(address).is_err());

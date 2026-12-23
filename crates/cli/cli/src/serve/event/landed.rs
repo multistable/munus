@@ -194,10 +194,10 @@ pub(super) mod tests {
         assert_eq!(
             lines,
             [
-                r#"{"event":"act.landed","space":"dev","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","revision":"4","as":"agent","to":["agent"],"opened":["task-1"]}"#,
-                r#"{"event":"act.landed","space":"dev","act":"end","revision":"18446744073709551615"}"#,
-                r#"{"event":"task.ended","space":"dev","task":"task-1","ending":"completed","detail":"answer","revision":"7","seconds":"90"}"#,
-                r#"{"event":"task.ended","space":"dev","task":"task-1","ending":"expired","revision":"7","seconds":"90"}"#,
+                r#"{"event":"act.landed","level":"info","space":"dev","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","revision":"4","as":"agent","to":["agent"],"opened":["task-1"]}"#,
+                r#"{"event":"act.landed","level":"info","space":"dev","act":"end","revision":"18446744073709551615"}"#,
+                r#"{"event":"task.ended","level":"info","space":"dev","task":"task-1","ending":"completed","detail":"answer","revision":"7","seconds":"90"}"#,
+                r#"{"event":"task.ended","level":"info","space":"dev","task":"task-1","ending":"expired","revision":"7","seconds":"90"}"#,
             ]
         );
     }
