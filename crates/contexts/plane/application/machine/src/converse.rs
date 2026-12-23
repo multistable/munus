@@ -153,12 +153,14 @@ impl Asking<'_> {
     /// # Errors
     ///
     /// [`Halt::Moved`] where they are not; not built, where the first read's era is not the
-    /// anchor's, the store having been restored.
+    /// anchor's, the store having been restored under this machine, which serves it no more until
+    /// a start records the restore (`Machine::restored`).
     pub(crate) fn pin(&mut self, era: Era, head: Bookmark) -> Result<(), Halt> {
         match self.pinned {
             None if era != self.anchored.era => Err(Halt::Failed(Failed::NotBuilt(format!(
-                "the store reads at the era {}, and the anchor holds {}: the space was restored, \
-                 and the machine has not built a restore's own entry",
+                "the store reads at the era {}, and the anchor holds {}: the space was restored \
+                 under this machine, which serves it no more: restart it, and its start records \
+                 the restore",
                 era.0, self.anchored.era.0
             )))),
             None => {

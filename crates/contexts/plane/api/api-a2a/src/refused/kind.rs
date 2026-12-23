@@ -270,6 +270,8 @@ pub(crate) const ROWS: [(Kind, &[Reason]); 13] = [
             Reason::SchemaLocked,
             Reason::DatabaseRefused,
             Reason::AnchorUnmatched,
+            Reason::AnchorBehind,
+            Reason::EraBehind,
             Reason::CharterRefused,
             Reason::LimitRefused,
             Reason::NoServer,

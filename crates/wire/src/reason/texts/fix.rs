@@ -146,6 +146,8 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::SchemaLocked => start::SCHEMA_LOCKED_FIX,
         Reason::DatabaseRefused => start::DATABASE_REFUSED_FIX,
         Reason::AnchorUnmatched => start::ANCHOR_UNMATCHED_FIX,
+        Reason::AnchorBehind => start::ANCHOR_BEHIND_FIX,
+        Reason::EraBehind => start::ERA_BEHIND_FIX,
         Reason::CharterRefused => start::CHARTER_REFUSED_FIX,
         Reason::LimitRefused => start::LIMIT_REFUSED_FIX,
         Reason::Rate => guards::RATE_FIX,

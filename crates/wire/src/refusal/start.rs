@@ -4,14 +4,15 @@
 //! and of those `munus migrate` shares with it, of the store's database.
 //!
 //! Each but the settings', `store_untrusted`, `schema_unmigrated`, `schema_locked`,
-//! `database_refused`, `anchor_unmatched` and `charter_refused` declares no key: what the start
-//! met is the program's note to say, in its own words, and each fix is the one change that clears
-//! every case of its reason. A refused setting declares which, where its value came from and the change it needs,
-//! since each setting has a change of its own; a store that is not trusted, or whose database
-//! refuses, declares what the store found, since its causes need each its own change; an
-//! unmigrated schema declares the version it holds and the one read; a locked one, the schema and
-//! how long the migration waited for its lock; a charter that could not stand, the role and what
-//! kept it from standing.
+//! `database_refused`, `anchor_unmatched`, `anchor_behind`, `era_behind` and `charter_refused`
+//! declares no key: what the start met is the program's note to say, in its own words, and each
+//! fix is the one change that clears every case of its reason. A refused setting declares which,
+//! where its value came from and the change it needs, since each setting has a change of its own;
+//! a store that is not trusted, or whose database refuses, declares what the store found, since
+//! its causes need each its own change; an unmigrated schema declares the version it holds and the
+//! one read; a locked one, the schema and how long the migration waited for its lock; a charter
+//! that could not stand, the role and what kept it from standing; an anchor behind its store, the
+//! store's head and what the anchor holds; and a store behind its anchor's era, both eras.
 
 use crate::{Reason, Refusal, Text};
 
@@ -231,6 +232,49 @@ impl Refusal {
     #[must_use]
     pub fn anchor_unmatched(space: &Text, data: &Text) -> Self {
         Self::new(Reason::AnchorUnmatched, &[space, data])
+    }
+
+    /// Returns the refusal of a start whose store holds entries past what its anchor holds; it
+    /// declares `space`, the store's head by `head_generation` and `head_revision`, and the
+    /// anchor's generation and highest revision issued by `anchor_generation` and
+    /// `anchor_issued`, each a whole number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let number = |number: &str| Text::new(number);
+    /// let (head, anchor) = ((number("1")?, number("41")?), (number("1")?, number("0")?));
+    /// let refusal = Refusal::anchor_behind(&Text::new("dev")?, (&head.0, &head.1), (&anchor.0, &anchor.1));
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["head_revision"], "41");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn anchor_behind(space: &Text, head: (&Text, &Text), anchor: (&Text, &Text)) -> Self {
+        Self::new(
+            Reason::AnchorBehind,
+            &[space, head.0, head.1, anchor.0, anchor.1],
+        )
+    }
+
+    /// Returns the refusal of a start whose store is at an era before its anchor's; it declares
+    /// `store` and `anchor`, each era a whole number.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Refusal, Text};
+    ///
+    /// let refusal = Refusal::era_behind(&Text::new("1")?, &Text::new("2")?);
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["anchor"], "2");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn era_behind(store: &Text, anchor: &Text) -> Self {
+        Self::new(Reason::EraBehind, &[store, anchor])
     }
 
     /// Returns the refusal of a start whose `charter.roles` declares a role that could not be

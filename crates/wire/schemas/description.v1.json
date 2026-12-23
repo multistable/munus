@@ -2284,6 +2284,44 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "anchor_behind"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "era_behind"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              }
+            }
+          }
         }
       ]
     },
@@ -2885,6 +2923,16 @@
           "type": "string",
           "const": "server_not_plain",
           "description": "The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server."
+        },
+        {
+          "type": "string",
+          "const": "anchor_behind",
+          "description": "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start."
+        },
+        {
+          "type": "string",
+          "const": "era_behind",
+          "description": "The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."
@@ -5514,6 +5562,59 @@
                 "required": [
                   "key",
                   "server"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "anchor_behind"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "required": [
+                  "space",
+                  "head_generation",
+                  "head_revision",
+                  "anchor_generation",
+                  "anchor_issued"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "const": "era_behind"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "const": "generic"
+              },
+              "details": {
+                "required": [
+                  "store",
+                  "anchor"
                 ]
               }
             }

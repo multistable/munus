@@ -119,6 +119,8 @@ export type Reason =
   | "plan_ended"
   | "server_untrusted"
   | "server_not_plain"
+  | "anchor_behind"
+  | "era_behind"
   | (string & {});
 
 /** What the registry says of a reason: its code, its message, its fix, and its details' keys. */
@@ -904,6 +906,20 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     message: "The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.",
     fix: "Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
     details: ["key", "server"],
+    also: [],
+  },
+  anchor_behind: {
+    code: "generic",
+    message: "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.",
+    fix: "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.",
+    details: ["space", "head_generation", "head_revision", "anchor_generation", "anchor_issued"],
+    also: [],
+  },
+  era_behind: {
+    code: "generic",
+    message: "The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start.",
+    fix: "Put back the store that stood beside this anchor when it last served, and start again; a copy taken before the last restore comes back only through the store's own restore, never by hand.",
+    details: ["store", "anchor"],
     also: [],
   },
 };

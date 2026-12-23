@@ -178,6 +178,18 @@ impl World {
         &self.anchor
     }
 
+    /// A backup of the store as it stands, kept in memory, which [`World::put_back`] restores.
+    pub fn backed_up(&self) -> Kept {
+        let mut kept = Kept::default();
+        answered(self.place.open().unwrap().backup(&mut kept)).unwrap();
+        kept
+    }
+
+    /// Restores `kept` through the store's port under `era`, with no start after it.
+    pub fn put_back(&self, mut kept: Kept, era: u64) {
+        answered(self.place.open().unwrap().restore(&mut kept, Era(era))).unwrap();
+    }
+
     /// Backs the store up and restores it at once under `era`, as an operator would after a loss.
     pub fn restored(&self, era: u64) {
         self.restorer(era)();

@@ -812,6 +812,20 @@ REASONS: dict[str, Reason] = {
         "Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
         ("key", "server"),
     ),
+    "anchor_behind": Reason(
+        "anchor_behind",
+        "generic",
+        "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.",
+        "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.",
+        ("space", "head_generation", "head_revision", "anchor_generation", "anchor_issued"),
+    ),
+    "era_behind": Reason(
+        "era_behind",
+        "generic",
+        "The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start.",
+        "Put back the store that stood beside this anchor when it last served, and start again; a copy taken before the last restore comes back only through the store's own restore, never by hand.",
+        ("store", "anchor"),
+    ),
 }
 
 
@@ -1469,6 +1483,18 @@ class ServerNotPlain(Refused):
     reason = "server_not_plain"
 
 
+class AnchorBehind(Refused):
+    """`anchor_behind`: The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start."""
+
+    reason = "anchor_behind"
+
+
+class EraBehind(Refused):
+    """`era_behind`: The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start."""
+
+    reason = "era_behind"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1580,4 +1606,6 @@ REFUSALS: dict[str, type[Refused]] = {
     "plan_ended": PlanEnded,
     "server_untrusted": ServerUntrusted,
     "server_not_plain": ServerNotPlain,
+    "anchor_behind": AnchorBehind,
+    "era_behind": EraBehind,
 }

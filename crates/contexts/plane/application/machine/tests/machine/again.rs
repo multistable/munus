@@ -343,14 +343,15 @@ fn an_act_with_one_made_fact_held_fails_as_the_store_s_refusal_whichever_it_is()
     }
 }
 
-/// A store restored under another era than the anchor's stops each act and each read as not
-/// built, and writes nothing: the restore's own entry is not built.
+/// A store restored under a machine that serves it, at another era than the anchor's, stops each
+/// act and each read of that machine as not built, and writes nothing: the machine serves it no
+/// more, and its next start records the restore.
 ///
-/// Scenario: the store is backed up and restored at once under the era 5, the anchor holding 0;
-/// then `ana` sends `status?` to `agent/bo`, and `bo` reads his seat.
+/// Scenario: the store is backed up and restored at once under the era 5, the anchor holding 0,
+/// with no start between; then `ana` sends `status?` to `agent/bo`, and `bo` reads his seat.
 ///
 /// Expected behavior:
-/// - each stops as not built, naming both eras;
+/// - each stops as not built, naming both eras and saying to restart the machine;
 /// - the ledger reads as before.
 #[test]
 fn a_store_restored_under_another_era_stops_as_not_built() {
@@ -362,8 +363,8 @@ fn a_store_restored_under_another_era_stops_as_not_built() {
     let seen = world.read("bo", agent("bo"), Thing::Seat(agent("bo")));
 
     let stopped = Failed::NotBuilt(
-        "the store reads at the era 5, and the anchor holds 0: the space was restored, and the \
-         machine has not built a restore's own entry"
+        "the store reads at the era 5, and the anchor holds 0: the space was restored under this \
+         machine, which serves it no more: restart it, and its start records the restore"
             .to_owned(),
     );
     assert_eq!(sent, Err(stopped.clone()));

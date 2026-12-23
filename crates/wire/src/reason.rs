@@ -261,6 +261,10 @@ pub enum Reason {
     ServerUntrusted,
     /// The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.
     ServerNotPlain,
+    /// The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.
+    AnchorBehind,
+    /// The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start.
+    EraBehind,
 }
 
 impl Reason {
@@ -382,6 +386,8 @@ impl Reason {
         Self::PlanEnded,
         Self::ServerUntrusted,
         Self::ServerNotPlain,
+        Self::AnchorBehind,
+        Self::EraBehind,
     ];
 }
 

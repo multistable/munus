@@ -8,7 +8,7 @@ mod anchor;
 mod session;
 
 use self::also::ALSO;
-use self::anchor::ANCHOR_UNMATCHED;
+use self::anchor::{ANCHOR_BEHIND, ANCHOR_UNMATCHED, ERA_BEHIND};
 use self::session::SERVER_NOT_PLAIN;
 use super::Reason;
 use crate::Code;
@@ -232,6 +232,8 @@ impl Reason {
             | Self::SchemaUnmigrated
             | Self::DatabaseRefused
             | Self::AnchorUnmatched
+            | Self::AnchorBehind
+            | Self::EraBehind
             | Self::CharterRefused
             | Self::LimitRefused
             | Self::CredentialUnusable
@@ -401,6 +403,8 @@ impl Reason {
             Self::SchemaLocked => SCHEMA_LOCKED,
             Self::DatabaseRefused => DATABASE_REFUSED,
             Self::AnchorUnmatched => ANCHOR_UNMATCHED,
+            Self::AnchorBehind => ANCHOR_BEHIND,
+            Self::EraBehind => ERA_BEHIND,
             Self::Chartered => CHARTERED,
             Self::LimitChartered => LIMIT_CHARTERED,
             Self::CharterRefused => CHARTER_REFUSED,

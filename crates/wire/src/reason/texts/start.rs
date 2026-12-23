@@ -70,6 +70,18 @@ pub(super) const ANCHOR_UNMATCHED_MESSAGE: &str = "The anchor in the start's dat
 pub(super) const ANCHOR_UNMATCHED: &str = "The volume that held `store.data` was lost, emptied or replaced, or `store.data` names another directory than the one that kept this store's anchor, while the store's schema still holds the steps the space served. The start never makes an anchor beside a store that has served, since it could issue a revision twice.";
 /// What `anchor_unmatched` asks.
 pub(super) const ANCHOR_UNMATCHED_FIX: &str = "Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.";
+/// What `anchor_behind` says.
+pub(super) const ANCHOR_BEHIND_MESSAGE: &str = "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.";
+/// The usual causes of `anchor_behind`.
+pub(super) const ANCHOR_BEHIND: &str = "The anchor beside the store, the file `anchor` of the data directory or of `store.data`, was put back from a copy older than the store's last steps, or is another store's. The store's head, which the details give, is past the anchor's highest revision issued or at a generation past the anchor's, so a start on them could issue a revision twice. Nothing was written to the store or to the anchor.";
+/// What `anchor_behind` asks.
+pub(super) const ANCHOR_BEHIND_FIX: &str = "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.";
+/// What `era_behind` says.
+pub(super) const ERA_BEHIND_MESSAGE: &str = "The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start.";
+/// The usual causes of `era_behind`.
+pub(super) const ERA_BEHIND: &str = "Each restore through the store's own port begins an era, and the next start moves the anchor to it. The store is at an earlier era than its anchor, as the details give them: a copy taken before the last restore was put back by hand, as files or by the database's own tools, and serving it would serve a generation that the restore ended. Nothing was written to the store or to the anchor.";
+/// What `era_behind` asks.
+pub(super) const ERA_BEHIND_FIX: &str = "Put back the store that stood beside this anchor when it last served, and start again; a copy taken before the last restore comes back only through the store's own restore, never by hand.";
 
 /// What `store_ahead` says.
 pub(super) const STORE_AHEAD_MESSAGE: &str =
