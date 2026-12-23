@@ -3,11 +3,12 @@
 //! then the deadlines of tasks, each the plane's own entry, the same as an act records of what
 //! falls due on its way; the order of each kind; its rounds; every reaction it has not built, which
 //! stops the whole pass; and the door's clauses of time, its retries and a reply that comes too
-//! late.
+//! late; and the reaction to a restore, a decider of its own (`restore`).
 
 mod doors;
 mod expired;
 mod holds;
+mod restore;
 mod stops;
 mod tasks;
 mod wakes;
