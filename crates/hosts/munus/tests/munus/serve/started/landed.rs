@@ -79,8 +79,9 @@ fn send(id: &str, to: &str, more: &str, text: &str) -> wire::Act {
 /// - the log says, asserted whole, each line of the space `dev`: the rule as `owner`, the two takes
 ///   of a seat with the hold each began, the send to the role `agent` with the task it opened, the
 ///   take of the task, the answer, each id a client gave by its digest, and the plane's `end`, with
-///   no id; with the revisions 1 to 7; then `task.ended`, the task completed by its answer after 90
-///   seconds at the revision of the `end`;
+///   no id; with the revisions 1 to 7; the send, the take of the task, the answer and the `end` on
+///   `task-1`, the rule and the takes of a seat on none; then `task.ended`, the task completed by
+///   its answer after 90 seconds at the revision of the `end`;
 /// - the pull, which is no act, has no line;
 /// - the marked text is nowhere in what the server wrote, and no line of the ledger's holds the
 ///   owner's name.
@@ -114,7 +115,7 @@ fn an_exchange_is_said_a_line_an_act_and_its_ending_once_with_no_word_of_a_calle
     answerer.act(&dev(), &act(&answer)).unwrap();
     let status = running.signalled("TERM");
 
-    let agent = json!({ "as": "agent" });
+    let on = json!({ "as": "agent", "task": "task-1" });
     let held = |hold: &str| json!({ "as": "agent", "opened": [hold] });
     let expected = [
         line("rule", Some("o1"), 1, &json!({ "as": "owner" })),
@@ -124,11 +125,16 @@ fn an_exchange_is_said_a_line_an_act_and_its_ending_once_with_no_word_of_a_calle
             "send",
             Some(&asked),
             4,
-            &json!({ "as": "agent", "to": ["agent"], "opened": ["task-1"] }),
+            &json!({ "as": "agent", "task": "task-1", "to": ["agent"], "opened": ["task-1"] }),
         ),
-        line("take", Some(&format!("b1-{MARKED}")), 5, &held("task-1")),
-        line("answer", Some(&format!("b2-{MARKED}")), 6, &agent),
-        line("end", None, 7, &json!({})),
+        line(
+            "take",
+            Some(&format!("b1-{MARKED}")),
+            5,
+            &json!({ "as": "agent", "task": "task-1", "opened": ["task-1"] }),
+        ),
+        line("answer", Some(&format!("b2-{MARKED}")), 6, &on),
+        line("end", None, 7, &json!({ "task": "task-1" })),
         json!({
             "event": "task.ended", "level": "info", "space": "dev", "task": "task-1", "ending": "completed",
             "detail": "answer", "revision": "7", "seconds": "90",
@@ -259,8 +265,8 @@ fn a_task_whose_deadline_passes_is_said_to_have_expired_once() {
 ///
 /// Expected behavior:
 /// - the task is rung and taken;
-/// - the log's last three lines about the ledger are, asserted whole, ana's send, the plane's
-///   `hand`, with no id, and the door's take as `review` of `task-1`, with no id;
+/// - the log's last three lines about the ledger are, asserted whole, each on `task-1`: ana's send,
+///   the plane's `hand`, with no id, and the door's take as `review` of `task-1`, with no id;
 /// - no line holds `carla` or `mendes`, nor the digest of the id the plane derived for the hand or
 ///   for the door's take.
 #[test]
@@ -294,11 +300,11 @@ fn a_task_a_door_takes_is_said_with_no_word_of_its_holder_s() {
     assert_eq!(rung, ["task-1"]);
     assert!(matches!(changed, Ok(Waited::Changed(_))), "{changed:?}");
     let said = landed(&running);
-    let to = json!({ "as": "agent", "to": ["review"], "opened": ["task-1"] });
-    let taken = json!({ "as": "review", "opened": ["task-1"] });
+    let to = json!({ "as": "agent", "task": "task-1", "to": ["review"], "opened": ["task-1"] });
+    let taken = json!({ "as": "review", "task": "task-1", "opened": ["task-1"] });
     let last = [
         line("send", Some("a1"), 5, &to),
-        line("hand", None, 6, &json!({})),
+        line("hand", None, 6, &json!({ "task": "task-1" })),
         line("take", None, 7, &taken),
     ];
     assert_eq!(said[said.len() - 3..], last, "{said:?}");

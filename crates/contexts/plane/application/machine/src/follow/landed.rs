@@ -110,24 +110,47 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
             }
             for one in &fed {
                 let entry = after(through.at(), one)?;
-                let joined = self.joined_by(&entry).await?;
-                let ended = self.ended_by(&entry).await?;
-                said(speak::landed::landed(&entry, joined.as_ref(), &ended)?);
+                let named = self.named_by(&entry).await?;
+                let joined = self.joined_by(&entry, &named).await?;
+                let landed = speak::landed::landed(
+                    &entry,
+                    on(&named),
+                    joined.as_ref(),
+                    &ended_by(&entry, &named),
+                );
+                said(landed?);
                 through.moved(one.at);
             }
         }
     }
 
-    /// Returns the message by which `entry` joined a task, where it is a send whose entry names the
-    /// task alone (§4.3), found by its act and its author, since an act's id is its author's: the
-    /// last message to join, which is the entry's where it is told at once, then the others, read
-    /// in one call, as the kernel reads them again for a send made again; none for any other entry.
-    async fn joined_by(&self, entry: &Entry) -> Result<Option<Message>, Failed> {
-        let (Act::Send, [one]) = (entry.act, entry.effects.as_slice()) else {
-            return Ok(None);
-        };
-        let facts = self.facts_by(vec![one.fact.clone()]).await?;
-        let Some(Fact::Task(task)) = facts.first() else {
+    /// Returns each fact `entry`'s effects name that the store holds, with its id, in their order,
+    /// read in one call; none, with no read, where they name none.
+    async fn named_by(&self, entry: &Entry) -> Result<Vec<(Id, Fact)>, Failed> {
+        if entry.effects.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.facts_by(
+            entry
+                .effects
+                .iter()
+                .map(|effect| effect.fact.clone())
+                .collect(),
+        )
+        .await
+    }
+
+    /// Returns the message by which `entry`, which names `named`, joined a task, where it is a send
+    /// whose entry names the task alone (§4.3), found by its act and its author, since an act's id
+    /// is its author's: the last message to join, which is the entry's where it is told at once,
+    /// then the others, read in one call, as the kernel reads them again for a send made again;
+    /// none for any other entry.
+    async fn joined_by(
+        &self,
+        entry: &Entry,
+        named: &[(Id, Fact)],
+    ) -> Result<Option<Message>, Failed> {
+        let (Act::Send, [(_, Fact::Task(task))]) = (entry.act, named) else {
             return Ok(None);
         };
         let Some((last, before)) = task::history(task).joined.split_last() else {
@@ -137,7 +160,7 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
             if ids.is_empty() {
                 continue;
             }
-            for fact in self.facts_by(ids.to_vec()).await? {
+            for (_, fact) in self.facts_by(ids.to_vec()).await? {
                 if let Fact::Message(message) = fact
                     && message.envelope.source.act == entry.id
                     && message.envelope.source.author == entry.author
@@ -149,35 +172,51 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
         Ok(None)
     }
 
-    /// Returns each task `entry` ended, in the order it names them, as it was closed (§4.5): where
-    /// the entry is the plane's `end`, or a refusal or a cancel, which ends a task by itself, with
-    /// no `end` after it. An act on a task that had ended, as an answer that came late, ends none.
-    async fn ended_by(&self, entry: &Entry) -> Result<Vec<Closed>, Failed> {
-        if !matches!(
-            entry.act,
-            Act::Refuse | Act::Cancel | Act::Reaction(Reaction::End)
-        ) {
-            return Ok(Vec::new());
-        }
-        let named = entry.effects.iter().map(|effect| effect.fact.clone());
-        let mut ended = Vec::new();
-        for fact in self.facts_by(named.collect()).await? {
-            if let Fact::Task(Task::Closed(closed)) = fact {
-                ended.push(closed);
-            }
-        }
-        Ok(ended)
-    }
-
-    /// Returns each fact of `ids` the store holds, in the order of `ids`.
-    async fn facts_by(&self, ids: Vec<Id>) -> Result<Vec<Fact>, Failed> {
+    /// Returns each fact of `ids` the store holds, with its id, in the order of `ids`.
+    async fn facts_by(&self, ids: Vec<Id>) -> Result<Vec<(Id, Fact)>, Failed> {
         let read = (self.store)
             .read(&self.setting.space, By::Facts(ids.clone()))
             .await
             .map_err(Failed::Store)?;
         (ids.iter())
             .filter_map(|id| read.rows.iter().find(|row| row.id == *id))
-            .map(|row| spell::read_fact(&row.written).map_err(|unread| Failed::Fault(unread.0)))
+            .map(|row| {
+                let fact = spell::read_fact(&row.written).map_err(|unread| Failed::Fault(unread.0));
+                fact.map(|fact| (row.id.clone(), fact))
+            })
             .collect()
     }
+}
+
+/// Returns the task an entry whose effects name `named` is on: the one task among them, where they
+/// name one; none where they name none or several.
+fn on(named: &[(Id, Fact)]) -> Option<&Id> {
+    let tasks: Vec<&Id> = (named.iter())
+        .filter_map(|(id, fact)| matches!(fact, Fact::Task(_)).then_some(id))
+        .collect();
+    match tasks.as_slice() {
+        [task] => Some(task),
+        [] | [_, _, ..] => None,
+    }
+}
+
+/// Returns each task an entry whose effects name `named` ended, in the order it names them, as it
+/// was closed (§4.5): where the entry is the plane's `end`, or a refusal or a cancel, which ends a
+/// task by itself, with no `end` after it. An act on a task that had ended, as an answer that came
+/// late, ends none.
+fn ended_by(entry: &Entry, named: &[(Id, Fact)]) -> Vec<Closed> {
+    if !matches!(
+        entry.act,
+        Act::Refuse | Act::Cancel | Act::Reaction(Reaction::End)
+    ) {
+        return Vec::new();
+    }
+    let closed = named.iter().filter_map(|(_, fact)| {
+        if let Fact::Task(Task::Closed(closed)) = fact {
+            Some(closed.clone())
+        } else {
+            None
+        }
+    });
+    closed.collect()
 }
