@@ -327,6 +327,30 @@ def test_a_task_that_was_not_set_aside_cannot_be_redriven():
     assert code(D.redrive, w, "owner", t) == "not_set_aside"
 
 
+def test_a_redrive_is_refused_by_the_tasks_state_by_power_and_by_sight():
+    """A redrive is refused for a task not set aside, for one who sees the task and has no power over it, and for a task
+    that does not exist or that its author may not see, the two alike.
+
+    Scenario: the owner declares `agent`; ana, bo and cy attend their agents' seats; ana sends bo a task, and bo takes
+    it. The owner redrives it, as no seat; ana, its sender, and bo, its holder, each as its agent's seat, redrive it; cy,
+    as `agent/cy`, redrives it; and the owner redrives `task-99`, which names nothing (§4.5; §8.1, "Whose before what";
+    §12).
+
+    Expected behavior:
+    - the owner's is refused `not_set_aside`, ana's and bo's `no_power`, and cy's and the owner's of `task-99`
+      `no_such_fact`.
+    """
+    w = S.rule(World(), "owner", "role", "agent", scope="key", eligible="any")
+    for p in ("ana", "bo", "cy"):
+        w, _ = S.take(w, p, "agent", p)
+    w, t = S.send(w, "ana", ANA, BO, "x")
+    w, _ = S.take(w, "bo", t, as_seat=BO)
+    assert [code(S.assign, w, "owner", t), code(S.assign, w, "ana", t, as_seat=ANA),
+            code(S.assign, w, "bo", t, as_seat=BO), code(S.assign, w, "cy", t, as_seat=CY),
+            code(S.assign, w, "owner", "task-99")] == ["not_set_aside", "no_power", "no_power", "no_such_fact",
+                                                       "no_such_fact"]
+
+
 def test_an_offer_of_a_seat_makes_an_entry():
     w = pool()
     n = len(w.entries)

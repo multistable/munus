@@ -20,6 +20,7 @@
 //! | `release` | none | `hold`, or `task` |
 //! | `report` | `completion`, where it is one | `task` |
 //! | `refuse` | none | `reason`, where it gives one, and `task` |
+//! | `assign`, which carries no content | none | `task` |
 //!
 //! Any other act, and any other form of these, stops as not built, naming the form it reads. A
 //! send asks for a wake by the act's `wake`, which is no field it declares (§8.4, rule 7); any
@@ -30,7 +31,7 @@
 //! hold this table to it, word for word.
 
 use kernel::acts::rule::Rule;
-use kernel::acts::{Answering, Canceling, Releasing, Stated, Taking};
+use kernel::acts::{Answering, Assigned, Canceling, Releasing, Stated, Taking};
 use kernel::saying::on::{Refuse, Report};
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::Release;
@@ -59,7 +60,7 @@ type Reading = (
 );
 
 /// Each act the machine reads from the wire, with its form and what reads it.
-const READ: [Reading; 10] = [
+const READ: [Reading; 11] = [
     (
         ActName::Rule,
         "the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; or the pair `limit` alone, a list of pairs of a line of §6.7 and its value, a text in the line's form, in the order the owner sets them",
@@ -93,6 +94,11 @@ const READ: [Reading; 10] = [
         ActName::Refuse,
         "`reason`, where it gives one, then `task`",
         refuse,
+    ),
+    (
+        ActName::Assign,
+        "the pair `task` alone, and carries no content",
+        assign,
     ),
 ];
 
@@ -308,4 +314,14 @@ fn refuse(said: &Said<'_>) -> Result<Stated, Failed> {
         task: said.fact("task")?,
         reason: said.text("reason")?.map(|reason| Name(reason.to_owned())),
     }))
+}
+
+/// Reads an `assign` of a task: the pair `task` alone, with no content, a redrive of a task set
+/// aside (§4.5), which names no taker. An offer of a seat is a form it does not read.
+fn assign(said: &Said<'_>) -> Result<Stated, Failed> {
+    said.shaped(0..=0, &["task"])?;
+    if said.content.is_some() {
+        return Err(said.unread());
+    }
+    Ok(Stated::Assign(Assigned::Task(said.fact("task")?)))
 }

@@ -23,7 +23,7 @@ pub(super) const UNDECLARED: &str = "A `take` or an `assign` names a seat of a r
 pub(super) const UNDECLARED_FIX: &str = "Give the act up, and tell the person who runs munus the role (on sends, `address`'s); the space's owner declares it: `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.";
 
 /// The usual causes of `no_power`.
-pub(super) const NO_POWER: &str = "Only the scope's owner, or the role's declarer, makes a `rule`, a `revoke` or an `assign` of that role, and only the owner sets a rule's limits; only a witness the gate names, or the owner where it names none, approves a gated act; and a cost needs power over its meter. The principal is none of these. A `rule` made as `owner` by another principal than the space's owner is refused `not_holder` first.";
+pub(super) const NO_POWER: &str = "Only the scope's owner, or the role's declarer, makes a `rule`, a `revoke` or an `assign` of that role, a redrive of a task addressed to it among them, and only the owner sets a rule's limits; only a witness the gate names, or the owner where it names none, approves a gated act; and a cost needs power over its meter. The principal is none of these. A `rule` made as `owner` by another principal than the space's owner is refused `not_holder` first.";
 
 /// What to do about `no_power`.
 pub(super) const NO_POWER_FIX: &str = "Give the act up, and tell the person who runs munus that this principal has no power to make it; the space's owner, or whoever the charter gives that power, makes it.";

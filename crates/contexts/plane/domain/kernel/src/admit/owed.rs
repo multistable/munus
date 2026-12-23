@@ -9,8 +9,7 @@ use alloc::vec::Vec;
 
 use crate::acts::Made;
 use crate::admit::due;
-use crate::admit::entry::{missed, refused, stating};
-use crate::admit::nearest::nearest;
+use crate::admit::entry::{refused, stating};
 use crate::admit::send::guarded::on_messages;
 use crate::admit::send::sight::{Seer, Thread};
 use crate::admit::task::{self, Order, fallen};
@@ -349,8 +348,9 @@ pub fn assign_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Rou
 /// Makes an `assign` of a task set aside, a redrive, and returns its verdict (§4.5, §12): the seat
 /// it is made as, attended (`not_holder`; the owner may make it as no seat); what falls due on its
 /// author's chain and on the holds that sight of the task rests on, by take, then on the task, an
-/// author whose registration ended on the way refused `not_holder` (§8.1, step 4; §8.3); then as
-/// `redrive` judges it. A redrive offers the task again, and starts both of its counts again.
+/// author whose registration ended on the way refused `not_holder` (§8.1, step 4; §8.3); a task that
+/// does not exist as one its author may not see (`no_such_fact`); then as `redrive` judges it. A
+/// redrive offers the task again, and starts both of its counts again.
 ///
 /// # Errors
 ///
@@ -395,7 +395,9 @@ pub fn assign(
         }
     };
     let mut fallen = fallen;
-    let mut found = fallen::named(id, &fallen, round)?;
+    let Some(mut found) = fallen::present(id, &fallen, round)? else {
+        return Ok(fallen.carried(refused(lapsed.unwrap_or("no_such_fact"), None)));
+    };
     if let (Some(_), Some(attending)) = (lapsed, &attending) {
         let seer = Seer {
             principal,
@@ -426,9 +428,9 @@ pub fn assign(
 /// Returns the verdict of a redrive of `found` by `author`, its entry at the place after `order`'s
 /// and what fell due on its way: by the scope's owner, as no seat or any, or by its address's
 /// role's declarer, of a task set aside (`not_set_aside`). Anyone else is refused `no_power` where
-/// it sees the task as the seat it is made as, and else as an `assign` naming a name that is no
-/// role (`undeclared`), as one naming nothing is: a stranger learns nothing of which ids name a
-/// task (§8.1, "Whose before what"; §8.3). Made as a seat, it first brings up to date the holds
+/// it sees the task as the seat it is made as, and else as one naming an id that names no fact
+/// (`no_such_fact`), as one naming nothing is: a stranger learns nothing of which ids name a task
+/// (§8.1, "Whose before what"; §8.3). Made as a seat, it first brings up to date the holds
 /// that sight of the task rests on, whoever makes it, and what falls due on them joins `fallen`: a
 /// hold past its term or lease lets nothing be seen, and its end is its author's own fact (§8.1,
 /// step 4).
@@ -473,11 +475,8 @@ fn redrive(
         None => true,
     };
     if !owns {
-        if sees {
-            return Ok(refused("no_power", None));
-        }
-        let roles = round.need::<kind::Roles>(())?;
-        return Ok(missed("undeclared", nearest(&Name(id.0.clone()), roles)));
+        let code = if sees { "no_power" } else { "no_such_fact" };
+        return Ok(refused(code, None));
     }
     let Some(redriven) = custody::redriven(found.clone(), now) else {
         return Ok(refused("not_set_aside", None));

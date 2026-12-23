@@ -303,5 +303,43 @@
         "because": "A refuse names the task it declines, and no hold."
       }
     ]
+  },
+  {
+    "act": "assign",
+    "form": "the pair `task` alone, and carries no content",
+    "valid": [
+      "{\"id\":\"d1\",\"act\":\"assign\",\"as\":\"owner\",\"declared\":[[\"task\",\"task-1\"]]}",
+      "{\"id\":\"d2\",\"act\":\"assign\",\"as\":{\"seat\":\"agent/ana\"},\"declared\":[[\"task\",\"task-7\"]]}"
+    ],
+    "invalid": [
+      {
+        "example": "{\"id\":\"d3\",\"act\":\"assign\",\"as\":\"owner\",\"declared\":[[\"task\",\"task-1\"],[\"task\",\"task-2\"]]}",
+        "because": "A name is given once."
+      },
+      {
+        "example": "{\"id\":\"d4\",\"act\":\"assign\",\"as\":\"owner\",\"declared\":[[\"task\",\"task-1\"],[\"turn\",\"none\"]]}",
+        "because": "A redrive states its task alone."
+      },
+      {
+        "example": "{\"id\":\"d5\",\"act\":\"assign\",\"as\":\"owner\",\"declared\":[\"redrive\",[\"task\",\"task-1\"]]}",
+        "because": "`redrive` is the word the plane writes in the entry; the act states its task alone."
+      },
+      {
+        "example": "{\"id\":\"d6\",\"act\":\"assign\",\"as\":\"owner\",\"declared\":[\"task-1\"]}",
+        "because": "A fact is named as the pair of its kind and its id, never by its id alone."
+      },
+      {
+        "example": "{\"id\":\"d7\",\"act\":\"assign\",\"as\":\"owner\",\"declared\":[\"review/space\",[\"to\",\"di\"]]}",
+        "because": "The plane reads an `assign` of a task by the pair `task` alone, and no offer of a seat."
+      },
+      {
+        "example": "{\"id\":\"d8\",\"act\":\"assign\",\"as\":\"owner\",\"declared\":[[\"hold\",\"hold-1\"]]}",
+        "because": "A redrive names the task it offers again, and no hold."
+      },
+      {
+        "example": "{\"id\":\"d9\",\"act\":\"assign\",\"as\":\"owner\",\"declared\":[[\"task\",\"task-1\"]],\"content\":\"again\"}",
+        "because": "A redrive carries no content."
+      }
+    ]
   }
 ]

@@ -301,11 +301,41 @@ fn an_apply_is_judged_by_the_hold_it_says_as_a_send_is() {
     assert!(matches!(live, Ok(Acted::Receipt(_))), "{live:?}");
 }
 
+/// A redrive made as a seat is judged by the hold it says, as a runtime's acts are, before power.
+///
+/// Scenario: in the space above, ana sent bo `task-1`; a newer start of bo's takes his seat, its
+/// incarnation 2; bo, who holds the task and did not declare its role, redrives it as `agent/bo`
+/// under his hold at 1, then at 2 (§3.3, rule 3; §4.5; §12).
+///
+/// Expected behavior:
+/// - under the hold at 1 it is refused `superseded`;
+/// - under it at 2 it is refused `no_power`: the hold is read, and passes.
+#[test]
+fn a_redrive_is_judged_by_the_hold_it_says() {
+    let mut world = fleet("under-redriven", 1);
+    sent(&mut world, 1);
+    assert_eq!(taken(&world, "n2", ""), Some(2));
+    let redrive = |id: &str, at: u64| {
+        bo(
+            &world,
+            (id, "assign"),
+            r#"["task","task-1"]"#,
+            &under("hold-2", at),
+        )
+    };
+
+    let former = redrive("d1", 1);
+    let live = redrive("d2", 2);
+
+    assert_eq!(former, Ok(refused(Refusal::superseded())));
+    assert_eq!(live, Ok(refused(Refusal::no_power())));
+}
+
 /// The hold an act is made under is read of no take of a seat, which presents its incarnation
 /// itself, nor of an act made as no seat: each stops as not built, and writes nothing.
 ///
 /// Scenario: in the space above, with one task of bo's: bo's take of his seat, and the owner's
-/// `rule` and cancel, made as `owner`, each saying bo's hold at the incarnation it is at.
+/// `rule`, cancel and redrive, made as `owner`, each saying bo's hold at the incarnation it is at.
 ///
 /// Expected behavior:
 /// - each stops as not built, naming `under`, and the ledger holds no more entries.
@@ -325,6 +355,7 @@ fn an_act_that_is_read_under_no_hold_stops_as_not_built() {
         bo(&world, ("u1", "take"), r#""agent/bo""#, &at),
         owner("rule", r#""agent",["eligible","any"],["scope","key"]"#),
         owner("cancel", r#"["task","task-1"]"#),
+        owner("assign", r#"["task","task-1"]"#),
     ];
 
     for answer in &answers {
