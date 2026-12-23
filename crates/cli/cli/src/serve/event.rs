@@ -6,7 +6,8 @@
 //! comes again is said once, then by how many times it came again
 //! (`repeated`), and lines the log had no room for by their count
 //! (`log.dropped`). What the ledger takes is said a line an entry
-//! (`act.landed`), and one for each task an entry ends (`task.ended`); a
+//! (`act.landed`), and one for each task an entry ends (`task.ended`); an
+//! act its plane refused, a line each (`act.refused`); a
 //! bell that got no reply, a line each, never folded (`bell.unanswered`). Each
 //! count is a whole number of 64 bits, so it is written as a string, as the
 //! wire writes one.
@@ -24,6 +25,7 @@ mod landed;
 mod level;
 mod line;
 mod ready;
+mod refused;
 mod why;
 
 pub use bell::{BellUnanswered, NoReply};
@@ -33,6 +35,7 @@ pub use front::{FrontReady, FrontThrough};
 pub use landed::{ActLanded, TaskEnded};
 pub use level::Level;
 pub use ready::Ready;
+pub use refused::ActRefused;
 pub use why::Why;
 
 /// An event of a development server's log.
@@ -99,6 +102,9 @@ pub enum Event {
     CallerUnseated(Failed),
     /// The ledger took an act, or a reaction of the plane, which is kept: `act.landed`.
     ActLanded(ActLanded),
+    /// The plane refused an act, its caller answered: `act.refused`. It is no entry of the
+    /// ledger.
+    ActRefused(ActRefused),
     /// An entry of the ledger ended a task: `task.ended`, after the entry's `act.landed`.
     TaskEnded(TaskEnded),
     /// The log had no room for this many lines, told while its reader took none, and wrote
@@ -123,7 +129,7 @@ pub const UNREAD: &str = "the lines of `charter.limits` the store holds and thes
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 22] = [
+    pub const NAMES: [&'static str; 23] = [
         "server.ready",
         "charter.applied",
         "charter.extra",
@@ -139,6 +145,7 @@ impl Event {
         "call.failed",
         "caller.unseated",
         "act.landed",
+        "act.refused",
         "task.ended",
         "log.dropped",
         "server.stopped",
@@ -167,6 +174,7 @@ impl Event {
             Self::CallFailed(_) => "call.failed",
             Self::CallerUnseated(_) => "caller.unseated",
             Self::ActLanded(_) => "act.landed",
+            Self::ActRefused(_) => "act.refused",
             Self::TaskEnded(_) => "task.ended",
             Self::Dropped(_) => "log.dropped",
             Self::Stopped(_) => "server.stopped",
@@ -187,6 +195,7 @@ mod tests {
         bell::tests::unanswered,
         front::tests::fronted,
         landed::tests::{ended, landed},
+        refused::tests::refused,
     };
     use crate::serve::{Serve, Token};
 
@@ -201,7 +210,7 @@ mod tests {
     }
 
     /// How many members the sum has: the places [`place`] gives run from 0 to one below it.
-    const MEMBERS: usize = 24;
+    const MEMBERS: usize = 25;
 
     /// Returns the place of `event`'s member in the order of the sum, by a match with no wildcard:
     /// a member added to the sum does not compile until it has a place here, the next one, which
@@ -225,13 +234,14 @@ mod tests {
             Event::CallFailed(_) => 14,
             Event::CallerUnseated(_) => 15,
             Event::ActLanded(_) => 16,
-            Event::TaskEnded(_) => 17,
-            Event::Dropped(_) => 18,
-            Event::Stopped(_) => 19,
-            Event::FrontReady(_) => 20,
-            Event::FrontFailed(_) => 21,
-            Event::FrontThrough(_) => 22,
-            Event::FrontStopped(_) => 23,
+            Event::ActRefused(_) => 17,
+            Event::TaskEnded(_) => 18,
+            Event::Dropped(_) => 19,
+            Event::Stopped(_) => 20,
+            Event::FrontReady(_) => 21,
+            Event::FrontFailed(_) => 22,
+            Event::FrontThrough(_) => 23,
+            Event::FrontStopped(_) => 24,
         }
     }
 
@@ -273,6 +283,7 @@ mod tests {
             Event::CallFailed(failed("dev", Failure::Unsure, "unavailable")),
             Event::CallerUnseated(failed("dev", Failure::Refused, "`app:agent:7` has no seat")),
             Event::ActLanded(landed()),
+            Event::ActRefused(refused()),
             Event::TaskEnded(ended()),
             Event::Dropped(3),
             Event::Stopped(Why::Interrupted),
@@ -309,7 +320,7 @@ mod tests {
     /// for, an issuer named with no `org`, a courier's failure, what
     /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a bell with no reply, a wake's call
     /// refused before it left, a call's failure, a caller with no address to act as, an act landed,
-    /// a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
+    /// an act refused, a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
     /// let through and a front's stop.
     ///
     /// Expected behavior:
@@ -317,7 +328,7 @@ mod tests {
     /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
     ///   `charter.unread`, `issuer.unchecked`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
     ///   `bell.refused`, `bell.unanswered`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
-    ///   `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
+    ///   `act.refused`, `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
     ///   `front.through` and `front.stopped`, none twice.
     #[test]
     fn each_event_s_name_is_its_own_and_in_the_one_list() {
@@ -347,6 +358,7 @@ mod tests {
                 "call.failed",
                 "caller.unseated",
                 "act.landed",
+                "act.refused",
                 "task.ended",
                 "log.dropped",
                 "server.stopped",

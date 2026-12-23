@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A start of the built program in memory and on a directory: its ready line names the address
 //! it listens on, which answers, and takes a body up to the wire's bound; a start at a port
-//! that is taken prints its one refusal; a start with a charter (`charter`); and what a started
-//! server's log says of its ledger (`landed`).
+//! that is taken prints its one refusal; a start with a charter (`charter`); what a started
+//! server's log says of its ledger (`landed`), and of an act its plane refused (`refused`).
 
 mod charter;
 mod landed;
 pub mod limits;
+mod refused;
 
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;

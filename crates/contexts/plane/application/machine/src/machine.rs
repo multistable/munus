@@ -13,6 +13,7 @@ use kernel::shape::ask::{Held, Reacted, Stop, Verdict};
 use kernel::shape::ledger::{Bookmark, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
+use wire::{ActName, Content, Digest, Reason};
 
 mod block;
 pub(crate) mod follower;
@@ -67,6 +68,8 @@ pub struct Machine<S, A> {
     /// The lines of §6.7 its host's settings set, each of whose `rule` it refuses
     /// `limit_chartered`, but its host's own ([`Machine::limiting`]).
     pub(crate) limits: Vec<Name>,
+    /// What it tells each act it refuses, where it was given one ([`Machine::refusing`]).
+    pub(crate) refusals: Refusals,
 }
 
 /// How the id of a `rule` that a host's charter makes begins: the wire reads no act whose id
@@ -90,6 +93,7 @@ impl<S, A> Machine<S, A> {
             door: Ringer(None),
             charter: Vec::new(),
             limits: Vec::new(),
+            refusals: Refusals(None),
         }
     }
 
@@ -120,6 +124,16 @@ impl<S, A> Machine<S, A> {
     #[must_use]
     pub fn ringing(mut self, door: std::sync::Arc<dyn door::Door>) -> Self {
         self.door = Ringer(Some(door));
+        self
+    }
+
+    /// Returns the same machine, which tells `tell` each act it refuses, once, as it answers it
+    /// ([`Machine::act`]): where the plane refused it, or the host's charter
+    /// or lines did; never an act it does not read, a refusal whose reason is not the registry's,
+    /// a signal or a read.
+    #[must_use]
+    pub fn refusing(mut self, tell: impl Fn(Refused) + Send + Sync + 'static) -> Self {
+        self.refusals = Refusals(Some(Arc::new(tell)));
         self
     }
 
@@ -342,6 +356,41 @@ impl std::fmt::Debug for Ringer {
             Some(_) => "Ringer(…)",
             None => "Ringer(none)",
         })
+    }
+}
+
+/// An act the plane refused, as a host's log may say it: what its caller was answered, but its
+/// words. Its code and who can clear it are its reason's. It names no role: a refused act's seat
+/// may name one nobody declared, a word its caller chose.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    /// The word of the act.
+    pub act: ActName,
+    /// The digest of its id, as of a content that is the id's text: its caller chose the id.
+    pub id: Digest<Content>,
+    /// The reason it was refused for.
+    pub reason: Reason,
+}
+
+/// What a machine tells each act it refuses, where its host gave it one.
+#[derive(Clone, Default)]
+pub(crate) struct Refusals(pub(crate) Option<Arc<dyn Fn(Refused) + Send + Sync>>);
+
+impl Refusals {
+    /// Tells `refused`, where there is one to tell.
+    pub(crate) fn tell(&self, refused: Refused) {
+        if let Some(tell) = &self.0 {
+            tell(refused);
+        }
+    }
+}
+
+impl fmt::Debug for Refusals {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple("Refusals")
+            .field(&self.0.as_ref().map(|_| "a seam"))
+            .finish()
     }
 }
 

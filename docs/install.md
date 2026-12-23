@@ -52,7 +52,13 @@ printf '{"content":"%s"}' <id> | shasum -a 256
 
 A digest confirms a guess, so an id that carries meaning, such as a deal's number, can be confirmed by whoever guesses it; the ids munus's own commands make are random. The plane makes the ids of its own entries, and of a door's take, from what they act on, a principal's name among it, so their lines give no `id`: the `revision` names them.
 
-An act that was refused, a read, a pull and a wait have no line: each was answered to its caller.
+An act the plane refused has one line, `act.refused`, written as its caller is answered, with the `space`, the act, its id's digest, and the refusal's `code`, `reason` and `answers`, who can clear it, as its caller was told them; never its details, which may hold what the caller wrote. It has no `as`: a refused act's seat may name a role nobody declared, and the log holds no word a caller chose. It is no entry of the ledger, so it has no `revision`: a reader of the ledger takes `act.landed` by its name, not every line whose name begins `act.`. Each name keeps its own order, and `act.refused` and `act.landed` have none between them: a refusal is written on its call's own path, a landed act once the ledger is read after it, so a refused resend may stand before the line of the act it repeats. Here ana sent as a seat she does not hold:
+
+```json
+{"event":"act.refused","level":"info","space":"dev","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","code":"refused","reason":"not_holder","answers":"caller"}
+```
+
+A call refused before it is read as an act has no line: a body that is no act, a route or a token the server does not take, or an act the program does not read, such as one made as a seat with no key; nor has an act refused for a reason the registry does not hold, which is answered `not_built`. A signal, a read and a wait have no line: each was answered to its caller.
 
 A bell that gets no reply has a line, `bell.unanswered`, and the [doors page](doors.md#when-a-door-stops-answering) says what it means and what to do.
 

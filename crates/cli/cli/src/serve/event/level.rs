@@ -59,6 +59,7 @@ impl Event {
             | Self::TellerFailed(_)
             | Self::BellUnanswered(_)
             | Self::ActLanded(_)
+            | Self::ActRefused(_)
             | Self::TaskEnded(_)
             | Self::Dropped(_)
             | Self::Stopped(_)
@@ -135,6 +136,7 @@ mod tests {
                 ("call.failed", "error"),
                 ("caller.unseated", "error"),
                 ("act.landed", "info"),
+                ("act.refused", "info"),
                 ("task.ended", "info"),
                 ("log.dropped", "info"),
                 ("server.stopped", "info"),
