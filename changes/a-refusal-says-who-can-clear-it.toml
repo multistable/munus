@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "registry.v1", "problem.v1", "output.v1", "description.v1", "munus describe"]
+text = "Every refusal says who can clear it, as `answers` beside its reason: `caller`, `owner` or `operator`, its reason's member for good; the registry, `describe <reason>` and each reason's page name it, and a reader refuses a known reason that carries another."

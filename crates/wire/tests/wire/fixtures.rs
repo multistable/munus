@@ -274,17 +274,17 @@ fn every_newer_description_is_written_back_without_what_it_added() {
 
 /// Every invalid output is refused, in the words that its example states.
 ///
-/// Scenario: 56 outputs that every language must refuse, each with `because`, a
+/// Scenario: 57 outputs that every language must refuse, each with `because`, a
 /// sentence that says why it is invalid, and `rust`, what this crate's reader
 /// says of it.
 ///
 /// Expected behavior:
-/// - each of the 56 examples has a `because` that ends with a full stop;
+/// - each of the 57 examples has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line, are
 ///   its `rust`.
 #[test]
 fn every_invalid_output_is_refused_for_its_reason() {
-    assert_eq!(refused::<Output>(OUTPUT_INVALID), Ok(56));
+    assert_eq!(refused::<Output>(OUTPUT_INVALID), Ok(57));
 }
 
 /// Every invalid description is refused, in the words that its example states.

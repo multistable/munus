@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "DescriptionTree", "Tree", "TreeEntry", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "Description"]
+__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "DescriptionTree", "Tree", "TreeEntry", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "OpenAnswers", "Answers", "DescriptionCode", "CodeEntry", "Description"]
 
 DescriptionLeaf = TypedDict(
     "DescriptionLeaf",
@@ -111,6 +111,7 @@ ReasonEntry = TypedDict(
     {
         "name": "OpenReason",
         "code": "Code",
+        "answers": NotRequired["OpenAnswers"],
         "message": str,
         "causes": str,
         "fix": str,
@@ -119,6 +120,15 @@ ReasonEntry = TypedDict(
         "page": NotRequired[Union[str, None]],
     },
 )
+
+# A member, or the text of a member that this version does not know.
+OpenAnswers: TypeAlias = Union["Answers", str]
+
+# Who can clear a refusal: whoever made the call, whoever holds the power over the rule that
+# refused, or whoever runs the installation. Where the code is `transient`, the call is made again
+# first, as its fix says, and the member says whom to tell if it keeps failing. A refusal's member
+# is its reason's.
+Answers: TypeAlias = Literal["caller", "owner", "operator"]
 
 DescriptionCode = TypedDict(
     "DescriptionCode",

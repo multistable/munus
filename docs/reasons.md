@@ -12,7 +12,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | `refused` | 4 | The plane's state or one of its rules refused the act. |
 | `unauthenticated` | 5 | The caller is not authenticated. |
 | `invalid_input` | 6 | The input does not have the shape the command takes. |
-| `transient` | 7 | The command could not finish, and the same call may succeed later. |
+| `transient` | 7 | The command could not finish, and the same call may succeed later. Where `code` is `transient`, the call is made again first, as its `fix` says, and `answers` says whom to tell if it keeps failing. |
 
 ## Reasons
 

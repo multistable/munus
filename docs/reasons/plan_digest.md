@@ -4,6 +4,8 @@ The apply names no plan its author made as the seat it acts as.
 
 Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 An `apply` names a plan by its digest, and the seat it acts as made no plan under that digest, or another principal made it: a plan is applied only by its author, as the seat it made it as, and an author learns nothing of another's plans ([§5](../spec/kernel.md#5-waiting-and-time), [§8.1](../spec/kernel.md#81-admit)).

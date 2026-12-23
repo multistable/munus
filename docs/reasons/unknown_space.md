@@ -4,6 +4,8 @@ The server serves no space of this name.
 
 Its code is `not_found`: what the command was asked about does not exist. A command that meets it ends with exit class 3, not found.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 The space is misspelt, or the server was started with another `--space`: a server serves one space.

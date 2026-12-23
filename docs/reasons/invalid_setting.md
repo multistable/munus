@@ -4,6 +4,8 @@ A setting's value is not one that the setting takes.
 
 Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 The variable or the settings file gives a value that is misspelt, or that belongs to another version of `munus`.

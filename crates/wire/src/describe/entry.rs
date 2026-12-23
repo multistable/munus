@@ -11,8 +11,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::json;
 
 use crate::expect::{self, Kind, Plain};
-use crate::pairing::{Details, check_code, check_keys, coded, paired};
-use crate::{Code, Name, Open, Reason, Text};
+use crate::pairing::{Details, answered, check_code, check_keys, coded, paired};
+use crate::{Answers, Code, Name, Open, Reason, Text};
 
 /// A member of the registry of reasons, as its page and `describe <reason>` give it.
 ///
@@ -36,6 +36,8 @@ use crate::{Code, Name, Open, Reason, Text};
 pub struct ReasonEntry {
     name: Open<Reason>,
     code: Code,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answers: Option<Open<Answers>>,
     message: Text,
     causes: Text,
     fix: Text,
@@ -54,6 +56,10 @@ struct ReasonEntryLine {
     name: Open<Reason>,
     /// The code a refusal for the reason carries.
     code: Code,
+    /// Who can clear a refusal for the reason, as its `answers` says; a reason's member is its own for good.
+    #[serde(default, deserialize_with = "expect::present")]
+    #[schemars(with = "Open<Answers>")]
+    answers: Option<Open<Answers>>,
     /// What happened, which is also what the reason means.
     message: Text,
     /// The usual causes of the reason.
@@ -81,11 +87,13 @@ impl TryFrom<ReasonEntryLine> for ReasonEntry {
 
     fn try_from(line: ReasonEntryLine) -> Result<Self, String> {
         check_code(line.code, &line.name)?;
+        let answers = answered(&line.name, line.answers)?;
         let keys: Vec<&str> = line.details.0.iter().map(|(key, _)| key.as_str()).collect();
         check_keys(&line.name, &keys)?;
         Ok(Self {
             name: line.name,
             code: line.code,
+            answers,
             message: line.message,
             causes: line.causes,
             fix: line.fix,
@@ -101,6 +109,7 @@ impl From<Reason> for ReasonEntry {
         Self {
             name: Open::Known(reason),
             code: reason.code(),
+            answers: Some(Open::Known(reason.answers())),
             message: Text::registered(reason.message()),
             causes: Text::registered(reason.causes()),
             fix: Text::registered(reason.fix()),
@@ -148,6 +157,21 @@ impl ReasonEntry {
     #[must_use]
     pub const fn code(&self) -> Code {
         self.code
+    }
+
+    /// Returns who can clear a refusal for the reason: the reason's member, for good, and for a
+    /// reason this version does not know, what the line carried, or none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Answers, Open, Reason, ReasonEntry};
+    ///
+    /// assert_eq!(ReasonEntry::from(Reason::Busy).answers(), Some(&Open::Known(Answers::Operator)));
+    /// ```
+    #[must_use]
+    pub const fn answers(&self) -> Option<&Open<Answers>> {
+        self.answers.as_ref()
     }
 
     /// Returns what happened, which is also what the reason means.

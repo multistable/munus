@@ -4,7 +4,7 @@
 {"word":{"word":"grammar","meaning":"How a line of one of the plane's languages is written.","section":"Appendix B"}}
 {"tree":{"leaves":[{"path":"describe","description":"Describes a command, or a name that a reader meets."},{"path":"task cancel","description":"Cancels a task."}]}}
 {"word":{"word":"seat","meaning":"A place in a space that parties take and hold.","section":"§3.5"}}
-{"reason":{"name":"unknown_option","code":"usage","message":"The command takes no option of this name.","causes":"The option is misspelt, or it belongs to another command or another version of `munus`.","fix":"Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.","details":{"option":"The option, as it was given."}}}
+{"reason":{"name":"unknown_option","code":"usage","answers":"caller","message":"The command takes no option of this name.","causes":"The option is misspelt, or it belongs to another command or another version of `munus`.","fix":"Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.","details":{"option":"The option, as it was given."}}}
 {"reason":{"name":"a_later_reason","code":"refused","message":"The task is taken.","causes":"Another party took it first.","fix":"Take another task, or wait until this one is released.","details":{"task":"The task.","holder":"Who holds it."}}}
 {"code":{"name":"not_found","exit_class":3,"meaning":"What the command was asked about does not exist."}}
 {"a_later_kind":{"anything":[1,"two",null]}}

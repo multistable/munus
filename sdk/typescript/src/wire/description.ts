@@ -118,6 +118,7 @@ export interface DescriptionReason {
 export interface ReasonEntry {
   name: OpenReason;
   code: Code;
+  answers?: OpenAnswers;
   message: string;
   causes: string;
   fix: string;
@@ -125,6 +126,19 @@ export interface ReasonEntry {
   also?: { [key: string]: string; };
   page?: string | null;
 }
+
+/**
+ * A member, or the text of a member that this version does not know.
+ */
+export type OpenAnswers = Answers | (string & {});
+
+/**
+ * Who can clear a refusal: whoever made the call, whoever holds the power over the rule that
+ * refused, or whoever runs the installation. Where the code is `transient`, the call is made again
+ * first, as its fix says, and the member says whom to tell if it keeps failing. A refusal's member
+ * is its reason's.
+ */
+export type Answers = "caller" | "owner" | "operator";
 
 export interface DescriptionCode {
   code: CodeEntry;

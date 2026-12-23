@@ -99,20 +99,21 @@ fn every_newer_problem_is_written_back_without_what_it_added() {
 
 /// Every invalid problem is refused, in the words that its example states.
 ///
-/// Scenario: twelve problems that every language must refuse, each with
+/// Scenario: thirteen problems that every language must refuse, each with
 /// `because`, a sentence that says why, and `rust`, what this crate's reader
 /// says: among them a status given as a string, as a success's and with a
 /// fraction; no type, or an empty one; no title; a known reason under another
-/// code, or without a key it declares; a rule given as `null`; a member given
+/// code, with another member of `answers`, or without a key it declares; a
+/// rule given as `null`; a member given
 /// twice; and the problem given as a list.
 ///
 /// Expected behavior:
-/// - each of the twelve has a `because` that ends with a full stop;
+/// - each of the thirteen has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
 ///   are its `rust`.
 #[test]
 fn every_invalid_problem_is_refused_for_its_reason() {
-    assert_eq!(refused::<Problem>(PROBLEM_INVALID), Ok(12));
+    assert_eq!(refused::<Problem>(PROBLEM_INVALID), Ok(13));
 }
 
 /// The problems of the examples, each read as JSON where it is an object: every line of
@@ -147,7 +148,7 @@ fn examples() -> Vec<serde_json::Map<String, serde_json::Value>> {
 /// Expected behavior:
 /// - its `title`, where it is a text, is its reason's message;
 /// - its `fix`, where it is a text, is its reason's fix;
-/// - the examples hold twenty such fixes, of the valid, the newer and the invalid problems,
+/// - the examples hold twenty-one such fixes, of the valid, the newer and the invalid problems,
 ///   `turn_ended`'s among them.
 #[test]
 fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
@@ -168,7 +169,7 @@ fn every_example_of_a_known_reason_carries_its_message_and_its_fix() {
             fixed.push(reason.name());
         }
     }
-    assert_eq!(fixed.len(), 20, "{fixed:?}");
+    assert_eq!(fixed.len(), 21, "{fixed:?}");
     assert!(fixed.contains(&"turn_ended"), "{fixed:?}");
 }
 
@@ -352,8 +353,8 @@ fn every_reason_s_address_leads_to_its_page_in_the_tree() {
 ///
 /// Expected behavior:
 /// - the first is written as its page, the status 400, the refusal's message
-///   as `title`, its code `usage`, its reason, its details and its fix, in that
-///   order, and no rule;
+///   as `title`, its code `usage`, its reason, who can clear it, `caller`, its
+///   details and its fix, in that order, and no rule;
 /// - read back, it is the same problem, and carries the same refusal;
 /// - the second carries the code `refused` and the rule `limit for a pair`.
 #[test]
@@ -369,6 +370,7 @@ fn a_problem_carries_the_refusal_it_was_made_from_and_the_rule() {
             "title": refusal.message(),
             "code": "usage",
             "reason": "invalid_value",
+            "answers": "caller",
             "details": { "option": "--port", "value": "http", "expected": "a whole number" },
             "fix": refusal.fix()
         })

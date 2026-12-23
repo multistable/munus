@@ -4,8 +4,8 @@
     "written_back": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[]}"
   },
   {
-    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe describe\"},\"refused_by\":\"plane\"},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
-    "written_back": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe describe\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}"
+    "example": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"answers\":\"caller\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe describe\"},\"refused_by\":\"plane\"},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}",
+    "written_back": "{\"ok\":false,\"command\":\"describe\",\"args\":{},\"error\":{\"code\":\"usage\",\"reason\":\"invalid_usage\",\"answers\":\"caller\",\"message\":\"The command was called in a form that it does not take.\",\"details\":{\"usage\":\"munus describe describe\"}},\"fix\":\"Call the command in the form that its template shows, which its `--help` prints.\",\"next_actions\":[]}"
   },
   {
     "example": "{\"ok\":true,\"command\":\"describe\",\"args\":{},\"result\":{},\"next_actions\":[{\"command\":\"munus describe describe\",\"description\":\"Describe one name\",\"parameters\":{}}]}",

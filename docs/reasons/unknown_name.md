@@ -4,6 +4,8 @@ No path of the tree and no registered name is the one that was asked about.
 
 Its code is `not_found`: what the command was asked about does not exist. A command that meets it ends with exit class 3, not found.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 The name or the path is misspelt, or it belongs to another version of `munus`.

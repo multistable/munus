@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a known reason carries for good, wherever it travels: its one code, and the keys of its details, each always present.
+//! What a known reason carries for good, wherever it travels: its one code, who can clear it, and the keys of its details, each always present.
 //!
 //! The reader refuses a line that breaks it, and the schema states it, as one
 //! `if`/`then` clause for each reason, so that the two hold one rule. A key
 //! that the reason does not declare is accepted: a later version may add one.
+//! Who can clear it, `answers`, may be absent, as an older writer's line has
+//! it: a known reason then gives its own. The schema describes that field
+//! once, with its three members, and pairs no reason with one, since a clause
+//! is fixed when its reason is added: the registry, which names each reason's
+//! member, and the reader hold it.
 
 use schemars::Schema;
 use serde_json::{Map, Value, json};
 
-use crate::{Code, Open, Reason};
+use crate::{Answers, Code, Open, Reason};
 
 /// Says why a code and a reason cannot travel together: a known reason has
 /// one code for good, so no writer of any version sends it under another.
@@ -21,6 +26,33 @@ pub(crate) fn check_code(code: Code, reason: &Open<Reason>) -> Result<(), String
             code.name()
         )),
         Open::Known(_) | Open::Unknown(_) => Ok(()),
+    }
+}
+
+/// Says why a member cannot travel with a reason, and returns who can clear the refusal: a known
+/// reason's own member, whether or not `carried` is there, and for one this version does not
+/// know, what `carried` is. A known reason is answered by one member for good, so no writer of
+/// any version sends it with another.
+pub(crate) fn answered(
+    reason: &Open<Reason>,
+    carried: Option<Open<Answers>>,
+) -> Result<Option<Open<Answers>>, String> {
+    let Open::Known(reason) = reason else {
+        return Ok(carried);
+    };
+    let own = reason.answers();
+    match carried {
+        Some(Open::Known(member)) if member == own => Ok(Some(Open::Known(own))),
+        None => Ok(Some(Open::Known(own))),
+        Some(other) => Err(format!(
+            "the reason `{}` is answered by `{}` alone, not `{}`",
+            reason.name(),
+            own.name(),
+            match &other {
+                Open::Known(member) => member.name(),
+                Open::Unknown(text) => text.as_str(),
+            }
+        )),
     }
 }
 

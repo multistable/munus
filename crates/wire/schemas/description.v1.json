@@ -2360,7 +2360,7 @@
         {
           "type": "string",
           "const": "transient",
-          "description": "The command could not finish, and the same call may succeed later."
+          "description": "The command could not finish, and the same call may succeed later. Where `code` is `transient`, the call is made again first, as its `fix` says, and `answers` says whom to tell if it keeps failing."
         }
       ],
       "description": "The class of a refusal, which sets the command's exit class."
@@ -3009,6 +3009,11 @@
         "code": {
           "$ref": "#/$defs/Code",
           "description": "The code a refusal for the reason carries."
+        },
+        "answers": {
+          "$ref": "#/$defs/OpenAnswers",
+          "description": "Who can clear a refusal for the reason, as its `answers` says; a reason's member is its own for good.",
+          "default": null
         },
         "message": {
           "type": "string",
@@ -5616,6 +5621,38 @@
           }
         }
       ]
+    },
+    "OpenAnswers": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Answers"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "Answers": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "caller",
+          "description": "Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal."
+        },
+        {
+          "type": "string",
+          "const": "owner",
+          "description": "Whoever holds the power over the rule that refused, which is the scope's owner and, for a role, also the role's declarer; the `fix` says which."
+        },
+        {
+          "type": "string",
+          "const": "operator",
+          "description": "The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer."
+        }
+      ],
+      "description": "Who can clear a refusal: whoever made the call, whoever holds the power over the rule that refused, or whoever runs the installation. Where the code is `transient`, the call is made again first, as its fix says, and the member says whom to tell if it keeps failing. A refusal's member is its reason's."
     },
     "CodeEntry": {
       "type": "object",

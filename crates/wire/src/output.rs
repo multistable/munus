@@ -302,6 +302,7 @@ impl Serialize for Output {
                     error: OutputError {
                         code: refusal.code(),
                         reason: Cow::Borrowed(refusal.reason()),
+                        answers: refusal.answers().map(Cow::Borrowed),
                         message: Cow::Borrowed(message),
                         details: Cow::Borrowed(refusal.details()),
                     },

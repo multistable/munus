@@ -11,18 +11,18 @@ mod start;
 
 use serde_json::{Map, Value};
 
-use crate::{Code, Natural, Open, Reason, Text};
+use crate::{Answers, Code, Natural, Open, Reason, Text};
 
-/// What an output carries when the command did not do what was asked: its `error`, with the code, the reason, the message and the details, and its `fix`.
+/// What an output carries when the command did not do what was asked: its `error`, with the code, the reason, who can clear it, the message and the details, and its `fix`.
 ///
 /// A refusal is made by the constructor of its reason, such as
 /// [`Refusal::unknown_option`], which takes the values its details carry, so
 /// that its message and its fix are always the plane's own text and its
 /// details hold the keys that the reason declares, and only the key beyond them
 /// that its constructor names, as [`Refusal::id_conflict`] names `recorded`.
-/// One read from the wire holds what the line carried: its code is always its
-/// reason's, but its message and its fix may be a later version's wording. Its
-/// fields are read through methods.
+/// One read from the wire holds what the line carried: its code and who can
+/// clear it are always its reason's, but its message and its fix may be a later
+/// version's wording. Its fields are read through methods.
 ///
 /// # Examples
 ///
@@ -40,6 +40,7 @@ use crate::{Code, Natural, Open, Reason, Text};
 pub struct Refusal {
     code: Code,
     reason: Open<Reason>,
+    answers: Option<Open<Answers>>,
     message: Text,
     details: Map<String, Value>,
     fix: Text,
@@ -53,6 +54,7 @@ impl Refusal {
         Self {
             code: reason.code(),
             reason: Open::Known(reason),
+            answers: Some(Open::Known(reason.answers())),
             message: Text::registered(reason.message()),
             details: reason
                 .details()
@@ -87,10 +89,12 @@ impl Refusal {
         (&self.message, &self.fix)
     }
 
-    /// Returns the refusal as it came on the wire, part by part.
+    /// Returns the refusal as it came on the wire, part by part, with who can clear it as the
+    /// reader found it.
     pub(crate) const fn read(
         code: Code,
         reason: Open<Reason>,
+        answers: Option<Open<Answers>>,
         message: Text,
         details: Map<String, Value>,
         fix: Text,
@@ -98,6 +102,7 @@ impl Refusal {
         Self {
             code,
             reason,
+            answers,
             message,
             details,
             fix,
@@ -131,6 +136,21 @@ impl Refusal {
     #[must_use]
     pub const fn reason(&self) -> &Open<Reason> {
         &self.reason
+    }
+
+    /// Returns who can clear the refusal: its reason's member, for good, and for a reason this
+    /// version does not know, what the line carried, or none. A program may branch on it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Answers, Open, Refusal};
+    ///
+    /// assert_eq!(Refusal::hops().answers(), Some(&Open::Known(Answers::Owner)));
+    /// ```
+    #[must_use]
+    pub const fn answers(&self) -> Option<&Open<Answers>> {
+        self.answers.as_ref()
     }
 
     /// Returns what happened, for a reader; a program never branches on it.
