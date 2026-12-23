@@ -1963,7 +1963,8 @@
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.103": 10,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.104": 10,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.105": 10,
-   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.106": 10
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.106": 10,
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.107": 14
   }
  },
  {
@@ -8044,7 +8045,8 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.103": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.104": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.105": 10,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.106": 10
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.106": 10,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.107": 14
   }
  },
  {
@@ -8156,7 +8158,8 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.103": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.104": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.105": 10,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.106": 10
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.106": 10,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.107": 14
   }
  },
  {
@@ -8268,7 +8271,8 @@
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.103": 10,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.104": 10,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.105": 10,
-   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.106": 10
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.106": 10,
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.107": 14
   }
  },
  {
@@ -10378,7 +10382,8 @@
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.103": 10,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.104": 10,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.105": 10,
-   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.106": 10
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.106": 10,
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.107": 14
   }
  },
  {
@@ -10467,10 +10472,12 @@
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.33": 7,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.34": 5,
    "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.35": 20,
-   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.36": 6
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.36": 6,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.37": 9,
+   "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.38": 8
   },
   "left_out": [
-   "path 34 of 36: cut before its step 6: step 6 (surface.rule) leaves another state through the surface (roles)"
+   "path 34 of 38: cut before its step 6: step 6 (surface.rule) leaves another state through the surface (roles)"
   ]
  },
  {
@@ -11298,17 +11305,17 @@
   }
  },
  {
-  "test": "tests/test_who_sees_a_thread.py::test_an_assign_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_answered_as_no_role",
+  "test": "tests/test_who_sees_a_thread.py::test_an_assign_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_answered_as_no_fact",
   "status": "recorded",
   "vectors": {
-   "test_who_sees_a_thread__test_an_assign_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_answered_as_no_role": 14
+   "test_who_sees_a_thread__test_an_assign_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_answered_as_no_fact": 14
   }
  },
  {
-  "test": "tests/test_who_sees_a_thread.py::test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_naming_no_role",
+  "test": "tests/test_who_sees_a_thread.py::test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_naming_no_fact",
   "status": "recorded",
   "vectors": {
-   "test_who_sees_a_thread__test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_naming_no_role": 14
+   "test_who_sees_a_thread__test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_naming_no_fact": 14
   }
  },
  {
