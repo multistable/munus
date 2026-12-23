@@ -1978,7 +1978,7 @@ result:
               description: The code a refusal for the reason carries.
             answers:
               $ref: #/$defs/OpenAnswers
-              description: Who can clear a refusal for the reason, as its `answers` says; a reason's member is its own for good.
+              description: Who can clear a refusal for the reason, as its `answers` says; a known reason gives its own member.
               default: null
             message:
               type: string
