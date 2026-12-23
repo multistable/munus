@@ -4,9 +4,11 @@
 //! meaning.
 
 mod also;
+mod anchor;
 mod session;
 
 use self::also::ALSO;
+use self::anchor::ANCHOR_UNMATCHED;
 use self::session::SERVER_NOT_PLAIN;
 use super::Reason;
 use crate::Code;
@@ -137,18 +139,6 @@ const DATABASE_REFUSED: &[(&str, &str)] = &[(
     "cause",
     "What the store found, in words: the server, its settings, the schema, the user's rights or the password.",
 )];
-
-/// The keys that `anchor_unmatched` declares: the space and the data directory.
-const ANCHOR_UNMATCHED: &[(&str, &str)] = &[
-    (
-        "space",
-        "The space that the store has served and the anchor holds nothing of.",
-    ),
-    (
-        "data",
-        "The data directory that keeps the anchor, as `store.data` names it.",
-    ),
-];
 
 /// The key that `chartered` declares: the role the settings declare.
 const CHARTERED: &[(&str, &str)] = &[(
