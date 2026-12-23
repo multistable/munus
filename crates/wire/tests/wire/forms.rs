@@ -93,8 +93,8 @@ fn held<'p>(word: &str, pair: &'p Value) -> Option<&'p str> {
 /// read, each with `because`.
 ///
 /// Expected behavior:
-/// - the forms are of ten acts, in order: `rule`, `take`, `send`, `apply`, `answer`, `attend`,
-///   `cancel`, `release`, `report` and `refuse`;
+/// - the forms are of eleven acts, in order: `rule`, `take`, `send`, `apply`, `answer`, `attend`,
+///   `cancel`, `release`, `report`, `refuse` and `assign`;
 /// - each states its form in words, and has an example of it and one of a form the plane does not
 ///   read;
 /// - every example is read, and written back by the JSON library byte for byte, as an act of the
@@ -109,7 +109,7 @@ fn every_example_of_an_act_s_form_is_an_act_the_wire_reads_and_writes_back() {
         acts,
         [
             "rule", "take", "send", "apply", "answer", "attend", "cancel", "release", "report",
-            "refuse"
+            "refuse", "assign"
         ]
     );
     for form in &forms {
@@ -135,7 +135,7 @@ fn every_example_of_an_act_s_form_is_an_act_the_wire_reads_and_writes_back() {
 /// Every example of a form the plane reads states its values, then its pairs in the order of their
 /// names, a fact as its kind and its id, and a time as a whole number in a string.
 ///
-/// Scenario: each example of a form the plane reads, of the ten acts of the forms that every
+/// Scenario: each example of a form the plane reads, of the eleven acts of the forms that every
 /// language reads (§1.1).
 ///
 /// Expected behavior:
@@ -160,11 +160,11 @@ fn every_example_of_a_form_the_plane_reads_states_its_values_then_its_pairs_by_n
 
 /// Each act that names a task, and never a hold, has an example that names a hold in its place.
 ///
-/// Scenario: the forms that every language reads. A `take`, an `answer`, a `cancel`, a `report` and
-/// a `refuse` each name a task as the pair `task`; a `release` names a task or a hold.
+/// Scenario: the forms that every language reads. A `take`, an `answer`, a `cancel`, a `report`, a
+/// `refuse` and an `assign` each name a task as the pair `task`; a `release` names a task or a hold.
 ///
 /// Expected behavior:
-/// - the acts whose examples name a task and never a hold are those five;
+/// - the acts whose examples name a task and never a hold are those six;
 /// - each has an example of a form the plane does not read whose pair `hold` is there and whose
 ///   pair `task` is not.
 #[test]
@@ -188,7 +188,10 @@ fn each_act_that_names_a_task_alone_has_an_example_that_names_a_hold_in_its_plac
             assert!(swapped, "{}", form.act);
         }
     }
-    assert_eq!(of_a_task, ["take", "answer", "cancel", "report", "refuse"]);
+    assert_eq!(
+        of_a_task,
+        ["take", "answer", "cancel", "report", "refuse", "assign"]
+    );
 }
 
 /// The act's published schema names each line of §6.7 that an owner sets, the wire's one list,

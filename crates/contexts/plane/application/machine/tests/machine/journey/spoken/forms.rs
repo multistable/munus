@@ -342,7 +342,7 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
     world.act("owner", None, declare()).unwrap();
     world.act("bo", None, register("bo")).unwrap();
     let send_form = "the machine reads a `send` that states the seat it is to, or in its place the list of the seats of a selection, each a text, then `about`, the pair of `task` or `message` and its id, `context`, a text of 1 to 256 characters, never beside `about`, `deadline`, never beside `joins`, `expires`, beside `plan` alone, `joins`, which is `true`, beside a task alone, `plan`, which is `true`, `reply_by`, beside a task alone, and `turn`, each where it states one, and carries its content, each value before the pairs and the pairs in the order of their names; it reads no other form";
-    let read_acts = "`rule`, `take`, `send`, `apply`, `answer`, `attend`, `cancel`, `release`, `report`, `refuse`";
+    let read_acts = "`rule`, `take`, `send`, `apply`, `answer`, `attend`, `cancel`, `release`, `report`, `refuse`, `assign`";
     let stops: [(&str, String); 13] = [
         (r#"{"id":"u1","act":"a_later_act","as":{"seat":"agent/bo"},"declared":[]}"#, "the act `a_later_act` is no act of the wire's version the machine reads".to_owned()),
         (r#"{"id":"u2","act":"witness","as":{"seat":"agent/bo"},"declared":["cost"]}"#, format!("the machine reads no `witness` from the wire; it reads {read_acts}")),
@@ -425,7 +425,7 @@ fn an_act_other_than_a_send_that_asks_for_a_wake_stops_as_not_built() {
 /// - each example of a form is read as a kernel's act;
 /// - each example of a form not read stops as not built, saying the machine reads the act in the
 ///   form the wire's words give, and no other;
-/// - the forms are ten, one for each act the machine reads.
+/// - the forms are eleven, one for each act the machine reads.
 #[test]
 fn each_act_s_form_the_wire_publishes_is_the_one_the_machine_reads() {
     let forms: Vec<Value> = serde_json::from_str(wire::ACT_FORMS).unwrap();
@@ -456,5 +456,5 @@ fn each_act_s_form_the_wire_publishes_is_the_one_the_machine_reads() {
             );
         }
     }
-    assert_eq!(forms.len(), 10);
+    assert_eq!(forms.len(), 11);
 }

@@ -12,11 +12,10 @@ use std::ops::Range;
 use std::pin::pin;
 use std::task::Poll;
 
-use kernel::acts::{Assigned, Stated};
 use kernel::shape::act::Act;
-use kernel::shape::ledger::{Id, Name};
+use kernel::shape::ledger::Name;
 use kernel::shape::machine::Reaction;
-use munus_machine::{Admission, Awaited, Heard, follow};
+use munus_machine::{Acted, Awaited, Failed, Heard, follow};
 use wire::Refusal;
 
 use super::super::moved::{acting, field, lands, position};
@@ -25,7 +24,7 @@ use super::super::signals::{ANA, BO, RULE, kept, pulling, signalled};
 use super::showing_in;
 use crate::journey::wait::bells::Bells;
 use crate::journey::wait::{follows, poll};
-use crate::space::{World, agent, answered, lines, made, principal};
+use crate::space::{World, agent, answered, lines};
 
 /// Ana's send to `agent/bo` with the deadline 7200, which opens `task-1`: what bo's sessions die
 /// showing.
@@ -104,12 +103,12 @@ fn owner_waits(world: &World) -> String {
     serde_json::to_string(&waited).unwrap()
 }
 
-/// The owner's redrive of `task-1`, an `assign` of it, made through the machine as the kernel's
-/// act under the id `id`, which the wire does not carry.
-fn redrive(world: &World, id: &str) -> Admission {
-    let stated = Stated::Assign(Assigned::Task(Id("task-1".to_owned())));
-    let made = made("owner", None, id, stated);
-    answered(world.machine.admit(&principal("owner"), &made, b"")).unwrap()
+/// The owner's redrive of `task-1`, an `assign` of it, made through the wire as `"owner"` under the
+/// id `id`.
+fn redrive(world: &World, id: &str) -> Result<Acted, Failed> {
+    let line =
+        format!(r#"{{"id":"{id}","act":"assign","as":"owner","declared":[["task","task-1"]]}}"#);
+    super::super::spoken(world, "owner", &line)
 }
 
 /// The fourth pull that names a task three sessions in a row died showing sets it aside in its own
@@ -204,7 +203,7 @@ fn the_line_is_read_at_each_pull_that_names_the_task_and_never_by_the_courier() 
 ///
 /// Scenario: through the wire, three of bo's sessions in a row die showing `task-1`, and his fourth
 /// session's pull of it sets it aside. The scope's owner redrives it, an `assign` made through the
-/// machine, and bo takes it again. His fourth session and the two after it pull it and die, and the
+/// wire, and bo takes it again. His fourth session and the two after it pull it and die, and the
 /// next pulls it into `again`.
 ///
 /// Expected behavior:
@@ -224,7 +223,7 @@ fn a_redrive_starts_the_count_again_and_the_task_is_shown_afresh() {
     let afresh = die(&world, 4..7, &["task-1"]);
     let again = kept(signalled(&world, "bo", &pulling("again", &["task-1"])));
 
-    assert!(matches!(redriven, Admission::Landed { .. }), "{redriven:?}");
+    assert!(matches!(redriven, Ok(Acted::Receipt(_))), "{redriven:?}");
     assert_eq!(waiting, "waiting");
     let shown = (4..7).map(|n| showing_in(&format!("crash-{n}"), &["task-1"]));
     assert_eq!(afresh, shown.collect::<Vec<_>>());
@@ -232,6 +231,68 @@ fn a_redrive_starts_the_count_again_and_the_task_is_shown_afresh() {
     assert_eq!(position(&world, "task-1"), "set_aside");
     let told = [("aside", "task-1"), ("aside", "task-1")];
     assert_eq!(head(&world, "ana"), holding(&told));
+}
+
+/// A redrive through the wire is refused, and changes nothing, for a task that is not set aside,
+/// for one who sees the task and has no power over it, and for a task that does not exist or that
+/// its author may not see, the two alike; one that carries content stops as not built.
+///
+/// Scenario: through the wire, bo took `task-1`, which ana sent him. The owner redrives it, as
+/// `owner`; ana, its sender, as `agent/ana`, and bo, its holder, as `agent/bo`, redrive it; cy, who
+/// registers at `agent/cy` and may not see it, redrives it; the owner redrives `task-9`, which
+/// names nothing, and redrives `task-1` with content (§4.5; §8.1, "Whose before what"; §12).
+///
+/// Expected behavior:
+/// - the owner's is refused `not_set_aside`; ana's and bo's `no_power`; cy's and the owner's of
+///   `task-9` `no_such_fact`, each by no guard;
+/// - the one with content stops as not built, naming the form the machine reads;
+/// - the ledger holds no more entries than cy's registration.
+#[test]
+fn a_redrive_is_refused_by_the_task_s_state_by_power_and_by_sight() {
+    let world = poisoned("aside-refused");
+    lands(
+        &world,
+        "cy",
+        r#"{"id":"c1","act":"take","as":{"seat":"agent/cy"},"declared":["agent/cy"]}"#,
+    );
+    let before = world.ledger().len();
+    let by = |who: &str, made_as: &str, task: &str, more: &str| {
+        let line = format!(
+            r#"{{"id":"r-{who}-{task}","act":"assign","as":{made_as},"declared":[["task","{task}"]]{more}}}"#
+        );
+        super::super::spoken(&world, who, &line)
+    };
+    let refused = |refusal: Refusal| {
+        Ok(Acted::Refused {
+            refusal,
+            rule: None,
+        })
+    };
+
+    let answers = [
+        by("owner", r#""owner""#, "task-1", ""),
+        by("ana", r#"{"seat":"agent/ana"}"#, "task-1", ""),
+        by("bo", r#"{"seat":"agent/bo"}"#, "task-1", ""),
+        by("cy", r#"{"seat":"agent/cy"}"#, "task-1", ""),
+        by("owner", r#""owner""#, "task-9", ""),
+    ];
+    let content = by("owner", r#""owner""#, "task-1", r#","content":"again""#);
+
+    assert_eq!(
+        answers,
+        [
+            refused(Refusal::not_set_aside()),
+            refused(Refusal::no_power()),
+            refused(Refusal::no_power()),
+            refused(Refusal::no_such_fact()),
+            refused(Refusal::no_such_fact()),
+        ]
+    );
+    assert!(
+        matches!(&content, Err(Failed::NotBuilt(why)) if why.contains("carries no content")),
+        "{content:?}"
+    );
+    assert_eq!(world.ledger().len(), before);
 }
 
 /// A task set aside still ends at its deadline, and its sender is told that ending.

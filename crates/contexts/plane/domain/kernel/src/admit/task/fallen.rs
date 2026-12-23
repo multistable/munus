@@ -66,6 +66,19 @@ pub fn named(id: &Id, fallen: &Fallen, round: &mut Round<'_>) -> Result<Task, St
     Ok(fallen.task(id).unwrap_or(found).clone())
 }
 
+/// Returns the task `id` as [`named`] does, or none for a task that does not exist: for an act that
+/// answers a task it does not find as one its author may not see (§8.1, "Whose before what").
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the task is not known.
+pub fn present(id: &Id, fallen: &Fallen, round: &mut Round<'_>) -> Result<Option<Task>, Stop> {
+    let Some(found) = round.need::<kind::Task>(id.clone())? else {
+        return Ok(None);
+    };
+    Ok(Some(fallen.task(id).unwrap_or(found).clone()))
+}
+
 /// Returns what fell due after `fallen` on the tasks `found`, with each question among them whose
 /// time to reply has come by `now` recorded (§5; §8.2, step 3), in the order they were asked: the
 /// plane's `unanswered` on its task, due at that time, at the place after what fell due before it,
