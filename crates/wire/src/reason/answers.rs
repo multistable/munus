@@ -201,7 +201,9 @@ impl Reason {
             | Self::CharterRefused
             | Self::LimitRefused
             | Self::StoreAhead
-            | Self::StoreUncopied => Answers::Operator,
+            | Self::StoreUncopied
+            | Self::AnchorBehind
+            | Self::EraBehind => Answers::Operator,
         }
     }
 }
@@ -243,7 +245,7 @@ mod tests {
         );
     }
 
-    /// The reasons the operator clears are these 22, named.
+    /// The reasons the operator clears are these 24, named.
     ///
     /// Scenario: every reason of the registry, by its member.
     ///
@@ -276,6 +278,8 @@ mod tests {
                 "limit_refused",
                 "store_ahead",
                 "store_uncopied",
+                "anchor_behind",
+                "era_behind",
             ]
         );
     }

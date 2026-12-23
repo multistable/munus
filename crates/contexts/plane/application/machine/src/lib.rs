@@ -64,6 +64,7 @@ pub use identity::{
 };
 pub use machine::{Admission, BLOCK, Failed, Machine, Pass, Setting, Standing};
 pub use project::{Shown, Told};
+pub use react::Found;
 pub use ring::{Called, Rung, Unreplied};
 pub use speak::{
     Acted, Awaited, Heard, Landed, Naming, SentTask, Speak, TaskEnded, TaskWithMessages, TasksSent,

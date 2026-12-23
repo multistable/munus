@@ -250,6 +250,8 @@ fn a_problem_s_type_is_the_address_of_its_reason_s_page() {
             Reason::SchemaLocked => Some(Refusal::schema_locked(&one, &one)),
             Reason::DatabaseRefused => Some(Refusal::database_refused(&one)),
             Reason::AnchorUnmatched => Some(Refusal::anchor_unmatched(&one, &one)),
+            Reason::AnchorBehind => Some(Refusal::anchor_behind(&one, (&one, &one), (&one, &one))),
+            Reason::EraBehind => Some(Refusal::era_behind(&one, &one)),
             Reason::CharterRefused => Some(Refusal::charter_refused(&one, &one)),
             Reason::LimitRefused => Some(Refusal::limit_refused(&one, &one)),
             Reason::Rate => Some(Refusal::rate()),

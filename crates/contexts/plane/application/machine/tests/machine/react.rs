@@ -2,7 +2,10 @@
 //! The courier's pass through the machine (§8.2): what the kernel's `React` records of what has
 //! fallen due, committed as one step; nothing, where nothing has; the ends of holds before the
 //! ends of tasks; a pass whose head moved before its commit, decided again; and a hold whose role
-//! an amendment changed, due by the role as amended.
+//! an amendment changed, due by the role as amended; and a start's reaction to a restore through
+//! the store's port (`restored`).
+
+mod restored;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

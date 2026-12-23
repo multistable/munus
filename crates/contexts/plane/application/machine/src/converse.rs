@@ -93,6 +93,15 @@ impl From<store::Error> for Halt {
     }
 }
 
+/// Whether `head`, a space's as the store reads it, is behind `generation`, the anchor's of the
+/// space: the anchor's write that begins a restore's reaction has moved it, and the reaction's
+/// step has not landed (§9, clause 4). A space with no entry reads at generation 0, behind none of
+/// its first generation, which its making gives it (`machine/space.rs`), so it is behind a later
+/// one alone.
+pub(crate) fn behind(head: Bookmark, generation: Generation) -> bool {
+    head.generation.max(Generation(1)) < generation
+}
+
 /// What one conversation reads at and hands out: the acting principal, the time, the anchor as
 /// it stood when the conversation began, the era and the head its first read pinned, the bytes it
 /// read of what moves with no revision, and the most ids of each kind it handed.
@@ -107,6 +116,10 @@ pub(crate) struct Asking<'a> {
     pub(crate) now: Time,
     /// The anchor as the machine held it, each count at the ids made.
     pub(crate) anchored: Anchored,
+    /// The anchor's generation of the space, which no head the conversation reads may be behind
+    /// (`behind`); none where the anchor holds none, and for a restore's own reaction, which reads
+    /// the head the restore left (`react/restored.rs`).
+    pub(crate) generation: Option<Generation>,
     /// The era and the head the first read found.
     pub(crate) pinned: Option<(Era, Bookmark)>,
     /// The most ids of each kind handed, by the kind's word.
@@ -153,14 +166,26 @@ impl Asking<'_> {
     /// # Errors
     ///
     /// [`Halt::Moved`] where they are not; not built, where the first read's era is not the
-    /// anchor's, the store having been restored.
+    /// anchor's, or its head is behind the anchor's generation: the store was restored, or put
+    /// back, under this machine, which serves it no more. A restart's start records a restore owed
+    /// its reaction, and refuses a store at an era before its anchor's (`Machine::restored`).
     pub(crate) fn pin(&mut self, era: Era, head: Bookmark) -> Result<(), Halt> {
+        let generation = self.generation;
         match self.pinned {
-            None if era != self.anchored.era => Err(Halt::Failed(Failed::NotBuilt(format!(
-                "the store reads at the era {}, and the anchor holds {}: the space was restored, \
-                 and the machine has not built a restore's own entry",
-                era.0, self.anchored.era.0
-            )))),
+            None if era != self.anchored.era
+                || generation.is_some_and(|generation| behind(head, generation)) =>
+            {
+                Err(Halt::Failed(Failed::NotBuilt(format!(
+                    "the store reads at the era {}, the space at the generation {}, and the \
+                     anchor holds the era {} and the generation {}: the store was restored or put \
+                     back under this machine, which serves it no more: restart it, and its start \
+                     records a restore owed, or refuses a store at an era before the anchor's",
+                    era.0,
+                    head.generation.0,
+                    self.anchored.era.0,
+                    generation.map_or(0, |generation| generation.0)
+                ))))
+            }
             None => {
                 self.pinned = Some((era, head));
                 Ok(())
@@ -205,7 +230,21 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         asserted: &'a Attributes,
         now: Time,
     ) -> Result<Conversed<'a, D::Output>, Halt> {
-        let mut asking = self.asking(acting, asserted, now).await?;
+        let asking = self.asking(acting, asserted, now).await?;
+        self.converse_over::<D>(happened, asking).await
+    }
+
+    /// Converses with the decider `D` over `happened` from `asking`, as [`Machine::converse`]
+    /// does from what a conversation reads at.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::converse`].
+    pub(crate) async fn converse_over<'a, D: Decider>(
+        &self,
+        happened: &D::Happened,
+        mut asking: Asking<'a>,
+    ) -> Result<Conversed<'a, D::Output>, Halt> {
         let (mut ended, known) = self
             .rounds_each::<D>(std::slice::from_ref(happened), &mut asking)
             .await?;
@@ -222,7 +261,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// What a conversation as `acting`, for which the seam asserts `asserted`, at `now` reads at,
     /// before its first read: the anchor as the machine holds it, each count at the ids made
-    /// (`machine/block.rs`), and nothing pinned or handed.
+    /// (`machine/block.rs`), its generation of the space, and nothing pinned or handed.
     ///
     /// # Errors
     ///
@@ -233,11 +272,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         asserted: &'a Attributes,
         now: Time,
     ) -> Result<Asking<'a>, Halt> {
+        let anchored = self.anchored().await?;
         Ok(Asking {
             acting,
             asserted,
             now,
-            anchored: self.anchored().await?,
+            generation: anchored.generations.get(&self.setting.space).copied(),
+            anchored,
             pinned: None,
             handed: BTreeMap::new(),
             charter: None,

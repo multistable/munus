@@ -269,6 +269,10 @@ pub enum Reason {
     CopyUnwritten,
     /// The backup could not read the store that its settings name, and wrote no copy.
     StoreUncopied,
+    /// The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.
+    AnchorBehind,
+    /// The store is at an era before its anchor's, so the server did not start.
+    EraBehind,
 }
 
 impl Reason {
@@ -392,6 +396,8 @@ impl Reason {
         Self::ServerNotPlain,
         Self::CopyUnwritten,
         Self::StoreUncopied,
+        Self::AnchorBehind,
+        Self::EraBehind,
     ];
 }
 

@@ -14,12 +14,14 @@ use std::fmt;
 use wire::Refusal;
 
 mod ahead;
+mod behind;
 mod charter;
 mod database;
 mod uncopied;
 mod unstarted;
 
 pub use ahead::{Ahead, AheadOf};
+pub use behind::Behind;
 pub use charter::{Uncharted, Unlimited};
 pub use database::Database;
 pub use uncopied::Uncopied;
@@ -73,6 +75,8 @@ pub enum Error {
     Database(Database),
     /// A store that a later release wrote, refused `store_ahead` wherever it is opened.
     Ahead(Ahead),
+    /// A store and its anchor out of step at a start, refused `anchor_behind` or `era_behind`.
+    Behind(Behind),
     /// A role of the start's `charter.roles` could not be made to stand, as the message says.
     Charter(Uncharted),
     /// A line of the start's `charter.limits` could not be made to stand, as the message says.
@@ -201,6 +205,7 @@ impl fmt::Display for Error {
             Self::Unstarted(why) => write!(formatter, "{why}"),
             Self::Database(why) => write!(formatter, "{why}"),
             Self::Ahead(ahead) => write!(formatter, "{ahead}"),
+            Self::Behind(behind) => write!(formatter, "{behind}"),
             Self::Charter(why) => write!(formatter, "{why}"),
             Self::Limit(why) => write!(formatter, "{why}"),
             Self::Uncopied(Some(why)) => write!(formatter, "{why}"),
@@ -280,6 +285,7 @@ impl Error {
             Self::Uncopied(why) => why.and_then(Uncopied::refusal),
             Self::Unfronted(refusal) => Some(*refusal),
             Self::Ahead(ahead) => ahead.refusal().ok(),
+            Self::Behind(behind) => behind.refusal().ok(),
             Self::Charter(why) => why.refusal(),
             Self::Limit(why) => why.refusal(),
             Self::Unstarted(Unstarted::Unbound | Unstarted::Unrun | Unstarted::Untrusting)

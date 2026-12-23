@@ -4,10 +4,12 @@
 //! meaning.
 
 mod also;
+mod anchor;
 mod session;
 mod store;
 
 use self::also::ALSO;
+use self::anchor::{ANCHOR_BEHIND, ANCHOR_UNMATCHED, ERA_BEHIND};
 use self::session::SERVER_NOT_PLAIN;
 use self::store::{COPY_UNWRITTEN, STORE_AHEAD, STORE_UNCOPIED};
 use super::Reason;
@@ -123,18 +125,6 @@ const DATABASE_REFUSED: &[(&str, &str)] = &[(
     "What the store found, in words: the server, its settings, the schema, the user's rights or the password.",
 )];
 
-/// The keys that `anchor_unmatched` declares: the space and the data directory.
-const ANCHOR_UNMATCHED: &[(&str, &str)] = &[
-    (
-        "space",
-        "The space that the store has served and the anchor holds nothing of.",
-    ),
-    (
-        "data",
-        "The data directory that keeps the anchor, as `store.data` names it.",
-    ),
-];
-
 /// The key that `chartered` declares: the role the settings declare.
 const CHARTERED: &[(&str, &str)] = &[(
     "role",
@@ -227,6 +217,8 @@ impl Reason {
             | Self::SchemaUnmigrated
             | Self::DatabaseRefused
             | Self::AnchorUnmatched
+            | Self::AnchorBehind
+            | Self::EraBehind
             | Self::CharterRefused
             | Self::LimitRefused
             | Self::CredentialUnusable
@@ -400,6 +392,8 @@ impl Reason {
             Self::SchemaLocked => SCHEMA_LOCKED,
             Self::DatabaseRefused => DATABASE_REFUSED,
             Self::AnchorUnmatched => ANCHOR_UNMATCHED,
+            Self::AnchorBehind => ANCHOR_BEHIND,
+            Self::EraBehind => ERA_BEHIND,
             Self::Chartered => CHARTERED,
             Self::LimitChartered => LIMIT_CHARTERED,
             Self::CharterRefused => CHARTER_REFUSED,
