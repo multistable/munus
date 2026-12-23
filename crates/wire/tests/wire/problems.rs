@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A problem, a refusal as an HTTP answer carries it: its examples, its address, the refusal it carries and its status.
 
+mod answers;
+
 use std::path::Path;
 
 use munus_wire::{Code, Error, Open, Problem, Reason, ReasonEntry, Refusal, Text};
