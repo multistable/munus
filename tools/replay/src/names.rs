@@ -9,6 +9,10 @@
 //! Strings, booleans and `null` are the same when identical; numbers when equal, so that `10`
 //! and `10.0` are the same. An object in an expectation lists the keys compared, and what came
 //! may carry more. A list is compared item by item, in order, and must be as long.
+//!
+//! A revision is compared exactly, but past a restore: the restore's own entry may stand at any
+//! revision past every one issued before it, which the text says (§1.1), and the model's is the
+//! next ([`Names::restored`]); every revision expected at or past it is then compared that far on.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -29,6 +33,9 @@ pub struct Mismatch {
 pub struct Names {
     value: BTreeMap<String, Value>,
     name: BTreeMap<String, String>,
+    /// Each restore's revision as the vector expects it, and how far past it every revision
+    /// expected from there on came, in the order of the restores.
+    shifts: Vec<(u64, u64)>,
 }
 
 /// Returns `value` as a name, where it is one: a string that starts with `@`.
@@ -67,8 +74,46 @@ impl Names {
         })
     }
 
+    /// Takes a restore's entries, `want` as the vector expects them and `came` as they came: the
+    /// first entry's revision is held to be past every revision issued before it, the one before
+    /// the revision expected, as far on as the restores before it moved it; and every revision
+    /// expected from it on is then compared as far past it as the entry came. A restore that
+    /// expects or gives no entry moves nothing.
+    ///
+    /// # Errors
+    ///
+    /// A [`Mismatch`] at `at` where the entry came at a revision issued before it.
+    pub fn restored(&mut self, want: &Value, came: &Value, at: &str) -> Result<(), Mismatch> {
+        let first = |entries: &Value| entries.get(0)?.get("revision")?.as_u64();
+        let (Some(wanted), Some(given)) = (first(want), first(came)) else {
+            return Ok(());
+        };
+        let bound = self.shifted(wanted);
+        if given < bound {
+            return Err(Mismatch {
+                at: format!("{at} entries[0].revision"),
+                why: format!(
+                    "a restore's entry at {given}, which is not past every revision issued, {}",
+                    bound.saturating_sub(1)
+                ),
+            });
+        }
+        self.shifts.push((wanted, given - wanted));
+        Ok(())
+    }
+
+    /// The revision `wanted` is compared as: as far past it as the last restore expected at or
+    /// before it came.
+    fn shifted(&self, wanted: u64) -> u64 {
+        let by = (self.shifts.iter().rev())
+            .find(|(from, _)| *from <= wanted)
+            .map_or(0, |(_, by)| *by);
+        wanted.saturating_add(by)
+    }
+
     /// Holds `came` to `want`, binding each name of `want` not yet bound to what stands in its
-    /// place in `came`.
+    /// place in `came`; a revision, under the key `revision`, as far on as the restores before it
+    /// moved it.
     ///
     /// # Errors
     ///
@@ -102,7 +147,14 @@ impl Names {
                     let Some(given) = given.get(key) else {
                         return differ(format!("`{key}` is missing"));
                     };
-                    self.matches(item, given, &format!("{at}.{key}"))?;
+                    let shifted = (key == "revision")
+                        .then(|| item.as_u64().map(|revision| self.shifted(revision).into()))
+                        .flatten();
+                    self.matches(
+                        shifted.as_ref().unwrap_or(item),
+                        given,
+                        &format!("{at}.{key}"),
+                    )?;
                 }
                 Ok(())
             }
@@ -245,6 +297,51 @@ mod tests {
             (deep.at.as_str(), deep.why.as_str()),
             ("f.a[0].b", "expected 1, got 2")
         );
+    }
+
+    /// A restore's entry is compared as a bound past every revision issued, and each revision
+    /// expected from it on as far past it as it came; one before it, exactly.
+    ///
+    /// Scenario: one vector's names: a restore expected at revision 7, whose entry came at 70;
+    /// then an entry expected at 8 that came at 71, and one expected at 8 that came at 8; a token
+    /// expected at revision 2 that came at 2; a second restore expected at 10, which came at 73;
+    /// then a restore of another vector expected at 7 that came at 6, and one with no entry.
+    ///
+    /// Expected behavior:
+    /// - the first restore, the entry at 71, the token at 2 and the second restore match;
+    /// - the entry at 8 differs: `expected 71, got 8`;
+    /// - the restore at 6 differs at its entry's revision: its entry is not past every revision
+    ///   issued, 6;
+    /// - the restore with no entry matches.
+    #[test]
+    fn a_restore_s_revision_is_a_bound_and_moves_every_revision_after_it() {
+        let mut names = Names::default();
+        let entry = |revision: u64| json!([{"revision": revision}]);
+
+        let restored = names.restored(&entry(7), &entry(70), "step 8");
+        let after = names.matches(&json!({"revision": 8}), &json!({"revision": 71}), "step 9");
+        let exact = names
+            .matches(&json!({"revision": 8}), &json!({"revision": 8}), "step 10")
+            .unwrap_err();
+        let token = names.matches(&json!({"revision": 2}), &json!({"revision": 2}), "step 11");
+        let again = names.restored(&entry(10), &entry(73), "step 12");
+        let mut other = Names::default();
+        let early = other.restored(&entry(7), &entry(6), "step 3").unwrap_err();
+        let none = other.restored(&json!([]), &json!([]), "step 4");
+
+        assert_eq!(
+            (restored, after, token, again),
+            (Ok(()), Ok(()), Ok(()), Ok(()))
+        );
+        assert_eq!(exact.why, "expected 71, got 8");
+        assert_eq!(
+            (early.at.as_str(), early.why.as_str()),
+            (
+                "step 3 entries[0].revision",
+                "a restore's entry at 6, which is not past every revision issued, 6"
+            )
+        );
+        assert_eq!(none, Ok(()));
     }
 
     /// A value has one text, whatever the order of its keys.

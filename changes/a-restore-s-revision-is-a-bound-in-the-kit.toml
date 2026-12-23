@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["specification", "docs/kit.md"]
+text = "Where a sentence reads two ways (§13) lists a restore's own revision: the text puts it past every revision issued, and the reference model takes the next. The kit now compares it as a bound, any revision past every one issued, and every revision expected after it as far on as it came, so that an implementation that reserves revisions ahead conforms on a restore's vectors too."

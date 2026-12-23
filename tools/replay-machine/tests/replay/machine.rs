@@ -10,9 +10,10 @@
 //! The driver stops these itself, before the machine is asked, in its own words or the
 //! replayer's:
 //! - a setting of the vector that the replayer does not build;
-//! - a step of any kind but `act`, `time`, `courier`, `door`, `card` and `reply`, every signal
-//!   among them;
-//! - a `courier` that states a field beyond `do`;
+//! - a step of any kind but `act`, `time`, `courier`, `door`, `card`, `reply`, `backup` and
+//!   `restore`, every signal among them;
+//! - a `courier`, a `backup` or a `restore` that states a field beyond `do`, and a restore with
+//!   no backup before it (`restore`);
 //! - an act that the replayer does not spell or aim;
 //! - a `door`, `card` or `reply` step that the replayer does not spell, in the words of its kind
 //!   (`door: …`, `card: …`, `reply: …`);
@@ -30,6 +31,8 @@
 
 mod door;
 mod kit;
+mod restore;
+mod restores;
 
 use std::pin::pin;
 use std::sync::Arc;
@@ -66,10 +69,15 @@ impl Clock for Hands {
 /// verdicts fold to.
 pub struct Space {
     machine: Machine<Embedded<Hands>, MemoryAnchor>,
-    /// The store in memory, kept while the machine's handle on it stands.
-    _place: Memory<Hands>,
+    /// The store in memory, kept while the machine's handle on it stands, through which a
+    /// backup and a restore are made (`restore`).
+    place: Memory<Hands>,
     hands: Hands,
     folded: Kernel,
+    /// The last backup, which a restore puts back (`restore`).
+    kept: Option<restore::Kept>,
+    /// The store's era: each restore begins the next.
+    era: u64,
 }
 
 /// The kit through the machine. Each space's store in memory is named for the driver and the
@@ -117,9 +125,11 @@ impl Driver for MachineDriver {
         let machine = Machine::new(place.open().map_err(fault)?, anchor, setting);
         Ok(Built::Answered(Space {
             machine,
-            _place: place,
+            place,
             hands,
             folded,
+            kept: None,
+            era: 0,
         }))
     }
 
@@ -132,6 +142,8 @@ impl Driver for MachineDriver {
             Some("time") => return Ok(time(space, input)),
             Some("courier") => return courier(space, input),
             Some(at @ ("door" | "card" | "reply")) => return door::step(space, at, input),
+            Some("backup") => return restore::backup(space, input),
+            Some("restore") => return restore::restore(space, input),
             Some("act") => {}
             Some(_) | None => return Ok(Built::NotBuilt(words(input))),
         }
