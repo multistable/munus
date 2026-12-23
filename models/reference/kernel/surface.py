@@ -302,8 +302,10 @@ def assign(w, by, what, region=None, principal=None, as_seat=None):
 
 
 def _redrive(w, by, tid, as_seat):
-    """An `assign` of a task: sight first, after what falls due on its way, then the redrive's own checks."""
-    sight = T.sight_holds(w, as_seat, tid) if tid in w.tasks else set()
+    """An `assign` of a task: sight first, after what falls due on its way, then the redrive's own checks. What falls
+    due on every hold of the seat it is made as is recorded whether or not the id names a task, so that one naming
+    nothing and one naming a task its author may not see leave the same entries (§8.1, "Whose before what")."""
+    sight = {b["id"] for b in w.bindings.values() if b["live"] and b["holder"] == as_seat}
     looked = _due(w.clone(), by, as_seat, *sight)
     seen = tid in looked.tasks and T.sees_task(looked, by, as_seat, looked.tasks[tid])
     w = _due(w, by, as_seat, *sight, tid if seen else None)
