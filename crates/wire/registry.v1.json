@@ -1054,10 +1054,20 @@
       "name": "copy_unwritten",
       "code": "generic",
       "message": "The backup's copy could not be written at the path that `--to` names, and nothing was written there.",
-      "causes": "`--to` names a path where a file, a directory or a link already is, as a copy taken before under the same name, since a backup never writes over anything; a directory that is missing, or that this user may not write; or a volume, or this user's quota on it, that has no room left for the copy, which holds the whole store. Which of the three, `why` says. Nothing was copied, and the store is as it was.",
-      "fix": "Name with `--to` a path where nothing is, in a directory that exists and this user may write, on a volume with room for the store; with `why` `exists`, keep the copy that is there, or move it away first.",
+      "causes": "`--to` names a path where a file, a directory or a link already is, as a copy taken before under the same name, since a backup never writes over anything; a directory that is missing, or that this user may not write, or on a volume that keeps no hard links, as some removable and network volumes do, since the copy is linked at `--to` once written; or a volume, or this user's quota on it, that has no room left for the copy, which holds the whole store. Which of the three, `why` says. Nothing was copied, and the store is as it was.",
+      "fix": "Name with `--to` a path where nothing is, in a directory this user may write, on a volume with hard links and room for the store; with `why` `exists`, keep the copy there, or move it away first.",
       "details": {
-        "why": "Why the copy was not written there: `exists`, a file, a directory or a link is at the path; `full`, its volume or this user's quota there has no room left; or `unwritable`, its directory is missing or this user may not write there."
+        "why": "Why the copy was not written there: `exists`, a file, a directory or a link is at the path; `full`, its volume or this user's quota there has no room left; or `unwritable`, its directory is missing, this user may not write there, or its volume keeps no hard links."
+      }
+    },
+    {
+      "name": "store_uncopied",
+      "code": "generic",
+      "message": "The backup could not read the store that its settings name, and wrote no copy.",
+      "causes": "By `why`: `none`, the data directory is missing or holds no store, or the schema on Postgres holds none, and a backup makes no store; `behind`, the store is at a version before the one this release reads, as a store is before an upgrade, and a backup never moves a store forward; `ahead`, a later release wrote the store; `unreadable`, this user may not read the store's file, or it failed as it was read. Nothing was written at `--to`, and the store is as it was.",
+      "fix": "By `why`: `none`, name in `--data` or the settings the store a server serves; `behind` or `ahead`, copy it with the release that serves it, or by hand, its servers stopped; `unreadable`, run as a user able to read it.",
+      "details": {
+        "why": "Why the store could not be read for its copy: `none`, there is no store where the settings name it; `behind`, it is at a version before the one this release reads; `ahead`, a later release wrote it; or `unreadable`, this user may not read it, or it failed as it was read."
       }
     }
   ]

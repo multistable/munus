@@ -9,7 +9,7 @@ mod store;
 
 use self::also::ALSO;
 use self::session::SERVER_NOT_PLAIN;
-use self::store::{COPY_UNWRITTEN, STORE_AHEAD};
+use self::store::{COPY_UNWRITTEN, STORE_AHEAD, STORE_UNCOPIED};
 use super::Reason;
 use crate::Code;
 
@@ -232,7 +232,8 @@ impl Reason {
             | Self::CredentialUnusable
             | Self::AgentUnfit
             | Self::ServerUntrusted
-            | Self::CopyUnwritten => Code::Generic,
+            | Self::CopyUnwritten
+            | Self::StoreUncopied => Code::Generic,
             Self::Unauthenticated | Self::TokenRefused | Self::CredentialRefused => {
                 Code::Unauthenticated
             }
@@ -353,6 +354,7 @@ impl Reason {
             Self::InvalidSetting => INVALID_SETTING,
             Self::ServerNotPlain => SERVER_NOT_PLAIN,
             Self::CopyUnwritten => COPY_UNWRITTEN,
+            Self::StoreUncopied => STORE_UNCOPIED,
             Self::UnknownRoute => &[("path", "The path of the call, as it came.")],
             Self::WrongMethod => &[("method", "The method of the call, as it came.")],
             Self::TooLarge => &[(

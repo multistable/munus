@@ -81,6 +81,13 @@ pub(super) const STORE_AHEAD_FIX: &str = "Leave this store as it is: start the r
 /// What `copy_unwritten` says.
 pub(super) const COPY_UNWRITTEN_MESSAGE: &str = "The backup's copy could not be written at the path that `--to` names, and nothing was written there.";
 /// The usual causes of `copy_unwritten`.
-pub(super) const COPY_UNWRITTEN: &str = "`--to` names a path where a file, a directory or a link already is, as a copy taken before under the same name, since a backup never writes over anything; a directory that is missing, or that this user may not write; or a volume, or this user's quota on it, that has no room left for the copy, which holds the whole store. Which of the three, `why` says. Nothing was copied, and the store is as it was.";
+pub(super) const COPY_UNWRITTEN: &str = "`--to` names a path where a file, a directory or a link already is, as a copy taken before under the same name, since a backup never writes over anything; a directory that is missing, or that this user may not write, or on a volume that keeps no hard links, as some removable and network volumes do, since the copy is linked at `--to` once written; or a volume, or this user's quota on it, that has no room left for the copy, which holds the whole store. Which of the three, `why` says. Nothing was copied, and the store is as it was.";
 /// What `copy_unwritten` asks.
-pub(super) const COPY_UNWRITTEN_FIX: &str = "Name with `--to` a path where nothing is, in a directory that exists and this user may write, on a volume with room for the store; with `why` `exists`, keep the copy that is there, or move it away first.";
+pub(super) const COPY_UNWRITTEN_FIX: &str = "Name with `--to` a path where nothing is, in a directory this user may write, on a volume with hard links and room for the store; with `why` `exists`, keep the copy there, or move it away first.";
+/// What `store_uncopied` says.
+pub(super) const STORE_UNCOPIED_MESSAGE: &str =
+    "The backup could not read the store that its settings name, and wrote no copy.";
+/// The usual causes of `store_uncopied`.
+pub(super) const STORE_UNCOPIED: &str = "By `why`: `none`, the data directory is missing or holds no store, or the schema on Postgres holds none, and a backup makes no store; `behind`, the store is at a version before the one this release reads, as a store is before an upgrade, and a backup never moves a store forward; `ahead`, a later release wrote the store; `unreadable`, this user may not read the store's file, or it failed as it was read. Nothing was written at `--to`, and the store is as it was.";
+/// What `store_uncopied` asks.
+pub(super) const STORE_UNCOPIED_FIX: &str = "By `why`: `none`, name in `--data` or the settings the store a server serves; `behind` or `ahead`, copy it with the release that serves it, or by hand, its servers stopped; `unreadable`, run as a user able to read it.";

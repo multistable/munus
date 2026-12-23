@@ -129,6 +129,7 @@ impl Reason {
             Self::ServerUntrusted => "server_untrusted",
             Self::ServerNotPlain => "server_not_plain",
             Self::CopyUnwritten => "copy_unwritten",
+            Self::StoreUncopied => "store_uncopied",
         }
     }
 }

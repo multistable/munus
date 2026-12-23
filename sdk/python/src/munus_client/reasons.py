@@ -816,7 +816,14 @@ REASONS: dict[str, Reason] = {
         "copy_unwritten",
         "generic",
         "The backup's copy could not be written at the path that `--to` names, and nothing was written there.",
-        "Name with `--to` a path where nothing is, in a directory that exists and this user may write, on a volume with room for the store; with `why` `exists`, keep the copy that is there, or move it away first.",
+        "Name with `--to` a path where nothing is, in a directory this user may write, on a volume with hard links and room for the store; with `why` `exists`, keep the copy there, or move it away first.",
+        ("why",),
+    ),
+    "store_uncopied": Reason(
+        "store_uncopied",
+        "generic",
+        "The backup could not read the store that its settings name, and wrote no copy.",
+        "By `why`: `none`, name in `--data` or the settings the store a server serves; `behind` or `ahead`, copy it with the release that serves it, or by hand, its servers stopped; `unreadable`, run as a user able to read it.",
         ("why",),
     ),
 }
@@ -1482,6 +1489,12 @@ class CopyUnwritten(Refused):
     reason = "copy_unwritten"
 
 
+class StoreUncopied(Refused):
+    """`store_uncopied`: The backup could not read the store that its settings name, and wrote no copy."""
+
+    reason = "store_uncopied"
+
+
 #: The exception a refusal of each reason raises, by the reason's name.
 REFUSALS: dict[str, type[Refused]] = {
     "unknown_command": UnknownCommand,
@@ -1594,4 +1607,5 @@ REFUSALS: dict[str, type[Refused]] = {
     "server_untrusted": ServerUntrusted,
     "server_not_plain": ServerNotPlain,
     "copy_unwritten": CopyUnwritten,
+    "store_uncopied": StoreUncopied,
 }

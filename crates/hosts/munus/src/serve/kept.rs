@@ -231,22 +231,28 @@ fn drafted(disk: &impl Disk, directory: &Path, hands: &Hands) -> Result<(), Erro
 mod tests;
 
 /// Returns a handle on the store in the data directory `directory`, opened as it stands, for a
-/// copy of it: with no lock, beside any server that serves it, and nothing moved forward or
-/// written there, the anchor never opened.
+/// copy of it: with no lock, beside any server that serves it, the anchor never opened, and
+/// nothing moved forward: its content and its version are as they were. As any opening of the
+/// file does, it applies a log that a stop which was not clean left beside it.
 ///
 /// # Errors
 ///
-/// [`Error::Ahead`] where its file is at a version a later release wrote; [`Error::Uncopied`]
-/// with [`Uncopied::Unopened`] where there is no store, or one at another version, or one that
-/// cannot be opened.
+/// [`Error::Uncopied`] with [`Uncopied::Absent`] where the directory holds no store, and never
+/// makes one; [`Uncopied::Behind`] where its file is at a version before the one this program
+/// reads; [`Uncopied::Ahead`] where a later release wrote it; [`Uncopied::Unreadable`] where it
+/// cannot be opened otherwise.
 pub fn standing(directory: &Path) -> Result<Embedded<Hands>, Error> {
-    let unopened = || Error::Uncopied(Some(Uncopied::Unopened));
-    let place =
-        File::standing(&directory.join(LEDGER), Hands::System).map_err(
-            |refused| match disk::stored(&refused) {
-                Unopened::Ahead(ahead) => Error::Ahead(ahead),
-                Unopened::Full | Unopened::Version | Unopened::Other => unopened(),
-            },
-        )?;
-    place.open().map_err(|_| unopened())
+    let uncopied = |why| Error::Uncopied(Some(why));
+    let ledger = directory.join(LEDGER);
+    if !ledger.is_file() {
+        return Err(uncopied(Uncopied::Absent));
+    }
+    let place = File::standing(&ledger, Hands::System).map_err(|refused| {
+        uncopied(match disk::stored(&refused) {
+            Unopened::Ahead(_) => Uncopied::Ahead,
+            Unopened::Version => Uncopied::Behind,
+            Unopened::Full | Unopened::Other => Uncopied::Unreadable,
+        })
+    })?;
+    place.open().map_err(|_| uncopied(Uncopied::Unreadable))
 }

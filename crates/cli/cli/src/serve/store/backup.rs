@@ -10,6 +10,10 @@
 //! the store, which writes nothing there. It is never the anchor. A store in memory is its
 //! process's own, so there is nothing to copy without `--data`.
 //!
+//! A `--to` in the data directory, or under it, is refused before anything is read, as an
+//! option's value outside what it takes: a copy there could be taken for the store's own file or
+//! its log at the next start.
+//!
 //! The copy is written to a draft beside `--to`, under a name drawn at random and with the mode
 //! `0600`, flushed, and then linked at `--to`, which fails where anything is there: so a backup
 //! never writes over a file, and `--to` holds a whole copy or nothing, whatever stops the run.
@@ -106,7 +110,7 @@ fn options() -> Value {
         properties.insert(
             "to".to_owned(),
             json!({
-                "description": "Where the copy is written: a path where nothing is, which the backup makes.",
+                "description": "Where the copy is written: a path where nothing is, outside the data directory, which the backup makes.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": DIRECTORY
@@ -167,16 +171,25 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// refused where the store is in memory, or where something is at the path already.
 fn copied(tree: &Tree, args: Map<String, Value>, settings: &Settings) -> Ran {
     let storage = Storage::of(settings)?;
-    let stored = match &storage {
+    let (stored, data) = match &storage {
         Storage::Memory => {
             let refusal = Refusal::missing_option(&Text::new("--data")?);
             return answer::helped(PATH, Some(args), refusal);
         }
-        Storage::Directory(directory) => Stored::Directory(directory),
-        Storage::Postgres(postgres) => Stored::Postgres(postgres),
+        Storage::Directory(directory) => (Stored::Directory(directory), directory),
+        Storage::Postgres(postgres) => (Stored::Postgres(postgres), &postgres.data),
     };
     let given = args.get("to").and_then(Value::as_str).ok_or(Error::Json)?;
     let to = tree.world().resolved(Path::new(given));
+    if within(&to, &tree.world().resolved(data)) {
+        let expected = format!("a path outside the data directory `{}`", data.display());
+        let refusal = Refusal::invalid_value(
+            &Text::new("--to")?,
+            &Text::new(given)?,
+            &Text::new(&expected)?,
+        );
+        return answer::helped(PATH, Some(args), refusal);
+    }
     // Looked at first, so that a copy is not read whole only to be refused; the link holds it
     // all the same, where something comes there as the copy is written.
     if std::fs::symlink_metadata(&to).is_ok() {
@@ -255,9 +268,9 @@ fn unwritten(failed: &io::Error) -> Error {
 
 /// The copy as it is written: the draft's file, how many bytes it holds, their digest, and the
 /// first failure of the system's that a write met.
-struct Counted {
+struct Counted<W = std::fs::File> {
     /// The draft's file.
-    file: std::fs::File,
+    file: W,
     /// How many bytes were written.
     bytes: u64,
     /// The digest of the bytes written, in their order.
@@ -266,14 +279,14 @@ struct Counted {
     failed: Option<io::ErrorKind>,
 }
 
-impl Counted {
+impl<W> Counted<W> {
     /// Returns the refusal of the first write that failed, none where every write went through.
     fn met(&self) -> Option<Error> {
         self.failed.map(|kind| unwritten(&kind.into()))
     }
 }
 
-impl Write for Counted {
+impl<W: Write> Write for Counted<W> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         match self.file.write(bytes) {
             Ok(written) => {
@@ -366,6 +379,19 @@ impl Drop for Draft {
         let _ = std::fs::remove_file(&self.path);
     }
 }
+
+/// Returns whether `to` is in the data directory `data`, or under it, its links followed: where
+/// the store keeps its file and its log, which a copy named there could be taken for. Neither
+/// directory is read where it is missing: no store, or no copy, is then there.
+fn within(to: &Path, data: &Path) -> bool {
+    match (beside(to).canonicalize(), data.canonicalize()) {
+        (Ok(holds), Ok(data)) => holds.starts_with(data),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests;
 
 /// Returns the directory that holds `to`: its parent, or the working directory where it names
 /// none.

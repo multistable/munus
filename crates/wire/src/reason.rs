@@ -263,6 +263,8 @@ pub enum Reason {
     ServerNotPlain,
     /// The backup's copy could not be written at the path that `--to` names, and nothing was written there.
     CopyUnwritten,
+    /// The backup could not read the store that its settings name, and wrote no copy.
+    StoreUncopied,
 }
 
 impl Reason {
@@ -385,6 +387,7 @@ impl Reason {
         Self::ServerUntrusted,
         Self::ServerNotPlain,
         Self::CopyUnwritten,
+        Self::StoreUncopied,
     ];
 }
 

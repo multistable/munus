@@ -1394,6 +1394,17 @@ result:
                 properties:
                   code:
                     const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: store_uncopied
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
         Code:
           oneOf:
             -
@@ -1875,6 +1886,10 @@ result:
               type: string
               const: copy_unwritten
               description: The backup's copy could not be written at the path that `--to` names, and nothing was written there.
+            -
+              type: string
+              const: store_uncopied
+              description: The backup could not read the store that its settings name, and wrote no copy.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -3458,6 +3473,20 @@ result:
                 properties:
                   name:
                     const: copy_unwritten
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - why
+            -
+              if:
+                properties:
+                  name:
+                    const: store_uncopied
                 required:
                   - name
               then:

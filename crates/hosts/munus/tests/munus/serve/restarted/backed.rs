@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `munus backup` on a data directory a server serves: a copy of the store beside it, which the
 //! store's own restore takes whole; a copy never written over another; a directory that holds no
-//! store refused.
+//! store, and a store at a version before or after this build's, each refused as the backup's own
+//! `store_uncopied`, whose fix moves no store.
 
 use std::path::Path;
 use std::process::Command;
@@ -97,13 +98,15 @@ fn restored(copy: &Path, at: &Path) -> Value {
 /// - the heads it says are those the store's own restore of the copy puts back: `dev`, at
 ///   generation 1, at a revision past the five acts;
 /// - the second is refused `copy_unwritten` with `why` `exists`, and the copy holds what it held;
-/// - the backup of the empty directory is refused `store_unopened`, and writes no copy;
+/// - the backup of the empty directory is refused `store_uncopied` with `why` `none`, and writes
+///   no copy;
 /// - the third send lands.
 #[test]
 fn a_backup_beside_a_server_copies_the_store_whole_and_never_writes_over_a_copy() {
     let data = missing("munus-backed");
     let copy = missing("munus-backed.copy");
     let empty = missing("munus-backed-empty");
+    let nowhere = missing("munus-backed-empty.copy");
     std::fs::create_dir_all(&empty).unwrap();
     let words = ["--port", "0", "--data", data.to_str().unwrap()];
     let running = Running::start(&words);
@@ -118,7 +121,7 @@ fn a_backup_beside_a_server_copies_the_store_whole_and_never_writes_over_a_copy(
     let (first, status) = backup(&data, &copy);
     let held = std::fs::read(&copy).unwrap_or_default();
     let (second, again) = backup(&data, &copy);
-    let (none, unopened) = backup(&empty, &empty.join("copy"));
+    let (none, unopened) = backup(&empty, &nowhere);
     let third = running.client("ana").act(&dev(), &send(3));
     let back = restored(&copy, &missing("munus-backed-restored"));
 
@@ -141,7 +144,70 @@ fn a_backup_beside_a_server_copies_the_store_whole_and_never_writes_over_a_copy(
     assert_eq!(second["error"]["details"], json!({ "why": "exists" }));
     assert_eq!(std::fs::read(&copy).unwrap(), held);
     assert_ne!(unopened, Some(0));
-    assert_eq!(none["error"]["reason"], json!("store_unopened"), "{none}");
-    assert!(!empty.join("copy").exists());
+    assert_eq!(none["error"]["reason"], json!("store_uncopied"), "{none}");
+    assert_eq!(none["error"]["details"], json!({ "why": "none" }));
+    assert!(!nowhere.exists());
     assert!(third.is_ok(), "{third:?}");
+}
+
+/// Where the header of a SQLite file keeps its `user_version`, four bytes, the highest first.
+const USER_VERSION: usize = 60;
+
+/// Returns the `user_version` that the file at `ledger` holds.
+fn version(ledger: &Path) -> u32 {
+    let bytes = std::fs::read(ledger).unwrap();
+    u32::from_be_bytes(bytes[USER_VERSION..USER_VERSION + 4].try_into().unwrap())
+}
+
+/// A store a backup cannot read for its copy is refused as the backup's own `store_uncopied`, by
+/// why, and its fix never asks to start or migrate the store, which would make one, or move it
+/// forward, before it is copied; the store's version is left as it was.
+///
+/// Scenario: a directory that is missing; then a directory this build served and stopped by
+/// `SIGINT`, its store's `user_version` set to 12, the version before this build's, then to 14,
+/// a later release's; `munus backup --data <data> --to <copy>` on each.
+///
+/// Expected behavior:
+/// - each exits 1 with one line, `store_uncopied`, with `why` `none`, `behind` and `ahead`;
+/// - each fix names `--data` and asks for no `munus migrate` and no start;
+/// - no copy is written, the missing directory is still missing, and the store still holds 12,
+///   then 14.
+#[test]
+fn a_store_that_cannot_be_read_is_refused_as_the_backup_s_own_and_moved_nowhere() {
+    let absent = missing("munus-uncopied-absent");
+    let data = missing("munus-uncopied");
+    let copy = missing("munus-uncopied.copy");
+    let mut running = Running::start(&["--port", "0", "--data", data.to_str().unwrap()]);
+    running.client("owner").act(&dev(), &act(RULE)).unwrap();
+    assert_eq!(
+        running.signalled("INT").and_then(|status| status.code()),
+        Some(0)
+    );
+    let ledger = data.join("ledger");
+    let set = |to: u32| {
+        let mut bytes = std::fs::read(&ledger).unwrap();
+        bytes[USER_VERSION..USER_VERSION + 4].copy_from_slice(&to.to_be_bytes());
+        std::fs::write(&ledger, bytes).unwrap();
+    };
+
+    let none = backup(&absent, &copy);
+    set(12);
+    let behind = backup(&data, &copy);
+    let held_behind = version(&ledger);
+    set(14);
+    let ahead = backup(&data, &copy);
+    let held_ahead = version(&ledger);
+
+    for ((said, status), why) in [(none, "none"), (behind, "behind"), (ahead, "ahead")] {
+        assert_eq!(status, Some(1), "{said}");
+        assert_eq!(said["error"]["reason"], json!("store_uncopied"), "{said}");
+        assert_eq!(said["error"]["details"], json!({ "why": why }));
+        let fix = said["fix"].as_str().unwrap().to_lowercase();
+        assert!(fix.contains("`--data`"), "{fix}");
+        for move_ in ["munus migrate", "start again", "then start"] {
+            assert!(!fix.contains(move_), "{move_}: {fix}");
+        }
+    }
+    assert!(!copy.exists() && !absent.exists());
+    assert_eq!((held_behind, held_ahead), (12, 14));
 }
