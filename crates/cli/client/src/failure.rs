@@ -9,7 +9,7 @@
 
 use std::fmt;
 
-use wire::Problem;
+use wire::{Answers, Open, Problem};
 
 use crate::retry::Retry;
 
@@ -155,6 +155,38 @@ impl Failure {
     #[must_use]
     pub fn retry(&self) -> Option<&Retry> {
         self.retry.as_deref()
+    }
+
+    /// Returns who can clear a refusal, as the problem the server answered gives it: the member
+    /// its line carried, a later one kept as its text, and where it carried none, its reason's own;
+    /// nothing for a reason this version does not know whose line carried none, nor for a failure
+    /// that is no refusal.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use std::net::SocketAddr;
+    /// use munus_client::Client;
+    /// use wire::{Answers, Open, MadeAs, Read, Text, Thing};
+    ///
+    /// let client = Client::new(SocketAddr::from(([127, 0, 0, 1], 7117)), "dev_0123", &Text::new("ana")?)?;
+    /// let read = Read::new(MadeAs::Owner, Thing::Task(Text::new("t1")?));
+    /// if let Err(failure) = client.read(&Text::new("dev")?, &read) {
+    ///     if failure.answers() == Some(&Open::Known(Answers::Operator)) {
+    ///         eprintln!("tell the person who runs munus: {failure}");
+    ///     }
+    /// }
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn answers(&self) -> Option<&Open<Answers>> {
+        match &self.class {
+            Class::Refused(problem) => problem.refusal().answers(),
+            Class::Unauthenticated
+            | Class::Transport(_)
+            | Class::NotTheShape { .. }
+            | Class::Withheld(_) => None,
+        }
     }
 }
 
