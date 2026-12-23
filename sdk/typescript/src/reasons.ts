@@ -5,7 +5,7 @@
  * message, its fix, the keys of its details and who can clear it; and the exit class of each code.
  */
 
-import type { Answers } from "./wire/problem.ts";
+import type { OpenAnswers } from "./wire/problem.ts";
 
 /**
  * The spelling of a member's name, as the wire's open sums hold it: a problem's `answers` that is
@@ -135,7 +135,8 @@ export type Reason =
 
 /**
  * What the registry says of a reason: its code, its message, its fix, its details' keys, those a
- * refusal also carries, and who can clear a refusal of it.
+ * refusal also carries, and who can clear a refusal of it, open, as a later version may add a
+ * member.
  */
 export interface Registered {
   readonly code: Code;
@@ -143,7 +144,7 @@ export interface Registered {
   readonly fix: string;
   readonly details: readonly string[];
   readonly also: readonly string[];
-  readonly answers: Answers;
+  readonly answers: OpenAnswers;
 }
 
 /** The exit class each code sets, by the code's name. */
