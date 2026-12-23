@@ -1889,7 +1889,7 @@ result:
             -
               type: string
               const: era_behind
-              description: The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start.
+              description: The store is at an era before its anchor's, so the server did not start.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
