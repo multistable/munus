@@ -69,7 +69,7 @@ pub(super) const ANCHOR_UNMATCHED_MESSAGE: &str = "The anchor in the start's dat
 /// The usual causes of `anchor_unmatched`.
 pub(super) const ANCHOR_UNMATCHED: &str = "The volume that held `store.data` was lost, emptied or replaced, or `store.data` names another directory than the one that kept this store's anchor, while the store's schema still holds the steps the space served. The start never makes an anchor beside a store that has served, since it could issue a revision twice.";
 /// What `anchor_unmatched` asks.
-pub(super) const ANCHOR_UNMATCHED_FIX: &str = "Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.";
+pub(super) const ANCHOR_UNMATCHED_FIX: &str = "Name in `store.data` the directory that kept this store's anchor. Where it is lost, `munus backup` the store, then `munus restore` the copy, which makes the anchor; or begin anew with an empty schema and `munus migrate`.";
 /// What `anchor_behind` says.
 pub(super) const ANCHOR_BEHIND_MESSAGE: &str = "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.";
 /// The usual causes of `anchor_behind`.

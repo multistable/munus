@@ -13,7 +13,7 @@ use crate::planted::{planted, with};
 
 /// The leaves promised, not yet made, which a fix may already name: each leaves this list as it lands,
 /// and this test fails until it does.
-const PROMISED: [&str; 0] = [];
+const PROMISED: [&str; 1] = ["restore"];
 
 /// Returns the paths of the commands that `text` names: each `munus <path>` in it, quoted or not,
 /// whose path is a leaf of `leaves` or of [`PROMISED`], read word by word.

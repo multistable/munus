@@ -34,6 +34,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`chartered`](reasons/chartered.md) | `refused` | The role is declared by the server's settings, `charter.roles`, which alone change it. |
 | [`closed`](reasons/closed.md) | `refused` | What the act is on has ended. |
 | [`copies_on_a_selection`](reasons/copies_on_a_selection.md) | `invalid_input` | The send to a selection states copies other than one. |
+| [`copy_unfit`](reasons/copy_unfit.md) | `generic` | The file that `--from` names is no backup this store can put back, and nothing was restored. |
 | [`copy_unwritten`](reasons/copy_unwritten.md) | `generic` | The backup's copy could not be written at the path that `--to` names, and nothing was written there. |
 | [`credential_refused`](reasons/credential_refused.md) | `unauthenticated` | The server did not take the credential that the command sent. |
 | [`credential_unusable`](reasons/credential_unusable.md) | `generic` | The command got no credential that it can send. |
@@ -98,6 +99,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`rate`](reasons/rate.md) | `refused` | A message would pass the rate, the limit on what one principal says within an hour. |
 | [`reason_class`](reasons/reason_class.md) | `invalid_input` | The refusal of the task states a reason of no class. |
 | [`repeat`](reasons/repeat.md) | `refused` | A message would repeat one from the same seat to the same address that is still unattended. |
+| [`restore_moved`](reasons/restore_moved.md) | `generic` | The store or the copy is no longer as the plan that `--apply` names read it, and nothing was restored. |
 | [`revoked`](reasons/revoked.md) | `refused` | The take's principal is revoked in the space. |
 | [`schema_locked`](reasons/schema_locked.md) | `transient` | Another migration holds the schema's lock, so this one changed nothing. |
 | [`schema_unmigrated`](reasons/schema_unmigrated.md) | `generic` | The store's schema holds no store yet, or one older than this `munus` reads. |
@@ -110,6 +112,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`store_ahead`](reasons/store_ahead.md) | `generic` | A later release of munus has written this store, in a form this one does not read. |
 | [`store_uncopied`](reasons/store_uncopied.md) | `generic` | The backup could not read the store that its settings name, and wrote no copy. |
 | [`store_unopened`](reasons/store_unopened.md) | `generic` | The start could not open the store or the anchor that its data directory keeps, or make its space there. |
+| [`store_unrestored`](reasons/store_unrestored.md) | `generic` | The restore could not read or write the store or the anchor that `--data` names, and nothing was restored. |
 | [`store_untrusted`](reasons/store_untrusted.md) | `generic` | The start cannot trust the store's server as the store's address asks. |
 | [`superseded`](reasons/superseded.md) | `refused` | A newer start of the same registration has replaced the runtime that made the act. |
 | [`taken`](reasons/taken.md) | `refused` | The take is of a task that is not its author's to take: another holds it, or the author holds no seat the take lands at. |

@@ -12,6 +12,7 @@ mod charter;
 mod fix;
 mod guards;
 mod reach;
+mod restore;
 mod start;
 
 use self::fix::fix;
@@ -204,6 +205,9 @@ pub(super) const fn message(reason: Reason) -> &'static str {
         Reason::ServerNotPlain => reach::SERVER_NOT_PLAIN_MESSAGE,
         Reason::CopyUnwritten => start::COPY_UNWRITTEN_MESSAGE,
         Reason::StoreUncopied => start::STORE_UNCOPIED_MESSAGE,
+        Reason::RestoreMoved => restore::RESTORE_MOVED_MESSAGE,
+        Reason::CopyUnfit => restore::COPY_UNFIT_MESSAGE,
+        Reason::StoreUnrestored => restore::STORE_UNRESTORED_MESSAGE,
         Reason::NoCredential => reach::NO_CREDENTIAL_MESSAGE,
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE_MESSAGE,
         Reason::AgentUnfit => reach::AGENT_UNFIT_MESSAGE,
@@ -371,6 +375,9 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::ServerNotPlain => reach::SERVER_NOT_PLAIN,
         Reason::CopyUnwritten => start::COPY_UNWRITTEN,
         Reason::StoreUncopied => start::STORE_UNCOPIED,
+        Reason::RestoreMoved => restore::RESTORE_MOVED,
+        Reason::CopyUnfit => restore::COPY_UNFIT,
+        Reason::StoreUnrestored => restore::STORE_UNRESTORED,
         Reason::NoCredential => reach::NO_CREDENTIAL,
         Reason::CredentialUnusable => reach::CREDENTIAL_UNUSABLE,
         Reason::AgentUnfit => reach::AGENT_UNFIT,

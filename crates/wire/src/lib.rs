@@ -26,7 +26,8 @@
 //! [`Content`]'s, which the guard on repeats compares, the [`Selection`]'s
 //! a send is to, which its entry records, and a [`Plan`]'s, which its author's
 //! `apply` names; each is a [`Digest`] of a hashed form, RFC 8785, typed by
-//! what it is the digest of.
+//! what it is the digest of. `munus restore` makes a fifth and compares it
+//! itself: a [`RestorePlan`]'s, which its `--apply` names.
 //!
 //! Beside its acts, a client sends a [`Signal`], a pull or a cursor, made as
 //! an [`AgentSeat`], or its registration's [`Door`] or [`Card`], answered with
@@ -67,6 +68,7 @@ mod pairing;
 mod read;
 mod reason;
 mod refusal;
+mod restore;
 mod retry;
 mod text;
 
@@ -92,6 +94,7 @@ pub use open::{Open, Unknown};
 pub use output::{Outcome, Output};
 pub use reason::{Answers, Reason};
 pub use refusal::Refusal;
+pub use restore::{RestoreHead, RestorePlace, RestorePlan};
 pub use retry::Retry;
 pub use text::{Name, Natural, Path, Section, Text};
 

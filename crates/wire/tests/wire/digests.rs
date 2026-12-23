@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The digests the kernel compares, an act's and its content's here, a selection's in `selection` and a plan's in `plan`, and the hashed form each is taken of, against the known answers that every language reproduces.
+//! The digests the kernel compares, an act's and its content's here, a selection's in `selection` and a plan's in `plan`, and the command's digest of a restore plan in `restore`, and the hashed form each is taken of, against the known answers that every language reproduces.
 
 use munus_wire::{
     Act, ActName, ActOutcome, Author, Capacity, Content, Digest, Entry, Error, MadeAs, Natural,
@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 mod plan;
+mod restore;
 mod selection;
 
 const DIGESTS: &str = include_str!("../../fixtures/digests.json");

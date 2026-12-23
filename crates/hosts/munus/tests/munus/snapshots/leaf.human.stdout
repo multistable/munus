@@ -1427,6 +1427,39 @@ result:
                 properties:
                   code:
                     const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: restore_moved
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: copy_unfit
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
+            -
+              if:
+                properties:
+                  reason:
+                    const: store_unrestored
+                required:
+                  - reason
+              then:
+                properties:
+                  code:
+                    const: generic
         Code:
           oneOf:
             -
@@ -1920,6 +1953,18 @@ result:
               type: string
               const: era_behind
               description: The store is at an era before its anchor's, so the server did not start.
+            -
+              type: string
+              const: restore_moved
+              description: The store or the copy is no longer as the plan that `--apply` names read it, and nothing was restored.
+            -
+              type: string
+              const: copy_unfit
+              description: The file that `--from` names is no backup this store can put back, and nothing was restored.
+            -
+              type: string
+              const: store_unrestored
+              description: The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.
           description: A refusal that the plane can give, spelt on the wire as its name.
         Tree:
           type: object
@@ -3563,6 +3608,49 @@ result:
                     required:
                       - store
                       - anchor
+            -
+              if:
+                properties:
+                  name:
+                    const: restore_moved
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - planned
+                      - now
+            -
+              if:
+                properties:
+                  name:
+                    const: copy_unfit
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - why
+            -
+              if:
+                properties:
+                  name:
+                    const: store_unrestored
+                required:
+                  - name
+              then:
+                properties:
+                  code:
+                    const: generic
+                  details:
+                    required:
+                      - why
         OpenAnswers:
           description: A member, or the text of a member that this version does not know.
           anyOf:

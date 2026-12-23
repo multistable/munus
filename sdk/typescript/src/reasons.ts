@@ -123,6 +123,9 @@ export type Reason =
   | "store_uncopied"
   | "anchor_behind"
   | "era_behind"
+  | "restore_moved"
+  | "copy_unfit"
+  | "store_unrestored"
   | (string & {});
 
 /** What the registry says of a reason: its code, its message, its fix, and its details' keys. */
@@ -374,7 +377,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   store_unopened: {
     code: "generic",
     message: "The start could not open the store or the anchor that its data directory keeps, or make its space there.",
-    fix: "Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served.",
+    fix: "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where it holds a store and no anchor, `munus backup` it, then `munus restore` the copy.",
     details: [],
     also: [],
   },
@@ -542,7 +545,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   anchor_unmatched: {
     code: "generic",
     message: "The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.",
-    fix: "Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.",
+    fix: "Name in `store.data` the directory that kept this store's anchor. Where it is lost, `munus backup` the store, then `munus restore` the copy, which makes the anchor; or begin anew with an empty schema and `munus migrate`.",
     details: ["space", "data"],
     also: [],
   },
@@ -936,6 +939,27 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     message: "The store is at an era before its anchor's, so the server did not start.",
     fix: "Put back the store that stood beside this anchor when it last served; where the anchor is not this store's own, put its own in its place, or give a store made anew a data directory of its own.",
     details: ["store", "anchor"],
+    also: [],
+  },
+  restore_moved: {
+    code: "generic",
+    message: "The store or the copy is no longer as the plan that `--apply` names read it, and nothing was restored.",
+    fix: "Plan again and apply the digest it prints.",
+    details: ["planned", "now"],
+    also: ["store"],
+  },
+  copy_unfit: {
+    code: "generic",
+    message: "The file that `--from` names is no backup this store can put back, and nothing was restored.",
+    fix: "By `why`: `other_kind`, name a copy `munus backup` took of this kind of store; `other_release`, restore it with the release that reads `holds`; `time_ahead`, set this clock right, or wait until the copy's time, or name an older copy.",
+    details: ["why"],
+    also: ["holds", "reads", "copy", "now"],
+  },
+  store_unrestored: {
+    code: "generic",
+    message: "The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.",
+    fix: "By `why`: `behind`, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room.",
+    details: ["why"],
     also: [],
   },
 };

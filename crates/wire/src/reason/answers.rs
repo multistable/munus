@@ -210,7 +210,10 @@ impl Reason {
             | Self::CopyUnwritten
             | Self::StoreUncopied
             | Self::AnchorBehind
-            | Self::EraBehind => Answers::Operator,
+            | Self::EraBehind
+            | Self::RestoreMoved
+            | Self::CopyUnfit
+            | Self::StoreUnrestored => Answers::Operator,
         }
         // jscpd:ignore-end
     }
@@ -253,7 +256,7 @@ mod tests {
         );
     }
 
-    /// The reasons the operator clears are these 25, named.
+    /// The reasons the operator clears are these 28, named.
     ///
     /// Scenario: every reason of the registry, by its member.
     ///
@@ -289,6 +292,9 @@ mod tests {
                 "store_uncopied",
                 "anchor_behind",
                 "era_behind",
+                "restore_moved",
+                "copy_unfit",
+                "store_unrestored",
             ]
         );
     }

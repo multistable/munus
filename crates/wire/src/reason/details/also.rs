@@ -110,6 +110,34 @@ pub(super) const ALSO: &[(Reason, &[(&str, &str)])] = &[
         )],
     ),
     (
+        Reason::RestoreMoved,
+        &[(
+            "store",
+            "The store as the plan made again reads it, in the form its digest covers: an object of `stands`, `false` where no store stands, and else `true` with `era`, a whole number as a text, and `heads`, each space's head as `space`, `generation` and `revision`, the two numbers as texts; always carried.",
+        )],
+    ),
+    (
+        Reason::CopyUnfit,
+        &[
+            (
+                "holds",
+                "The schema version of the copy's image, such as `12`: a whole number as a text, carried where `why` is `other_release`, and left out otherwise.",
+            ),
+            (
+                "reads",
+                "The schema version this release reads, such as `13`: a whole number as a text, carried where `why` is `other_release`, and left out otherwise.",
+            ),
+            (
+                "copy",
+                "The copy's time, the latest instant of the ledger's time it holds, in seconds: a whole number as a text, carried where `why` is `time_ahead`, and left out otherwise.",
+            ),
+            (
+                "now",
+                "This machine's clock as the restore read it, in seconds: a whole number as a text, carried where `why` is `time_ahead`, and left out otherwise.",
+            ),
+        ],
+    ),
+    (
         Reason::CapacityEnded,
         &[(
             "nearest",
