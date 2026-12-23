@@ -138,6 +138,29 @@ fn a_known_reason_that_carries_another_member_is_refused() {
     }
 }
 
+/// Each reason's refusal, as its constructor makes it, is written with its reason's member.
+///
+/// Scenario: a refusal of each reason of the registry, by the constructor the plane calls, its
+/// texts of one letter, written as the output of `send`; the line is read as JSON, not by this
+/// crate's reader, which gives a known reason its own member whatever the line carries.
+///
+/// Expected behavior:
+/// - each line's `error.answers` is the name of its reason's member.
+#[test]
+fn each_reason_s_refusal_is_written_with_its_reason_s_member() {
+    let one = Text::new("x").unwrap();
+    for reason in Reason::ALL {
+        let refusal = super::refusal_for(*reason, &one).unwrap();
+        let line = refused(refusal).unwrap().line().unwrap();
+        let written: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(
+            written["error"]["answers"],
+            reason.answers().name(),
+            "{line}"
+        );
+    }
+}
+
 /// An unknown reason gives the member its line carried, known or not, or none.
 ///
 /// Scenario: a problem of a reason this version does not know, read with `answers` as `owner`,
