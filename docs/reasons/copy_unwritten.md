@@ -4,7 +4,7 @@ The backup's copy could not be written at the path that `--to` names, and nothin
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
-**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+**Who can clear it:** `operator`. The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.
 
 ## Causes
 

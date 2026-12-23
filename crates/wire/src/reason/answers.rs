@@ -80,7 +80,7 @@ impl Answers {
 }
 
 impl Reason {
-    /// Returns who can clear a refusal for this reason: one member for good, whoever gives it.
+    /// Returns who can clear a refusal for this reason: one member, whoever gives it.
     ///
     /// # Examples
     ///
@@ -175,8 +175,7 @@ impl Reason {
             | Self::PlanDigest
             | Self::PlanEnded
             | Self::ServerUntrusted
-            | Self::ServerNotPlain
-            | Self::CopyUnwritten => Answers::Caller,
+            | Self::ServerNotPlain => Answers::Caller,
             Self::NotEligible
             | Self::Undeclared
             | Self::NoPower
@@ -208,6 +207,7 @@ impl Reason {
             | Self::CharterRefused
             | Self::LimitRefused
             | Self::StoreAhead
+            | Self::CopyUnwritten
             | Self::StoreUncopied
             | Self::AnchorBehind
             | Self::EraBehind => Answers::Operator,
@@ -253,7 +253,7 @@ mod tests {
         );
     }
 
-    /// The reasons the operator clears are these 24, named.
+    /// The reasons the operator clears are these 25, named.
     ///
     /// Scenario: every reason of the registry, by its member.
     ///
@@ -285,6 +285,7 @@ mod tests {
                 "charter_refused",
                 "limit_refused",
                 "store_ahead",
+                "copy_unwritten",
                 "store_uncopied",
                 "anchor_behind",
                 "era_behind",
@@ -292,15 +293,15 @@ mod tests {
         );
     }
 
-    /// Every other reason is the caller's: 79 of them.
+    /// Every other reason is the caller's: 78 of them.
     ///
     /// Scenario: every reason of the registry, by its member.
     ///
     /// Expected behavior:
-    /// - 79 reasons have the member `caller`, and each reason has one of the three.
+    /// - 78 reasons have the member `caller`, and each reason has one of the three.
     #[test]
     fn every_other_reason_is_the_caller_s() {
-        assert_eq!(answered_by(Answers::Caller).len(), 79);
+        assert_eq!(answered_by(Answers::Caller).len(), 78);
         let counted: usize = Answers::ALL
             .iter()
             .map(|member| answered_by(*member).len())

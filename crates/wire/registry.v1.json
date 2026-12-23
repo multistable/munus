@@ -1162,7 +1162,7 @@
     {
       "name": "copy_unwritten",
       "code": "generic",
-      "answers": "caller",
+      "answers": "operator",
       "message": "The backup's copy could not be written at the path that `--to` names, and nothing was written there.",
       "causes": "`--to` names a path where a file, a directory or a link already is, as a copy taken before under the same name, since a backup never writes over anything; a directory that is missing, or that this user may not write, or on a volume that keeps no hard links, as some removable and network volumes do, since the copy is linked at `--to` once written; or a volume, or this user's quota on it, that has no room left for the copy, which holds the whole store. Which of the three, `why` says. Nothing was copied, and the store is as it was.",
       "fix": "Name with `--to` a path where nothing is, in a directory this user may write, on a volume with hard links and room for the store; with `why` `exists`, keep the copy there, or move it away first.",
