@@ -4,13 +4,15 @@ A message would pass the burst, the limit on what one principal says within a mi
 
 Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 The principal has said, within the burst's window, as many messages as its line allows, ten in a minute by default: each act that leaves a message but an `answer` counts once for each party it reaches, so a selection of more than ten addresses is refused whole ([§6.7](../spec/kernel.md#67-the-default-guards)). A refused act counts for nothing.
 
 ## What to do
 
-Wait until the burst's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.
+Make the act again once the burst's window holds fewer messages; one that alone passes the line needs fewer parties, or another line by the owner's `rule`. Where `until` is given, this guard admits it then; another may still refuse.
 
 ## Details
 

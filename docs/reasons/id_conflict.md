@@ -4,6 +4,8 @@ Another act of the author is recorded under the act's id.
 
 Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 The client made a second act under the id of an earlier one, or sent an earlier act again with a field changed.

@@ -4,6 +4,8 @@ The selection names a seat more than once.
 
 Its code is `invalid_input`: the input does not have the shape the command takes. A command that meets it ends with exit class 6, invalid input.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 A send or an `ask` to a selection names one seat twice, or an addition to an ask names a seat its expected set already holds ([§4.7](../spec/kernel.md#47-to-more-than-one)).

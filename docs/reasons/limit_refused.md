@@ -4,6 +4,8 @@ A guard's line ([§6.7](../spec/kernel.md#67-the-default-guards)) that the start
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
+**Who can clear it:** `operator`. The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.
+
 ## Causes
 
 The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of [§6.7](../spec/kernel.md#67-the-default-guards), with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.

@@ -7,15 +7,15 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use crate::pairing::{Details, check_code, check_details, coded};
-use crate::{Code, Error, Open, Reason, Refusal, Text, expect};
+use crate::pairing::{Details, answered, check_code, check_details, coded};
+use crate::{Answers, Code, Error, Open, Reason, Refusal, Text, expect};
 
 /// A refusal as an HTTP answer carries it: the problem form of RFC 9457, with the refusal's fields and the rule that refused.
 ///
 /// Its `type` is the permanent address of the refusal's reason, its
 /// `status` the status of the answer that carries it, and its `title` the
 /// refusal's message, which says what the reason means; then the refusal's
-/// code, reason, details and fix, as an output carries them; and, where a
+/// code, reason, who can clear it, details and fix, as an output carries them; and, where a
 /// guard refused, the guard by its name in §6.7, as `rule` (§8.1, "A
 /// refusal"). A known reason travels with its code and its declared keys, as
 /// in an output. A reader ignores a member that it does not know, as RFC 9457
@@ -59,6 +59,14 @@ struct ProblemLine<'a> {
     code: Code,
     /// The refusal, as the plane names it; a program branches on it.
     reason: Cow<'a, Open<Reason>>,
+    /// Who can clear the refusal. Where `code` is `transient`, the call is made again first, as its `fix` says, and `answers` says whom to tell if it keeps failing. A refusal's member is its reason's: the same reason always gives the same member. A program may branch on it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "expect::present"
+    )]
+    #[schemars(with = "Open<Answers>")]
+    answers: Option<Cow<'a, Open<Answers>>>,
     /// The facts of the refusal, by name: every value that varies, and for a known reason each key it declares.
     #[serde(deserialize_with = "expect::object_cow")]
     details: Cow<'a, Map<String, Value>>,
@@ -81,10 +89,12 @@ impl TryFrom<ProblemLine<'static>> for Problem {
 
     fn try_from(line: ProblemLine<'static>) -> Result<Self, String> {
         check_code(line.code, &line.reason)?;
+        let answers = answered(&line.reason, line.answers.map(Cow::into_owned));
         check_details(&line.reason, &line.details)?;
         let refusal = Refusal::read(
             line.code,
             line.reason.into_owned(),
+            answers,
             line.title.into_owned(),
             line.details.into_owned(),
             line.fix.into_owned(),
@@ -107,6 +117,7 @@ impl Serialize for Problem {
             title: Cow::Borrowed(message),
             code: self.refusal.code(),
             reason: Cow::Borrowed(self.refusal.reason()),
+            answers: self.refusal.answers().map(Cow::Borrowed),
             details: Cow::Borrowed(self.refusal.details()),
             fix: Cow::Borrowed(fix),
             rule: self.rule.as_ref().map(Cow::Borrowed),

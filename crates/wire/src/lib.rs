@@ -3,8 +3,8 @@
 //!
 //! Every command prints one [`Output`], as one line of JSON. A command that
 //! does not do what was asked carries a [`Refusal`] in it: a [`Code`], which
-//! sets the [`ExitClass`], a [`Reason`] from the one registry, a message, the
-//! details and a fix. `describe` and `--help` return a [`Description`]: a
+//! sets the [`ExitClass`], a [`Reason`] from the one registry, who can clear
+//! it, as one of [`Answers`], a message, the details and a fix. `describe` and `--help` return a [`Description`]: a
 //! [`Leaf`] of the command tree, the [`Tree`], a [`Word`], a
 //! [`ReasonEntry`] or a [`CodeEntry`].
 //!
@@ -43,7 +43,7 @@
 //! ```
 //! use munus_wire::{Code, Open, Outcome, Output, Reason};
 //!
-//! let line = r#"{"ok":false,"command":"clam","error":{"code":"usage","reason":"unknown_command","message":"No command of the tree has this path.","details":{"command":"clam"}},"fix":"Run a command that the next actions give: the nearest paths of the tree or, where none is near, the command that lists the tree.","next_actions":[]}"#;
+//! let line = r#"{"ok":false,"command":"clam","error":{"code":"usage","reason":"unknown_command","answers":"caller","message":"No command of the tree has this path.","details":{"command":"clam"}},"fix":"Run a command that the next actions give: the nearest paths of the tree or, where none is near, the command that lists the tree.","next_actions":[]}"#;
 //! let output: Output = serde_json::from_str(line)?;
 //! let Outcome::Refusal { refusal, .. } = output.outcome() else {
 //!     return Err("the line is a refusal".into());
@@ -90,7 +90,7 @@ pub use ledger::{
 pub use line::NextAction;
 pub use open::{Open, Unknown};
 pub use output::{Outcome, Output};
-pub use reason::Reason;
+pub use reason::{Answers, Reason};
 pub use refusal::Refusal;
 pub use retry::Retry;
 pub use text::{Name, Natural, Path, Section, Text};

@@ -2,15 +2,17 @@
 //! The registry of reasons: every refusal that a command can give, in one closed list.
 //!
 //! A reason is added by a change to this file, one to its name in `reason/name.rs`, one to its
-//! texts in `reason/texts.rs`, one to its keys in `reason/details.rs` and one to `refusal.rs` or
-//! `refusal/`: a member of [`Reason`] and its place in [`Reason::ALL`], here; its name, its
-//! message, its causes and its fix, an arm each, which the compiler then asks for, and the keys
-//! of its details, an arm, there; and its constructor on [`Refusal`](crate::Refusal), beside
+//! texts in `reason/texts.rs`, one to its keys in `reason/details.rs`, one to who can clear it in
+//! `reason/answers.rs` and one to `refusal.rs` or `refusal/`: a member of [`Reason`] and its
+//! place in [`Reason::ALL`], here; its name, its message, its causes and its fix, an arm each,
+//! which the compiler then asks for, the keys of its details, an arm, and its member of
+//! [`Answers`], an arm, there; and its constructor on [`Refusal`](crate::Refusal), beside
 //! the others. The tests of this module hold that the list is whole, that no two members share
 //! a name, that each member's description in the schema is its message, and that each
 //! constructor gives the details its reason declares.
 //! Its reference pages, `docs/reasons/`, are written from it by the example `reasons`.
 
+mod answers;
 mod details;
 mod name;
 mod texts;
@@ -19,6 +21,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Open;
+
+pub use self::answers::Answers;
 
 /// A refusal that the plane can give, spelt on the wire as its name.
 ///

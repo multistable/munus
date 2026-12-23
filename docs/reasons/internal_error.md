@@ -4,6 +4,8 @@ The program met a fault of its own, and what was asked may or may not have been 
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
+**Who can clear it:** `operator`. The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.
+
 ## Causes
 
 A fault of the program: a result that it could not write, or work that it could not start.

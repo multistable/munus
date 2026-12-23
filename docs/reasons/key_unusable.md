@@ -4,6 +4,8 @@ No session can be kept at the key that the worktree's name gives: spelt as a fil
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 `MUNUS_KEY` is unset, so the key is the worktree's name, and that name spells a file's name past what the file system holds: many capitals, or many letters beyond ASCII, each written in three characters.

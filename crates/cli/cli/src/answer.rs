@@ -375,7 +375,8 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the output is asserted whole: it is not ok; its command is `slow`, with empty
-    ///   `args`; its error is the code `transient`, the reason `timed_out`, the message
+    ///   `args`; its error is the code `transient`, the reason `timed_out`, who can clear it,
+    ///   `caller`, the message
     ///   `The command did not finish within the time that its leaf allows.` and no details;
     ///   its fix is `Run the same command again: the next actions give it, as it was called.`;
     ///   and its one next action is `munus slow --human`, described as
@@ -398,6 +399,7 @@ mod tests {
                 "error": {
                     "code": "transient",
                     "reason": "timed_out",
+                    "answers": "caller",
                     "message": "The command did not finish within the time that its leaf allows.",
                     "details": {}
                 },

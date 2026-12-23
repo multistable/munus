@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 
 use crate::expect;
 use crate::pairing::{Details, coded};
-use crate::{Code, Open, Reason, Text};
+use crate::{Answers, Code, Open, Reason, Text};
 
 /// The characters beyond what JSON requires that a string of the line holds
 /// as `\uXXXX`, as ranges: delete and the C1 controls, which a terminal acts
@@ -175,6 +175,14 @@ pub(crate) struct OutputError<'a> {
     pub(crate) code: Code,
     /// The refusal, as the plane names it; a program branches on it.
     pub(crate) reason: Cow<'a, Open<Reason>>,
+    /// Who can clear the refusal. Where `code` is `transient`, the call is made again first, as its `fix` says, and `answers` says whom to tell if it keeps failing. A refusal's member is its reason's: the same reason always gives the same member. A program may branch on it.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "expect::present"
+    )]
+    #[schemars(with = "Open<Answers>")]
+    pub(crate) answers: Option<Cow<'a, Open<Answers>>>,
     /// What happened, for a reader; a program never branches on it.
     pub(crate) message: Cow<'a, Text>,
     /// The facts of the refusal, by name: every value that varies, and for a known reason each key it declares.

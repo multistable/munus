@@ -23,7 +23,7 @@ const NOW: u64 = 1000;
 
 /// The readable form of an apply whose pass the plane fails `undeclared`, as the renderer writes it,
 /// line by line.
-const APPLIED_READABLY: [&str; 16] = [
+const APPLIED_READABLY: [&str; 17] = [
     "ok: false",
     "command: apply",
     "args:",
@@ -31,6 +31,7 @@ const APPLIED_READABLY: [&str; 16] = [
     "error:",
     "  code: refused",
     "  reason: plan_ended",
+    "  answers: caller",
     "  message: The apply names a plan that no longer waits.",
     "  details:",
     "    state: undeclared",

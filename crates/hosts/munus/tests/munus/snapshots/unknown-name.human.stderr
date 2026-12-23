@@ -5,6 +5,7 @@ args:
 error:
   code: not_found
   reason: unknown_name
+  answers: caller
   message: No path of the tree and no registered name is the one that was asked about.
   details:
     name: refsued

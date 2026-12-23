@@ -2,7 +2,9 @@
 
 Another migration holds the schema's lock, so this one changed nothing.
 
-Its code is `transient`: the command could not finish, and the same call may succeed later. A command that meets it ends with exit class 7, transient.
+Its code is `transient`: the command could not finish, and the same call may succeed later. Where `code` is `transient`, the call is made again first, as its `fix` says, and `answers` says whom to tell if it keeps failing. A command that meets it ends with exit class 7, transient.
+
+**Who can clear it:** `operator`. The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.
 
 ## Causes
 
