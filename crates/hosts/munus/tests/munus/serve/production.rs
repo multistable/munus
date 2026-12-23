@@ -245,7 +245,9 @@ fn a_production_start_lets_a_call_in_by_its_issuers_alone() {
     let unchecked = ["org", "principal_kind", "run"];
     assert_eq!(
         told,
-        [json!({ "event": "issuer.unchecked", "prefix": "pl", "unchecked": unchecked })],
+        [
+            json!({ "event": "issuer.unchecked", "level": "info", "prefix": "pl", "unchecked": unchecked })
+        ],
         "{out}"
     );
 }

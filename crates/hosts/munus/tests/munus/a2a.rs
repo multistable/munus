@@ -324,7 +324,7 @@ fn one_signal_drains_both_ports() {
     );
     assert_eq!((status, &answer["error"]["code"]), (200, &json!(-32001)));
     let out = running.out_once(|_| false);
-    let stopped = r#"{"event":"server.stopped","why":"terminated"}"#;
+    let stopped = r#"{"event":"server.stopped","level":"info","why":"terminated"}"#;
     assert_eq!(out.lines().last(), Some(stopped));
     assert_eq!(ended.and_then(|status| status.code()), Some(0));
     assert!(TcpStream::connect(a2a).is_err());
