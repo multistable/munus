@@ -56,6 +56,9 @@ result:
         path: take
         description: Takes a task at the session's seat into its custody.
       -
+        path: redrive
+        description: Sends again a task that was set aside, and starts its counts again.
+      -
         path: again
         description: Sends an act whose answer was lost again, under its id and its digest.
       -
@@ -114,6 +117,8 @@ next:
     Describe `cancel`: its form, its options and its refusals
   munus describe take
     Describe `take`: its form, its options and its refusals
+  munus describe redrive
+    Describe `redrive`: its form, its options and its refusals
   munus describe again
     Describe `again`: its form, its options and its refusals
   munus describe pull
