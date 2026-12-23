@@ -17,10 +17,11 @@
  */
 
 import type { Json } from "./json.ts";
+import { REASONS } from "./reasons.ts";
 import type { Code } from "./reasons.ts";
 import type { Retry } from "./retry.ts";
 import type { Turn } from "./turn.ts";
-import type { OpenReason, Problem, Reason } from "./wire/problem.ts";
+import type { OpenAnswers, OpenReason, Problem, Reason } from "./wire/problem.ts";
 import type { Receipt } from "./wire/receipt.ts";
 import type { Shown } from "./wire/signalled.ts";
 
@@ -75,8 +76,11 @@ export abstract class MunusError extends Error {
 /**
  * The plane refused the call: the problem it answered, field by field. `reason` names the refusal
  * and `code` its class, which a program branches on; `details` holds its facts by name; `fix` says
- * what to do; `rule` names the guard that refused, where one did. A refusal the client gives
- * before anything is sent has no status, where Python's has 0; nor has the `plan_ended` that
+ * what to do; `answers` says who can clear it, `caller`, `owner` or `operator`: the member the
+ * problem carries, one a later version adds kept as its text, and where it carries none, its
+ * reason's own, or `undefined` for a reason the registry does not know; `rule` names the guard that
+ * refused, where one did. A refusal the client gives before anything is sent has no status, where
+ * Python's has 0; nor has the `plan_ended` that
  * `Client.apply` makes from a recorded receipt, after the plane answered. `receipt` is the act's
  * own where the plane recorded it though it refuses what the act asked, as an apply whose plan's
  * pass failed (`Client.apply`).
@@ -89,6 +93,7 @@ export class Refused extends MunusError {
   readonly reason: OpenReason;
   readonly details: { readonly [key: string]: Json };
   readonly fix: string;
+  readonly answers: OpenAnswers | undefined;
   readonly rule: string | undefined;
   readonly page: string;
   readonly receipt: Receipt | undefined;
@@ -102,6 +107,10 @@ export class Refused extends MunusError {
     this.reason = problem.reason;
     this.details = problem.details;
     this.fix = problem.fix;
+    const own = Object.hasOwn(REASONS, problem.reason)
+      ? REASONS[problem.reason]?.answers
+      : undefined;
+    this.answers = typeof problem.answers === "string" ? problem.answers : own;
     this.rule = problem.rule;
     this.page = problem.type;
     this.receipt = receipt;
