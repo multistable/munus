@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "Description"]
+__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "DescriptionEvent", "EventEntry", "OpenLevel", "Level", "Description"]
 
 DescriptionLeaf = TypedDict(
     "DescriptionLeaf",
@@ -148,5 +148,32 @@ CodeEntry = TypedDict(
     },
 )
 
+DescriptionEvent = TypedDict(
+    "DescriptionEvent",
+    {
+        "event": "EventEntry",
+    },
+)
+
+# An event of a server's log, as `describe event <name>` gives it: its name, the level of its line,
+# what it tells, and the key of each field its line carries after `event` and `level`, with its
+# meaning, in the line's order.
+EventEntry = TypedDict(
+    "EventEntry",
+    {
+        "name": str,
+        "level": "OpenLevel",
+        "meaning": str,
+        "fields": dict[str, str],
+    },
+)
+
+# A member, or the text of a member that this version does not know.
+OpenLevel: TypeAlias = Union["Level", str]
+
+# The level of a line of a server's log: `error` where a person must act before what it tells works,
+# `info` for everything the server goes on from by itself.
+Level: TypeAlias = Literal["info", "error"]
+
 # What `describe` returns: one object whose one key names what it describes.
-Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode"], dict[str, Any]]
+Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode", "DescriptionEvent"], dict[str, Any]]

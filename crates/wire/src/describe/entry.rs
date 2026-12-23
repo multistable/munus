@@ -271,9 +271,10 @@ impl ReasonEntry {
     }
 }
 
-/// The keys of a reason's details, each with its meaning: an object, in which a key is given once.
+/// Keys, each with its meaning, as a reason's details and an event's fields give them: an object,
+/// in which a key is given once.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct Keys(Vec<(Name, Text)>);
+pub(super) struct Keys(pub(super) Vec<(Name, Text)>);
 
 impl Keys {
     /// Whether it holds no key, so that an entry leaves out `also` where there is none.
