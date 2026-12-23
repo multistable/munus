@@ -23,16 +23,21 @@
 //! refusals the larger of the two and the later of the two times, sets the era, reads the heads
 //! and commits. Reads beside it see the store as it was until it commits.
 //!
+//! A read of a backup without its restore reads and checks the supply as a restore does, and
+//! takes nothing to the database: the heads, the ids and the time are the records'. A count of
+//! the entries past a revision is one read of the store.
+//!
 //! Turning a trigger off is its table's owner's alone: a restore needs the role that owns the
 //! store's tables, and with any other answers that the store is unavailable, and puts nothing back.
 
 mod rows;
 
-use kernel::shape::ledger::{Bookmark, Generation, Name, Revision, Space};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Space, Time};
 use store::kept::export::{self, Kind, Record};
-use store::kept::keys::{natural, number};
+use store::kept::keys::{self, natural, number};
+use store::kept::made;
 use store::records::{self, Field, Format};
-use store::{Era, Error, Operator, Sink, Supply};
+use store::{Backed, Era, Error, Operator, Sink, Supply};
 use tokio_postgres::error::SqlState;
 use tokio_postgres::types::Type;
 
@@ -106,6 +111,9 @@ const TRIGGERED: &str = "ALTER TABLE {s}.entry ENABLE TRIGGER entry_never_change
 /// Sets the era a restore or an import begins.
 const ERA: &str = "UPDATE {s}.era SET era = $1";
 
+/// How many entries a space holds past a revision.
+const PAST: &str = "SELECT count(*) FROM {s}.entry WHERE space = $1 AND revision > $2";
+
 /// The head of each space that holds an entry, by space.
 const HEADS: &str = "SELECT space, generation, revision FROM {s}.head ORDER BY space";
 
@@ -140,6 +148,43 @@ impl Operator for Postgres {
 
     async fn import<S: Supply + Send>(&self, from: &mut S, era: Era) -> Result<Heads, Error> {
         self.put(Put::Import, from, era).await
+    }
+
+    async fn backed<S: Supply + Send>(&self, from: &mut S) -> Result<Backed, Error> {
+        let records = records::read(&BACKUP, &drain(from).await?)?;
+        Filled::of(&records)?;
+        let ids = records
+            .iter()
+            .filter(|record| record.kind == Kind::Fact)
+            .map(|record| match record.fields.as_slice() {
+                [Field::Text(space), Field::Text(id), ..] => {
+                    Ok((Space(Name(space.clone())), Id(id.clone())))
+                }
+                _ => Err(Error::Unreadable),
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        let latest = records
+            .iter()
+            .filter(|record| record.kind == Kind::Time)
+            .map(|record| match record.fields.as_slice() {
+                [Field::Number(time)] => Ok(*time),
+                _ => Err(Error::Unreadable),
+            })
+            .try_fold(0, |latest, time| time.map(|time| latest.max(time)))?;
+        Ok(Backed {
+            heads: heads(&records)?,
+            made: made::counted(ids),
+            latest: Time(latest),
+        })
+    }
+
+    async fn past(&self, space: &Space, after: Revision) -> Result<u64, Error> {
+        let after = number(after.0)?;
+        let space = keys::space(space).as_bytes();
+        let found = self
+            .row(PAST, &[(&space, Type::BYTEA), (&after, Type::INT8)])
+            .await?;
+        natural(column(&found.ok_or(Error::Unreadable)?, 0)?)
     }
 }
 

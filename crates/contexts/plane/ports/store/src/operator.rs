@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the operator asks of a store, which is no act: a backup at one revision of every
 //! space, a restore that begins an era, and an export and an import that keep revisions,
-//! generations, heads and ids. Each streams its bytes through a [`Sink`] or a [`Supply`].
+//! generations, heads and ids. Each streams its bytes through a [`Sink`] or a [`Supply`]. Before a
+//! restore, two reads say what it would do: what a backup holds, read without putting it back
+//! ([`Backed`]), and how many entries a space holds past a revision, which a restore of a backup
+//! at that head would lose.
 //!
 //! A backup's bytes are its adapter's own, and come back only into a store of that adapter.
 //! The format of an export is one for every adapter, so that one store's export is another's
@@ -22,9 +25,24 @@
 //! and the store's time never goes back across either (§1.1). After a restore each fact falls due
 //! as the backup holds it.
 
-use kernel::shape::ledger::{Bookmark, Space};
+use kernel::shape::ledger::{Bookmark, Revision, Space, Time};
 
-use crate::{Era, Error};
+use crate::{Count, Era, Error};
+
+/// What a backup holds, read without putting it back: what a restore of it would bring.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Backed {
+    /// The head of each space that holds an entry, by space.
+    pub heads: Vec<(Space, Bookmark)>,
+    /// For each space and each word of `kernel::admit::MADE`, the highest count among the ids of
+    /// that kind its facts hold, by space and then in the list's order; none for a kind it holds
+    /// no id of. It is the least count an anchor must hold for the plane to make no id twice
+    /// after the restore (§9, clause 3).
+    pub made: Vec<Count>,
+    /// The latest time the store gave, which a restore keeps where it is after the store's own;
+    /// 0 where the backup holds none.
+    pub latest: Time,
+}
 
 /// Names what the operator asks of a store, which is no act: a backup, a restore, an export
 /// and an import.
@@ -88,6 +106,36 @@ pub trait Operator {
         from: &mut S,
         era: Era,
     ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send;
+
+    /// Reads what a backup holds without putting it back, and holds it to what a restore of this
+    /// store takes; it changes nothing in the store.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::OtherFormat`] when the supply holds this adapter's backup of a store at another
+    /// version of its own, with that version's number, which a restore does not take;
+    /// [`Error::Unreadable`] when it holds no backup of this adapter, or one a restore refuses
+    /// as unreadable; [`Error::Incomplete`] as a restore answers it; what the supply answers;
+    /// [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`] when the store
+    /// has not built the call.
+    fn backed<S: Supply + Send>(
+        &self,
+        from: &mut S,
+    ) -> impl Future<Output = Result<Backed, Error>> + Send;
+
+    /// Returns how many entries a space holds past the revision `after`: every entry it holds at
+    /// revision 0, and none where it holds none. A restore of a backup whose head in the space is
+    /// at `after` loses them, as one of a backup that lacks the space loses them all.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLarge`] when `after` is not below 2^63; [`Error::Unavailable`] when the store
+    /// does not answer; [`Error::NotBuilt`] when the store has not built the call.
+    fn past(
+        &self,
+        space: &Space,
+        after: Revision,
+    ) -> impl Future<Output = Result<u64, Error>> + Send;
 }
 
 /// Takes bytes that a store writes out: a backup or an export.

@@ -16,14 +16,16 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
+use kernel::shape::ledger::{
+    Bookmark, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
+};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
-    Begun, Beside, By, Capability, Commit, Contents, Counted, Courier, Due, Era, Error, Feed,
-    Followers, Keep, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed, Supply,
-    Turn, TurnBy, Turns, Work,
+    Backed, Begun, Beside, By, Capability, Commit, Contents, Counted, Courier, Due, Era, Error,
+    Feed, Followers, Keep, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed,
+    Supply, Turn, TurnBy, Turns, Work,
 };
 
 /// Names where the wrapper injects a fault into a commit or a keep.
@@ -280,7 +282,7 @@ impl<S: Followers> Followers for Faults<S> {
     }
 }
 
-// jscpd:ignore-start: the operator's four calls pass through alike, as the port states them alike
+// jscpd:ignore-start: the operator's six calls pass through alike, as the port states them alike
 impl<S: Operator> Operator for Faults<S> {
     fn backup<K: Sink + Send>(
         &self,
@@ -310,6 +312,21 @@ impl<S: Operator> Operator for Faults<S> {
         era: Era,
     ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send {
         self.store.import(from, era)
+    }
+
+    fn backed<K: Supply + Send>(
+        &self,
+        from: &mut K,
+    ) -> impl Future<Output = Result<Backed, Error>> + Send {
+        self.store.backed(from)
+    }
+
+    fn past(
+        &self,
+        space: &Space,
+        after: Revision,
+    ) -> impl Future<Output = Result<u64, Error>> + Send {
+        self.store.past(space, after)
     }
 }
 // jscpd:ignore-end

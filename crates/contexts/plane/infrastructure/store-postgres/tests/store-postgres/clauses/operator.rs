@@ -313,3 +313,74 @@ fn a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued
 
     assert_eq!(ran, Ok(Ran::Held));
 }
+
+/// A backup read without its restore gives the heads the backup gave and the store's time when it
+/// was taken, reads alike however its bytes are cut, refuses bytes that are no backup, and changes
+/// nothing in the store.
+///
+/// Scenario: the storage suite's clause
+/// `a_backup_is_read_without_its_restore_at_the_heads_and_the_time_it_holds`, of its group of the
+/// operator, run alone by its member through `operator::run` on places that are each a schema of a
+/// real Postgres.
+///
+/// Expected behavior:
+/// - the clause holds: it neither breaks nor is left unrun for a capability the store lacks.
+#[test]
+fn a_backup_is_read_without_its_restore_at_the_heads_and_the_time_it_holds() {
+    let factory = Schemas::named(word(
+        Clause::ABackupIsReadWithoutItsRestoreAtTheHeadsAndTheTimeItHolds,
+    ));
+
+    let ran = runtime().block_on(operator::run(
+        Clause::ABackupIsReadWithoutItsRestoreAtTheHeadsAndTheTimeItHolds,
+        &factory,
+    ));
+
+    assert_eq!(ran, Ok(Ran::Held));
+}
+
+/// Each count a backup's read gives is the highest id the plane made of its kind in its space,
+/// never how many such ids there are (§9, clause 3).
+///
+/// Scenario: the storage suite's clause `each_count_is_the_highest_made_id_of_its_kind`, of its
+/// group of the operator, run alone by its member through `operator::run` on places that are each a
+/// schema of a real Postgres.
+///
+/// Expected behavior:
+/// - the clause holds: it neither breaks nor is left unrun for a capability the store lacks.
+#[test]
+fn each_count_is_the_highest_made_id_of_its_kind() {
+    let factory = Schemas::named(word(Clause::EachCountIsTheHighestMadeIdOfItsKind));
+
+    let ran = runtime().block_on(operator::run(
+        Clause::EachCountIsTheHighestMadeIdOfItsKind,
+        &factory,
+    ));
+
+    assert_eq!(ran, Ok(Ran::Held));
+}
+
+/// The entries a space holds past a revision are counted as a restore of a backup at that head
+/// would lose them: every entry past it, all of them past revision 0, and none in a space that
+/// holds none.
+///
+/// Scenario: the storage suite's clause
+/// `the_entries_past_a_revision_are_counted_as_a_restore_there_would_lose_them`, of its group of
+/// the operator, run alone by its member through `operator::run` on places that are each a schema
+/// of a real Postgres.
+///
+/// Expected behavior:
+/// - the clause holds: it neither breaks nor is left unrun for a capability the store lacks.
+#[test]
+fn the_entries_past_a_revision_are_counted_as_a_restore_there_would_lose_them() {
+    let factory = Schemas::named(word(
+        Clause::TheEntriesPastARevisionAreCountedAsARestoreThereWouldLoseThem,
+    ));
+
+    let ran = runtime().block_on(operator::run(
+        Clause::TheEntriesPastARevisionAreCountedAsARestoreThereWouldLoseThem,
+        &factory,
+    ));
+
+    assert_eq!(ran, Ok(Ran::Held));
+}

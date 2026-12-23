@@ -3,11 +3,13 @@
 //! inside it, a restore that fails inside its transaction, the triggers after a restore, what a
 //! restore and an import refuse, a write-ahead image, the bytes of an export, and a signal decided
 //! at a revision a restore lost and the plane issued again; in `after`, what a store does after a
-//! copy; in `lacks`, an export of a store that keeps less; and, in `records`, what an export's records hold, field by field.
+//! copy; in `lacks`, an export of a store that keeps less; in `version`, an image at another version
+//! read as another format; and, in `records`, what an export's records hold, field by field.
 
 mod after;
 mod lacks;
 mod records;
+mod version;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};

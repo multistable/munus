@@ -46,6 +46,17 @@ impl Id {
     pub fn made(word: &Name, count: u64) -> Self {
         Self(format!("{}-{count}", word.0.replace(' ', "-")))
     }
+
+    /// Returns the count of the id the plane made for a fact of the kind `word`, where this id is
+    /// one, as [`Id::made`] writes it: `<word>-<count>`, each space of the word a hyphen and the
+    /// count in decimal with no sign and no leading zero; none for any other id.
+    #[must_use]
+    pub fn count_of(&self, word: &Name) -> Option<u64> {
+        let prefix = format!("{}-", word.0.replace(' ', "-"));
+        let digits = self.0.strip_prefix(&prefix)?;
+        let count: u64 = digits.parse().ok()?;
+        (format!("{count}") == digits).then_some(count)
+    }
 }
 
 /// A digest, which the kernel compares and never makes (§1.1, §9, clause 3).
