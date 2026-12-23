@@ -414,7 +414,9 @@ function keyList(value: Value | undefined): string {
 function spelling(): string {
   const problem = schemaOf(read(join(WIRE, "schemas", "problem.v1.json")));
   const open = schemaOf(schemaOf(problem?.["$defs"])?.["OpenAnswers"]);
-  const pattern = listOf(open?.["anyOf"])?.map((one) => schemaOf(one)?.["pattern"]).find(Boolean);
+  const pattern = listOf(open?.["anyOf"])
+    ?.map((one) => schemaOf(one)?.["pattern"])
+    .find(Boolean);
   if (typeof pattern !== "string" || pattern.includes("/")) {
     throw new TypeError("`problem.v1` gives `OpenAnswers` no pattern a regular expression holds");
   }
