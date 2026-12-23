@@ -74,13 +74,8 @@ impl Event {
 mod tests {
     use serde_json::{Map, Value};
 
-    use super::super::{
-        Applied, Change, Event, Failed, Failure, FrontThrough, Limit, LimitApplied, Ready, Why,
-        bell::tests::unanswered,
-        front::tests::fronted,
-        landed::tests::{ended, landed},
-    };
-    use crate::serve::{Serve, Token};
+    use super::super::tests::each;
+    use super::super::{Event, Failed, Failure};
 
     /// Returns a failure of `kind` in `dev`, said for the first time.
     fn failed(kind: Failure) -> Failed {
@@ -90,53 +85,6 @@ mod tests {
             note: "a note".to_owned(),
             repeated: 0,
         }
-    }
-
-    /// Returns one event of each member of the sum, in its order.
-    fn each() -> Vec<Event> {
-        let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
-        let serve = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
-        let limit = Limit {
-            line: "rate".to_owned(),
-            value: "120/1h".to_owned(),
-        };
-        vec![
-            Event::Ready(Ready::new(&serve, 7117, Some(7118))),
-            Event::CharterApplied(Applied {
-                role: "agent".to_owned(),
-                change: Change::Declared,
-                id: "charter:1".to_owned(),
-            }),
-            Event::CharterExtra("runner".to_owned()),
-            Event::LimitApplied(LimitApplied {
-                limit: limit.clone(),
-                change: Change::Declared,
-                id: "charter:2".to_owned(),
-            }),
-            Event::LimitExtra(limit),
-            Event::LimitsUnread("the store failed".to_owned()),
-            Event::IssuerUnchecked("eks".to_owned()),
-            Event::CourierFailed(failed(Failure::Store)),
-            Event::CourierHeld(failed(Failure::NotBuilt)),
-            Event::FollowerFailed(failed(Failure::Fault)),
-            Event::TellerFailed(failed(Failure::Store)),
-            Event::BellRefused(failed(Failure::Refused)),
-            Event::BellUnanswered(unanswered()),
-            Event::WakeRefused(failed(Failure::Refused)),
-            Event::CallFailed(failed(Failure::Unsure)),
-            Event::CallerUnseated(failed(Failure::Refused)),
-            Event::ActLanded(landed()),
-            Event::TaskEnded(ended()),
-            Event::Dropped(3),
-            Event::Stopped(Why::Interrupted),
-            Event::FrontReady(fronted()),
-            Event::FrontFailed(failed(Failure::Refused)),
-            Event::FrontThrough(FrontThrough {
-                seat: "agent/translator".to_owned(),
-                note: "a note".to_owned(),
-            }),
-            Event::FrontStopped(Why::Terminated),
-        ]
     }
 
     /// Each name of the log has one level: `error` for the five where a person must act before it
@@ -152,12 +100,12 @@ mod tests {
     ///   kind.
     #[test]
     fn each_name_of_the_log_has_one_level() {
-        let mut named: Vec<(&str, &str)> = Vec::new();
+        let mut levels: Vec<(&str, &str)> = Vec::new();
         for event in each() {
             let pair = (event.name(), event.level().name());
-            match named.iter().find(|(name, _)| *name == pair.0) {
+            match levels.iter().find(|(name, _)| *name == pair.0) {
                 Some(held) => assert_eq!(*held, pair),
-                None => named.push(pair),
+                None => levels.push(pair),
             }
         }
         let kinds = [
@@ -170,7 +118,7 @@ mod tests {
         let calls = kinds.map(|kind| Event::CallFailed(failed(kind)).level().name());
 
         assert_eq!(
-            named,
+            levels,
             [
                 ("server.ready", "info"),
                 ("charter.applied", "info"),
@@ -196,7 +144,7 @@ mod tests {
                 ("front.stopped", "info"),
             ]
         );
-        let names: Vec<&str> = named.iter().map(|(name, _)| *name).collect();
+        let names: Vec<&str> = levels.iter().map(|(name, _)| *name).collect();
         assert_eq!(names, Event::NAMES);
         assert_eq!(calls, ["error"; 5]);
     }

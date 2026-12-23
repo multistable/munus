@@ -200,31 +200,13 @@ mod tests {
         }
     }
 
-    /// Each event's name is its own and in the one list, in the order of the sum.
-    ///
-    /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
-    /// start of a line with no option and a token that the test gives, a role of the charter
-    /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
-    /// which share the two names of a role's, lines of the charter the store's could not be read
-    /// for, an issuer named with no `org`, a courier's failure, what
-    /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a bell with no reply, a wake's call
-    /// refused before it left, a call's failure, a caller with no address to act as, an act landed,
-    /// a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
-    /// let through and a front's stop.
-    ///
-    /// Expected behavior:
-    /// - their names, each at its first place, are `Event::NAMES`, in order;
-    /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
-    ///   `charter.unread`, `issuer.unchecked`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
-    ///   `bell.refused`, `bell.unanswered`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
-    ///   `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
-    ///   `front.through` and `front.stopped`, none twice.
-    #[test]
-    fn each_event_s_name_is_its_own_and_in_the_one_list() {
+    /// Returns one event of each member of the sum, in its order, as the scenario of
+    /// `each_event_s_name_is_its_own_and_in_the_one_list` says them.
+    pub(super) fn each() -> [Event; 24] {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
         let serve = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
         let translator = failed("agent/translator", Failure::Refused, "task-1: failed");
-        let each = [
+        [
             Event::Ready(Ready::new(&serve, 7117, Some(7118))),
             Event::CharterApplied(Applied {
                 role: "agent".to_owned(),
@@ -266,7 +248,31 @@ mod tests {
                 note: "task-1: munus took its question, which a limit had held back".to_owned(),
             }),
             Event::FrontStopped(Why::Terminated),
-        ];
+        ]
+    }
+
+    /// Each event's name is its own and in the one list, in the order of the sum.
+    ///
+    /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
+    /// start of a line with no option and a token that the test gives, a role of the charter
+    /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
+    /// which share the two names of a role's, lines of the charter the store's could not be read
+    /// for, an issuer named with no `org`, a courier's failure, what
+    /// a courier's pass held, a follower's failure, a teller's, a bell refused before it left, a bell with no reply, a wake's call
+    /// refused before it left, a call's failure, a caller with no address to act as, an act landed,
+    /// a task ended, lines the log dropped, a stop, a front ready, a front's failure, a front's act
+    /// let through and a front's stop.
+    ///
+    /// Expected behavior:
+    /// - their names, each at its first place, are `Event::NAMES`, in order;
+    /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
+    ///   `charter.unread`, `issuer.unchecked`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
+    ///   `bell.refused`, `bell.unanswered`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
+    ///   `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
+    ///   `front.through` and `front.stopped`, none twice.
+    #[test]
+    fn each_event_s_name_is_its_own_and_in_the_one_list() {
+        let each = each();
         let mut names: Vec<&str> = Vec::new();
         for name in each.iter().map(Event::name) {
             if !names.contains(&name) {
