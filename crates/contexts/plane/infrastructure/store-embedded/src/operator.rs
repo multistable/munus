@@ -409,7 +409,7 @@ fn held(connection: &Connection) -> Result<Backed, Error> {
         .map_err(fault)?;
     Ok(Backed {
         heads,
-        made: made::counted(ids),
+        made: made::counted(ids)?,
         latest: Time(natural(latest)?),
     })
 }

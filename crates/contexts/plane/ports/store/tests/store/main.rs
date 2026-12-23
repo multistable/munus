@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The port's tests, with no adapter: the anchor's rule, the anchor in memory, each group handed
-//! alone, the codes of the error, the capabilities a store may lack, and the form of records'
-//! bytes. Every clause a backend must meet is the storage suite's.
+//! alone, the codes of the error, the capabilities a store may lack, the form of records'
+//! bytes, and the counts of made ids a backup's ids give. Every clause a backend must meet is the storage suite's.
 
 #[cfg(test)]
 mod anchor;
@@ -11,6 +11,8 @@ mod capability;
 mod errors;
 #[cfg(test)]
 mod groups;
+#[cfg(test)]
+mod made;
 #[cfg(test)]
 mod records;
 #[cfg(test)]

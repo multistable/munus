@@ -10,7 +10,7 @@ The crate `store-embedded`, an adapter of the plane: it imports `store` and `ker
 - **Each handle is a connection; a store lacks failover, and in memory durability.** Held by the suite's groups and `src/kills.rs`.
 - **A call runs at its first poll, on the caller's thread,** so a host calls it where it may block.
 - **A commit holds its numbers below 2^63, then one `BEGIN IMMEDIATE` in the port's order that writes only a landing.** Held by the suite and `tests/store-embedded/calls.rs`.
-- **Each call of the operator is one transaction holding the store's contents whole in memory, twice at its peak; only a restore removes entries,** so a kill leaves it whole or undone. Held by the suite and `src/operator/tests.rs`.
+- **A backup, restore, export or import is one transaction with all in memory twice at peak; only a restore removes entries;** a kill leaves it whole or undone. `backed` writes nothing. Held by the suite and `src/operator/tests.rs`.
 - **A keep and a pull's keep are each one transaction; every other call beside the ledger is one statement.** Held by the suite and `src/courier/tests.rs`.
 - **Every statement seeks, priced by fixed statistics (`schema::priced`), never `ANALYZE`,** so it costs what it finds. Held by `src/schema/priced/tests/plans.rs`.
 - **A landed migration never changes and none after the third drops; a file at another version is refused,** because a file keeps what it made. Held by `src/schema.rs`.

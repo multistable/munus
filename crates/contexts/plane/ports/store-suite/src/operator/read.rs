@@ -133,17 +133,17 @@ where
     )
 }
 
-/// Holds that each count a backup's read gives is the highest id the plane made of its kind in
-/// its space, never how many such ids there are, and that a read of the backup gives what it
-/// holds and not what the store made after it.
+/// Holds that each count a backup's read gives is the highest id the plane made of its kind in its
+/// space, never how many such ids there are, and that a read of the backup gives what it holds and
+/// not what the store made after it.
 ///
-/// In one space, a step makes the facts `task-1`, `task-2`, `set-1`, `gated-act-3` and
+/// In one space, a step makes the facts `task-1`, `task-2`, `task-9`, `set-1`, `gated-act-3` and
 /// `tasks-9`, and a later step, as after a restart that skipped the rest of a block of 64,
-/// `task-66` and `hold-65`; in another, a step makes `message-4`; workload steps, whose facts are
-/// no made ids, come between. The store is backed up, and then makes `task-67` and `set-2`. The
+/// `task-66` and `hold-65`; in another, a step makes `message-4`. The store is backed up, and then makes `task-67` and `set-2`. The
 /// read of the backup gives, by space and in the kernel's order of its words, `set` 1, `task` 66,
-/// `gated act` 3 and `hold` 65 in the first, and `message` 4 in the second: `tasks-9` is no task's
-/// id. It is not run on a store that lacks a backup.
+/// `gated act` 3 and `hold` 65 in the first, and `message` 4 in the second: `task-9`, which a
+/// store's order of ids may give after `task-66`, counts no higher, and `tasks-9` is no task's id.
+/// It is not run on a store that lacks a backup.
 ///
 /// # Errors
 ///
@@ -161,7 +161,14 @@ where
                 return Ok(Ran::Lacked(Capability::Backup));
             };
             let b = space("b");
-            let first = ["task-1", "task-2", "set-1", "gated-act-3", "tasks-9"];
+            let first = [
+                "task-1",
+                "task-2",
+                "task-9",
+                "set-1",
+                "gated-act-3",
+                "tasks-9",
+            ];
             let on = making(&store, (&a, era), head_after(0), &first).await?;
             let on = making(&store, (&a, era), on, &["task-66", "hold-65"]).await?;
             making(&store, (&b, era), head_after(0), &["message-4"]).await?;

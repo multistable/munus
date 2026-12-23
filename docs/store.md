@@ -29,7 +29,7 @@ Each group is a trait of its own, so a part of the plane is given one group and 
 | what takes no revision | `Beside` | `keep` and `signal`, a signal's last value kept and read; `keep_over`, a signal's last value kept over the value read; `pull`, a pull's turn kept over the turn it read; `count`, a refusal counted by its code, its rule and its author; `keep_last_able` and `last_able`, the last time the plane could admit anything for a space, kept and read |
 | the courier | `Courier` | `due`, what is due by a time, in every space, the earliest first |
 | followers | `Followers` | `feed`, a space's entries after a cursor; `save` and `cursor`, a follower's cursor saved and read |
-| the operator | `Operator` | `backup`, `restore`, `export`, `import` |
+| the operator | `Operator` | `backup`, `restore`, `export`, `import`; `backed`, what a backup holds, read without putting it back: its heads, the highest id of each kind the plane makes in each space, and its time; `past`, how many entries a space holds past a revision |
 
 No call holds a transaction open after it returns. A store also says, through `Store`, which of these it lacks: durability, failover, a backup, several writers at once. That is each store's own word: a store that keeps nothing past its process lacks durability and failover, and whether it serves several writers at once is for each store to say.
 

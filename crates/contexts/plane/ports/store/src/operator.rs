@@ -39,8 +39,9 @@ pub struct Backed {
     /// no id of. It is the least count an anchor must hold for the plane to make no id twice
     /// after the restore (§9, clause 3).
     pub made: Vec<Count>,
-    /// The latest time the store gave, which a restore keeps where it is after the store's own;
-    /// 0 where the backup holds none.
+    /// The latest time the store gave, which a restore keeps where it is after the store's own:
+    /// on a directory's store, the image's clock, which every image a restore takes holds; on
+    /// Postgres, the latest of the backup's records of the time, and 0 where it holds none.
     pub latest: Time,
 }
 
@@ -114,8 +115,9 @@ pub trait Operator {
     ///
     /// [`Error::OtherFormat`] when the supply holds this adapter's backup of a store at another
     /// version of its own, with that version's number, which a restore does not take;
-    /// [`Error::Unreadable`] when it holds no backup of this adapter, or one a restore refuses
-    /// as unreadable; [`Error::Incomplete`] as a restore answers it; what the supply answers;
+    /// [`Error::Unreadable`] when it holds no backup of this adapter, one a restore refuses as
+    /// unreadable, or a made id whose count is not below 2^63, which no anchor holds;
+    /// [`Error::Incomplete`] as a restore answers it; what the supply answers;
     /// [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`] when the store
     /// has not built the call.
     fn backed<S: Supply + Send>(

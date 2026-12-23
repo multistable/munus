@@ -173,7 +173,7 @@ impl Operator for Postgres {
             .try_fold(0, |latest, time| time.map(|time| latest.max(time)))?;
         Ok(Backed {
             heads: heads(&records)?,
-            made: made::counted(ids),
+            made: made::counted(ids)?,
             latest: Time(latest),
         })
     }
