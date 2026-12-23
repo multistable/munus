@@ -2,7 +2,8 @@
 //! A restore through the port of a store that holds two spaces beside one anchor (§9, clause 4):
 //! the first start moves the anchor's era and each space's generation in one write, and each
 //! space's own start records its own restore, past every revision issued in it, whichever starts
-//! first, wherever one of them ends, and where two run at once.
+//! first, wherever one of them ends, and where two run at once; a space made after the restore
+//! records none.
 
 use std::collections::BTreeMap;
 use std::sync::mpsc;
@@ -230,4 +231,52 @@ fn two_starts_at_once_record_each_restore_once() {
             "{said}"
         );
     }
+}
+
+/// A space made after a restore that no start has recorded yet records none at its own start:
+/// it issued no revision, so no copy can hold anything of it, and the era's move leaves its
+/// generation where it is; the space the restore ended records its own.
+///
+/// Scenario: a store holding `work`, seated, backed up and restored through the port under the era
+/// 1, with no start after it; then `fresh` is made and started, and the owner declares `agent` in
+/// it; then `work` is started.
+///
+/// Expected behavior:
+/// - `fresh`'s start finds the store standing, and its ledger holds no restore: its declaration
+///   alone, at generation 1;
+/// - the anchor holds the era 1, the generation 1 of `fresh` and the generation 2 of `work`;
+/// - `work`'s start records its restore.
+#[test]
+fn a_space_made_after_an_unrecorded_restore_records_none() {
+    let mut world = seated("made after");
+    let backup = world.backed_up();
+    world.put_back(backup, 1);
+
+    let fresh = world.serving("fresh");
+    let found = answered(fresh.restored());
+    let declared = world.act_in(&fresh, "fresh", "owner", None, declare());
+    let anchored = answered(world.anchor().read()).unwrap();
+    let worked = answered(world.restarted().restored());
+
+    assert_eq!(found, Ok(Found::Standing));
+    assert!(
+        matches!(declared, Ok(Admission::Landed { .. })),
+        "{declared:?}"
+    );
+    let ledger = world.ledger_in("fresh");
+    assert!(restores(&ledger).is_empty(), "{ledger:?}");
+    assert_eq!(
+        (ledger
+            .iter()
+            .map(|entry| entry.generation)
+            .collect::<Vec<_>>()),
+        [Generation(1)]
+    );
+    assert_eq!(anchored.era, Era(1));
+    assert_eq!(
+        anchored.generations.get(&named("fresh")),
+        Some(&Generation(1))
+    );
+    assert_eq!(anchored.generations.get(&space()), Some(&Generation(2)));
+    assert!(matches!(worked, Ok(Found::Reacted { .. })), "{worked:?}");
 }
