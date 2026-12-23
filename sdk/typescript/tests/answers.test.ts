@@ -34,12 +34,16 @@ function lines(text: string): readonly string[] {
   return text.split("\n").filter((line) => line !== "");
 }
 
-/** `value`'s fields where it is a JSON object, else none. */
-function fieldsOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return undefined;
-  }
-  return Object.fromEntries(Object.entries(value));
+/** The field `key` of `value` where it is a JSON object, else none. */
+function field(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? Reflect.get(value, key)
+    : undefined;
+}
+
+/** `value` where it is a text, else the empty text. */
+function textOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
 /**
@@ -52,41 +56,45 @@ function examples(): readonly string[] {
   const valid = lines(fixture("problem", "valid.ndjson"));
   const cases: unknown = JSON.parse(fixture("problem", "newer.json"));
   const newer = (Array.isArray(cases) ? cases : []).map((one: unknown) =>
-    String(fieldsOf(one)?.["example"]),
+    textOf(field(one, "example")),
   );
   const outputs = lines(fixture("output", "valid.ndjson")).flatMap((line) => {
-    const output = fieldsOf(JSON.parse(line));
-    const error = fieldsOf(output?.["error"]);
-    if (output === undefined || error === undefined || error["code"] === "transient") {
+    const output: unknown = JSON.parse(line);
+    const error = field(output, "error");
+    if (typeof error !== "object" || error === null || field(error, "code") === "transient") {
       return [];
     }
-    const { message, ...fields } = error;
-    const page = `https://w3id.org/munus/reasons/${String(fields["reason"])}`;
-    const fix = output["fix"] ?? "";
-    return [JSON.stringify({ ...fields, type: page, status: 409, title: message, fix })];
+    const type = `https://w3id.org/munus/reasons/${textOf(field(error, "reason"))}`;
+    const title = field(error, "message");
+    const fix = textOf(field(output, "fix"));
+    return [JSON.stringify({ ...error, type, status: 409, title, fix })];
   });
   return [...valid, ...newer, ...outputs];
 }
 
 /**
- * Who can clear the refusal the problem `text` gives, by the wire's rule: the member it carries as
+ * Who can clear the refusal the problem `line` gives, by the wire's rule: the member it carries as
  * a member's name, or, where it carries none or anything else, its reason's own where the registry
  * knows it.
  */
-function member(text: string): string | undefined {
-  const problem = fieldsOf(JSON.parse(text));
-  const carried = problem?.["answers"];
+function member(line: string): string | undefined {
+  const problem: unknown = JSON.parse(line);
+  const carried = field(problem, "answers");
   if (typeof carried === "string" && NAME.test(carried)) {
     return carried;
   }
-  const reason = String(problem?.["reason"]);
+  const reason = textOf(field(problem, "reason"));
   return Object.hasOwn(REASONS, reason) ? REASONS[reason]?.answers : undefined;
 }
 
-/** What a read fails with where a listener answers it the problem `text`, at its status. */
-async function answered(text: string): Promise<unknown> {
-  const status = Number(fieldsOf(JSON.parse(text))?.["status"]);
-  const listener = await listening({ status, type: "application/problem+json", body: text });
+/**
+ * What a read fails with where a listener answers it the problem `line`, at its status; `answered`
+ * where it does not fail.
+ */
+async function answered(line: string): Promise<unknown> {
+  const status = field(JSON.parse(line), "status");
+  const body = { status: typeof status === "number" ? status : 0, body: line };
+  const listener = await listening({ ...body, type: "application/problem+json" });
   const client = new Client({
     server: listener.url,
     token: () => "dev_0123",
@@ -96,13 +104,13 @@ async function answered(text: string): Promise<unknown> {
     deadline: 300,
   });
   try {
-    return await client.read("agent/ana", { seat: "agent/ana" }).then(
-      () => undefined,
-      (error: unknown) => error,
-    );
+    await client.read("agent/ana", { seat: "agent/ana" });
+  } catch (error) {
+    return error;
   } finally {
     await listener.close();
   }
+  return "answered";
 }
 
 /**
@@ -121,17 +129,19 @@ async function answered(text: string): Promise<unknown> {
  *   does not know.
  */
 test("each refusal of the wire's examples gives the member its line carries", async () => {
-  const texts = examples();
+  const problems = examples();
+  const failures = await Promise.all(
+    problems.map(async (line) => [line, await answered(line)] as const),
+  );
   const members = new Set<string | undefined>();
-  for (const text of texts) {
-    const failure = await answered(text);
-    assert.ok(failure instanceof Refused, text);
-    assert.equal(failure.answers, member(text), text);
+  for (const [line, failure] of failures) {
+    assert.ok(failure instanceof Refused, line);
+    assert.equal(failure.answers, member(line), line);
     members.add(failure.answers);
   }
 
-  assert.ok(texts.length > 10);
-  assert.ok(texts.some((text) => text.includes('"answers":{')));
+  assert.ok(problems.length > 10);
+  assert.ok(problems.some((line) => line.includes('"answers":{')));
   assert.ok(members.has("owner"));
   assert.ok(members.has("a_later_member"));
   assert.ok(members.has(undefined));
