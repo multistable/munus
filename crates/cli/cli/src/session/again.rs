@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 
 use super::act::{Sent, Through, credential, send, settled, through};
+use super::acts::redrive;
 use super::acts::{RELAYED, WORLDLY, apply, waits};
 use super::file::{Session, Sessions, state_directory};
 use super::kept::Kept;
@@ -27,8 +28,8 @@ pub(crate) const PATH: &str = "again";
 pub(crate) const KEPT: &str = "0123456789abcdef0123456789abcdef";
 
 /// The reasons only a running server relays about the act sent again, beside [`RELAYED`]: those
-/// of every act's leaf, and of a start's take.
-const RELAYED_TOO: [Reason; 12] = [
+/// of every act's leaf, a redrive's among them, and of a start's take.
+const RELAYED_TOO: [Reason; 15] = [
     Reason::PlanDigest,
     Reason::PlanEnded,
     Reason::Repeat,
@@ -41,6 +42,9 @@ const RELAYED_TOO: [Reason; 12] = [
     Reason::Closed,
     Reason::NotEligible,
     Reason::Undeclared,
+    Reason::NoSuchFact,
+    Reason::NoPower,
+    Reason::NotSetAside,
 ];
 
 /// The longest it runs, in seconds, as an act's leaf does.
@@ -135,9 +139,11 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         return Ok(crate::answer::followed(Some(args), refusal, next));
     }
     let task = task(&says);
+    let redriven = redriven(&says).then_some(task.as_deref()).flatten();
     receipted_then(PATH, args, came, |receipt| {
         let mut next: Vec<_> = late(receipt, task.as_deref())?.into_iter().collect();
         next.extend(waits::again(receipt, &says)?);
+        next.extend(redrive::after(redriven)?);
         Ok(next)
     })
 }
@@ -146,6 +152,14 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 fn task(says: &str) -> Option<String> {
     let says: Value = serde_json::from_str(says).ok()?;
     Some(says.get("args")?.get("task")?.as_str()?.to_owned())
+}
+
+/// Returns whether a kept act is a redrive made from a session, whose leaf offers the read of its
+/// task once its receipt answers it; a redrive made as the owner offers nothing.
+fn redriven(says: &str) -> bool {
+    let says: Value = serde_json::from_str(says).unwrap_or_default();
+    says.get("leaf").and_then(Value::as_str) == Some(redrive::PATH)
+        && (says.get("args")).is_some_and(|args| args.get("owner").is_none())
 }
 
 /// Sends again the act kept under the id `args` give: in the file of the space's owner that
