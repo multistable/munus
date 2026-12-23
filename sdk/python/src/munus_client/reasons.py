@@ -966,6 +966,7 @@ REASONS: dict[str, Reason] = {
         "Plan again and apply the digest it prints.",
         ("planned", "now"),
         ("store",),
+        answers="operator",
     ),
     "copy_unfit": Reason(
         "copy_unfit",
@@ -974,6 +975,7 @@ REASONS: dict[str, Reason] = {
         "By `why`: `other_kind`, name a copy `munus backup` took of this kind of store; `other_release`, restore it with the release that reads `holds`; `time_ahead`, set this clock right, or wait until the copy's time, or name an older copy.",
         ("why",),
         ("holds", "reads", "copy", "now"),
+        answers="operator",
     ),
     "store_unrestored": Reason(
         "store_unrestored",
@@ -981,6 +983,7 @@ REASONS: dict[str, Reason] = {
         "The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.",
         "By `why`: `behind`, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room.",
         ("why",),
+        answers="operator",
     ),
 }
 
@@ -1780,18 +1783,21 @@ class RestoreMoved(Refused):
     """`restore_moved`: The store or the copy is no longer as the plan that `--apply` names read it, and nothing was restored."""
 
     reason = "restore_moved"
+    answers = "operator"
 
 
 class CopyUnfit(Refused):
     """`copy_unfit`: The file that `--from` names is no backup this store can put back, and nothing was restored."""
 
     reason = "copy_unfit"
+    answers = "operator"
 
 
 class StoreUnrestored(Refused):
     """`store_unrestored`: The restore could not read or write the store or the anchor that `--data` names, and nothing was restored."""
 
     reason = "store_unrestored"
+    answers = "operator"
 
 
 #: The exception a refusal of each reason raises, by the reason's name.

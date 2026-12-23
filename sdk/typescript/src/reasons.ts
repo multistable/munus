@@ -1073,6 +1073,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     fix: "Plan again and apply the digest it prints.",
     details: ["planned", "now"],
     also: ["store"],
+    answers: "operator",
   },
   copy_unfit: {
     code: "generic",
@@ -1080,6 +1081,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     fix: "By `why`: `other_kind`, name a copy `munus backup` took of this kind of store; `other_release`, restore it with the release that reads `holds`; `time_ahead`, set this clock right, or wait until the copy's time, or name an older copy.",
     details: ["why"],
     also: ["holds", "reads", "copy", "now"],
+    answers: "operator",
   },
   store_unrestored: {
     code: "generic",
@@ -1087,5 +1089,6 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     fix: "By `why`: `behind`, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room.",
     details: ["why"],
     also: [],
+    answers: "operator",
   },
 };
