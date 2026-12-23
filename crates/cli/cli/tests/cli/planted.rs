@@ -406,8 +406,7 @@ fn exit_classes_fail_a_run_whose_status_is_not_its_line_s_class() -> Result<(), 
 /// - `wipe` is found by no check;
 /// - `odd` is found by `effect` alone.
 #[test]
-fn effect_fails_a_destructive_leaf_without_a_plan_form_and_an_effect_unknown() -> Result<(), Failed>
-{
+fn effect_fails_a_destructive_leaf_with_no_plan_form_and_an_effect_unknown() -> Result<(), Failed> {
     for (path, options, found) in [
         ("drop", "[--yes]", vec!["effect"]),
         ("shown", "[--plan]", vec!["effect"]),
@@ -422,10 +421,8 @@ fn effect_fails_a_destructive_leaf_without_a_plan_form_and_an_effect_unknown() -
         *effect = json!("explode");
     }
     let odd: Leaf = serde_json::from_value(declared)?;
-    assert_eq!(
-        failed(&changed("odd", fine, |leaf| *leaf = odd)?, "odd"),
-        ["effect"]
-    );
+    let odd = changed("odd", fine, |leaf| *leaf = odd)?;
+    assert_eq!(failed(&odd, "odd"), ["effect"]);
     Ok(())
 }
 
@@ -434,10 +431,9 @@ fn effect_fails_a_destructive_leaf_without_a_plan_form_and_an_effect_unknown() -
 fn destructive(leaf: &mut Leaf, template: Text) {
     leaf.effect = Open::Known(Effect::Destructive);
     let words = template.as_str().split_whitespace();
-    let options = words.filter_map(|word| word.trim_matches(['[', ']']).strip_prefix("--"));
-    if let Some(Value::Object(properties)) = leaf.parameters.get_mut("properties") {
-        for name in options {
-            let kind = if name == "apply" { "string" } else { "boolean" };
+    for name in words.filter_map(|word| word.trim_matches(['[', ']']).strip_prefix("--")) {
+        let kind = if name == "apply" { "string" } else { "boolean" };
+        if let Some(Value::Object(properties)) = leaf.parameters.get_mut("properties") {
             properties.insert(name.to_owned(), json!({ "type": kind }));
         }
     }
