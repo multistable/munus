@@ -417,10 +417,10 @@ def test_a_meters_recorder_sees_every_task_as_it_may_record_a_cost_on_it():
             code(S.send, w, "uma", UMA, RAE, "re", about=t)] == ["admitted", "admitted", "no_such_fact", "no_such_fact"]
 
 
-def test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_naming_no_role():
-    """An `assign` names a task set aside or a role's seat. One naming a task its author may not see, as the seat it is
-    made as, is answered as one naming a name that is no role, as one naming nothing is: its author learns nothing of
-    which ids name a task. The owner and the declarer of the role of its seat, who may assign it again once set aside,
+def test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_naming_no_fact():
+    """An `assign` names a task set aside, alone, or a role's seat, by its form. One naming a task its author may not
+    see, as the seat it is made as, is answered as one naming an id that names no fact, as one naming nothing is: its
+    author learns nothing of which ids name a task. The owner and the declarer of the role of its seat, who may assign it again once set aside,
     see it.
 
     Scenario: uma declares `bench` as `agent/uma`, and quin binds `bench/one` as `agent/quin`; pia sends `agent/quin` a
@@ -429,7 +429,7 @@ def test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_namin
     as `agent/uma`, the second (§4.5; §8.1, "Whose before what"; §8.3).
 
     Expected behavior:
-    - rae's two are refused `undeclared`, alike, recording nothing;
+    - rae's two are refused `no_such_fact`, alike, recording nothing;
     - the owner's and uma's are refused `not_set_aside`: each sees its task, which is not set aside.
     """
     w = S.rule(space(), "uma", "role", "bench", as_seat=UMA, eligible="any")
@@ -438,7 +438,7 @@ def test_an_assign_naming_a_task_its_author_may_not_see_is_answered_as_one_namin
     w, bench = S.send(w, "pia", PIA, ("bench", "one"), "y")
     task = told(S.assign, w, "rae", t, as_seat=RAE)
     assert [code(S.assign, w, "owner", t), code(S.assign, w, "uma", bench, as_seat=UMA)] == ["not_set_aside"] * 2
-    assert task == told(S.assign, w, "rae", "t99", as_seat=RAE) == ("undeclared", [])
+    assert task == told(S.assign, w, "rae", "t99", as_seat=RAE) == ("no_such_fact", [])
 
 
 def test_the_owner_and_the_declarer_of_a_tasks_seats_role_see_it_as_any_seat_they_act_as():
@@ -482,22 +482,22 @@ def a_hold_of_the_desk_past_its_term():
     return w, S.tick(later, 20), hold, t
 
 
-def test_an_assign_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_answered_as_no_role():
+def test_an_assign_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_end_and_is_answered_as_no_fact():
     """An `assign` takes §8.1's step before it judges sight, as a message does: what is due on the holds sight of the
     task rests on is recorded first, and a hold past its term lets nothing be seen, so the `assign` is answered as one
-    naming a name that is no role, keeping that end, its author's own fact.
+    naming an id that names no fact, keeping that end, its author's own fact.
 
     Scenario: as `a_hold_of_the_desk_past_its_term`. quin, as `agent/quin`, assigns the task while its hold is live; at
     60, it assigns the task again, and sends rae a message about it (§8.1, step 4; §8.3).
 
     Expected behavior:
     - while the hold is live, the `assign` is refused `no_power`, recording nothing: quin sees the task;
-    - at 60, the `assign` is refused `undeclared`, recording the hold's end, `expired`, alone;
+    - at 60, the `assign` is refused `no_such_fact`, recording the hold's end, `expired`, alone;
     - the message at 60 is refused `no_such_fact`, recording the same end: one answer for sight.
     """
     w, later, hold, t = a_hold_of_the_desk_past_its_term()
     assert told(S.assign, w, "quin", t, as_seat=QUIN) == ("no_power", [])
-    assert told(S.assign, later, "quin", t, as_seat=QUIN) == ("undeclared", [("end", hold, "expired")])
+    assert told(S.assign, later, "quin", t, as_seat=QUIN) == ("no_such_fact", [("end", hold, "expired")])
     assert told(S.send, later, "quin", QUIN, RAE, "re", about=t) == ("no_such_fact", [("end", hold, "expired")])
 
 
@@ -520,7 +520,7 @@ def test_a_record_by_a_seat_whose_hold_of_the_tasks_seat_ran_out_records_that_en
 
 def test_the_owner_assigns_a_task_at_a_role_another_declared_as_no_seat_or_any():
     """The scope's owner may assign every task again once it is set aside, as no seat or as any seat it acts as, though
-    another principal declared the role of the task's seat; a stranger's `assign` is answered as one naming no role.
+    another principal declared the role of the task's seat; a stranger's `assign` is answered as one naming no fact.
 
     Scenario: uma declares `bench` as `agent/uma`, and quin binds `bench/one` as `agent/quin`; the owner takes
     `agent/own`, and pia sends `bench/one` a task. The owner assigns it as no seat, then as `agent/own`; rae assigns it
@@ -528,7 +528,7 @@ def test_the_owner_assigns_a_task_at_a_role_another_declared_as_no_seat_or_any()
 
     Expected behavior:
     - the owner's two are refused `not_set_aside`, as the task is open and not set aside, recording nothing;
-    - rae's is refused `undeclared`, recording nothing.
+    - rae's is refused `no_such_fact`, recording nothing.
     """
     w = S.rule(space(), "uma", "role", "bench", as_seat=UMA, eligible="any")
     w, _ = S.take(w, "quin", "bench", "one", as_seat=QUIN)
@@ -536,7 +536,7 @@ def test_the_owner_assigns_a_task_at_a_role_another_declared_as_no_seat_or_any()
     w, t = S.send(w, "pia", PIA, ("bench", "one"), "y")
     assert [told(S.assign, w, "owner", t), told(S.assign, w, "owner", t, as_seat=OWN),
             told(S.assign, w, "rae", t, as_seat=RAE)] == [("not_set_aside", []), ("not_set_aside", []),
-                                                          ("undeclared", [])]
+                                                          ("no_such_fact", [])]
 
 
 def test_the_owner_and_the_declarer_bring_up_to_date_the_holds_sight_rests_on_as_anyone_does():

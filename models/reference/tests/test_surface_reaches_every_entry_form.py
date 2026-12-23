@@ -334,6 +334,16 @@ def runs():
         w, gr = S.grant(w, "ana", "bo", {"send"}, as_seat=ANA)
         return S.release(w, "ana", next(b for b, x in w.bindings.items() if x["holder"] == "ana"), as_seat=ANA)
     r["a_grant_whose_source_ends"] = a_grant_whose_source_ends
+
+    def a_declarer_redrives_from_its_seat():
+        """§4.5, §12: a role's declarer, as its own agent's seat, redrives a task of that role set aside."""
+        w = S.rule(space(releases=1), "ana", "role", "svc", scope="key", eligible="any", as_seat=ANA)
+        w, _ = S.take(w, "s1", "svc", "k")
+        w, t = S.send(w, "bo", BO, ("svc", "k"), "x")
+        w, _ = S.take(w, "s1", t, as_seat=("svc", "k"))
+        w = S.release(w, "s1", t, as_seat=("svc", "k"))
+        return S.assign(w, "ana", t, as_seat=ANA)
+    r["a_declarer_redrives_from_its_seat"] = a_declarer_redrives_from_its_seat
     return r
 
 

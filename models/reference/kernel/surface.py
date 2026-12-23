@@ -287,22 +287,37 @@ def amend(w, principal, tid, deadline, as_seat=None):
 
 @_with_id
 def assign(w, by, what, region=None, principal=None, as_seat=None):
-    """`assign`: of a task set aside, a redrive (§4.5); or of a seat, an offer to a principal (§3.2). A task its author
-    may not see as the seat it is made as is answered as a name that is no role, as an id that names nothing is: a
-    stranger learns nothing of which ids name a task (§8.1, "Whose before what"). Sight is judged once what is due on
-    its author's chain and on the holds sight rests on is recorded, as a message's is (§8.1, step 4; §8.3): a hold
-    past its term or lease lets nothing be seen, and its end is the author's own fact."""
+    """`assign`: of a task set aside, a redrive (§4.5), which names the task alone and no taker; or of a seat, an offer
+    to a principal (§3.2), which names the seat's role and region and the principal. Each is told by its form, as the
+    wire tells them. A redrive naming a task its author may not see as the seat it is made as is answered as one naming
+    an id that names no fact, as one naming nothing is: a stranger learns nothing of which ids name a task (§8.1,
+    "Whose before what"). Sight is judged once what is due on its author's chain and on the holds sight rests on is
+    recorded, as a message's is (§8.1, step 4; §8.3): a hold past its term or lease lets nothing be seen, and its end is
+    the author's own fact."""
     _attends(w, by, as_seat)
     w = _as(w, by, as_seat)
-    sight = T.sight_holds(w, as_seat, what) if what in w.tasks else set()
+    if region is None and principal is None:                 # a redrive names no taker (§4.5)
+        return _redrive(w, by, what, as_seat)
+    return _offer(w, by, what, region, principal, as_seat)
+
+
+def _redrive(w, by, tid, as_seat):
+    """An `assign` of a task: sight first, after what falls due on its way, then the redrive's own checks."""
+    sight = T.sight_holds(w, as_seat, tid) if tid in w.tasks else set()
     looked = _due(w.clone(), by, as_seat, *sight)
-    seen = what in looked.tasks and T.sees_task(looked, by, as_seat, looked.tasks[what])
-    w = _due(w, by, as_seat, *sight, what if seen else None)
-    if seen:
-        return D.redrive(w, by, what)
-    if what not in w.roles:
-        w.refuse("undeclared", name=what, candidates=N.nearest(what, w.roles))
-    return H.assign(w, by, what, region, principal)
+    seen = tid in looked.tasks and T.sees_task(looked, by, as_seat, looked.tasks[tid])
+    w = _due(w, by, as_seat, *sight, tid if seen else None)
+    if not seen:
+        w.refuse("no_such_fact", task=tid)
+    return D.redrive(w, by, tid)
+
+
+def _offer(w, by, role, region, principal, as_seat):
+    """An `assign` of a seat: its role declared, then the offer's own checks."""
+    w = _due(w, by, as_seat)
+    if role not in w.roles:
+        w.refuse("undeclared", name=role, candidates=N.nearest(role, w.roles))
+    return H.assign(w, by, role, region, principal)
 
 
 @_with_id
