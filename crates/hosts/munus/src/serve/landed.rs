@@ -107,7 +107,6 @@ pub fn refusals(log: Arc<dyn Logs>, space: &str) -> impl Fn(Refused) + Send + Sy
             space: space.clone(),
             act: refused.act,
             id: refused.id,
-            made_as: refused.made_as,
             reason: refused.reason,
         }));
     }

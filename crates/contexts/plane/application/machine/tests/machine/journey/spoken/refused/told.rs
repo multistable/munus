@@ -5,31 +5,47 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use munus_machine::{Acted, Heard, Refused};
+use munus_machine::{Acted, Heard, Machine, Refused};
 use serde_json::json;
 use wire::{ActName, Content, Reason, Signal};
 
 use super::super::{act, who};
 use super::{registered, sending};
-use crate::space::{answered, lines, name};
+use crate::moving::Shared;
+use crate::space::{Store, World, answered, lines, name};
 
 /// Returns the digest of the id `id`, as a refused act's is told.
 fn digest(id: &str) -> wire::Digest<Content> {
     Content::new(json!(id)).digest().unwrap()
 }
 
-/// Returns the act `act`, under the id `id`, made as `made_as`, refused for `reason`, as it is told.
-fn told(act: ActName, id: &str, made_as: &str, reason: Reason) -> Refused {
+/// Returns the act `act`, under the id `id`, refused for `reason`, as it is told.
+fn told(act: ActName, id: &str, reason: Reason) -> Refused {
     Refused {
         act,
         id: digest(id),
-        made_as: made_as.to_owned(),
         reason,
     }
 }
 
-/// A machine tells its host each act it refuses, once, with its word, its id's digest, the role it
-/// was made as and its reason, whoever refused it; and tells nothing of an act that lands, one it
+/// Returns a machine of `world` whose host's charter declares `runner` and sets `rate`, and the
+/// list it tells each act it refuses.
+fn telling(world: &World) -> (Machine<Store, Shared>, Arc<Mutex<Vec<Refused>>>) {
+    let each = Arc::new(Mutex::new(Vec::new()));
+    let list = Arc::clone(&each);
+    let machine = (world.restarted())
+        .chartering(vec![name("runner")])
+        .limiting(vec![name("rate")])
+        .refusing(move |refused| {
+            list.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(refused);
+        });
+    (machine, each)
+}
+
+/// A machine tells its host each act it refuses, once, with its word, its id's digest and its
+/// reason, whoever refused it; and tells nothing of an act that lands, one it
 /// does not read, a signal it refuses or a read.
 ///
 /// Scenario: a space where the owner declared `agent` and bo and ana took a seat, served by a
@@ -42,21 +58,12 @@ fn told(act: ActName, id: &str, made_as: &str, reason: Reason) -> Refused {
 /// - the second send is refused `id_conflict`, the declaration `chartered`, the line
 ///   `limit_chartered`, and the send with no key is not read;
 /// - the pull is refused;
-/// - the list holds, asserted whole and in their order, the three refused acts: ana's send as
-///   `agent`, then the owner's two rules as `owner`, each by its id's digest and its reason.
+/// - the list holds, asserted whole and in their order, the three refused acts: ana's send, then
+///   the owner's two rules, each by its id's digest and its reason.
 #[test]
 fn each_act_a_machine_refuses_is_told_once_and_nothing_else_is() {
     let world = registered("refusals told", lines());
-    let each = Arc::new(Mutex::new(Vec::new()));
-    let list = Arc::clone(&each);
-    let machine = (world.restarted())
-        .chartering(vec![name("runner")])
-        .limiting(vec![name("rate")])
-        .refusing(move |refused| {
-            list.lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(refused);
-        });
+    let (machine, each) = telling(&world);
     let acted =
         |by: &str, line: &str| answered(machine.act(&who(by), &BTreeMap::new(), &act(line)));
     let reason = |came: &Acted| match came {
@@ -100,9 +107,41 @@ fn each_act_a_machine_refuses_is_told_once_and_nothing_else_is() {
     assert_eq!(
         *each.lock().unwrap_or_else(PoisonError::into_inner),
         [
-            told(ActName::Send, "a1", "agent", Reason::IdConflict),
-            told(ActName::Rule, "o2", "owner", Reason::Chartered),
-            told(ActName::Rule, "o3", "owner", Reason::LimitChartered),
+            told(ActName::Send, "a1", Reason::IdConflict),
+            told(ActName::Rule, "o2", Reason::Chartered),
+            told(ActName::Rule, "o3", Reason::LimitChartered),
         ]
     );
+}
+
+/// An act refused whose seat names a role nobody declared is told with no word of that role.
+///
+/// Scenario: the space and machine of the test above; ana sends to `agent/bo` under `a3`, made
+/// as `marked-7e2a/x`, a seat of a role nobody declared.
+///
+/// Expected behavior:
+/// - the send is refused;
+/// - the list holds, asserted whole, the send by its id's digest and its reason, and nothing it
+///   holds spells `marked-7e2a`.
+#[test]
+fn a_refused_act_whose_seat_names_an_undeclared_role_is_told_nothing_of_it() {
+    let world = registered("refusals of a role", lines());
+    let (machine, each) = telling(&world);
+
+    let refused = answered(machine.act(
+        &who("ana"),
+        &BTreeMap::new(),
+        &act(r#"{"id":"a3","act":"send","as":{"seat":"marked-7e2a/x"},"declared":["agent/bo"],"content":"x"}"#),
+    ));
+
+    let came = match &refused {
+        Ok(Acted::Refused { refusal, .. }) => refusal.reason().clone(),
+        other => panic!("the send was not refused: {other:?}"),
+    };
+    let list = each.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let wire::Open::Known(reason) = came else {
+        panic!("the send was refused for a reason the registry lacks: {came:?}");
+    };
+    assert_eq!(list, [told(ActName::Send, "a3", reason)]);
+    assert!(!format!("{list:?}").contains("marked-7e2a"), "{list:?}");
 }

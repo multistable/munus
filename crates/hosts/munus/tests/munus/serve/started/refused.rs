@@ -10,15 +10,19 @@ use super::answered;
 use crate::a2a::BO;
 use crate::a2a::sends::{at, posted, sending};
 
-/// What a caller chose, planted wherever one may write: an act's id, a seat's key and a text.
+/// What a caller chose, planted wherever one may write: an act's id, a seat's role and key, and a
+/// text.
 const MARKED: &str = "marked-7e2a";
 
-/// Returns each line of `text`, a log, of an act made as `a2a`, and each `caller.unseated`, as its
-/// name and the fields `act`, `as` and `reason`.
+/// Returns each line of `text`, a log, of a refused act, of an act landed as `a2a`, and each
+/// `caller.unseated`, as its name and the fields `act`, `as` and `reason`.
 fn guests(text: &str) -> Vec<Value> {
     (text.lines())
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-        .filter(|line| line["as"] == "a2a" || line["event"] == "caller.unseated")
+        .filter(|line| {
+            let name = &line["event"];
+            name == "act.refused" || name == "caller.unseated" || line["as"] == "a2a"
+        })
         .map(|line| json!([line["event"], line["act"], line["as"], line["reason"]]))
         .collect()
 }
@@ -40,12 +44,13 @@ fn status(running: &Running, (path, token, who): (&str, &str, &str), body: &str)
     answer.lines().next().unwrap_or_default().to_owned()
 }
 
-/// An act the plane refused is said one line, with its space, its word, the digest of its id, the
-/// role it was made as, and the refusal's code, reason and who can clear it, and no word its caller
-/// chose; a call refused before it reads as an act is said none.
+/// An act the plane refused is said one line, with its space, its word, the digest of its id, and
+/// the refusal's code, reason and who can clear it, and no word its caller chose, not even the
+/// role its seat names; a call refused before it reads as an act is said none.
 ///
 /// Scenario: the built program in memory with `--clock held`, where the owner declared `agent` and
-/// ana registered. Ana sends, as `agent/bo-marked-7e2a`, a seat she does not hold, under the id
+/// ana registered. Ana sends, as `marked-7e2a/bo-marked-7e2a`, a seat of a role nobody declared,
+/// under the id
 /// `a1-marked-7e2a`, a message to `agent/ana` that says `marked-7e2a`. Then four calls that never
 /// read as an act: a body that is no JSON, a post to a route the server has not, a valid act with
 /// a token that is not the server's, and an act made as `agent`, a seat with no key. Last, ana
@@ -54,8 +59,9 @@ fn status(running: &Running, (path, token, who): (&str, &str, &str), body: &str)
 ///
 /// Expected behavior:
 /// - each send is answered 409, and no other call is answered a success;
-/// - the log's `act.refused` lines are two, asserted whole: the first send as `agent`, its id by
-///   its digest, refused `not_holder`, of the code `refused`, the caller's to clear; then the last;
+/// - the log's `act.refused` lines are two, asserted whole and with no `as`: the first send, its id
+///   by its digest, refused `not_holder`, of the code `refused`, the caller's to clear; then the
+///   last;
 /// - the marked text is nowhere in what the server wrote.
 #[test]
 fn a_refused_act_is_said_one_line_with_no_word_its_caller_chose() {
@@ -72,7 +78,7 @@ fn a_refused_act_is_said_one_line_with_no_word_its_caller_chose() {
     let acts_path = "/v1/spaces/dev/acts";
     let id = format!("a1-{MARKED}");
     let sent = format!(
-        r#"{{"id":"{id}","act":"send","as":{{"seat":"agent/bo-{MARKED}"}},"declared":["agent/ana"],"content":"{MARKED}"}}"#
+        r#"{{"id":"{id}","act":"send","as":{{"seat":"{MARKED}/bo-{MARKED}"}},"declared":["agent/ana"],"content":"{MARKED}"}}"#
     );
     let keyless =
         r#"{"id":"a2","act":"send","as":{"seat":"agent"},"declared":["agent/ana"],"content":"x"}"#;
@@ -86,7 +92,7 @@ fn a_refused_act_is_said_one_line_with_no_word_its_caller_chose() {
     ];
     let last = sent
         .replace(&id, "last")
-        .replace(&format!("bo-{MARKED}"), "cy");
+        .replace(&format!("{MARKED}/bo-{MARKED}"), "agent/cy");
     let fence = status(&running, (acts_path, &token, "ana"), &last);
     let text = running.out_when(|text| {
         text.contains(r#""reason":"not_holder""#)
@@ -101,8 +107,7 @@ fn a_refused_act_is_said_one_line_with_no_word_its_caller_chose() {
     let line = |id: &str| {
         json!({
             "event": "act.refused", "level": "info", "space": "dev", "act": "send",
-            "id": wire::Content::new(json!(id)).digest().unwrap().as_str(), "as": "agent",
-            "code": "refused", "reason": "not_holder", "answers": "caller",
+            "id": wire::Content::new(json!(id)).digest().unwrap().as_str(), "code": "refused", "reason": "not_holder", "answers": "caller",
         })
     };
     assert!(refused.starts_with("HTTP/1.1 409"), "{refused}");
@@ -143,7 +148,7 @@ fn a_new_caller_s_first_send_over_a2a_is_said_refused_then_made_again() {
     assert_eq!(
         lines,
         [
-            json!(["act.refused", "send", "a2a", "not_holder"]),
+            json!(["act.refused", "send", null, "not_holder"]),
             json!(["act.landed", "take", "a2a", null]),
             json!(["act.landed", "send", "a2a", null]),
         ]
@@ -177,8 +182,8 @@ fn a_caller_over_a2a_whose_seat_cannot_be_taken_is_said_refused_twice_and_unseat
     assert_eq!(
         lines,
         [
-            json!(["act.refused", "send", "a2a", "not_holder"]),
-            json!(["act.refused", "take", "a2a", "undeclared"]),
+            json!(["act.refused", "send", null, "not_holder"]),
+            json!(["act.refused", "take", null, "undeclared"]),
             json!(["caller.unseated", null, null, null]),
         ]
     );

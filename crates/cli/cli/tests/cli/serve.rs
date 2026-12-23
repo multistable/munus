@@ -440,7 +440,6 @@ fn each_event() -> Result<Vec<Event>, Failed> {
             space: "dev".to_owned(),
             act: ActName::Take,
             id: Content::new(json!("b1")).digest()?,
-            made_as: "agent".to_owned(),
             reason: Reason::NotHolder,
         }),
         Event::TaskEnded(TaskEnded {

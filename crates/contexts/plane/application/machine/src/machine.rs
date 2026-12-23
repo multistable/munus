@@ -360,15 +360,14 @@ impl std::fmt::Debug for Ringer {
 }
 
 /// An act the plane refused, as a host's log may say it: what its caller was answered, but its
-/// words. Its code and who can clear it are its reason's.
+/// words. Its code and who can clear it are its reason's. It names no role: a refused act's seat
+/// may name one nobody declared, a word its caller chose.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refused {
     /// The word of the act.
     pub act: ActName,
     /// The digest of its id, as of a content that is the id's text: its caller chose the id.
     pub id: Digest<Content>,
-    /// The role of the seat it was made as, `owner` for the space's owner.
-    pub made_as: String,
     /// The reason it was refused for.
     pub reason: Reason,
 }

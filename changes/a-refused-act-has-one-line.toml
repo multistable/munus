@@ -2,4 +2,4 @@
 kind = "added"
 breaks = true
 surfaces = ["log"]
-text = "An act the plane refuses now has one line of the server's log, `act.refused`, with its space, its word, its id's digest, the role it was made as, and the refusal's `code`, `reason` and `answers`; before, it had none. It is no entry of the ledger: a reader of the log takes `act.landed` by its name, since not every line whose name begins `act.` is an entry, and takes no line for each revision from it."
+text = "An act the plane refuses now has one line of the server's log, `act.refused`, with its space, its word, its id's digest, and the refusal's `code`, `reason` and `answers`; before, it had none. It has no `as`, since a refused act may name a role nobody declared. It is no entry of the ledger: a reader of the log takes `act.landed` by its name, since not every line whose name begins `act.` is an entry, and takes no line for each revision from it."

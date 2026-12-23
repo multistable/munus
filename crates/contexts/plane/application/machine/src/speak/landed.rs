@@ -11,7 +11,7 @@
 //! among them, and so few guesses find it from its digest that it is not given at all: the entry's
 //! revision names it. A fact's id is the plane's own.
 
-use kernel::acts::{Made, Stated, Taking};
+use kernel::acts::Made;
 use kernel::seats::declare::OWNER;
 use kernel::shape::act::Act;
 use kernel::shape::envelope::Said;
@@ -52,23 +52,16 @@ pub struct Landed {
 }
 
 /// Returns `act`, read as `made`, which the plane refused as `refusal`, as a host's log may say
-/// it, made as the seat it names, or the one a take of a seat takes, else as the owner; none where the refusal's reason is not the registry's or the act's word is not the wire's,
-/// which a refusal the machine made never is.
+/// it, with no role, since its seat may name one nobody declared; none where the refusal's reason
+/// is not the registry's or the act's word is not the wire's, which a refusal the machine made
+/// never is.
 pub(crate) fn refused(made: &Made, act: &wire::Act, refusal: &Refusal) -> Option<Refused> {
     let (Open::Known(word), Open::Known(reason)) = (&act.act, refusal.reason()) else {
         return None;
     };
-    let taken = if let Stated::Take(Taking::Seat(take)) = &made.stated {
-        Some(&take.seat)
-    } else {
-        None
-    };
-    let made_as =
-        (made.seat.as_ref().or(taken)).map_or_else(|| OWNER.to_owned(), |seat| seat.role.0.clone());
     Some(Refused {
         act: *word,
         id: crate::answer::text_digest(&made.id.0).ok()?,
-        made_as,
         reason: *reason,
     })
 }
