@@ -12,7 +12,7 @@ The seat the act is made as and the party it is sent to have exchanged, in eithe
 
 ## What to do
 
-Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`.
+Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.
 
 ## Details
 

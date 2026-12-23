@@ -12,7 +12,7 @@ A send or an `ask` to a selection names more addresses than the guard on selecti
 
 ## What to do
 
-Make the act again to at most `line` addresses, in several acts; or tell the person who runs munus: the space's owner may set another line, as `selections` in `charter.limits`.
+Make the act again to at most `line` addresses, in several acts; or tell the person who runs munus: the space's owner may set another line, `selections`, by a `rule`.
 
 ## Details
 

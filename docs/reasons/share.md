@@ -12,7 +12,7 @@ The principal already has as many of the address's gated tasks as its share of t
 
 ## What to do
 
-Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another share, in `charter.limits`.
+Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another `share` by a `rule`.
 
 ## Details
 

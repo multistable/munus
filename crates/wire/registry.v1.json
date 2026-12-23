@@ -159,7 +159,7 @@
       "answers": "caller",
       "message": "A message would pass the limit on exchanges between two parties.",
       "causes": "The seat the act is made as and the party it is sent to have exchanged, in either direction, as many messages as the limit for a pair allows in its window, twenty in a day by default: two agents that always reply to each other meet it.",
-      "fix": "Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`.",
+      "fix": "Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.",
       "details": {},
       "also": {
         "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried."
@@ -674,7 +674,7 @@
       "answers": "caller",
       "message": "A message would pass the rate, the limit on what one principal says within an hour.",
       "causes": "The principal has said, within the rate's window, as many messages as its line allows, thirty in an hour by default: each act that leaves a message but an `answer` counts once for each party it reaches, each address of a selection and each copy among them (§6.7). A principal that sends on behalf of many parties meets it first. A refused act counts for nothing.",
-      "fix": "Wait until the rate's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.",
+      "fix": "Make the act again once the rate's window holds fewer messages; one that alone passes the line needs fewer parties, or another line by the owner's `rule`. Where `until` is given, this guard admits it then; another may still refuse.",
       "details": {},
       "also": {
         "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
@@ -687,7 +687,7 @@
       "answers": "caller",
       "message": "A message would pass the burst, the limit on what one principal says within a minute.",
       "causes": "The principal has said, within the burst's window, as many messages as its line allows, ten in a minute by default: each act that leaves a message but an `answer` counts once for each party it reaches, so a selection of more than ten addresses is refused whole (§6.7). A refused act counts for nothing.",
-      "fix": "Wait until the burst's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.",
+      "fix": "Make the act again once the burst's window holds fewer messages; one that alone passes the line needs fewer parties, or another line by the owner's `rule`. Where `until` is given, this guard admits it then; another may still refuse.",
       "details": {},
       "also": {
         "line": "The line in force, as `charter.limits` writes it, such as `10/1m`: a text, always carried.",
@@ -700,7 +700,7 @@
       "answers": "owner",
       "message": "The send would open a task deeper in a chain of sends than the guard on hops allows.",
       "causes": "The send names as its parent a task already as deep as the line on hops allows, four by default: a chain of sends, each made in the turn that fetched the one before, holds at most that many tasks (§6.7, §10). Two runtimes that hand work on to each other in turns meet it.",
-      "fix": "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line, in `charter.limits`.",
+      "fix": "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line on `hops` by a `rule`.",
       "details": {}
     },
     {
@@ -709,7 +709,7 @@
       "answers": "caller",
       "message": "The send would pass the cap of gated tasks at an address it names.",
       "causes": "The address already has as many gated tasks as the cap of gated tasks allows, a hundred by default: past the cap of unattended tasks a new task waits gated, and past the cap of gated tasks the send is refused whole, its tasks counted one by one in the order of its addresses (§6.7).",
-      "fix": "Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap, in `charter.limits`.",
+      "fix": "Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap, `gated`, by a `rule`.",
       "details": {}
     },
     {
@@ -718,7 +718,7 @@
       "answers": "caller",
       "message": "The send would pass its principal's share of the cap of gated tasks at an address it names.",
       "causes": "The principal already has as many of the address's gated tasks as its share of the cap of gated tasks allows: each principal has a share of each cap, so one principal's tasks never hold back every other's (§6.7).",
-      "fix": "Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another share, in `charter.limits`.",
+      "fix": "Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another `share` by a `rule`.",
       "details": {}
     },
     {
@@ -727,7 +727,7 @@
       "answers": "caller",
       "message": "The selection names more seats than the line on selections allows.",
       "causes": "A send or an `ask` to a selection names more addresses than the guard on selections allows, ten thousand by default; past it the send is refused whole (§6.7).",
-      "fix": "Make the act again to at most `line` addresses, in several acts; or tell the person who runs munus: the space's owner may set another line, as `selections` in `charter.limits`.",
+      "fix": "Make the act again to at most `line` addresses, in several acts; or tell the person who runs munus: the space's owner may set another line, `selections`, by a `rule`.",
       "details": {},
       "also": {
         "line": "The line in force, the most addresses one act may name, as `charter.limits` writes it under `selections`, such as `10000`: a whole number as a text, always carried."

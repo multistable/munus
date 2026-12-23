@@ -12,7 +12,7 @@ The address already has as many gated tasks as the cap of gated tasks allows, a 
 
 ## What to do
 
-Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap, in `charter.limits`.
+Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap, `gated`, by a `rule`.
 
 ## Details
 

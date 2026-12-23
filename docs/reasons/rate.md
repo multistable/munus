@@ -12,7 +12,7 @@ The principal has said, within the rate's window, as many messages as its line a
 
 ## What to do
 
-Wait until the rate's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.
+Make the act again once the rate's window holds fewer messages; one that alone passes the line needs fewer parties, or another line by the owner's `rule`. Where `until` is given, this guard admits it then; another may still refuse.
 
 ## Details
 

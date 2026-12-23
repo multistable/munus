@@ -12,7 +12,7 @@ The send names as its parent a task already as deep as the line on hops allows, 
 
 ## What to do
 
-Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line, in `charter.limits`.
+Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line on `hops` by a `rule`.
 
 ## Details
 

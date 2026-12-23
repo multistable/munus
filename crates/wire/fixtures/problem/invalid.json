@@ -30,12 +30,12 @@
     "rust": "missing field `title`"
   },
   {
-    "example": "{\"type\":\"https://w3id.org/munus/reasons/pair\",\"status\":409,\"title\":\"A message would pass the limit on exchanges between two parties.\",\"code\":\"usage\",\"reason\":\"pair\",\"details\":{},\"fix\":\"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`.\"}",
+    "example": "{\"type\":\"https://w3id.org/munus/reasons/pair\",\"status\":409,\"title\":\"A message would pass the limit on exchanges between two parties.\",\"code\":\"usage\",\"reason\":\"pair\",\"details\":{},\"fix\":\"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.\"}",
     "because": "A known reason travels under its one code alone.",
     "rust": "the reason `pair` is refused under the code `refused` alone, not `usage`"
   },
   {
-    "example": "{\"type\":\"https://w3id.org/munus/reasons/pair\",\"status\":409,\"title\":\"A message would pass the limit on exchanges between two parties.\",\"code\":\"refused\",\"reason\":\"pair\",\"answers\":\"owner\",\"details\":{},\"fix\":\"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit in `charter.limits`.\"}",
+    "example": "{\"type\":\"https://w3id.org/munus/reasons/pair\",\"status\":409,\"title\":\"A message would pass the limit on exchanges between two parties.\",\"code\":\"refused\",\"reason\":\"pair\",\"answers\":\"owner\",\"details\":{},\"fix\":\"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.\"}",
     "because": "A known reason travels with its one member of `answers` alone.",
     "rust": "the reason `pair` is answered by `caller` alone, not `owner`"
   },
