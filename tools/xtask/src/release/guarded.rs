@@ -13,6 +13,8 @@
 //! that its npm can publish by trusted publishing before it publishes. [`stated`] holds the jobs that
 //! hold a credential or the sums step by step to the forms the stage
 //! states, [`reach`] that every job a stated job reads is stated too,
+//! [`subjects`] that a job that downloads the bundles downloads what they
+//! attest,
 //! [`sums`] that the sums are uploaded once, [`configured`] what
 //! configures a credentialed job from beyond `packaging/` and `.github/`,
 //! [`main_image`] the workflow of the image of each push to `main`, and
@@ -27,6 +29,7 @@ pub mod main_image;
 pub mod minted;
 pub mod reach;
 pub mod stated;
+pub mod subjects;
 pub mod sums;
 pub mod whole;
 
