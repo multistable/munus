@@ -19,6 +19,12 @@
 //! entries: the triggers that refuse it are turned off on the restoring connection alone, and a
 //! guard turns them on again on every path.
 //!
+//! A read of a backup without its restore attaches the image as a restore does and holds it to
+//! the same checks, but that an image of a store at another version of the schema, one that holds
+//! the store's first table, answers its version as another format; then it reads the image's
+//! heads, the ids its facts hold and its time, and detaches it, changing nothing in the store. A
+//! count of the entries past a revision is one read of the store.
+//!
 //! An export reads every record in one read transaction and writes their bytes after it, in the
 //! port's format of an export, `store::kept::export` (`rows`). An import reads and checks the whole export, then in one `BEGIN IMMEDIATE`
 //! refuses a store that holds a ledger and an era not after the store's, replaces what the store
@@ -29,11 +35,11 @@ pub(crate) mod rows;
 #[cfg(test)]
 mod tests;
 
-use kernel::shape::ledger::{Bookmark, Generation, Name, Revision, Space};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Space, Time};
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
-use store::kept::export;
-use store::{Era, Error, Operator, Sink, Supply};
+use store::kept::{export, made};
+use store::{Backed, Era, Error, Operator, Sink, Supply};
 
 use crate::fault::fault;
 use crate::keys::{natural, number};
@@ -76,6 +82,28 @@ impl<C: Clock> Operator for Embedded<C> {
         let records = export::read(&drain(from).await?)?;
         imported(&mut self.connection(), &records, era)
     }
+
+    async fn backed<S: Supply + Send>(&self, from: &mut S) -> Result<Backed, Error> {
+        let bytes = drain(from).await?;
+        read_back(&mut self.connection(), bytes)
+    }
+
+    #[expect(
+        clippy::unused_async_trait_impl,
+        reason = "the statement runs at the first poll and not at the call, so the body is async with nothing to await"
+    )]
+    async fn past(&self, space: &Space, after: Revision) -> Result<u64, Error> {
+        let after = number(after.0)?;
+        let counted: i64 = self
+            .connection()
+            .query_row(
+                "SELECT count(*) FROM entry WHERE space = ?1 AND revision > ?2",
+                rusqlite::params![space.0.0, after],
+                |row| row.get(0),
+            )
+            .map_err(fault)?;
+        natural(counted)
+    }
 }
 
 /// Returns every byte a supply gives, to its end.
@@ -97,8 +125,16 @@ async fn send<S: Sink>(into: &mut S, bytes: &[u8]) -> Result<(), Error> {
 
 /// Returns the head of each space that holds an entry, by space.
 fn heads(connection: &Connection) -> Result<Heads, Error> {
+    heads_in(connection, "main")
+}
+
+/// Returns the head of each space that holds an entry in the attached database `database`, by
+/// space.
+fn heads_in(connection: &Connection, database: &str) -> Result<Heads, Error> {
     let mut statement = connection
-        .prepare("SELECT space, generation, revision FROM main.head ORDER BY space")
+        .prepare(&format!(
+            "SELECT space, generation, revision FROM {database}.head ORDER BY space"
+        ))
         .map_err(fault)?;
     let rows = statement
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
@@ -281,15 +317,28 @@ pub(crate) fn restored(
     connection
         .execute_batch("ATTACH ':memory:' AS incoming")
         .map_err(fault)?;
-    let restored = opened(connection, &image).and_then(|()| replace(connection, era, inside));
+    // A restore takes an image at another version as no backup it reads, as its port says.
+    let opened = opened(connection, &image);
+    let opened = if matches!(opened, Err(Error::OtherFormat(_))) {
+        Err(Error::Unreadable)
+    } else {
+        opened
+    };
+    let restored = opened.and_then(|()| replace(connection, era, inside));
     let detached = connection.execute_batch("DETACH incoming").map_err(fault);
     let restored = restored?;
     detached?;
     Ok(restored)
 }
 
-/// Opens the image as the attached database, and holds it to the store's own schema and version
-/// and to SQLite's check.
+/// Opens the image as the attached database, and holds it to SQLite's check and to the store's
+/// own version and schema.
+///
+/// # Errors
+///
+/// [`Error::OtherFormat`] with the image's version where SQLite's check passes, the version is
+/// another and above 0, and the image holds the store's first table, `era`, which every version
+/// of the schema holds; [`Error::Unreadable`] for every other image the store does not take.
 fn opened(connection: &mut Connection, image: &[u8]) -> Result<(), Error> {
     connection
         .deserialize_read_exact("incoming", image, image.len(), false)
@@ -300,12 +349,69 @@ fn opened(connection: &mut Connection, image: &[u8]) -> Result<(), Error> {
     let checked: String = connection
         .query_row("PRAGMA incoming.quick_check", [], |row| row.get(0))
         .map_err(|_| Error::Unreadable)?;
+    if checked != "ok" {
+        return Err(Error::Unreadable);
+    }
+    if version != schema::version() {
+        let stored: bool = connection
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM incoming.sqlite_schema
+                     WHERE type = 'table' AND name = 'era')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|_| Error::Unreadable)?;
+        return Err(match u64::try_from(version) {
+            Ok(holds) if holds > 0 && stored => Error::OtherFormat(holds),
+            _ => Error::Unreadable,
+        });
+    }
     let same = schema_of(connection, "incoming").map_err(|_| Error::Unreadable)?
         == schema_of(connection, "main")?;
-    if version != schema::version() || checked != "ok" || !same {
+    if !same {
         return Err(Error::Unreadable);
     }
     Ok(())
+}
+
+/// Reads what an image holds without putting it back, attached to the connection for the call
+/// and held to a restore's checks: its heads, the highest count of each kind of id its facts
+/// hold, and its time.
+pub(crate) fn read_back(connection: &mut Connection, image: Vec<u8>) -> Result<Backed, Error> {
+    let image = whole(image)?;
+    connection
+        .execute_batch("ATTACH ':memory:' AS incoming")
+        .map_err(fault)?;
+    let read = opened(connection, &image).and_then(|()| held(connection));
+    let detached = connection.execute_batch("DETACH incoming").map_err(fault);
+    let read = read?;
+    detached?;
+    Ok(read)
+}
+
+/// Returns what the attached image holds that a restore brings: its heads, the highest count of
+/// each kind of id its facts hold, and its time.
+fn held(connection: &Connection) -> Result<Backed, Error> {
+    let heads = heads_in(connection, "incoming")?;
+    let mut statement = connection
+        .prepare("SELECT space, id FROM incoming.fact")
+        .map_err(fault)?;
+    let ids = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(fault)?
+        .map(|row| {
+            let (space, id): (String, String) = row.map_err(fault)?;
+            Ok((Space(Name(space)), Id(id)))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let latest: i64 = connection
+        .query_row("SELECT latest FROM incoming.clock", [], |row| row.get(0))
+        .map_err(fault)?;
+    Ok(Backed {
+        heads,
+        made: made::counted(ids)?,
+        latest: Time(natural(latest)?),
+    })
 }
 
 /// Replaces the store's tables with the attached image's in one `BEGIN IMMEDIATE`, and begins the

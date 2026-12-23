@@ -52,6 +52,17 @@ use crate::shape::ask::{Decider, Fault, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Entry, Space, Time};
 use crate::shape::parties::{Author, Principal};
 
+/// The words of the kinds of fact whose ids the plane makes and counts (§9, clause 3), each as the
+/// kernel asks its `Made` question: a send's set, task and message, a gated act, and a take's
+/// hold. A store reads a copy's highest id of each by them.
+pub const MADE: [&str; 5] = [
+    send::opens::SET,
+    send::opens::TASK,
+    send::gated::GATED,
+    take::HOLD,
+    send::opens::MESSAGE,
+];
+
 /// The decider of an act (§8.1).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Admit;

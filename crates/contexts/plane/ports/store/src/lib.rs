@@ -10,7 +10,7 @@
 //! | what takes no revision | [`Beside`] | a signal's last value, kept and read; a pull's turn, and a signal's last value, each kept over the one it read; a refusal counted; the last time the plane could admit anything for a space, kept and read |
 //! | the courier | [`Courier`] | what is due by a time |
 //! | followers | [`Followers`] | the feed from a cursor, or the one answer that the cursor is too old; a follower's cursor, saved and read |
-//! | the operator | [`Operator`] | a backup, a restore, an export and an import |
+//! | the operator | [`Operator`] | a backup, a restore, an export and an import; what a backup holds, read without putting it back, and how many entries a space holds past a revision |
 //!
 //! One call writes the ledger: [`Ledger::commit`], which lands a [`Step`] only if the space's
 //! head has not moved and each signal the step rests on is unchanged, and says which moved.
@@ -63,4 +63,4 @@ pub use ledger::{
     Appended, Begun, By, Commit, Contents, Counted, Counts, Fact, Guard, Keys, Ledger, Moved, Read,
     Recorded, Row, SeatHead, Step, Summed, Turn, TurnBy, TurnOver, Turns, ValueOver, Work,
 };
-pub use operator::{Operator, Sink, Supply};
+pub use operator::{Backed, Operator, Sink, Supply};

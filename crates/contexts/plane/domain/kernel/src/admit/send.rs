@@ -37,7 +37,7 @@ pub(crate) mod apply;
 pub mod approval;
 pub mod ask;
 mod doors;
-mod gated;
+pub(crate) mod gated;
 pub(crate) mod guarded;
 mod joined;
 mod lent;

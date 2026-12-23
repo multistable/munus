@@ -14,8 +14,8 @@ use kernel::shape::machine::{Refusal, Values};
 use kernel::shape::parties::{Author, Plane};
 use kernel::shape::seats::{Region, Seat};
 use munus_store::{
-    Beside, By, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger, Operator, Read,
-    Sink, Step, Supply,
+    Backed, Beside, By, Commit, Courier, Due, Era, Error, Feed, Followers, Kept, Ledger, Operator,
+    Read, Sink, Step, Supply,
 };
 
 use crate::ready;
@@ -157,6 +157,17 @@ impl Operator for OnlyOperator {
     ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send {
         answer(Err(Error::NotBuilt))
     }
+
+    fn backed<S: Supply + Send>(
+        &self,
+        _: &mut S,
+    ) -> impl Future<Output = Result<Backed, Error>> + Send {
+        answer(Err(Error::NotBuilt))
+    }
+
+    fn past(&self, _: &Space, _: Revision) -> impl Future<Output = Result<u64, Error>> + Send {
+        answer(Err(Error::NotBuilt))
+    }
 }
 
 /// Bytes that go nowhere and come from nowhere, for the operator's calls.
@@ -280,6 +291,8 @@ fn operates<O: Operator>(operator: &O) -> Vec<Option<Error>> {
         ready(operator.restore(&mut Nowhere, Era(1))).err(),
         ready(operator.export(&mut Nowhere)).err(),
         ready(operator.import(&mut Nowhere, Era(1))).err(),
+        ready(operator.backed(&mut Nowhere)).err(),
+        ready(operator.past(&space(), Revision(0))).err(),
     ]
 }
 
@@ -364,10 +377,11 @@ fn the_followers_group_is_handed_alone() {
 /// that asks for that group alone, and every call of the group is made.
 ///
 /// Expected behavior:
-/// - the backup, the restore, the export and the import each answer `NotBuilt`.
+/// - the backup, the restore, the export, the import, the read of a backup and the count past a
+///   revision each answer `NotBuilt`.
 #[test]
 fn the_operator_s_group_is_handed_alone() {
     let answers = operates(&OnlyOperator);
 
-    assert_eq!(answers, vec![Some(Error::NotBuilt); 4]);
+    assert_eq!(answers, vec![Some(Error::NotBuilt); 6]);
 }
