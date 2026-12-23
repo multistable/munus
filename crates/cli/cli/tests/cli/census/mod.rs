@@ -200,7 +200,7 @@ pub fn reader_lines(command: &Command) -> Vec<Vec<String>> {
     ];
     let properties = leaf.parameters.get("properties").and_then(Value::as_object);
     for flag in valued(leaf.template.as_str()) {
-        lines.push(with(&[flag.clone()]));
+        lines.push(with(std::slice::from_ref(&flag)));
         let property = flag.trim_start_matches('-').replace('-', "_");
         let typed = properties
             .and_then(|properties| properties.get(&property))
