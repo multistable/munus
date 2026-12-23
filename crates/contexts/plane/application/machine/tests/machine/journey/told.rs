@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What lands, told for a host's log: each entry once, in the ledger's order, with each task it
-//! ended, from the place the telling begins at; an act on a task that had ended ends nothing; a
-//! failure leaves no entry out and tells none twice; a place too old begins at the head; and each
-//! of two machines on one store tells what lands through either. The loop is polled by hand, over
+//! What lands, told for a host's log: each entry once, in the ledger's order, with the task it is
+//! on and each task it ended, from the place the telling begins at; an act on a task that had
+//! ended ends nothing; a failure leaves no entry out and tells none twice; a place too old begins
+//! at the head; and each of two machines on one store tells what lands through either. The loop is polled by hand, over
 //! the courier's bell of the tests' seam, which no courier takes.
 
 use std::cell::RefCell;
@@ -22,12 +22,13 @@ use wire::{ActName, Content, Detail, Ending};
 use super::wait::{Nudged, act, poll, sent};
 
 mod several;
+mod tasks;
 use crate::showing::{id, landed};
 use crate::space::{World, agent, answer, answered, send, take};
 
 /// Returns the entry at `revision` of the space's ledger as the log is told it, where it is of the
 /// act `act`, made as a seat of `made_as`, by its id's digest, or with no id where it is the
-/// plane's, and opened and ended nothing.
+/// plane's, on no task, and opened and ended nothing.
 fn said(world: &World, revision: usize, act: ActName, made_as: Option<&str>) -> Landed {
     let entry = &world.ledger()[revision - 1];
     assert_eq!(entry.revision.0, u64::try_from(revision).unwrap());
@@ -36,6 +37,7 @@ fn said(world: &World, revision: usize, act: ActName, made_as: Option<&str>) -> 
         id: made_as.map(|_| Content::new(json!(entry.id.0)).digest().unwrap()),
         revision: entry.revision.0,
         made_as: made_as.map(str::to_owned),
+        task: None,
         to: Vec::new(),
         opened: Vec::new(),
         ended: Vec::new(),
@@ -86,9 +88,9 @@ fn lands(machine: &Nudged, who: &str, name: &str, stated: Stated) {
     landed(act(machine, who, Some(agent(who)), name, stated));
 }
 
-/// Each entry that lands is told once, in the ledger's order, with its words, its roles, the ids
-/// of what it opened and the task it ended, and nothing a caller chose; what landed before the
-/// telling began never is.
+/// Each entry that lands is told once, in the ledger's order, with its words, its roles, the task
+/// it is on, the ids of what it opened and the task it ended, and nothing a caller chose; what
+/// landed before the telling began never is.
 ///
 /// Scenario: `ana` has sent `status?` to `agent/bo`, opening `task-1`, the fourth entry of the
 /// space's ledger, at 0; then the telling begins. At 40 `bo` takes the task, ana says a word about
@@ -99,7 +101,8 @@ fn lands(machine: &Nudged, who: &str, name: &str, stated: Stated) {
 /// - the six entries from the fifth on are told, asserted whole: the take holds `task-1`, each word
 ///   opened the message by which it joined, ana's send opened `task-4`, each send is to the role
 ///   `agent`, and the `end`, of no seat and with no id, ended `task-1` by its answer after 90
-///   seconds;
+///   seconds; each is on the one task it names, ana's send on `task-4` and every other on
+///   `task-1`;
 /// - told again, there is nothing.
 #[test]
 fn each_entry_is_told_once_in_order_from_where_the_telling_began() {
@@ -116,16 +119,23 @@ fn each_entry_is_told_once_in_order_from_where_the_telling_began() {
     let each = told(&machine, &through);
     let again = told(&machine, &through);
 
-    let to = |revision, opened: &str| Landed {
+    let to = |revision, opened: &str, task: &str| Landed {
+        task: Some(task.to_owned()),
         to: vec!["agent".to_owned()],
         opened: vec![opened.to_owned()],
         ..said(&world, revision, ActName::Send, Some("agent"))
     };
     let taken = Landed {
+        task: Some("task-1".to_owned()),
         opened: vec!["task-1".to_owned()],
         ..said(&world, 5, ActName::Take, Some("agent"))
     };
+    let answer = Landed {
+        task: Some("task-1".to_owned()),
+        ..said(&world, 9, ActName::Answer, Some("agent"))
+    };
     let end = Landed {
+        task: Some("task-1".to_owned()),
         ended: ended("task-1", Ending::Completed, Some(Detail::Answer), 90),
         ..said(&world, 10, ActName::End, None)
     };
@@ -133,10 +143,10 @@ fn each_entry_is_told_once_in_order_from_where_the_telling_began() {
         each,
         Ok(vec![
             taken,
-            to(6, "message-2"),
-            to(7, "message-3"),
-            to(8, "task-4"),
-            said(&world, 9, ActName::Answer, Some("agent")),
+            to(6, "message-2", "task-1"),
+            to(7, "message-3", "task-1"),
+            to(8, "task-4", "task-4"),
+            answer,
             end,
         ])
     );
@@ -151,7 +161,8 @@ fn each_entry_is_told_once_in_order_from_where_the_telling_began() {
 ///
 /// Expected behavior:
 /// - each of ana's words names its own message, the first the one that joined first;
-/// - the refusal, which no `end` of the plane's follows, ended the task, and neither word did.
+/// - the refusal, which no `end` of the plane's follows, is on the task and ended it, and neither
+///   word did.
 #[test]
 fn an_entry_told_late_names_what_was_its_own() {
     let (world, machine, _bells) = sent("told late", None);
@@ -178,6 +189,7 @@ fn an_entry_told_late_names_what_was_its_own() {
         ]
     );
     let refused = Landed {
+        task: Some("task-1".to_owned()),
         ended: ended("task-1", Ending::Refused, Some(Detail::Failed), 30),
         ..said(&world, 8, ActName::Refuse, Some("agent"))
     };
@@ -191,8 +203,8 @@ fn an_entry_told_late_names_what_was_its_own() {
 /// the plane's follows, and bo, who held it, answers it at 25, which lands as late.
 ///
 /// Expected behavior:
-/// - the two entries are told, asserted whole: the cancel ended `task-1`, with no detail, after 20
-///   seconds, and the late answer ended nothing.
+/// - the two entries are told, asserted whole, each on `task-1`: the cancel ended it, with no
+///   detail, after 20 seconds, and the late answer ended nothing.
 #[test]
 fn an_answer_after_a_cancel_ends_no_task_again() {
     let (world, machine, _bells) = sent("ended once", None);
@@ -207,10 +219,14 @@ fn an_answer_after_a_cancel_ends_no_task_again() {
     let each = told(&machine, &through);
 
     let canceled = Landed {
+        task: Some("task-1".to_owned()),
         ended: ended("task-1", Ending::Canceled, None, 20),
         ..said(&world, 6, ActName::Cancel, Some("agent"))
     };
-    let late = said(&world, 7, ActName::Answer, Some("agent"));
+    let late = Landed {
+        task: Some("task-1".to_owned()),
+        ..said(&world, 7, ActName::Answer, Some("agent"))
+    };
     assert_eq!(each, Ok(vec![canceled, late]));
 }
 

@@ -105,6 +105,7 @@ fn told(log: &dyn Logs, space: &str, landed: Landed) {
         id: landed.id,
         revision,
         made_as: landed.made_as,
+        task: landed.task,
         to: landed.to,
         opened: landed.opened,
     }));
