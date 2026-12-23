@@ -336,13 +336,29 @@ fn given(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     findings
 }
 
+/// Returns the `error` of the refusal that `run` printed, read as written, as one whole line of
+/// JSON whose `error` gives a reason; none where it printed no such line.
+fn error_of(run: &Run) -> Option<Value> {
+    let mut line: Value = serde_json::from_str(run.stdout.strip_suffix('\n')?).ok()?;
+    let error = line.get_mut("error").map(Value::take)?;
+    error
+        .get("reason")
+        .is_some_and(Value::is_string)
+        .then_some(error)
+}
+
+/// Returns how many of `runs` printed a refusal that [`answers`] reads, so that a census can hold
+/// that the check read refusals and did not pass on none.
+pub fn refusals_read(runs: &[Run]) -> usize {
+    runs.iter().filter(|run| error_of(run).is_some()).count()
+}
+
 /// Answers: every refusal a line writes says who can clear it, `answers`, beside its reason,
 /// and for a reason of the registry it is that reason's member. It reads the line as written,
-/// since the wire's reader gives a known reason its own member whether or not the line carries it.
+/// since the wire's reader gives a known reason its own member whatever the line carries.
 pub(super) fn answers(_: &Tree, runs: &[Run]) -> Vec<Finding> {
     let wrong = |run: &Run| -> Option<String> {
-        let line: Value = serde_json::from_str(run.stdout.strip_suffix('\n')?).ok()?;
-        let error = line.get("error")?;
+        let error = error_of(run)?;
         let reason = error.get("reason").and_then(Value::as_str)?;
         let known = Reason::ALL.iter().find(|known| known.name() == reason);
         match (error.get("answers").and_then(Value::as_str), known) {

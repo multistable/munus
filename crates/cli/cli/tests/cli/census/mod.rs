@@ -230,12 +230,18 @@ pub fn census(tree: &Tree) -> Vec<Finding> {
 /// by its own lines and by the tree, so that a census in parts that take each leaf once finds
 /// what the whole one does.
 pub fn census_of(tree: &Tree, chosen: impl Fn(&str) -> bool) -> Vec<Finding> {
+    census_read(tree, chosen).0
+}
+
+/// Returns what [`census_of`] finds, and how many refusals of its runs the check `answers` read.
+pub fn census_read(tree: &Tree, chosen: impl Fn(&str) -> bool) -> (Vec<Finding>, usize) {
     let runs = runs_of(tree, &chosen);
-    CHECKS
+    let findings = CHECKS
         .iter()
         .flat_map(|(_, check)| check(tree, &runs))
         .filter(|finding| chosen(&finding.leaf))
-        .collect()
+        .collect();
+    (findings, refusals::refusals_read(&runs))
 }
 
 /// Finds nothing: what [`checks_of`] gives for a name no check has.
