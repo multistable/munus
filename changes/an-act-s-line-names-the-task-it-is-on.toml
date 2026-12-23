@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["log"]
+text = "A line of `act.landed` for an act on one task gains `task`, that task's id, after `as`: a send that opened or joined one task, a take of a task, and each act and reaction of the plane on a task. An act on no task, as a rule or a take of a seat, or on several, as a send of copies or its cancel, has none. A program that compares whole lines, or holds a line's keys as a closed set, meets the new field."

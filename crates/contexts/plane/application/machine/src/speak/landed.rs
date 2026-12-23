@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An entry of the ledger as a host's log may say it ([`Landed`]): the word of its act, its place,
-//! the roles of the seats it names, the ids of what it opened and of each task it ended, and how.
+//! the roles of the seats it names, the task it is on, the ids of what it opened and of each task
+//! it ended, and how.
 //!
 //! It holds no word that a caller chose but a role's name: never a seat's key, a principal's name,
 //! a text, a token or a field's value. An entry's own id is its author's client's to choose, so it
@@ -12,7 +13,7 @@
 use kernel::seats::declare::OWNER;
 use kernel::shape::act::Act;
 use kernel::shape::envelope::Said;
-use kernel::shape::ledger::Entry;
+use kernel::shape::ledger::{Entry, Id};
 use kernel::shape::machine::Reaction;
 use kernel::shape::parties::{Author, Party};
 use kernel::shape::saying::Message;
@@ -35,6 +36,10 @@ pub struct Landed {
     pub revision: u64,
     /// The role of the seat it was made as, `owner` for the space's owner; none for the plane's.
     pub made_as: Option<String>,
+    /// The task it is on: the one task among the facts it names, where it names one; none where it
+    /// names none, as a rule or a take of a seat, or several, as a send of copies or a cancel of
+    /// them, whose tasks `opened` and `ended` say.
+    pub task: Option<String>,
     /// The role of each address a send is to, in the order it names them; none for any other act.
     pub to: Vec<String>,
     /// The ids of what it opened or holds, as its receipt names them: a send's set, its one task, or
@@ -57,14 +62,15 @@ pub struct TaskEnded {
     pub seconds: u64,
 }
 
-/// Returns `entry`, which joined a task by the message `joined`, where it did, and ended `ended`,
-/// as a host's log may say it.
+/// Returns `entry`, which is on the task `task`, where it is on one, joined a task by the message
+/// `joined`, where it did, and ended `ended`, as a host's log may say it.
 ///
 /// # Errors
 ///
 /// A fault, where the wire gives its id no digest, which it does every text.
 pub(crate) fn landed(
     entry: &Entry,
+    task: Option<&Id>,
     joined: Option<&Message>,
     ended: &[Closed],
 ) -> Result<Landed, Failed> {
@@ -82,6 +88,7 @@ pub(crate) fn landed(
             Author::Owner(_) => Some(OWNER.to_owned()),
             Author::Plane(_) => None,
         },
+        task: task.map(|task| task.0.clone()),
         to: to(entry, joined),
         opened: opened(entry, joined),
         ended: ended.iter().map(closed).collect(),

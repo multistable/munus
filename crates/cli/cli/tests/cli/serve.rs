@@ -430,6 +430,7 @@ fn each_event() -> Result<Vec<Event>, Failed> {
             id: Some(Content::new(json!("a1")).digest()?),
             revision: 4,
             made_as: Some("agent".to_owned()),
+            task: Some("task-1".to_owned()),
             to: vec!["agent".to_owned(), "reviewer".to_owned()],
             opened: vec!["task-1".to_owned()],
         }),
@@ -501,7 +502,7 @@ fn logged(event: &Event, form: Form) -> Result<String, Failed> {
 /// Scenario: one event of each member of the sum, `server.ready` for a start on the directory
 /// `kept` at the port 50123, an issuer named with no `org`, a courier's failure, a follower's
 /// failure, a call's failure, a courier's failure said again with the count of its repeats, a send
-/// that landed, to two addresses, a task that ended, lines the log dropped and a stop; each written
+/// that landed on a task, to two addresses, a task that ended, lines the log dropped and a stop; each written
 /// by a server's `Log` as its line and in the readable form, without colour, told before the stop.
 /// The log has standard output alone.
 ///

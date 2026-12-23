@@ -82,8 +82,8 @@ fn two_authors_acts_under_one_id_are_each_told_with_its_own_message() {
 /// (§4.7); the telling begins; at 15 ana cancels `message-1`.
 ///
 /// Expected behavior:
-/// - the one entry told is the cancel, which ended `task-1` and `task-2`, each canceled with no
-///   detail after 15 seconds, in that order.
+/// - the one entry told is the cancel, on no one task, which ended `task-1` and `task-2`, each
+///   canceled with no detail after 15 seconds, in that order.
 #[test]
 fn a_cancel_of_two_copies_ends_each_in_its_one_entry() {
     let world = World::new("two copies canceled", lines());

@@ -31,10 +31,10 @@ It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone,
 The log says each act once the ledger holds it, and each task once it ended, so "what happened" is answered from the log alone. Here a session asked another one a question, and the other took the task and answered it 90 seconds after it was sent:
 
 ```json
-{"event":"act.landed","level":"info","space":"dev","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","revision":"4","as":"agent","to":["agent"],"opened":["task-1"]}
-{"event":"act.landed","level":"info","space":"dev","act":"take","id":"sha256:5e443c56852623d73699a0dc8d6f14b131ef7b66ce90781f87a870d7ea1a1690","revision":"5","as":"agent","opened":["task-1"]}
-{"event":"act.landed","level":"info","space":"dev","act":"answer","id":"sha256:02c8d87d2c1b90a1319e141a161044c0b9f0a2557d5178241bd7679fa0cc3761","revision":"6","as":"agent"}
-{"event":"act.landed","level":"info","space":"dev","act":"end","revision":"7"}
+{"event":"act.landed","level":"info","space":"dev","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","revision":"4","as":"agent","task":"task-1","to":["agent"],"opened":["task-1"]}
+{"event":"act.landed","level":"info","space":"dev","act":"take","id":"sha256:5e443c56852623d73699a0dc8d6f14b131ef7b66ce90781f87a870d7ea1a1690","revision":"5","as":"agent","task":"task-1","opened":["task-1"]}
+{"event":"act.landed","level":"info","space":"dev","act":"answer","id":"sha256:02c8d87d2c1b90a1319e141a161044c0b9f0a2557d5178241bd7679fa0cc3761","revision":"6","as":"agent","task":"task-1"}
+{"event":"act.landed","level":"info","space":"dev","act":"end","revision":"7","task":"task-1"}
 {"event":"task.ended","level":"info","space":"dev","task":"task-1","ending":"completed","detail":"answer","revision":"7","seconds":"90"}
 ```
 
@@ -42,7 +42,7 @@ Every line says its `level`, second, after its name: `error` where a person must
 
 The names, the fields and the levels are a stable surface, `log` in [the version policy](versioning.md): a reader ignores a field it does not know, and keeps a name it does not know as one unknown to it.
 
-`act.landed` is a line for each entry of a space's ledger, in its order: the `space`, the act, its id, its `revision`, and the role it was made `as`, which is `owner` for the space's owner. An act with no `as` is the plane's own, as the `end` above is. A send says the role of each address it is `to`. `opened` names what the act opened or holds, as its receipt names it: for a send, its set where it was under a line, its one task, or else its message, the root of its several copies, and its message where it was about a task; for a take, the hold or the task it took. `task.ended` follows the line of the act that ended the task, and says how it ended, its `detail` where it has one, and how many `seconds` it was open.
+`act.landed` is a line for each entry of a space's ledger, in its order: the `space`, the act, its id, its `revision`, and the role it was made `as`, which is `owner` for the space's owner. An act with no `as` is the plane's own, as the `end` above is. `task` names the task the act is on, where it is on one: a send that opened one task or joined one, a take of a task, and each act and reaction of the plane on a task, as each line above. An act on no task, as a rule or a take of a seat, or on several, as a send of copies or its cancel, has no `task`: its `opened` and the lines of `task.ended` name those. A send says the role of each address it is `to`. `opened` names what the act opened or holds, as its receipt names it: for a send, its set where it was under a line, its one task, or else its message, the root of its several copies, and its message where it was about a task; for a take, the hold or the task it took. `task.ended` follows the line of the act that ended the task, and says how it ended, its `detail` where it has one, and how many `seconds` it was open.
 
 No line holds what was said, a seat's key, a principal's name or a token. Whoever makes an act chooses its id, so the line gives a digest in its place. Whoever holds the id finds its line by the digest this prints:
 
