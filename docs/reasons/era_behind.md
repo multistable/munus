@@ -6,7 +6,7 @@ Its code is `generic`: a refusal that no other code describes. A command that me
 
 ## Causes
 
-Each restore through the store's own port begins an era, and the next start moves the anchor to it. The store is at an earlier era than its anchor, as the details give them, for one of two causes: a copy taken before the last restore was put back by hand, as files or by the database's own tools, so that serving it would serve a generation that the restore ended; or the anchor beside the store is not its own, another store's, or one that served before the store was made anew beside it. Nothing of the ledger or the anchor was written.
+Each restore through the store's own port begins an era, and the next start moves the anchor to it. The store is at an earlier era than its anchor, as the details give them, for one of two causes: a copy taken before the last restore was put back by hand, as files or by the database's own tools, so that serving it would serve a generation that the restore ended; or the anchor beside the store is not its own, another store's, or one that served before the store was made anew beside it. Nothing of the ledger was written; an anchor that held no generation of the space was given its first before the eras were compared.
 
 ## What to do
 
