@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus redrive", "munus again", "munus rule", "description.v1"]
+text = "`munus redrive <task>` sends again a task that was set aside, and starts its counts again: an `assign` of the task, the pair `task` alone, made from the session at its key as its seat under its hold, its receipt followed by `munus read task <task>`; or, with `--owner <owner> [--data <data>] [--server <server>] [--port <port>] [--space <space>]`, made as the space's owner with no session, as `munus rule` is, nothing following its receipt. The owner's options given without `--owner` are `invalid_usage`. A redrive's refusals, `no_such_fact`, `no_power` and `not_set_aside`, are relayed, the leaf's help following; `munus again` relays them too, and `again` of a redrive made from a session offers the read of its task. A lost answer of an act made as the owner, `munus rule`'s and `munus redrive --owner`'s, is followed by `munus again <id> --owner <owner>` with the owner's word quoted as the literal retry quotes a word, so that an owner holding a space or a quote runs back as one word; `munus rule` wrote it bare."

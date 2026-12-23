@@ -103,8 +103,8 @@ pub(crate) fn ran(
 /// `state`, with no read of a gated act to offer; for `server_untrusted`, its description,
 /// which says each cause's move, where the leaf's help names none; and for `server_not_plain`, a
 /// start at the key, its server a placeholder, never the one the session kept, but at an owner's
-/// file, which `rule` and `again --owner` read and no start replaces, its description, which says
-/// to remove that file.
+/// file, which `rule`, `again --owner` and `redrive --owner` read and no start replaces, its
+/// description, which says to remove that file.
 fn following(
     path: &str,
     args: &serde_json::Map<String, serde_json::Value>,
@@ -142,7 +142,9 @@ fn following(
             Text::new("Show each cause of `server_untrusted` and what mends it")?,
         )),
         (wire::Open::Known(Reason::ServerNotPlain), _)
-            if path == rule::PATH || (path == again::PATH && args.contains_key("owner")) =>
+            if path == rule::PATH
+                || ((path == again::PATH || path == acts::redrive::PATH)
+                    && args.contains_key("owner")) =>
         {
             Some(NextAction::new(
                 Text::new("munus describe server_not_plain")?,
@@ -170,13 +172,20 @@ pub(crate) fn late(
     receipt: &wire::Receipt,
     task: Option<&str>,
 ) -> Result<Option<NextAction>, Error> {
-    (task.filter(|task| receipt.late.is_some() && task.chars().count() <= ARGUMENT))
+    read_of(
+        task.filter(|_| receipt.late.is_some()),
+        "Read how the task had ended: this act came too late, and counts for nothing",
+    )
+}
+
+/// Returns the read of `task`, the task of an act whose receipt answered it, which `why` says;
+/// none where no task is named, and for one whose id is no word a line takes.
+pub(crate) fn read_of(task: Option<&str>, why: &str) -> Result<Option<NextAction>, Error> {
+    (task.filter(|task| task.chars().count() <= ARGUMENT))
         .map(|task| {
             Ok(NextAction::new(
                 Text::new(&shell::line(["read", "task", task]))?,
-                Text::new(
-                    "Read how the task had ended: this act came too late, and counts for nothing",
-                )?,
+                Text::new(why)?,
             ))
         })
         .transpose()

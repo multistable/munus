@@ -194,6 +194,16 @@ pub(super) fn cancel(
     on_task(session, args, id, ActName::Cancel)
 }
 
+/// Makes an `assign` of a task, a redrive: the pair `task` alone, made as the session's seat.
+pub(super) fn redrive(
+    session: &Session,
+    args: &Map<String, Value>,
+    id: Text,
+    _: &World,
+) -> Result<Act, Stopped> {
+    on_task(session, args, id, ActName::Assign)
+}
+
 /// Makes a `take` of a task: the pair `task` alone.
 pub(super) fn take(
     session: &Session,

@@ -109,6 +109,10 @@ Only the registrant reads its door, as the registration it attends its seat by. 
 
 A door that stops answering is the runtime's to mend. `why` says where to look: `unreached` is the route to the door's URL, `timed_out` a runtime that is slow or hung, `status` the door's own error. The `task`'s seat says which key the door was rung for. `munus read hold <registration>` says whether the registration is live: one whose lease runs ends where its heartbeat stops, and what it held waits again for another.
 
+## A task set aside
+
+A task shown to its holder three times with no turn finished, or given back twelve times, is set aside: munus stops offering it, so that one bad task cannot loop for ever, and its sender is told. `munus redrive <task>` sends it again, both its counts started afresh: from the session of the role's declarer, or as the space's owner with `--owner`, as `munus rule` is made. Where a door had handed the task, the redrive makes its hand due at once, and the courier's next pass hands it there. Anyone else is refused `no_power`, a task that is not set aside `not_set_aside`, and one its author may not see, or none, `no_such_fact`.
+
 ## A wake's call
 
 A send may ask for a wake at its address, or the card there may say each arrival wakes it (§8.4, rule 7). A wake is owed only where the runtime's own card says it may be woken, so a door that answers bells alone must not declare it.
