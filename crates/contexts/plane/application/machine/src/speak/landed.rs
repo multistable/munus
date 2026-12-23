@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An entry of the ledger as a host's log may say it ([`Landed`]): the word of its act, its place,
 //! the roles of the seats it names, the task it is on, the ids of what it opened and of each task
-//! it ended, and how.
+//! it ended, and how; and an act the plane refused ([`Refused`]): its word, its id, the role it was
+//! made as and the reason it was refused for.
 //!
 //! It holds no word that a caller chose but a role's name: never a seat's key, a principal's name,
 //! a text, a token or a field's value. An entry's own id is its author's client's to choose, so it
@@ -10,6 +11,7 @@
 //! among them, and so few guesses find it from its digest that it is not given at all: the entry's
 //! revision names it. A fact's id is the plane's own.
 
+use kernel::acts::{Made, Stated, Taking};
 use kernel::seats::declare::OWNER;
 use kernel::shape::act::Act;
 use kernel::shape::envelope::Said;
@@ -19,7 +21,7 @@ use kernel::shape::parties::{Author, Party};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Closed;
-use wire::{ActName, Content, Detail, Digest, Ending};
+use wire::{ActName, Content, Detail, Digest, Ending, Open, Reason, Refusal};
 
 use super::reads;
 use crate::machine::Failed;
@@ -47,6 +49,42 @@ pub struct Landed {
     pub opened: Vec<String>,
     /// Each task it ended, in the order it names them.
     pub ended: Vec<TaskEnded>,
+}
+
+/// An act the plane refused, as a host's log may say it: what its caller was answered, but its
+/// words. Its code and who can clear it are its reason's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    /// The word of the act.
+    pub act: ActName,
+    /// The digest of its id, as of a content that is the id's text: its caller chose the id.
+    pub id: Digest<Content>,
+    /// The role of the seat it was made as, `owner` for the space's owner.
+    pub made_as: String,
+    /// The reason it was refused for.
+    pub reason: Reason,
+}
+
+/// Returns `act`, read as `made`, which the plane refused as `refusal`, as a host's log may say
+/// it, made as the seat it names, or the one a take of a seat takes, else as the owner; none where the refusal's reason is not the registry's or the act's word is not the wire's,
+/// which a refusal the machine made never is.
+pub(crate) fn refused(made: &Made, act: &wire::Act, refusal: &Refusal) -> Option<Refused> {
+    let (Open::Known(word), Open::Known(reason)) = (&act.act, refusal.reason()) else {
+        return None;
+    };
+    let taken = if let Stated::Take(Taking::Seat(take)) = &made.stated {
+        Some(&take.seat)
+    } else {
+        None
+    };
+    let made_as =
+        (made.seat.as_ref().or(taken)).map_or_else(|| OWNER.to_owned(), |seat| seat.role.0.clone());
+    Some(Refused {
+        act: *word,
+        id: crate::answer::text_digest(&made.id.0).ok()?,
+        made_as,
+        reason: *reason,
+    })
 }
 
 /// A task an entry ended, as a host's log may say it.

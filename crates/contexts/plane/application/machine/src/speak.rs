@@ -50,7 +50,7 @@ mod valued;
 
 pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
-pub use landed::{Landed, TaskEnded};
+pub use landed::{Landed, Refused, TaskEnded};
 pub use limits::{Extra, Limited, Line, LineChanged, written};
 pub use reads::{Awaited, Naming, SentTask, TaskWithMessages, TasksSent};
 pub use signals::Heard;
@@ -118,7 +118,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let admission = (self.admit_asserted(&acting, &asserted, &made, &content)).await?;
         let late = self.late(&admission).await?;
         let ended = self.ended(&admission).await?;
-        Ok(acted(act, &made, admission)?.saying(late).ending(ended))
+        let acted = acted(act, &made, admission)?;
+        if let Acted::Refused { refusal, .. } = &acted
+            && let Some(refused) = landed::refused(&made, act, refusal)
+        {
+            self.refusals.tell(refused);
+        }
+        Ok(acted.saying(late).ending(ended))
     }
 }
 

@@ -5,15 +5,17 @@
 //! pause when it fails, the failure told as `teller.failed`, and goes on from the last line it
 //! told. It begins at the head the space had once its start had made it and its charter, and at
 //! the server's stop, once every call is answered, it reads on once more, so that the log says
-//! what landed last before `server.stopped`.
+//! what landed last before `server.stopped`. An act the plane refuses is told by the machine as
+//! it answers it, as `act.refused` ([`refusals`]): it is no entry of the ledger, so no feed holds
+//! it.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use cli::serve::{ActLanded, Event, Logs, TaskEnded};
+use cli::serve::{ActLanded, ActRefused, Event, Logs, TaskEnded};
 use kernel::shape::ledger::{Name, Space};
 use machine::follow::{self, Through};
-use machine::{Failed, Landed, Machine};
+use machine::{Failed, Landed, Machine, Refused};
 use store::Anchor;
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
@@ -93,6 +95,22 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Telling<S, A> {
 /// Tells `repeats` that the loop that tells the log what lands in `space` failed, as `failed`.
 fn stalled(repeats: &Repeats, space: &str, failed: &Failed) {
     loops::told(repeats, space, Event::TellerFailed, failed);
+}
+
+/// Returns what tells `log` each act the plane refuses in `space`, as `act.refused`, as the
+/// machine answers it: held for the writer, as every line, so that no call waits on the log. A
+/// log that cannot be written has no reader left, and the server goes on.
+pub fn refusals(log: Arc<dyn Logs>, space: &str) -> impl Fn(Refused) + Send + Sync + 'static {
+    let space = space.to_owned();
+    move |refused| {
+        let _told = log.event(&Event::ActRefused(ActRefused {
+            space: space.clone(),
+            act: refused.act,
+            id: refused.id,
+            made_as: refused.made_as,
+            reason: refused.reason,
+        }));
+    }
 }
 
 /// Tells `log` of `landed`, in `space`: its act, then each task it ended. A log that cannot be

@@ -67,6 +67,8 @@ pub struct Machine<S, A> {
     /// The lines of §6.7 its host's settings set, each of whose `rule` it refuses
     /// `limit_chartered`, but its host's own ([`Machine::limiting`]).
     pub(crate) limits: Vec<Name>,
+    /// What it tells each act it refuses, where it was given one ([`Machine::refusing`]).
+    pub(crate) refusals: Refusals,
 }
 
 /// How the id of a `rule` that a host's charter makes begins: the wire reads no act whose id
@@ -90,6 +92,7 @@ impl<S, A> Machine<S, A> {
             door: Ringer(None),
             charter: Vec::new(),
             limits: Vec::new(),
+            refusals: Refusals(None),
         }
     }
 
@@ -120,6 +123,16 @@ impl<S, A> Machine<S, A> {
     #[must_use]
     pub fn ringing(mut self, door: std::sync::Arc<dyn door::Door>) -> Self {
         self.door = Ringer(Some(door));
+        self
+    }
+
+    /// Returns the same machine, which tells `tell` each act it refuses, once, as it answers it
+    /// ([`Machine::act`](crate::Machine::act)): where the plane refused it, or the host's charter
+    /// or lines did; never an act it does not read, a refusal whose reason is not the registry's,
+    /// a signal or a read.
+    #[must_use]
+    pub fn refusing(mut self, tell: impl Fn(crate::Refused) + Send + Sync + 'static) -> Self {
+        self.refusals = Refusals(Some(Arc::new(tell)));
         self
     }
 
@@ -342,6 +355,28 @@ impl std::fmt::Debug for Ringer {
             Some(_) => "Ringer(…)",
             None => "Ringer(none)",
         })
+    }
+}
+
+/// What a machine tells each act it refuses, where its host gave it one.
+#[derive(Clone, Default)]
+pub(crate) struct Refusals(pub(crate) Option<Arc<dyn Fn(crate::Refused) + Send + Sync>>);
+
+impl Refusals {
+    /// Tells `refused`, where there is one to tell.
+    pub(crate) fn tell(&self, refused: crate::Refused) {
+        if let Some(tell) = &self.0 {
+            tell(refused);
+        }
+    }
+}
+
+impl fmt::Debug for Refusals {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_tuple("Refusals")
+            .field(&self.0.as_ref().map(|_| "a seam"))
+            .finish()
     }
 }
 
