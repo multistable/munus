@@ -10,6 +10,7 @@ use wire::{Leaf, LeafError, NextAction, Open, Outcome, Path, Reason, Refusal, Te
 
 use crate::census::{CHECKS, Given, census, census_of, run};
 
+mod answers;
 mod effect;
 mod next_actions;
 
@@ -135,7 +136,7 @@ fn census_part(part: usize) -> Result<Vec<crate::census::Finding>, Failed> {
     Ok(census_of(&tree, |path| in_part(&tree, path, part)))
 }
 
-/// The census's parts take each leaf of the program's tree once, and the census has fifteen
+/// The census's parts take each leaf of the program's tree once, and the census has sixteen
 /// checks: so that the parts, each finding nothing, are the whole census finding nothing.
 ///
 /// Scenario: the program's tree, each of its leaves read against each of the [`PARTS`] parts.
@@ -143,7 +144,7 @@ fn census_part(part: usize) -> Result<Vec<crate::census::Finding>, Failed> {
 /// Expected behavior:
 /// - each leaf is in one part, and no other;
 /// - each part holds a leaf;
-/// - the census has fifteen checks.
+/// - the census has sixteen checks.
 #[test]
 fn the_census_s_parts_take_each_leaf_of_the_program_once() -> Result<(), Failed> {
     let tree = crate::sessions::census_tree()?;
@@ -163,7 +164,7 @@ fn the_census_s_parts_take_each_leaf_of_the_program_once() -> Result<(), Failed>
             "{part}"
         );
     }
-    assert_eq!(CHECKS.len(), 15);
+    assert_eq!(CHECKS.len(), 16);
     Ok(())
 }
 

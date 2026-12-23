@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The census's checks of what a refusal offers and of what a leaf refuses.
+//! The census's checks of what a refusal offers, of what a leaf refuses and of who can clear a refusal.
 
 use munus_cli::bound::{ARGUMENT, WORDS};
 use munus_cli::{Settings, SystemClock, Tree};
+use serde_json::Value;
 use wire::{Code, Description, Open, Outcome, Output, Reason};
 
 use super::checks::{found, options, placeholders, reason_of};
@@ -333,4 +334,30 @@ fn given(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
         }
     }
     findings
+}
+
+/// Answers: every refusal a line writes says who can clear it, `answers`, beside its reason,
+/// and for a reason of the registry it is that reason's member. It reads the line as written,
+/// since the wire's reader gives a known reason its own member whether or not the line carries it.
+pub(super) fn answers(_: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let wrong = |run: &Run| -> Option<String> {
+        let line: Value = serde_json::from_str(run.stdout.strip_suffix('\n')?).ok()?;
+        let error = line.get("error")?;
+        let reason = error.get("reason").and_then(Value::as_str)?;
+        let known = Reason::ALL.into_iter().find(|known| known.name() == reason);
+        match (error.get("answers").and_then(Value::as_str), known) {
+            (None, _) => Some(format!("refuses with `{reason}` and does not say who can clear it")),
+            (Some(member), Some(known)) if member != known.answers().name() => Some(format!(
+                "refuses with `{reason}`, which `{}` clears, and says `{member}`",
+                known.answers().name()
+            )),
+            (Some(_), _) => None,
+        }
+    };
+    (runs.iter())
+        .filter_map(|run| {
+            let what = wrong(run)?;
+            Some(found("answers", &run.leaf, format!("`munus {}` {what}", run.words.join(" "))))
+        })
+        .collect()
 }
