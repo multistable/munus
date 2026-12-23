@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who can clear a refusal, `answers`, as an output, a problem and a reason's entry carry it: a line keeps the member it carries, and a known reason gives its own where it carries none.
+//! Who can clear a refusal, `answers`, as an output, a problem, a reason's entry and a leaf's refusal carry it: a line keeps the member it carries, and a known reason gives its own where it carries none.
 
-use munus_wire::{Answers, Open, Outcome, Output, Problem, Reason, ReasonEntry, Refusal, Text};
+use munus_wire::{
+    Answers, LeafError, Open, Outcome, Output, Problem, Reason, ReasonEntry, Refusal, Text,
+};
 use serde_json::{Value, json};
 
 /// Returns the output of the command `send` that `refusal` refused.
@@ -224,4 +226,42 @@ fn a_reason_s_entry_says_who_can_clear_it() {
             "The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.",
         ]
     );
+}
+
+/// A leaf's refusal names who can clear it beside its fix, and a line read keeps the member it
+/// carries.
+///
+/// Scenario: the refusal of each reason of the registry as a leaf gives it; then the leaf's
+/// refusal `busy` read with `answers` as a member this version does not know, and with none; and a
+/// reason this version does not know, read with none.
+///
+/// Expected behavior:
+/// - each is written with `answers`, its reason's member, between its reason and its fix, and
+///   gives that member;
+/// - read back, the later member is kept as its text, a known reason without one gives its own,
+///   and the unknown reason without one gives none.
+#[test]
+fn a_leaf_s_refusal_names_who_can_clear_it_beside_its_fix() {
+    for reason in Reason::ALL {
+        let error = LeafError::from(*reason);
+        assert_eq!(error.answers(), Some(&Open::Known(reason.answers())));
+        let line = serde_json::to_string(&error).unwrap();
+        let beside = format!(r#","answers":"{}","fix":"#, reason.answers().name());
+        assert!(line.contains(&beside), "{line}");
+    }
+    let busy = serde_json::to_value(LeafError::from(Reason::Busy)).unwrap();
+    let later = with_answers(busy.clone(), &[], Some("a_later_member")).unwrap();
+    let read: LeafError = serde_json::from_str(&later).unwrap();
+    assert!(
+        matches!(read.answers(), Some(Open::Unknown(text)) if text.as_str() == "a_later_member")
+    );
+    assert_eq!(serde_json::to_string(&read).unwrap(), later);
+    let older = with_answers(busy, &[], None).unwrap();
+    let read: LeafError = serde_json::from_str(&older).unwrap();
+    assert_eq!(read.answers(), Some(&Open::Known(Answers::Operator)));
+    let unknown =
+        r#"{"code":"refused","reason":"a_later_reason","fix":"Do as a later version says."}"#;
+    let read: LeafError = serde_json::from_str(unknown).unwrap();
+    assert_eq!(read.answers(), None);
+    assert_eq!(serde_json::to_string(&read).unwrap(), unknown);
 }

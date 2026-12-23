@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client", "munus-client (Python)", "munus-client (TypeScript)", "munus-wire", "description.v1", "munus describe"]
+text = "Each client says who can clear a refusal: `Failure::answers` in Rust, `Refused.answers` in Python and in TypeScript, each the member the problem carries, a member a later version adds kept as its text, and where it carries none, its known reason's own; the Python and TypeScript reason tables name each reason's member. A leaf's refusals in `munus describe` carry `answers` beside their fix, read back by `LeafError::answers`, under the same rule."

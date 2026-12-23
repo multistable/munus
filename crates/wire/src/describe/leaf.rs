@@ -8,8 +8,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::expect;
-use crate::pairing::{Details, check_code, coded};
-use crate::{Code, Open, Path, Reason, Text};
+use crate::pairing::{Details, answered, check_code, coded};
+use crate::{Answers, Code, Open, Path, Reason, Text};
 
 /// What a leaf of the command tree declares: what `describe <path>` and `<path> --help` print, what the census checks, and what the tools for the Model Context Protocol are generated from.
 ///
@@ -204,12 +204,12 @@ impl Effect {
     }
 }
 
-/// A refusal that a leaf can give: its code, its reason and its fix.
+/// A refusal that a leaf can give: its code, its reason, who can clear it and its fix.
 ///
-/// It is made from a member of the registry, so its code and its fix are the
-/// registry's own. One read from the wire holds what the line carried: its
-/// code is always its reason's, but its fix may be a later version's wording.
-/// Its fields are read through methods.
+/// It is made from a member of the registry, so its code, its member and its
+/// fix are the registry's own. One read from the wire holds what the line
+/// carried: its code is always its reason's, but its member and its fix may be
+/// a later version's. Its fields are read through methods.
 ///
 /// # Examples
 ///
@@ -220,6 +220,7 @@ impl Effect {
 /// assert_eq!(error.code(), Code::Usage);
 /// assert_eq!(error.fix(), Reason::MissingOption.fix());
 /// assert_eq!(serde_json::to_value(&error)?["reason"], "missing_option");
+/// assert_eq!(serde_json::to_value(&error)?["answers"], "caller");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -227,6 +228,8 @@ impl Effect {
 pub struct LeafError {
     code: Code,
     reason: Open<Reason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    answers: Option<Open<Answers>>,
     fix: Text,
 }
 
@@ -238,6 +241,10 @@ struct LeafErrorLine {
     code: Code,
     /// The refusal, as the plane names it.
     reason: Open<Reason>,
+    /// Who can clear the refusal, as a refusal's `answers` says it; a known reason gives its own member.
+    #[serde(default, deserialize_with = "expect::present")]
+    #[schemars(with = "Open<Answers>")]
+    answers: Option<Open<Answers>>,
     /// What to do, as an instruction.
     fix: Text,
 }
@@ -253,9 +260,11 @@ impl TryFrom<LeafErrorLine> for LeafError {
 
     fn try_from(line: LeafErrorLine) -> Result<Self, String> {
         check_code(line.code, &line.reason)?;
+        let answers = answered(&line.reason, line.answers);
         Ok(Self {
             code: line.code,
             reason: line.reason,
+            answers,
             fix: line.fix,
         })
     }
@@ -266,6 +275,7 @@ impl From<Reason> for LeafError {
         Self {
             code: reason.code(),
             reason: Open::Known(reason),
+            answers: Some(Open::Known(reason.answers())),
             fix: Text::registered(reason.fix()),
         }
     }
@@ -296,6 +306,22 @@ impl LeafError {
     #[must_use]
     pub const fn reason(&self) -> &Open<Reason> {
         &self.reason
+    }
+
+    /// Returns who can clear the refusal: the member its line carried, a later one kept as its
+    /// text; where the line carried none, its reason's own, or none for a reason this version does
+    /// not know.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Answers, LeafError, Open, Reason};
+    ///
+    /// assert_eq!(LeafError::from(Reason::Busy).answers(), Some(&Open::Known(Answers::Operator)));
+    /// ```
+    #[must_use]
+    pub const fn answers(&self) -> Option<&Open<Answers>> {
+        self.answers.as_ref()
     }
 
     /// Returns what to do when the leaf gives this refusal.
