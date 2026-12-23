@@ -4,6 +4,8 @@ The backup could not read the store that its settings name, and wrote no copy.
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
+**Who can clear it:** `operator`. The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.
+
 ## Causes
 
 By `why`: `none`, the data directory is missing or holds no store, or the schema on Postgres holds none, and a backup makes no store; `behind`, the store is at a version before the one this release reads, as a store is before an upgrade, and a backup never moves a store forward; `ahead`, a later release wrote the store; `unreadable`, this user may not read the store's file, or it failed as it was read. Nothing was written at `--to`, and the store is as it was.

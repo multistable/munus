@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The census's checks of what a refusal offers and of what a leaf refuses.
+//! The census's checks of what a refusal offers, of what a leaf refuses and of who can clear a refusal.
 
 use munus_cli::bound::{ARGUMENT, WORDS};
 use munus_cli::{Settings, SystemClock, Tree};
+use serde_json::Value;
 use wire::{Code, Description, Open, Outcome, Output, Reason};
 
 use super::checks::{found, options, placeholders, reason_of};
@@ -333,4 +334,52 @@ fn given(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
         }
     }
     findings
+}
+
+/// Returns the `error` of the refusal that `run` printed, read as written, as one whole line of
+/// JSON whose `error` gives a reason; none where it printed no such line.
+fn error_of(run: &Run) -> Option<Value> {
+    let mut line: Value = serde_json::from_str(run.stdout.strip_suffix('\n')?).ok()?;
+    let error = line.get_mut("error").map(Value::take)?;
+    error
+        .get("reason")
+        .is_some_and(Value::is_string)
+        .then_some(error)
+}
+
+/// Returns how many of `runs` printed a refusal that [`answers`] reads, so that a census can hold
+/// that the check read refusals and did not pass on none.
+pub fn refusals_read(runs: &[Run]) -> usize {
+    runs.iter().filter(|run| error_of(run).is_some()).count()
+}
+
+/// Answers: every refusal a line writes says who can clear it, `answers`, beside its reason,
+/// and for a reason of the registry it is that reason's member. It reads the line as written,
+/// since the wire's reader gives a known reason its own member where the line carries none.
+pub(super) fn answers(_: &Tree, runs: &[Run]) -> Vec<Finding> {
+    let wrong = |run: &Run| -> Option<String> {
+        let error = error_of(run)?;
+        let reason = error.get("reason").and_then(Value::as_str)?;
+        let known = Reason::ALL.iter().find(|known| known.name() == reason);
+        match (error.get("answers").and_then(Value::as_str), known) {
+            (None, _) => Some(format!(
+                "refuses with `{reason}` and does not say who can clear it"
+            )),
+            (Some(member), Some(known)) if member != known.answers().name() => Some(format!(
+                "refuses with `{reason}`, which `{}` clears, and says `{member}`",
+                known.answers().name()
+            )),
+            (Some(_), _) => None,
+        }
+    };
+    (runs.iter())
+        .filter_map(|run| {
+            let what = wrong(run)?;
+            Some(found(
+                "answers",
+                &run.leaf,
+                format!("`munus {}` {what}", run.words.join(" ")),
+            ))
+        })
+        .collect()
 }

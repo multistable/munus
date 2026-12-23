@@ -247,15 +247,17 @@ fn every_number_of_a_free_value_is_held_exactly_when_read_and_written_back() {
 
 /// Every output that a later version wrote is written back without what it added.
 ///
-/// Scenario: five outputs that each carry what a later version added, each with
-/// the line that this version writes back.
+/// Scenario: six outputs that each carry what a later version added, each with
+/// the line that this version writes back: among them a known reason that carries
+/// another member of `answers`, as a later version that moved it would write, written
+/// back with that member.
 ///
 /// Expected behavior:
-/// - each of the five lines differs from its line written back, is read, and is
+/// - each of the six lines differs from its line written back, is read, and is
 ///   written back as that line, which is itself written back byte for byte.
 #[test]
 fn every_newer_output_is_written_back_without_what_it_added() {
-    assert_eq!(newer_written_back::<Output>(OUTPUT_NEWER), Ok(5));
+    assert_eq!(newer_written_back::<Output>(OUTPUT_NEWER), Ok(6));
 }
 
 /// Every description that a later version wrote is written back without what it

@@ -5,6 +5,7 @@ args:
 error:
   code: not_found
   reason: unknown_name
+  answers: caller
   message: No path of the tree and no registered name is the one that was asked about.
   details:
     name: \u{1b}]0;title\u{7}\u{1b}[2J\u{202e}x\u{7f}\u{9b}

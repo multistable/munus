@@ -3,6 +3,7 @@ command: serve
 error:
   code: usage
   reason: invalid_usage
+  answers: caller
   message: The command was called in a form that it does not take.
   details:
     usage: munus serve [--config <config>] [--mode <mode>] [--data <data>] [--port <port>] [--clock <clock>] [--space <space>] [--owner <owner>]

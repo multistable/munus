@@ -3,6 +3,7 @@ command: serve
 error:
   code: usage
   reason: invalid_value
+  answers: caller
   message: An option's value is not of the type that the option takes.
   details:
     option: --clock

@@ -352,8 +352,8 @@ fn kept_on_a_full_volume(_: &Tree, args: Map<String, Value>) -> Ran {
 ///
 /// Expected behavior:
 /// - it exits with the class 1;
-/// - its line is, asserted whole, the refusal `volume_full` with the code `generic`, its
-///   message, no details, its fix, and one next action, `munus full --help`;
+/// - its line is, asserted whole, the refusal `volume_full` with the code `generic`, who can
+///   clear it, `operator`, its message, no details, its fix, and one next action, `munus full --help`;
 /// - its note, asserted whole, says that `munus full`, the leaf that kept the token, was refused,
 ///   since the volume or the quota is full, and the change.
 #[test]
@@ -384,6 +384,7 @@ fn a_start_whose_volume_is_full_is_refused_volume_full_through_the_writer() -> R
             "error": {
                 "code": "generic",
                 "reason": "volume_full",
+                "answers": "operator",
                 "message": "The volume that holds the data directory, or this user's quota on it, has no room left for what the start keeps there.",
                 "details": {}
             },

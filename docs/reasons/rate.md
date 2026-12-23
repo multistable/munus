@@ -4,13 +4,15 @@ A message would pass the rate, the limit on what one principal says within an ho
 
 Its code is `refused`: the plane's state or one of its rules refused the act. A command that meets it ends with exit class 4, refused by state or rule.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 The principal has said, within the rate's window, as many messages as its line allows, thirty in an hour by default: each act that leaves a message but an `answer` counts once for each party it reaches, each address of a selection and each copy among them ([§6.7](../spec/kernel.md#67-the-default-guards)). A principal that sends on behalf of many parties meets it first. A refused act counts for nothing.
 
 ## What to do
 
-Wait until the rate's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.
+Make the act again once the rate's window holds fewer messages; one that alone passes the line needs fewer parties, or another line by the owner's `rule`. Where `until` is given, this guard admits it then; another may still refuse.
 
 ## Details
 

@@ -4,6 +4,8 @@ No command of the tree has this path.
 
 Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 A word of the path is misspelt, or the command belongs to another version of `munus`.

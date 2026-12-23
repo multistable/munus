@@ -14,7 +14,7 @@ pub(super) const RATE_MESSAGE: &str =
 pub(super) const RATE: &str = "The principal has said, within the rate's window, as many messages as its line allows, thirty in an hour by default: each act that leaves a message but an `answer` counts once for each party it reaches, each address of a selection and each copy among them (§6.7). A principal that sends on behalf of many parties meets it first. A refused act counts for nothing.";
 
 /// What to do about `rate`.
-pub(super) const RATE_FIX: &str = "Wait until the rate's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.";
+pub(super) const RATE_FIX: &str = "Make the act again once the rate's window holds fewer messages; one that alone passes the line needs fewer parties, or another line by the owner's `rule`. Where `until` is given, this guard admits it then; another may still refuse.";
 
 /// The message of `burst`.
 pub(super) const BURST_MESSAGE: &str =
@@ -24,7 +24,7 @@ pub(super) const BURST_MESSAGE: &str =
 pub(super) const BURST: &str = "The principal has said, within the burst's window, as many messages as its line allows, ten in a minute by default: each act that leaves a message but an `answer` counts once for each party it reaches, so a selection of more than ten addresses is refused whole (§6.7). A refused act counts for nothing.";
 
 /// What to do about `burst`.
-pub(super) const BURST_FIX: &str = "Wait until the burst's window holds fewer messages, then make the act again; one that alone passes the line needs fewer parties, or another line in `charter.limits`. Where `until` is given, this guard admits it then; another may still refuse.";
+pub(super) const BURST_FIX: &str = "Make the act again once the burst's window holds fewer messages; one that alone passes the line needs fewer parties, or another line by the owner's `rule`. Where `until` is given, this guard admits it then; another may still refuse.";
 
 /// The message of `hops`.
 pub(super) const HOPS_MESSAGE: &str =
@@ -34,7 +34,7 @@ pub(super) const HOPS_MESSAGE: &str =
 pub(super) const HOPS: &str = "The send names as its parent a task already as deep as the line on hops allows, four by default: a chain of sends, each made in the turn that fetched the one before, holds at most that many tasks (§6.7, §10). Two runtimes that hand work on to each other in turns meet it.";
 
 /// What to do about `hops`.
-pub(super) const HOPS_FIX: &str = "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line, in `charter.limits`.";
+pub(super) const HOPS_FIX: &str = "Give the act up, and tell the person who runs munus that the work is handed on deeper than the line on hops allows; the space's owner may set another line on `hops` by a `rule`.";
 
 /// The message of `cap`.
 pub(super) const CAP_MESSAGE: &str =
@@ -44,7 +44,7 @@ pub(super) const CAP_MESSAGE: &str =
 pub(super) const CAP: &str = "The address already has as many gated tasks as the cap of gated tasks allows, a hundred by default: past the cap of unattended tasks a new task waits gated, and past the cap of gated tasks the send is refused whole, its tasks counted one by one in the order of its addresses (§6.7).";
 
 /// What to do about `cap`.
-pub(super) const CAP_FIX: &str = "Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap, in `charter.limits`.";
+pub(super) const CAP_FIX: &str = "Wait until tasks gated at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another cap, `gated`, by a `rule`.";
 
 /// The message of `share`.
 pub(super) const SHARE_MESSAGE: &str =
@@ -54,7 +54,7 @@ pub(super) const SHARE_MESSAGE: &str =
 pub(super) const SHARE: &str = "The principal already has as many of the address's gated tasks as its share of the cap of gated tasks allows: each principal has a share of each cap, so one principal's tasks never hold back every other's (§6.7).";
 
 /// What to do about `share`.
-pub(super) const SHARE_FIX: &str = "Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another share, in `charter.limits`.";
+pub(super) const SHARE_FIX: &str = "Wait until this principal's gated tasks at the address start or end, then make the act again; or tell the person who runs munus, since the space's owner may set another `share` by a `rule`.";
 
 /// The message of `selection_cap`.
 pub(super) const SELECTION_CAP_MESSAGE: &str =
@@ -64,7 +64,7 @@ pub(super) const SELECTION_CAP_MESSAGE: &str =
 pub(super) const SELECTION_CAP: &str = "A send or an `ask` to a selection names more addresses than the guard on selections allows, ten thousand by default; past it the send is refused whole (§6.7).";
 
 /// What to do about `selection_cap`.
-pub(super) const SELECTION_CAP_FIX: &str = "Make the act again to at most `line` addresses, in several acts; or tell the person who runs munus: the space's owner may set another line, as `selections` in `charter.limits`.";
+pub(super) const SELECTION_CAP_FIX: &str = "Make the act again to at most `line` addresses, in several acts; or tell the person who runs munus: the space's owner may set another line, `selections`, by a `rule`.";
 
 /// The message of `selection_repeats`.
 pub(super) const SELECTION_REPEATS_MESSAGE: &str = "The selection names a seat more than once.";

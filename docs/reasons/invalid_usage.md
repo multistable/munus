@@ -4,6 +4,8 @@ The command was called in a form that it does not take.
 
 Its code is `usage`: the command was called in a form it does not take. A command that meets it ends with exit class 2, usage.
 
+**Who can clear it:** `caller`. Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+
 ## Causes
 
 Two options that exclude each other are given together, an option is given twice, a value is given where the command takes none, a send to a list of addresses is given an option that names what one address is owed, such as `--wake`, or the line holds more words than a line may, or a word longer than one may, as a list of many addresses given word by word does.
