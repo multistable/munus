@@ -52,28 +52,6 @@ pub fn chained(
     )
 }
 
-/// Returns `fallen` once every live hold the seat `attending` acts as holds is brought up to date,
-/// in the order of the takes that began them, its entries after those `fallen` holds; as it was
-/// for an act made as no seat. A redrive records them whether or not the id it names is a task's,
-/// so that one naming nothing and one naming a task its author may not see leave the same entries
-/// (§8.1, step 4, and "Whose before what").
-///
-/// # Errors
-///
-/// As [`covered::held`] and [`covered::brought`].
-pub fn held(
-    attending: Option<&Attending<'_>>,
-    fallen: Fallen,
-    (at, now): (Bookmark, Time),
-    round: &mut Round<'_>,
-) -> Result<Fallen, Stop> {
-    let Some(attending) = attending else {
-        return Ok(fallen);
-    };
-    let lives = covered::held(attending.seat(), round)?;
-    covered::brought(&lives, fallen, at, now, round)
-}
-
 /// Returns the task `id` as what fell due on the act's way leaves it, or as the store answers it.
 ///
 /// # Errors

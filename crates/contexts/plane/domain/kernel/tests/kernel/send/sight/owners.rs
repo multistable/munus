@@ -2,9 +2,9 @@
 //! Who sees a task because it may assign it again once it is set aside (§4.5, §8.3, §12): the
 //! scope's owner, and the declarer of the role of the task's seat, see it as any seat they act as.
 //! This holds on every path that asks sight: an answer of a set of its copies, a message about the
-//! task or the set, and an `assign`. An `assign` also brings every hold of the seat it is made as
-//! up to date first, whoever makes it and whatever its id names, so a hold past its lease lets
-//! nothing be seen, and its end is recorded.
+//! task or the set, and an `assign`. An `assign` also brings the holds its sight rests on up to
+//! date first, whoever makes it, so a hold past its lease lets nothing be seen, and its end is
+//! recorded.
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Answering, Assigned, Stated, Taking};
@@ -190,7 +190,7 @@ fn the_owner_sees_every_task_as_any_seat_it_acts_as() {
 /// "Whose before what"; §8.3; §12).
 ///
 /// Expected behavior:
-/// - ed's two are refused `no_such_fact`, alike;
+/// - ed's two are refused `no_such_fact`, alike, and record nothing;
 /// - bo's is refused `no_power`;
 /// - di's and the owner's of `task-9` are refused `no_such_fact`, and of `task-1` `not_set_aside`;
 /// - ed's as `owner` is refused `not_holder`, before the task is looked up.
@@ -199,10 +199,15 @@ fn an_assign_of_a_task_that_does_not_exist_is_answered_as_one_its_author_may_not
     let (world, _) = benched();
     let none = || Stated::Assign(Assigned::Task(Id("task-9".to_owned())));
     let redrive = || Stated::Assign(Assigned::Task(one()));
+    let stranger = |stated: Stated| {
+        let mut world = world.clone();
+        let before = world.state.entries.len();
+        let came = as_agent(&mut world, "ed", stated);
+        (code(&came), said_since(&world, before))
+    };
 
+    let strangers = [stranger(none()), stranger(redrive())];
     let came = [
-        as_agent(&mut world.clone(), "ed", none()),
-        as_agent(&mut world.clone(), "ed", redrive()),
         as_agent(&mut world.clone(), "bo", redrive()),
         as_agent(&mut world.clone(), "di", none()),
         as_agent(&mut world.clone(), "di", redrive()),
@@ -214,8 +219,6 @@ fn an_assign_of_a_task_that_does_not_exist_is_answered_as_one_its_author_may_not
     assert_eq!(
         came.iter().map(code).collect::<Vec<_>>(),
         [
-            "no_such_fact",
-            "no_such_fact",
             "no_power",
             "no_such_fact",
             "not_set_aside",
@@ -224,6 +227,10 @@ fn an_assign_of_a_task_that_does_not_exist_is_answered_as_one_its_author_may_not
             "not_holder"
         ]
         .map(|code| Some(code.to_owned()))
+    );
+    assert_eq!(
+        strangers,
+        [(); 2].map(|()| (Some("no_such_fact".to_owned()), Vec::new()))
     );
 }
 
@@ -275,57 +282,6 @@ fn an_assign_by_a_seat_whose_hold_of_the_task_s_seat_lapsed_records_that_end_and
             Some("no_such_fact".to_owned()),
             vec![bare("lapsed")]
         )
-    );
-}
-
-/// A redrive by a seat whose hold of a task's seat lapsed records that end, its author's own fact,
-/// whether the id names a task at that seat, a task elsewhere that the seat may not see, or
-/// nothing: the three are refused alike, with the same entries, so the author learns nothing of
-/// which ids name a task.
-///
-/// Scenario: bo, as `agent/bo`, binds `review/space`; ana sends `review/space` `task-1` and
-/// `agent/cy` `task-2`. `review` takes a lease of 100 seconds of silence that work breaks. At 150,
-/// bo, as `agent/bo`, assigns `task-1`, `task-2` and `task-9`, which names nothing, each in its own
-/// copy of the space (§8.1, step 4 and "Whose before what"; §8.3).
-///
-/// Expected behavior:
-/// - each is refused `no_such_fact`, recording the end of bo's hold, `lapsed`, alone.
-#[test]
-fn a_redrive_by_a_seat_whose_hold_lapsed_records_that_end_whatever_its_id_names() {
-    let mut world = World::new(&AGENTS, &["bo"]);
-    let ana = Some(seat("agent", "ana"));
-    world.must(
-        "ana",
-        ana.clone(),
-        Stated::Send(send(&seat("review", "space"), Vec::new())),
-    );
-    let to_cy = Send {
-        content: Digest("y".to_owned()),
-        ..send(&seat("agent", "cy"), Vec::new())
-    };
-    world.must("ana", ana, Stated::Send(to_cy));
-    if let Some(role) = world.state.roles.get_mut(&name("review")) {
-        role.lease = Some(Lease {
-            silence: Time(100),
-            breaks: Breaks::Work,
-        });
-    }
-    world.now = Time(150);
-
-    let redrives = ["task-1", "task-2", "task-9"].map(|task| {
-        let mut world = world.clone();
-        let before = world.state.entries.len();
-        let came = as_agent(
-            &mut world,
-            "bo",
-            Stated::Assign(Assigned::Task(Id(task.to_owned()))),
-        );
-        (code(&came), said_since(&world, before))
-    });
-
-    assert_eq!(
-        redrives,
-        [(); 3].map(|()| (Some("no_such_fact".to_owned()), vec![bare("lapsed")]))
     );
 }
 

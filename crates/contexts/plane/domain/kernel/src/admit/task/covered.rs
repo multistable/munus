@@ -22,24 +22,13 @@ use crate::shape::seats::{Hold, Holder, Live, Seat};
 ///
 /// # Errors
 ///
-/// As [`held`].
+/// [`Stop::Ask`] where the holds of the seat are not known; [`Stop::Fault`] for a hold answered as
+/// the seat's that another holds, a fault of whoever answered.
 pub fn covering<'r>(
     seat: &Seat,
     tos: &[&Seat],
     round: &mut Round<'r>,
 ) -> Result<Vec<&'r Live>, Stop> {
-    let mut lives = held(seat, round)?;
-    lives.retain(|live| tos.iter().any(|to| region::covers(&live.region, to)));
-    Ok(lives)
-}
-
-/// Returns every live hold that `seat` holds, in the order of the takes that began them.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the holds of the seat are not known; [`Stop::Fault`] for a hold answered as
-/// the seat's that another holds, a fault of whoever answered.
-pub fn held<'r>(seat: &Seat, round: &mut Round<'r>) -> Result<Vec<&'r Live>, Stop> {
     let held = round.need::<kind::Held>(seat.clone())?;
     let holder = Holder::Seat(seat.clone());
     if held.iter().any(|hold| match hold {
@@ -56,6 +45,7 @@ pub fn held<'r>(seat: &Seat, round: &mut Round<'r>) -> Result<Vec<&'r Live>, Sto
             Hold::Live(live) => Some(live),
             Hold::Ended(_) => None,
         })
+        .filter(|live| tos.iter().any(|to| region::covers(&live.region, to)))
         .collect();
     lives.sort_by_key(|live| due::taken(live));
     Ok(lives)
