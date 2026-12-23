@@ -56,6 +56,19 @@ pub fn issue(space: &mut Kernel) {
     }
 }
 
+/// Returns a step's outcome with the tokens its state now issues recorded outside the ledger, as
+/// each runtime keeps the one last issued to it.
+#[must_use]
+pub fn issued(taken: Built<(Kernel, Observation)>) -> Built<(Kernel, Observation)> {
+    match taken {
+        Built::Answered((mut space, observed)) => {
+            issue(&mut space);
+            Built::Answered((space, observed))
+        }
+        Built::NotBuilt(what) => Built::NotBuilt(what),
+    }
+}
+
 /// Takes the kit's step `resource`, `{"by", "hold", "resource"}`: the principal shows the token
 /// last issued to it for the hold's chain at a resource that keeps the largest it has seen; none
 /// for any other step.

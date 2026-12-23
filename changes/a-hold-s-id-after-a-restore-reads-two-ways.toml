@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["specification"]
+text = "Where a sentence reads two ways (§13) lists a hold's id after a restore: the reference model makes again the id of a hold the restore lost, which §9, clause 3 allows and does not require, so an implementation that never makes a hold's id twice conforms too."

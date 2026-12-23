@@ -995,6 +995,7 @@ A wait (§1.3) is served too; the kit has no step for one, so no vector holds it
 | a role declared again, stating only `places`: its other fields | §3.2, §12 | kept: a take by a party its `eligible` leaves out is refused `not_eligible` |
 | two persons settle one digest in turn, against and then for, and a judge records over it below its floor; then the same act again | §6.4 | the latest person's word decides: the act passes at once |
 | an `apply` of a plan digest its author never made | §5, §8.1 | refused `plan_digest` |
+| a hold that a restore lost, its seat taken again: the new hold's id | §9 | the id the restore lost, made again |
 
 **Rules awaiting the model** (generated from the marks):
 
