@@ -310,7 +310,7 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the rendering is asserted whole: `ok: false`, `command: describe`, then `error:` with
-    ///   the code `transient`, the reason `timed_out`, the message
+    ///   the code `transient`, the reason `timed_out`, who can clear it, `caller`, the message
     ///   `The command did not finish within the time that its leaf allows.` and
     ///   `details: none`, each indented; then the fix,
     ///   `Run the same command again: the next actions give it, as it was called.`; and last
@@ -324,7 +324,7 @@ mod tests {
         let output = Output::new(Text::new("describe").unwrap(), refused, Vec::new()).unwrap();
         assert_eq!(
             render(&output, Colour::Off).unwrap(),
-            "ok: false\ncommand: describe\nerror:\n  code: transient\n  reason: timed_out\n  message: The command did not finish within the time that its leaf allows.\n  details: none\nfix: Run the same command again: the next actions give it, as it was called.\nnext: none\n"
+            "ok: false\ncommand: describe\nerror:\n  code: transient\n  reason: timed_out\n  answers: caller\n  message: The command did not finish within the time that its leaf allows.\n  details: none\nfix: Run the same command again: the next actions give it, as it was called.\nnext: none\n"
         );
     }
 

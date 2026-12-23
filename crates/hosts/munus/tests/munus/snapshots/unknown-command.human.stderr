@@ -3,6 +3,7 @@ command: descrbe
 error:
   code: usage
   reason: unknown_command
+  answers: caller
   message: No command of the tree has this path.
   details:
     command: descrbe

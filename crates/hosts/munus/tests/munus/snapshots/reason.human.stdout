@@ -6,6 +6,7 @@ result:
   reason:
     name: unknown_name
     code: not_found
+    answers: caller
     message: No path of the tree and no registered name is the one that was asked about.
     causes: The name or the path is misspelt, or it belongs to another version of `munus`.
     fix: Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.

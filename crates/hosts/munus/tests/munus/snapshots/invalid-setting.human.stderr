@@ -5,6 +5,7 @@ args:
 error:
   code: usage
   reason: invalid_setting
+  answers: caller
   message: A setting's value is not one that the setting takes.
   details:
     setting: MUNUS_OUTPUT
