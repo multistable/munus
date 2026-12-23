@@ -27,7 +27,7 @@ use munus_cli::{Clock, Colour, Command, Ran, Settings, Streams, SystemClock, Tre
 use serde_json::Value;
 use wire::{Output, Reason};
 
-pub use checks::{CHECKS, Check};
+pub use checks::{CHECKS, Check, valued};
 
 /// A clock at which every limit has passed already.
 pub struct Passed;
@@ -199,13 +199,8 @@ pub fn reader_lines(command: &Command) -> Vec<Vec<String>> {
         with(&vec!["x".to_owned(); munus_cli::bound::WORDS]),
     ];
     let properties = leaf.parameters.get("properties").and_then(Value::as_object);
-    let raw: Vec<&str> = leaf.template.as_str().split_whitespace().collect();
-    for (written, next) in raw.iter().zip(raw.iter().skip(1)) {
-        let flag = written.trim_matches(|mark| mark == '[' || mark == ']');
-        if !flag.starts_with("--") || written.ends_with(']') || !next.starts_with('<') {
-            continue;
-        }
-        lines.push(with(&[flag.to_owned()]));
+    for flag in valued(leaf.template.as_str()) {
+        lines.push(with(&[flag.clone()]));
         let property = flag.trim_start_matches('-').replace('-', "_");
         let typed = properties
             .and_then(|properties| properties.get(&property))
