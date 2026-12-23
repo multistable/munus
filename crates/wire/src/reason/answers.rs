@@ -66,9 +66,15 @@ impl Answers {
     #[must_use]
     pub const fn meaning(self) -> &'static str {
         match self {
-            Self::Caller => "Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.",
-            Self::Owner => "Whoever holds the power over the rule that refused, which is the scope's owner and, for a role, also the role's declarer; the `fix` says which.",
-            Self::Operator => "The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.",
+            Self::Caller => {
+                "Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal."
+            }
+            Self::Owner => {
+                "Whoever holds the power over the rule that refused, which is the scope's owner and, for a role, also the role's declarer; the `fix` says which."
+            }
+            Self::Operator => {
+                "The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer."
+            }
         }
     }
 }
@@ -90,6 +96,7 @@ impl Reason {
     )]
     #[must_use]
     pub const fn answers(self) -> Answers {
+        // jscpd:ignore-start: one arm for each reason, so its runs of members are those of the registry's other matches
         match self {
             Self::UnknownCommand
             | Self::UnknownOption
@@ -205,6 +212,7 @@ impl Reason {
             | Self::AnchorBehind
             | Self::EraBehind => Answers::Operator,
         }
+        // jscpd:ignore-end
     }
 }
 
@@ -293,7 +301,10 @@ mod tests {
     #[test]
     fn every_other_reason_is_the_caller_s() {
         assert_eq!(answered_by(Answers::Caller).len(), 79);
-        let counted: usize = Answers::ALL.iter().map(|member| answered_by(*member).len()).sum();
+        let counted: usize = Answers::ALL
+            .iter()
+            .map(|member| answered_by(*member).len())
+            .sum();
         assert_eq!(counted, Reason::ALL.len());
     }
 }

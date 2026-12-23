@@ -344,9 +344,11 @@ pub(super) fn answers(_: &Tree, runs: &[Run]) -> Vec<Finding> {
         let line: Value = serde_json::from_str(run.stdout.strip_suffix('\n')?).ok()?;
         let error = line.get("error")?;
         let reason = error.get("reason").and_then(Value::as_str)?;
-        let known = Reason::ALL.into_iter().find(|known| known.name() == reason);
+        let known = Reason::ALL.iter().find(|known| known.name() == reason);
         match (error.get("answers").and_then(Value::as_str), known) {
-            (None, _) => Some(format!("refuses with `{reason}` and does not say who can clear it")),
+            (None, _) => Some(format!(
+                "refuses with `{reason}` and does not say who can clear it"
+            )),
             (Some(member), Some(known)) if member != known.answers().name() => Some(format!(
                 "refuses with `{reason}`, which `{}` clears, and says `{member}`",
                 known.answers().name()
@@ -357,7 +359,11 @@ pub(super) fn answers(_: &Tree, runs: &[Run]) -> Vec<Finding> {
     (runs.iter())
         .filter_map(|run| {
             let what = wrong(run)?;
-            Some(found("answers", &run.leaf, format!("`munus {}` {what}", run.words.join(" "))))
+            Some(found(
+                "answers",
+                &run.leaf,
+                format!("`munus {}` {what}", run.words.join(" ")),
+            ))
         })
         .collect()
 }

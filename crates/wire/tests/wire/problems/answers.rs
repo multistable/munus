@@ -65,7 +65,9 @@ fn a_refusal_carries_its_reason_s_member_beside_its_reason_and_reads_it_back() {
         assert!(line.contains(&error), "{line}");
         let read: Output = serde_json::from_str(&line).unwrap();
         assert_eq!(read, output);
-        let known = Answers::ALL.into_iter().find(|known| known.name() == member);
+        let known = Answers::ALL
+            .into_iter()
+            .find(|known| known.name() == member);
         assert_eq!(refusal_of(&read).answers(), known.map(Open::Known).as_ref());
         let problem = Problem::new(refusal, 409, None).unwrap();
         let line = serde_json::to_string(&problem).unwrap();
@@ -85,14 +87,13 @@ fn a_refusal_carries_its_reason_s_member_beside_its_reason_and_reads_it_back() {
 #[test]
 fn a_known_reason_gives_its_own_member_whether_or_not_the_line_carries_it() {
     let output = refused(Refusal::full(&[]));
-    let line = with_answers(
-        serde_json::to_value(&output).unwrap(),
-        &["error"],
-        None,
-    );
+    let line = with_answers(serde_json::to_value(&output).unwrap(), &["error"], None);
     assert!(!line.contains("answers"));
     let read: Output = serde_json::from_str(&line).unwrap();
-    assert_eq!(refusal_of(&read).answers(), Some(&Open::Known(Answers::Owner)));
+    assert_eq!(
+        refusal_of(&read).answers(),
+        Some(&Open::Known(Answers::Owner))
+    );
     assert_eq!(read, output);
     let problem = Problem::new(Refusal::full(&[]), 409, None).unwrap();
     let line = with_answers(serde_json::to_value(&problem).unwrap(), &[], None);
@@ -111,18 +112,25 @@ fn a_known_reason_gives_its_own_member_whether_or_not_the_line_carries_it() {
 #[test]
 fn a_known_reason_that_carries_another_member_is_refused() {
     let output = serde_json::to_value(refused(Refusal::full(&[]))).unwrap();
-    let problem = serde_json::to_value(Problem::new(Refusal::full(&[]), 409, None).unwrap()).unwrap();
+    let problem =
+        serde_json::to_value(Problem::new(Refusal::full(&[]), 409, None).unwrap()).unwrap();
     let entry = serde_json::to_value(ReasonEntry::from(Reason::Full)).unwrap();
     for member in ["caller", "a_later_member"] {
         let words = format!("the reason `full` is answered by `owner` alone, not `{member}`");
         let line = with_answers(output.clone(), &["error"], Some(member));
-        let error = serde_json::from_str::<Output>(&line).unwrap_err().to_string();
+        let error = serde_json::from_str::<Output>(&line)
+            .unwrap_err()
+            .to_string();
         assert!(error.starts_with(&words), "{error}");
         let line = with_answers(problem.clone(), &[], Some(member));
-        let error = serde_json::from_str::<Problem>(&line).unwrap_err().to_string();
+        let error = serde_json::from_str::<Problem>(&line)
+            .unwrap_err()
+            .to_string();
         assert!(error.starts_with(&words), "{error}");
         let line = with_answers(entry.clone(), &[], Some(member));
-        let error = serde_json::from_str::<ReasonEntry>(&line).unwrap_err().to_string();
+        let error = serde_json::from_str::<ReasonEntry>(&line)
+            .unwrap_err()
+            .to_string();
         assert!(error.starts_with(&words), "{error}");
     }
 }

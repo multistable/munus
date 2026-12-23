@@ -193,7 +193,9 @@ impl Code {
             Self::Refused => "The plane's state or one of its rules refused the act.",
             Self::Unauthenticated => "The caller is not authenticated.",
             Self::InvalidInput => "The input does not have the shape the command takes.",
-            Self::Transient => "The command could not finish, and the same call may succeed later. Where `code` is `transient`, the call is made again first, as its `fix` says, and `answers` says whom to tell if it keeps failing.",
+            Self::Transient => {
+                "The command could not finish, and the same call may succeed later. Where `code` is `transient`, the call is made again first, as its `fix` says, and `answers` says whom to tell if it keeps failing."
+            }
         }
     }
 

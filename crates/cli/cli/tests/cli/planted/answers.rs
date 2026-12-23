@@ -8,12 +8,14 @@ use super::{Failed, fine, planted, with};
 use crate::census::{CHECKS, Given, Run, run};
 
 /// Returns what the check `answers` finds of `runs`, in `tree`.
-fn answers(tree: &munus_cli::Tree, runs: &[Run]) -> Vec<String> {
-    let (_, check) = CHECKS
-        .iter()
+fn answers(tree: &munus_cli::Tree, runs: &[Run]) -> Result<Vec<String>, Failed> {
+    let (_, check) = (CHECKS.iter())
         .find(|(name, _)| *name == "answers")
-        .expect("the census has the check `answers`");
-    check(tree, runs).into_iter().map(|finding| finding.what).collect()
+        .ok_or("the census has the check `answers`")?;
+    Ok(check(tree, runs)
+        .into_iter()
+        .map(|finding| finding.what)
+        .collect())
 }
 
 /// The check `answers` passes a refusal that says its reason's member, and fails one that says
@@ -32,20 +34,27 @@ fn answers_fails_a_refusal_that_drops_or_changes_its_reason_s_member() -> Result
     let tree = with(planted("lookup", fine)?)?;
     let words = vec!["lookup".to_owned(), "qqq".to_owned()];
     let written = run(&tree, "lookup", words, Given::Refusing(Reason::UnknownName));
-    assert!(written.stdout.contains(r#""reason":"unknown_name","answers":"caller","#));
-    assert_eq!(answers(&tree, std::slice::from_ref(&written)), Vec::<String>::new());
+    assert!(
+        written
+            .stdout
+            .contains(r#""reason":"unknown_name","answers":"caller","#)
+    );
+    assert_eq!(
+        answers(&tree, std::slice::from_ref(&written))?,
+        Vec::<String>::new()
+    );
     let changed = |member: &str| Run {
         stdout: written.stdout.replace(r#","answers":"caller""#, member),
         ..run(&tree, "lookup", written.words.clone(), written.given)
     };
     let dropped = changed("");
     assert_eq!(
-        answers(&tree, &[dropped]),
+        answers(&tree, &[dropped])?,
         ["`munus lookup qqq` refuses with `unknown_name` and does not say who can clear it"]
     );
     let another = changed(r#","answers":"owner""#);
     assert_eq!(
-        answers(&tree, &[another]),
+        answers(&tree, &[another])?,
         ["`munus lookup qqq` refuses with `unknown_name`, which `caller` clears, and says `owner`"]
     );
     Ok(())
