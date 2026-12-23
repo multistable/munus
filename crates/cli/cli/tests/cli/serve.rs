@@ -13,11 +13,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use munus_cli::serve::{
-    ActLanded, Event, Failed as Failing, Failure, Logs as _, Ready, Serve, TaskEnded, Token, Why,
+    ActLanded, ActRefused, Event, Failed as Failing, Failure, Logs as _, Ready, Serve, TaskEnded,
+    Token, Why,
 };
 use munus_cli::{Colour, Form, Log, Settings, SystemClock};
 use serde_json::{Map, Value, json};
-use wire::{ActName, Content, Detail, Ending, Open};
+use wire::{ActName, Content, Detail, Ending, Open, Reason};
 
 use crate::census::{census_of, runs_of};
 use crate::planted::Failed;
@@ -435,6 +436,12 @@ fn each_event() -> Result<Vec<Event>, Failed> {
             to: vec!["agent".to_owned(), "reviewer".to_owned()],
             opened: vec!["task-1".to_owned()],
         }),
+        Event::ActRefused(ActRefused {
+            space: "dev".to_owned(),
+            act: ActName::Take,
+            id: Content::new(json!("b1")).digest()?,
+            reason: Reason::NotHolder,
+        }),
         Event::TaskEnded(TaskEnded {
             space: "dev".to_owned(),
             task: "task-1".to_owned(),
@@ -503,7 +510,7 @@ fn logged(event: &Event, form: Form) -> Result<String, Failed> {
 /// Scenario: one event of each member of the sum, `server.ready` for a start on the directory
 /// `kept` at the port 50123, an issuer named with no `org`, a courier's failure, a follower's
 /// failure, a call's failure, a courier's failure said again with the count of its repeats, a send
-/// that landed on a task, to two addresses, a task that ended, lines the log dropped and a stop; each written
+/// that landed on a task, to two addresses, a take refused, a task that ended, lines the log dropped and a stop; each written
 /// by a server's `Log` as its line and in the readable form, without colour, told before the stop.
 /// The log has standard output alone.
 ///

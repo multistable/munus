@@ -118,7 +118,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let admission = (self.admit_asserted(&acting, &asserted, &made, &content)).await?;
         let late = self.late(&admission).await?;
         let ended = self.ended(&admission).await?;
-        Ok(acted(act, &made, admission)?.saying(late).ending(ended))
+        let acted = acted(act, &made, admission)?;
+        if let Acted::Refused { refusal, .. } = &acted
+            && let Some(refused) = landed::refused(&made, act, refusal)
+        {
+            self.refusals.tell(refused);
+        }
+        Ok(acted.saying(late).ending(ended))
     }
 }
 

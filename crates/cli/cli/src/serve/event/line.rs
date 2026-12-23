@@ -56,6 +56,7 @@ impl Event {
             | Self::CallerUnseated(failed) => failed.fields("space", &mut value),
             Self::BellUnanswered(unanswered) => unanswered.fields(&mut value),
             Self::ActLanded(landed) => landed.fields(&mut value),
+            Self::ActRefused(refused) => refused.fields(&mut value),
             Self::TaskEnded(ended) => ended.fields(&mut value),
             Self::Dropped(lines) => {
                 value.insert("lines".to_owned(), json!(lines.to_string()));

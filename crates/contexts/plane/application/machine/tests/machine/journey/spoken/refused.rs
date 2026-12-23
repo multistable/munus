@@ -3,7 +3,8 @@
 //! guard that refused, once what fell due on its author's own facts is recorded, a `rule` of the
 //! reserved role `owner` among them, and one past the rate, `rate` by the guard `rate`; and a retry
 //! under an act's id, answered the receipt the act was recorded with. The refusals of an act a
-//! runtime that a newer start replaced makes are in `refused/under.rs`.
+//! runtime that a newer start replaced makes are in `refused/under.rs`, and what a machine tells
+//! its host of each act it refuses in `refused/told.rs`.
 
 use kernel::acts::Stated;
 use kernel::shape::ledger::{Outcome, Time};
@@ -17,6 +18,7 @@ use wire::{Natural, Refusal, Text};
 use super::{Names, receipt, spoken};
 use crate::space::{DAY, World, agent, declare, declare_for, name, register, take};
 
+mod told;
 mod under;
 
 /// A space whose owner declared `agent` as `declared` states it, where `bo` and `ana` each took a

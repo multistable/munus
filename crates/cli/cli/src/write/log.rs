@@ -205,6 +205,7 @@ impl Logs for Log {
             | Event::FrontFailed(_)
             | Event::FrontThrough(_)
             | Event::ActLanded(_)
+            | Event::ActRefused(_)
             | Event::TaskEnded(_)
             | Event::Dropped(_) => {
                 let _held = self.state().queue.told(line);
