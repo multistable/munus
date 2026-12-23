@@ -242,7 +242,7 @@ struct LeafErrorLine {
     /// The refusal, as the plane names it.
     reason: Open<Reason>,
     /// Who can clear the refusal, as a refusal's `answers` says it; a known reason gives its own member.
-    #[serde(default, deserialize_with = "expect::present")]
+    #[serde(default, deserialize_with = "crate::pairing::carried")]
     #[schemars(with = "Open<Answers>")]
     answers: Option<Open<Answers>>,
     /// What to do, as an instruction.

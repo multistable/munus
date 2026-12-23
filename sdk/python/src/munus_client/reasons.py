@@ -10,6 +10,10 @@ from dataclasses import dataclass, field
 
 from .errors import Refused
 
+#: The spelling of a member's name, as the wire's open sums hold it: a problem's `answers` that
+#: is not spelt so carries no member.
+NAME = "^[a-z][a-z0-9_]*$"
+
 
 @dataclass(frozen=True)
 class Reason:

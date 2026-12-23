@@ -407,6 +407,21 @@ function keyList(value: Value | undefined): string {
   return `[${named.join(", ")}]`;
 }
 
+/**
+ * The spelling of a member's name, as the wire's open sums hold it: the pattern of the text
+ * `OpenAnswers` takes in `problem.v1`, written as a regular expression.
+ */
+function spelling(): string {
+  const problem = schemaOf(read(join(WIRE, "schemas", "problem.v1.json")));
+  const open = schemaOf(schemaOf(problem?.["$defs"])?.["OpenAnswers"]);
+  const text = (listOf(open?.["anyOf"]) ?? []).map((branch) => schemaOf(branch)?.["pattern"]);
+  const pattern = text.find((each) => typeof each === "string");
+  if (typeof pattern !== "string" || pattern.includes("/")) {
+    throw new TypeError("`problem.v1` gives `OpenAnswers` no pattern a regular expression holds");
+  }
+  return `/${pattern}/u`;
+}
+
 /** The text of `reasons.ts`: the registry's codes and reasons, with each reason's words. */
 function reasons(): string {
   const registry = schemaOf(read(join(WIRE, "registry.v1.json"))) ?? {};
@@ -421,6 +436,12 @@ function reasons(): string {
     " */",
     "",
     'import type { Answers } from "./wire/problem.ts";',
+    "",
+    "/**",
+    " * The spelling of a member's name, as the wire's open sums hold it: a problem's `answers` that is",
+    " * not spelt so carries no member.",
+    " */",
+    `export const NAME: RegExp = ${spelling()};`,
     "",
     "/** A code of the registry, the class of a refusal: closed, as the wire keeps its codes. */",
     `export type Code = ${codes.map((code) => quoted(code["name"])).join(" | ")};`,

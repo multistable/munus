@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """Who can clear a refusal, `Refused.answers`, read as every reader of the wire reads it: the member
-the problem carries, one a later version adds kept as its text; where it carries none, the member of
-a known reason, and none for a reason the registry does not know; each from the wire's examples of a
+the problem carries as a member's name, one a later version adds kept as its text; where it carries
+none or what is no member's name, the member of a known reason, and none for a reason the registry
+does not know; each from the wire's examples of a
 problem and of a refusal's line, which every client reads, and never another failure for it."""
 
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 from munus_client import REASONS, REFUSALS, Refused
 from munus_client.client import refusal
+from munus_client.reasons import NAME
 
 #: The wire's examples, which every client reads.
 FIXTURES = Path(__file__).resolve().parents[3] / "crates" / "wire" / "fixtures"
@@ -32,10 +35,11 @@ def examples() -> list[dict[str, Any]]:
 
 
 def member(problem: dict[str, Any]) -> str | None:
-    """Who can clear the refusal `problem` gives, by the wire's rule: the member it carries, or, where
-    it carries none, its reason's own where the registry knows it."""
+    """Who can clear the refusal `problem` gives, by the wire's rule: the member it carries as a
+    member's name, or, where it carries none or anything else, its reason's own where the registry
+    knows it."""
     carried = problem.get("answers")
-    if isinstance(carried, str):
+    if isinstance(carried, str) and re.fullmatch(NAME, carried):
         return carried
     known = REASONS.get(problem.get("reason", ""))
     return known.answers if known else None
@@ -46,13 +50,15 @@ def test_each_refusal_of_the_wire_s_examples_gives_the_member_its_line_carries()
     its line does.
 
     Scenario: the wire's problems, valid and newer, among them `pair` carrying `owner`, `pair`
-    carrying a member this version does not know, and a reason it does not know carrying none; and
-    each refusal's line of its valid outputs, made a problem.
+    carrying a member this version does not know, `pair` carrying an object and `Owner`, neither a
+    member's name, and a reason it does not know carrying none; and each refusal's line of its valid
+    outputs, made a problem.
 
     Expected behavior:
     - each raises its reason's class, or `Refused` for a reason the registry does not know;
-    - its `answers` is the member its line carries, a later one as its text, or none where it
-      carries none for a reason the registry does not know.
+    - its `answers` is the member its line carries, a later one as its text; `pair`'s own, `caller`,
+      for the object and `Owner`; or none where it carries none for a reason the registry does not
+      know.
     """
     examples_ = examples()
     answered = []
@@ -65,6 +71,7 @@ def test_each_refusal_of_the_wire_s_examples_gives_the_member_its_line_carries()
 
     assert len(examples_) > 10
     assert {"owner", "a_later_member", None} <= set(answered)
+    assert "Owner" not in answered
 
 
 def test_a_known_reason_whose_problem_carries_no_member_gives_its_own():

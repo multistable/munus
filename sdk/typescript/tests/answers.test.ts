@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Who can clear a refusal, `Refused.answers`, read as every reader of the wire reads it: the member
- * the problem carries, one a later version adds kept as its text; where it carries none, a known
- * reason's own, and `undefined` for a reason the registry does not know; each from the wire's
+ * the problem carries as a member's name, one a later version adds kept as its text; where it
+ * carries none or what is no member's name, a known reason's own, and `undefined` for a reason the
+ * registry does not know; each from the wire's
  * examples of a problem and of a refusal's line, which every client reads, and never another
  * failure for it.
  */
@@ -13,8 +14,11 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { Refused } from "../src/errors.ts";
-import { REASONS } from "../src/reasons.ts";
+import { NAME, REASONS } from "../src/reasons.ts";
 import type { Problem } from "../src/wire/problem.ts";
+
+/** The members this version knows, which a reason of the registry names one of. */
+const MEMBERS: ReadonlySet<string> = new Set(["caller", "owner", "operator"]);
 
 /** The text of the wire's fixture `file`, under `crates/wire/fixtures/`. */
 function fixture(...file: readonly string[]): string {
@@ -70,12 +74,14 @@ function examples(): readonly Problem[] {
 }
 
 /**
- * Who can clear the refusal `problem` gives, by the wire's rule: the member it carries, or, where
- * it carries none, its reason's own where the registry knows it.
+ * Who can clear the refusal `problem` gives, by the wire's rule: the member it carries as a
+ * member's name, or, where it carries none or anything else, its reason's own where the registry
+ * knows it.
  */
 function member(problem: Problem): string | undefined {
-  if (typeof problem.answers === "string") {
-    return problem.answers;
+  const carried: unknown = problem.answers;
+  if (typeof carried === "string" && NAME.test(carried)) {
+    return carried;
   }
   return Object.hasOwn(REASONS, problem.reason) ? REASONS[problem.reason]?.answers : undefined;
 }
@@ -84,12 +90,14 @@ function member(problem: Problem): string | undefined {
  * Each refusal of the wire's examples says who can clear it as its line does.
  *
  * Scenario: the wire's problems, valid and newer, among them `pair` carrying `owner`, `pair`
- * carrying a member this version does not know, and a reason it does not know carrying none; and
- * each refusal's line of its valid outputs, made a problem.
+ * carrying a member this version does not know, `pair` carrying an object and `Owner`, neither a
+ * member's name, and a reason it does not know carrying none; and each refusal's line of its
+ * valid outputs, made a problem.
  *
  * Expected behavior:
- * - each is a `Refused` whose `answers` is the member its line carries, a later one as its text,
- *   or `undefined` where it carries none for a reason the registry does not know.
+ * - each is a `Refused` whose `answers` is the member its line carries, a later one as its text;
+ *   `pair`'s own, `caller`, for the object and `Owner`; or `undefined` where it carries none for
+ *   a reason the registry does not know.
  */
 test("each refusal of the wire's examples gives the member its line carries", () => {
   const problems = examples();
@@ -106,6 +114,7 @@ test("each refusal of the wire's examples gives the member its line carries", ()
   assert.ok(answered.has("owner"));
   assert.ok(answered.has("a_later_member"));
   assert.ok(answered.has(undefined));
+  assert.ok(!answered.has("Owner"));
 });
 
 /**
@@ -132,7 +141,7 @@ test("a known reason whose problem carries no member gives its own", () => {
     });
 
     assert.equal(refusal.answers, reason.answers, name);
-    assert.ok(["caller", "owner", "operator"].includes(reason.answers), name);
+    assert.ok(MEMBERS.has(reason.answers), name);
   }
 
   const later = new Refused({

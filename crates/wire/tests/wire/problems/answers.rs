@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who can clear a refusal, `answers`, as an output, a problem, a reason's entry and a leaf's refusal carry it: a line keeps the member it carries, and a known reason gives its own where it carries none.
+//! Who can clear a refusal, `answers`, as an output, a problem, a reason's entry and a leaf's refusal carry it: a line keeps the member it carries, reads what is no member's name as none, and a known reason gives its own where it carries none.
 
 use munus_wire::{
     Answers, LeafError, Open, Outcome, Output, Problem, Reason, ReasonEntry, Refusal, Text,
@@ -264,4 +264,65 @@ fn a_leaf_s_refusal_names_who_can_clear_it_beside_its_fix() {
     let read: LeafError = serde_json::from_str(unknown).unwrap();
     assert_eq!(read.answers(), None);
     assert_eq!(serde_json::to_string(&read).unwrap(), unknown);
+}
+
+/// What a line holds as `answers` that is no member's name reads as none carried, in each line
+/// that carries the field, so that a known reason gives its own and the line is read.
+///
+/// Scenario: `answers` set to `null`, a number, an object, a list, the empty text and `Owner`, a
+/// text that is no name, in the output of `send` refused `full`, the problem of `busy`, the entry
+/// of `hops` and a leaf's refusal `busy`; and in a problem of a reason this version does not know.
+///
+/// Expected behavior:
+/// - each line is read, and gives its known reason's own member: `owner`, `operator`, `owner`
+///   and `operator`;
+/// - the unknown reason gives none;
+/// - each known line is written back with its reason's member.
+#[test]
+fn what_is_no_member_s_name_reads_as_none_carried() {
+    let carried = [
+        Value::Null,
+        json!(1),
+        json!({"member": "owner"}),
+        json!(["owner"]),
+        json!(""),
+        json!("Owner"),
+    ];
+    let set = |mut line: Value, at: &[&str], member: &Value| {
+        let mut object = &mut line;
+        for key in at {
+            object = &mut object[*key];
+        }
+        object["answers"] = member.clone();
+        line.to_string()
+    };
+    let output = serde_json::to_value(refused(Refusal::full(&[])).unwrap()).unwrap();
+    let problem = serde_json::to_value(Problem::new(Refusal::busy(), 503, None).unwrap()).unwrap();
+    let entry = serde_json::to_value(ReasonEntry::from(Reason::Hops)).unwrap();
+    let leaf = serde_json::to_value(LeafError::from(Reason::Busy)).unwrap();
+    let mut unknown = problem.clone();
+    unknown["reason"] = json!("a_later_reason");
+    unknown["type"] = json!("https://example.org/a-later-address/a_later_reason");
+    for member in &carried {
+        let read: Output = serde_json::from_str(&set(output.clone(), &["error"], member)).unwrap();
+        assert_eq!(
+            refusal_of(&read).unwrap().answers(),
+            Some(&Open::Known(Answers::Owner))
+        );
+        assert_eq!(serde_json::to_value(&read).unwrap(), output);
+        let read: Problem = serde_json::from_str(&set(problem.clone(), &[], member)).unwrap();
+        assert_eq!(
+            read.refusal().answers(),
+            Some(&Open::Known(Answers::Operator))
+        );
+        assert_eq!(serde_json::to_value(&read).unwrap(), problem);
+        let read: ReasonEntry = serde_json::from_str(&set(entry.clone(), &[], member)).unwrap();
+        assert_eq!(read.answers(), Some(&Open::Known(Answers::Owner)));
+        assert_eq!(serde_json::to_value(&read).unwrap(), entry);
+        let read: LeafError = serde_json::from_str(&set(leaf.clone(), &[], member)).unwrap();
+        assert_eq!(read.answers(), Some(&Open::Known(Answers::Operator)));
+        assert_eq!(serde_json::to_value(&read).unwrap(), leaf);
+        let read: Problem = serde_json::from_str(&set(unknown.clone(), &[], member)).unwrap();
+        assert_eq!(read.refusal().answers(), None, "{member}");
+    }
 }

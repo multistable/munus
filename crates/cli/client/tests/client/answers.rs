@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Who can clear a refusal, as the client gives it from the problem the server answered: the
-//! member its line carries, a later one as its text, and where it carries none, a known reason's
-//! own; each read from the wire's examples of a problem, which every client reads.
+//! member its line carries, a later one as its text, and where it carries none or what is no
+//! member's name, a known reason's own; each read from the wire's examples of a problem, which
+//! every client reads.
 
 use munus_client::Class;
 use serde_json::Value;
-use wire::{Open, Reason};
+use wire::{Name, Open, Reason};
 
 use crate::given::{once, read, space};
 use crate::scripted::{Scripted, Step};
@@ -26,10 +27,11 @@ fn problems() -> Vec<String> {
 }
 
 /// Returns who can clear the refusal `line` writes, by the one rule every reader keeps: the member
-/// it carries, a later one as its text; where it carries none, its reason's own if this version
-/// knows the reason, else none.
+/// it carries as a member's name, a later one as its text; where it carries none, or anything else
+/// as `answers`, its reason's own if this version knows the reason, else none.
 fn member(line: &Value) -> Option<String> {
-    if let Some(carried) = line.get("answers").and_then(Value::as_str) {
+    let carried = line.get("answers").and_then(Value::as_str);
+    if let Some(carried) = carried.filter(|carried| Name::new(carried).is_ok()) {
         return Some(carried.to_owned());
     }
     let reason = line.get("reason").and_then(Value::as_str)?;
@@ -59,17 +61,18 @@ fn answered(line: &Value) -> (bool, Option<String>) {
 ///
 /// Scenario: a scripted server that answers a read with each problem of the wire's examples at
 /// its status, the valid ones and those a later version writes: among them `pair` carrying
-/// `owner`, `pair` carrying a member this version does not know, and a reason it does not know
-/// carrying none; the client makes the read once.
+/// `owner`, `pair` carrying a member this version does not know, `pair` carrying an object and
+/// `Owner`, neither a member's name, and a reason it does not know carrying none; the client
+/// makes the read once.
 ///
 /// Expected behavior:
 /// - each read fails as a refusal, never as another class for its member;
-/// - its member is the one the line carries, a later one as its text; none for the unknown
-///   reason that carries none.
+/// - its member is the one the line carries, a later one as its text; `pair`'s own, `caller`,
+///   for the object and `Owner`; none for the unknown reason that carries none.
 #[test]
 fn each_problem_of_the_wire_s_examples_gives_the_member_its_line_carries() {
     let problems = problems();
-    assert_eq!(problems.len(), 10);
+    assert_eq!(problems.len(), 12);
     let mut members = Vec::new();
     for line in &problems {
         let line: Value = serde_json::from_str(line).unwrap();

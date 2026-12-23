@@ -17,7 +17,7 @@
  */
 
 import type { Json } from "./json.ts";
-import { REASONS } from "./reasons.ts";
+import { NAME, REASONS } from "./reasons.ts";
 import type { Code } from "./reasons.ts";
 import type { Retry } from "./retry.ts";
 import type { Turn } from "./turn.ts";
@@ -77,10 +77,10 @@ export abstract class MunusError extends Error {
  * The plane refused the call: the problem it answered, field by field. `reason` names the refusal
  * and `code` its class, which a program branches on; `details` holds its facts by name; `fix` says
  * what to do; `answers` says who can clear it, `caller`, `owner` or `operator`: the member the
- * problem carries, one a later version adds kept as its text, and where it carries none, its
- * reason's own, or `undefined` for a reason the registry does not know; `rule` names the guard that
- * refused, where one did. A refusal the client gives before anything is sent has no status, where
- * Python's has 0; nor has the `plan_ended` that
+ * problem carries as a member's name (`NAME`), one a later version adds kept as its text, and
+ * where it carries none or anything else, its reason's own, or `undefined` for a reason the
+ * registry does not know; `rule` names the guard that refused, where one did. A refusal the client
+ * gives before anything is sent has no status, where Python's has 0; nor has the `plan_ended` that
  * `Client.apply` makes from a recorded receipt, after the plane answered. `receipt` is the act's
  * own where the plane recorded it though it refuses what the act asked, as an apply whose plan's
  * pass failed (`Client.apply`).
@@ -110,7 +110,8 @@ export class Refused extends MunusError {
     const own = Object.hasOwn(REASONS, problem.reason)
       ? REASONS[problem.reason]?.answers
       : undefined;
-    this.answers = typeof problem.answers === "string" ? problem.answers : own;
+    const carried: unknown = problem.answers;
+    this.answers = typeof carried === "string" && NAME.test(carried) ? carried : own;
     this.rule = problem.rule;
     this.page = problem.type;
     this.receipt = receipt;

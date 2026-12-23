@@ -200,6 +200,14 @@ def models() -> dict[Path, str]:
     return written
 
 
+def spelling() -> str:
+    """The spelling of a member's name, as the wire's open sums hold it: the pattern of the text
+    `OpenAnswers` takes in `problem.v1`."""
+    problem = json.loads((WIRE / "schemas" / "problem.v1.json").read_text())
+    branches = problem["$defs"]["OpenAnswers"]["anyOf"]
+    return next(branch["pattern"] for branch in branches if "pattern" in branch)
+
+
 def reasons() -> str:
     """The text of `reasons.py`: each reason of the registry, and an exception class for each."""
     registry = json.loads((WIRE / "registry.v1.json").read_text())
@@ -215,6 +223,10 @@ def reasons() -> str:
         "from dataclasses import dataclass, field",
         "",
         "from .errors import Refused",
+        "",
+        "#: The spelling of a member's name, as the wire's open sums hold it: a problem's `answers` that",
+        "#: is not spelt so carries no member.",
+        f"NAME = {json.dumps(spelling())}",
         "",
         "",
         "@dataclass(frozen=True)",

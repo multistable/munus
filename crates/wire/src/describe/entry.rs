@@ -57,7 +57,7 @@ struct ReasonEntryLine {
     /// The code a refusal for the reason carries.
     code: Code,
     /// Who can clear a refusal for the reason, as its `answers` says; a known reason gives its own member.
-    #[serde(default, deserialize_with = "expect::present")]
+    #[serde(default, deserialize_with = "crate::pairing::carried")]
     #[schemars(with = "Open<Answers>")]
     answers: Option<Open<Answers>>,
     /// What happened, which is also what the reason means.

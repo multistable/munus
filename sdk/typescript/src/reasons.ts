@@ -7,6 +7,12 @@
 
 import type { Answers } from "./wire/problem.ts";
 
+/**
+ * The spelling of a member's name, as the wire's open sums hold it: a problem's `answers` that is
+ * not spelt so carries no member.
+ */
+export const NAME: RegExp = /^[a-z][a-z0-9_]*$/u;
+
 /** A code of the registry, the class of a refusal: closed, as the wire keeps its codes. */
 export type Code = "generic" | "usage" | "not_found" | "refused" | "unauthenticated" | "invalid_input" | "transient";
 
