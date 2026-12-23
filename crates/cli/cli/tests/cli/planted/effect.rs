@@ -45,6 +45,33 @@ fn effect_fails_a_destructive_leaf_with_no_plan_form_and_an_effect_unknown() -> 
     Ok(())
 }
 
+/// The check `effect` fails a destructive leaf whose template takes the plan form but whose
+/// parameters do not hold it: whose `apply` is no text, or which holds no `plan`.
+///
+/// Scenario: two leaves, each planted as `wipe` of [`DESTRUCTIVE`] is, its template taking
+/// `[--plan] [--apply <apply>]`, but for its parameters: `flipped`, whose `apply` is a flag;
+/// and `unplanned`, whose parameters hold no `plan`.
+///
+/// Expected behavior:
+/// - `flipped` is found by `effect` alone;
+/// - `unplanned` is found by `effect`, and by `template`, for which `--plan` is no property.
+#[test]
+fn effect_fails_a_destructive_leaf_whose_parameters_do_not_hold_its_plan_form() -> Result<(), Failed>
+{
+    let options = "[--plan] [--apply <apply>]";
+    let flipped = changed("flipped", fine, |leaf| {
+        destructive(leaf, "flipped", options);
+        set(leaf, "apply", Some(json!({ "type": "boolean" })));
+    })?;
+    assert_eq!(failed(&flipped, "flipped"), ["effect"]);
+    let unplanned = changed("unplanned", fine, |leaf| {
+        destructive(leaf, "unplanned", options);
+        set(leaf, "plan", None);
+    })?;
+    assert_eq!(failed(&unplanned, "unplanned"), ["effect", "template"]);
+    Ok(())
+}
+
 /// The census's rule for an option that takes a value is the reader's: on each planted
 /// destructive leaf, `--apply` takes a value by [`valued`] exactly when the reader gives `apply`
 /// the value of `--apply=<digest>`.
@@ -87,5 +114,15 @@ fn destructive(leaf: &mut Leaf, path: &str, options: &str) {
     }
     if let Ok(template) = Text::new(&format!("munus {path} [<name>] {options}")) {
         leaf.template = template;
+    }
+}
+
+/// Sets the property `name` of `leaf`'s parameters to `property`, or takes it away for none.
+fn set(leaf: &mut Leaf, name: &str, property: Option<Value>) {
+    if let Some(Value::Object(properties)) = leaf.parameters.get_mut("properties") {
+        match property {
+            Some(property) => properties.insert(name.to_owned(), property),
+            None => properties.remove(name),
+        };
     }
 }
