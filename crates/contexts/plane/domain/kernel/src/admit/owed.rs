@@ -334,10 +334,13 @@ pub fn amend(
 }
 
 /// Names every read a redrive needs once its id is looked up: the chain at the seat it is made
-/// as, where it is made as one, the scope's owner, the task and the revision; and once the task is
-/// known, its address's role.
+/// as and every hold that seat holds, where it is made as one, the scope's owner, the task and the
+/// revision; and once the task is known, its address's role.
 pub fn assign_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>) {
     due::chained(made, principal, round);
+    if let Some(seat) = &made.seat {
+        round.read::<kind::Held>(seat.clone());
+    }
     round.read::<kind::Owner>(Scope::Space(made.space.clone()));
     if let Some(Some(found)) = round.read::<kind::Task>(id.clone()) {
         round.read::<kind::Role>(read::to(found).role.clone());
@@ -347,7 +350,7 @@ pub fn assign_reads(made: &Made, principal: &Principal, id: &Id, round: &mut Rou
 
 /// Makes an `assign` of a task set aside, a redrive, and returns its verdict (§4.5, §12): the seat
 /// it is made as, attended (`not_holder`; the owner may make it as no seat); what falls due on its
-/// author's chain and on the holds that sight of the task rests on, by take, then on the task, an
+/// author's chain and on every hold the seat it is made as holds, by take, then on the task, an
 /// author whose registration ended on the way refused `not_holder` (§8.1, step 4; §8.3); a task that
 /// does not exist as one its author may not see (`no_such_fact`); then as `redrive` judges it. A
 /// redrive offers the task again, and starts both of its counts again.
@@ -394,7 +397,7 @@ pub fn assign(
             (author, fallen, lapsed)
         }
     };
-    let mut fallen = fallen;
+    let mut fallen = fallen::held(attending.as_ref(), fallen, (at, now), round)?;
     let Some(mut found) = fallen::present(id, &fallen, round)? else {
         return Ok(fallen.carried(refused(lapsed.unwrap_or("no_such_fact"), None)));
     };
@@ -406,7 +409,8 @@ pub fn assign(
             at,
             now,
         };
-        fallen = seer.rests(&attending.registrations(), Thread::Task(&found), round)?;
+        let rested = seer.rests(&attending.registrations(), Thread::Task(&found), round)?;
+        fallen = fallen::held(Some(attending), rested, (at, now), round)?;
         found = fallen::named(id, &fallen, round)?;
     }
     let (found, mut fallen) = fallen::expire(found, fallen, at, now, round)?;
@@ -428,12 +432,9 @@ pub fn assign(
 /// Returns the verdict of a redrive of `found` by `author`, its entry at the place after `order`'s
 /// and what fell due on its way: by the scope's owner, as no seat or any, or by its address's
 /// role's declarer, of a task set aside (`not_set_aside`). Anyone else is refused `no_power` where
-/// it sees the task as the seat it is made as, and else as one naming an id that names no fact
-/// (`no_such_fact`), as one naming nothing is: a stranger learns nothing of which ids name a task
-/// (§8.1, "Whose before what"; §8.3). Made as a seat, it first brings up to date the holds
-/// that sight of the task rests on, whoever makes it, and what falls due on them joins `fallen`: a
-/// hold past its term or lease lets nothing be seen, and its end is its author's own fact (§8.1,
-/// step 4).
+/// it sees the task as the seat it is made as, its holds brought up to date, and else as one naming
+/// an id that names no fact (`no_such_fact`), as one naming nothing is, with the same entries: a
+/// stranger learns nothing of which ids name a task (§8.1, step 4 and "Whose before what"; §8.3).
 ///
 /// # Errors
 ///

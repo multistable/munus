@@ -203,11 +203,12 @@ fn the_line_is_read_at_each_pull_that_names_the_task_and_never_by_the_courier() 
 ///
 /// Scenario: through the wire, three of bo's sessions in a row die showing `task-1`, and his fourth
 /// session's pull of it sets it aside. The scope's owner redrives it, an `assign` made through the
-/// wire, and bo takes it again. His fourth session and the two after it pull it and die, and the
-/// next pulls it into `again`.
+/// wire, and sends the same act again under its id; bo takes it again. His fourth session and the
+/// two after it pull it and die, and the next pulls it into `again`.
 ///
 /// Expected behavior:
-/// - the redrive lands, and `task-1` reads `waiting`;
+/// - the redrive lands, opening nothing, and `task-1` reads `waiting`;
+/// - the same act again is answered the same receipt, and the ledger holds no more entries;
 /// - each of the three pulls after it shows `task-1`, with what it says;
 /// - the pull into `again` shows nothing, and `task-1` reads `set_aside`;
 /// - ana's head holds two `aside`s of `task-1`, one for each time it was set aside.
@@ -218,12 +219,20 @@ fn a_redrive_starts_the_count_again_and_the_task_is_shown_afresh() {
     kept(signalled(&world, "bo", &pulling("fourth", &["task-1"])));
 
     let redriven = redrive(&world, "o2");
+    let length = world.ledger().len();
+    let again_sent = redrive(&world, "o2");
+    let resent = world.ledger().len();
     let waiting = position(&world, "task-1");
     lands(&world, "bo", &acting("bo", "b4", "take", "task-1", ""));
     let afresh = die(&world, 4..7, &["task-1"]);
     let again = kept(signalled(&world, "bo", &pulling("again", &["task-1"])));
 
-    assert!(matches!(redriven, Ok(Acted::Receipt(_))), "{redriven:?}");
+    let Ok(Acted::Receipt(receipt)) = &redriven else {
+        panic!("the redrive did not land: {redriven:?}");
+    };
+    assert!(receipt.opened.is_empty(), "{receipt:?}");
+    assert_eq!(again_sent, redriven);
+    assert_eq!(resent, length);
     assert_eq!(waiting, "waiting");
     let shown = (4..7).map(|n| showing_in(&format!("crash-{n}"), &["task-1"]));
     assert_eq!(afresh, shown.collect::<Vec<_>>());
