@@ -379,7 +379,7 @@
       "answers": "operator",
       "message": "The start could not open the store or the anchor that its data directory keeps, or make its space there.",
       "causes": "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.",
-      "fix": "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where it holds a store and no anchor, `munus backup` it, then `munus restore` the copy.",
+      "fix": "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy.",
       "details": {}
     },
     {
@@ -1213,7 +1213,7 @@
       "code": "generic",
       "answers": "operator",
       "message": "The store or the copy is no longer as the plan that `--apply` names read it, and nothing was restored.",
-      "causes": "Since the plan: the store took an act or a restore, `--from` names another file or one written again, or the settings name another store; or another writer moved the anchor past what the restore raises.",
+      "causes": "Since the plan: the store took an act or a restore, `--from` names another file or one written again, or the settings name another store.",
       "fix": "Plan again and apply the digest it prints.",
       "details": {
         "planned": "The digest that `--apply` names, as it was given: the digest of the plan it was printed by.",

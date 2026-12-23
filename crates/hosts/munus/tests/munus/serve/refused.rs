@@ -128,7 +128,7 @@ fn a_start_beside_an_anchor_that_holds_the_space_with_no_ledger_is_refused() {
     assert_eq!(code, Some(1));
     assert_eq!(
         refusal["fix"],
-        "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where it holds a store and no anchor, `munus backup` it, then `munus restore` the copy."
+        "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
     );
     assert_eq!(
         err,

@@ -100,7 +100,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Start again with `--data` naming another directory, or a path where nothing is, which the start makes."
         }
         Reason::StoreUnopened => {
-            "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where it holds a store and no anchor, `munus backup` it, then `munus restore` the copy."
+            "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
         }
         Reason::VolumeFull => {
             "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume."

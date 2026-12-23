@@ -8,7 +8,7 @@ Its code is `generic`: a refusal that no other code describes. A command that me
 
 ## Causes
 
-Since the plan: the store took an act or a restore, `--from` names another file or one written again, or the settings name another store; or another writer moved the anchor past what the restore raises.
+Since the plan: the store took an act or a restore, `--from` names another file or one written again, or the settings name another store.
 
 ## What to do
 

@@ -5,7 +5,7 @@
 /// What `restore_moved` says.
 pub(super) const RESTORE_MOVED_MESSAGE: &str = "The store or the copy is no longer as the plan that `--apply` names read it, and nothing was restored.";
 /// The usual causes of `restore_moved`.
-pub(super) const RESTORE_MOVED: &str = "Since the plan: the store took an act or a restore, `--from` names another file or one written again, or the settings name another store; or another writer moved the anchor past what the restore raises.";
+pub(super) const RESTORE_MOVED: &str = "Since the plan: the store took an act or a restore, `--from` names another file or one written again, or the settings name another store.";
 /// What `restore_moved` asks.
 pub(super) const RESTORE_MOVED_FIX: &str = "Plan again and apply the digest it prints.";
 /// What `copy_unfit` says.

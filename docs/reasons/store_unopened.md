@@ -12,7 +12,7 @@ The directory holds a ledger with no anchor, or an anchor that holds the space w
 
 ## What to do
 
-Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where it holds a store and no anchor, `munus backup` it, then `munus restore` the copy.
+Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy.
 
 ## Details
 

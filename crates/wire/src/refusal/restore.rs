@@ -15,24 +15,10 @@ use crate::{Natural, Reason, Refusal, Text};
 impl Refusal {
     /// Returns the refusal of an apply whose plan, made again of the store and the copy as they
     /// are now, has the digest `now`, not `planned`, the one it names; it declares both, and
-    /// carries `store`, the store as that plan reads it, which [`RestorePlan::store`](crate::RestorePlan::store)
-    /// gives in the digest's own form.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use munus_wire::{Code, RestorePlace, RestorePlan, Refusal, Text};
-    ///
-    /// let now = RestorePlan::new(RestorePlace::Directory(Text::new("/var/lib/munus")?), [0; 32]);
-    /// let (planned, digest) = (format!("sha256:{}", "0".repeat(64)), now.digest()?);
-    /// let refusal = Refusal::restore_moved(&Text::new(&planned)?, &Text::new(digest.as_str())?, now.store()?);
-    /// assert_eq!(refusal.code(), Code::Generic);
-    /// assert_eq!(refusal.details()["now"], digest.as_str());
-    /// assert_eq!(refusal.details()["store"], serde_json::json!({ "stands": false }));
-    /// # Ok::<(), munus_wire::Error>(())
-    /// ```
+    /// carries `store`, the store as that plan reads it in the digest's own form. Only
+    /// [`RestorePlan::moved`](crate::RestorePlan::moved) makes it, from the plan made again.
     #[must_use]
-    pub fn restore_moved(planned: &Text, now: &Text, store: Value) -> Self {
+    pub(crate) fn restore_moved(planned: &Text, now: &Text, store: Value) -> Self {
         let mut refusal = Self::new(Reason::RestoreMoved, &[planned, now]);
         refusal.details.insert("store".to_owned(), store);
         refusal
@@ -82,6 +68,7 @@ impl Refusal {
     /// let refusal = Refusal::copy_unfit_ahead_of_the_clock(&Natural::from(1_798_761_600), &Natural::from(1_798_700_000));
     /// assert_eq!(refusal.details()["why"], "time_ahead");
     /// assert_eq!(refusal.details()["copy"], "1798761600");
+    /// assert_eq!(refusal.details()["now"], "1798700000");
     /// ```
     #[must_use]
     pub fn copy_unfit_ahead_of_the_clock(copy: &Natural, now: &Natural) -> Self {

@@ -299,7 +299,8 @@ pub(super) fn refusal_for(reason: Reason, one: &Text) -> Option<Refusal> {
         Reason::RestoreMoved => {
             let place = munus_wire::RestorePlace::Directory(one.clone());
             let now = munus_wire::RestorePlan::new(place, [0; 32]);
-            Some(Refusal::restore_moved(one, one, now.store().ok()?))
+            let planned = munus_wire::Digest::new(&format!("sha256:{}", "0".repeat(64))).ok()?;
+            now.moved(&planned).ok()
         }
         Reason::CopyUnfit => Some(Refusal::copy_unfit_of_another_kind()),
         Reason::StoreUnrestored => Some(Refusal::store_unrestored(one)),

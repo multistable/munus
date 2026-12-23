@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A restore plan's digest: SHA-256 of its form under the one key `restore_plan`, against answers
-//! computed apart from this crate, and what the form covers.
+//! computed apart from this crate, what the form covers, and the refusal a plan made again gives.
 
 use std::collections::BTreeSet;
 
-use munus_wire::{Error, Natural, RestoreHead, RestorePlace, RestorePlan, Text};
+use munus_wire::{Error, Natural, Open, Reason, RestoreHead, RestorePlace, RestorePlan, Text};
 
 /// Returns the text `word`, or why it is no text.
 fn text(word: &str) -> Result<Text, Error> {
@@ -142,5 +142,43 @@ fn a_restore_plan_holds_its_heads_in_the_order_of_their_spaces() -> Result<(), E
     let heads = vec![head("ops", 3, 4)?, head("dev", 1, u64::MAX)?];
     let turned = RestorePlan::new(place, [0xab; 32]).standing(Natural::from(2), heads);
     assert_eq!(turned.hashed()?, undo()?.hashed()?);
+    Ok(())
+}
+
+/// A plan made again that is another refuses the apply as `restore_moved`, with the digest the
+/// apply named, its own digest and its own store.
+///
+/// Scenario: the plan of `undo`, over a standing store, made again where the apply named the
+/// digest of the same plan over no store.
+///
+/// Expected behavior:
+/// - the refusal is `restore_moved`;
+/// - its `planned` is the digest the apply named, and its `now` the plan's own digest;
+/// - its `store` stands at the era 2, its first head `dev`'s, at the generation 1 and the
+///   revision 18446744073709551615.
+#[test]
+fn a_plan_made_again_that_is_another_refuses_the_apply_with_its_own_digest_and_store()
+-> Result<(), Error> {
+    let now = undo()?;
+    let place = RestorePlace::Directory(text("/var/lib/munus")?);
+    let planned = RestorePlan::new(place, [0xab; 32]).digest()?;
+
+    let refusal = now.moved(&planned)?;
+
+    let details = refusal.details();
+    assert_eq!(refusal.reason(), &Open::Known(Reason::RestoreMoved));
+    assert_eq!(
+        (&details["planned"], &details["now"]),
+        (&planned.as_str().into(), &now.digest()?.as_str().into())
+    );
+    let (store, head) = (&details["store"], &details["store"]["heads"][0]);
+    assert_eq!(
+        (&store["stands"], &store["era"]),
+        (&true.into(), &"2".into())
+    );
+    assert_eq!(
+        (&head["space"], &head["generation"], &head["revision"]),
+        (&"dev".into(), &"1".into(), &"18446744073709551615".into())
+    );
     Ok(())
 }

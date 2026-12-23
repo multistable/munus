@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The digests the kernel compares, an act's and its content's here, a selection's in `selection` and a plan's in `plan`, and the command's digest of a restore plan in `restore`, and the hashed form each is taken of, against the known answers that every language reproduces.
+//! The digests the kernel compares, an act's and its content's here, a selection's in `selection` and a plan's in `plan`, and the hashed form each is taken of, against the known answers that every language reproduces; and in `restore` the command's digest of a restore plan, against answers computed apart from this crate.
 
 use munus_wire::{
     Act, ActName, ActOutcome, Author, Capacity, Content, Digest, Entry, Error, MadeAs, Natural,

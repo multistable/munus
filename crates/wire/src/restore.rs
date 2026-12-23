@@ -4,16 +4,15 @@
 //! Nothing keeps a plan. `--plan` prints its digest; `--apply` makes the plan again, of the store
 //! and the copy as they are then, and restores only where the two digests are equal, so that a
 //! store that took an act, or a copy written again, since the plan is never put back unseen. The
-//! form holds what the apply would replace and with what: the storage and its place, the copy's
-//! bytes by their SHA-256, and the store as it stands, by its era and each space's head. The
-//! anchor is not in it. Its numbers are written as decimal strings, as a head's revision runs to
+//! form holds the storage and its place, the copy's bytes by their SHA-256, and the store by its
+//! era and its heads, which every act moves. The anchor is not in it. Its numbers are written as decimal strings, as a head's revision runs to
 //! 2^63, past what a JSON number holds exactly.
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::ledger::digest;
-use crate::{Digest, Error, Natural, Text};
+use crate::{Digest, Error, Natural, Refusal, Text};
 
 /// What a restore's plan covers, its form: the storage it puts the copy back in and where, the
 /// copy, and the store it replaces as it stands; so that a plan made again of anything else has
@@ -153,7 +152,8 @@ impl RestorePlan {
     }
 
     /// Returns the form, replacing the store that stands at the era `era` with the heads `heads`,
-    /// which it holds in the order of their spaces, whatever order they are given in.
+    /// one head for each space, which it holds in the order of their spaces, whatever order they
+    /// are given in.
     #[must_use]
     pub fn standing(mut self, era: Natural, mut heads: Vec<RestoreHead>) -> Self {
         heads.sort_by(|one, other| one.space.as_str().cmp(other.space.as_str()));
@@ -161,12 +161,41 @@ impl RestorePlan {
         self
     }
 
+    /// Returns the refusal of an apply that names `planned`, where this plan, made again of the
+    /// store and the copy as they are now, is another: `restore_moved`, with this plan's digest as
+    /// `now` and its store, as the form writes it, as `store`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotHashable`] where its form cannot be written, which a form of texts never meets.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Code, Digest, Natural, RestoreHead, RestorePlace, RestorePlan, Text};
+    ///
+    /// let head = RestoreHead::new(Text::new("dev")?, Natural::from(1), Natural::from(6));
+    /// let place = RestorePlace::Directory(Text::new("/var/lib/munus")?);
+    /// let now = RestorePlan::new(place, [0; 32]).standing(Natural::from(0), vec![head]);
+    /// let planned = Digest::new(&format!("sha256:{}", "0".repeat(64)))?;
+    /// let refusal = now.moved(&planned)?;
+    /// assert_eq!(refusal.code(), Code::Generic);
+    /// assert_eq!(refusal.details()["now"], now.digest()?.as_str());
+    /// assert_eq!(refusal.details()["store"]["heads"][0]["revision"], "6");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    pub fn moved(&self, planned: &Digest<Self>) -> Result<Refusal, Error> {
+        let now = self.digest()?;
+        let (planned, now) = (Text::new(planned.as_str())?, Text::new(now.as_str())?);
+        Ok(Refusal::restore_moved(&planned, &now, self.store()?))
+    }
+
     /// Returns the store as its form writes it: `stands`, and where it stands its era and its heads.
     ///
     /// # Errors
     ///
     /// [`Error::NotHashable`] where it cannot be written, which a form of texts never meets.
-    pub fn store(&self) -> Result<Value, Error> {
+    pub(crate) fn store(&self) -> Result<Value, Error> {
         serde_json::to_value(self.store_form()).map_err(|_| Error::NotHashable)
     }
 
