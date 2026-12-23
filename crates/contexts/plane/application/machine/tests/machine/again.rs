@@ -363,8 +363,10 @@ fn a_store_restored_under_another_era_stops_as_not_built() {
     let seen = world.read("bo", agent("bo"), Thing::Seat(agent("bo")));
 
     let stopped = Failed::NotBuilt(
-        "the store reads at the era 5, and the anchor holds 0: the space was restored under this \
-         machine, which serves it no more: restart it, and its start records the restore"
+        "the store reads at the era 5, the space at the generation 1, and the anchor holds the \
+         era 0 and the generation 1: the store was restored or put back under this machine, which \
+         serves it no more: restart it, and its start records a restore owed, or refuses a store \
+         at an era before the anchor's"
             .to_owned(),
     );
     assert_eq!(sent, Err(stopped.clone()));

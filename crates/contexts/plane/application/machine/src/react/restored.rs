@@ -179,7 +179,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     async fn reaction(&self, writing: &Writing<'_>, restored: &Restored) -> Result<Bookmark, Halt> {
         let now = self.store.time().await?;
         let owner = &self.setting.owner;
-        match (self.converse::<Restore>(restored, owner, &UNASSERTED, now)).await? {
+        let mut asking = self.asking(owner, &UNASSERTED, now).await?;
+        // The reaction alone reads a head behind the anchor's generation: the one the restore left.
+        asking.generation = None;
+        match (self.converse_over::<Restore>(restored, asking)).await? {
             Conversed::Gave {
                 output,
                 mut asking,

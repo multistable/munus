@@ -214,6 +214,71 @@ fn a_start_ended_at_any_of_its_writes_leaves_the_restore_recorded_once() {
     }
 }
 
+/// A machine that ran through a restore with no reservation serves no act once a start moved the
+/// anchor, though that start's commit was lost; the next start records the restore once.
+///
+/// Scenario: a seated space; a machine starts on it, finds it standing, and makes no act, so it
+/// holds nothing of the anchor; the space is backed up, ana sends bo two messages, and the copy is
+/// restored through the port under the era 1; a new start moves the anchor and its commit is never
+/// made; then the first machine admits ana's send to bo; then a third start.
+///
+/// Expected behavior:
+/// - the new start fails, unsure;
+/// - the first machine's act stops as not built, naming the store's era 1 and generation 1, and
+///   the anchor's era 1 and generation 2;
+/// - the third start records the restore;
+/// - the ledger holds the copy's three entries, the restore's at generation 2, and the end of each
+///   hold: no entry at generation 1 past the copy.
+#[test]
+fn a_machine_running_through_a_restore_serves_no_act_once_a_start_moved_the_anchor() {
+    let mut world = seated("running through");
+    let running = world.restarted();
+    let standing = answered(running.restored());
+    let backup = world.backed_up();
+    for content in ["status?", "and now?"] {
+        let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), content));
+        assert!(matches!(sent, Ok(Admission::Landed { .. })), "{sent:?}");
+    }
+    world.put_back(backup, 1);
+    let start = world.restarted();
+    start.store().inner().arm(Lost::BeforeTheCommit);
+
+    let ended = answered(start.restored());
+    let act = made(
+        "ana",
+        Some(agent("ana")),
+        "act-running-1",
+        send(agent("bo"), "from the running machine"),
+    );
+    let sent = answered(running.admit(&principal("ana"), &act, b"content"));
+    let again = answered(world.restarted().restored());
+    let ledger = world.ledger();
+
+    assert_eq!(standing, Ok(Found::Standing));
+    assert_eq!(ended, Err(Failed::Unsure(Error::Unavailable)));
+    assert_eq!(
+        sent,
+        Err(Failed::NotBuilt(
+            "the store reads at the era 1, the space at the generation 1, and the anchor holds \
+             the era 1 and the generation 2: the store was restored or put back under this \
+             machine, which serves it no more: restart it, and its start records a restore owed, \
+             or refuses a store at an era before the anchor's"
+                .to_owned()
+        ))
+    );
+    assert!(matches!(again, Ok(Found::Reacted { .. })), "{again:?}");
+    let places: Vec<(u64, u64)> = (ledger.iter())
+        .map(|entry| (entry.generation.0, entry.revision.0))
+        .collect();
+    assert_eq!(places.len(), 3 + 1 + 2, "{places:?}");
+    assert_eq!(places[..3], [(1, 1), (1, 2), (1, 3)]);
+    assert!(
+        places[3..].iter().all(|(generation, _)| *generation == 2),
+        "{places:?}"
+    );
+    assert_eq!(restores(&ledger).len(), 1);
+}
+
 /// A start with nothing owed writes nothing: after a clean stop, inside a block the anchor
 /// reserved, and beside an anchor that issued exactly the head's revision.
 ///
