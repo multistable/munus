@@ -41,14 +41,15 @@ pub fn spelt<T: serde::Serialize>(open: &Open<T>) -> String {
 /// with its content, one that names a seat as its capacity and the generation
 /// it read, a `witness` under a grant, a `take` under a capacity of a key this
 /// version does not know, an act of a word this version does not know, whose
-/// content is `null`, an `attend` made as a seat whose text is `owner`, and two
-/// made under a hold, one of them naming its incarnation;
+/// content is `null`, an `attend` made as a seat whose text is `owner`, two
+/// made under a hold, one of them naming its incarnation, and a redrive, an
+/// `assign` of a task, made as a seat under its hold at its incarnation;
 /// each but the `rule` made as a seat (§7, §2, §1.1).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - what the acts are made as is, in order, a seat, the owner, and a seat for
-///   each of the eight others, the seat `owner` among them;
+///   each of the nine others, the seat `owner` among them;
 /// - the lines hold a capacity of each form, a seat, a grant and one of a key
 ///   this version does not know;
 /// - they hold a generation, a content, and an act of a word this version does
@@ -67,7 +68,8 @@ fn every_valid_act_is_written_back_byte_for_byte_and_each_form_is_there() {
     assert_eq!(
         made_as,
         [
-            "seat", "owner", "seat", "seat", "seat", "seat", "seat", "seat", "seat", "seat"
+            "seat", "owner", "seat", "seat", "seat", "seat", "seat", "seat", "seat", "seat",
+            "seat"
         ]
     );
     let capacities: Vec<&str> = acts
