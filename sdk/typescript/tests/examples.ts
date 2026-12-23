@@ -14,7 +14,7 @@ function of<T>(): <V extends T>(value: V) => V {
   return (value) => value;
 }
 
-// act: 10 valid and 2 newer example(s).
+// act: 11 valid and 2 newer example(s).
 ({"id":"a1","act":"attend","as":{"seat":"agent/bo"},"declared":[]}) satisfies Wire.act.Act;
 ({"id":"o1","act":"rule","as":"owner","declared":["agent"]}) satisfies Wire.act.Act;
 ({"id":"a1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",["deadline","1209600"]],"content":"A quote, please."}) satisfies Wire.act.Act;
@@ -25,6 +25,7 @@ function of<T>(): <V extends T>(value: V) => V {
 ({"id":"a6","act":"attend","as":{"seat":"owner"},"declared":[]}) satisfies Wire.act.Act;
 ({"id":"a7","act":"answer","as":{"seat":"agent/bo"},"declared":[["task","task-1"]],"content":"ready","under":{"hold":"hold-1","incarnation":"2"}}) satisfies Wire.act.Act;
 ({"id":"a8","act":"release","as":{"seat":"agent/bo"},"declared":[["task","task-1"]],"under":{"hold":"hold-1"}}) satisfies Wire.act.Act;
+({"id":"a9","act":"assign","as":{"seat":"agent/ana"},"declared":[["task","task-1"]],"under":{"hold":"hold-1","incarnation":"2"}}) satisfies Wire.act.Act;
 of<Wire.act.Act>()({"id":"a1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",["deadline","1209600"]],"content":"A quote, please.","note":"a later field"});
 of<Wire.act.Act>()({"id":"a1","act":"attend","as":{"seat":"agent/bo"},"declared":[],"expires":"86400"});
 
