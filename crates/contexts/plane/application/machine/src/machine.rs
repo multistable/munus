@@ -13,6 +13,7 @@ use kernel::shape::ask::{Held, Reacted, Stop, Verdict};
 use kernel::shape::ledger::{Bookmark, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
+use wire::{ActName, Content, Digest, Reason};
 
 mod block;
 pub(crate) mod follower;
@@ -127,11 +128,11 @@ impl<S, A> Machine<S, A> {
     }
 
     /// Returns the same machine, which tells `tell` each act it refuses, once, as it answers it
-    /// ([`Machine::act`](crate::Machine::act)): where the plane refused it, or the host's charter
+    /// ([`Machine::act`]): where the plane refused it, or the host's charter
     /// or lines did; never an act it does not read, a refusal whose reason is not the registry's,
     /// a signal or a read.
     #[must_use]
-    pub fn refusing(mut self, tell: impl Fn(crate::Refused) + Send + Sync + 'static) -> Self {
+    pub fn refusing(mut self, tell: impl Fn(Refused) + Send + Sync + 'static) -> Self {
         self.refusals = Refusals(Some(Arc::new(tell)));
         self
     }
@@ -358,13 +359,27 @@ impl std::fmt::Debug for Ringer {
     }
 }
 
+/// An act the plane refused, as a host's log may say it: what its caller was answered, but its
+/// words. Its code and who can clear it are its reason's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refused {
+    /// The word of the act.
+    pub act: ActName,
+    /// The digest of its id, as of a content that is the id's text: its caller chose the id.
+    pub id: Digest<Content>,
+    /// The role of the seat it was made as, `owner` for the space's owner.
+    pub made_as: String,
+    /// The reason it was refused for.
+    pub reason: Reason,
+}
+
 /// What a machine tells each act it refuses, where its host gave it one.
 #[derive(Clone, Default)]
-pub(crate) struct Refusals(pub(crate) Option<Arc<dyn Fn(crate::Refused) + Send + Sync>>);
+pub(crate) struct Refusals(pub(crate) Option<Arc<dyn Fn(Refused) + Send + Sync>>);
 
 impl Refusals {
     /// Tells `refused`, where there is one to tell.
-    pub(crate) fn tell(&self, refused: crate::Refused) {
+    pub(crate) fn tell(&self, refused: Refused) {
         if let Some(tell) = &self.0 {
             tell(refused);
         }

@@ -62,12 +62,11 @@ pub mod wait;
 pub use identity::{
     Check, Development, Identified, Identifying, Identity, Presented, Unidentified,
 };
-pub use machine::{Admission, BLOCK, Failed, Machine, Pass, Setting, Standing};
+pub use machine::{Admission, BLOCK, Failed, Machine, Pass, Refused, Setting, Standing};
 pub use project::{Shown, Told};
 pub use react::Found;
 pub use ring::{Called, Rung, Unreplied};
 pub use speak::{
-    Acted, Awaited, Heard, Landed, Naming, Refused, SentTask, Speak, TaskEnded, TaskWithMessages,
-    TasksSent,
+    Acted, Awaited, Heard, Landed, Naming, SentTask, Speak, TaskEnded, TaskWithMessages, TasksSent,
 };
 pub use wait::Waited;

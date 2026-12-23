@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An entry of the ledger as a host's log may say it ([`Landed`]): the word of its act, its place,
 //! the roles of the seats it names, the task it is on, the ids of what it opened and of each task
-//! it ended, and how; and an act the plane refused ([`Refused`]): its word, its id, the role it was
-//! made as and the reason it was refused for.
+//! it ended, and how; and an act the plane refused, as [`Refused`] holds it: its word, its id, the
+//! role it was made as and the reason it was refused for.
 //!
 //! It holds no word that a caller chose but a role's name: never a seat's key, a principal's name,
 //! a text, a token or a field's value. An entry's own id is its author's client's to choose, so it
@@ -21,10 +21,10 @@ use kernel::shape::parties::{Author, Party};
 use kernel::shape::saying::Message;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Closed;
-use wire::{ActName, Content, Detail, Digest, Ending, Open, Reason, Refusal};
+use wire::{ActName, Content, Detail, Digest, Ending, Open, Refusal};
 
 use super::reads;
-use crate::machine::Failed;
+use crate::machine::{Failed, Refused};
 
 /// An entry of the ledger, an act's or a reaction of the plane's, as a host's log may say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,20 +49,6 @@ pub struct Landed {
     pub opened: Vec<String>,
     /// Each task it ended, in the order it names them.
     pub ended: Vec<TaskEnded>,
-}
-
-/// An act the plane refused, as a host's log may say it: what its caller was answered, but its
-/// words. Its code and who can clear it are its reason's.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Refused {
-    /// The word of the act.
-    pub act: ActName,
-    /// The digest of its id, as of a content that is the id's text: its caller chose the id.
-    pub id: Digest<Content>,
-    /// The role of the seat it was made as, `owner` for the space's owner.
-    pub made_as: String,
-    /// The reason it was refused for.
-    pub reason: Reason,
 }
 
 /// Returns `act`, read as `made`, which the plane refused as `refusal`, as a host's log may say
