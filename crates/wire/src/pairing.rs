@@ -5,13 +5,18 @@
 //! them, as one `if`/`then` clause for each reason, so that the two hold one
 //! rule. A key that the reason does not declare is accepted: a later version
 //! may add one. Who can clear it, `answers`, is never refused: a line keeps
-//! the member it carries, one a later version moved or added among them, and a
-//! known reason whose line carries none, as an older writer's, gives its own.
+//! the member it carries, one a later version moved or added among them; what
+//! it holds there that is no member's name, `null`, a number, an object, a list
+//! or a text spelt otherwise, it reads as none; and a known reason whose line
+//! carries none, as an older writer's, gives its own.
 //! The schema describes that field once,
 //! with its three members, and pairs no reason with one, since a clause is
 //! fixed when its reason is added: the registry names each reason's member.
 
+use std::borrow::Cow;
+
 use schemars::Schema;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value, json};
 
 use crate::{Answers, Code, Open, Reason};
@@ -41,6 +46,24 @@ pub(crate) fn answered(
         Open::Known(reason) => carried.or(Some(Open::Known(reason.answers()))),
         Open::Unknown(_) => carried,
     }
+}
+
+/// Reads who can clear a refusal as a line carries it: a member's name, a later one kept as its
+/// text. Whatever else the line holds as `answers`, `null`, a number, an object, a list or a text
+/// that is no name, reads as none carried, so that [`answered`] gives a known reason's own member
+/// and a refusal is never refused for its member. A writer writes only a member.
+pub(crate) fn carried<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Open<Answers>>, D::Error> {
+    let value = Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+/// Reads who can clear a refusal as [`carried`] does, for a line that may borrow what it writes.
+pub(crate) fn carried_cow<'de, 'a, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Cow<'a, Open<Answers>>>, D::Error> {
+    carried(deserializer).map(|member| member.map(Cow::Owned))
 }
 
 /// Says why a refusal's details cannot travel with its reason: each key that

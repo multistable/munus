@@ -361,74 +361,92 @@ result:
       -
         code: usage
         reason: unknown_option
+        answers: caller
         fix: Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.
       -
         code: usage
         reason: invalid_value
+        answers: caller
         fix: Give the option a value of the type that the command's `--help` states for it.
       -
         code: usage
         reason: invalid_usage
+        answers: caller
         fix: Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words; give a long list in a file with `send --to-file`.
       -
         code: generic
         reason: data_unusable
+        answers: operator
         fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes.
       -
         code: generic
         reason: settings_refused
+        answers: operator
         fix: Give the start up, and tell the person who runs the server which setting is refused and the change its details name; `munus config show` gives each setting and where its value came from.
       -
         code: generic
         reason: port_taken
+        answers: operator
         fix: Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives.
       -
         code: generic
         reason: volume_full
+        answers: operator
         fix: Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume.
       -
         code: generic
         reason: store_unopened
-        fix: Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy.
+        answers: operator
+        fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served.
       -
         code: generic
         reason: store_ahead
+        answers: operator
         fix: Leave this store as it is: start the release that wrote it again, the only way when the anchor is ahead; or put back the store from a copy taken before the upgrade with the server stopped, keeping the anchor.
       -
         code: generic
         reason: store_untrusted
+        answers: operator
         fix: Address the store as `postgresql://…?sslmode=verify-full&sslrootcert=<bundle>`, `<bundle>` the server's CA certificates; if still refused, give the start up and tell the person who runs the database: the server must speak TLS, with an in-date certificate naming the host.
       -
         code: generic
         reason: schema_unmigrated
+        answers: operator
         fix: Run `munus migrate` with the same settings, `--plan` first to see what it would do, then start again: it makes the store's tables, or moves them forward, under a lock, and changes nothing else.
       -
         code: generic
         reason: database_refused
+        answers: operator
         fix: Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.
       -
         code: generic
         reason: anchor_unmatched
-        fix: Name in `store.data` the directory that kept this store's anchor. Where it is lost, `munus backup` the store, then `munus restore` the copy, which makes the anchor; or begin anew with an empty schema and `munus migrate`.
+        answers: operator
+        fix: Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.
       -
         code: generic
         reason: charter_refused
+        answers: operator
         fix: Change the role in `charter.roles` to one the store's role can become, as `scope = "key"` for a role that stands with that scope, and start again; or start on a store that never declared the role.
       -
         code: generic
         reason: limit_refused
+        answers: operator
         fix: Change the line in `charter.limits` to a line of §6.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.
       -
         code: generic
         reason: internal_error
+        answers: operator
         fix: Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log.
       -
         code: transient
         reason: timed_out
+        answers: caller
         fix: Run the same command again: the next actions give it, as it was called.
       -
         code: usage
         reason: invalid_setting
+        answers: caller
         fix: Set the setting to one of the values that `expected` gives, or unset it.
     timeout_seconds: 5
 next:
