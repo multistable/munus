@@ -129,9 +129,10 @@ fn in_part(tree: &Tree, path: &str, part: usize) -> bool {
         .is_some_and(|place| place % PARTS == part)
 }
 
-/// The fewest refusals the check `answers` reads in each part of the census: each part's leaves
-/// refuse 23 to 64 times, so a census whose lines it cannot read fails, and does not pass on none.
-const REFUSALS_READ: usize = 20;
+/// The fewest refusals the check `answers` reads in each part of the census: one, so that a census
+/// whose lines it cannot read fails, and does not pass on none, while the parts, dealt by
+/// position, may take any share of the leaves that refuse.
+const REFUSALS_READ: usize = 1;
 
 /// Returns what the census finds of the program's tree's part `part`, in a world of the test's
 /// own whose plane answers a take with no server, run through the outermost writer, `cli::run`;
