@@ -76,16 +76,21 @@ fn effect_fails_a_destructive_leaf_whose_parameters_do_not_hold_its_plan_form() 
 /// destructive leaf, `--apply` takes a value by [`valued`] exactly when the reader gives `apply`
 /// the value of `--apply=<digest>`.
 ///
-/// Scenario: the four leaves of [`DESTRUCTIVE`], each read on the line `munus <path>
-/// --apply=0f1e`.
+/// Scenario: the four leaves of [`DESTRUCTIVE`], and `closed`, whose `[--apply]` closes its
+/// group before a word `<apply>`; each read on the line `munus <path> --apply=0f1e`.
 ///
 /// Expected behavior:
 /// - on `wipe`, both say `--apply` takes a value, and the reader gives `apply` the digest;
-/// - on `drop`, `shown` and `flagged`, neither does, and the reader refuses the line.
+/// - on `drop`, `shown`, `flagged` and `closed`, neither does, and the reader refuses the line.
 #[test]
 fn the_census_and_the_reader_agree_on_which_apply_takes_a_value() -> Result<(), Failed> {
     let mut agreed = Vec::new();
-    for (path, options, _) in DESTRUCTIVE {
+    let closed = ("closed", "[--plan] [--apply] <apply>");
+    for (path, options) in DESTRUCTIVE
+        .map(|(path, options, _)| (path, options))
+        .into_iter()
+        .chain([closed])
+    {
         let tree = changed(path, fine, |leaf| destructive(leaf, path, options))?;
         let leaf = tree
             .command(path)
