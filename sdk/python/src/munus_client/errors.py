@@ -26,12 +26,18 @@ class Refused(MunusError):
     """The plane refused the call: the problem it answered, field by field.
 
     `reason` names the refusal and `code` its class, which a program branches on; `details` holds
-    its facts by name; `fix` says what to do; `rule` names the guard that refused, where one did.
-    The class of a refusal is the subclass named for its reason, where the registry knows it.
+    its facts by name; `fix` says what to do; `answers` says who can clear it, `caller`, `owner` or
+    `operator`; `rule` names the guard that refused, where one did. The class of a refusal is the
+    subclass named for its reason, where the registry knows it.
     """
 
     #: The reason this class is raised for; none for a reason the registry does not know.
     reason: str | None = None
+
+    #: Who can clear a refusal: the member the problem carries, one a later version adds kept as
+    #: its text; where it carries none, the member of the class's reason, and none for a reason the
+    #: registry does not know.
+    answers: str | None = None
 
     #: The receipt of an act the plane recorded though it refuses what the act asked, as an apply
     #: whose plan's pass failed (`Client.apply`); none for an act it did not record.
@@ -45,6 +51,8 @@ class Refused(MunusError):
         self.message: str = problem.get("title", "")
         self.details: dict[str, Any] = problem.get("details", {})
         self.fix: str = problem.get("fix", "")
+        carried = problem.get("answers")
+        self.answers = carried if isinstance(carried, str) else type(self).answers
         self.rule: str | None = problem.get("rule")
         self.page: str = problem.get("type", "")
         super().__init__(f"{self.reason}: {self.message} {self.fix}")
