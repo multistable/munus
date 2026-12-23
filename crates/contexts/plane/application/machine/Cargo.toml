@@ -6,7 +6,7 @@ name = "munus-machine"
 description = "The machine: what admits an act and makes a read through a store, deciding nothing but `chartered`, the one refusal it takes from the host's settings, and how it spells an entry and a fact as bytes."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.8"
+version = "0.0.9"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
