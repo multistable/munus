@@ -34,7 +34,7 @@ Every form of entry the model makes is in this table (generated from the referen
 | `apply default` | the plane | nothing | set | the plane |
 | `ask` | a party | `add` | set | a party at its agent's seat |
 | `ask` | a party | to, [turn, …] | none | a party at its agent's seat |
-| `assign` | a party | `redrive` | task | the scope's owner |
+| `assign` | a party | `redrive` | task | a party at its agent's seat; the scope's owner |
 | `assign` | a party | role, region, principal | none | a party at its agent's seat; the scope's owner |
 | `attend` | a party | turn | none | a party at its agent's seat |
 | `cancel` | a party | ending | message, set | a party at its agent's seat |
@@ -564,7 +564,7 @@ For an act by principal `p`, as seat `a`, in capacity `c`:
 **Which refusal.** Admission stops at the first check that refuses, and returns that refusal alone. The checks come in the order of these steps: the id (step 2); the seat the act is made as, and then any lookup the act needs, an address, a name or a capacity (steps 3 and 5); then the rest of step 5. For an act that opens a task, the grammar's own checks then come in this order: the act's shape, in this order (for a selection, what it is about, its repeated seats, then its size, then any copies other than one that it states; for a send to one seat, its copies; then its line, over a single copy before its number); its parent and its turn, by §10's table in its order, the hold of its parent where it states a budget, and hops last; the guards on messages, repeats, the rate, the burst and the limit for a pair, in that order; the caps on open tasks and the shares, address by address, each cap before its share; and its budget (§1.5). A joined message opens no task (§4.3), and its own checks come in this order: after its lookups, the copies other than one or the line it states; then the guards on messages that count it; then any budget it states (§1.5). A charter's lines follow the grammar's, slowest layer first. A plan of a send is refused at its first refusal among the checks made when it is made, in the same order: its seat, its capacity, its parent and turn as above, hops included, the guards on messages and its budget; its addresses' lookups, its shape and the caps are made at its pass; a plan of a change to a rule refuses nothing for what it finds, and its answer lists every finding, in the order of the layers and of the clauses within each. Otherwise, if any gates, the act is gated, and waits for all of them. A breach in `log` is recorded only where the act is admitted or gated. A take is decided the same way however it lands: by a reply at a door, by an explicit `take`, or by an act on a task that was handed. Each first checks the seat it is made as, a reply being made as the seat its door is on, before anything is brought up to date; and each checks that seat again at its decision, once what fell due on its way is recorded, before the checks of the task or of the seat it takes.
 6. **Commit.** In one serialisable step: the entry, the facts, the measures and the heads. Answer `ok` only when the entry will survive a failover.
 
-**Whose before what.** A refusal is a function of the act and of what its author may read (§8.3). For each fact the act names, whose it is comes before what state it is in: a fact its author may not read is refused as one it is not party to, whether or not it exists. A take names a seat or a task by its form (§1.1), so a take of a task that names none is refused as a take of a task its author is no party to. A witness names a gated act or a task by its form (§1.1), so one naming an id that names nothing is refused, by the form it names, as an approval of a gated act its author may not see (§5) or as a record over a task it may not see. So too a message about a fact its sender may not see, a thread or another, is refused as one about an id that names no fact (§4.3), and an answer naming a set its author may not see as an answer of a task it may not read (§4.7). There is no exception. A meter's recorder may record a cost on every task, so it sees every task (§8.3), and its cost naming an id that names no task is a lookup that missed (`no_such_fact`, §1.5); an `assign` naming a task its author may not see is answered as one naming a name that is no role (`undeclared`), as an id that names nothing is. A take refused `full` is none: it names the holders of the place it would take (step 5), and who holds a seat is told as its role's `listed` says (§3.2), each of whose defaults tells at least a party whose take collides with the hold, which a take refused `full` is; so its author is told only what it may read.
+**Whose before what.** A refusal is a function of the act and of what its author may read (§8.3). For each fact the act names, whose it is comes before what state it is in: a fact its author may not read is refused as one it is not party to, whether or not it exists. A take names a seat or a task by its form (§1.1), so a take of a task that names none is refused as a take of a task its author is no party to. A witness names a gated act or a task by its form (§1.1), so one naming an id that names nothing is refused, by the form it names, as an approval of a gated act its author may not see (§5) or as a record over a task it may not see. So too a message about a fact its sender may not see, a thread or another, is refused as one about an id that names no fact (§4.3), and an answer naming a set its author may not see as an answer of a task it may not read (§4.7). There is no exception. A meter's recorder may record a cost on every task, so it sees every task (§8.3), and its cost naming an id that names no task is a lookup that missed (`no_such_fact`, §1.5); an `assign` names a task by its form, the task alone and no taker (§4.5), so one naming a task its author may not see is refused as a lookup that missed (`no_such_fact`), as one naming an id that names nothing is. A take refused `full` is none: it names the holders of the place it would take (step 5), and who holds a seat is told as its role's `listed` says (§3.2), each of whose defaults tells at least a party whose take collides with the hold, which a take refused `full` is; so its author is told only what it may read.
 
 What a refused act commits follows the same law: it depends only on what its author may see. A refused act records what fell due on its author's own facts: the holds of its own chain; for a take, the holds of the place it would take that are held as exactly what the take is made as, the seat it names or, where it names none, its principal; and the tasks their ends give back. It records nothing of what it acts on: not a task's end past its deadline, not a set's close, not a gated act's expiry, not the end of another's hold of a place it would take. A hold of another seat of the same principal is another's: an act is made as the seat it names. Even an entry its author may not read moves the ledger by a fact it may not see; what fell due on what an act acts on is the plane's own step to record, as it would be anyway (§8.2).
 
@@ -933,29 +933,30 @@ Each word has one meaning in this text. Words that a section defines where it fi
 
 | Served | As | Vectors that hold it | Of them, pass against the kernel | Of them, pass through the machine |
 |---|---|---|---|---|
-| `rule` | act | 2926 | 1506 | 215 |
-| `take` | act | 2928 | 1508 | 216 |
-| `send` | act | 2474 | 1323 | 165 |
+| `rule` | act | 2933 | 1507 | 215 |
+| `take` | act | 2935 | 1509 | 216 |
+| `send` | act | 2479 | 1324 | 165 |
 | `apply` | act | 85 | 55 | 18 |
 | `answer` | act | 401 | 328 | 10 |
 | `attend` | act | 233 | 60 | 0 |
 | `cancel` | act | 224 | 194 | 11 |
-| `release` | act | 440 | 339 | 6 |
+| `release` | act | 445 | 339 | 6 |
 | `report` | act | 319 | 269 | 11 |
 | `refuse` | act | 72 | 57 | 6 |
+| `assign` | act | 48 | 26 | 0 |
 | `pull` | signal | 669 | 421 | 0 |
 | `cursor` | signal | 370 | 195 | 0 |
 | `door` | a registration's door | 126 | 80 | 28 |
 | `card` | a registration's card | 112 | 70 | 31 |
-| `task` | read | 1880 | 1160 | 146 |
-| `message` | read | 1883 | 1160 | 146 |
-| `seat` | read | 2927 | 1507 | 215 |
-| `head` | read | 2275 | 1200 | 146 |
-| `hold` | read | 2927 | 1507 | 215 |
+| `task` | read | 1885 | 1161 | 146 |
+| `message` | read | 1888 | 1161 | 146 |
+| `seat` | read | 2934 | 1508 | 215 |
+| `head` | read | 2280 | 1201 | 146 |
+| `hold` | read | 2934 | 1508 | 215 |
 | `card` | read | 0 | 0 | 0 |
 | `gated` | read | 756 | 80 | 6 |
 | `door` | read | 119 | 73 | 28 |
-| every vector | | 2928 | 1508 | 216 |
+| every vector | | 2935 | 1509 | 216 |
 
 A wait (§1.3) is served too; the kit has no step for one, so no vector holds it.
 
