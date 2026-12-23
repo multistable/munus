@@ -293,7 +293,7 @@ impl Postgres {
     }
 
     /// Returns the one row, or none, that a statement of the template given answers.
-    async fn row(
+    pub(crate) async fn row(
         &self,
         template: &str,
         parameters: &[(&(dyn ToSql + Sync), Type)],

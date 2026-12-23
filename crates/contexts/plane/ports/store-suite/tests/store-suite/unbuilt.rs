@@ -10,14 +10,16 @@ use std::collections::VecDeque;
 use std::future::ready as answer;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
+use kernel::shape::ledger::{
+    Bookmark, Grouped, Id, Measure, Name, Revision, Signal, Space, Time, Window,
+};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use munus_store_suite::Factory;
 use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
-    Advance, Anchor, Anchored, Begun, Beside, By, Capability, Checkpoint, Commit, Contents,
+    Advance, Anchor, Anchored, Backed, Begun, Beside, By, Capability, Checkpoint, Commit, Contents,
     Counted, Courier, Due, Era, Error, Feed, Followers, Keep, Kept, Ledger, Operator, Read,
     SeatHead, Sink, Step, Store, Summed, Supply, Turn, TurnBy, Turns, Work,
 };
@@ -375,6 +377,17 @@ impl Operator for Nothing {
         _: Era,
     ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>> + Send {
         self.not_built("import")
+    }
+
+    fn backed<S: Supply + Send>(
+        &self,
+        _: &mut S,
+    ) -> impl Future<Output = Result<Backed, Error>> + Send {
+        self.not_built("backed")
+    }
+
+    fn past(&self, _: &Space, _: Revision) -> impl Future<Output = Result<u64, Error>> + Send {
+        self.not_built("past")
     }
 }
 

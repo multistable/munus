@@ -15,17 +15,22 @@
 //! | `export` | an export and an import, the era after an import, an import refused, an export beside a writer |
 //! | `kept` | what takes no revision across a restore and across an export and an import, a signal decided at a place a restore lost |
 //! | `anchored` | a lost place restored into a new one, past the anchor's highest revision issued |
+//! | `read` | a backup read without its restore, the counts of made ids it brings, and the entries a restore would lose |
 //!
 //! What a store holds, as the clauses read it, includes the sum of the workload's measure and,
 //! from `covered`, a read by overlap of each kind of region.
 
 pub(crate) mod bytes;
+mod copies;
 
-use bytes::{Given, Kept, Overlap};
+use bytes::Kept;
+use copies::{Taken, taken_beside_a_writer};
+pub(crate) use copies::{backup, export, import, restore};
 mod anchored;
 mod covered;
 mod export;
 mod kept;
+mod read;
 mod restore;
 
 pub use anchored::a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued;
@@ -40,6 +45,11 @@ pub use kept::{
     a_signal_decided_at_a_place_a_restore_lost_moves_no_due_time,
     an_export_and_an_import_carry_what_takes_no_revision_but_never_take_a_count_back,
 };
+pub use read::{
+    a_backup_is_read_without_its_restore_at_the_heads_and_the_time_it_holds,
+    each_count_is_the_highest_made_id_of_its_kind,
+    the_entries_past_a_revision_are_counted_as_a_restore_there_would_lose_them,
+};
 pub use restore::{
     a_backup_is_at_one_revision_beside_a_writer,
     a_restore_of_an_era_not_after_the_store_s_is_refused_and_puts_nothing_back,
@@ -48,15 +58,13 @@ pub use restore::{
     what_the_sink_or_the_supply_answers_stops_a_backup_or_a_restore,
 };
 
-use std::sync::Arc;
-
-use kernel::shape::ledger::{Bookmark, Space, Time, Window};
-use store::{Beside, By, Capability, Courier, Era, Followers, Ledger, Operator, Sink, Store};
+use kernel::shape::ledger::{Space, Time, Window};
+use store::{Beside, By, Capability, Courier, Era, Followers, Ledger, Operator, Store};
 
 use crate::calls::{fed_whole, head, opened, read, steps};
 use crate::factory::{answered, fresh};
 use crate::fixture::{grouped, measure, party, space};
-use crate::judge::{self, Held};
+use crate::judge::Held;
 use crate::{Broken, Factory, Ran, Run};
 
 /// Names each clause of the operator, as its function is named.
@@ -66,7 +74,7 @@ use crate::{Broken, Factory, Ran, Run};
 /// ```
 /// use munus_store_suite::operator::Clause;
 ///
-/// assert_eq!(Clause::ALL.len(), 13);
+/// assert_eq!(Clause::ALL.len(), 16);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -96,6 +104,12 @@ pub enum Clause {
     ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime,
     /// [`a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued`].
     ALostPlaceRestoredIntoANewOneGoesOnPastTheHighestRevisionIssued,
+    /// [`a_backup_is_read_without_its_restore_at_the_heads_and_the_time_it_holds`].
+    ABackupIsReadWithoutItsRestoreAtTheHeadsAndTheTimeItHolds,
+    /// [`each_count_is_the_highest_made_id_of_its_kind`].
+    EachCountIsTheHighestMadeIdOfItsKind,
+    /// [`the_entries_past_a_revision_are_counted_as_a_restore_there_would_lose_them`].
+    TheEntriesPastARevisionAreCountedAsARestoreThereWouldLoseThem,
 }
 
 impl Clause {
@@ -114,6 +128,9 @@ impl Clause {
         Self::AnExportAndAnImportCarryWhatTakesNoRevisionButNeverTakeACountBack,
         Self::ASignalDecidedAtAPlaceARestoreLostMovesNoDueTime,
         Self::ALostPlaceRestoredIntoANewOneGoesOnPastTheHighestRevisionIssued,
+        Self::ABackupIsReadWithoutItsRestoreAtTheHeadsAndTheTimeItHolds,
+        Self::EachCountIsTheHighestMadeIdOfItsKind,
+        Self::TheEntriesPastARevisionAreCountedAsARestoreThereWouldLoseThem,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -158,6 +175,15 @@ impl Clause {
             }
             Self::ALostPlaceRestoredIntoANewOneGoesOnPastTheHighestRevisionIssued => {
                 "a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued"
+            }
+            Self::ABackupIsReadWithoutItsRestoreAtTheHeadsAndTheTimeItHolds => {
+                "a_backup_is_read_without_its_restore_at_the_heads_and_the_time_it_holds"
+            }
+            Self::EachCountIsTheHighestMadeIdOfItsKind => {
+                "each_count_is_the_highest_made_id_of_its_kind"
+            }
+            Self::TheEntriesPastARevisionAreCountedAsARestoreThereWouldLoseThem => {
+                "the_entries_past_a_revision_are_counted_as_a_restore_there_would_lose_them"
             }
         }
     }
@@ -219,6 +245,20 @@ impl Clause {
                 "a place lost after its backup and restored into a new one goes on at the next \
                  generation past the highest revision issued, which the plane keeps in its anchor \
                  (§1.1)"
+            }
+            Self::ABackupIsReadWithoutItsRestoreAtTheHeadsAndTheTimeItHolds => {
+                "a backup read without its restore gives the heads the backup gave and the store's \
+                 time when it was taken, reads alike however its bytes are cut, refuses bytes \
+                 that are no backup, and changes nothing in the store"
+            }
+            Self::EachCountIsTheHighestMadeIdOfItsKind => {
+                "each count a backup's read gives is the highest id the plane made of its kind in its \
+                 space, never how many such ids there are (§9, clause 3)"
+            }
+            Self::TheEntriesPastARevisionAreCountedAsARestoreThereWouldLoseThem => {
+                "the entries a space holds past a revision are counted as a restore of a backup at \
+                 that head would lose them: every entry past it, all of them past revision 0, and \
+                 none in a space that holds none"
             }
         }
     }
@@ -283,6 +323,16 @@ where
         }
         Clause::ALostPlaceRestoredIntoANewOneGoesOnPastTheHighestRevisionIssued => {
             a_lost_place_restored_into_a_new_one_goes_on_past_the_highest_revision_issued(factory)
+                .await
+        }
+        Clause::ABackupIsReadWithoutItsRestoreAtTheHeadsAndTheTimeItHolds => {
+            a_backup_is_read_without_its_restore_at_the_heads_and_the_time_it_holds(factory).await
+        }
+        Clause::EachCountIsTheHighestMadeIdOfItsKind => {
+            each_count_is_the_highest_made_id_of_its_kind(factory).await
+        }
+        Clause::TheEntriesPastARevisionAreCountedAsARestoreThereWouldLoseThem => {
+            the_entries_past_a_revision_are_counted_as_a_restore_there_would_lose_them(factory)
                 .await
         }
     }
@@ -357,110 +407,6 @@ async fn holding<S: Ledger + Followers>(store: &S, names: &[&str]) -> Result<Hel
         held.spaces.push((s, at, fed, facts, sum));
     }
     Ok(held)
-}
-
-/// Returns the heads a backup gave, or what the store answered in place of them.
-pub(crate) async fn backup<S: Operator, K: Sink + Send>(
-    store: &S,
-    into: &mut K,
-) -> Result<Vec<(Space, Bookmark)>, String> {
-    answered("backup", store.backup(into).await)
-}
-
-/// Returns the heads a restore gave, or what the store answered in place of them.
-pub(crate) async fn restore<S: Operator>(
-    store: &S,
-    from: &mut Given,
-    era: Era,
-) -> Result<Vec<(Space, Bookmark)>, String> {
-    put(store, Taken::Backup, from, era).await
-}
-
-/// Returns the heads a restore of a backup, or an import of an export, gave, or what the store
-/// answered in place of them, saying how the bytes were cut.
-async fn put<S: Operator>(
-    store: &S,
-    taken: Taken,
-    from: &mut Given,
-    era: Era,
-) -> Result<Vec<(Space, Bookmark)>, String> {
-    let how = from.how();
-    let (call, answer) = match taken {
-        Taken::Backup => ("restore", store.restore(from, era).await),
-        Taken::Export => ("import", store.import(from, era).await),
-    };
-    answer.map_err(|error| format!("`{call}` of bytes {how} answered `{}`", error.code()))
-}
-
-/// Returns the heads an export gave, or what the store answered in place of them.
-pub(crate) async fn export<S: Operator, K: Sink + Send>(
-    store: &S,
-    into: &mut K,
-) -> Result<Vec<(Space, Bookmark)>, String> {
-    answered("export", store.export(into).await)
-}
-
-/// Returns the heads an import gave, or what the store answered in place of them.
-pub(crate) async fn import<S: Operator>(
-    store: &S,
-    from: &mut Given,
-    era: Era,
-) -> Result<Vec<(Space, Bookmark)>, String> {
-    put(store, Taken::Export, from, era).await
-}
-
-/// Names what a clause takes of a store beside a writer: a backup or an export.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Taken {
-    /// A backup.
-    Backup,
-    /// An export.
-    Export,
-}
-
-/// Commits sixty workload steps on `writer`, through [`Factory::apart`], and takes a backup or
-/// an export on `other` that overlaps at least one of its commits: once ten have landed, the
-/// writer waits until the copy has begun, and the copy's first chunk waits until the writer has
-/// committed once more. Each wait is bounded by the factory's patience. Returns the heads the
-/// copy gave and its bytes, once the writer has ended.
-async fn taken_beside_a_writer<F: Factory>(
-    factory: &F,
-    (writer, other): (F::Opened, &F::Opened),
-    (a, era): (&Space, Era),
-    taken: Taken,
-) -> Result<(Vec<(Space, Bookmark)>, Kept), String>
-where
-    F::Opened: Ledger + Operator,
-{
-    const STEPS: u64 = 60;
-    const BEGIN: u64 = 10;
-    let (overlap, patience) = (Arc::new(Overlap::default()), factory.patience());
-    let (writing, written) = (Arc::clone(&overlap), a.clone());
-    let wrote = factory.apart(async move {
-        let mut wrote = Ok(());
-        for k in 1..=STEPS {
-            wrote = steps(&writer, &written, era, k, k).await.map(drop);
-            if wrote.is_err() {
-                break;
-            }
-            writing.committed();
-            if k == BEGIN && !writing.begun_within(patience).await {
-                wrote = Err(judge::unbegun(BEGIN, patience));
-                break;
-            }
-        }
-        writing.end();
-        wrote
-    });
-    overlap.committed_within(BEGIN, patience).await;
-    overlap.begin();
-    let mut kept = Kept::holding(Arc::clone(&overlap), patience);
-    let heads = match taken {
-        Taken::Backup => backup(other, &mut kept).await,
-        Taken::Export => export(other, &mut kept).await,
-    };
-    wrote.await?;
-    Ok((heads?, kept))
 }
 
 /// Returns a new place holding workload steps 1 to `last` in `a`, a handle on it, and the

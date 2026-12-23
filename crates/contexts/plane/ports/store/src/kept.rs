@@ -17,9 +17,11 @@
 //! | [`form`] | the bound on a step's numbers and a sum's window, a space's head as a store keeps it, and the checks of a step's form in the port's order |
 //! | [`export`] | the format of an export, one for every store: its kinds of record, in their order, and their bytes |
 //! | [`anchor`] | the form an anchor is kept in, as a file or as an object: its records under their name, and the hash at its end |
+//! | [`made`] | the highest count of each kind of id the plane makes, among the ids a backup's facts hold |
 
 pub mod anchor;
 pub mod cover;
 pub mod export;
 pub mod form;
 pub mod keys;
+pub mod made;
