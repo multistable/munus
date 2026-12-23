@@ -11,8 +11,9 @@
 //! - The store at the anchor's era, the space's head at the anchor's generation and within what
 //!   it issued: it serves.
 //! - The store at an era past the anchor's: an era begun that the anchor has not taken. The
-//!   anchor moves, in one write, to the store's era and each space it holds to its next
-//!   generation; then the start judges again.
+//!   anchor moves, in one write, to the store's era and each space it holds that has issued a
+//!   revision to its next generation; then the start judges again. A space that has issued none
+//!   has landed nothing a copy could hold: its generation stays, and it owes nothing.
 //! - The store at the anchor's era, the space's head behind the anchor's generation
 //!   (`converse::behind`): a restore owed its reaction in this space, whichever start moved the
 //!   anchor, and wherever one ended. The reaction lands as one step at the anchor's generation,
@@ -67,7 +68,8 @@ pub enum Found {
 enum Judged {
     /// Nothing.
     Standing,
-    /// The anchor's move to the store's era, and of each space it holds to its next generation.
+    /// The anchor's move to the store's era, and of each space it holds that has issued a
+    /// revision to its next generation.
     Begun,
     /// A reaction, at the anchor's generation.
     Owed,
@@ -99,10 +101,10 @@ fn judged(store: Era, head: Bookmark, anchor: Era, anchored: Bookmark) -> Judged
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Compares its store with its anchor, as a start does before it serves, and records a restore
     /// owed its reaction: where the store's era is past the anchor's, the anchor moved to it and
-    /// each space it holds to its next generation; then, where the space's head is behind the
-    /// anchor's generation, the kernel's `Restore` committed as one step. It holds the space's
-    /// place to write throughout. Where the anchor moves, or another writer moves the head or the
-    /// anchor first, it judges again.
+    /// each space it holds that has issued a revision to its next generation; then, where the
+    /// space's head is behind the anchor's generation, the kernel's `Restore` committed as one
+    /// step. It holds the space's place to write throughout. Where the anchor moves, or another
+    /// writer moves the head or the anchor first, it judges again.
     ///
     /// # Errors
     ///
@@ -149,9 +151,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 anchor: anchored.era,
             })),
             Judged::Begun => {
+                // A space that issued no revision has landed nothing a copy could hold: its
+                // generation stays, and its start records no restore.
                 let begun = Advance {
                     era: Some(read.era),
                     generations: (anchored.generations.iter())
+                        .filter(|(space, _)| anchored.issued.get(*space) > Some(&Revision(0)))
                         .map(|(space, at)| (space.clone(), Generation(at.0.saturating_add(1))))
                         .collect(),
                     ..Advance::default()
