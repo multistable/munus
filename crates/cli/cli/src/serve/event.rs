@@ -200,9 +200,44 @@ mod tests {
         }
     }
 
+    /// How many members the sum has: the places [`place`] gives run from 0 to one below it.
+    const MEMBERS: usize = 24;
+
+    /// Returns the place of `event`'s member in the order of the sum, by a match with no wildcard:
+    /// a member added to the sum does not compile until it has a place here, the next one, which
+    /// [`MEMBERS`] then counts and [`each`] must hold.
+    const fn place(event: &Event) -> usize {
+        match event {
+            Event::Ready(_) => 0,
+            Event::CharterApplied(_) => 1,
+            Event::CharterExtra(_) => 2,
+            Event::LimitApplied(_) => 3,
+            Event::LimitExtra(_) => 4,
+            Event::LimitsUnread(_) => 5,
+            Event::IssuerUnchecked(_) => 6,
+            Event::CourierFailed(_) => 7,
+            Event::CourierHeld(_) => 8,
+            Event::FollowerFailed(_) => 9,
+            Event::TellerFailed(_) => 10,
+            Event::BellRefused(_) => 11,
+            Event::BellUnanswered(_) => 12,
+            Event::WakeRefused(_) => 13,
+            Event::CallFailed(_) => 14,
+            Event::CallerUnseated(_) => 15,
+            Event::ActLanded(_) => 16,
+            Event::TaskEnded(_) => 17,
+            Event::Dropped(_) => 18,
+            Event::Stopped(_) => 19,
+            Event::FrontReady(_) => 20,
+            Event::FrontFailed(_) => 21,
+            Event::FrontThrough(_) => 22,
+            Event::FrontStopped(_) => 23,
+        }
+    }
+
     /// Returns one event of each member of the sum, in its order, as the scenario of
     /// `each_event_s_name_is_its_own_and_in_the_one_list` says them.
-    pub(super) fn each() -> [Event; 24] {
+    pub(super) fn each() -> [Event; MEMBERS] {
         let token = Token::read("dev_0123456789abcdef0123456789abcdef").unwrap();
         let serve = Serve::read(&Map::new(), |_| Ok(token)).unwrap();
         let translator = failed("agent/translator", Failure::Refused, "task-1: failed");
@@ -249,6 +284,20 @@ mod tests {
             }),
             Event::FrontStopped(Why::Terminated),
         ]
+    }
+
+    /// The one list of events holds each member of the sum once, in the order of the sum.
+    ///
+    /// Scenario: the place of each event of the one list, as the match over every member gives it.
+    ///
+    /// Expected behavior:
+    /// - the places are, in order, every place from 0 to one below the count of members, none
+    ///   twice: no member is missing, none is there twice, none out of order.
+    #[test]
+    fn the_one_list_holds_each_member_of_the_sum_once_in_its_order() {
+        let places: Vec<usize> = each().iter().map(place).collect();
+
+        assert_eq!(places, (0..MEMBERS).collect::<Vec<_>>());
     }
 
     /// Each event's name is its own and in the one list, in the order of the sum.
