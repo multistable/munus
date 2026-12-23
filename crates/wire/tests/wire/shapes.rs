@@ -68,8 +68,7 @@ fn every_valid_act_is_written_back_byte_for_byte_and_each_form_is_there() {
     assert_eq!(
         made_as,
         [
-            "seat", "owner", "seat", "seat", "seat", "seat", "seat", "seat", "seat", "seat",
-            "seat"
+            "seat", "owner", "seat", "seat", "seat", "seat", "seat", "seat", "seat", "seat", "seat"
         ]
     );
     let capacities: Vec<&str> = acts
