@@ -6,10 +6,11 @@
 
 use munus_cli::{Command, Ran, Tree};
 use serde_json::{Map, Value, json};
-use wire::{Effect, Leaf, LeafError, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
+use wire::{Leaf, LeafError, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
 
 use crate::census::{CHECKS, Given, census, census_of, run};
 
+mod effect;
 mod next_actions;
 
 /// What a test or a helper of it gives back when a step fails.
@@ -389,34 +390,6 @@ fn exit_classes_fail_a_run_whose_status_is_not_its_line_s_class() -> Result<(), 
     refused.status = 0;
     let findings = crate::census::checks_of("exit classes")(&tree, std::slice::from_ref(&refused));
     assert_eq!(findings.len(), 1, "{findings:#?}");
-    Ok(())
-}
-
-/// The check `effect` fails a destructive leaf without `--yes`, and an effect this version
-/// does not know.
-///
-/// Scenario: two leaves, each planted made right in the program's tree but for its effect:
-/// `drop`, declared destructive, whose template takes no `--yes`; and `odd`, whose declared
-/// effect is `explode`.
-///
-/// Expected behavior:
-/// - `drop` is found by `effect` alone;
-/// - `odd` is found by `effect` alone.
-#[test]
-fn effect_fails_a_destructive_leaf_without_yes_and_an_effect_unknown() -> Result<(), Failed> {
-    let destructive = changed("drop", fine, |leaf| {
-        leaf.effect = Open::Known(Effect::Destructive);
-    })?;
-    assert_eq!(failed(&destructive, "drop"), ["effect"]);
-    let mut declared = serde_json::to_value(planted("odd", fine)?.leaf())?;
-    if let Some(effect) = declared.get_mut("effect") {
-        *effect = json!("explode");
-    }
-    let odd: Leaf = serde_json::from_value(declared)?;
-    assert_eq!(
-        failed(&changed("odd", fine, |leaf| *leaf = odd)?, "odd"),
-        ["effect"]
-    );
     Ok(())
 }
 

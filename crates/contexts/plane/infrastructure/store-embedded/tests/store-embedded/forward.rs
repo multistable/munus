@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A file a release before this one wrote, moved forward at its opening: each task it holds still
-//! waiting is found within its seat, where a door opened over it reads what waits (§8.4).
+//! waiting is found within its seat, where a door opened over it reads what waits (§8.4); and
+//! opened as it stands, for a copy, it is refused and stays as it was.
 
 use kernel::shape::ledger::{Id, Name, Space};
 use kernel::shape::seats::{Region, Seat};
@@ -102,6 +103,59 @@ fn a_file_at_the_version_before_finds_each_task_still_waiting_within_its_seat_on
     assert_eq!(before, ([Vec::new(), Vec::new()], 12));
     assert_eq!(first, ([waiting(), waiting()], 13));
     assert_eq!(again, [waiting(), waiting()]);
+    drop(opened);
+    remove(&file);
+}
+
+/// An opening as it stands, a copy's, moves nothing forward: it refuses a file at the version
+/// before the store's and leaves it there, and opens one at the store's.
+///
+/// Scenario: a store on a file holds one step; a connection of the test's own sets the file back
+/// to version 12, the store's before. It is opened as it stands; then set to 13 and opened as it
+/// stands again.
+///
+/// Expected behavior:
+/// - at 12, the opening is refused as a file at version 12 where the store reads 13, and the
+///   file is still at 12;
+/// - at 13, the opening goes through and a handle on it reads the step's fact.
+#[test]
+fn an_opening_as_it_stands_refuses_a_file_at_the_version_before_and_moves_nothing() {
+    let file = path("standing.db");
+    remove(&file);
+    let made = File::new(&file, Backward::default()).unwrap();
+    drive(
+        made.open()
+            .unwrap()
+            .commit(one(at(0, 0), at(1, 1), 1, "sent")),
+    )
+    .unwrap();
+    drop(made);
+    let set = |to: i64| {
+        Connection::open(&file)
+            .unwrap()
+            .pragma_update(None, "user_version", to)
+            .unwrap();
+    };
+    set(12);
+
+    let refused = File::standing(&file, Backward::default()).map(drop);
+    let kept = version(&file);
+    set(13);
+    let opened = File::standing(&file, Backward::default()).unwrap();
+    let read = drive(opened.open().unwrap().read(&space(), By::Facts(Vec::new()))).unwrap();
+
+    assert!(
+        matches!(
+            refused,
+            Err(munus_store_embedded::Unopened::Version {
+                holds: 12,
+                reads: 13
+            })
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(kept, 12);
+    assert_ne!(read.head.revision.0, 0);
     drop(opened);
     remove(&file);
 }

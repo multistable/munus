@@ -20,6 +20,9 @@ workspace = true
 [dependencies]
 # A leaf of a session takes its acts through the client of munus.
 client.workspace = true
+# `munus backup` says the SHA-256 digest of the copy it wrote, taken as it writes it; the crate
+# has no dependency of its own.
+hmac-sha256 = { version = "1.1.15", default-features = false }
 # `MUNUS_CHARTER_ROLES` is read as JSON in which a key given twice is refused, which a `Value`
 # read whole cannot tell.
 serde = { version = "1.0.229", default-features = false, features = ["std"] }

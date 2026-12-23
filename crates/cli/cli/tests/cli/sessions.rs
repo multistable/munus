@@ -235,23 +235,27 @@ impl Place {
     }
 }
 
-/// Returns the program's tree in a place of its own, with no server: what the census runs. The
-/// tree keeps the place's directory until it is dropped.
+/// Returns the program's tree in a place of its own, with no server: what the census runs, its
+/// composition the test's own, which copies a store as [`crate::serve::backup::COPIES`] does. The tree
+/// keeps the place's directory until it is dropped.
 pub fn census_tree() -> Result<Tree, Failed> {
     census_tree_of(munus_cli::tree()?.commands().to_vec())
 }
 
-/// Returns a tree of `commands` in a place of its own, with no server, whose `ana` keeps [`KEPT`]
+/// Returns a tree of `commands` in a place of its own, with no server and the test's composition,
+/// whose `ana` keeps [`KEPT`]
 /// and an open turn that owes nothing at the start of each run: a run that sends one of them
 /// again, or attends, finds them, as each line that the census runs is a run of its own.
 pub fn census_tree_of(commands: Vec<munus_cli::Command>) -> Result<Tree, Failed> {
     let place = Place::new("census")?;
     let state = place.state();
-    let world = place.world_with(move |name| {
-        if name == STATE_DIR {
-            reseed(&state);
-        }
-    });
+    let world = place
+        .world_with(move |name| {
+            if name == STATE_DIR {
+                reseed(&state);
+            }
+        })
+        .serving(&crate::serve::backup::COPIES);
     Ok(Tree::in_world(commands, world))
 }
 
