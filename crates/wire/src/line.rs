@@ -179,7 +179,7 @@ pub(crate) struct OutputError<'a> {
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
-        deserialize_with = "expect::present"
+        deserialize_with = "crate::pairing::carried_cow"
     )]
     #[schemars(with = "Open<Answers>")]
     pub(crate) answers: Option<Cow<'a, Open<Answers>>>,

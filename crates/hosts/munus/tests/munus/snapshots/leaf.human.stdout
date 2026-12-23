@@ -174,6 +174,10 @@ result:
             reason:
               $ref: #/$defs/OpenReason
               description: The refusal, as the plane names it.
+            answers:
+              $ref: #/$defs/OpenAnswers
+              description: Who can clear the refusal, as a refusal's `answers` says it; a known reason gives its own member.
+              default: null
             fix:
               type: string
               minLength: 1
@@ -182,7 +186,7 @@ result:
             - code
             - reason
             - fix
-          description: A refusal that a leaf can give: its code, its reason and its fix.
+          description: A refusal that a leaf can give: its code, its reason, who can clear it and its fix.
           allOf:
             -
               if:
@@ -1921,6 +1925,29 @@ result:
               const: era_behind
               description: The store is at an era before its anchor's, so the server did not start.
           description: A refusal that the plane can give, spelt on the wire as its name.
+        OpenAnswers:
+          description: A member, or the text of a member that this version does not know.
+          anyOf:
+            -
+              $ref: #/$defs/Answers
+            -
+              type: string
+              pattern: ^[a-z][a-z0-9_]*$
+        Answers:
+          oneOf:
+            -
+              type: string
+              const: caller
+              description: Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
+            -
+              type: string
+              const: owner
+              description: Whoever holds the power over the rule that refused, which is the scope's owner and, for a role, also the role's declarer; the `fix` says which.
+            -
+              type: string
+              const: operator
+              description: The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.
+          description: Who can clear a refusal: whoever made the call, whoever holds the power over the rule that refused, or whoever runs the installation. Where the code is `transient`, the call is made again first, as its fix says, and the member says whom to tell if it keeps failing. A refusal's member is its reason's.
         Tree:
           type: object
           properties:
@@ -3563,29 +3590,6 @@ result:
                     required:
                       - store
                       - anchor
-        OpenAnswers:
-          description: A member, or the text of a member that this version does not know.
-          anyOf:
-            -
-              $ref: #/$defs/Answers
-            -
-              type: string
-              pattern: ^[a-z][a-z0-9_]*$
-        Answers:
-          oneOf:
-            -
-              type: string
-              const: caller
-              description: Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
-            -
-              type: string
-              const: owner
-              description: Whoever holds the power over the rule that refused, which is the scope's owner and, for a role, also the role's declarer; the `fix` says which.
-            -
-              type: string
-              const: operator
-              description: The holder of the installation's `owner` seat, by a change to the installation: a setting, a restart, the store or the issuer.
-          description: Who can clear a refusal: whoever made the call, whoever holds the power over the rule that refused, or whoever runs the installation. Where the code is `transient`, the call is made again first, as its fix says, and the member says whom to tell if it keeps failing. A refusal's member is its reason's.
         CodeEntry:
           type: object
           properties:
@@ -3694,30 +3698,37 @@ result:
       -
         code: not_found
         reason: unknown_name
+        answers: caller
         fix: Run a command that the next actions give: a description of the nearest valid names or, where none is near, the command that lists what exists.
       -
         code: usage
         reason: invalid_usage
+        answers: caller
         fix: Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words; give a long list in a file with `send --to-file`.
       -
         code: usage
         reason: unknown_option
+        answers: caller
         fix: Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.
       -
         code: usage
         reason: invalid_value
+        answers: caller
         fix: Give the option a value of the type that the command's `--help` states for it.
       -
         code: generic
         reason: internal_error
+        answers: operator
         fix: Run the same command again, once; if the refusal repeats, report it with the note of its fault: the one the program wrote on its standard error, or a server's `call.failed` line in its log.
       -
         code: transient
         reason: timed_out
+        answers: caller
         fix: Run the same command again: the next actions give it, as it was called.
       -
         code: usage
         reason: invalid_setting
+        answers: caller
         fix: Set the setting to one of the values that `expected` gives, or unset it.
     timeout_seconds: 5
 next:

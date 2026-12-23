@@ -13,7 +13,7 @@ use super::Reason;
 /// refusal's member is its reason's.
 ///
 /// On the wire it travels as an [`Open<Answers>`](crate::Open), so that a client keeps a member
-/// a later version adds.
+/// a later version adds; in code it is open too, so that a match keeps an arm for that member.
 ///
 /// # Examples
 ///
@@ -25,6 +25,7 @@ use super::Reason;
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Answers {
     /// Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.
     Caller,
