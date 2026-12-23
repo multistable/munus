@@ -68,6 +68,7 @@ fn windowed(refusal: &Refusal) -> Refusal {
     reason = "one arm for each reason of the registry, by a match the compiler holds whole"
 )]
 fn made(reason: Reason) -> Refusal {
+    let one = text("1");
     match reason {
         Reason::UnknownCommand => Refusal::unknown_command(&text("c")),
         Reason::UnknownOption => Refusal::unknown_option(&text("o")),
@@ -130,6 +131,8 @@ fn made(reason: Reason) -> Refusal {
         Reason::SchemaLocked => Refusal::schema_locked(&text("munus"), &text("30")),
         Reason::DatabaseRefused => Refusal::database_refused(&text("c")),
         Reason::AnchorUnmatched => Refusal::anchor_unmatched(&text("dev"), &text("/var/lib/munus")),
+        Reason::AnchorBehind => Refusal::anchor_behind(&text("dev"), (&one, &one), (&one, &one)),
+        Reason::EraBehind => Refusal::era_behind(&text("0"), &text("1")),
         Reason::CharterRefused => Refusal::charter_refused(&text("agent"), &text("c")),
         Reason::LimitRefused => Refusal::limit_refused(&text("rate"), &text("c")),
         Reason::Rate => windowed(&Refusal::rate()),
@@ -279,7 +282,8 @@ fn a_reason_is_spelt_on_the_wire_as_its_name() {
 ///   `copies_on_a_selection`, of a selection's shape, the code `invalid_input`; and an apply's
 ///   `plan_digest` and `plan_ended` the code `refused`; and the command line's `server_untrusted`
 ///   the code `generic`, and its `server_not_plain` the code `usage`; and a backup's
-///   `copy_unwritten` and `store_uncopied` the code `generic`.
+///   `copy_unwritten` and `store_uncopied` the code `generic`; and a start's `anchor_behind`
+///   and `era_behind` the code `generic`.
 #[expect(
     clippy::too_many_lines,
     reason = "one pair for each reason of the registry, in its order"
@@ -404,6 +408,8 @@ fn each_reason_has_its_one_code() {
             ("server_not_plain", Code::Usage),
             ("copy_unwritten", Code::Generic),
             ("store_uncopied", Code::Generic),
+            ("anchor_behind", Code::Generic),
+            ("era_behind", Code::Generic),
         ]
     );
 }

@@ -52,7 +52,9 @@ impl<S: Ledger, A: Anchor> Machine<S, A> {
     /// Makes the space it serves where it is new: where the anchor holds no generation of it and
     /// its ledger holds no entry, the anchor moves to its first generation. Where the anchor holds
     /// one, nothing changes, as at a restart. It holds the space's place to write throughout, as a
-    /// write does, so that a write of this machine waits for it.
+    /// write does, so that a write of this machine waits for it. It records no restore:
+    /// `Machine::restored` does, after it; a machine made without that refuses every act past a
+    /// restore no start recorded, and never serves one.
     ///
     /// # Errors
     ///
