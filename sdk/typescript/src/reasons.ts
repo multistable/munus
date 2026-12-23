@@ -917,8 +917,8 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   },
   era_behind: {
     code: "generic",
-    message: "The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start.",
-    fix: "Put back the store that stood beside this anchor when it last served, and start again; a copy taken before the last restore comes back only through the store's own restore, never by hand.",
+    message: "The store is at an era before its anchor's, so the server did not start.",
+    fix: "Put back the store that stood beside this anchor when it last served; where the anchor is not this store's own, put its own in its place, or give a store made anew a data directory of its own.",
     details: ["store", "anchor"],
     also: [],
   },

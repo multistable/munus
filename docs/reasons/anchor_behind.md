@@ -6,7 +6,7 @@ Its code is `generic`: a refusal that no other code describes. A command that me
 
 ## Causes
 
-The anchor beside the store, the file `anchor` of the data directory or of `store.data`, was put back from a copy older than the store's last steps, or is another store's. The store's head, which the details give, is past the anchor's highest revision issued or at a generation past the anchor's, so a start on them could issue a revision twice. Nothing was written to the store or to the anchor.
+The anchor beside the store, the file `anchor` of the data directory or of `store.data`, was put back from a copy older than the store's last steps, or is another store's. The store's head, which the details give, is past the anchor's highest revision issued or at a generation past the anchor's, so a start on them could issue a revision twice. Nothing of the ledger or the anchor was written.
 
 ## What to do
 

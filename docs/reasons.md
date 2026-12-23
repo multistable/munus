@@ -40,7 +40,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`database_refused`](reasons/database_refused.md) | `generic` | The store's database refuses what the start or the migration needs of it, or holds what the store does not take. |
 | [`door_unreachable`](reasons/door_unreachable.md) | `invalid_input` | The door names a URL at which the plane never rings a bell. |
 | [`empty_selection`](reasons/empty_selection.md) | `invalid_input` | The send names a selection of no seats. |
-| [`era_behind`](reasons/era_behind.md) | `generic` | The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start. |
+| [`era_behind`](reasons/era_behind.md) | `generic` | The store is at an era before its anchor's, so the server did not start. |
 | [`fetch_unnamed`](reasons/fetch_unnamed.md) | `refused` | The pull names no task. |
 | [`foreign_host`](reasons/foreign_host.md) | `usage` | The call named a host other than `127.0.0.1` or `localhost`. |
 | [`full`](reasons/full.md) | `refused` | The take would take a place at a seat whose places are all held. |

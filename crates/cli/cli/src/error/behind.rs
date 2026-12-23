@@ -54,7 +54,7 @@ impl fmt::Display for Behind {
             ),
             Self::Era { store, anchor } => write!(
                 formatter,
-                "the store is at the era {store}, before its anchor's, {anchor}: a copy taken before the last restore was put back by hand; put back the store that stood beside this anchor when it last served, and start again"
+                "the store is at the era {store}, before its anchor's, {anchor}: a copy taken before the last restore was put back by hand, or the anchor is not this store's own; put back the store that stood beside this anchor when it last served, or this store's own anchor, and start again"
             ),
         }
     }

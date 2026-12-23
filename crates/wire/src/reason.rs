@@ -263,7 +263,7 @@ pub enum Reason {
     ServerNotPlain,
     /// The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.
     AnchorBehind,
-    /// The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start.
+    /// The store is at an era before its anchor's, so the server did not start.
     EraBehind,
 }
 

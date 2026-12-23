@@ -1,16 +1,16 @@
 # era_behind
 
-The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start.
+The store is at an era before its anchor's, so the server did not start.
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
 ## Causes
 
-Each restore through the store's own port begins an era, and the next start moves the anchor to it. The store is at an earlier era than its anchor, as the details give them: a copy taken before the last restore was put back by hand, as files or by the database's own tools, and serving it would serve a generation that the restore ended. Nothing was written to the store or to the anchor.
+Each restore through the store's own port begins an era, and the next start moves the anchor to it. The store is at an earlier era than its anchor, as the details give them, for one of two causes: a copy taken before the last restore was put back by hand, as files or by the database's own tools, so that serving it would serve a generation that the restore ended; or the anchor beside the store is not its own, another store's, or one that served before the store was made anew beside it. Nothing of the ledger or the anchor was written.
 
 ## What to do
 
-Put back the store that stood beside this anchor when it last served, and start again; a copy taken before the last restore comes back only through the store's own restore, never by hand.
+Put back the store that stood beside this anchor when it last served; where the anchor is not this store's own, put its own in its place, or give a store made anew a data directory of its own.
 
 ## Details
 

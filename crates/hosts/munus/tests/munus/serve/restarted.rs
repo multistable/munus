@@ -3,14 +3,16 @@
 //! program is killed and started again on the same directory; in `asked`, a question and its
 //! reply on one task, with the kill between them; and a directory an earlier release served is
 //! served on by this one, an agent's turn open in it (`older`); one a later release wrote,
-//! refused (`ahead`); an apply of a plan whose answer was lost across a kill (`planned`); and a
-//! copy of the store put back beside the anchor as it stands, the way back (`put_back`).
+//! refused (`ahead`); an apply of a plan whose answer was lost across a kill (`planned`); a
+//! copy of the store put back beside the anchor as it stands, the way back (`put_back`); and a
+//! restore through the store's port, which the next start records (`restored`).
 
 mod ahead;
 pub mod asked;
 mod older;
 pub mod planned;
 mod put_back;
+mod restored;
 
 use wire::{AgentSeat, Pull, Signal, Text};
 

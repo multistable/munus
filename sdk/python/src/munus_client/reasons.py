@@ -822,8 +822,8 @@ REASONS: dict[str, Reason] = {
     "era_behind": Reason(
         "era_behind",
         "generic",
-        "The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start.",
-        "Put back the store that stood beside this anchor when it last served, and start again; a copy taken before the last restore comes back only through the store's own restore, never by hand.",
+        "The store is at an era before its anchor's, so the server did not start.",
+        "Put back the store that stood beside this anchor when it last served; where the anchor is not this store's own, put its own in its place, or give a store made anew a data directory of its own.",
         ("store", "anchor"),
     ),
 }
@@ -1490,7 +1490,7 @@ class AnchorBehind(Refused):
 
 
 class EraBehind(Refused):
-    """`era_behind`: The store is at an era before its anchor's: a copy of the store taken before its last restore was put back in its place, so the server did not start."""
+    """`era_behind`: The store is at an era before its anchor's, so the server did not start."""
 
     reason = "era_behind"
 
