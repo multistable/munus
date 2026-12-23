@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The events of a development server's log: each a fixed name, under the
-//! key `event`, and fields of ids, counts and states, never a message's
-//! content. A failure's note is the program's own words of what failed, which
+//! key `event`, its level, under `level` (`event/level.rs`), and fields of
+//! ids, counts and states, never a message's content. A failure's note is the program's own words of what failed, which
 //! no answer carries, so that the log is where a fault is read. A failure that
 //! comes again is said once, then by how many times it came again
 //! (`repeated`), and lines the log had no room for by their count
@@ -21,6 +21,7 @@ mod charter;
 mod failed;
 mod front;
 mod landed;
+mod level;
 mod line;
 mod ready;
 mod why;
@@ -30,6 +31,7 @@ pub use charter::{Applied, Change, Limit, LimitApplied};
 pub use failed::{Failed, Failure};
 pub use front::{FrontReady, FrontThrough};
 pub use landed::{ActLanded, TaskEnded};
+pub use level::Level;
 pub use ready::Ready;
 pub use why::Why;
 
@@ -322,11 +324,11 @@ mod tests {
         let stopped = Event::Stopped(Why::Interrupted);
         assert_eq!(
             courier.line().unwrap(),
-            r#"{"event":"courier.failed","space":"a\u2028b\u009b","kind":"not_built","note":"a \"step\" not built"}"#
+            r#"{"event":"courier.failed","level":"info","space":"a\u2028b\u009b","kind":"not_built","note":"a \"step\" not built"}"#
         );
         assert_eq!(
             stopped.line().unwrap(),
-            r#"{"event":"server.stopped","why":"interrupted"}"#
+            r#"{"event":"server.stopped","level":"info","why":"interrupted"}"#
         );
         for event in [courier, stopped] {
             let read: serde_json::Value = serde_json::from_str(&event.line().unwrap()).unwrap();
@@ -362,9 +364,9 @@ mod tests {
         assert_eq!(
             lines,
             [
-                r#"{"event":"follower.failed","space":"dev","kind":"store","note":"unavailable"}"#,
-                r#"{"event":"follower.failed","space":"dev","kind":"store","note":"unavailable","repeated":"18446744073709551615"}"#,
-                r#"{"event":"log.dropped","lines":"7"}"#,
+                r#"{"event":"follower.failed","level":"info","space":"dev","kind":"store","note":"unavailable"}"#,
+                r#"{"event":"follower.failed","level":"info","space":"dev","kind":"store","note":"unavailable","repeated":"18446744073709551615"}"#,
+                r#"{"event":"log.dropped","level":"info","lines":"7"}"#,
             ]
         );
     }

@@ -42,7 +42,7 @@ fn digest(id: &str) -> String {
 /// Returns `act.landed` of the space `dev` for the act `word` under the id `id`, where a client
 /// gave it, at `revision`, with `rest`.
 fn line(word: &str, id: Option<&str>, revision: u64, rest: &Value) -> Value {
-    let mut line = json!({ "event": "act.landed", "space": "dev", "act": word });
+    let mut line = json!({ "event": "act.landed", "level": "info", "space": "dev", "act": word });
     let fields = line.as_object_mut().unwrap();
     if let Some(id) = id {
         fields.insert("id".to_owned(), json!(digest(id)));
@@ -130,7 +130,7 @@ fn an_exchange_is_said_a_line_an_act_and_its_ending_once_with_no_word_of_a_calle
         line("answer", Some(&format!("b2-{MARKED}")), 6, &agent),
         line("end", None, 7, &json!({})),
         json!({
-            "event": "task.ended", "space": "dev", "task": "task-1", "ending": "completed",
+            "event": "task.ended", "level": "info", "space": "dev", "task": "task-1", "ending": "completed",
             "detail": "answer", "revision": "7", "seconds": "90",
         }),
     ];
@@ -240,7 +240,7 @@ fn a_task_whose_deadline_passes_is_said_to_have_expired_once() {
     assert_eq!(moves, [200, 200]);
     assert_eq!(said.len(), 6, "{said:?}");
     let ended = json!({
-        "event": "task.ended", "space": "dev", "task": "task-1", "ending": "expired",
+        "event": "task.ended", "level": "info", "space": "dev", "task": "task-1", "ending": "expired",
         "revision": "5", "seconds": "600",
     });
     assert_eq!(said[4]["act"], "end");

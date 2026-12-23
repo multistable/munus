@@ -50,7 +50,7 @@ fn after_ready(text: &str) -> Vec<Value> {
 fn declared(limit: &str, value: &str, digest: &Value) -> Value {
     let digits = digest.as_str().unwrap().strip_prefix("sha256:").unwrap();
     json!({
-        "event": "charter.applied",
+        "event": "charter.applied", "level": "info",
         "limit": limit,
         "value": value,
         "change": "declared",
@@ -145,9 +145,9 @@ fn a_start_makes_its_limits_stand_and_a_restart_keeps_the_line_it_leaves_out() {
     assert_eq!(stopped.and_then(|status| status.code()), Some(0));
     assert_eq!(
         restarted,
-        [json!({ "event": "charter.extra", "limit": "burst", "value": "100/1m" })]
+        [json!({ "event": "charter.extra", "level": "info", "limit": "burst", "value": "100/1m" })]
     );
-    let extra = |limit: &str, value: &str| json!({ "event": "charter.extra", "limit": limit, "value": value });
+    let extra = |limit: &str, value: &str| json!({ "event": "charter.extra", "level": "info", "limit": limit, "value": value });
     assert_eq!(
         unset,
         [

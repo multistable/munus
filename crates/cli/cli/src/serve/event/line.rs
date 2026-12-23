@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An event as a value and as its line: its name under `event`, then its fields, in their order,
-//! written as the wire writes an output's result.
+//! An event as a value and as its line: its name under `event`, its level under `level`, then its
+//! fields, in their order, written as the wire writes an output's result.
 
 use serde_json::{Map, Value, json};
 use wire::{Outcome, Output, Text};
@@ -11,11 +11,13 @@ use crate::serve::PATH;
 use crate::serve::settings::Issuer;
 
 impl Event {
-    /// Returns the event as a value: its name under `event`, then its fields, in their order.
+    /// Returns the event as a value: its name under `event`, its level under `level`, then its
+    /// fields, in their order.
     #[must_use]
     pub fn value(&self) -> Map<String, Value> {
         let mut value = Map::new();
         value.insert("event".to_owned(), json!(self.name()));
+        value.insert("level".to_owned(), json!(self.level().name()));
         match self {
             Self::Ready(ready) => ready.fields(&mut value),
             Self::CharterApplied(applied) => {

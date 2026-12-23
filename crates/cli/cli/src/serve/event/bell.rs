@@ -148,8 +148,8 @@ pub(super) mod tests {
         assert_eq!(
             lines,
             [
-                r#"{"event":"bell.unanswered","space":"dev","registration":"hold-3","task":"task-41","attempt":"1","why":"timed_out","next":"1800000090"}"#,
-                r#"{"event":"bell.unanswered","space":"dev","registration":"hold-3","task":"task-41","attempt":"20","why":"status","status":"503","next":"1800050400"}"#,
+                r#"{"event":"bell.unanswered","level":"info","space":"dev","registration":"hold-3","task":"task-41","attempt":"1","why":"timed_out","next":"1800000090"}"#,
+                r#"{"event":"bell.unanswered","level":"info","space":"dev","registration":"hold-3","task":"task-41","attempt":"20","why":"status","status":"503","next":"1800050400"}"#,
             ]
         );
     }

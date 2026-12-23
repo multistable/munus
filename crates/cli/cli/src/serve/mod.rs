@@ -69,7 +69,7 @@ pub use data::{FILE, LOCK, locked};
 pub use doors::Doors;
 pub use event::{
     ActLanded, Applied, BellUnanswered, Change, Event, Failed, Failure, FrontReady, FrontThrough,
-    Limit, LimitApplied, NoReply, Ready, TaskEnded, Why,
+    Level, Limit, LimitApplied, NoReply, Ready, TaskEnded, Why,
 };
 pub use files::{Files, SystemFiles};
 pub use identity::Identity;
