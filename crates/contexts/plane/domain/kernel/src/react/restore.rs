@@ -13,9 +13,9 @@
 //! the revision and stay; a hold's id is counted with the ledger and comes back with the copy (§9,
 //! clause 3), which is its caller's to keep.
 //!
-//! A registration with a door ends as a lapse ends it, on the courier's way (`due::fallen`): its
-//! door then hands no more and keeps no queue, and a hand outstanding there stays until its reply
-//! or its wait ends it (§8.4, rule 2).
+//! A registration with a door ends as a lapse ends it, the same end the courier records on its way
+//! (`due::fallen` records the same end): its door then hands no more and keeps no queue, and a hand
+//! outstanding there stays until its reply or its wait ends it (§8.4, rule 2).
 //!
 //! A restore is decided whole: it records every end or none. So a hold whose end it has not built
 //! stops it as not built: one that names a source (§5), whose end ends what was made in it. No
