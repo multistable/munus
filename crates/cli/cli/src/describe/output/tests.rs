@@ -16,6 +16,10 @@ struct Found {
     text: bool,
     /// Whether the shape it stands in always holds, or only under a condition.
     holds: Holds,
+    /// Whether it is a key of an object there, or a member of a closed list.
+    key: bool,
+    /// Its pointer into the schema.
+    at: String,
 }
 
 /// Whether a shape always holds, or only under a condition: under `then` or `else`.
@@ -51,47 +55,60 @@ fn the_registry_s(members: &[&str]) -> bool {
 /// `if`, `not` or `propertyNames`, which hold a condition's values and no place.
 fn described(schema: &Map<String, Value>) -> Vec<Found> {
     let mut found = Vec::new();
-    gather(
-        schema,
-        &Value::Object(schema.clone()),
-        Holds::Always,
-        &mut found,
-    );
+    let root = Value::Object(schema.clone());
+    gather(schema, &root, "", Holds::Always, &mut found);
     found
 }
 
-/// Adds to `found` each name under `node` of the schema `root`, a shape that `holds` as given.
-fn gather(root: &Map<String, Value>, node: &Value, holds: Holds, found: &mut Vec<Found>) {
-    let mut push = |name: &str, text: bool| {
+/// Returns each member of the closed lists the schema `map`, at `at`, holds, an `enum`'s or a
+/// choice of constants', but the registry's own lists: with whether it has a text, and its pointer.
+fn listed(map: &Map<String, Value>, at: &str) -> Vec<(String, bool, String)> {
+    let mut listed = Vec::new();
+    if let Some(Value::Array(members)) = map.get("enum") {
+        let members: Vec<&str> = members.iter().filter_map(Value::as_str).collect();
+        if !the_registry_s(&members) {
+            for (index, member) in members.iter().enumerate() {
+                listed.push(((*member).to_owned(), false, format!("{at}/enum/{index}")));
+            }
+        }
+    }
+    for choice in ["oneOf", "anyOf"] {
+        let Some(Value::Array(items)) = map.get(choice) else {
+            continue;
+        };
+        let constants: Vec<(usize, &str, bool)> = (items.iter().enumerate())
+            .filter_map(|(index, item)| {
+                let member = item.get("const")?.as_str()?;
+                Some((index, member, item.get("description").is_some()))
+            })
+            .collect();
+        let members: Vec<&str> = constants.iter().map(|(_, member, _)| *member).collect();
+        if !the_registry_s(&members) {
+            for (index, member, text) in constants {
+                listed.push((member.to_owned(), text, format!("{at}/{choice}/{index}")));
+            }
+        }
+    }
+    listed
+}
+
+/// Adds to `found` each name under `node` of the schema `root`, at the pointer `at`, a shape that
+/// `holds` as given.
+fn gather(root: &Map<String, Value>, node: &Value, at: &str, holds: Holds, found: &mut Vec<Found>) {
+    let mut push = |name: &str, text: bool, key: bool, at: String| {
         let name = name.to_owned();
-        found.push(Found { name, text, holds });
+        found.push(Found {
+            name,
+            text,
+            holds,
+            key,
+            at,
+        });
     };
     match node {
         Value::Object(map) => {
-            if let Some(Value::Array(members)) = map.get("enum") {
-                let members: Vec<&str> = members.iter().filter_map(Value::as_str).collect();
-                if !the_registry_s(&members) {
-                    for member in &members {
-                        push(member, false);
-                    }
-                }
-            }
-            for choice in ["oneOf", "anyOf"] {
-                let Some(Value::Array(items)) = map.get(choice) else {
-                    continue;
-                };
-                let constants: Vec<(&str, bool)> = (items.iter())
-                    .filter_map(|item| {
-                        let member = item.get("const")?.as_str()?;
-                        Some((member, item.get("description").is_some()))
-                    })
-                    .collect();
-                let members: Vec<&str> = constants.iter().map(|(member, _)| *member).collect();
-                if !the_registry_s(&members) {
-                    for (member, text) in &constants {
-                        push(member, *text);
-                    }
-                }
+            for (member, text, at) in listed(map, at) {
+                push(&member, text, false, at);
             }
             if let Some(Value::Object(properties)) = map.get("properties") {
                 for (key, value) in properties {
@@ -104,7 +121,7 @@ fn gather(root: &Map<String, Value>, node: &Value, holds: Holds, found: &mut Vec
                         });
                     let text = value.get("description").is_some()
                         || target.is_some_and(|target| target.get("description").is_some());
-                    push(key, text);
+                    push(key, text, true, format!("{at}/properties/{}", escaped(key)));
                 }
             }
             for (keyword, value) in map {
@@ -117,30 +134,50 @@ fn gather(root: &Map<String, Value>, node: &Value, holds: Holds, found: &mut Vec
                 } else {
                     holds
                 };
+                let at = format!("{at}/{}", escaped(keyword));
                 if keyword == "properties" || keyword == "$defs" {
-                    for child in value.as_object().into_iter().flat_map(Map::values) {
-                        gather(root, child, holds, found);
+                    for (name, child) in value.as_object().into_iter().flatten() {
+                        gather(
+                            root,
+                            child,
+                            &format!("{at}/{}", escaped(name)),
+                            holds,
+                            found,
+                        );
                     }
                 } else {
-                    gather(root, value, holds, found);
+                    gather(root, value, &at, holds, found);
                 }
             }
         }
         Value::Array(items) => {
-            for item in items {
-                gather(root, item, holds, found);
+            for (index, item) in items.iter().enumerate() {
+                gather(root, item, &format!("{at}/{index}"), holds, found);
             }
         }
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
     }
 }
 
-/// Returns the program's tree and every schema of it: the output's, then each leaf's result.
-fn schemas() -> (crate::Tree, Vec<Map<String, Value>>) {
+/// Each schema of the program's tree, with the path of the leaf whose result it is, or none for
+/// the output's schema.
+type Schemas = Vec<(Option<String>, Map<String, Value>)>;
+
+/// Returns `key` as a part of a JSON Pointer, as RFC 6901 writes it.
+fn escaped(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
+}
+
+/// Returns the program's tree and every schema of it: the output's, then each leaf's result, with
+/// the leaf's path.
+fn schemas() -> (crate::Tree, Schemas) {
     let tree = crate::tree().unwrap();
     let output: Value = serde_json::from_str(wire::OUTPUT_SCHEMA).unwrap();
-    let mut schemas = vec![output.as_object().unwrap().clone()];
-    schemas.extend((tree.commands().iter()).map(|command| command.leaf().result.clone()));
+    let mut schemas = vec![(None, output.as_object().unwrap().clone())];
+    schemas.extend((tree.commands().iter()).map(|command| {
+        let leaf = command.leaf();
+        (Some(leaf.path.as_str().to_owned()), leaf.result.clone())
+    }));
     (tree, schemas)
 }
 
@@ -172,7 +209,9 @@ fn detail_keys() -> Vec<String> {
 #[test]
 fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
     let (tree, schemas) = schemas();
-    let found: Vec<Found> = schemas.iter().flat_map(described).collect();
+    let found: Vec<Found> = (schemas.iter())
+        .flat_map(|(_, schema)| described(schema))
+        .collect();
     let details = detail_keys();
     let mut expected: Vec<String> = (found.iter())
         .filter(|one| one.text && one.holds == Holds::Always)
@@ -217,20 +256,24 @@ fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
 ///   `taken` and `unsure`;
 /// - each but `hops` and `unsure`, which no place gives a text yet, has a text, and each is
 ///   answered exactly where it has one;
+/// - each place where one has a text, by its pointer and its leaf, or the output's schema, is
+///   among its entry's places, so that no place of a name is lost while another answers it;
 /// - `unknown_name` is not answered.
 #[test]
 fn a_reason_s_or_a_code_s_name_that_an_output_holds_is_answered_where_it_stands() {
     let (tree, schemas) = schemas();
     let (reasons, codes) = registry();
-    let found: Vec<Found> = (schemas.iter())
-        .flat_map(described)
-        .filter(|one| one.holds == Holds::Always)
-        .filter(|one| reasons.contains(&one.name.as_str()) || codes.contains(&one.name.as_str()))
+    let found: Vec<(Option<String>, Found)> = (schemas.iter())
+        .flat_map(|(leaf, schema)| described(schema).into_iter().map(|one| (leaf.clone(), one)))
+        .filter(|(_, one)| one.holds == Holds::Always)
+        .filter(|(_, one)| {
+            reasons.contains(&one.name.as_str()) || codes.contains(&one.name.as_str())
+        })
         .collect();
-    let mut both: Vec<&str> = found.iter().map(|one| one.name.as_str()).collect();
+    let mut both: Vec<&str> = found.iter().map(|(_, one)| one.name.as_str()).collect();
     both.sort_unstable();
     both.dedup();
-    let told = |name: &str| (found.iter()).any(|one| one.name == name && one.text);
+    let told = |name: &str| (found.iter()).any(|(_, one)| one.name == name && one.text);
     let met = walk(&tree).unwrap();
 
     let expected = [
@@ -242,6 +285,28 @@ fn a_reason_s_or_a_code_s_name_that_an_output_holds_is_answered_where_it_stands(
     for name in expected {
         let answered = entry_in(&met, name).unwrap();
         assert_eq!(answered.is_some(), told(name), "`{name}`");
+    }
+    for (leaf, one) in found.iter().filter(|(_, one)| one.text) {
+        let (entry, _) = entry_in(&met, &one.name).unwrap().unwrap();
+        let held = entry.places().iter().any(|place| {
+            let (placed, key) = match place {
+                OutputPlace::Key(placed) => (placed, true),
+                OutputPlace::Member(placed) => (placed, false),
+                OutputPlace::Unknown(..) | _ => return false,
+            };
+            let leaves: Vec<&str> = placed.leaves().iter().map(wire::Path::as_str).collect();
+            key == one.key
+                && placed.pointer().map(wire::Text::as_str) == Some(one.at.as_str())
+                && leaf
+                    .as_deref()
+                    .map_or(leaves.is_empty(), |leaf| leaves.contains(&leaf))
+        });
+        let leaf = leaf.as_deref().unwrap_or("the output's schema");
+        assert!(
+            held,
+            "`{}` at `{}` in {leaf} is not among its places",
+            one.name, one.at
+        );
     }
     assert!(entry_in(&met, "unknown_name").unwrap().is_none());
 }
