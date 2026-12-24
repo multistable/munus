@@ -60,16 +60,15 @@ mod describe;
 mod error;
 mod exit;
 mod expect;
-mod health;
 mod ledger;
 mod line;
 mod open;
+mod operator;
 mod output;
 mod pairing;
 mod read;
 mod reason;
 mod refusal;
-mod restore;
 mod retry;
 mod text;
 
@@ -78,7 +77,6 @@ pub use describe::{
 };
 pub use error::Error;
 pub use exit::{Code, ExitClass};
-pub use health::{Health, HealthAside, HealthCourier, HealthDoor, HealthDoors, SHOWN, UNTRUSTED};
 pub use ledger::{
     Act, ActName, ActOutcome, Advance, Advanced, AgentSeat, Answer, Author, Bell, Call, Called,
     Capacity, Card, CardKept, CardSeen, Content, Cursor, CursorKept, Detail, Digest, Door,
@@ -93,10 +91,13 @@ pub use ledger::{
 };
 pub use line::NextAction;
 pub use open::{Open, Unknown};
+pub use operator::{
+    Health, HealthAside, HealthCourier, HealthDoor, HealthDoors, RestoreHead, RestorePlace,
+    RestorePlan, SHOWN, UNTRUSTED,
+};
 pub use output::{Outcome, Output};
 pub use reason::{Answers, Reason};
 pub use refusal::Refusal;
-pub use restore::{RestoreHead, RestorePlace, RestorePlan};
 pub use retry::Retry;
 pub use text::{Name, Natural, Path, Section, Text};
 
