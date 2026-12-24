@@ -194,7 +194,7 @@ pub(crate) fn parameters() -> Value {
             "mode": {
                 "description": "`development`, on this machine alone, or `production`, which listens where `listen.address` says and knows a call's principal by an issuer's token alone.",
                 "type": "string",
-                "enum": MODES,
+                "enum": settings::told::words(MODES),
                 "default": Mode::Development.word()
             },
             "data": {

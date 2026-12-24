@@ -6,9 +6,15 @@
   "properties": {
     "mode": {
       "type": "string",
-      "enum": [
-        "development",
-        "production"
+      "oneOf": [
+        {
+          "const": "development",
+          "description": "The server runs on this machine alone."
+        },
+        {
+          "const": "production",
+          "description": "The server listens where `listen.address` says and knows each call's principal from an issuer's token alone."
+        }
       ],
       "description": "How the server runs: `development`, on this machine alone; or `production`, which listens where `listen.address` says and knows each call's principal from an issuer's token alone.",
       "default": "development"
@@ -29,9 +35,15 @@
     },
     "clock": {
       "type": "string",
-      "enum": [
-        "system",
-        "held"
+      "oneOf": [
+        {
+          "const": "system",
+          "description": "The server takes its time from the system's clock."
+        },
+        {
+          "const": "held",
+          "description": "The server takes its time from a clock that only a call moves, which development alone allows."
+        }
       ],
       "description": "What the server takes its time from: the system's clock, or `held`, one that only a call moves, which development alone allows.",
       "default": "system"
@@ -67,10 +79,19 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": [
-            "memory",
-            "directory",
-            "postgres"
+          "oneOf": [
+            {
+              "const": "memory",
+              "description": "What is served is kept in memory, lost at a stop, which development alone allows."
+            },
+            {
+              "const": "directory",
+              "description": "What is served is kept in the directory that `store.data` names."
+            },
+            {
+              "const": "postgres",
+              "description": "What is served is kept on Postgres, in the schema `store.schema` of the database `store.url` names, beside the anchor that `store.data` keeps."
+            }
           ],
           "description": "Where what is served is kept: in `memory`, lost at a stop, which development alone allows; in the `directory` that `store.data` names; or on `postgres`, in the schema `store.schema` of the database `store.url` names, beside the anchor that `store.data` keeps. The line's `--data` sets it to `directory`.",
           "default": "memory"
@@ -142,9 +163,15 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": [
-            "development",
-            "oidc"
+          "oneOf": [
+            {
+              "const": "development",
+              "description": "A call's principal is the one it states, believed, with the development token, which development alone allows."
+            },
+            {
+              "const": "oidc",
+              "description": "A call's principal is known from a token that an issuer of `identity.issuers` signed, its principal `<prefix>:<sub>`."
+            }
           ],
           "description": "How a call's principal is known: `development`, the principal each call states, believed, with the development token, which development alone allows; or `oidc`, from a token that an issuer of `identity.issuers` signed, its principal `<prefix>:<sub>`.",
           "default": "development"
@@ -159,28 +186,33 @@
               "issuer": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 1024
+                "maxLength": 1024,
+                "description": "The issuer's `iss`, which a token's `iss` names exactly."
               },
               "jwks": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 1024
+                "maxLength": 1024,
+                "description": "The address of the issuer's keys, `https`, or `http` on `127.0.0.1` or `localhost`, one of which a token's `kid` names."
               },
               "audience": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "What a token's `aud` must be for that issuer's tokens to be taken."
               },
               "prefix": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 32,
-                "pattern": "^[a-z][a-z0-9-]*$"
+                "pattern": "^[a-z][a-z0-9-]*$",
+                "description": "The prefix the issuer's subjects are named under, of its own, so that a token's principal is `<prefix>:<sub>`."
               },
               "org": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "For a platform's issuer, which mints the plane's token for people, operators and runs, the organisation its tokens must name, the space's."
               }
             },
             "required": [
@@ -236,33 +268,54 @@
                 "pattern": "^[a-z][a-z0-9_-]*$",
                 "not": {
                   "const": "owner"
-                }
+                },
+                "description": "The role it declares."
               },
               "match": {
                 "type": "string",
-                "enum": [
-                  "exact",
-                  "prefix"
-                ]
+                "oneOf": [
+                  {
+                    "const": "exact",
+                    "description": "A take's seat covers that seat alone."
+                  },
+                  {
+                    "const": "prefix",
+                    "description": "A take's seat covers that seat and every seat under its key by whole segments, so that one registration of `<role>/<key>` covers every `<role>/<key>/...`."
+                  }
+                ],
+                "description": "How a take's seat covers the role's seats: `exact`, that seat alone; or `prefix`, that seat and every seat under its key by whole segments."
               },
               "lease": {
                 "type": "string",
-                "enum": [
-                  "none"
-                ]
+                "oneOf": [
+                  {
+                    "const": "none",
+                    "description": "A hold of the role never lapses by silence and ends only by its release."
+                  }
+                ],
+                "description": "The silence after which a hold of the role lapses: `none`, so that it never lapses by silence and ends only by its release."
               },
               "scope": {
                 "type": "string",
-                "enum": [
-                  "key",
-                  "none"
-                ]
+                "oneOf": [
+                  {
+                    "const": "key",
+                    "description": "The role's seats are named one for each key, as a session's start takes `<role>/<key>`."
+                  },
+                  {
+                    "const": "none",
+                    "description": "The role's `rule` states no scope, so the role is declared with none."
+                  }
+                ],
+                "description": "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`; or `none`, where the role's `rule` states no scope, so the role is declared with none."
               },
               "eligible": {
+                "description": "Who may take the role's seats: `any`, every principal; or the list of the principals it admits, so that those alone may take them.",
                 "oneOf": [
                   {
                     "type": "string",
-                    "const": "any"
+                    "const": "any",
+                    "description": "Every principal may take the role's seats."
                   },
                   {
                     "type": "array",
@@ -297,105 +350,110 @@
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "a count, as `20`"
+                  "description": "How deep a chain of sends may go, by the parent of each send: a task's depth is its parent's and one more, and a send whose task would be deeper than the line is refused (§6.7); its value is a count, as `20`, by default `4`."
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "How deep a chain of sends may go, by the parent of each send: a task's depth is its parent's and one more, and a send whose task would be deeper than the line is refused (§6.7); its value is a count, as `20`, by default `4`."
             },
             "repeats": {
               "type": "string",
               "pattern": "^[1-9][0-9]{0,8}[smhd]$",
-              "description": "a length, as `24h`"
+              "description": "The window within which a message is refused that says the same about the same thing as one sent from the same seat to the same address, while that one is still unattended (§6.7); its value is a length, as `24h`, by default `24h`."
             },
             "rate": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
-              "description": "a count in a window, as `20/24h`"
+              "description": "The messages one principal says in the line's window, one of two lines on that count beside `burst`: each act that leaves a message but an `answer`, once for each party it reaches; past the line the act is refused (§6.7); its value is a count in a window, as `20/24h`, by default `30/1h`."
             },
             "burst": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
-              "description": "a count in a window, as `20/24h`"
+              "description": "The messages one principal says in the line's window, one of two lines on that count beside `rate`: each act that leaves a message but an `answer`, once for each party it reaches; past the line the act is refused (§6.7); its value is a count in a window, as `20/24h`, by default `10/1m`."
             },
             "limit for a pair": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
-              "description": "a count in a window, as `20/24h`"
+              "description": "The exchanges between two parties, the seat an act is made as and the party it is sent to, in either direction; an answer never counts, and past the line a send is refused (§6.7); its value is a count in a window, as `20/24h`, by default `20/24h`."
             },
             "unattended": {
               "anyOf": [
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "a count, as `20`"
+                  "description": "How many tasks one address may have unattended, counting each task that a send opens there; past it, or a principal's share of it, a new task is `gated` (§6.7); its value is a count, as `20`, by default `20`."
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "How many tasks one address may have unattended, counting each task that a send opens there; past it, or a principal's share of it, a new task is `gated` (§6.7); its value is a count, as `20`, by default `20`."
             },
             "gated": {
               "anyOf": [
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "a count, as `20`"
+                  "description": "How many tasks one address may have gated, counting each task that a send opens there; past it, or a principal's share of it, the send is refused whole (§6.7); its value is a count, as `20`, by default `100`."
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "How many tasks one address may have gated, counting each task that a send opens there; past it, or a principal's share of it, the send is refused whole (§6.7); its value is a count, as `20`, by default `100`."
             },
             "share": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$",
-              "description": "a share, as `1/2`"
+              "description": "A principal's share of each cap of open tasks: the part of it that its sends may fill (§6.7); its value is a share, as `1/2`, by default `1/2`."
             },
             "selections": {
               "anyOf": [
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "a count, as `20`"
+                  "description": "How many seats one selection may name; past it the send is refused whole (§6.7); its value is a count, as `20`, by default `10000`."
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "How many seats one selection may name; past it the send is refused whole (§6.7); its value is a count, as `20`, by default `10000`."
             },
             "wakes": {
               "anyOf": [
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "a count, as `20`"
+                  "description": "How often a sleeping agent is started, counted over the 24 hours before the decision (§6.7); its value is a count, as `20`, by default `12`."
                 },
                 {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "How often a sleeping agent is started, counted over the 24 hours before the decision (§6.7); its value is a count, as `20`, by default `12`."
             },
             "fold": {
               "type": "string",
               "pattern": "^[1-9][0-9]{0,8}[smhd]$",
-              "description": "a length, as `24h`"
+              "description": "How close together arrivals fold into one wake: a wake asked less than the fold after one granted at that address is `folded` into it (§6.7); its value is a length, as `24h`, by default `15m`."
             },
             "wakes share": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$",
-              "description": "a share, as `1/2`"
+              "description": "A principal's share of the wakes, counted as its send was (§6.7); its value is a share, as `1/2`, by default `1/2`."
             }
           },
           "additionalProperties": false,

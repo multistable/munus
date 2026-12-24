@@ -31,6 +31,7 @@ mod shown;
 mod table;
 #[cfg(test)]
 mod tests;
+pub mod told;
 
 use std::ffi::OsString;
 use std::net::Ipv4Addr;
@@ -102,6 +103,18 @@ impl Source {
         Self::File.word(),
         Self::Environment.word(),
         Self::Flag.word(),
+    ];
+
+    /// Every source's word, with what it says, in the order of the layers.
+    pub const TOLD: [told::Told; 5] = [
+        (Self::Default.word(), "It came from the setting's default."),
+        (Self::Mode.word(), "It came from its mode's own default."),
+        (Self::File.word(), "It came from the settings file."),
+        (
+            Self::Environment.word(),
+            "It came from a variable `MUNUS_*`.",
+        ),
+        (Self::Flag.word(), "It came from an option of the line."),
     ];
 
     /// Returns the source's word, as a refusal and `munus config show` say it.
