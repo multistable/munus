@@ -2,9 +2,11 @@
 //! A start of the built program in memory and on a directory: its ready line names the address
 //! it listens on, which answers, and takes a body up to the wire's bound; a start at a port
 //! that is taken prints its one refusal; a start with a charter (`charter`); what a started
-//! server's log says of its ledger (`landed`), and of an act its plane refused (`refused`).
+//! server's log says of its ledger (`landed`), and of an act its plane refused (`refused`); and the
+//! operator's read of a space's health (`health`).
 
 mod charter;
+mod health;
 mod landed;
 pub mod limits;
 mod refused;

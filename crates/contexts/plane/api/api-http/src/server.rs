@@ -14,10 +14,11 @@ use std::sync::Arc;
 use listen::{Held, Phases, Stop};
 use machine::{Failed, Identity, Speak};
 use tokio::net::TcpListener;
+use wire::Text;
 
 use crate::answer::Mode;
 use crate::bounds::Bounds;
-use crate::call::Serving;
+use crate::call::{Serving, Stated};
 use crate::clock::Clock;
 
 /// The HTTP API of munus as one value: what its host gives it, the listener it accepts on, the
@@ -88,6 +89,7 @@ impl<M> Serving<M> {
             waits: Held::new(Bounds::STANDARD.waits),
             told: None,
             phases: Phases::new(),
+            stated: None,
         }
     }
 }
@@ -117,6 +119,23 @@ impl<M: Speak + 'static> Server<M> {
     #[must_use]
     pub fn telling(mut self, tell: impl Fn(&Failed) + Send + Sync + 'static) -> Self {
         self.serving.told = Some(Box::new(tell));
+        self
+    }
+
+    /// Returns the same server, stating to its operator, in each space's health, the release
+    /// `version` of the program that serves, and the count `dropped` gives at each read of the
+    /// lines its log has dropped since it started. A server whose host states neither answers a
+    /// read of a space's health as not built.
+    #[must_use]
+    pub fn stating(
+        mut self,
+        version: Text,
+        dropped: impl Fn() -> u64 + Send + Sync + 'static,
+    ) -> Self {
+        self.serving.stated = Some(Stated {
+            version,
+            dropped: Box::new(dropped),
+        });
         self
     }
 

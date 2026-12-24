@@ -125,7 +125,8 @@ fn answered(
         | Question::Under(_)
         | Question::Capped(_)
         | Question::Owed(_)
-        | Question::RunOut(_) => doors::answer(space, question, into),
+        | Question::RunOut(_)
+        | Question::Doors(()) => doors::answer(space, question, into),
         Question::Revision(()) => into.put::<kind::Revision>((), head(space)),
         Question::Digest(seats) => into.put::<kind::Digest>(seats.clone(), digest(seats)),
         Question::PlanDigest(form) => {

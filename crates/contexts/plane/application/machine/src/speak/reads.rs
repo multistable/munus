@@ -26,11 +26,13 @@
 //! (`speak/reads/seat.rs`).
 
 mod changes;
+mod health;
 mod seat;
 mod sent;
 mod task;
 mod with_messages;
 
+pub use health::Health;
 pub use sent::{Naming, SentTask, TasksSent};
 pub(super) use task::ended;
 pub use with_messages::TaskWithMessages;

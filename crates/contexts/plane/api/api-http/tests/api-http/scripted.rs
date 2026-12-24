@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use machine::{Acted, Awaited, Failed, Heard, Speak, TaskWithMessages, TasksSent};
+use machine::{Acted, Awaited, Failed, Health, Heard, Speak, TaskWithMessages, TasksSent};
 use tokio::sync::Notify;
 use wire::{Act, CardSeen, Natural, Position, Read, Refusal, Seen, Signal, Text, Until, Waited};
 
@@ -103,6 +103,8 @@ pub struct Scripted {
     pub readiness: Readiness,
     /// Each call asked, in order.
     pub asked: Mutex<Vec<Asked>>,
+    /// How it answers a read of the space's health.
+    pub health: Result<Option<Health>, Failed>,
 }
 
 impl Scripted {
@@ -132,6 +134,18 @@ impl Scripted {
             acting: Duration::ZERO,
             readiness: Readiness::default(),
             asked: Mutex::new(Vec::new()),
+            health: Err(Failed::NotBuilt(
+                "the scripted machine reads no space's health".to_owned(),
+            )),
+        }
+    }
+
+    /// The same machine, answering a read of the space's health `health`: none, as for a
+    /// principal that is not the space's owner.
+    pub fn healthy(self, health: Option<Health>) -> Self {
+        Self {
+            health: Ok(health),
+            ..self
         }
     }
 
@@ -219,6 +233,14 @@ impl Speak for Scripted {
             serde_json::to_string(signal).unwrap(),
         );
         ready(self.heard.clone())
+    }
+
+    fn health(
+        &self,
+        principal: &Text,
+    ) -> impl Future<Output = Result<Option<Health>, Failed>> + Send {
+        self.ask("health", principal, &BTreeMap::new(), String::new());
+        ready(self.health.clone())
     }
 
     fn viewed(
