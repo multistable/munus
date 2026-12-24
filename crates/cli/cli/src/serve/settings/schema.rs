@@ -10,7 +10,33 @@ use serde_json::{Map, Value, json};
 use wire::{SettingEntry, Text};
 
 use super::table::{Line, SETTINGS, Setting, tables};
+use super::told;
 use crate::Error;
+
+/// Returns `schema` with the sentence of the setting at `path` as its description, read from the
+/// settings' table where the schema is built, so that a key of a result that restates a setting
+/// says what the setting says; unchanged where no setting is at `path`, which the tests of each
+/// result find.
+#[must_use]
+pub fn restating(schema: Value, path: &str) -> Value {
+    match SETTINGS.iter().find(|setting| setting.path == path) {
+        Some(setting) => told::described(schema, setting.about),
+        None => schema,
+    }
+}
+
+/// Returns `schema` with each of its keys `keys` names restating the setting it names beside it.
+#[must_use]
+pub fn restating_each(mut schema: Value, keys: &[(&str, &str)]) -> Value {
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        for (key, path) in keys {
+            if let Some(held) = properties.get_mut(*key) {
+                *held = restating(held.take(), path);
+            }
+        }
+    }
+    schema
+}
 
 /// Returns the JSON Schema of the settings file: each setting at its path, with its kind, its
 /// default and what it says, and no key that the table does not hold, at any depth.

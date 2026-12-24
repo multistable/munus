@@ -5,6 +5,7 @@
 //! this table, so no setting can be known to one of them and not to another.
 
 pub use super::kind::{ISSUER, ISSUERS, Kind};
+use super::told::Told;
 
 /// How the line sets a setting: by no option, by an option that takes its value, or by an option
 /// whose presence gives it one value, as `--data` gives the store's kind `directory`.
@@ -38,17 +39,55 @@ pub struct Setting {
     pub about: &'static str,
 }
 
-/// The words of `mode`.
-pub const MODES: &[&str] = &["development", "production"];
+/// The words of `mode`, each with what it says, in the words of the setting's own sentence.
+pub const MODES: &[Told] = &[
+    ("development", "The server runs on this machine alone."),
+    (
+        "production",
+        "The server listens where `listen.address` says and knows each call's principal from an issuer's token alone.",
+    ),
+];
 
-/// The words of `clock`.
-pub const CLOCKS: &[&str] = &["system", "held"];
+/// The words of `clock`, each with what it says, in the words of the setting's own sentence.
+pub const CLOCKS: &[Told] = &[
+    (
+        "system",
+        "The server takes its time from the system's clock.",
+    ),
+    (
+        "held",
+        "The server takes its time from a clock that only a call moves, which development alone allows.",
+    ),
+];
 
-/// The words of `store.kind`.
-pub const STORES: &[&str] = &["memory", "directory", "postgres"];
+/// The words of `store.kind`, each with what it says, in the words of the setting's own sentence.
+pub const STORES: &[Told] = &[
+    (
+        "memory",
+        "What is served is kept in memory, lost at a stop, which development alone allows.",
+    ),
+    (
+        "directory",
+        "What is served is kept in the directory that `store.data` names.",
+    ),
+    (
+        "postgres",
+        "What is served is kept on Postgres, in the schema `store.schema` of the database `store.url` names, beside the anchor that `store.data` keeps.",
+    ),
+];
 
-/// The words of `identity.kind`.
-pub const IDENTITIES: &[&str] = &["development", "oidc"];
+/// The words of `identity.kind`, each with what it says, in the words of the setting's own
+/// sentence.
+pub const IDENTITIES: &[Told] = &[
+    (
+        "development",
+        "A call's principal is the one it states, believed, with the development token, which development alone allows.",
+    ),
+    (
+        "oidc",
+        "A call's principal is known from a token that an issuer of `identity.issuers` signed, its principal `<prefix>:<sub>`.",
+    ),
+];
 
 /// The one address development listens on.
 pub const LOOPBACK: &str = "127.0.0.1";

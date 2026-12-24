@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Content, MadeAs, Text};
 
+use super::told::{self, Told, described, words};
 use crate::Error;
 use crate::bound::ARGUMENT;
 
@@ -37,14 +38,37 @@ pub const PRINCIPALS: usize = 32;
 /// The keys of a role's table, each named once.
 pub const KEYS: [&str; 5] = ["name", "match", "lease", "scope", "eligible"];
 
-/// The words of `match`.
-pub const MATCHES: &[&str] = &["exact", "prefix"];
+/// The words of `match`, each with what it says, as `munus rule --match` says it.
+pub const MATCHES: &[Told] = &[
+    ("exact", "A take's seat covers that seat alone."),
+    (
+        "prefix",
+        "A take's seat covers that seat and every seat under its key by whole segments, so that one registration of `<role>/<key>` covers every `<role>/<key>/...`.",
+    ),
+];
 
-/// The words of `lease`: `none` alone, the one lease a `rule` states.
-pub const LEASES: &[&str] = &["none"];
+/// The words of `lease`: `none` alone, the one lease a `rule` states, with what it says, as
+/// `munus rule --lease` says it.
+pub const LEASES: &[Told] = &[(
+    "none",
+    "A hold of the role never lapses by silence and ends only by its release.",
+)];
 
-/// The words of `scope`.
-pub const SCOPES: &[&str] = &["key", "none"];
+/// The words of `scope`, each with what it says: `key` as `munus rule --scope` says it, and
+/// `none`, which the role's `rule` leaves unstated.
+pub const SCOPES: &[Told] = &[
+    (
+        "key",
+        "The role's seats are named one for each key, as a session's start takes `<role>/<key>`.",
+    ),
+    (
+        "none",
+        "The role's `rule` states no scope, so the role is declared with none.",
+    ),
+];
+
+/// What the word [`ANY`] of `eligible` says, as `munus rule --eligible` says it.
+const ANY_TOLD: &str = "Every principal may take the role's seats.";
 
 /// The word of `eligible` that admits every principal.
 pub const ANY: &str = "any";
@@ -277,12 +301,13 @@ impl Charter {
             .collect()
     }
 
-    /// Returns the schema of the start's value of it: its digest and its roles.
+    /// Returns the schema of the start's value of it: its digest, its roles and its lines; the
+    /// start's result gives the last two the settings' own sentences.
     pub(in crate::serve) fn schema() -> Value {
         json!({
             "type": "object",
             "properties": {
-                "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+                "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "Its digest, `sha256:` and 64 lowercase hexadecimal digits, of its roles and its lines, which each role's `rule` carries in its id, which the ledger keeps." },
                 "roles": schema(),
                 "limits": super::limits::schema()
             },
@@ -364,8 +389,8 @@ fn admits(value: &Value) -> bool {
 /// each of the five [`KEYS`] and no other, each as its field takes it, no two naming one role.
 pub(super) fn listed(value: &Value) -> Option<Value> {
     let tables = value.as_array().filter(|tables| tables.len() <= ROLES)?;
-    let word = |table: &serde_json::Map<String, Value>, key: &str, words: &[&str]| {
-        (table.get(key).and_then(Value::as_str)).is_some_and(|word| words.contains(&word))
+    let word = |table: &serde_json::Map<String, Value>, key: &str, told: &[Told]| {
+        (table.get(key).and_then(Value::as_str)).is_some_and(|word| words(told).contains(&word))
     };
     let mut names: Vec<&str> = Vec::with_capacity(tables.len());
     for table in tables {
@@ -403,13 +428,14 @@ pub(super) fn schema() -> Value {
         "items": {
             "type": "object",
             "properties": {
-                "name": { "type": "string", "minLength": 1, "maxLength": NAME, "pattern": "^[a-z][a-z0-9_-]*$", "not": { "const": "owner" } },
-                "match": { "type": "string", "enum": MATCHES },
-                "lease": { "type": "string", "enum": LEASES },
-                "scope": { "type": "string", "enum": SCOPES },
+                "name": { "type": "string", "minLength": 1, "maxLength": NAME, "pattern": "^[a-z][a-z0-9_-]*$", "not": { "const": "owner" }, "description": "The role it declares." },
+                "match": described(told::listed(MATCHES), "How a take's seat covers the role's seats: `exact`, that seat alone; or `prefix`, that seat and every seat under its key by whole segments."),
+                "lease": described(told::listed(LEASES), "The silence after which a hold of the role lapses: `none`, so that it never lapses by silence and ends only by its release."),
+                "scope": described(told::listed(SCOPES), "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`."),
                 "eligible": {
+                    "description": "Who may take the role's seats: `any`, every principal; or the list of the principals it admits, so that those alone may take them.",
                     "oneOf": [
-                        { "type": "string", "const": ANY },
+                        { "type": "string", "const": ANY, "description": ANY_TOLD },
                         { "type": "array", "minItems": 1, "maxItems": PRINCIPALS, "uniqueItems": true, "items": principal }
                     ]
                 }

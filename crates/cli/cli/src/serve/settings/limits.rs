@@ -94,7 +94,7 @@ pub(super) fn schema() -> Value {
             let text =
                 json!({ "type": "string", "pattern": form.pattern(), "description": form.words() });
             let value = if *form == LineForm::Count {
-                json!({ "anyOf": [text, { "type": "integer", "minimum": 0, "maximum": LARGEST }] })
+                json!({ "anyOf": [text, { "type": "integer", "minimum": 0, "maximum": LARGEST }], "description": form.words() })
             } else {
                 text
             };

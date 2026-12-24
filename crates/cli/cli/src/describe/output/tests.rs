@@ -254,8 +254,8 @@ fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
 /// Expected behavior:
 /// - those names are, in order, `burst`, `closed`, `gated`, `hops`, `rate`, `refused`, `share`,
 ///   `taken` and `unsure`;
-/// - each but `hops` and `unsure`, which no place gives a text yet, has a text, and each is
-///   answered exactly where it has one;
+/// - each but `unsure`, which no place gives a text yet, has a text, and each is answered exactly
+///   where it has one;
 /// - each place where one has a text, by its pointer and its leaf, or the output's schema, is
 ///   among its entry's places, so that no place of a name is lost while another answers it;
 /// - `unknown_name` is not answered.
@@ -281,7 +281,7 @@ fn a_reason_s_or_a_code_s_name_that_an_output_holds_is_answered_where_it_stands(
     ];
     assert_eq!(both, expected);
     let untold: Vec<&str> = expected.into_iter().filter(|name| !told(name)).collect();
-    assert_eq!(untold, ["hops", "unsure"]);
+    assert_eq!(untold, ["unsure"]);
     for name in expected {
         let answered = entry_in(&met, name).unwrap();
         assert_eq!(answered.is_some(), told(name), "`{name}`");
@@ -309,6 +309,36 @@ fn a_reason_s_or_a_code_s_name_that_an_output_holds_is_answered_where_it_stands(
         );
     }
     assert!(entry_in(&met, "unknown_name").unwrap().is_none());
+}
+
+/// Every place of the results of the leaves a setting backs has a text, so that each name they
+/// hold answers with what it means at each place it stands there. The other leaves' places are
+/// held to a text by the change that writes theirs.
+///
+/// Scenario: the results of `config show`, `config check`, `serve` and `migrate`; and each key of
+/// an object and each member of a closed list in them, but in a shape that holds only under a
+/// condition, walked by this test's own recursion.
+///
+/// Expected behavior:
+/// - each has a text: its own, or, for a key whose value is a `$ref` alone, its target's.
+#[test]
+fn every_place_of_the_leaves_a_setting_backs_has_a_text() {
+    let (_, schemas) = schemas();
+    let backed = ["config show", "config check", "serve", "migrate"];
+    let mut untold = Vec::new();
+
+    for (leaf, schema) in &schemas {
+        let Some(leaf) = leaf.as_deref().filter(|leaf| backed.contains(leaf)) else {
+            continue;
+        };
+        for one in described(schema) {
+            if !one.text && one.holds == Holds::Always {
+                untold.push(format!("{leaf}: `{}` at `{}`", one.name, one.at));
+            }
+        }
+    }
+
+    assert_eq!(untold, Vec::<String>::new());
 }
 
 /// Every place in the wire's own shapes has a text, so that each name they hold answers with what

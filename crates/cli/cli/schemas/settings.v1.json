@@ -6,9 +6,15 @@
   "properties": {
     "mode": {
       "type": "string",
-      "enum": [
-        "development",
-        "production"
+      "oneOf": [
+        {
+          "const": "development",
+          "description": "The server runs on this machine alone."
+        },
+        {
+          "const": "production",
+          "description": "The server listens where `listen.address` says and knows each call's principal from an issuer's token alone."
+        }
       ],
       "description": "How the server runs: `development`, on this machine alone; or `production`, which listens where `listen.address` says and knows each call's principal from an issuer's token alone.",
       "default": "development"
@@ -29,9 +35,15 @@
     },
     "clock": {
       "type": "string",
-      "enum": [
-        "system",
-        "held"
+      "oneOf": [
+        {
+          "const": "system",
+          "description": "The server takes its time from the system's clock."
+        },
+        {
+          "const": "held",
+          "description": "The server takes its time from a clock that only a call moves, which development alone allows."
+        }
       ],
       "description": "What the server takes its time from: the system's clock, or `held`, one that only a call moves, which development alone allows.",
       "default": "system"
@@ -67,10 +79,19 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": [
-            "memory",
-            "directory",
-            "postgres"
+          "oneOf": [
+            {
+              "const": "memory",
+              "description": "What is served is kept in memory, lost at a stop, which development alone allows."
+            },
+            {
+              "const": "directory",
+              "description": "What is served is kept in the directory that `store.data` names."
+            },
+            {
+              "const": "postgres",
+              "description": "What is served is kept on Postgres, in the schema `store.schema` of the database `store.url` names, beside the anchor that `store.data` keeps."
+            }
           ],
           "description": "Where what is served is kept: in `memory`, lost at a stop, which development alone allows; in the `directory` that `store.data` names; or on `postgres`, in the schema `store.schema` of the database `store.url` names, beside the anchor that `store.data` keeps. The line's `--data` sets it to `directory`.",
           "default": "memory"
@@ -142,9 +163,15 @@
       "properties": {
         "kind": {
           "type": "string",
-          "enum": [
-            "development",
-            "oidc"
+          "oneOf": [
+            {
+              "const": "development",
+              "description": "A call's principal is the one it states, believed, with the development token, which development alone allows."
+            },
+            {
+              "const": "oidc",
+              "description": "A call's principal is known from a token that an issuer of `identity.issuers` signed, its principal `<prefix>:<sub>`."
+            }
           ],
           "description": "How a call's principal is known: `development`, the principal each call states, believed, with the development token, which development alone allows; or `oidc`, from a token that an issuer of `identity.issuers` signed, its principal `<prefix>:<sub>`.",
           "default": "development"
@@ -159,28 +186,33 @@
               "issuer": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 1024
+                "maxLength": 1024,
+                "description": "The issuer's `iss`, which a token's `iss` names exactly."
               },
               "jwks": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 1024
+                "maxLength": 1024,
+                "description": "The address of the issuer's keys, `https`, or `http` on `127.0.0.1` or `localhost`, one of which a token's `kid` names."
               },
               "audience": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "What a token's `aud` must be for that issuer's tokens to be taken."
               },
               "prefix": {
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 32,
-                "pattern": "^[a-z][a-z0-9-]*$"
+                "pattern": "^[a-z][a-z0-9-]*$",
+                "description": "The prefix the issuer's subjects are named under, of its own, so that a token's principal is `<prefix>:<sub>`."
               },
               "org": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 128
+                "maxLength": 128,
+                "description": "For a platform's issuer, which mints the plane's token for people, operators and runs, the organisation its tokens must name, the space's."
               }
             },
             "required": [
@@ -236,33 +268,54 @@
                 "pattern": "^[a-z][a-z0-9_-]*$",
                 "not": {
                   "const": "owner"
-                }
+                },
+                "description": "The role it declares."
               },
               "match": {
                 "type": "string",
-                "enum": [
-                  "exact",
-                  "prefix"
-                ]
+                "oneOf": [
+                  {
+                    "const": "exact",
+                    "description": "A take's seat covers that seat alone."
+                  },
+                  {
+                    "const": "prefix",
+                    "description": "A take's seat covers that seat and every seat under its key by whole segments, so that one registration of `<role>/<key>` covers every `<role>/<key>/...`."
+                  }
+                ],
+                "description": "How a take's seat covers the role's seats: `exact`, that seat alone; or `prefix`, that seat and every seat under its key by whole segments."
               },
               "lease": {
                 "type": "string",
-                "enum": [
-                  "none"
-                ]
+                "oneOf": [
+                  {
+                    "const": "none",
+                    "description": "A hold of the role never lapses by silence and ends only by its release."
+                  }
+                ],
+                "description": "The silence after which a hold of the role lapses: `none`, so that it never lapses by silence and ends only by its release."
               },
               "scope": {
                 "type": "string",
-                "enum": [
-                  "key",
-                  "none"
-                ]
+                "oneOf": [
+                  {
+                    "const": "key",
+                    "description": "The role's seats are named one for each key, as a session's start takes `<role>/<key>`."
+                  },
+                  {
+                    "const": "none",
+                    "description": "The role's `rule` states no scope, so the role is declared with none."
+                  }
+                ],
+                "description": "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`."
               },
               "eligible": {
+                "description": "Who may take the role's seats: `any`, every principal; or the list of the principals it admits, so that those alone may take them.",
                 "oneOf": [
                   {
                     "type": "string",
-                    "const": "any"
+                    "const": "any",
+                    "description": "Every principal may take the role's seats."
                   },
                   {
                     "type": "array",
@@ -304,7 +357,8 @@
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "a count, as `20`"
             },
             "repeats": {
               "type": "string",
@@ -338,7 +392,8 @@
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "a count, as `20`"
             },
             "gated": {
               "anyOf": [
@@ -352,7 +407,8 @@
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "a count, as `20`"
             },
             "share": {
               "type": "string",
@@ -371,7 +427,8 @@
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "a count, as `20`"
             },
             "wakes": {
               "anyOf": [
@@ -385,7 +442,8 @@
                   "minimum": 0,
                   "maximum": 999999999
                 }
-              ]
+              ],
+              "description": "a count, as `20`"
             },
             "fold": {
               "type": "string",

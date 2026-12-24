@@ -282,6 +282,53 @@ fn a_refused_setting_says_to_give_up_and_tell_the_person() -> Result<(), Failed>
     Ok(())
 }
 
+/// `config show`'s declared result takes what it shows, each setting of the one shape said under
+/// its `$defs`, and refuses a setting's value of another kind, a source no layer is, a key beside
+/// a setting's value and source, and a setting with no source.
+///
+/// Scenario: `munus config show` with no file and no variable; its result, then that result with
+/// `mode`'s value `staging`, with `clock`'s source `nowhere`, with `space` holding the key `read`
+/// beside its value and source, and with `listen.port` without its source.
+///
+/// Expected behavior:
+/// - the leaf's declared result takes the first, and refuses each other.
+#[test]
+fn config_show_s_result_takes_what_it_shows_and_refuses_a_setting_of_another_shape()
+-> Result<(), Failed> {
+    let folder = fresh("shape")?;
+    let tree = tree(&folder, &[])?;
+    let show = (tree.commands().iter())
+        .map(munus_cli::Command::leaf)
+        .find(|leaf| leaf.path.as_str() == "config show")
+        .ok_or("the leaf `config show`")?;
+    let validator = jsonschema::validator_for(&Value::Object(show.result.clone()))?;
+
+    let shown = answered(&tree, &["config", "show"])?["result"].clone();
+
+    assert!(validator.is_valid(&shown), "{shown}");
+    let moved = |path: &str, key: &str, value: Option<Value>| {
+        let mut moved = shown.clone();
+        let setting = moved["config"][path]
+            .as_object_mut()
+            .map(|setting| match value {
+                Some(value) => setting.insert(key.to_owned(), value),
+                None => setting.remove(key),
+            });
+        assert!(setting.is_some(), "{path}");
+        moved
+    };
+    let refused = [
+        moved("mode", "value", Some("staging".into())),
+        moved("clock", "source", Some("nowhere".into())),
+        moved("space", "read", Some(true.into())),
+        moved("listen.port", "source", None),
+    ];
+    for one in refused {
+        assert!(!validator.is_valid(&one), "{one}");
+    }
+    Ok(())
+}
+
 /// The settings file's schema takes what the strict reader takes, and refuses what it refuses.
 ///
 /// Scenario: the published schema, `munus_cli::serve::settings::schema::schema()`, and four settings
