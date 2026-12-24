@@ -379,7 +379,7 @@
       "answers": "operator",
       "message": "The start could not open the store or the anchor that its data directory keeps, or make its space there.",
       "causes": "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.",
-      "fix": "Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served.",
+      "fix": "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy.",
       "details": {}
     },
     {
@@ -638,7 +638,7 @@
       "answers": "operator",
       "message": "The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.",
       "causes": "The volume that held `store.data` was lost, emptied or replaced, or `store.data` names another directory than the one that kept this store's anchor, while the store's schema still holds the steps the space served. The start never makes an anchor beside a store that has served, since it could issue a revision twice.",
-      "fix": "Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.",
+      "fix": "Name in `store.data` the directory that kept this store's anchor. Where it is lost, `munus backup` the store, then `munus restore` the copy, which makes the anchor; or begin anew with an empty schema and `munus migrate`.",
       "details": {
         "space": "The space that the store has served and the anchor holds nothing of.",
         "data": "The data directory that keeps the anchor, as `store.data` names it."
@@ -1206,6 +1206,49 @@
       "details": {
         "store": "The store's era, as a whole number.",
         "anchor": "The era the anchor holds, the store's at the last restore a start recorded, as a whole number."
+      }
+    },
+    {
+      "name": "restore_moved",
+      "code": "generic",
+      "answers": "operator",
+      "message": "The store or the copy is no longer as the plan that `--apply` names read it, and nothing was restored.",
+      "causes": "Since the plan: the store took an act or a restore, `--from` names another file or one written again, or the settings name another store.",
+      "fix": "Plan again and apply the digest it prints.",
+      "details": {
+        "planned": "The digest that `--apply` names, as it was given: the digest of the plan it was printed by.",
+        "now": "The digest of the plan the apply made again, of the store and the copy as they are now."
+      },
+      "also": {
+        "store": "The store as the plan made again reads it, in the form its digest covers: an object of `stands`, `false` where no store stands, and else `true` with `era`, a whole number as a text, and `heads`, each space's head as `space`, `generation` and `revision`, the two numbers as texts; always carried."
+      }
+    },
+    {
+      "name": "copy_unfit",
+      "code": "generic",
+      "answers": "operator",
+      "message": "The file that `--from` names is no backup this store can put back, and nothing was restored.",
+      "causes": "By `why`: `other_kind`, it is no backup of this store's kind: the other adapter's, an export or another file; `other_release`, on a directory's store, an image at another schema version than this release reads, as `holds` and `reads` say; `time_ahead`, its time is past this machine's clock, and a restore keeps the later time.",
+      "fix": "By `why`: `other_kind`, name a copy `munus backup` took of this kind of store; `other_release`, restore it with the release that reads `holds`; `time_ahead`, set this clock right, or wait until the copy's time, or name an older copy.",
+      "details": {
+        "why": "Why the file cannot be put back: `other_kind`, it is no backup of this store's kind; `other_release`, it is an image at another schema version than this release reads; or `time_ahead`, its time is past this machine's clock."
+      },
+      "also": {
+        "holds": "The schema version of the copy's image, such as `12`: a whole number as a text, carried where `why` is `other_release`, and left out otherwise.",
+        "reads": "The schema version this release reads, such as `13`: a whole number as a text, carried where `why` is `other_release`, and left out otherwise.",
+        "copy": "The copy's time, the latest instant of the ledger's time it holds, in seconds: a whole number as a text, carried where `why` is `time_ahead`, and left out otherwise.",
+        "now": "This machine's clock as the restore read it, in seconds: a whole number as a text, carried where `why` is `time_ahead`, and left out otherwise."
+      }
+    },
+    {
+      "name": "store_unrestored",
+      "code": "generic",
+      "answers": "operator",
+      "message": "The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.",
+      "causes": "By `why`: `behind`, the store is at a version this release does not open; `locked`, a start of this store holds the directory's lock; `unreadable` or `unwritten`, this user cannot open, read or write them; `full`, the volume has no room.",
+      "fix": "By `why`: `behind`, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room.",
+      "details": {
+        "why": "Why the store or the anchor could not be read or written: `behind`, the store is at a version before the one this release opens; `locked`, a start holds the directory's lock; `unreadable` or `unwritten`, this user cannot open, read or write them; or `full`, their volume has no room left."
       }
     }
   ]

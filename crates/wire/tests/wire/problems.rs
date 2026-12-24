@@ -297,6 +297,14 @@ pub(super) fn refusal_for(reason: Reason, one: &Text) -> Option<Refusal> {
         Reason::ServerNotPlain => Some(Refusal::server_not_plain(one, Some(one))),
         Reason::CopyUnwritten => Some(Refusal::copy_unwritten(one)),
         Reason::StoreUncopied => Some(Refusal::store_uncopied(one)),
+        Reason::RestoreMoved => {
+            let place = munus_wire::RestorePlace::Directory(one.clone());
+            let now = munus_wire::RestorePlan::new(place, [0; 32]);
+            let planned = munus_wire::Digest::new(&format!("sha256:{}", "0".repeat(64))).ok()?;
+            now.moved(&planned).ok()
+        }
+        Reason::CopyUnfit => Some(Refusal::copy_unfit_of_another_kind()),
+        Reason::StoreUnrestored => Some(Refusal::store_unrestored(one)),
         _ => None,
     }
 }
