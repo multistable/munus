@@ -31,7 +31,7 @@ pub use twist::{Fed, Twist};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
-use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Signal, Space, Time, Window};
+use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
@@ -450,6 +450,13 @@ impl<S: Beside> Beside for Moving<S> {
         author: &Author,
     ) -> impl Future<Output = Result<u64, Error>> + Send {
         self.store.count(space, refusal, author)
+    }
+
+    fn counted(
+        &self,
+        space: &Space,
+    ) -> impl Future<Output = Result<Vec<(Name, u64)>, Error>> + Send {
+        Beside::counted(&self.store, space)
     }
 
     fn keep_last_able(

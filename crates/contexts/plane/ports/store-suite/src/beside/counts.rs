@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of what a store counts and keeps for a space beside its ledger: a refusal's
-//! count, the last time the plane could admit anything, and both from several writers at once.
+//! count, the counts read back by code, the last time the plane could admit anything, and both
+//! from several writers at once.
 
 use kernel::shape::ledger::{Name, Signal, Time};
 use kernel::shape::machine::{Refusal, Values};
@@ -152,6 +153,68 @@ where
             }
             let other = answered("last_able", store.last_able(&b).await)?;
             judge::equal("the last time of `b`", &other, &None)?;
+            head_is(&store, &a, at(1, 1)).await?;
+            Ok(Ran::Held)
+        }
+        .await,
+    )
+}
+
+/// Holds that the refusals a space counted are read back by code, each code's counts by every
+/// rule and author summed, in the order of the codes' bytes, and that the read writes nothing.
+///
+/// A space that counted none reads none. In `a`, `not_found` is counted once, then `full` four
+/// times, by `p` under `places` twice, by `q` under no rule and by `p` at another seat, then
+/// `burst` once; in `b`, `full` once. Then `a` reads `burst` 1, `full` 4 and `not_found` 1, `b`
+/// reads `full` 1 alone, a space that counted none still reads none, and the head reads as it
+/// was.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn the_counts_of_a_space_are_read_back_by_code<F: Factory>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger + Beside,
+{
+    let clause = Clause::TheCountsOfASpaceAreReadBackByCode;
+    clause.judged(
+        async {
+            let (_place, store, a, _) = begun(factory).await?;
+            let (b, none_counted) = (space("b"), space("c"));
+            let none = answered("counted", Beside::counted(&store, &a).await)?;
+            judge::equal(
+                "the counts of `a` before any was counted",
+                &none,
+                &Vec::new(),
+            )?;
+            let (p, other, elsewhere) = (author("p"), author("q"), at_seat("p", "elsewhere"));
+            let (places, unruled) = (
+                refusal("full", Some("places"), &[]),
+                refusal("full", None, &[]),
+            );
+            let counted = [
+                (&a, refusal("not_found", Some("places"), &[]), &p),
+                (&a, places.clone(), &p),
+                (&a, places.clone(), &p),
+                (&a, unruled, &other),
+                (&a, places.clone(), &elsewhere),
+                (&a, refusal("burst", None, &[]), &p),
+                (&b, places, &p),
+            ];
+            for (of, refused, who) in counted {
+                answered("count", store.count(of, &refused, who).await)?;
+            }
+            let code = |name: &str, count: u64| (Name(name.to_owned()), count);
+            let read = |of| Beside::counted(&store, of);
+            let in_a = answered("counted", read(&a).await)?;
+            let due = vec![code("burst", 1), code("full", 4), code("not_found", 1)];
+            judge::equal("the counts of `a`, by code", &in_a, &due)?;
+            let in_b = answered("counted", read(&b).await)?;
+            judge::equal("the counts of `b`, by code", &in_b, &vec![code("full", 1)])?;
+            let in_c = answered("counted", read(&none_counted).await)?;
+            judge::equal("the counts of `c`, which counted none", &in_c, &Vec::new())?;
             head_is(&store, &a, at(1, 1)).await?;
             Ok(Ran::Held)
         }

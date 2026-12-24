@@ -44,11 +44,18 @@ const UNPLANNED: [(Part, &str, &str); 1] = [(
 
 /// The statements, but an export's, that read a table whole by what they are, each with the part
 /// whose run records it, which holds that it still does, and why.
-const WHOLE: [(Part, &str, &str); 1] = [(
-    Part::Group(Group::Operator),
-    "SELECT EXISTS (SELECT 1 FROM head)",
-    "an import asks whether the store holds any ledger, and stops at its first head",
-)];
+const WHOLE: [(Part, &str, &str); 2] = [
+    (
+        Part::Group(Group::Operator),
+        "SELECT EXISTS (SELECT 1 FROM head)",
+        "an import asks whether the store holds any ledger, and stops at its first head",
+    ),
+    (
+        Part::Group(Group::Beside),
+        "SELECT code, count FROM refusal WHERE space = ?1",
+        "a space's counts of refusals, read back by code: the read sums every row of the space",
+    ),
+];
 
 /// How many rows a table of the store planned on holds in each space: a few, since the plans
 /// follow the store's fixed statistics and not its rows.

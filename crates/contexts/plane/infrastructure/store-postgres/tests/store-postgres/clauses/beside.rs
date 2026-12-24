@@ -165,3 +165,22 @@ fn a_number_past_a_store_s_integer_is_refused_whole() {
 
     assert_eq!(ran, Ok(Ran::Held));
 }
+
+/// The refusals a space counted are read back by code, each code's counts by every rule and author
+/// summed, in the order of the codes' bytes, and the read writes nothing (§9, clause 7).
+///
+/// Scenario: the storage suite's clause `the_counts_of_a_space_are_read_back_by_code`, of its group
+/// of what takes no revision, run alone by its member through `beside::run` on places that are each
+/// a schema of a real Postgres.
+///
+/// Expected behavior:
+/// - the clause holds: it neither breaks nor is left unrun for a capability the store lacks.
+#[test]
+fn the_counts_of_a_space_are_read_back_by_code() {
+    let factory = Schemas::named(word(Clause::TheCountsOfASpaceAreReadBackByCode));
+    let ran = runtime().block_on(beside::run(
+        Clause::TheCountsOfASpaceAreReadBackByCode,
+        &factory,
+    ));
+    assert_eq!(ran, Ok(Ran::Held));
+}

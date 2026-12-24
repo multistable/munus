@@ -300,6 +300,10 @@ impl Beside for Nothing {
         self.not_built("count")
     }
 
+    fn counted(&self, _: &Space) -> impl Future<Output = Result<Vec<(Name, u64)>, Error>> + Send {
+        self.not_built("counted")
+    }
+
     fn keep_last_able(&self, _: &Space, _: Time) -> impl Future<Output = Result<(), Error>> + Send {
         self.not_built("keep_last_able")
     }

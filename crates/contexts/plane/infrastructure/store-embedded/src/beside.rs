@@ -10,10 +10,11 @@
 //! allows. A pull's keep is `turns`' own transaction. Each other call is one
 //! statement, in a transaction of its own: a
 //! count inserts its first refusal or adds one to it in the statement that returns the count, so
-//! that writers at once lose none and count none twice. Each number named is held below 2^63
+//! that writers at once lose none and count none twice; the counts are read back by the space's
+//! rows, summed by code as the port sums them. Each number named is held below 2^63
 //! before any statement.
 
-use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -112,6 +113,24 @@ impl<C: Clock> Beside for Embedded<C> {
             )
             .map_err(fault)?;
         natural(count)
+    }
+
+    async fn counted(&self, space: &Space) -> Result<Vec<(Name, u64)>, Error> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare("SELECT code, count FROM refusal WHERE space = ?1")
+            .map_err(fault)?;
+        let rows = statement
+            .query_map([keys::space(space)], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })
+            .map_err(fault)?;
+        let mut counts = Vec::new();
+        for row in rows {
+            let (code, count) = row.map_err(fault)?;
+            counts.push((code, natural(count)?));
+        }
+        Ok(keys::summed(counts))
     }
 
     async fn keep_last_able(&self, space: &Space, at: Time) -> Result<(), Error> {

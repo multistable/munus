@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of what takes no revision: a signal's last value, a refusal's count, the last
-//! time the plane could admit anything for a space, and the commit that rests on a signal (§1.3;
+//! The clauses of what takes no revision: a signal's last value, a refusal's count and the
+//! counts read back by code, the last time the plane could admit anything for a space, and the commit that rests on a signal (§1.3;
 //! §9, clause 7); and the bound on the numbers a step and a signal name.
 //!
 //! | Module | Its clauses |
 //! |---|---|
 //! | `signals` | a signal's last value, no revision for it, the commit that rests on one |
-//! | `counts` | a refusal's count, the last time the plane could admit, writers at once |
+//! | `counts` | a refusal's count, the counts read back by code, the last time the plane could admit, writers at once |
 //! | `bound` | a number past what a store's integer holds, for a step and for a signal |
 //!
 //! How a signal's value moves a fact's due time is held by the courier's clauses, not here.
@@ -19,6 +19,7 @@ pub use bound::a_number_past_a_store_s_integer_is_refused_whole;
 pub use counts::{
     a_refusal_is_counted_and_takes_no_revision,
     refusals_and_signals_from_writers_at_once_are_each_kept,
+    the_counts_of_a_space_are_read_back_by_code,
     the_last_time_the_plane_could_admit_is_kept_beside_the_ledger,
 };
 pub use signals::{
@@ -41,7 +42,7 @@ use crate::{Broken, Factory, Ran, Run, judge};
 /// use munus_store_suite::beside::Clause;
 ///
 /// assert_eq!(Clause::ASignalTakesNoRevision.name(), "a_signal_takes_no_revision");
-/// assert_eq!(Clause::ALL.len(), 7);
+/// assert_eq!(Clause::ALL.len(), 8);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -59,6 +60,8 @@ pub enum Clause {
     RefusalsAndSignalsFromWritersAtOnceAreEachKept,
     /// [`a_number_past_a_store_s_integer_is_refused_whole`].
     ANumberPastAStoreSIntegerIsRefusedWhole,
+    /// [`the_counts_of_a_space_are_read_back_by_code`].
+    TheCountsOfASpaceAreReadBackByCode,
 }
 
 impl Clause {
@@ -71,6 +74,7 @@ impl Clause {
         Self::TheLastTimeThePlaneCouldAdmitIsKeptBesideTheLedger,
         Self::RefusalsAndSignalsFromWritersAtOnceAreEachKept,
         Self::ANumberPastAStoreSIntegerIsRefusedWhole,
+        Self::TheCountsOfASpaceAreReadBackByCode,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -93,6 +97,9 @@ impl Clause {
             }
             Self::ANumberPastAStoreSIntegerIsRefusedWhole => {
                 "a_number_past_a_store_s_integer_is_refused_whole"
+            }
+            Self::TheCountsOfASpaceAreReadBackByCode => {
+                "the_counts_of_a_space_are_read_back_by_code"
             }
         }
     }
@@ -126,6 +133,11 @@ impl Clause {
                 "a step or a signal that names a generation, a revision, a time or an era not \
                  below 2^63 is refused whole as `too_large`, before a stale era or a moved head, \
                  and writes nothing, and one just below it is kept"
+            }
+            Self::TheCountsOfASpaceAreReadBackByCode => {
+                "the refusals a space counted are read back by code, each code's counts by every \
+                 rule and author summed, in the order of the codes' bytes, and the read writes \
+                 nothing (§9, clause 7)"
             }
         }
     }
@@ -162,6 +174,9 @@ where
         }
         Clause::ANumberPastAStoreSIntegerIsRefusedWhole => {
             a_number_past_a_store_s_integer_is_refused_whole(factory).await
+        }
+        Clause::TheCountsOfASpaceAreReadBackByCode => {
+            the_counts_of_a_space_are_read_back_by_code(factory).await
         }
     }
 }

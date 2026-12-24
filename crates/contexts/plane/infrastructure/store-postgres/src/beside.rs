@@ -19,9 +19,10 @@
 //! that without the lock a keep could find the fact unmoved after a step that rested on the value
 //! ended it. With it, the second of the two reads what the first wrote. A count inserts its first
 //! refusal or adds one to it in the statement that returns the count, so that writers at once lose
-//! none and count none twice. Each number named is held below 2^63 before any statement.
+//! none and count none twice; the counts are read back by the space's rows, summed by code as the
+//! port sums them. Each number named is held below 2^63 before any statement.
 
-use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use store::kept::keys::{self, natural, number};
@@ -31,7 +32,7 @@ use tokio_postgres::types::{ToSql, Type};
 
 use crate::Postgres;
 use crate::commit::{BEGIN, LOCKED};
-use crate::fault::{column, fault};
+use crate::fault::{column, fault, text};
 use crate::flight::all;
 
 /// Keeps a signal's value, and moves the due time of the fact it names where it may.
@@ -89,6 +90,9 @@ const COUNT: &str =
     "INSERT INTO {s}.refusal (space, code, rule, author, count) VALUES ($1, $2, $3, $4, 1)
     ON CONFLICT (space, code, rule, author) DO UPDATE SET count = refusal.count + 1
     RETURNING count";
+
+/// Each count of refusals a space holds, by its code.
+const COUNTED: &str = "SELECT code, count FROM {s}.refusal WHERE space = $1";
 
 /// Keeps the last time the plane could admit anything, in place of the one before.
 const KEEP_LAST_ABLE: &str = "INSERT INTO {s}.last_able (space, at) VALUES ($1, $2)
@@ -191,6 +195,21 @@ impl Beside for Postgres {
             .map(|key| (key as &(dyn ToSql + Sync), Type::BYTEA));
         let counted = self.row(COUNT, &parameters).await?;
         natural(column(&counted.ok_or(Error::Unreadable)?, 0)?)
+    }
+
+    async fn counted(&self, space: &Space) -> Result<Vec<(Name, u64)>, Error> {
+        let space = keys::space(space).as_bytes();
+        let client = self.client().await?;
+        let rows = client
+            .query_typed(&self.sql(COUNTED), &[(&space, Type::BYTEA)])
+            .await
+            .map_err(fault)?;
+        drop(client);
+        let counts = rows.iter().map(|row| {
+            let code = text(column(row, 0)?)?;
+            Ok((code, natural(column(row, 1)?)?))
+        });
+        Ok(keys::summed(counts.collect::<Result<Vec<_>, Error>>()?))
     }
 
     async fn keep_last_able(&self, space: &Space, at: Time) -> Result<(), Error> {
