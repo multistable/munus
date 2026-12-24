@@ -2,14 +2,17 @@
 //! What the store keeps of a step that the suite does not ask: a fact named twice in one step at
 //! its last state, every name the kernel can make, kept and found in the order of its bytes; and
 //! the read by due time and a signal's move of a due time, held before the store built the
-//! courier's group, which holds both now.
+//! courier's group, which holds both now; and a space's refusals summed past what a store's
+//! integer holds, which no count reaches.
 
-use kernel::shape::ledger::{Bookmark, Generation, Id, Revision, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Signal, Space, Time};
 use kernel::shape::parties::Party;
 use kernel::shape::seats::Region;
 use store::{Beside, By, Commit, Courier, Due, Error, Feed, Followers, Kept, Keys, Ledger, Read};
 
-use crate::factory::{opened, runtime};
+use tokio_postgres::types::{ToSql, Type};
+
+use crate::factory::{connected, named, opened, quoted, runtime};
 use crate::fixture::{fact, head, home, name, seat, step};
 
 /// Returns the ids a read found, in its order.
@@ -293,5 +296,55 @@ fn a_cursor_past_2_63_is_too_old_to_feed_from_and_never_saved() {
         assert_eq!(given, [head(2)]);
         assert_eq!(saved, Err(Error::TooLarge));
         assert_eq!(kept, Ok(Some(head(2))));
+    });
+}
+
+/// A space's refusals are summed in the database past what a store's integer holds: a sum past
+/// 2^63 reads back exact, and one past what a `u64` holds reads back at its most.
+///
+/// Scenario: the tests' own connection writes, in the home space, three rows of `full` at
+/// 2^63 - 1 each and two of `not_found` at 2^62 each, by rules and authors of their own; no count
+/// reaches such numbers, and the store sums them in one statement.
+///
+/// Expected behavior:
+/// - `full` reads `u64::MAX`, its sum past it held there;
+/// - `not_found` reads 2^63, a sum no `bigint` holds, exact;
+/// - the codes come in the order of their bytes.
+#[test]
+fn a_space_s_refusals_summed_past_a_store_s_integer_read_back_exact_and_held_at_a_u64_s_most() {
+    runtime().block_on(async {
+        let (_place, store) = opened("most").await;
+        let client = connected().await;
+        let insert = format!(
+            "INSERT INTO {}.refusal (space, code, rule, author, count) VALUES ($1, $2, $3, $4, $5)",
+            quoted(&named("most", 0))
+        );
+        let space = store::kept::keys::space(&home()).as_bytes().to_vec();
+        let rows = [
+            ("full", "a", i64::MAX),
+            ("full", "b", i64::MAX),
+            ("full", "c", i64::MAX),
+            ("not_found", "a", 1 << 62),
+            ("not_found", "b", 1 << 62),
+        ];
+        for (code, by, count) in rows {
+            let (code, rule, author) = (code.as_bytes(), b"none()".as_slice(), by.as_bytes());
+            let values: [(&(dyn ToSql + Sync), Type); 5] = [
+                (&space, Type::BYTEA),
+                (&code, Type::BYTEA),
+                (&rule, Type::BYTEA),
+                (&author, Type::BYTEA),
+                (&count, Type::INT8),
+            ];
+            client.query_typed(&insert, &values).await.unwrap();
+        }
+
+        let read = store.refusals(&home()).await;
+
+        let code = |text: &str| Name(text.to_owned());
+        assert_eq!(
+            read,
+            Ok(vec![(code("full"), u64::MAX), (code("not_found"), 1 << 63)])
+        );
     });
 }
