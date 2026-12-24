@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["specification"]
+text = "Where the record kept outside the revision is lost with the ledger, a restore from a copy goes on past the revisions and the ids the copy holds, and no further (§1.1, the row `revision`; §9, clause 3): a revision, a bookmark, a token or an id given after the copy may be given again, as `munus restore` already says where it takes the anchor's values from the copy; nothing changes for a restore that keeps its record."
