@@ -46,9 +46,9 @@ fn raise() -> Value {
         "type": "object",
         "properties": {
             "space": space(),
-            "value": described(listed(&RAISED), "Which value of the anchor it raises."),
+            "value": described(listed(&RAISED), "Which value of the anchor is raised."),
             "kind": described(json!({ "type": "string", "minLength": 1 }), "The kind of the ids a count counts."),
-            "from": described(json!({ "type": "integer", "minimum": 0 }), "What the anchor holds, 0 where it holds none."),
+            "from": described(json!({ "type": "integer", "minimum": 0 }), "What the anchor held before the raise, 0 where it held none."),
             "to": described(json!({ "type": "integer", "minimum": 1 }), "What the copy needs.")
         },
         "required": ["space", "value", "from", "to"],
@@ -63,11 +63,11 @@ pub(super) fn result() -> Value {
         "properties": {
             "restore": {
                 "type": "object",
-                "description": "A plan's result, or an apply's, with the store as the plan's digest names it and each value of the anchor raised.",
+                "description": "A plan's result, or an apply's, with the store as it stands, or after an apply as the restore left it, and each value of the anchor raised.",
                 "properties": {
                     "plan": described(json!({ "type": "boolean" }), "Whether it is a plan's, `--plan`, which says what the restore would do; an apply's where it is not."),
                     "storage": copied::storage(),
-                    "data": described(json!({ "type": "string", "minLength": 1 }), "The data directory that `--data` names, its path made whole."),
+                    "data": described(json!({ "type": "string", "minLength": 1 }), "The data directory, as `--data` or `store.data` names it, its path made whole."),
                     "host": described(json!({ "type": "string", "minLength": 1 }), "The database's host, as the settings resolved it."),
                     "port": described(json!({ "type": "integer", "minimum": 0, "maximum": 65535 }), "The database's port."),
                     "database": described(json!({ "type": "string", "minLength": 1 }), "The database's name."),

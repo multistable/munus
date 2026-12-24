@@ -144,7 +144,7 @@ fn result() -> Value {
                         "items": {
                             "type": "object",
                             "properties": {
-                                "id": described(listed(&Id::TOLD), "A check, by its id."),
+                                "id": described(listed(&Id::told()), "A check, by its id."),
                                 "state": described(listed(&STATES), "How a check came out."),
                                 "message": {
                                     "description": "What is wrong; for an unread check, the check it waits on, in backticks.",

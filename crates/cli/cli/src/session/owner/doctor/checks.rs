@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use wire::{Health, NextAction, TaskSeen, Text};
 
 use crate::Error;
+use crate::describe::told::Told;
 
 /// A task fails `waiting` once it has waited past a half of the time from its opening to its
 /// deadline: its wait, doubled, is past that time. A task with no deadline never fails it.
@@ -69,34 +70,28 @@ impl Id {
         Self::Log,
     ];
 
-    /// Every check's id, with what the check holds, in the order the result gives them.
-    pub(crate) const TOLD: [(&'static str, &'static str); 10] = [
-        (Self::Profile.name(), "The profile reads."),
-        (Self::Server.name(), "A server answers."),
-        (
-            Self::Version.name(),
-            "The server's release is this program's.",
-        ),
-        (
-            Self::Credential.name(),
-            "The server takes the credential as the space owner's.",
-        ),
-        (
-            Self::Store.name(),
-            "The server's store and anchor answer it.",
-        ),
-        (
-            Self::Waiting.name(),
-            "No task has waited past a half of its deadline.",
-        ),
-        (
-            Self::Doors.name(),
-            "Every live registration's door answers.",
-        ),
-        (Self::Courier.name(), "The courier is not behind."),
-        (Self::SetAside.name(), "No task is set aside."),
-        (Self::Log.name(), "The log has dropped no line."),
-    ];
+    /// Returns every check's id, with what the check holds, in the order the result gives them.
+    pub(crate) fn told() -> Vec<Told> {
+        (Self::ALL.iter())
+            .map(|id| (id.name(), id.holds()))
+            .collect()
+    }
+
+    /// Returns what the check holds where it is `ok`.
+    const fn holds(self) -> &'static str {
+        match self {
+            Self::Profile => "The profile reads.",
+            Self::Server => "A server answers.",
+            Self::Version => "The server's release is this program's.",
+            Self::Credential => "The server takes the credential as the space owner's.",
+            Self::Store => "The server's store and anchor answer it.",
+            Self::Waiting => "No task has waited past a half of its deadline.",
+            Self::Doors => "Every live registration's door answers.",
+            Self::Courier => "The courier is not behind.",
+            Self::SetAside => "No task is set aside.",
+            Self::Log => "The log has dropped no line.",
+        }
+    }
 
     /// Returns its id, as the result writes it.
     pub(crate) const fn name(self) -> &'static str {
@@ -115,24 +110,32 @@ impl Id {
     }
 }
 
-/// Each word of [`Acts`], with whose move it says, as the result writes it.
-pub(crate) const ACTS: [(&str, &str); 2] = [
-    ("operator", "The person who runs the server."),
-    (
-        "registrant",
-        "A registration's registrant, at the seat its registration names, where it names one.",
-    ),
-];
+/// [`Acts::Operator`]'s word, with whose move it says.
+const OPERATOR: Told = ("operator", "The person who runs the server.");
 
-/// Each word of [`State`], with how the check came out, as the result writes it.
-pub(crate) const STATES: [(&str, &str); 3] = [
-    ("ok", "It holds."),
-    ("failed", "It does not, as `message` says."),
-    (
-        "unread",
-        "It was not read, as `message` says, naming in backticks the check it waits on.",
-    ),
-];
+/// [`Acts::Registrant`]'s word, with whose move it says.
+const REGISTRANT: Told = (
+    "registrant",
+    "A registration's registrant, at the seat its registration names, where it names one.",
+);
+
+/// Each word of [`Acts`], with whose move it says, in the schema's order.
+pub(crate) const ACTS: [Told; 2] = [OPERATOR, REGISTRANT];
+
+/// [`State::Ok`]'s word, with how the check came out.
+const OK: Told = ("ok", "It holds.");
+
+/// [`State::Failed`]'s word, with how the check came out.
+const FAILED: Told = ("failed", "It does not, as `message` says.");
+
+/// [`State::Unread`]'s word, with how the check came out.
+const UNREAD: Told = (
+    "unread",
+    "It was not read, as `message` says, naming in backticks the check it waits on.",
+);
+
+/// Each word of [`State`], with how the check came out, in the schema's order.
+pub(crate) const STATES: [Told; 3] = [OK, FAILED, UNREAD];
 
 /// Whose move it is to mend a failed check.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -141,6 +144,16 @@ pub(crate) enum Acts {
     Operator,
     /// A registration's registrant, at the seat its registration names, where it names one.
     Registrant(Option<String>),
+}
+
+impl Acts {
+    /// Returns its word, as the result writes it, with whose move it says.
+    pub(crate) const fn told(&self) -> Told {
+        match self {
+            Self::Operator => OPERATOR,
+            Self::Registrant(_) => REGISTRANT,
+        }
+    }
 }
 
 /// What a failed check says.
@@ -168,6 +181,15 @@ pub(crate) enum State {
 }
 
 impl State {
+    /// Returns its word, as the result writes it, with how the check came out.
+    pub(crate) const fn told(&self) -> Told {
+        match self {
+            Self::Ok => OK,
+            Self::Failed(_) => FAILED,
+            Self::Unread(_) => UNREAD,
+        }
+    }
+
     /// Returns the failure of the operator's move `message`, mended as `fix`, with no command.
     pub(crate) fn operator(message: String, fix: &str) -> Self {
         Self::Failed(Failure {
@@ -225,30 +247,22 @@ impl Found {
         for id in Id::ALL {
             let (_, state) = (self.0.iter().find(|(found, _)| *found == id)).ok_or(Error::Plane)?;
             let mut check = Map::from_iter([("id".to_owned(), json!(id.name()))]);
+            let (word, _) = state.told();
+            check.insert("state".to_owned(), json!(word));
             match state {
-                State::Ok => {
-                    check.insert("state".to_owned(), json!("ok"));
-                }
+                State::Ok => {}
                 State::Unread(message) => {
                     healthy = false;
-                    check.insert("state".to_owned(), json!("unread"));
                     check.insert("message".to_owned(), json!(message));
                 }
                 State::Failed(failure) => {
                     healthy = false;
-                    check.insert("state".to_owned(), json!("failed"));
                     check.insert("message".to_owned(), json!(failure.message));
                     check.insert("fix".to_owned(), json!(failure.fix));
-                    match &failure.acts {
-                        Acts::Operator => {
-                            check.insert("acts".to_owned(), json!("operator"));
-                        }
-                        Acts::Registrant(seat) => {
-                            check.insert("acts".to_owned(), json!("registrant"));
-                            if let Some(seat) = seat {
-                                check.insert("seat".to_owned(), json!(seat));
-                            }
-                        }
+                    let (acts, _) = failure.acts.told();
+                    check.insert("acts".to_owned(), json!(acts));
+                    if let Acts::Registrant(Some(seat)) = &failure.acts {
+                        check.insert("seat".to_owned(), json!(seat));
                     }
                     if let Some(then) = &failure.next {
                         check.insert("next".to_owned(), json!(then.command.as_str()));
