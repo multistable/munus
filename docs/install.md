@@ -207,7 +207,7 @@ It checks a space as its owner, reaching the server as `munus rule` does: `--dat
 
 `GET /metrics` gives six series of the space the server serves, in the text form collectors read, to the space's owner alone:
 
-- `munus_waiting_oldest_seconds`, how long the task that has waited longest at its seat, unattended, has waited, and `munus_waiting_oldest_deadline_seconds`, the time from that task's opening to its deadline: `waiting` of `munus doctor` fails once the first is past half the second;
+- `munus_waiting_oldest_seconds`, how long the task that has waited longest at its seat, unattended, has waited, and `munus_waiting_oldest_deadline_seconds`, the time from that task's opening to its deadline, 0 where none waits and +Inf where it has none: `waiting` of `munus doctor` fails once the first is past half the second, so a task with no deadline never fails it;
 - `munus_courier_overdue_oldest_seconds`, how long the oldest of what the courier owes has been due: `courier` fails past 60;
 - `munus_doors_unreached`, the doors of live registrations that have stopped answering;
 - `munus_refusals_total`, the acts the plane refused, by `reason`, the page's one label;

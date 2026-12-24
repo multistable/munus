@@ -31,13 +31,18 @@ const SERIES: [(&str, &str); 6] = [
 /// opened at 20, its deadline 120; two doors unreached, none shown; the oldest due at 72; and
 /// the refusals `refusals`.
 fn given(refusals: Option<Vec<(&'static str, u64)>>) -> Metrics {
+    given_by(refusals, Some(120))
+}
+
+/// The same, the task's deadline `deadline`, or none.
+fn given_by(refusals: Option<Vec<(&'static str, u64)>>, deadline: Option<u64>) -> Metrics {
     let mut task = TaskSeen::new(Position::Waiting);
     task.unattended = true;
     task.id = Text::new("task-7").ok();
     task.from = Text::new("agent/ana").ok();
     task.to = Text::new("agent/bo").ok();
     task.opened_at = Some(Natural::from(20));
-    task.deadline = Some(Natural::from(120));
+    task.deadline = deadline.map(Natural::from);
     Metrics {
         health: Health {
             at: Natural::from(80),
@@ -53,6 +58,26 @@ fn given(refusals: Option<Vec<(&'static str, u64)>>) -> Metrics {
 /// The refusals the store counted: `not_holder` twice and `rate` once.
 fn counted() -> Vec<(&'static str, u64)> {
     vec![("not_holder", 2), ("rate", 1)]
+}
+
+/// Returns the samples of `page` whose value the text form does not read as a number: one of
+/// digits, a sign, a point and an exponent that is finite, or `+Inf`, `-Inf` or `NaN` exactly.
+fn unread(page: &str) -> Vec<&str> {
+    let number = |value: &str| {
+        ["+Inf", "-Inf", "NaN"].contains(&value)
+            || (value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || b"+-.eE".contains(&byte))
+                && value.parse::<f64>().is_ok_and(f64::is_finite))
+    };
+    samples(page)
+        .into_iter()
+        .filter(|line| {
+            !line
+                .rsplit_once(' ')
+                .is_some_and(|(_, value)| number(value))
+        })
+        .collect()
 }
 
 /// Returns the lines of `page` that are no `HELP` or `TYPE` line: its samples.
@@ -72,7 +97,7 @@ fn samples(page: &str) -> Vec<&str> {
 /// - it is answered 200, in the text form collectors read;
 /// - the samples are 60, 100, 8, 2, `not_holder` 2 and `rate` 1, and 3;
 /// - each series has one `HELP` line and then one `TYPE` line of its type, before its sample, in
-///   the page's order, each a line of its own;
+///   the page's order, each a line of its own; each sample's value reads as the text form's number;
 /// - no line holds `dev`, `ana`, `agent`, `bo` or `task-7`, and `{` opens only `reason="`;
 /// - the machine was asked the metrics once, by the call's principal.
 #[test]
@@ -114,6 +139,7 @@ fn the_owner_is_answered_six_series_of_what_the_machine_gives_and_nothing_that_n
         .map(|(word, rest)| (*word, rest.split(' ').next().unwrap_or_default()))
         .collect();
     assert_eq!(named, expected, "{}", answer.body);
+    assert_eq!(unread(&answer.body), Vec::<&str>::new());
     for (name, kind) in SERIES {
         let first = answer.body.find(&format!("\n{name}")).unwrap_or(usize::MAX);
         let typed = format!("# TYPE {name} {kind}\n");
@@ -143,6 +169,52 @@ fn the_owner_is_answered_six_series_of_what_the_machine_gives_and_nothing_that_n
             .map(|asked| (asked.call, asked.principal.as_str()))
             .collect::<Vec<_>>(),
         [("metrics", ANA)]
+    );
+}
+
+/// Where the task that has waited longest has no deadline, the time to it is unbounded, `+Inf` as
+/// the text form writes it, so that its wait is never past half of it; where none waits, both are
+/// 0.
+///
+/// Scenario: the machine of the test above, its task opened at 20 with no deadline, at 80; then
+/// one where none waits; its principal reads `/metrics` of each.
+///
+/// Expected behavior:
+/// - the first's wait is 60 and its time to deadline `+Inf`, every sample a number;
+/// - the second's are 0 and 0.
+#[test]
+fn a_wait_with_no_deadline_has_an_unbounded_time_to_it_and_none_waiting_has_none() {
+    let endless = Served::start(
+        answering(a_seat()).measured(Some(given_by(Some(counted()), None))),
+        QUICK,
+    );
+    let mut quiet = given(None);
+    quiet.health.waiting = None;
+    let none = Served::start(answering(a_seat()).measured(Some(quiet)), QUICK);
+
+    let pages = [&endless, &none].map(|served| served.call("GET", "/metrics", "").send().body);
+
+    let waits = pages.each_ref().map(|page| {
+        let lines = samples(page);
+        (lines[0].to_owned(), lines[1].to_owned())
+    });
+    assert_eq!(
+        waits,
+        [
+            (
+                "munus_waiting_oldest_seconds 60",
+                "munus_waiting_oldest_deadline_seconds +Inf"
+            ),
+            (
+                "munus_waiting_oldest_seconds 0",
+                "munus_waiting_oldest_deadline_seconds 0"
+            ),
+        ]
+        .map(|(wait, span)| (wait.to_owned(), span.to_owned()))
+    );
+    assert_eq!(
+        pages.each_ref().map(|page| unread(page)),
+        [Vec::<&str>::new(), Vec::new()]
     );
 }
 

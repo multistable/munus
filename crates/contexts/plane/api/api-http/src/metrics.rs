@@ -11,6 +11,13 @@
 //! principal is on any line. A reason the store counted none of has no line; where the store has
 //! not built its read of the counts, the refusals' `HELP` and `TYPE` stand with no line under
 //! them, and the other series are written.
+//!
+//! The time from the oldest waiting task's opening to its deadline is `+Inf` where it has no
+//! deadline, as the text form writes an unbounded value: then a rule that the task has waited past
+//! half of it is false by arithmetic, as `munus doctor` never fails a task with no deadline, with
+//! no clause of its own. Where none waits, it is 0, as the task's wait is.
+
+use std::fmt;
 
 use machine::Metrics;
 use wire::TaskSeen;
@@ -41,8 +48,8 @@ const DEADLINE: Series = Series {
     name: "munus_waiting_oldest_deadline_seconds",
     kind: "gauge",
     help: "Seconds from the opening of the oldest task that waits at its seat, unattended, to its \
-           deadline, 0 where none waits or it has none: `munus doctor` fails its check `waiting` \
-           once that task has waited past half of them.",
+           deadline, 0 where none waits and +Inf where it has none: `munus doctor` fails its check \
+           `waiting` once that task has waited past half of them.",
 };
 
 /// How long the oldest of what has fallen due has waited for the courier.
@@ -88,7 +95,7 @@ pub(crate) fn page(metrics: &Metrics, dropped: u64) -> String {
         &WAITING,
         waiting.map_or(0, |task| waited(at, task)),
     );
-    gauge(&mut page, &DEADLINE, waiting.map_or(0, given));
+    gauge(&mut page, &DEADLINE, waiting.map_or(Span::Seconds(0), span));
     let overdue =
         (health.courier.oldest_due.as_ref()).map_or(0, |due| at.saturating_sub(due.get()));
     gauge(&mut page, &OVERDUE, overdue);
@@ -107,21 +114,47 @@ pub(crate) fn page(metrics: &Metrics, dropped: u64) -> String {
     page.join("\n")
 }
 
-/// Returns how long `task` has waited at `at`, from its opening; 0 where it says no opening.
-fn waited(at: u64, task: &TaskSeen) -> u64 {
-    (task.opened_at.as_ref()).map_or(0, |opened| at.saturating_sub(opened.get()))
+/// The time from a task's opening to its deadline: so many seconds, or unbounded, where it has
+/// no deadline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Span {
+    /// So many seconds.
+    Seconds(u64),
+    /// Unbounded: the task has no deadline.
+    Unbounded,
 }
 
-/// Returns the time `task` has from its opening to its deadline; 0 where it says neither.
-fn given(task: &TaskSeen) -> u64 {
-    match (&task.opened_at, &task.deadline) {
-        (Some(opened), Some(deadline)) => deadline.get().saturating_sub(opened.get()),
-        _ => 0,
+impl fmt::Display for Span {
+    /// Writes the span as the text form writes a value: its seconds, or `+Inf`.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Seconds(seconds) => write!(formatter, "{seconds}"),
+            Self::Unbounded => formatter.write_str("+Inf"),
+        }
+    }
+}
+
+/// Returns when `task` was opened; 0 where it says no opening, which no task the health read
+/// shows does.
+fn opened(task: &TaskSeen) -> u64 {
+    (task.opened_at.as_ref()).map_or(0, wire::Natural::get)
+}
+
+/// Returns how long `task` has waited at `at`, from its opening.
+fn waited(at: u64, task: &TaskSeen) -> u64 {
+    at.saturating_sub(opened(task))
+}
+
+/// Returns the span from `task`'s opening to its deadline: unbounded where it has none.
+fn span(task: &TaskSeen) -> Span {
+    match &task.deadline {
+        Some(deadline) => Span::Seconds(deadline.get().saturating_sub(opened(task))),
+        None => Span::Unbounded,
     }
 }
 
 /// Writes `series`' `HELP` and `TYPE` lines, then its one sample, `value`, each a line of `page`.
-fn gauge(page: &mut Vec<String>, series: &Series, value: u64) {
+fn gauge(page: &mut Vec<String>, series: &Series, value: impl fmt::Display) {
     head(page, series);
     page.push(format!("{} {value}", series.name));
 }
