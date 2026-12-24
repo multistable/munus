@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 kind = "fixed"
 breaks = false
-surfaces = ["munus backup", "munus restore"]
-text = "`munus backup` on Postgres now waits up to fifteen minutes for each call's answer, as `munus restore` does, through `store.url`, so that its one read of a large store is no longer cut at 30 seconds; and the read of the whole store that a backup and a restore's plan make waits on another's lock for the store's own ten seconds, as a commit does, and is then refused as `database_refused` with the cause it gave before, where a backup's was cut at 30 seconds and a restore's plan waited up to its fifteen minutes."
+surfaces = ["munus backup", "munus restore", "registry.v1", "description.v1", "output.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)"]
+text = "`munus backup` on Postgres now waits up to fifteen minutes for each call's answer, as `munus restore` does, through `store.url`, so that its one read of a large store is no longer cut at 30 seconds; the read of the whole store that a backup and a restore's plan make waits on another's lock for the store's own ten seconds, as a commit does, and is then refused as `database_refused` with the cause it gave before, where a backup's was cut at 30 seconds and a restore's plan waited up to its fifteen minutes; and `database_refused`'s message names the backup."
