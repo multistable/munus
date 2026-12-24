@@ -34,7 +34,7 @@ use crate::saying::{
     task as read,
 };
 use crate::shape::act::Act;
-use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ask::{Missed, Missing, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Entry, Fact, Id, Name, Space, Time};
 use crate::shape::machine::{Receipt, Referred};
 use crate::shape::parties::{Author, Party, Principal};
@@ -88,10 +88,10 @@ pub enum Decided {
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a send about a
-/// fact in a capacity it names, about a fact that is no task, set or message, and about a task
-/// whose end fell due on its way where it opens a task of its own, and for a joined message that
-/// states copies or a line, or meets what is not built.
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Missed`] for a send about a
+/// fact that is no task, set or message; [`Stop::NotBuilt`] for a send about a fact in a capacity
+/// it names and about a task whose end fell due on its way where it opens a task of its own, and
+/// for a joined message that states copies or a line, or meets what is not built.
 pub fn checks(
     made: &Made,
     send: &Send,
@@ -259,13 +259,14 @@ fn unseen(
 /// recorded first, in the order of their takes, an author whose registration ended on the way
 /// refused `not_holder` (§8.1, step 4; §8.3); the address's role (`undeclared`); a message or a set
 /// it is about opens a task of its own where its author sees it as that seat, and is refused as no
-/// fact where it does not; a fact of another kind stops as not built, where the send names a fact by
-/// its id alone, and is no fact where it says which kind it names; and no fact at all is
-/// `no_such_fact`.
+/// fact where it does not; a fact of another kind stops where its refusal is not built
+/// ([`Stop::Missed`], what it met a fact no message is about), where the send names a fact by its
+/// id alone, and is no fact where it says which kind it names; and no fact at
+/// all is `no_such_fact`.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a fact that is no
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Missed`] for a fact that is no
 /// task, set or message.
 fn other(
     made: &Made,
@@ -322,9 +323,10 @@ fn other(
                 && (round.need::<kind::Hold>(about.clone())?.is_some()
                     || round.need::<kind::Gated>(about.clone())?.is_some())
             {
-                return Err(Stop::NotBuilt(NotBuilt(
-                    "a message about a fact that is no task, set or message",
-                )));
+                return Err(Stop::Missed(Missed {
+                    missing: Missing::Thread,
+                    stop: NotBuilt("a message about a fact that is no task, set or message"),
+                }));
             }
             false
         }

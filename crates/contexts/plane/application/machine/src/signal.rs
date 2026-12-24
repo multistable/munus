@@ -99,7 +99,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 asking: *asking,
                 known,
             }),
-            Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
+            Conversed::Stopped(stopped) => Err(Halt::Failed(stopped)),
         }
     }
 

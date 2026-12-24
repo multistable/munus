@@ -34,7 +34,7 @@ use wire::{Act, Open, Text};
 use super::{Acted, made};
 use crate::answer::as_role;
 use crate::converse::{Halt, UNASSERTED, overtaken};
-use crate::machine::{CHARTER, Failed, Machine};
+use crate::machine::{CHARTER, Failed, Machine, Refuses};
 use crate::spell;
 
 /// A role as a charter's settings say it is to stand.
@@ -292,7 +292,11 @@ fn refused(role: &Text, failed: &Failed) -> Result<Charted, Failed> {
 #[must_use]
 pub fn failure(failed: &Failed) -> String {
     match failed {
-        Failed::NotBuilt(words) => format!("not built: {words}"),
+        Failed::NotBuilt(words)
+        | Failed::PutBack(words)
+        | Failed::Refuses(Refuses { words, .. }) => {
+            format!("not built: {words}")
+        }
         Failed::Fault(words) => format!("a fault: {words}"),
         Failed::Store(error) => format!("the store failed: {error}"),
         Failed::Unsure(error) => format!(

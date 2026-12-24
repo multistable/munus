@@ -9,7 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kernel::rules::guards::{self, Guard};
-use kernel::shape::ask::{Held, Reacted, Stop, Verdict};
+use kernel::shape::ask::{Held, Missing, Reacted, Stop, Verdict};
 use kernel::shape::ledger::{Bookmark, Name, Space, Window};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::{Bound, Clause, Effect, Layer, Line, Modal, Reads, RolloutState, Scope};
@@ -333,6 +333,15 @@ pub enum Failed {
     /// A signal brings nothing up to date (§1.3), so where it is one ([`Machine::heard`]), refused
     /// or not, nothing was written either.
     NotBuilt(String),
+    /// The kernel or the machine stopped at a check that refuses, whose refusal the plane has not
+    /// built: in the words of a check not built, with the case it met. Nothing was written, as at
+    /// a check not built.
+    Refuses(Refuses),
+    /// The store or its anchor was put back under the running machine, which serves it no more:
+    /// the era a call first reads at is not the anchor's, or its head is behind the anchor's
+    /// generation, in words that name both. It is no refusal of the specification, and nothing
+    /// was written.
+    PutBack(String),
     /// The kernel's answers did not fit together, or a held value did not read back. Nothing was
     /// written.
     Fault(String),
@@ -341,6 +350,47 @@ pub enum Failed {
     Store(store::Error),
     /// The store did not answer the commit: the act may or may not have landed.
     Unsure(store::Error),
+}
+
+/// A check that refuses, whose refusal the plane has not built: the case it met, and its words,
+/// which are those of a check not built.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Refuses {
+    /// What the check met.
+    pub case: Case,
+    /// The check, in its own words.
+    pub words: String,
+}
+
+/// What a check that refuses met, as [`Refuses`] says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Case {
+    /// No task, where the act names one (§8.1).
+    Task,
+    /// No set, where the act names one (§8.1).
+    Set,
+    /// No message, where the act names one (§8.1).
+    Message,
+    /// A fact that a message is about which is no task, set or message: one that exists, of a kind
+    /// no message is about (§4.3).
+    Thread,
+    /// A value that the wire takes for a field, in a form the field does not take: a seat not
+    /// written `<role>/<key>`, or a guard's line in another form than its own.
+    Form,
+    /// An act made as `owner` where only a seat may make it: a take of a seat (§3.3).
+    Owner,
+}
+
+impl From<Missing> for Case {
+    /// Returns the case of what the kernel's lookup met, `missing`.
+    fn from(missing: Missing) -> Self {
+        match missing {
+            Missing::Task => Self::Task,
+            Missing::Set => Self::Set,
+            Missing::Message => Self::Message,
+            Missing::Thread => Self::Thread,
+        }
+    }
 }
 
 /// The nudge of a host's seam, as a machine holds it.

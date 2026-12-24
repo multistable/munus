@@ -224,8 +224,8 @@ fn a_start_ended_at_any_of_its_writes_leaves_the_restore_recorded_once() {
 ///
 /// Expected behavior:
 /// - the new start fails, unsure;
-/// - the first machine's act stops as not built, naming the store's era 1 and generation 1, and
-///   the anchor's era 1 and generation 2;
+/// - the first machine's act stops as a store put back, naming the store's era 1 and generation 1,
+///   and the anchor's era 1 and generation 2;
 /// - the third start records the restore;
 /// - the ledger holds the copy's three entries, the restore's at generation 2, and the end of each
 ///   hold: no entry at generation 1 past the copy.
@@ -258,7 +258,7 @@ fn a_machine_running_through_a_restore_serves_no_act_once_a_start_moved_the_anch
     assert_eq!(ended, Err(Failed::Unsure(Error::Unavailable)));
     assert_eq!(
         sent,
-        Err(Failed::NotBuilt(
+        Err(Failed::PutBack(
             "the store reads at the era 1, the space at the generation 1, and the anchor holds \
              the era 1 and the generation 2: the store was restored or put back under this \
              machine, which serves it no more: restart it, and its start records a restore owed, \

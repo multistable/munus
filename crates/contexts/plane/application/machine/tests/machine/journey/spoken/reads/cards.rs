@@ -7,7 +7,7 @@ use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
 use kernel::shape::ledger::{Id, Signal as Kind};
 use kernel::shape::seats::{Card, Places, Waking};
-use munus_machine::{Failed, Speak, spell};
+use munus_machine::{Case, Failed, Refuses, Speak, spell};
 use store::Beside;
 use wire::{CardSeen, Text};
 
@@ -233,8 +233,8 @@ fn a_card_that_says_nothing_new_keeps_the_bytes_it_had() {
 /// the card of `agent/bo` (§1.3, §2).
 ///
 /// Expected behavior:
-/// - the first says how a seat is written, the second that no read names a capacity, and the third
-///   what a wait names.
+/// - the first says how a seat is written, as a refusal not built in the case of a form; the
+///   second that no read names a capacity, and the third what a wait names, as not built.
 #[test]
 fn a_card_is_read_of_a_seat_in_no_capacity_and_never_waited_on() {
     let world = registered("cards-stops", &[("bo", "agent/bo")]);
@@ -252,7 +252,10 @@ fn a_card_is_read_of_a_seat_in_no_capacity_and_never_waited_on() {
     assert_eq!(
         stopped,
         [
-            not_built("a seat is written `<role>/<key>`, which `bo` is not"),
+            Err(Failed::Refuses(Refuses {
+                case: Case::Form,
+                words: "a seat is written `<role>/<key>`, which `bo` is not".to_owned(),
+            })),
             not_built("the machine reads no read from the wire that names a capacity"),
             not_built(
                 "a wait names a message, a task or a set (§1.3), and never an address's card"

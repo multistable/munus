@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cli::serve::Storage;
-use cli::{Behind, Error, Uncopied, Unstarted};
+use cli::{Behind, Database, Error, Uncopied, Unstarted};
 pub use disk::{Disk, SystemDisk, Unopened};
 use machine::Found;
 use store::{Anchor, Anchored, MemoryAnchor};
@@ -92,6 +92,20 @@ pub const fn stepped(error: &store::Error, step: Unstarted) -> Unstarted {
         Unstarted::Full
     } else {
         step
+    }
+}
+
+/// Returns the error of a start on `storage` whose store failed with `error` as the space was read
+/// or made: the database's refusal on Postgres, in the store's words; elsewhere, as the data
+/// directory's step, or a fault in memory.
+pub fn unmade(storage: &Storage, error: &store::Error) -> Error {
+    match storage {
+        Storage::Postgres(_) => Error::Database(Database::Refused(format!(
+            "the store failed as the space was read or made: {error}"
+        ))),
+        Storage::Memory | Storage::Directory(_) => {
+            Error::Unstarted(unserved(storage, stepped(error, Unstarted::Unmade)))
+        }
     }
 }
 

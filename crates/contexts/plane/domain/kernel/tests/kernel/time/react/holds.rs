@@ -405,6 +405,7 @@ fn a_hold_answered_twice_among_what_falls_due_ends_once() {
                 break;
             }
             Asked::NotBuilt(what) => panic!("not built: {what:?}"),
+            Asked::Missed(missed) => panic!("missed: {missed:?}"),
             Asked::Questions(questions) => {
                 for question in &questions {
                     world.answer(question, &mut handed, &mut known);

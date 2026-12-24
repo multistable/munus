@@ -10,11 +10,12 @@ use serde_json::Value;
 use wire::LineValue;
 
 use super::Said;
-use crate::machine::Failed;
+use crate::machine::{Case, Failed, Refuses};
 
 /// Reads a `rule` that sets lines of §6.7, the owner's limit: each pair of a line's name and its
 /// value, in the order the owner gives them (§6.7). A line an owner may set, [`wire::LINES`], is
-/// read at its value, in its form; a line §6.7 names that nothing enforces yet is stopped, in
+/// read at its value, in its form, and a value in another form stops as a refusal not built in
+/// the case of a form ([`Case::Form`]); a line §6.7 names that nothing enforces yet is stopped, in
 /// [`wire::UNENFORCED`]'s words; any other name reaches the kernel as one read for no line, which
 /// it refuses `undeclared` with the nearest names.
 pub(super) fn limit(said: &Said<'_>, lines: &Value) -> Result<Stated, Failed> {
@@ -52,10 +53,10 @@ fn limited_line(name: &str, value: &str) -> Result<Limited, Failed> {
         .filter(|read| read.form() == form)
         .and_then(crate::machine::bound);
     let Some(bound) = bound else {
-        return Err(Failed::NotBuilt(format!(
-            "`{name}` takes {}, which `{value}` is not",
-            form.words()
-        )));
+        return Err(Failed::Refuses(Refuses {
+            case: Case::Form,
+            words: format!("`{name}` takes {}, which `{value}` is not", form.words()),
+        }));
     };
     Ok(Limited::Line {
         name: Name(name.to_owned()),

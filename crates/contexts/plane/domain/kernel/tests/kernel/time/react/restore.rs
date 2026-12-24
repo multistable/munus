@@ -64,6 +64,7 @@ fn restore(world: &mut World, lost: u64) -> (Result<Reacted, NotBuilt>, Vec<Vec<
                 return (Ok(done), rounds);
             }
             Asked::NotBuilt(what) => return (Err(what), rounds),
+            Asked::Missed(missed) => return (Err(missed.stop), rounds),
             Asked::Questions(questions) => {
                 for question in &questions {
                     world.answer(question, &mut handed, &mut known);

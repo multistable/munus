@@ -19,7 +19,7 @@ use crate::admit::task::{self, Order, fallen};
 use crate::parties::capacity::InCapacity;
 use crate::saying::ending;
 use crate::saying::task as read;
-use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ask::{Missed, Missing, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Carried, Fact, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::task::{Canceled, Ending, Task};
@@ -119,13 +119,15 @@ pub fn cancel(
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the message or its copies are not known; [`Stop::NotBuilt`] for a message
-/// that does not exist or whose copies are under a line, whose root is their set (§4.7).
+/// [`Stop::Ask`] where the message or its copies are not known; [`Stop::Missed`] for a message
+/// that does not exist; [`Stop::NotBuilt`] for one whose copies are under a line, whose root is
+/// their set (§4.7).
 fn copies<'r>(id: &Id, round: &mut Round<'r>) -> Result<&'r [Task], Stop> {
     if round.need::<kind::Message>(id.clone())?.is_none() {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act on a message that does not exist",
-        )));
+        return Err(Stop::Missed(Missed {
+            missing: Missing::Message,
+            stop: NotBuilt("an act on a message that does not exist"),
+        }));
     }
     let opened = round.need::<kind::Copies>(id.clone())?;
     if opened.iter().any(|copy| read::history(copy).set.is_some()) {

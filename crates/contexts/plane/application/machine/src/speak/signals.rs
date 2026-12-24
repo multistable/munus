@@ -97,9 +97,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, for a signal this version does not know, a seat not written
-    /// `<role>/<key>`, a refusal whose code the wire's registry does not hold, and what the module
-    /// says stops; and whatever [`Machine::signal`] fails with.
+    /// A [`Failed`]: not built, for a signal this version does not know, a refusal whose code the
+    /// wire's registry does not hold, and what the module says stops; a refusal not built, for a
+    /// seat not written `<role>/<key>`; and whatever [`Machine::signal`] fails with.
     pub async fn heard(&self, principal: &Text, signal: &Signal) -> Result<Heard, Failed> {
         let acting = Principal(Name(principal.as_str().to_owned()));
         if let (Signal::Door(door), Some(ringing)) = (signal, &self.door.0)
@@ -326,7 +326,8 @@ enum Hearing {
 ///
 /// # Errors
 ///
-/// Not built, for a signal this version does not know, and a seat not written `<role>/<key>`.
+/// Not built, for a signal this version does not know; a refusal not built, for a seat not written
+/// `<role>/<key>`.
 fn hearing(space: &Space, principal: &Text, signal: &Signal) -> Result<Hearing, Failed> {
     let credential = Credential(principal.as_str().to_owned());
     if let Signal::Pull(pull) = signal {

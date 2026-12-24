@@ -47,7 +47,7 @@ impl World {
                     }
                     rounds.push(questions);
                 }
-                Asked::Output(_) | Asked::NotBuilt(_) => return rounds,
+                Asked::Output(_) | Asked::NotBuilt(_) | Asked::Missed(_) => return rounds,
             }
         }
         panic!("no verdict in {ROUNDS} rounds")
@@ -76,6 +76,7 @@ impl World {
             match decide::<Project>(&read, self.now, &known).expect("answers that fit") {
                 Asked::Output(seen) => return (Ok(seen), rounds),
                 Asked::NotBuilt(what) => return (Err(what), rounds),
+                Asked::Missed(missed) => return (Err(missed.stop), rounds),
                 Asked::Questions(questions) => {
                     for question in &questions {
                         self.answer(question, &mut handed, &mut known);

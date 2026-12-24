@@ -30,6 +30,7 @@ impl World {
                     return Ok(heard);
                 }
                 Asked::NotBuilt(what) => return Err(what),
+                Asked::Missed(missed) => return Err(missed.stop),
                 Asked::Questions(questions) => {
                     for question in &questions {
                         self.answer(question, &mut handed, &mut known);

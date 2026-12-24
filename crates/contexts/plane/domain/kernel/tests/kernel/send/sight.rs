@@ -553,6 +553,7 @@ fn the_holds_sight_brings_due_end_in_the_order_of_the_takes_however_they_are_ans
                 break;
             }
             Ok(Asked::NotBuilt(what)) => panic!("not built: {what:?}"),
+            Ok(Asked::Missed(missed)) => panic!("missed: {missed:?}"),
             Err(fault) => panic!("{fault:?}"),
         }
     }

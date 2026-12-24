@@ -11,7 +11,7 @@ use munus_kernel::saying::on::{Refuse, Report};
 use munus_kernel::saying::send::{Addressed, Send};
 use munus_kernel::saying::task::{self, Position};
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::ask::NotBuilt;
+use munus_kernel::shape::ask::{Missing, NotBuilt};
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name};
 use munus_kernel::shape::machine::{Reaction, Refusal, Values};
@@ -448,12 +448,15 @@ fn an_attend_completes_what_its_turn_showed_and_the_seat_did_not_take_on() {
     );
 }
 
-/// An act on a task that does not exist meets a check that is not built, and stops there.
+/// An act on a task that does not exist meets a lookup that missed, whose refusal is not built, and
+/// stops there as at a check not built.
 ///
-/// Scenario: ana sent bo `task-1`; bo takes `task-9`, which does not exist (§8.1, step 4; §13).
+/// Scenario: ana sent bo `task-1`; bo takes `task-9`, which does not exist, twice (§8.1, step 4;
+/// §13).
 ///
 /// Expected behavior:
-/// - it stops as not built, in the words that name what it meets.
+/// - it stops in the words that name what it meets;
+/// - the lookup that missed named a task.
 #[test]
 fn an_act_on_a_task_that_does_not_exist_stops_as_not_built() {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
@@ -469,5 +472,13 @@ fn an_act_on_a_task_that_does_not_exist_stops_as_not_built() {
             Stated::Take(Taking::Task(Id("task-9".to_owned())))
         ),
         Err(NotBuilt("an act on a task that does not exist"))
+    );
+    assert_eq!(
+        world.missed(
+            "bo",
+            Some(seat("agent", "bo")),
+            Stated::Take(Taking::Task(Id("task-9".to_owned())))
+        ),
+        Some(Missing::Task)
     );
 }
