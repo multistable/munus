@@ -4,11 +4,7 @@
 
 use serde_json::Value;
 
-/// Returns the declared result of the leaf at `path` of the program's tree.
-fn result(path: &str) -> Value {
-    let tree = crate::tree().unwrap();
-    Value::Object(tree.command(path).unwrap().leaf().result.clone())
-}
+use crate::describe::told::{constants, result};
 
 /// Where `backup`'s result keeps its keys.
 const BACKUP: &str = "/properties/backup/properties";
@@ -52,21 +48,7 @@ fn each_list_of_a_copy_takes_the_values_it_took() {
     ];
 
     for (leaf, at, values) in lists {
-        let result = result(leaf);
-        let list = result
-            .pointer(&format!("{at}/oneOf"))
-            .and_then(Value::as_array);
-        let list = list.unwrap_or_else(|| panic!("{leaf} at `{at}` is no choice"));
-        let constants: Vec<&str> = (list.iter())
-            .filter_map(|member| member.get("const").and_then(Value::as_str))
-            .collect();
-        assert_eq!(constants, values, "{leaf} at `{at}`");
-        for member in list {
-            assert!(
-                member.get("description").and_then(Value::as_str).is_some(),
-                "{leaf} at `{at}`: {member}"
-            );
-        }
+        assert_eq!(constants(leaf, &at), values, "{leaf} at `{at}`");
     }
 }
 

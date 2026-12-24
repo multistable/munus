@@ -423,7 +423,6 @@ mod tests {
     /// - each place's text is the sentence `SHARED` gives its key.
     #[test]
     fn session_register_and_front_say_each_key_they_share_in_one_sentence() {
-        let tree = crate::tree().unwrap();
         let all = ["session", "register", "front"];
         let shared: [(&str, &[&str]); 5] = [
             ("key", &all),
@@ -437,7 +436,7 @@ mod tests {
             let said = (super::SHARED.iter()).find(|(shared, _)| *shared == key);
             let said = said.map(|(_, said)| *said);
             for leaf in leaves {
-                let result = Value::Object(tree.command(leaf).unwrap().leaf().result.clone());
+                let result = crate::describe::told::result(leaf);
                 let at = format!("/properties/{leaf}/properties/{key}/description");
                 let text = result.pointer(&at).and_then(Value::as_str);
                 assert_eq!(text, said, "`{key}` in {leaf}");

@@ -34,3 +34,33 @@ pub fn listed(words: &[Told]) -> Value {
 pub fn words(words: &[Told]) -> Vec<&'static str> {
     words.iter().map(|(word, _)| *word).collect()
 }
+
+/// Returns the declared result of the leaf at `path` of the program's tree, for a test that reads
+/// what it says.
+#[cfg(test)]
+pub(crate) fn result(path: &str) -> Value {
+    let tree = crate::tree().unwrap();
+    Value::Object(tree.command(path).unwrap().leaf().result.clone())
+}
+
+/// Returns the constants of the closed list at `at` in the declared result of the leaf `leaf`, in
+/// order, for a test that holds its values; it panics where `at` holds no choice, or where a
+/// constant has no text.
+#[cfg(test)]
+pub(crate) fn constants(leaf: &str, at: &str) -> Vec<String> {
+    let result = result(leaf);
+    let list = result
+        .pointer(&format!("{at}/oneOf"))
+        .and_then(Value::as_array);
+    let list = list.unwrap_or_else(|| panic!("{leaf} at `{at}` is no choice"));
+    for member in list.iter().filter(|member| member.get("const").is_some()) {
+        assert!(
+            member.get("description").and_then(Value::as_str).is_some(),
+            "{leaf} at `{at}`: {member}"
+        );
+    }
+    (list.iter())
+        .filter_map(|member| member.get("const").and_then(Value::as_str))
+        .map(str::to_owned)
+        .collect()
+}

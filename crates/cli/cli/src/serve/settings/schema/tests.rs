@@ -4,13 +4,8 @@
 
 use serde_json::Value;
 
+use crate::describe::told::{constants, result};
 use crate::serve::settings::SETTINGS;
-
-/// Returns the declared result of the leaf at `path` of the program's tree.
-fn result(path: &str) -> Value {
-    let tree = crate::tree().unwrap();
-    Value::Object(tree.command(path).unwrap().leaf().result.clone())
-}
 
 /// Returns the sentence the settings' table gives the setting at `path`.
 fn about(path: &str) -> &'static str {
@@ -178,20 +173,6 @@ fn lists() -> Vec<List> {
 #[test]
 fn each_closed_list_takes_the_values_it_took() {
     for (leaf, at, values) in lists() {
-        let result = result(leaf);
-        let list = result
-            .pointer(&format!("{at}/oneOf"))
-            .and_then(Value::as_array);
-        let list = list.unwrap_or_else(|| panic!("{leaf} at `{at}` is no choice"));
-        let constants: Vec<&str> = (list.iter())
-            .filter_map(|member| member.get("const").and_then(Value::as_str))
-            .collect();
-        assert_eq!(constants, values, "{leaf} at `{at}`");
-        for member in list.iter().filter(|member| member.get("const").is_some()) {
-            assert!(
-                member.get("description").is_some(),
-                "{leaf} at `{at}`: {member}"
-            );
-        }
+        assert_eq!(constants(leaf, &at), values, "{leaf} at `{at}`");
     }
 }
