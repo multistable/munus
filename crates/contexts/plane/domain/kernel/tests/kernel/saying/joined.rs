@@ -12,7 +12,7 @@ use munus_kernel::saying::send::{Send, Topic};
 use munus_kernel::saying::task;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::ask::NotBuilt;
+use munus_kernel::shape::ask::{Missing, NotBuilt};
 use munus_kernel::shape::ledger::{Amount, Digest, Fact, Id, Meter, Name, Outcome};
 use munus_kernel::shape::machine::{Receipt, Referred};
 use munus_kernel::shape::parties::{Author, Capacity};
@@ -485,7 +485,8 @@ fn a_message_about_a_task_that_has_ended_opens_a_task_of_its_own_in_its_thread()
 }
 
 /// A message about no fact is refused `no_such_fact`, after its address is looked up; one about a
-/// message opens a task of its own; one about a hold stops as not built.
+/// message opens a task of its own; one about a hold stops as not built, having met a fact that
+/// no message is about.
 ///
 /// Scenario: ana sends `x` to bo (§4.3, §8.1). ana says about `task-9`, which no fact has, first to
 /// `nobody/x`, a seat of no declared role, then to `agent/bo`; then `y` about `message-1`, the
@@ -495,7 +496,8 @@ fn a_message_about_a_task_that_has_ended_opens_a_task_of_its_own_in_its_thread()
 /// - the first is refused `undeclared`, its address looked up before the fact;
 /// - the second is refused `no_such_fact`;
 /// - the one about the message opens a task of its own, its message about `message-1`;
-/// - the one about the hold stops as not built.
+/// - the one about the hold stops as not built, its lookup having met a fact that is no task, set
+///   or message.
 #[test]
 fn a_message_about_no_fact_is_refused_after_its_address_and_one_about_a_hold_is_not_built() {
     let mut world = sent(&seat("agent", "bo"));
@@ -544,5 +546,13 @@ fn a_message_about_no_fact_is_refused_after_its_address_and_one_about_a_hold_is_
         Err(NotBuilt(
             "a message about a fact that is no task, set or message"
         ))
+    );
+    assert_eq!(
+        world.missed(
+            "ana",
+            Some(seat("agent", "ana")),
+            Stated::Send(about(&seat("agent", "bo"), "hold-1"))
+        ),
+        Some(Missing::Thread)
     );
 }

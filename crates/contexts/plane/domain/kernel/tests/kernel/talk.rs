@@ -35,6 +35,7 @@ pub fn converse<D: Decider>(
         match decide::<D>(happened, Time(0), &known).unwrap() {
             Asked::Output(output) => return (Ok(output), rounds),
             Asked::NotBuilt(what) => return (Err(what), rounds),
+            Asked::Missed(missed) => return (Err(missed.stop), rounds),
             Asked::Questions(questions) => {
                 for question in &questions {
                     assert!(

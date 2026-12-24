@@ -749,3 +749,41 @@ fn a_refusal_by_the_store_fails_the_vector_and_never_stops_it() {
         ]
     );
 }
+
+/// A refusal the plane has not built, and a store put back under the machine, stop the vector, as a
+/// check not built does, in their own words, whatever the case: the machine wrote nothing, so the
+/// vector neither passes nor fails (§13).
+///
+/// Scenario: the driver's answer, for the step `act take`, to the machine's stop at a lookup that
+/// missed a task, at a seat not written `<role>/<key>`, at a take of a seat made as `owner`, and
+/// at a store put back under the machine.
+///
+/// Expected behavior:
+/// - each is a stop, in the machine's words.
+#[test]
+fn a_refusal_the_plane_has_not_built_stops_the_vector_as_not_built() {
+    let came = |case: machine::Case, words: &str| {
+        super::stopped::<()>(
+            "act take",
+            machine::Failed::Refuses(machine::Refuses {
+                case,
+                words: words.to_owned(),
+            }),
+        )
+    };
+
+    assert_eq!(
+        [
+            came(machine::Case::Task, "a task"),
+            came(machine::Case::Form, "a seat"),
+            came(machine::Case::Owner, "a take"),
+            super::stopped::<()>("act take", machine::Failed::PutBack("a store".to_owned())),
+        ],
+        [
+            Ok(Built::NotBuilt("act take: a task".to_owned())),
+            Ok(Built::NotBuilt("act take: a seat".to_owned())),
+            Ok(Built::NotBuilt("act take: a take".to_owned())),
+            Ok(Built::NotBuilt("act take: a store".to_owned())),
+        ]
+    );
+}

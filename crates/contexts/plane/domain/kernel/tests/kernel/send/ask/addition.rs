@@ -7,7 +7,7 @@ use munus_kernel::saying::ask::{Addition, Answer, Member};
 use munus_kernel::saying::send::{Addressed, Closing, Send};
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::ask::NotBuilt;
+use munus_kernel::shape::ask::{Missing, NotBuilt};
 use munus_kernel::shape::ledger::{Digest, Time};
 use munus_kernel::shape::machine::{Receipt, Referred, Refusal, Values};
 use munus_kernel::shape::saying::{Asked, ClosingRule, Ending, Of, Rest, Set, SetDefault};
@@ -275,6 +275,34 @@ fn an_addition_as_another_seat_or_to_a_set_of_copies_stops_as_not_built() {
         Err(NotBuilt(
             "an addition to a set of copies, which has no expected set (§4.7)"
         ))
+    );
+}
+
+/// An addition to a set that does not exist meets a lookup that missed, whose refusal is not
+/// built, and stops there as at a check not built.
+///
+/// Scenario: ana's ask of `agent/bo`, expecting `agent/cy`; ana adds `agent/di` to `set-9`, which
+/// names no set, twice (§8.1: an addition looks up the id it names first; §13).
+///
+/// Expected behavior:
+/// - it stops in the words that name what it meets;
+/// - the lookup that missed named a set.
+#[test]
+fn an_addition_to_a_set_that_does_not_exist_stops_at_a_lookup_that_missed() {
+    let mut world = asked(ClosingRule::One);
+    let to_nothing = || {
+        Stated::Ask(Asking::Addition(Addition {
+            set: id("set-9"),
+            members: members(&["di"]),
+        }))
+    };
+
+    let came = by(&mut world, "ana", to_nothing());
+
+    assert_eq!(came, Err(NotBuilt("an act on a set that does not exist")));
+    assert_eq!(
+        world.missed("ana", Some(seat("agent", "ana")), to_nothing()),
+        Some(Missing::Set)
     );
 }
 

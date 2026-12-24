@@ -68,7 +68,7 @@ use wire::{
     Act, ActOutcome, Fact, FactKind, MadeAs, Open, Receipt, Refusal, Text, Wake, WakeDecision,
 };
 
-use crate::machine::{Admission, Failed, Machine};
+use crate::machine::{Admission, Case, Failed, Machine, Refuses};
 
 /// What the machine answers an act the wire carried, in the wire's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -134,8 +134,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 ///
 /// # Errors
 ///
-/// Not built, naming what the machine reads, for an act this version does not know, one the machine does not read from the wire, a form of one it reads that it does not, a seat not written `<role>/<key>`,
-/// a take of a seat made as the owner, an act that names a capacity or states the generation it read, and one that says a hold it is made under where none is read.
+/// Not built, naming what the machine reads, for an act this version does not know, one the machine does not read from the wire, a form of one it reads that it does not,
+/// an act that names a capacity or states the generation it read, and one that says a hold it is made under where none is read; a refusal not built, for a seat not written
+/// `<role>/<key>` and a take of a seat made as the owner.
 pub fn made(space: &Space, principal: &Text, act: &Act) -> Result<Made, Failed> {
     if act.capacity.is_some() {
         return Err(Failed::NotBuilt(
@@ -179,10 +180,11 @@ fn made_as(space: &Space, made_as: &MadeAs, stated: &Stated) -> Result<Option<Se
     }
     if *made_as == MadeAs::Owner {
         return match taken {
-            Some(_) => Err(Failed::NotBuilt(
-                "a take of a seat is made as the seat it takes, `{\"seat\":\"<role>/<key>\"}`, never as `owner`"
+            Some(_) => Err(Failed::Refuses(Refuses {
+                case: Case::Owner,
+                words: "a take of a seat is made as the seat it takes, `{\"seat\":\"<role>/<key>\"}`, never as `owner`"
                     .to_owned(),
-            )),
+            })),
             None => Ok(None),
         };
     }

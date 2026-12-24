@@ -293,7 +293,7 @@ fn a_chain_of_another_principal_answered_to_a_pull_is_a_fault() {
                     }
                 }
             }
-            Ok(Asked::Output(_) | Asked::NotBuilt(_)) => break,
+            Ok(Asked::Output(_) | Asked::NotBuilt(_) | Asked::Missed(_)) => break,
             Err(found) => {
                 fault = Some(found);
                 break;

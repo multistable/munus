@@ -16,7 +16,7 @@ use crate::admit::task::{self, Order};
 use crate::parties::acting::Attending;
 use crate::parties::capacity::InCapacity;
 use crate::saying::set as owing;
-use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
+use crate::shape::ask::{Missed, Missing, NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Bookmark, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::saying::{Ending, Set};
@@ -39,6 +39,12 @@ pub fn reads(made: &Made, principal: &Principal, id: &Id, round: &mut Round<'_>)
         }
     }
 }
+
+/// The stop of an act on a set that does not exist.
+const ABSENT: Missed = Missed {
+    missing: Missing::Set,
+    stop: NotBuilt("an act on a set that does not exist"),
+};
 
 /// What an act that names a set finds once what fell due on its way is recorded: its author, as the
 /// seat it is made as, the revision its answers are read at, what fell due, and the set as that
@@ -72,9 +78,9 @@ pub enum Sight {
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a set that does
-/// not exist, for an act in a capacity it names, for a close on which anything waits and for what
-/// falls due on its way that is not built.
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Missed`] for a set that does not
+/// exist; [`Stop::NotBuilt`] for an act in a capacity it names, for a close on which anything
+/// waits and for what falls due on its way that is not built.
 pub fn named<'a, 'r: 'a>(
     made: &'a Made,
     principal: &'a Principal,
@@ -91,9 +97,7 @@ pub fn named<'a, 'r: 'a>(
         Err(refusal) => return Ok(Err(refusal)),
     };
     let Some(stored) = round.need::<kind::Set>(id.clone())?.clone() else {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act on a set that does not exist",
-        )));
+        return Err(Stop::Missed(ABSENT));
     };
     let fallen = match sight {
         Sight::Asked => {
@@ -193,12 +197,10 @@ pub fn cancel(
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the set is not known; [`Stop::NotBuilt`] for a set that does not exist.
+/// [`Stop::Ask`] where the set is not known; [`Stop::Missed`] for a set that does not exist.
 pub(super) fn sender<'r>(id: &Id, round: &mut Round<'r>) -> Result<Option<&'r Principal>, Stop> {
     let Some(found) = round.need::<kind::Set>(id.clone())? else {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act on a set that does not exist",
-        )));
+        return Err(Stop::Missed(ABSENT));
     };
     Ok(Some(owing::sender(found).1))
 }

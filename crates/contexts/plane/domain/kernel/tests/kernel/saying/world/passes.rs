@@ -34,6 +34,7 @@ impl World {
                     return Ok(done);
                 }
                 Asked::NotBuilt(what) => return Err(what),
+                Asked::Missed(missed) => return Err(missed.stop),
                 Asked::Questions(questions) => {
                     for question in &questions {
                         self.answer(question, &mut handed, &mut known);
@@ -58,7 +59,7 @@ impl World {
                     }
                     rounds.push(questions);
                 }
-                Asked::Output(_) | Asked::NotBuilt(_) => return rounds,
+                Asked::Output(_) | Asked::NotBuilt(_) | Asked::Missed(_) => return rounds,
             }
         }
         panic!("no pass in {ROUNDS} rounds")

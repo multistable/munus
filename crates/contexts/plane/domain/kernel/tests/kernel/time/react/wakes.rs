@@ -92,6 +92,7 @@ fn answered(world: &mut World, woke: &Woke) -> Replied {
                 return replied;
             }
             Asked::NotBuilt(what) => panic!("not built: {what:?}"),
+            Asked::Missed(missed) => panic!("missed: {missed:?}"),
             Asked::Questions(questions) => {
                 for question in &questions {
                     world.answer(question, &mut handed, &mut known);

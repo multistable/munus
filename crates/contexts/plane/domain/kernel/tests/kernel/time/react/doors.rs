@@ -185,6 +185,7 @@ fn decided(replying: &Replying, now: Time, world: &Answers) -> Replied {
         match decide::<Receive>(replying, now, &known).unwrap() {
             Asked::Output(replied) => return replied,
             Asked::NotBuilt(what) => panic!("not built: {what:?}"),
+            Asked::Missed(missed) => panic!("missed: {missed:?}"),
             Asked::Questions(questions) => {
                 for question in &questions {
                     assert!(known.fill(question, world), "no answer to {question:?}");

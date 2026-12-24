@@ -42,7 +42,7 @@ use kernel::shape::seats::{Eligible, Match, Seat};
 use serde_json::Value;
 use wire::{Act, ActName, Open, Plan, Text};
 
-use crate::machine::Failed;
+use crate::machine::{Case, Failed, Refuses};
 
 mod line;
 mod said;
@@ -154,7 +154,7 @@ fn read_words() -> String {
 ///
 /// # Errors
 ///
-/// Not built, where the text is not written so.
+/// [`Failed::Refuses`] in the case of a form, where the text is not written so.
 pub(super) fn seat(space: &Space, text: &Text) -> Result<Seat, Failed> {
     match text.as_str().split_once('/') {
         Some((role, point)) if !role.is_empty() && !point.is_empty() => Ok(Seat {
@@ -162,10 +162,13 @@ pub(super) fn seat(space: &Space, text: &Text) -> Result<Seat, Failed> {
             role: Name(role.to_owned()),
             point: Name(point.to_owned()),
         }),
-        Some(_) | None => Err(Failed::NotBuilt(format!(
-            "a seat is written `<role>/<key>`, which `{}` is not",
-            text.as_str()
-        ))),
+        Some(_) | None => Err(Failed::Refuses(Refuses {
+            case: Case::Form,
+            words: format!(
+                "a seat is written `<role>/<key>`, which `{}` is not",
+                text.as_str()
+            ),
+        })),
     }
 }
 

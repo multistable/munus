@@ -81,7 +81,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 }
                 Ok(output)
             }
-            Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
+            Conversed::Stopped(stopped) => Err(Halt::Failed(stopped)),
         }
     }
 

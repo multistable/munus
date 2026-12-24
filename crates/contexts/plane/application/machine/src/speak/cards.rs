@@ -28,8 +28,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, for a seat not written `<role>/<key>`; a fault, where the card kept
-    /// does not read back; and the store's error, where a call fails, its `unavailable` where the
+    /// A [`Failed`]: a refusal not built, for a seat not written `<role>/<key>`; a fault, where the
+    /// card kept does not read back; and the store's error, where a call fails, its `unavailable` where the
     /// head moves under 64 reads in a row.
     pub async fn carded(&self, seat: &Text) -> Result<Option<CardSeen>, Failed> {
         let seat = forms::seat(&self.setting.space, seat)?;

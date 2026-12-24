@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The kernel's driver on the kit's first vector, one message sent and read by its sender: it
-//! passes; it goes out of scope, and breaches the floor, when either decider is put aside; the
-//! state it leaves is the fold of its verdicts from the start; the repeats guard counts what the
-//! state holds; what the kernel cannot hold is not built, in the step's own words; and a cancel
-//! of a message is of the root of its copies, which the driver answers in their order.
+//! passes; it goes out of scope, and breaches the floor, when either decider is put aside, and
+//! goes out of scope when its decider of an act stops at a lookup that missed; the state it
+//! leaves is the fold of its verdicts from the start; the repeats guard counts what the state
+//! holds; what the kernel cannot hold is not built, in the step's own words; and a cancel of a
+//! message is of the root of its copies, which the driver answers in their order.
 
 use std::marker::PhantomData;
 
@@ -14,7 +15,7 @@ use kernel::project::{Project, Read, Seen};
 use kernel::rules::guards;
 use kernel::saying::task;
 use kernel::shape::ask::{
-    Answers, Decider, NotBuilt, Question, Round, Stop, Verdict, Written, kind,
+    Answers, Decider, Missed, Missing, NotBuilt, Question, Round, Stop, Verdict, Written, kind,
 };
 use kernel::shape::ledger::{Fact, Id, Name, Time};
 use kernel::shape::seats::Seat;
@@ -48,6 +49,25 @@ impl<H, O: Written> Decider for Aside<H, O> {
 
     fn checks(_: &H, _: Time, _: &mut Round<'_>) -> Result<O, Stop> {
         Err(Stop::NotBuilt(NotBuilt("put aside")))
+    }
+}
+
+/// A decider whose every lookup misses: whatever it is asked, it stops at a lookup that missed,
+/// whose refusal it has not built.
+#[derive(Debug)]
+struct Misser<H, O>(PhantomData<(H, O)>);
+
+impl<H, O: Written> Decider for Misser<H, O> {
+    type Happened = H;
+    type Output = O;
+
+    fn reads(_: &H, _: Time, _: &mut Round<'_>) {}
+
+    fn checks(_: &H, _: Time, _: &mut Round<'_>) -> Result<O, Stop> {
+        Err(Stop::Missed(Missed {
+            missing: Missing::Task,
+            stop: NotBuilt("a lookup that missed"),
+        }))
     }
 }
 
@@ -162,6 +182,30 @@ fn with_either_decider_put_aside_the_first_vector_is_out_of_scope_and_breaches_t
             )]
         );
     }
+}
+
+/// A decider that stops at a lookup that missed, whose refusal it has not built, puts the first
+/// vector out of scope as one at a check not built does, in the stop's words: it decided nothing,
+/// so neither passes nor fails it (§13).
+///
+/// Scenario: the kit's first vector, replayed through the kernel's driver with its decider of an
+/// act stopping at a lookup that missed, whatever it is asked.
+///
+/// Expected behavior:
+/// - the vector is out of scope at line 2, `step 1`, where `act rule: a lookup that missed` is not
+///   built.
+#[test]
+fn a_decider_that_stops_at_a_lookup_that_missed_puts_the_vector_out_of_scope() {
+    let missed = first(&mut With::<Misser<Made, Verdict>, Project>(PhantomData));
+
+    assert_eq!(
+        missed.result,
+        report::Replay::Replayed(Replayed::OutOfScope {
+            line: 2,
+            at: "step 1".to_owned(),
+            not_built: "act rule: a lookup that missed".to_owned(),
+        })
+    );
 }
 
 /// The state the first vector leaves is the fold of its verdicts from the start.

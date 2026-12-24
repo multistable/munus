@@ -45,7 +45,7 @@ use kernel::shape::ask::Reacted;
 use kernel::shape::ledger::{Generation, Id, Meter, Name, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::rules::Reads;
-use machine::{Admission, Failed, Machine, Pass, Setting, Standing, courier};
+use machine::{Admission, Failed, Machine, Pass, Refuses, Setting, Standing, courier};
 use replay::driver::{Built, Driver, Fault, Observation};
 use replay::form::{Query, words};
 use replay::kernel::abstraction::Abstraction;
@@ -376,12 +376,17 @@ fn standing(folded: &Kernel) -> Vec<Standing> {
 }
 
 /// What the driver answers where the machine took a step or a read, in `words`, to no answer: a
-/// stop where the machine has not built what it asks, in its words; and a fault for anything
+/// stop where the machine has not built what it asks or the refusal it met, in its words (§13);
+/// and a fault for anything
 /// else, a refusal by the store among them, so that the vector fails and never leaves the kit's
 /// reach as out of scope.
 fn stopped<T>(words: &str, failed: Failed) -> Result<Built<T>, Fault> {
     match failed {
-        Failed::NotBuilt(what) => Ok(Built::NotBuilt(format!("{words}: {what}"))),
+        Failed::NotBuilt(what)
+        | Failed::PutBack(what)
+        | Failed::Refuses(Refuses { words: what, .. }) => {
+            Ok(Built::NotBuilt(format!("{words}: {what}")))
+        }
         failed @ (Failed::Fault(_) | Failed::Store(_) | Failed::Unsure(_)) => {
             Err(Fault(format!("{words}: {failed:?}")))
         }
