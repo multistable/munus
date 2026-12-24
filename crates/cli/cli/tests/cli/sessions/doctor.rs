@@ -593,3 +593,23 @@ fn a_list_past_the_ten_shown_counts_the_rest() -> Result<(), Failed> {
     );
     Ok(())
 }
+
+/// A ready call that gets no whole answer, from a server that holds the port and does not answer,
+/// is the command's refusal `unavailable`, as every read leaf answers it, and never a server to
+/// start.
+///
+/// Scenario: `munus doctor --data data --space silent`, whose ready call gets no whole answer.
+///
+/// Expected behavior:
+/// - it refuses `unavailable`, with that reason's fix;
+/// - its output holds no result, so no check and no `munus serve` to follow.
+#[test]
+fn a_ready_call_with_no_answer_is_refused_unavailable() -> Result<(), Failed> {
+    let output = doctor(&["--data", "data", "--space", "silent"], &[])?;
+
+    assert_eq!(output["ok"], false, "{output}");
+    assert_eq!(output["error"]["reason"], "unavailable");
+    assert_eq!(output["fix"], wire::Refusal::unavailable().fix());
+    assert!(output.get("result").is_none(), "{output}");
+    Ok(())
+}

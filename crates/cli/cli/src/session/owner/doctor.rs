@@ -11,8 +11,8 @@
 //! space is an answer, not a refusal.
 //!
 //! A check fails, or waits on another and is unread, as follows. A profile that does not read
-//! leaves every other check waiting on it. No answer from the server leaves every check after it
-//! waiting on `server`, but that, with `--data`, `credential` reads whether the folder holds the
+//! leaves every other check waiting on it. Nothing listening at the server's address leaves every
+//! check after it waiting on `server`, but that, with `--data`, `credential` reads whether the folder holds the
 //! development token; a credential the server does not take as the owner's leaves every check
 //! after it waiting on `credential`; and where the store does not answer, what the health call
 //! would have shown waits on `store`.
@@ -43,8 +43,8 @@ const TEMPLATE: &str = "munus doctor [--owner <owner>] [--data <data>] [--port <
 
 /// The reasons that only a running server relays, or a profile's credential gives, which no line
 /// that `cli::run` runs in the census's one world can provoke: a server gone between the two
-/// calls, or that the client cannot trust with the token; the ready call's refusals and its
-/// answer that the call was not let in; the health call's refusals other than the credential's;
+/// calls, or that the client cannot trust with the token; the ready call's refusals, its answer
+/// that the call was not let in, and no whole answer to it; the health call's refusals other than the credential's;
 /// and a credential none names or the command could not get.
 const UNPROVOKED: [Reason; 9] = [
     Reason::NotRunning,
@@ -206,9 +206,9 @@ struct Target {
 /// # Errors
 ///
 /// The refusals of [`Reached::by`] but `token_unreadable`, which is a check; the ready call's
-/// every failure but no answer at all and `unavailable`, relayed as every leaf relays it, so
-/// `server_untrusted` where the client will not call the server with the token and a server's
-/// refusal with its own fix; and the health call's refusals but the credential's, relayed.
+/// every failure but nothing listening at the address and `unavailable`, relayed as every leaf
+/// relays it, so `server_untrusted` where the client will not call the server with the token,
+/// `unavailable` where no whole answer came, and a server's refusal with its own fix; and the health call's refusals but the credential's, relayed.
 fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<NextAction>), Stopped> {
     let mut found = Found::default();
     if let Err(unread) = Profile::read(&|name| world.variable(name)) {
@@ -237,9 +237,10 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
         Err(
             relayed @ (Unanswered::Refused { .. }
             | Unanswered::Unauthenticated { .. }
+            | Unanswered::Unsure
             | Unanswered::Untrusted { .. }),
         ) => return Err(relay(&target.server, relayed)),
-        Err(Unanswered::Unreached | Unanswered::Unsure) => {
+        Err(Unanswered::Unreached) => {
             found.push(Id::Server, unanswered(&target, args)?);
             let credential = match target.data {
                 Some(_) => folder(target.credential.as_ref()),
