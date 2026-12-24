@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The options by which a leaf reaches a running server as a start does, and those by which it
-//! acts as the space's owner, with no session: each declared once, for every leaf that takes them.
+//! The options by which a leaf reaches a running server as a start does: each declared once, for
+//! every leaf that takes them.
 
 use serde_json::{Map, Value, json};
 
-use super::super::key::KEY_LONGEST;
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::serve::{PORT, SPACE};
 
@@ -41,20 +40,4 @@ pub(crate) fn reaching() -> Map<String, Value> {
         }
     });
     options.as_object().cloned().unwrap_or_default()
-}
-
-/// Returns the schemas of the options by which a leaf acts as the space's owner, with no session:
-/// `--owner`, and the options by which it reaches a running server ([`reaching`]).
-pub(crate) fn owning() -> Map<String, Value> {
-    let mut options = Map::from_iter([(
-        "owner".to_owned(),
-        json!({
-            "description": format!("The space's owner, whom the call is made as, and the key the act is kept at while its answer is lost, at most {KEY_LONGEST} characters."),
-            "type": "string",
-            "minLength": 1,
-            "maxLength": KEY_LONGEST
-        }),
-    )]);
-    options.extend(reaching());
-    options
 }

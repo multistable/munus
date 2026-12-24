@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus doctor", "munus-client"]
+text = "`munus doctor` checks a space as its owner, reaching the server as `munus rule` does, in ten checks, `profile`, `server`, `version`, `credential`, `store`, `waiting`, `doors`, `courier`, `set_aside` and `log`, each `ok`, `failed` with what is wrong, its fix, whose move that is and the command that follows where there is one, or `unread`, naming the check it waits on; it succeeds with `healthy` false where one fails, judges a long wait, a courier behind and lines dropped by bounds of its own, and opens no store. The Rust client asks whether a server is ready with `Client::ready` and reads a space's health with `Client::health`."

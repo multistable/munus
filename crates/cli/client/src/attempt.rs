@@ -54,15 +54,22 @@ pub(crate) struct Stated {
 }
 
 impl Stated {
-    /// Returns the request of a call to `path`, carrying `body`.
+    /// Returns the request of a call to `path` by `method`, carrying `body`: a `GET` carries
+    /// none, and states no type of its own.
     ///
     /// # Errors
     ///
     /// [`Transport::Unsent`] when the path or the server's host is no part of a request.
-    pub(crate) fn request(&self, path: &str, body: String) -> Result<Request<String>, Class> {
+    pub(crate) fn request(
+        &self,
+        method: Method,
+        path: &str,
+        body: String,
+    ) -> Result<Request<String>, Class> {
         let host = HeaderValue::try_from(self.server.authority()).map_err(unsent)?;
+        let sends = method != Method::GET;
         let mut request = Request::new(body);
-        *request.method_mut() = Method::POST;
+        *request.method_mut() = method;
         *request.uri_mut() = path.parse().map_err(unsent)?;
         let headers = request.headers_mut();
         headers.insert(HOST, host);
@@ -70,7 +77,9 @@ impl Stated {
         if let Some(principal) = &self.principal {
             headers.insert(HeaderName::from_static(PRINCIPAL), principal.clone());
         }
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static(SENT));
+        if sends {
+            headers.insert(CONTENT_TYPE, HeaderValue::from_static(SENT));
+        }
         headers.insert(ACCEPT, HeaderValue::from_static(ACCEPTED));
         Ok(request)
     }
@@ -241,6 +250,19 @@ async fn whole(body: Incoming) -> Result<Vec<u8>, hyper::Error> {
         }
     }
     Ok(bytes)
+}
+
+/// Returns the answer of status `status` and body `body` to a readiness probe, which carries no
+/// shape: nothing where it is 200, and otherwise what [`answered`] reads of it.
+///
+/// # Errors
+///
+/// As [`answered`], for any status but 200.
+pub(crate) fn readied(status: StatusCode, body: &[u8]) -> Result<(), Class> {
+    if status == StatusCode::OK {
+        return Ok(());
+    }
+    answered::<serde::de::IgnoredAny>(status, body).map(|_| ())
 }
 
 /// Returns the answer of status `status` and body `body`, read into the call's shape `T`.

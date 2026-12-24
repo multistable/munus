@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use client::{Client, Retry};
-use wire::{Act, Read, Receipt, Seen, Signal, Signalled, Until, Waited};
+use wire::{Act, Health, Read, Receipt, Seen, Signal, Signalled, Until, Waited};
 
 use super::random::SystemRandom;
 use super::world::{Call, Plane, Unanswered, World};
@@ -146,6 +146,24 @@ impl Plane for SystemPlane {
     ) -> Result<Waited, Unanswered> {
         (self.client(call)?)
             .wait_until(call.space, read, seconds, until)
+            .map_err(|failure| Unanswered::of_call(&failure))
+    }
+
+    /// Asks once, whatever the attempts the plane makes of other calls: readiness is the state
+    /// of the moment, and a server that is not ready says so at once.
+    fn ready(&self, call: &Call<'_>) -> Result<(), Unanswered> {
+        (self.client(call)?)
+            .attempts(NonZeroU32::MIN)
+            .ready()
+            .map_err(|failure| Unanswered::of_call(&failure))
+    }
+
+    /// Asks once too: a space's health is the state of the moment, and a server whose store does
+    /// not answer says so at once, never after the call's whole deadline.
+    fn health(&self, call: &Call<'_>) -> Result<Health, Unanswered> {
+        (self.client(call)?)
+            .attempts(NonZeroU32::MIN)
+            .health(call.space)
             .map_err(|failure| Unanswered::of_call(&failure))
     }
 }

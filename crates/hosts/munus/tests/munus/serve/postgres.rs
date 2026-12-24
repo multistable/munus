@@ -38,6 +38,7 @@ use self::sql::Database;
 use super::drain::{eventually, status};
 use super::missing;
 use super::running::{RULE, Running, act, dev};
+use super::started::doctor::{check, doctored};
 
 /// The version of the store the program reads.
 pub(super) const READS: i64 = 7;
@@ -422,4 +423,65 @@ fn a_server_on_postgres_is_ready_while_its_database_answers() {
         "`/readyz` was never answered 200 once the database was back"
     );
     assert_eq!(stopped.and_then(|status| status.code()), Some(0));
+}
+
+/// `munus doctor` says that a server's store does not answer while its database cannot be reached,
+/// and finds the space healthy once it is back.
+///
+/// Scenario: a server in development on an empty schema, migrated, through a gate of the test's
+/// own in front of the tests' Postgres; the gate cuts every connection until `/readyz` is answered
+/// 503, and `munus doctor --data <data> --port <its port>` runs; the gate opens again until
+/// `/readyz` is answered 200, and it runs again.
+///
+/// Expected behavior:
+/// - while the gate is cut, `store` fails, saying the store or anchor does not answer, and every
+///   check after it is unread, naming it; `ok` is true;
+/// - once it is open, the space is healthy.
+#[test]
+fn doctor_says_the_store_does_not_answer_while_its_database_is_cut_off() {
+    let database = Database::tests();
+    let schema = named("doctor");
+    emptied(&database, &schema);
+    let (folder, data) = folders("doctor");
+    let direct = database.address(&database.user, "");
+    settings(&folder, &data, (&direct, &schema, None), "");
+    assert_eq!(migrated(&folder, &[]).0, Some(0));
+    let gate = Gate::start(&database.at);
+    let through = format!(
+        "postgresql://{}@127.0.0.1:{}/{}",
+        database.user, gate.port, database.name
+    );
+    settings(&folder, &data, (&through, &schema, None), "");
+    let running = Running::start_in(&folder, &["--config", "munus.toml"]);
+    assert!(running.ready().is_some(), "{}", running.err());
+    let port = running.address().port();
+
+    gate.cut();
+    assert!(eventually(|| status(&running, "/readyz").contains(" 503 ")));
+    let cut = doctored(&folder, &data, port, &[]);
+    gate.open();
+    assert!(eventually(
+        || status(&running, "/readyz") == "HTTP/1.1 200 OK"
+    ));
+    let back = doctored(&folder, &data, port, &[]);
+
+    let store = check(&cut, "store");
+    assert_eq!(
+        (&store["state"], &store["message"]),
+        (
+            &json!("failed"),
+            &json!("The server's store or anchor does not answer.")
+        ),
+        "{cut}"
+    );
+    assert_eq!(
+        check(&cut, "log")["message"],
+        "Not read: it waits on `store`."
+    );
+    assert_eq!(cut["ok"], true);
+    assert_eq!(
+        back.pointer("/result/doctor/healthy"),
+        Some(&json!(true)),
+        "{back}"
+    );
 }
