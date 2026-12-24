@@ -13,6 +13,31 @@ use super::kept::{Kept, Stranded};
 /// The format the file is written in, which a reader of another refuses.
 const FORMAT: u64 = 1;
 
+/// What the results of `session`, `register` and `front` say alike of the keys they share, in
+/// the words of the fields of [`Session`] that hold them, so that the three say each in one
+/// sentence.
+const SHARED: [(&str, &str); 5] = [
+    ("key", "The key the session is kept at."),
+    ("seat", "The seat it took, `<role>/<key>`."),
+    (
+        "server",
+        "The server's URL: `http://127.0.0.1:<port>` for a development server, or the URL the profile named for a served one.",
+    ),
+    ("space", "The space the server serves."),
+    ("hold", "The hold its take of the seat began."),
+];
+
+/// Returns the schema of a text at the key `key` that the results of `session`, `register` and
+/// `front` share, with what they say of it; with none where they share no such key, which their
+/// tests find.
+pub(super) fn shared(key: &str) -> Value {
+    let text = json!({ "type": "string" });
+    match SHARED.iter().find(|(shared, _)| *shared == key) {
+        Some((_, said)) => crate::describe::told::described(text, said),
+        None => text,
+    }
+}
+
 /// What a session's file holds: where its server is and what it serves, how it reaches it, which
 /// says where its token comes from and who it states it is, the seat and hold it took, the worktree it was registered in
 /// and the start's `MUNUS_SESSION`, its turn's nonce, count and open turn, whether its first pull of
@@ -386,5 +411,37 @@ mod tests {
             assert_eq!(details, &serde_json::json!({ "key": "ana" }), "{server}");
         }
         Ok(())
+    }
+
+    /// The results of `session`, `register` and `front` say each key they share in one sentence,
+    /// the one the session's file gives it.
+    ///
+    /// Scenario: `key`, `seat`, `server` and `space` in the three results, and `hold` in
+    /// `register`'s and `front`'s, by their pointers.
+    ///
+    /// Expected behavior:
+    /// - each place's text is the sentence `SHARED` gives its key.
+    #[test]
+    fn session_register_and_front_say_each_key_they_share_in_one_sentence() {
+        let tree = crate::tree().unwrap();
+        let all = ["session", "register", "front"];
+        let shared: [(&str, &[&str]); 5] = [
+            ("key", &all),
+            ("seat", &all),
+            ("server", &all),
+            ("space", &all),
+            ("hold", &["register", "front"]),
+        ];
+
+        for (key, leaves) in shared {
+            let said = (super::SHARED.iter()).find(|(shared, _)| *shared == key);
+            let said = said.map(|(_, said)| *said);
+            for leaf in leaves {
+                let result = Value::Object(tree.command(leaf).unwrap().leaf().result.clone());
+                let at = format!("/properties/{leaf}/properties/{key}/description");
+                let text = result.pointer(&at).and_then(Value::as_str);
+                assert_eq!(text, said, "`{key}` in {leaf}");
+            }
+        }
     }
 }

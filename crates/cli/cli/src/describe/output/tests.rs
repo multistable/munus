@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The names an output holds: every one a schema of the tree gives a text answers, every place of
-//! the wire's own shapes has a text, and each place's pointer names it in every leaf it lists.
+//! every output has a text, and each place's pointer names it in every leaf it lists.
 
 use serde_json::{Map, Value};
 use wire::{Code, OutputPlace, Reason};
 
-use super::{entry_in, named, walk};
+use super::{Walk, answered, entry_in, named, walk};
 
 /// A name a schema holds, as this test finds it.
 #[derive(Clone, Debug)]
@@ -243,8 +243,7 @@ fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
 }
 
 /// A name that is a reason's or a code's and also stands at an output's own place is answered
-/// there wherever a place gives it a text, and a name the registry's lists alone hold is not an
-/// output's.
+/// there, and a name the registry's lists alone hold is not an output's.
 ///
 /// Scenario: the program's tree; the names its schemas hold outside the registry's own lists and
 /// outside a shape that holds only under a condition that are a reason's or a code's, found by
@@ -254,10 +253,9 @@ fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
 /// Expected behavior:
 /// - those names are, in order, `burst`, `closed`, `gated`, `hops`, `rate`, `refused`, `share`,
 ///   `taken` and `unsure`;
-/// - each but `unsure`, which no place gives a text yet, has a text, and each is answered exactly
-///   where it has one;
-/// - each place where one has a text, by its pointer and its leaf, or the output's schema, is
-///   among its entry's places, so that no place of a name is lost while another answers it;
+/// - each has a text at every place it stands, and each is answered;
+/// - each of its places, by its pointer and its leaf, or the output's schema, is among its
+///   entry's places, so that no place of a name is lost while another answers it;
 /// - `unknown_name` is not answered.
 #[test]
 fn a_reason_s_or_a_code_s_name_that_an_output_holds_is_answered_where_it_stands() {
@@ -281,12 +279,11 @@ fn a_reason_s_or_a_code_s_name_that_an_output_holds_is_answered_where_it_stands(
     ];
     assert_eq!(both, expected);
     let untold: Vec<&str> = expected.into_iter().filter(|name| !told(name)).collect();
-    assert_eq!(untold, ["unsure"]);
+    assert_eq!(untold, Vec::<&str>::new());
     for name in expected {
-        let answered = entry_in(&met, name).unwrap();
-        assert_eq!(answered.is_some(), told(name), "`{name}`");
+        assert!(entry_in(&met, name).unwrap().is_some(), "`{name}`");
     }
-    for (leaf, one) in found.iter().filter(|(_, one)| one.text) {
+    for (leaf, one) in &found {
         let (entry, _) = entry_in(&met, &one.name).unwrap().unwrap();
         let held = entry.places().iter().any(|place| {
             let (placed, key) = match place {
@@ -311,50 +308,21 @@ fn a_reason_s_or_a_code_s_name_that_an_output_holds_is_answered_where_it_stands(
     assert!(entry_in(&met, "unknown_name").unwrap().is_none());
 }
 
-/// Every place of the results of the leaves a setting backs has a text, so that each name they
-/// hold answers with what it means at each place it stands there. The other leaves' places are
-/// held to a text by the change that writes theirs.
+/// Every place an output holds has a text, so that each name answers with what it means wherever
+/// it stands: in the wire's own shapes, in each leaf's result, and in the registry's details.
 ///
-/// Scenario: the results of `config show`, `config check`, `serve` and `migrate`; and each key of
-/// an object and each member of a closed list in them, but in a shape that holds only under a
-/// condition, walked by this test's own recursion.
-///
-/// Expected behavior:
-/// - each has a text: its own, or, for a key whose value is a `$ref` alone, its target's.
-#[test]
-fn every_place_of_the_leaves_a_setting_backs_has_a_text() {
-    let (_, schemas) = schemas();
-    let backed = ["config show", "config check", "serve", "migrate"];
-    let mut untold = Vec::new();
-
-    for (leaf, schema) in &schemas {
-        let Some(leaf) = leaf.as_deref().filter(|leaf| backed.contains(leaf)) else {
-            continue;
-        };
-        for one in described(schema) {
-            if !one.text && one.holds == Holds::Always {
-                untold.push(format!("{leaf}: `{}` at `{}`", one.name, one.at));
-            }
-        }
-    }
-
-    assert_eq!(untold, Vec::<String>::new());
-}
-
-/// Every place in the wire's own shapes has a text, so that each name they hold answers with what
-/// it means wherever a leaf returns one of them. A leaf's own inline result is not one of them:
-/// its places are held to a text by the change that writes those texts.
-///
-/// Scenario: each schema the wire publishes, from the output's to the retry's; and each key of an
-/// object and each member of a closed list in them, but in the registry's own lists and in a
-/// shape that holds only under a condition, which restates its places, walked by this test's own
-/// recursion.
+/// Scenario: each schema the wire publishes, from the output's to the retry's, and each leaf's
+/// result; each key of an object and each member of a closed list in them, but in the registry's
+/// own lists and in a shape that holds only under a condition, which restates its places, walked
+/// by this test's own recursion; and each key a reason's details or its `also` carry.
 ///
 /// Expected behavior:
-/// - each has a text: its own, or, for a key whose value is a `$ref` alone, its target's.
+/// - each has a text: its own, or, for a key whose value is a `$ref` alone, its target's; the
+///   failure names each place that has none, by its schema or leaf and its pointer.
 #[test]
-fn every_place_of_the_wire_s_own_shapes_has_a_text() {
-    let schemas = [
+fn every_place_of_every_output_has_a_text() {
+    let (_, results) = schemas();
+    let published = [
         wire::OUTPUT_SCHEMA,
         wire::DESCRIPTION_SCHEMA,
         wire::ACT_SCHEMA,
@@ -378,17 +346,58 @@ fn every_place_of_the_wire_s_own_shapes_has_a_text() {
     ];
     let mut untold = Vec::new();
 
-    for schema in schemas {
+    for schema in published {
         let schema: Value = serde_json::from_str(schema).unwrap();
         let title = schema["title"].as_str().unwrap_or("a schema").to_owned();
-        for one in described(schema.as_object().unwrap()) {
-            if !one.text && one.holds == Holds::Always {
-                untold.push(format!("{title}: `{}`", one.name));
+        untold.extend(untold_in(&title, schema.as_object().unwrap()));
+    }
+    for (leaf, result) in results.iter().skip(1) {
+        untold.extend(untold_in(leaf.as_deref().unwrap_or_default(), result));
+    }
+    for reason in Reason::ALL {
+        let entry = wire::ReasonEntry::from(*reason);
+        for (key, meaning) in entry.details().iter().chain(entry.also()) {
+            if meaning.as_str().trim().is_empty() {
+                untold.push(format!("`{}`: `{}`", reason.name(), key.as_str()));
             }
         }
     }
 
     assert_eq!(untold, Vec::<String>::new());
+}
+
+/// Returns each place of `schema`, named `title`, that always holds and has no text, by its name
+/// and its pointer.
+fn untold_in(title: &str, schema: &Map<String, Value>) -> Vec<String> {
+    (described(schema).into_iter())
+        .filter(|one| !one.text && one.holds == Holds::Always)
+        .map(|one| format!("{title}: `{}` at `{}`", one.name, one.at))
+        .collect()
+}
+
+/// A place that the walk meets with no text is a fault of the program, never a name left
+/// unanswered.
+///
+/// Scenario: a result that holds the key `kept` with no text, walked as a leaf's.
+///
+/// Expected behavior:
+/// - its places, as they are answered, are the wire's refusal of an empty text.
+#[test]
+fn a_place_with_no_text_is_the_program_s_fault() {
+    let result = serde_json::json!({
+        "type": "object",
+        "properties": { "kept": { "type": "string" } }
+    });
+    let result = result.as_object().unwrap();
+    let mut met = Vec::new();
+
+    Walk::new(result, None).map(result, "", None, &mut met);
+
+    let told = answered(met);
+    assert!(
+        matches!(told, Err(crate::Error::Wire(wire::Error::EmptyText))),
+        "{told:?}"
+    );
 }
 
 /// Each place's pointer names the place in every leaf it lists, or in the output's schema where it

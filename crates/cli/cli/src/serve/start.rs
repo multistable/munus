@@ -19,12 +19,12 @@ use super::a2a::A2a;
 use super::doors::Doors;
 use super::identity::Identity;
 use super::settings::schema::{restating, restating_each};
-use super::settings::told::{described, listed};
 use super::settings::{CLOCKS, Charter, Kind, Layers, MODES, Mode, STORES, Settings};
 use super::store::{self, Storage};
 use super::{Token, locked};
 use crate::Error;
 use crate::command::Postgres;
+use crate::describe::told::{described, listed};
 
 /// The one address a development server listens on: this machine's own, which no other machine reaches.
 ///

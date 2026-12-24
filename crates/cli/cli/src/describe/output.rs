@@ -4,6 +4,9 @@
 //! member of a closed list, with the text the schema gives it there. The registry's own lists,
 //! of every reason and of every code, are their own keys' to answer, and no place of an output; a
 //! reason's or a code's name that an output holds elsewhere is answered there.
+//!
+//! Every place gives a text: one met with none is the program's own fault, never a name left
+//! unanswered, so an entry is always whole.
 
 use std::collections::HashMap;
 
@@ -30,9 +33,10 @@ enum Stands {
     Member,
 }
 
-/// One place the walk meets a name.
+/// One place the walk meets a name, with its text there: a place as the walk finds it holds
+/// `Option<String>`, none where its schema gives no text, and as it is answered a `String`.
 #[derive(Clone, Debug)]
-struct Met {
+struct Met<Meaning = String> {
     /// The name.
     name: String,
     /// What it is there.
@@ -43,23 +47,23 @@ struct Met {
     reason: Option<Reason>,
     /// Its pointer, into the output's schema or the leaf's result.
     at: Option<String>,
-    /// Its text there, where the schema gives one.
-    meaning: Option<String>,
+    /// Its text there.
+    meaning: Meaning,
     /// For a key, the pointers of the closed lists its value takes; for a member, its list's.
     lists: Vec<String>,
 }
 
-/// Returns each name an output holds that the walk can answer, once each, in the order it first
-/// stands: the output's schema, the leaves' results in the tree's order, then the registry's.
+/// Returns each name an output holds, once each, in the order it first stands: the output's
+/// schema, the leaves' results in the tree's order, then the registry's.
 pub(super) fn names(tree: &Tree) -> Result<Vec<String>, Error> {
     Ok(named(walk(tree)?))
 }
 
-/// Returns each name of `met` that has a text at one place at least, once each, in order.
+/// Returns each name of `met`, once each, in order.
 fn named(met: Vec<Met>) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for one in met {
-        if one.meaning.is_some() && !names.contains(&one.name) {
+        if !names.contains(&one.name) {
             names.push(one.name);
         }
     }
@@ -67,21 +71,17 @@ fn named(met: Vec<Met>) -> Vec<String> {
 }
 
 /// Returns the entry of `name`, with the names its next actions describe: each member of a list
-/// a key of the name takes, and the key that holds a member's list, each once and answerable; or
-/// none where no place of the name has a text.
+/// a key of the name takes, and the key that holds a member's list, each once; or none where no
+/// output holds the name.
 pub(super) fn entry(tree: &Tree, name: &str) -> Result<Option<(OutputEntry, Vec<String>)>, Error> {
     entry_in(&walk(tree)?, name)
 }
 
 /// Returns the entry of `name` among the places of `met`, as [`entry`] does.
 fn entry_in(met: &[Met], name: &str) -> Result<Option<(OutputEntry, Vec<String>)>, Error> {
-    let answers = |other: &str| (met.iter()).any(|one| one.name == other && one.meaning.is_some());
     let mut kept: Vec<(Met, Vec<Path>)> = Vec::new();
     let mut next: Vec<String> = Vec::new();
-    for one in met
-        .iter()
-        .filter(|one| one.name == name && one.meaning.is_some())
-    {
+    for one in met.iter().filter(|one| one.name == name) {
         let same = |(kept, _): &&mut (Met, Vec<Path>)| {
             kept.leaf.is_some() == one.leaf.is_some()
                 && kept.reason == one.reason
@@ -102,7 +102,7 @@ fn entry_in(met: &[Met], name: &str) -> Result<Option<(OutputEntry, Vec<String>)
                 }
         });
         for other in related {
-            if other.name != name && answers(&other.name) && !next.contains(&other.name) {
+            if other.name != name && !next.contains(&other.name) {
                 next.push(other.name.clone());
             }
         }
@@ -112,10 +112,7 @@ fn entry_in(met: &[Met], name: &str) -> Result<Option<(OutputEntry, Vec<String>)
     }
     let mut written = Vec::new();
     for (one, leaves) in kept {
-        let Some(meaning) = one.meaning else {
-            continue;
-        };
-        let mut placed = Placed::new(Text::new(&meaning)?).of(leaves);
+        let mut placed = Placed::new(Text::new(&one.meaning)?).of(leaves);
         if let Some(reason) = one.reason {
             placed = placed.carried_by(Open::Known(reason));
         }
@@ -132,8 +129,13 @@ fn entry_in(met: &[Met], name: &str) -> Result<Option<(OutputEntry, Vec<String>)
 
 /// Returns every place the walk meets a name, in order: the output's schema, each leaf's result
 /// in the tree's order, then each reason's details and the keys it also carries.
+///
+/// # Errors
+///
+/// [`Error::Wire`], [`wire::Error::EmptyText`], where a place gives no text: a fault of the
+/// program, which its tests find; and [`Error::Json`] where the output's schema does not read.
 fn walk(tree: &Tree) -> Result<Vec<Met>, Error> {
-    let mut met = Vec::new();
+    let mut met: Vec<Met<Option<String>>> = Vec::new();
     let output: Value = serde_json::from_str(wire::OUTPUT_SCHEMA)?;
     if let Value::Object(output) = &output {
         Walk::new(output, None).map(output, "", None, &mut met);
@@ -169,7 +171,36 @@ fn walk(tree: &Tree) -> Result<Vec<Met>, Error> {
         one.stands == Stands::Key
             || !(registry.iter()).any(|(leaf, list)| *leaf == one.leaf && *list == one.lists)
     });
-    Ok(met)
+    answered(met)
+}
+
+/// Returns each place of `met` with its text, as it is answered.
+///
+/// # Errors
+///
+/// [`Error::Wire`], [`wire::Error::EmptyText`], where a place's schema gives it none.
+fn answered(met: Vec<Met<Option<String>>>) -> Result<Vec<Met>, Error> {
+    (met.into_iter()).map(Met::told).collect()
+}
+
+impl Met<Option<String>> {
+    /// Returns the place with its text, as it is answered.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Wire`], [`wire::Error::EmptyText`], where its schema gives it none.
+    fn told(self) -> Result<Met, Error> {
+        let meaning = self.meaning.ok_or(Error::Wire(wire::Error::EmptyText))?;
+        Ok(Met {
+            name: self.name,
+            stands: self.stands,
+            leaf: self.leaf,
+            reason: self.reason,
+            at: self.at,
+            meaning,
+            lists: self.lists,
+        })
+    }
 }
 
 /// Returns whether a closed list of `members` is the registry's own: every reason, or every code,
@@ -202,7 +233,13 @@ impl<'a> Walk<'a> {
 
     /// Adds to `met` each place in the schema `node` at `at`, and below it; `list` is the pointer
     /// of the choices it is one of, where it is one.
-    fn map(&self, node: &Map<String, Value>, at: &str, list: Option<&str>, met: &mut Vec<Met>) {
+    fn map(
+        &self,
+        node: &Map<String, Value>,
+        at: &str,
+        list: Option<&str>,
+        met: &mut Vec<Met<Option<String>>>,
+    ) {
         if let Some(Value::String(member)) = node.get("const") {
             let meaning = node
                 .get("description")
@@ -259,7 +296,7 @@ impl<'a> Walk<'a> {
         at: &str,
         meaning: Option<String>,
         lists: Vec<String>,
-    ) -> Met {
+    ) -> Met<Option<String>> {
         Met {
             name: name.to_owned(),
             stands,

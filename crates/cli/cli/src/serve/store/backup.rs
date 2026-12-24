@@ -27,9 +27,10 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path as LeafPath, Reason, Refusal, Text};
 
-use super::{Storage, TIMEOUT, kept_options, refused};
+use super::{Storage, TIMEOUT, copied, kept_options, refused};
 use crate::bound::DIRECTORY;
 use crate::command::{Ran, digits, drawn, options_alone};
+use crate::describe::told::described;
 use crate::serve::settings::{Reading, Settings};
 use crate::serve::{Backed, Files as _, Stored, SystemFiles, settled};
 use crate::{Command, Error, Tree, Uncopied, answer};
@@ -115,24 +116,13 @@ fn result() -> Value {
         "properties": {
             "backup": {
                 "type": "object",
+                "description": "Where the store is kept, where the copy is, its length and digest, and the head of each space it holds.",
                 "properties": {
-                    "storage": { "enum": ["directory", "postgres"] },
-                    "to": { "type": "string", "minLength": 1 },
-                    "bytes": { "type": "integer", "minimum": 0 },
-                    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-                    "heads": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "space": { "type": "string", "minLength": 1 },
-                                "generation": { "type": "integer", "minimum": 1 },
-                                "revision": { "type": "integer", "minimum": 1 }
-                            },
-                            "required": ["space", "generation", "revision"],
-                            "additionalProperties": false
-                        }
-                    }
+                    "storage": copied::storage(),
+                    "to": described(json!({ "type": "string", "minLength": 1 }), "The new file the copy is written to, `--to`."),
+                    "bytes": copied::bytes(),
+                    "sha256": copied::sha256(),
+                    "heads": copied::heads(&json!({ "type": "integer", "minimum": 1 }))
                 },
                 "required": ["storage", "to", "bytes", "sha256", "heads"],
                 "additionalProperties": false

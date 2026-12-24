@@ -69,6 +69,35 @@ impl Id {
         Self::Log,
     ];
 
+    /// Every check's id, with what the check holds, in the order the result gives them.
+    pub(crate) const TOLD: [(&'static str, &'static str); 10] = [
+        (Self::Profile.name(), "The profile reads."),
+        (Self::Server.name(), "A server answers."),
+        (
+            Self::Version.name(),
+            "The server's release is this program's.",
+        ),
+        (
+            Self::Credential.name(),
+            "The server takes the credential as the space owner's.",
+        ),
+        (
+            Self::Store.name(),
+            "The server's store and anchor answer it.",
+        ),
+        (
+            Self::Waiting.name(),
+            "No task has waited past a half of its deadline.",
+        ),
+        (
+            Self::Doors.name(),
+            "Every live registration's door answers.",
+        ),
+        (Self::Courier.name(), "The courier is not behind."),
+        (Self::SetAside.name(), "No task is set aside."),
+        (Self::Log.name(), "The log has dropped no line."),
+    ];
+
     /// Returns its id, as the result writes it.
     pub(crate) const fn name(self) -> &'static str {
         match self {
@@ -85,6 +114,25 @@ impl Id {
         }
     }
 }
+
+/// Each word of [`Acts`], with whose move it says, as the result writes it.
+pub(crate) const ACTS: [(&str, &str); 2] = [
+    ("operator", "The person who runs the server."),
+    (
+        "registrant",
+        "A registration's registrant, at the seat its registration names, where it names one.",
+    ),
+];
+
+/// Each word of [`State`], with how the check came out, as the result writes it.
+pub(crate) const STATES: [(&str, &str); 3] = [
+    ("ok", "It holds."),
+    ("failed", "It does not, as `message` says."),
+    (
+        "unread",
+        "It was not read, as `message` says, naming in backticks the check it waits on.",
+    ),
+];
 
 /// Whose move it is to mend a failed check.
 #[derive(Clone, Debug, PartialEq, Eq)]

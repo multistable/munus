@@ -190,7 +190,7 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the two are the same names in the same order;
-    /// - no text holds a digit, but in the time wakes are counted over.
+    /// - no text holds a digit, but `wakes`', in the time wakes are counted over.
     #[test]
     fn each_line_says_what_it_bounds_in_the_wire_s_order() {
         let bounds: Vec<&str> = BOUNDS.iter().map(|(name, _)| *name).collect();
@@ -198,7 +198,10 @@ mod tests {
 
         assert_eq!(bounds, lines);
         for (name, text) in BOUNDS {
-            let text = text.replace(COUNTED_OVER, "");
+            let text = match *name {
+                "wakes" => text.replace(COUNTED_OVER, ""),
+                _ => (*text).to_owned(),
+            };
             assert!(
                 !text.chars().any(|one| one.is_ascii_digit()),
                 "{name}: {text}"

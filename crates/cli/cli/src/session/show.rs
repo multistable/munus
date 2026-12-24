@@ -10,8 +10,10 @@ use wire::{Effect, Leaf, NextAction, Path, Reason, Refusal, Text};
 
 use super::file::{Sessions, state_directory};
 use super::key::{KEY_LONGEST, key, own};
+use super::record::shared;
 use super::{Stopped, ran};
 use crate::command::options_alone;
+use crate::describe::told::described;
 use crate::{Command, Error, Ran, Tree, World, shell};
 
 /// The leaf's path.
@@ -74,26 +76,28 @@ fn result() -> Value {
         "properties": {
             "session": {
                 "type": "object",
+                "description": "The session as its file keeps it, the token aside.",
                 "properties": {
-                    "key": { "type": "string" },
-                    "seat": { "type": "string" },
+                    "key": shared("key"),
+                    "seat": shared("seat"),
                     "principal": {
                         "description": "The principal it states, its key, at a development server; none at a served munus, whose credential names it.",
                         "type": "string"
                     },
-                    "server": { "type": "string" },
-                    "space": { "type": "string" },
+                    "server": shared("server"),
+                    "space": shared("space"),
                     "turn": {
                         "type": "object",
+                        "description": "Its turn: the nonce its turns are named by, how many it has named, and the one that is open.",
                         "properties": {
-                            "nonce": { "type": "string" },
-                            "count": { "type": "integer", "minimum": 0 },
-                            "open": { "type": ["string", "null"] }
+                            "nonce": described(json!({ "type": "string" }), "The nonce its turns are named by, 64 random bits as hexadecimal digits."),
+                            "count": described(json!({ "type": "integer", "minimum": 0 }), "How many turns it has named."),
+                            "open": described(json!({ "type": ["string", "null"] }), "The turn that is open, by its name, `<nonce>-<count>`, which an act names unless it says `--turn none`; none where no turn is open.")
                         },
                         "required": ["nonce", "count", "open"],
                         "additionalProperties": false
                     },
-                    "unsure": { "type": "array", "items": { "type": "string" } }
+                    "unsure": described(json!({ "type": "array", "items": { "type": "string" } }), "The ids of its acts whose answer was lost, each kept with its literal retry until an answer decides it.")
                 },
                 "required": ["key", "seat", "server", "space", "turn", "unsure"],
                 "additionalProperties": false

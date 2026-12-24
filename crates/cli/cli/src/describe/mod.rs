@@ -17,6 +17,7 @@ pub mod events;
 mod kind;
 mod lookup;
 mod output;
+pub(crate) mod told;
 
 use std::num::NonZeroU32;
 

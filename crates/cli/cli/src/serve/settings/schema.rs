@@ -10,8 +10,8 @@ use serde_json::{Map, Value, json};
 use wire::{SettingEntry, Text};
 
 use super::table::{Line, SETTINGS, Setting, tables};
-use super::told;
 use crate::Error;
+use crate::describe::told;
 
 /// Returns `schema` with the sentence of the setting at `path` as its description, read from the
 /// settings' table where the schema is built, so that a key of a result that restates a setting
@@ -273,3 +273,6 @@ scope = \"none\"
 eligible = [\"app:runner:1\", \"app:runner:2\"]
 ```
 ";
+
+#[cfg(test)]
+mod tests;
