@@ -318,14 +318,20 @@ fn a_server_not_ready_that_reads_its_health_fails_store_alone() -> Result<(), Fa
 /// it waits on it.
 ///
 /// Scenario: `munus doctor --data data` at the space `foreign`, whose health the server refuses
-/// `not_holder`; and at `untaken`, where it does not take the token.
+/// `not_holder`; and at `untaken`, where it does not take the token; then `foreign` at a served
+/// munus, `--server`, with `MUNUS_TOKEN`.
 ///
 /// Expected behavior:
-/// - in each, `credential` fails with the same message and fix;
+/// - in each, `credential` fails with the same message;
+/// - at `foreign` by `--data`, its fix names `--owner` and the owner the `server.ready` line
+///   names; at `untaken`, and at a served munus, the credential of the space's owner;
 /// - `version` and every check after `credential` are unread naming it, and `ok` is true.
 #[test]
 fn a_credential_not_taken_as_the_owner_s_fails_credential() -> Result<(), Failed> {
-    for space in ["foreign", "untaken"] {
+    let foreign =
+        "Run it again with `--owner` and the owner that the server's `server.ready` line names.";
+    let untaken = "Run it again with the credential of the space's owner.";
+    for (space, fix) in [("foreign", foreign), ("untaken", untaken)] {
         let output = doctor(&["--data", "data", "--space", space], &[])?;
 
         let others = [
@@ -340,7 +346,7 @@ fn a_credential_not_taken_as_the_owner_s_fails_credential() -> Result<(), Failed
                 "id": "credential",
                 "state": "failed",
                 "message": "The server did not take this credential as its owner's.",
-                "fix": "Run it again with the credential of the space's owner.",
+                "fix": fix,
                 "acts": "operator"
             })
         );
@@ -350,6 +356,10 @@ fn a_credential_not_taken_as_the_owner_s_fails_credential() -> Result<(), Failed
         );
         assert_eq!(output["ok"], true);
     }
+    let token = [("MUNUS_TOKEN", Some("served-token"))];
+    let served = ["--server", "http://127.0.0.1:7117", "--space", "foreign"];
+    let output = doctor(&served, &token)?;
+    assert_eq!(check(&output, "credential")["fix"], untaken);
     Ok(())
 }
 
