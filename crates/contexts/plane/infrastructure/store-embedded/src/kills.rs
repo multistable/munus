@@ -39,6 +39,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
 
@@ -154,25 +155,41 @@ fn child_held(opened: Opened, holds: Holds) -> bool {
     true
 }
 
-/// Drives a future on the current thread to its end, parking the thread until it is woken.
+/// Drives a future on the current thread to its end, parking the thread until it is woken, and
+/// giving way to the scheduler first where the future woke itself, so that a look of a clause is
+/// a turn of the scheduler's and work beside it on another thread runs, as `Factory::patience`
+/// counts it.
 pub(crate) fn drive<F: Future>(future: F) -> F::Output {
     let mut future = pin!(future);
-    let waker = Waker::from(Arc::new(Unpark(thread::current())));
+    let unpark = Arc::new(Unpark {
+        thread: thread::current(),
+        woken: AtomicBool::new(false),
+    });
+    let waker = Waker::from(Arc::clone(&unpark));
     let mut context = Context::from_waker(&waker);
     loop {
         if let Poll::Ready(given) = future.as_mut().poll(&mut context) {
             return given;
         }
+        if unpark.woken.swap(false, Ordering::SeqCst) {
+            thread::yield_now();
+        }
         thread::park();
     }
 }
 
-/// A waker that unparks the thread that drives a future.
-struct Unpark(Thread);
+/// A waker that unparks the thread that drives a future, and keeps that it was woken.
+struct Unpark {
+    /// The thread that drives the future.
+    thread: Thread,
+    /// Whether it was woken since the driver last looked.
+    woken: AtomicBool,
+}
 
 impl Wake for Unpark {
     fn wake(self: Arc<Self>) {
-        self.0.unpark();
+        self.woken.store(true, Ordering::SeqCst);
+        self.thread.unpark();
     }
 }
 
