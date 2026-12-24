@@ -188,6 +188,8 @@ impl Event {
 
 #[cfg(test)]
 mod tests {
+    mod registry;
+
     use serde_json::{Map, json};
 
     use super::{

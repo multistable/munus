@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus describe", "description.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)", "log"]
+text = "`munus describe event <name>` explains each name of a server's log: what it tells, the level of its line and the meaning of each field the line carries, and `docs/events.md` lists them all, written from the same registry. `description.v1` gains the key `event`, which a reader of an older version keeps as one it does not know, and `munus-wire` gains `EventEntry` and `Level`, the log's level, which the command line's `serve::Level` now names."

@@ -3,7 +3,8 @@
 //! `src/words.rs`, the words that `munus describe` answers, from the
 //! specification's own table of words; and the settings' schema,
 //! `schemas/settings.v1.json`, and reference page, `docs/settings.md` at the
-//! repository's root, from the settings' own table.
+//! repository's root, from the settings' own table; and the page of the log's
+//! events, `docs/events.md`, from the log's own registry.
 //!
 //! With no argument it writes the file when it is not what the table gives.
 //! With `--check` it writes nothing, and names the file when it would. It
@@ -79,6 +80,7 @@ fn run() -> Result<(Option<String>, ExitCode), Box<dyn std::error::Error>> {
             "../../../docs/settings.md",
             munus_cli::serve::settings::schema::page(),
         ),
+        ("../../../docs/events.md", munus_cli::events::page()),
     ];
     let here = std::env::current_dir()?.canonicalize()?;
     let mut lines = Vec::new();

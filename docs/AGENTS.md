@@ -20,6 +20,7 @@ A member outside the Rust workspace.
 - `doors.md`: a door over HTTP: opening one, a bell and its headers, the reply, and which addresses a bell reaches; munus's transport until the specification settles one.
 - `reasons.md` and `reasons/`: every refusal's reason, a page each at `reasons/<reason>.md` with its code, exit class, causes, fix and details, and their index, written by `cargo xtask gen` from the wire's registry of reasons; edit the registry, never a page.
 - `settings.md`: a server's settings, written by `cargo xtask gen` from the settings' table; edit the table, never the page.
+- `events.md`: the log's events, each name with its level and the fields its line carries, written by `cargo xtask gen` from the log's registry; edit the registry, never the page.
 - `kit.md`: the conformance kit: how an implementation replays the vectors of `../spec/vectors/`, and the format they are written in.
 - `release.md`: what a release is and each step of one, for a maintainer and an agent.
 - `review.md`: the review standard: how a change is read before it is accepted, what a finding is, what every read answers, the planted faults, the report and the record.
