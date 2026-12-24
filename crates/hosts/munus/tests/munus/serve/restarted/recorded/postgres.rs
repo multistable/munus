@@ -7,7 +7,7 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
-use super::{names, send, taken_again, told};
+use super::{bo_takes, names, send, taken_again, told};
 use crate::serve::missing;
 use crate::serve::postgres::sql::Database;
 use crate::serve::postgres::{emptied, folders, migrated, named, settings};
@@ -71,8 +71,8 @@ fn stopped(mut running: Running) {
 /// start after it, say none.
 ///
 /// Scenario: a schema of the test's own, migrated; settings of development on it with the charter
-/// of `agent`; a start where ana and bo take their seats and ana sends bo `1`, stopped by
-/// `SIGTERM`; `munus backup`; `munus restore` of the copy, `--plan` then `--apply` with its
+/// of `agent`; a start where ana and bo take their seats, ana sends bo `1` and bo takes the task
+/// it opens, stopped by `SIGTERM`; `munus backup`; `munus restore` of the copy, `--plan` then `--apply` with its
 /// digest. The settings then declare the charter of `agent` and `runner`: a start where ana takes
 /// her seat again, and a start after it where ana sends `3`. The schema's table of entries is then
 /// asked where its `restore` entry stands and how many `end` entries share its generation.
@@ -85,7 +85,7 @@ fn stopped(mut running: Running) {
 ///   of `runner`, in that order;
 /// - its line's `space` is `dev` and its `ended` is not `0`; the table holds one `restore` entry,
 ///   at the line's generation and revision, and as many `end` entries in that generation as the
-///   line's `ended`.
+///   line's `ended`: the holds alone, and not the task the restore hands back.
 #[test]
 fn a_start_on_postgres_that_records_a_restore_says_so_once_before_its_charter_s_lines() {
     let database = Database::tests();
@@ -102,6 +102,7 @@ fn a_start_on_postgres_that_records_a_restore_says_so_once_before_its_charter_s_
         first.client(who).act(&dev(), &registration(who)).unwrap();
     }
     first.client("ana").act(&dev(), &send(1)).unwrap();
+    first.client("bo").act(&dev(), &bo_takes()).unwrap();
     let before = told(&first);
     stopped(first);
     let words = ["backup", "--config", "munus.toml", "--to"];

@@ -340,9 +340,11 @@ fn signals(runtime: &Runtime) -> Result<(Signal, Signal), Error> {
 /// one starting at it, the start refused on the system's clock where the store keeps a time ahead
 /// of it; the mark raised to this build's spelling, judged again ([`mark::marked`]); then the space
 /// made; the store judged against its anchor, a restore through the port owed its reaction
-/// recorded, which the log tells first, `restore.recorded` ([`kept::recorded`]), the start refused `anchor_behind` or `era_behind` where the two are out of step
-/// ([`kept::behind`]); the charter applied, and the place its ledger then stands at, from which the log
-/// tells what lands ([`landed`]). A start refused for its clock leaves the mark as it was.
+/// recorded, the start refused `anchor_behind` or `era_behind` where the two are out of step
+/// ([`kept::behind`]), and the restore it recorded told as `restore.recorded`, after the ready
+/// line and before the charter's lines ([`kept::recorded`]); the charter applied, and the place
+/// its ledger then stands at, from which the log tells what lands ([`landed`]). A start refused
+/// for its clock leaves the mark as it was.
 fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
     start: &Serve,

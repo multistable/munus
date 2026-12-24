@@ -36,6 +36,12 @@ fn send(n: u32) -> wire::Act {
     ))
 }
 
+/// Bo's take of `task-1`, which ana's first send opens: a task in hand at the backup, which the
+/// restore hands back as it ends bo's hold.
+fn bo_takes() -> wire::Act {
+    act(r#"{"id":"b2","act":"take","as":{"seat":"agent/bo"},"declared":[["task","task-1"]]}"#)
+}
+
 /// Ana's take of her seat again, under the id `r-ana-<n>`.
 fn taken_again(n: u32) -> wire::Act {
     act(&format!(
@@ -155,8 +161,8 @@ fn ledger_restore(data: &Path) -> Option<(Bookmark, usize)> {
 /// none.
 ///
 /// Scenario: the built program on a directory of the test's own where nothing is, with the
-/// charter of `agent`: ana and bo take their seats, and ana sends bo `1`; it is stopped by
-/// `SIGINT`, and `munus backup` takes a copy; `munus restore` of the copy, `--plan` then `--apply`
+/// charter of `agent`: ana and bo take their seats, ana sends bo `1`, and bo takes the task it
+/// opens; it is stopped by `SIGINT`, and `munus backup` takes a copy; `munus restore` of the copy, `--plan` then `--apply`
 /// with its digest. A start with the charter of `agent` and `runner`, where ana takes her seat
 /// again; then a start after it, where ana sends `3`. The store's ledger of `dev` is then read
 /// through its own port.
@@ -169,7 +175,7 @@ fn ledger_restore(data: &Path) -> Option<(Bookmark, usize)> {
 ///   of `runner`, in that order;
 /// - its `restore.recorded` line is, whole, `dev`'s, at the generation and the revision of the
 ///   ledger's `restore` entry, its `ended` the number of `end` entries right after that one, which
-///   is not none.
+///   is not none: the holds alone, and not the task the restore hands back.
 #[test]
 fn a_start_that_records_a_restore_says_so_once_before_its_charter_s_lines() {
     let data = missing("munus-recorded");
@@ -179,6 +185,7 @@ fn a_start_that_records_a_restore_says_so_once_before_its_charter_s_lines() {
         first.client(who).act(&dev(), &registration(who)).unwrap();
     }
     first.client("ana").act(&dev(), &send(1)).unwrap();
+    first.client("bo").act(&dev(), &bo_takes()).unwrap();
     let before = told(&first);
     stopped(first);
     let (_, backed) = munus(&[
