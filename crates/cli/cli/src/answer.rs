@@ -5,8 +5,9 @@
 //! A leaf runs on a thread of its own while the caller's [`Clock`] waits for
 //! it, at most the leaf's `timeout_seconds`. At the limit the output refuses
 //! `timed_out` with the line as it was called as a literal next action, and
-//! the leaf is left unfinished: the program then prints and exits, which ends
-//! it, so a caller of [`answer`] must exit after a `timed_out` too. The clock
+//! the leaf is left unfinished, each draft it made and has not let go removed
+//! first: the program then prints and exits, which ends it, so a caller of
+//! [`answer`] must exit after a `timed_out` too. The clock
 //! is a parameter, so that a test reaches the limit without waiting for it.
 //!
 //! The literal retry, of `timed_out` here and of `internal_error` in the
@@ -291,12 +292,15 @@ fn within_limit(
             let (outcome, next_actions) = ran?;
             Ok((echoing(outcome), next_actions))
         }
-        Err(RecvTimeoutError::Timeout) => retried(
-            command.leaf().path.as_str(),
-            Some(args),
-            Refusal::timed_out(),
-            words,
-        ),
+        Err(RecvTimeoutError::Timeout) => {
+            tree.world().unfinished();
+            retried(
+                command.leaf().path.as_str(),
+                Some(args),
+                Refusal::timed_out(),
+                words,
+            )
+        }
         Err(RecvTimeoutError::Disconnected) => Err(Error::Ended),
     }
 }

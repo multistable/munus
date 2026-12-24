@@ -7,8 +7,10 @@
 //! landed, and its retry finds it there once; and so are a keep over a value and a step resting on
 //! one, past the lock keyed by their fact. Neither keepalives nor `tcp_user_timeout` would find any
 //! of these, since the relay's host answers both. A restore cut on either side of its commit says
-//! which (`restored`).
+//! which (`restored`); a backup behind another's lock is cut by a short bound, and waits a long
+//! one out (`backed`).
 
+mod backed;
 mod restored;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

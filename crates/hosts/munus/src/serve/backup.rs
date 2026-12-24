@@ -2,9 +2,11 @@
 //! What copies a store for `munus backup`: the store's own backup, the port's
 //! (`store::Operator::backup`), taken on a runtime of its own and written as it comes to the
 //! command's file. A data directory's store is opened as it stands ([`kept::standing`]), and a
-//! store on Postgres as a start opens it ([`postgres::served`]); the anchor is never opened, and
-//! nothing is written to either store. A store that cannot be read for its copy is refused as
-//! the backup's own, `store_uncopied`, never as a start's refusal, whose fix moves the store.
+//! store on Postgres through `store.url`, as a start opens it but on one connection whose calls
+//! wait for their answers as long as the command may take ([`postgres::backed`]); the anchor is
+//! never opened, and nothing is written to either store. A store that cannot be read for its copy
+//! is refused as the backup's own, `store_uncopied`, never as a start's refusal, whose fix moves
+//! the store.
 
 use std::io::Write;
 
@@ -39,17 +41,22 @@ pub fn copied(stored: Stored<'_>, into: &mut (dyn Write + Send)) -> Result<Backe
                 .map_err(|_| Error::Uncopied(Some(Uncopied::Unreadable)))?
         }
         Stored::Postgres(settings) => runtime.block_on(async {
-            let (_place, store, _courier) = postgres::served(settings).await.map_err(uncopied)?;
-            store.backup(&mut sink).await.map_err(|failed| {
-                Error::Database(Database::Refused(format!(
-                    "the store could not be copied: {failed}"
-                )))
-            })
+            let store = postgres::backed(settings).await.map_err(uncopied)?;
+            store.backup(&mut sink).await.map_err(unread)
         })?,
     };
     Ok(Backed {
         heads: heads.into_iter().map(head).collect(),
     })
+}
+
+/// Returns the error of a backup of a store on Postgres that failed as it was read with `failed`:
+/// the database refused, in the store's words, whether it did not answer within its bound, waited
+/// past its lock wait, or refused the read.
+fn unread(failed: store::Error) -> Error {
+    Error::Database(Database::Refused(format!(
+        "the store could not be copied: {failed}"
+    )))
 }
 
 /// Returns the backup's own error for what a start's opening of a store on Postgres refused: no
@@ -90,3 +97,6 @@ impl Sink for Into<'_> {
         async move { written }
     }
 }
+
+#[cfg(test)]
+mod tests;

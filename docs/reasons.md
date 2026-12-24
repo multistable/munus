@@ -39,7 +39,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`credential_refused`](reasons/credential_refused.md) | `unauthenticated` | The server did not take the credential that the command sent. |
 | [`credential_unusable`](reasons/credential_unusable.md) | `generic` | The command got no credential that it can send. |
 | [`data_unusable`](reasons/data_unusable.md) | `generic` | The start cannot serve the data directory that `--data` names, as the directory stands. |
-| [`database_refused`](reasons/database_refused.md) | `generic` | The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take. |
+| [`database_refused`](reasons/database_refused.md) | `generic` | The store's database refuses what the start, the migration, the backup or the restore needs of it, or holds what the store does not take. |
 | [`door_unreachable`](reasons/door_unreachable.md) | `invalid_input` | The door names a URL at which the plane never rings a bell. |
 | [`empty_selection`](reasons/empty_selection.md) | `invalid_input` | The send names a selection of no seats. |
 | [`era_behind`](reasons/era_behind.md) | `generic` | The store is at an era before its anchor's, so the server did not start. |
