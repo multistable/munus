@@ -115,9 +115,9 @@ impl From<Failed> for Refused {
     /// Returns what the server answers a call the machine took to no answer.
     fn from(failed: Failed) -> Self {
         match failed {
-            Failed::NotBuilt(stop) | Failed::Refuses(Refuses { words: stop, .. }) => {
-                Self::NotBuilt(stop)
-            }
+            Failed::NotBuilt(stop)
+            | Failed::PutBack(stop)
+            | Failed::Refuses(Refuses { words: stop, .. }) => Self::NotBuilt(stop),
             Failed::Store(error) if error.code() == "unavailable" => Self::Unavailable,
             Failed::Store(error) if error.code() == "not_built" => {
                 Self::NotBuilt(error.to_string())

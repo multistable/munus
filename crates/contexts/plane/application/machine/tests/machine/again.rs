@@ -19,7 +19,7 @@ use kernel::project::Thing;
 use kernel::shape::ledger::{Generation, Id, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::rules::{Bound, Line};
-use munus_machine::{Acted, Admission, BLOCK, Case, Failed, Refuses, Standing};
+use munus_machine::{Acted, Admission, BLOCK, Failed, Standing};
 use store::{Advance, Anchor, Count, Error};
 use wire::{Act, Fact, FactKind, Text};
 
@@ -344,16 +344,14 @@ fn an_act_with_one_made_fact_held_fails_as_the_store_s_refusal_whichever_it_is()
 }
 
 /// A store restored under a machine that serves it, at another era than the anchor's, stops each
-/// act and each read of that machine as a refusal not built, in the case of a store moved, and
-/// writes nothing: the machine serves it no
-/// more, and its next start records the restore.
+/// act and each read of that machine as a store put back under it, and writes nothing: the machine
+/// serves it no more, and its next start records the restore.
 ///
 /// Scenario: the store is backed up and restored at once under the era 5, the anchor holding 0,
 /// with no start between; then `ana` sends `status?` to `agent/bo`, and `bo` reads his seat.
 ///
 /// Expected behavior:
-/// - each stops as a refusal not built, in the case of a store moved, naming both eras and saying
-///   to restart the machine;
+/// - each stops as a store put back, naming both eras and saying to restart the machine;
 /// - the ledger reads as before.
 #[test]
 fn a_store_restored_under_another_era_stops_as_not_built() {
@@ -364,14 +362,13 @@ fn a_store_restored_under_another_era_stops_as_not_built() {
     let sent = world.act("ana", Some(agent("ana")), send(agent("bo"), "status?"));
     let seen = world.read("bo", agent("bo"), Thing::Seat(agent("bo")));
 
-    let stopped = Failed::Refuses(Refuses {
-        case: Case::Moved,
-        words: "the store reads at the era 5, the space at the generation 1, and the anchor holds \
-                the era 0 and the generation 1: the store was restored or put back under this \
-                machine, which serves it no more: restart it, and its start records a restore \
-                owed, or refuses a store at an era before the anchor's"
+    let stopped = Failed::PutBack(
+        "the store reads at the era 5, the space at the generation 1, and the anchor holds the \
+         era 0 and the generation 1: the store was restored or put back under this machine, which \
+         serves it no more: restart it, and its start records a restore owed, or refuses a store \
+         at an era before the anchor's"
             .to_owned(),
-    });
+    );
     assert_eq!(sent, Err(stopped.clone()));
     assert_eq!(seen, Err(stopped));
     assert_eq!(world.ledger(), before);

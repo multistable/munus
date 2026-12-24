@@ -346,7 +346,7 @@ fn the_scope_s_owner_cancelling_as_no_seat_a_closed_root_another_sent_is_refused
 ///
 /// Expected behavior:
 /// - the owner's cancels stop as not built, naming a message or a set that does not exist;
-/// - the one of the set stops at a lookup that missed, which named a set; the message's does not;
+/// - each stops at a lookup that missed, the one a message, the other a set;
 /// - di's are refused `not_holder`;
 /// - nothing is recorded.
 #[test]
@@ -357,7 +357,7 @@ fn a_cancel_made_as_no_seat_of_a_root_that_does_not_exist_stops_for_the_owner_al
         (
             Canceling::Message(id("message-9")),
             "an act on a message that does not exist",
-            None,
+            Some(Missing::Message),
         ),
         (
             Canceling::Set(id("set-9")),

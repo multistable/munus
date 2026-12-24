@@ -396,8 +396,7 @@ fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat(
 /// - the kernel stops each of the eight, so that the machine tells the stop from a thing seen;
 /// - through the wire each is answered nothing, exactly as the read beside it is: of the message,
 ///   neither what it says, nor who said it, nor whom it is to;
-/// - ana's read of the restored store stops as a refusal not built, in the case of a store moved,
-///   naming the eras.
+/// - ana's read of the restored store stops as a store put back, naming the eras.
 #[test]
 fn a_read_of_what_its_reader_may_not_see_answers_as_an_id_that_names_nothing() {
     let mut world = taken("reads-stranger");
@@ -432,7 +431,7 @@ fn a_read_of_what_its_reader_may_not_see_answers_as_an_id_that_names_nothing() {
     world.restored(7);
     let restored = viewed(&world, "ana", &read("ana", task_1));
     assert!(
-        matches!(&restored, Err(Failed::Refuses(Refuses { case: Case::Moved, words })) if words.contains("the store reads at the era 7")),
+        matches!(&restored, Err(Failed::PutBack(what)) if what.contains("the store reads at the era 7")),
         "{restored:?}"
     );
 }

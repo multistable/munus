@@ -382,7 +382,9 @@ fn standing(folded: &Kernel) -> Vec<Standing> {
 /// reach as out of scope.
 fn stopped<T>(words: &str, failed: Failed) -> Result<Built<T>, Fault> {
     match failed {
-        Failed::NotBuilt(what) | Failed::Refuses(Refuses { words: what, .. }) => {
+        Failed::NotBuilt(what)
+        | Failed::PutBack(what)
+        | Failed::Refuses(Refuses { words: what, .. }) => {
             Ok(Built::NotBuilt(format!("{words}: {what}")))
         }
         failed @ (Failed::Fault(_) | Failed::Store(_) | Failed::Unsure(_)) => {

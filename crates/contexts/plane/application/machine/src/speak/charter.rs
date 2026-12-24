@@ -292,7 +292,9 @@ fn refused(role: &Text, failed: &Failed) -> Result<Charted, Failed> {
 #[must_use]
 pub fn failure(failed: &Failed) -> String {
     match failed {
-        Failed::NotBuilt(words) | Failed::Refuses(Refuses { words, .. }) => {
+        Failed::NotBuilt(words)
+        | Failed::PutBack(words)
+        | Failed::Refuses(Refuses { words, .. }) => {
             format!("not built: {words}")
         }
         Failed::Fault(words) => format!("a fault: {words}"),

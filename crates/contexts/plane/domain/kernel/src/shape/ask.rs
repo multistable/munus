@@ -307,25 +307,29 @@ impl Answers {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotBuilt(pub &'static str);
 
-/// A lookup that missed, at a check that refuses it (§8.1), whose refusal a decider has not built:
-/// it stops there as at a check not built, writing nothing and counting nothing, and says what
-/// the lookup named, so that its caller may answer it as the specification refuses it.
+/// A lookup at a check that refuses what it met (§8.1), whose refusal a decider has not built: a
+/// fact that does not exist, or a fact of another kind than the check takes. It stops there as at
+/// a check not built, writing nothing and counting nothing, and says what the lookup met, so that
+/// its caller may answer it as the specification refuses it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Missed {
-    /// What the lookup named.
+    /// What the lookup met.
     pub missing: Missing,
     /// The check, in the words of a check not built.
     pub stop: NotBuilt,
 }
 
-/// What a lookup that missed named, as [`Missed`] says it.
+/// What a lookup met where a check refuses it, as [`Missed`] says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Missing {
-    /// A task that does not exist.
+    /// No task, where the act names one.
     Task,
-    /// A set that does not exist.
+    /// No set, where the act names one.
     Set,
-    /// A fact that is no task, set or message, which a message is about (§4.3).
+    /// No message, where the act names one.
+    Message,
+    /// A fact that a message is about which is no task, set or message: one that exists, of a kind
+    /// no message is about (§4.3).
     Thread,
 }
 
@@ -336,7 +340,7 @@ pub enum Stop {
     Ask,
     /// It met a check it has not built.
     NotBuilt(NotBuilt),
-    /// It met a lookup that missed, whose refusal it has not built.
+    /// It met, at a lookup, what a check refuses, and has not built the refusal.
     Missed(Missed),
     /// Its answers do not fit together: a fault of whoever answered, and no refusal.
     Fault(Fault),
@@ -404,7 +408,7 @@ pub enum Asked<O> {
     Questions(Vec<Question>),
     /// It met a check it has not built, and decided nothing.
     NotBuilt(NotBuilt),
-    /// It met a lookup that missed, whose refusal it has not built, and decided nothing.
+    /// It met, at a lookup, what a check refuses, has not built the refusal, and decided nothing.
     Missed(Missed),
 }
 
@@ -437,7 +441,8 @@ pub trait Decider {
     /// # Errors
     ///
     /// [`Stop::Ask`] where an answer it rests on is not known, [`Stop::NotBuilt`] at a check it
-    /// has not built, [`Stop::Missed`] at a lookup that missed whose refusal it has not built,
+    /// has not built, [`Stop::Missed`] at a lookup that met what a check refuses, whose refusal it
+    /// has not built,
     /// [`Stop::Fault`] where its answers do not fit together.
     fn checks(
         happened: &Self::Happened,

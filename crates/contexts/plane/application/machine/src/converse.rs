@@ -165,8 +165,8 @@ impl Asking<'_> {
     ///
     /// # Errors
     ///
-    /// [`Halt::Moved`] where they are not; a refusal not built, in the case [`Case::Moved`], where
-    /// the first read's era is not the anchor's, or its head is behind the anchor's generation: the store was restored, or put
+    /// [`Halt::Moved`] where they are not; [`Failed::PutBack`] where the first read's era is not the
+    /// anchor's, or its head is behind the anchor's generation: the store was restored, or put
     /// back, under this machine, which serves it no more. A restart's start records a restore owed
     /// its reaction, and refuses a store at an era before its anchor's (`Machine::restored`).
     pub(crate) fn pin(&mut self, era: Era, head: Bookmark) -> Result<(), Halt> {
@@ -175,20 +175,16 @@ impl Asking<'_> {
             None if era != self.anchored.era
                 || generation.is_some_and(|generation| behind(head, generation)) =>
             {
-                Err(Halt::Failed(Failed::Refuses(Refuses {
-                    case: Case::Moved,
-                    words: format!(
-                        "the store reads at the era {}, the space at the generation {}, and the \
-                         anchor holds the era {} and the generation {}: the store was restored or \
-                         put back under this machine, which serves it no more: restart it, and its \
-                         start records a restore owed, or refuses a store at an era before the \
-                         anchor's",
-                        era.0,
-                        head.generation.0,
-                        self.anchored.era.0,
-                        generation.map_or(0, |generation| generation.0)
-                    ),
-                })))
+                Err(Halt::Failed(Failed::PutBack(format!(
+                    "the store reads at the era {}, the space at the generation {}, and the \
+                     anchor holds the era {} and the generation {}: the store was restored or put \
+                     back under this machine, which serves it no more: restart it, and its start \
+                     records a restore owed, or refuses a store at an era before the anchor's",
+                    era.0,
+                    head.generation.0,
+                    self.anchored.era.0,
+                    generation.map_or(0, |generation| generation.0)
+                ))))
             }
             None => {
                 self.pinned = Some((era, head));
@@ -214,8 +210,8 @@ pub(crate) enum Conversed<'a, O> {
         known: Box<Answers>,
     },
     /// The decider stopped at a check not built, or asked only what the machine has not built:
-    /// [`Failed::NotBuilt`]; or at a lookup that missed whose refusal it has not built:
-    /// [`Failed::Refuses`].
+    /// [`Failed::NotBuilt`]; or at a lookup that met what a check refuses, whose refusal it has not
+    /// built: [`Failed::Refuses`].
     Stopped(Failed),
 }
 
@@ -369,7 +365,11 @@ fn capped_words() -> String {
 pub(crate) fn capped(failed: &Failed) -> bool {
     match failed {
         Failed::Fault(words) => *words == capped_words(),
-        Failed::NotBuilt(_) | Failed::Refuses(_) | Failed::Store(_) | Failed::Unsure(_) => false,
+        Failed::NotBuilt(_)
+        | Failed::Refuses(_)
+        | Failed::PutBack(_)
+        | Failed::Store(_)
+        | Failed::Unsure(_) => false,
     }
 }
 
@@ -380,7 +380,7 @@ pub(crate) enum Ended<O> {
     Gave(O),
     /// Where it stopped: a check not built the decider stopped at, or the questions of its last
     /// round, where the machine answered none of them, [`Failed::NotBuilt`] in their words; or a
-    /// lookup that missed whose refusal it has not built, [`Failed::Refuses`].
+    /// lookup that met what a check refuses, whose refusal it has not built, [`Failed::Refuses`].
     Stopped(Failed),
 }
 

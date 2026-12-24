@@ -259,8 +259,9 @@ fn unseen(
 /// recorded first, in the order of their takes, an author whose registration ended on the way
 /// refused `not_holder` (§8.1, step 4; §8.3); the address's role (`undeclared`); a message or a set
 /// it is about opens a task of its own where its author sees it as that seat, and is refused as no
-/// fact where it does not; a fact of another kind stops as a lookup that missed, where the send
-/// names a fact by its id alone, and is no fact where it says which kind it names; and no fact at
+/// fact where it does not; a fact of another kind stops where its refusal is not built
+/// ([`Stop::Missed`], what it met a fact no message is about), where the send names a fact by its
+/// id alone, and is no fact where it says which kind it names; and no fact at
 /// all is `no_such_fact`.
 ///
 /// # Errors

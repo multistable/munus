@@ -191,13 +191,14 @@ fn what_the_machine_has_not_built_is_answered_501_in_its_own_words_and_nothing_m
     assert_eq!(served.machine.asked().len(), 4);
 }
 
-/// A refusal the plane has not built is answered as what it has not built is, 501 `not_built` in
-/// the stop's own words, whatever its case, until a version words its reason.
+/// A refusal the plane has not built, and a store put back under the running machine, are answered
+/// as what it has not built is, 501 `not_built` in the stop's own words, whatever the case, until a
+/// version answers each as its own.
 ///
-/// Scenario: for each case of a refusal not built (a lookup that missed a task, a set or a fact
-/// of another kind; a value in another form than its field's; an act made as `owner` where only a
-/// seat may make it; a store put back under the running machine), a server over a machine that stops every call at it. Ana posts an act and a
-/// read to each.
+/// Scenario: for each case of a refusal not built (no task, set or message where an act names
+/// one, or a fact no message is about; a value in another form than its field's; an act made as
+/// `owner` where only a seat may make it), and for a store put back, a server over a machine that
+/// stops every call at it. Ana posts an act and a read to each.
 ///
 /// Expected behavior:
 /// - each is answered 501, byte for byte the problem `not_built` at 501 whose one detail, `stop`,
@@ -207,25 +208,32 @@ fn a_refusal_the_plane_has_not_built_is_answered_501_not_built_in_its_own_words(
     let stop = "a seat is written `<role>/<key>`, which `ana` is not";
     let problem = Problem::new(Refusal::not_built(&Text::new(stop).unwrap()), 501, None).unwrap();
     let expected = serde_json::to_string(&problem).unwrap();
-    for case in [
-        Case::Task,
-        Case::Set,
-        Case::Thread,
-        Case::Form,
-        Case::Owner,
-        Case::Moved,
-    ] {
-        let failed = Failed::Refuses(Refuses {
+    let refuses = |case| {
+        Failed::Refuses(Refuses {
             case,
             words: stop.to_owned(),
-        });
+        })
+    };
+    for failed in [
+        refuses(Case::Task),
+        refuses(Case::Set),
+        refuses(Case::Message),
+        refuses(Case::Thread),
+        refuses(Case::Form),
+        refuses(Case::Owner),
+        Failed::PutBack(stop.to_owned()),
+    ] {
         let served = Served::start(Scripted::failing(&failed), QUICK);
 
         let answers =
             [("acts", ACT), ("reads", READ)].map(|(route, body)| served.post(route, body).send());
 
         for answer in &answers {
-            assert_eq!((answer.status, &answer.body), (501, &expected), "{case:?}");
+            assert_eq!(
+                (answer.status, &answer.body),
+                (501, &expected),
+                "{failed:?}"
+            );
         }
     }
 }

@@ -121,8 +121,8 @@ impl World {
         self.decided(&made)
     }
 
-    /// What a lookup that missed named, where an act by `who`, as `seat`, under the next id, stops
-    /// at one; none where it does not. A stop folds nothing, so the world is as it was.
+    /// What a lookup met, where an act by `who`, as `seat`, under the next id, stops at one whose
+    /// refusal is not built; none where it does not. A stop folds nothing, so the world is as it was.
     pub fn missed(&mut self, who: &str, seat: Option<Seat>, stated: Stated) -> Option<Missing> {
         let made = self.made(who, seat, stated);
         let mut known = Answers::default();

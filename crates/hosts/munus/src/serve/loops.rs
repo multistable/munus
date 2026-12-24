@@ -274,9 +274,9 @@ pub fn told(repeats: &Repeats, space: &str, event: fn(Said) -> Event, failed: &F
 /// Returns `failed`, in `space`, as an event of the log says it: its kind and its own words.
 fn said(space: &str, failed: &Failed) -> Said {
     let (kind, note) = match failed {
-        Failed::NotBuilt(words) | Failed::Refuses(Refuses { words, .. }) => {
-            (Failure::NotBuilt, words.clone())
-        }
+        Failed::NotBuilt(words)
+        | Failed::PutBack(words)
+        | Failed::Refuses(Refuses { words, .. }) => (Failure::NotBuilt, words.clone()),
         Failed::Fault(words) => (Failure::Fault, words.clone()),
         Failed::Store(error) => (Failure::Store, error.to_string()),
         Failed::Unsure(error) => (Failure::Unsure, error.to_string()),

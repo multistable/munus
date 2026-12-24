@@ -337,6 +337,11 @@ pub enum Failed {
     /// built: in the words of a check not built, with the case it met. Nothing was written, as at
     /// a check not built.
     Refuses(Refuses),
+    /// The store or its anchor was put back under the running machine, which serves it no more:
+    /// the era a call first reads at is not the anchor's, or its head is behind the anchor's
+    /// generation, in words that name both. It is no refusal of the specification, and nothing
+    /// was written.
+    PutBack(String),
     /// The kernel's answers did not fit together, or a held value did not read back. Nothing was
     /// written.
     Fault(String),
@@ -360,28 +365,29 @@ pub struct Refuses {
 /// What a check that refuses met, as [`Refuses`] says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Case {
-    /// A lookup that missed a task that does not exist (§8.1).
+    /// No task, where the act names one (§8.1).
     Task,
-    /// A lookup that missed a set that does not exist (§8.1).
+    /// No set, where the act names one (§8.1).
     Set,
-    /// A lookup that missed, by a message, a fact that is no task, set or message (§4.3, §8.1).
+    /// No message, where the act names one (§8.1).
+    Message,
+    /// A fact that a message is about which is no task, set or message: one that exists, of a kind
+    /// no message is about (§4.3).
     Thread,
     /// A value that the wire takes for a field, in a form the field does not take: a seat not
     /// written `<role>/<key>`, or a guard's line in another form than its own.
     Form,
     /// An act made as `owner` where only a seat may make it: a take of a seat (§3.3).
     Owner,
-    /// A store or an anchor put back under the running machine, which serves it no more: the era
-    /// a call first reads at is not the anchor's, or its head is behind the anchor's generation.
-    Moved,
 }
 
 impl From<Missing> for Case {
-    /// Returns the case of the kernel's lookup that missed `missing`.
+    /// Returns the case of what the kernel's lookup met, `missing`.
     fn from(missing: Missing) -> Self {
         match missing {
             Missing::Task => Self::Task,
             Missing::Set => Self::Set,
+            Missing::Message => Self::Message,
             Missing::Thread => Self::Thread,
         }
     }

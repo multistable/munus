@@ -396,7 +396,7 @@ impl<M: Speak> Serving<M> {
     fn failed(&self, failed: Failed) -> Refused {
         if let Some(tell) = &self.told {
             match failed {
-                Failed::NotBuilt(_) | Failed::Refuses(_) => {}
+                Failed::NotBuilt(_) | Failed::Refuses(_) | Failed::PutBack(_) => {}
                 Failed::Fault(_) | Failed::Store(_) | Failed::Unsure(_) => tell(&failed),
             }
         }
