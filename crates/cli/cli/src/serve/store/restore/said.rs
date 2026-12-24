@@ -120,11 +120,15 @@ enum Asked {
     Apply,
 }
 
-/// Returns the copy's `heads` as the result writes them.
+/// Returns the copy's `heads` as the result writes them: each number a text, as the store's.
 fn heads(heads: &[Head]) -> Vec<Value> {
     (heads.iter())
         .map(|head| {
-            json!({ "space": head.space, "generation": head.generation, "revision": head.revision })
+            json!({
+                "space": head.space,
+                "generation": head.generation.to_string(),
+                "revision": head.revision.to_string()
+            })
         })
         .collect()
 }

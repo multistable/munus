@@ -5,28 +5,35 @@
 use serde_json::{Value, json};
 use wire::{Digest, RestorePlan};
 
+/// Returns the schema of a whole number of 64 bits, which travels as a text.
+fn natural() -> Value {
+    json!({ "type": "string", "pattern": "^(0|[1-9][0-9]*)$" })
+}
+
+/// Returns the schema of a space's head, the copy's or the store's: its space, and its generation
+/// and revision, each a text.
+fn head() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "space": { "type": "string", "minLength": 1 },
+            "generation": natural(),
+            "revision": natural()
+        },
+        "required": ["space", "generation", "revision"],
+        "additionalProperties": false
+    })
+}
+
 /// Returns the schema of the store as the digest's form writes it: whether it stands, and where it
 /// does its era and its heads, each number a text.
 fn store() -> Value {
-    let natural = json!({ "type": "string", "pattern": "^(0|[1-9][0-9]*)$" });
     json!({
         "type": "object",
         "properties": {
             "stands": { "type": "boolean" },
-            "era": natural,
-            "heads": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {
-                        "space": { "type": "string", "minLength": 1 },
-                        "generation": natural,
-                        "revision": natural
-                    },
-                    "required": ["space", "generation", "revision"],
-                    "additionalProperties": false
-                }
-            }
+            "era": natural(),
+            "heads": { "type": "array", "items": head() }
         },
         "required": ["stands"],
         "additionalProperties": false
@@ -67,7 +74,7 @@ pub(super) fn result() -> Value {
                         "properties": {
                             "bytes": { "type": "integer", "minimum": 0 },
                             "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-                            "heads": { "type": "array", "items": super::super::head() }
+                            "heads": { "type": "array", "items": head() }
                         },
                         "required": ["bytes", "sha256", "heads"],
                         "additionalProperties": false

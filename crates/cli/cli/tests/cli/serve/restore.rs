@@ -141,7 +141,7 @@ fn the_census_runs_every_line_of_restore_and_finds_nothing() -> Result<(), Faile
 ///
 /// Expected behavior:
 /// - the plan's `store` is the digest's form of the store, with its era and head as texts, its
-///   `begins` 3 and its `digest` a digest;
+///   copy's head in the same form, its `begins` 3 and its `digest` a digest;
 /// - it offers `munus backup --help`, then its own line with `--plan` replaced by `--apply` and
 ///   the digest, then `munus restore --help`;
 /// - the apply restores: its result is no plan, the store at the era 3, and the composition did one
@@ -176,6 +176,11 @@ fn an_apply_restores_where_it_names_its_plan_s_digest_and_is_moved_where_it_name
     assert_eq!(
         plan["result"]["restore"]["store"],
         json!({ "stands": true, "era": "2", "heads": [{ "space": "dev", "generation": "3", "revision": "9" }] }),
+        "{plan}"
+    );
+    assert_eq!(
+        plan["result"]["restore"]["copy"]["heads"],
+        json!([{ "space": "dev", "generation": "3", "revision": "7" }]),
         "{plan}"
     );
     assert_eq!(plan["result"]["restore"]["begins"], 3);

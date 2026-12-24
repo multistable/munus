@@ -47,21 +47,6 @@ fn kept_options(added: Map<String, Value>, required: &[&str]) -> Value {
     options
 }
 
-/// Returns the schema of a space's head as the result of `backup` or `restore` writes it: its
-/// name, the generation of its last entry and that entry's revision.
-fn head() -> Value {
-    json!({
-        "type": "object",
-        "properties": {
-            "space": { "type": "string", "minLength": 1 },
-            "generation": { "type": "integer", "minimum": 1 },
-            "revision": { "type": "integer", "minimum": 1 }
-        },
-        "required": ["space", "generation", "revision"],
-        "additionalProperties": false
-    })
-}
-
 /// Returns what the leaf at `path` answers for `error`: its refusal, with the leaf's help, or the
 /// fault.
 fn refused(path: &str, args: Map<String, Value>, error: Error) -> Ran {

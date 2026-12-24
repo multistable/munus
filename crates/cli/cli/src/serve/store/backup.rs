@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path as LeafPath, Reason, Refusal, Text};
 
-use super::{Storage, TIMEOUT, head, kept_options, refused};
+use super::{Storage, TIMEOUT, kept_options, refused};
 use crate::bound::DIRECTORY;
 use crate::command::{Ran, digits, drawn, options_alone};
 use crate::serve::settings::{Reading, Settings};
@@ -120,7 +120,19 @@ fn result() -> Value {
                     "to": { "type": "string", "minLength": 1 },
                     "bytes": { "type": "integer", "minimum": 0 },
                     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
-                    "heads": { "type": "array", "items": head() }
+                    "heads": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "space": { "type": "string", "minLength": 1 },
+                                "generation": { "type": "integer", "minimum": 1 },
+                                "revision": { "type": "integer", "minimum": 1 }
+                            },
+                            "required": ["space", "generation", "revision"],
+                            "additionalProperties": false
+                        }
+                    }
                 },
                 "required": ["storage", "to", "bytes", "sha256", "heads"],
                 "additionalProperties": false
