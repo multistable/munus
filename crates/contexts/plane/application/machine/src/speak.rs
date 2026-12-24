@@ -52,7 +52,7 @@ pub use asks::Speak;
 pub use charter::{Admits, Change, Changed, Charted, Said, failure};
 pub use landed::{Landed, TaskEnded};
 pub use limits::{Extra, Limited, Line, LineChanged, written};
-pub use reads::{Awaited, Health, Naming, SentTask, TaskWithMessages, TasksSent};
+pub use reads::{Awaited, Health, Metrics, Naming, SentTask, TaskWithMessages, TasksSent};
 pub use signals::Heard;
 
 use std::collections::BTreeMap;
@@ -408,7 +408,16 @@ const REASONS: [Reasoned; 58] = [
 /// ```
 #[must_use]
 pub fn worded(code: &str) -> bool {
-    REASONS.iter().any(|(known, _)| *known == code)
+    word(code).is_some()
+}
+
+/// Returns the name of the wire's reason for the kernel's refusal code `code`, as the registry
+/// spells it; none for a code the registry does not hold.
+pub(crate) fn word(code: &str) -> Option<&'static str> {
+    REASONS
+        .iter()
+        .map(|(known, _)| *known)
+        .find(|known| *known == code)
 }
 
 /// Returns the wire's answer to an act the kernel refused with `refusal`.

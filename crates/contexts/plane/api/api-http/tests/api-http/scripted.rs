@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use machine::{Acted, Awaited, Failed, Health, Heard, Speak, TaskWithMessages, TasksSent};
+use machine::{Acted, Awaited, Failed, Health, Heard, Metrics, Speak, TaskWithMessages, TasksSent};
 use tokio::sync::Notify;
 use wire::{Act, CardSeen, Natural, Position, Read, Refusal, Seen, Signal, Text, Until, Waited};
 
@@ -105,6 +105,8 @@ pub struct Scripted {
     pub asked: Mutex<Vec<Asked>>,
     /// How it answers a read of the space's health.
     pub health: Result<Option<Health>, Failed>,
+    /// How it answers a read of the operator's metrics.
+    pub metrics: Result<Option<Metrics>, Failed>,
 }
 
 impl Scripted {
@@ -137,6 +139,9 @@ impl Scripted {
             health: Err(Failed::NotBuilt(
                 "the scripted machine reads no space's health".to_owned(),
             )),
+            metrics: Err(Failed::NotBuilt(
+                "the scripted machine reads no space's metrics".to_owned(),
+            )),
         }
     }
 
@@ -145,6 +150,15 @@ impl Scripted {
     pub fn healthy(self, health: Option<Health>) -> Self {
         Self {
             health: Ok(health),
+            ..self
+        }
+    }
+
+    /// The same machine, answering a read of the operator's metrics `metrics`: none, as for a
+    /// principal that is not the space's owner.
+    pub fn measured(self, metrics: Option<Metrics>) -> Self {
+        Self {
+            metrics: Ok(metrics),
             ..self
         }
     }
@@ -241,6 +255,14 @@ impl Speak for Scripted {
     ) -> impl Future<Output = Result<Option<Health>, Failed>> + Send {
         self.ask("health", principal, &BTreeMap::new(), String::new());
         ready(self.health.clone())
+    }
+
+    fn metrics(
+        &self,
+        principal: &Text,
+    ) -> impl Future<Output = Result<Option<Metrics>, Failed>> + Send {
+        self.ask("metrics", principal, &BTreeMap::new(), String::new());
+        ready(self.metrics.clone())
     }
 
     fn viewed(

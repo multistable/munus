@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the server answers, and the headers every answer carries: `munus-mode`, the mode it runs
-//! in; then a call's shape as JSON with 200, health with an empty 200, or a refusal as a problem,
+//! in; then a call's shape as JSON with 200, health with an empty 200, the operator's metrics as
+//! the text collectors read with 200, or a refusal as a problem,
 //! RFC 9457's form, whose status is its line's. A refused call that lacked the token, or whose
 //! token the identity seam did not take, is answered with `www-authenticate: Bearer`; one of a method its route
 //! does not take names the method it takes in `Allow`; and a wait refused `busy` is told a pause in
@@ -52,6 +53,17 @@ pub(crate) fn shaped(mode: Mode, shape: String) -> Response<String> {
     answer
         .headers_mut()
         .insert(CONTENT_TYPE, HeaderValue::from_static(JSON));
+    answer
+}
+
+/// Returns the answer of 200 that carries `page`, the operator's metrics in the text form
+/// collectors read.
+pub(crate) fn page(mode: Mode, page: String) -> Response<String> {
+    let mut answer = stated(mode, StatusCode::OK, page);
+    answer.headers_mut().insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static(crate::metrics::MEDIA_TYPE),
+    );
     answer
 }
 
