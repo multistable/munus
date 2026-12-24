@@ -111,27 +111,27 @@ impl Ending {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Detail {
-    /// Completed by an `answer`.
+    /// A task that an `answer` completed (§4.5).
     Answer,
-    /// Completed by a `report` of kind `completion`.
+    /// A task that a `report` of kind `completion` completed (§4.5).
     Report,
-    /// Completed by `attend`: a turn that showed it ran to its end.
+    /// A task that `attend` completed: a turn that showed it ran to its end (§4.5).
     Attention,
-    /// Refused, declined; where no reason is given too.
+    /// A task refused with the reason `declined`, or with no reason given (§4.5).
     Declined,
-    /// Refused, failed.
+    /// A task refused with the reason `failed` (§4.5).
     Failed,
-    /// Refused, gone.
+    /// A task refused with the reason `gone` (§4.5).
     Gone,
-    /// A copy that its set's close canceled.
+    /// A copy that its set's close canceled (§4.5).
     AtTheClose,
-    /// A set whose line was met.
+    /// A set whose line was met (§4.5).
     LineMet,
-    /// The default `stop` of a set that ended `refused` or `expired`.
+    /// The default `stop` of a set that ended `refused` or `expired` (§4.5).
     Stop,
-    /// The default `proceed` of a set that ended `refused` or `expired`.
+    /// The default `proceed` of a set that ended `refused` or `expired` (§4.5).
     Proceed,
-    /// The default `escalate` of a set that ended `refused` or `expired`.
+    /// The default `escalate` of a set that ended `refused` or `expired` (§4.5).
     Escalate,
 }
 

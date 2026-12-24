@@ -19,10 +19,11 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 
+use super::settings::schema;
 use super::settings::{Reading, STORES, Settings};
-use super::settings::{schema, told};
 use super::{Asked, Migrated, Moved, OPTIONS, Postgres, parameters, settled};
 use crate::command::{Ran, options_alone};
+use crate::describe::told;
 use crate::{Command, Error, Tree, answer};
 
 /// The leaf's path.

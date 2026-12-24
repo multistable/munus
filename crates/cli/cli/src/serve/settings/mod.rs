@@ -31,7 +31,6 @@ mod shown;
 mod table;
 #[cfg(test)]
 mod tests;
-pub mod told;
 
 use std::ffi::OsString;
 use std::net::Ipv4Addr;
@@ -106,7 +105,7 @@ impl Source {
     ];
 
     /// Every source's word, with what it says, in the order of the layers.
-    pub const TOLD: [told::Told; 5] = [
+    pub const TOLD: [crate::describe::told::Told; 5] = [
         (Self::Default.word(), "It came from the setting's default."),
         (Self::Mode.word(), "It came from its mode's own default."),
         (Self::File.word(), "It came from the settings file."),

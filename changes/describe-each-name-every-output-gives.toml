@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus describe", "munus backup", "munus restore", "munus doctor", "munus session", "munus register", "munus front", "munus-wire", "health.v1"]
+text = "`munus describe output <name>` now answers every name an output holds, `unsure` among them, at every place it stands: the declared results of `munus backup`, `munus restore`, `munus doctor`, `munus session`, `munus register` and `munus front` give each key and each word of a closed list a text, the places two of them show alike say one sentence, and each closed list is written as a `oneOf` of constants, each with its text, taking the same values as before; each member of the detail of an ending now says, citing §4.5, what holds it, in `munus-wire` and in the descriptions of `health.v1`, `seen.v1` and `waited.v1`. What the commands print is unchanged."

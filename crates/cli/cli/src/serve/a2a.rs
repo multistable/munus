@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 
 use super::settings::schema::restating;
-use super::settings::told::described;
 use super::settings::{Kind, LOOPBACK, Mode, Settings, Source};
+use crate::describe::told::described;
 
 /// How a server serves A2A.
 ///

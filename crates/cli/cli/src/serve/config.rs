@@ -19,10 +19,10 @@ use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 
 use super::settings::schema::restating;
-use super::settings::told::{described, listed};
 use super::settings::{MODES, Reading, SETTINGS, Source};
 use super::{OPTIONS, Warning, layered, parameters, settled, warning};
 use crate::command::{Ran, options_alone};
+use crate::describe::told::{described, listed};
 use crate::profile::{self, Origin, Profile};
 use crate::{Command, Error, Form, Tree, answer};
 
