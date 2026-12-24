@@ -81,7 +81,7 @@ impl OutputEntry {
 /// ```
 /// use munus_wire::{OutputPlace, Placed, Text};
 ///
-/// let place: OutputPlace = serde_json::from_str(r#"{"member":{"leaves":["read"],"at":"/$defs/Detail/oneOf/4","meaning":"Refused, failed."}}"#)?;
+/// let place: OutputPlace = serde_json::from_str(r#"{"member":{"leaves":["read"],"at":"/$defs/Detail/oneOf/4","meaning":"A task refused with the reason `failed` (§4.5)."}}"#)?;
 /// let OutputPlace::Member(placed) = &place else {
 ///     return Err("the place is a member".into());
 /// };

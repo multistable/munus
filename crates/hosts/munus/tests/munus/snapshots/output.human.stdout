@@ -13,7 +13,7 @@ result:
             - read
             - wait
           at: /$defs/Detail/oneOf/4
-          meaning: Refused, failed.
+          meaning: A task refused with the reason `failed` (§4.5).
 next:
   munus describe output detail
     Describe a name its places hold beside it
