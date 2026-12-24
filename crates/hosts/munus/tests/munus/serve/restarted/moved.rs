@@ -157,8 +157,8 @@ fn a_store_put_back_under_a_serving_server_ends_it_and_a_start_serves_it_again()
 ///
 /// Expected behavior:
 /// - the move is answered 200;
-/// - the server's last line is `server.stopped`, why `store_moved`, and its process ends `1`,
-///   taking no connection within four seconds of the move.
+/// - from the put back to its end the server writes one line, `server.stopped`, why
+///   `store_moved`, and its process ends `1`, taking no connection within four seconds of the move.
 #[test]
 fn a_server_nobody_calls_ends_itself_where_a_reaction_falls_due() {
     let data = missing("munus-moved-due");
@@ -169,6 +169,8 @@ fn a_server_nobody_calls_ends_itself_where_a_reaction_falls_due() {
         now + 10
     );
     running.client("ana").act(&dev(), &act(&due)).unwrap();
+    let before = landed(&running, 4);
+    let told = running.out_when(|_| true).lines().count();
 
     put_back(&data, 1);
     let clock = moved(&running, now + 20).0;
@@ -179,7 +181,12 @@ fn a_server_nobody_calls_ends_itself_where_a_reaction_falls_due() {
     let out = running.out_once(|_| false);
 
     assert_eq!(clock, 200);
-    assert_eq!(out.lines().last(), Some(STOPPED), "{out}");
+    assert_eq!(before.len(), 4);
+    assert_eq!(
+        out.lines().skip(told).collect::<Vec<_>>(),
+        [STOPPED],
+        "{out}"
+    );
     assert_eq!(ended.and_then(|status| status.code()), Some(1));
     assert!(
         gone,

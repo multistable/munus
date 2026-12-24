@@ -182,8 +182,8 @@ impl Asking<'_> {
                 Err(Halt::Failed(Failed::PutBack(format!(
                     "the store reads at the era {}, the space at the generation {}, and the \
                      anchor holds the era {} and the generation {}: the store was restored or put \
-                     back under this machine, which serves it no more: restart it, and its start \
-                     records a restore owed, or refuses a store at an era before the anchor's",
+                     back under this machine, which serves it no more: its next start records the \
+                     restore owed, or refuses a store at an era before the anchor's",
                     era.0,
                     head.generation.0,
                     self.anchored.era.0,

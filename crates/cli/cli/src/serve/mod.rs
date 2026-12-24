@@ -153,7 +153,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Serves one space until `SIGINT` or `SIGTERM`, on `127.0.0.1` in development, its settings from `--config`, `MUNUS_*` and the line; `--data` keeps what it serves.",
+            "Serves one space until `SIGINT`, `SIGTERM` or a restore, on `127.0.0.1` in development, its settings from `--config`, `MUNUS_*` and the line; `--data` keeps the space.",
         )?,
         Text::new(&format!("munus serve {OPTIONS}"))?,
         Effect::Read,

@@ -3,20 +3,23 @@
 //! machine says it: a refusal not built, in the case of what was met and the kernel's words; and
 //! that a machine tells its host of a store put back alone, never of any other failure.
 
-use kernel::acts::{Asking, Canceling, Stated};
+use kernel::acts::{Asking, Canceling, Made, Stated};
 use kernel::saying::ask::{Addition, Member};
 use kernel::saying::send::{Send, Topic};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use kernel::shape::ledger::{Id, Revision};
+use kernel::shape::parties::Capacity;
 use kernel::shape::seats::Seat;
 use munus_machine::{Admission, Case, Failed, Refuses};
 use store::{Advance, Count, Error};
 use store_suite::Point;
 
 use super::spoken::spoken;
-use crate::space::{World, agent, declare, lines, name, register, send, space, take};
+use crate::space::{
+    World, agent, answered, declare, lines, made, name, principal, register, send, space, take,
+};
 
 /// An id.
 fn id(text: &str) -> Id {
@@ -98,27 +101,12 @@ fn each_lookup_that_meets_what_its_check_refuses_stops_in_its_case() {
     assert_eq!(world.ledger(), before);
 }
 
-/// A machine tells its host of a store put back under it, and of nothing else: no refusal of the
-/// plane, no refusal not built of any case, no act not built, no failure of the store and no commit
-/// it did not answer; then each call that finds the store put back tells it, every time.
-///
-/// Scenario: a space that declares `agent`, where `bo` and `ana` take their seats, served by a
-/// machine that counts what it tells of a store put back. Then: bo's take of `task-9`, ana's
-/// addition to `set-9`, the owner's cancel of `message-9`, ana's send about `hold-1` (no task,
-/// set or message, and a fact no message is about); through the wire, bo's send to `ana`, no seat
-/// written so, the owner's take of `agent/bo`, and an act of no word the machine reads; bo's send
-/// to `nobody/x`, a seat of no declared role, refused by the plane; a send whose commit the store refuses, and one whose
-/// commit it does not answer. Then the store is backed up and restored under the era 5, and bo and
-/// ana each send.
-///
-/// Expected behavior:
-/// - each of the first ten fails or is refused as it would, and nothing is told;
-/// - each of the two sends after the restore fails as a store put back, and each tells it once.
-#[test]
-fn a_machine_tells_its_host_of_a_store_put_back_and_of_nothing_else() {
+/// A space `name` that declares `agent`, where `bo` and `ana` took their seats, served by a machine
+/// that counts what it tells of a store put back; and that count.
+fn counting(name: &str) -> (World, Arc<AtomicUsize>) {
     let told = Arc::new(AtomicUsize::new(0));
     let counting = Arc::clone(&told);
-    let mut world = World::new("put-back-told", lines()).telling_put_back(move || {
+    let mut world = World::new(name, lines()).telling_put_back(move || {
         counting.fetch_add(1, Ordering::SeqCst);
     });
     for (who, act) in [
@@ -128,6 +116,29 @@ fn a_machine_tells_its_host_of_a_store_put_back_and_of_nothing_else() {
     ] {
         assert!(world.act(who, None, act).is_ok());
     }
+    (world, told)
+}
+
+/// A machine tells its host of a store put back under it, and of nothing else: no refusal of the
+/// plane, no refusal not built of any case, no act not built, no failure of the store and no commit
+/// it did not answer; then each call that finds the store put back tells it, every time.
+///
+/// Scenario: a space that declares `agent`, where `bo` and `ana` take their seats, served by a
+/// machine that counts what it tells of a store put back. Then: bo's take of `task-9`, ana's
+/// addition to `set-9`, the owner's cancel of `message-9`, ana's send about `hold-1` (no task, set
+/// or message, and a fact no message is about); through the wire, bo's send to `ana`, no seat
+/// written so, the owner's take of `agent/bo`, and an act of no word the machine reads; bo's send
+/// to `nobody/x`, a seat of no declared role, refused by the plane; the owner's declaration made in
+/// a capacity, which the kernel itself stops as not built; a send whose commit the store refuses,
+/// and one whose commit it does not answer. Then the store is backed up and restored under the era
+/// 5, and bo and ana each send.
+///
+/// Expected behavior:
+/// - each of the first eleven fails or is refused as it would, and nothing is told;
+/// - each of the two sends after the restore fails as a store put back, and each tells it once.
+#[test]
+fn a_machine_tells_its_host_of_a_store_put_back_and_of_nothing_else() {
+    let (mut world, told) = counting("put-back-told");
     let addition = Stated::Ask(Asking::Addition(Addition {
         set: id("set-9"),
         members: vec![Member::Seat(agent("bo"))],
@@ -165,6 +176,15 @@ fn a_machine_tells_its_host_of_a_store_put_back_and_of_nothing_else() {
         point: name("x"),
     };
     let refused = world.act("bo", Some(agent("bo")), send(nobody, "hi"));
+    let capacity = Made {
+        capacity: Some(Capacity::Hold(id("h1"))),
+        ..made("owner", None, "in-a-capacity", declare())
+    };
+    let kernel = answered(
+        world
+            .machine
+            .admit(&principal("owner"), &capacity, b"content"),
+    );
     world
         .machine
         .store()
@@ -185,6 +205,8 @@ fn a_machine_tells_its_host_of_a_store_put_back_and_of_nothing_else() {
         matches!(refused, Ok(Admission::Refused { .. })),
         "{refused:?}"
     );
+    let in_a_capacity = Failed::NotBuilt("an act in a capacity".to_owned());
+    assert_eq!(kernel.map(|_| ()), Err(in_a_capacity));
     assert_eq!(store.map(|_| ()), Err(Failed::Store(Error::IdRecorded)));
     assert!(matches!(unsure, Err(Failed::Unsure(_))), "{unsure:?}");
     assert_eq!(before, 0);
@@ -212,18 +234,7 @@ fn a_machine_tells_its_host_of_a_store_put_back_and_of_nothing_else() {
 /// - after the copy is put back, the send fails as a store put back, and it is told once.
 #[test]
 fn a_restore_s_apply_is_told_at_the_step_that_moves_the_era() {
-    let told = Arc::new(AtomicUsize::new(0));
-    let counting = Arc::clone(&told);
-    let mut world = World::new("put-back-step", lines()).telling_put_back(move || {
-        counting.fetch_add(1, Ordering::SeqCst);
-    });
-    for (who, act) in [
-        ("owner", declare()),
-        ("bo", register("bo")),
-        ("ana", register("ana")),
-    ] {
-        assert!(world.act(who, None, act).is_ok());
-    }
+    let (mut world, told) = counting("put-back-step");
     let kept = world.backed_up();
 
     world.advanced(Advance {

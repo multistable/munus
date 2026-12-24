@@ -256,6 +256,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
     let moved = Arc::new(Notify::new());
     let told = Arc::clone(&moved);
     let machine = machine.refusing(landed::refusals(Arc::clone(&log), start.space()));
+    // `notify_one`, whose permit keeps a tell made before the host waits; `notify_waiters` loses it.
     let machine = machine.telling_put_back(move || told.notify_one());
     drop(lock);
     let (listener, port) = listened(&runtime, start.address(), bind, Unstarted::Taken)?;

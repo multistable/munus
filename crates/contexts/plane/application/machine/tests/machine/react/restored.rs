@@ -261,8 +261,8 @@ fn a_machine_running_through_a_restore_serves_no_act_once_a_start_moved_the_anch
         Err(Failed::PutBack(
             "the store reads at the era 1, the space at the generation 1, and the anchor holds \
              the era 1 and the generation 2: the store was restored or put back under this \
-             machine, which serves it no more: restart it, and its start records a restore owed, \
-             or refuses a store at an era before the anchor's"
+             machine, which serves it no more: its next start records the restore owed, or refuses \
+             a store at an era before the anchor's"
                 .to_owned()
         ))
     );
