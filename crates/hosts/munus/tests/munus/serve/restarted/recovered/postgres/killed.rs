@@ -15,10 +15,10 @@ use store::{Advance, Anchor as _, Anchored, Backed, Count, Era, Operator as _};
 use store_postgres::{Connect, Postgres, Schema};
 use tokio::runtime::Runtime;
 
-use super::super::sql::Database;
-use super::super::{emptied, folders, migrated, named, settings};
+use super::super::super::restored::Kept;
 use super::{served, served_again};
-use crate::serve::restarted::restored::Kept;
+use crate::serve::postgres::sql::Database;
+use crate::serve::postgres::{emptied, folders, migrated, named, settings};
 use crate::serve::running::{Running, act, dev};
 
 /// Returns a runtime of one thread, its timers and its sockets on.

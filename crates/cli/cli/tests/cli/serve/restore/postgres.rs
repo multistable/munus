@@ -5,6 +5,7 @@
 //! store that holds nothing is offered no backup first; and an address that does not name where
 //! its database is is refused before anything is read.
 
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use munus_cli::serve::Postgres;
@@ -40,6 +41,27 @@ fn planned(place: &Place, restores: &'static Restores) -> Result<Value, Failed> 
         "--plan",
     ];
     answered(place, restores, &line)
+}
+
+/// What the composition was given of a store on Postgres: its address, its address for
+/// migrations, its schema and its anchor's directory; none for a data directory's.
+type Given = Option<(String, String, String, PathBuf)>;
+
+/// Returns what `restores` was given of each store on Postgres, in the order it was asked.
+fn named(restores: &Restores) -> Result<Vec<Given>, Failed> {
+    let given = restores.given.lock().map_err(|_| "poisoned")?;
+    Ok((given.iter())
+        .map(|postgres: &Option<Postgres>| {
+            postgres.as_ref().map(|postgres| {
+                (
+                    postgres.url.clone(),
+                    postgres.migrate_url.clone(),
+                    postgres.schema.clone(),
+                    postgres.data.clone(),
+                )
+            })
+        })
+        .collect())
 }
 
 /// Returns the digest of the plan of putting the copy back on Postgres at `host`, `port` and
@@ -97,7 +119,7 @@ fn a_plan_on_postgres_names_the_first_host_its_port_and_the_database_and_never_t
     let mut applying = line.to_vec();
     applying.extend(["--apply", &digest]);
     let applied = answered(&place, &RESTORES, &applying)?;
-    let given = RESTORES.given.lock().map_err(|_| "poisoned")?.clone();
+    let given = named(&RESTORES)?;
     settled(&place, "postgresql://other@db.example:5433/ledger")?;
     let other = planned(&place, &RESTORES)?;
     settled(&place, "postgresql://munus@db.example/ledger")?;
@@ -129,42 +151,25 @@ fn a_plan_on_postgres_names_the_first_host_its_port_and_the_database_and_never_t
         ]
     );
     let after = &applied["result"]["restore"];
+    let said = [
+        &after["plan"],
+        &after["store"]["era"],
+        &after["storage"],
+        &after["schema"],
+    ];
     assert_eq!(
-        (
-            &after["plan"],
-            &after["store"]["era"],
-            &after["storage"],
-            &after["schema"]
-        ),
-        (
-            &json!(false),
-            &json!("3"),
-            &json!("postgres"),
-            &json!("munus")
-        ),
+        json!(said),
+        json!([false, "3", "postgres", "munus"]),
         "{applied}"
     );
     assert_eq!(RESTORES.applied.load(Ordering::SeqCst), 1);
-    let named = |postgres: &Option<Postgres>| {
-        postgres.as_ref().map(|postgres| {
-            (
-                postgres.url.clone(),
-                postgres.migrate_url.clone(),
-                postgres.schema.clone(),
-                postgres.data.clone(),
-            )
-        })
-    };
     let wanted = Some((
         url.to_owned(),
         url.to_owned(),
         "munus".to_owned(),
         place.root().join("kept"),
     ));
-    assert_eq!(
-        given.iter().map(named).collect::<Vec<_>>(),
-        vec![wanted.clone(), wanted]
-    );
+    assert_eq!(given, vec![wanted.clone(), wanted]);
     assert_eq!(
         other["result"]["restore"]["digest"],
         json!(digest),

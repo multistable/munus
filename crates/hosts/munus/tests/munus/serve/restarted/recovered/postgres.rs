@@ -12,10 +12,10 @@ use std::process::Command;
 
 use serde_json::{Value, json};
 
-use super::sql::Database;
-use super::{emptied, folders, migrated, named, refused, settings};
+use super::super::restored::landed;
 use crate::serve::missing;
-use crate::serve::restarted::restored::landed;
+use crate::serve::postgres::sql::Database;
+use crate::serve::postgres::{emptied, folders, migrated, named, refused, settings};
 use crate::serve::running::{RULE, Running, act, dev, registration};
 
 /// Returns what `munus <words>` printed in `folder`, its one line read as JSON, its exit code and

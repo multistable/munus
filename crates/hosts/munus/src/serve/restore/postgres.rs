@@ -14,7 +14,7 @@ use cli::serve::{Postgres, Restore, Restored};
 use super::super::kept::Disk;
 use super::super::postgres::restoring;
 use super::read::{Read, anchor_of, backed};
-use super::{Applying, applied, locked, runtime, unapplied};
+use super::{Applying, applied, held, unapplied};
 
 /// Puts back `copy` in place of the store on Postgres that `postgres` names, its anchor in its
 /// data directory, through `disk`, as `asked`, holding the lock of `lock` from before it reads the
@@ -33,9 +33,7 @@ pub(super) fn restored<D: Disk>(
     copy: &[u8],
     asked: Restore<'_>,
 ) -> Result<Restored, Error> {
-    let runtime = runtime()?;
-    let _held = locked(disk, lock)?;
-    runtime.block_on(async {
+    held(disk, lock, async {
         let store = restoring(postgres).await?;
         let anchor = anchor_of(disk, &postgres.data).await?;
         let backed = backed(&store, copy).await?;

@@ -58,9 +58,7 @@ pub fn restored<D: Disk>(
     copy: &[u8],
     asked: Restore<'_>,
 ) -> Result<Restored, Error> {
-    let runtime = runtime()?;
-    let _held = locked(disk, lock)?;
-    runtime.block_on(async {
+    held(disk, lock, async {
         let read = Read::of(disk, directory, copy).await?;
         match unapplied(&read, asked) {
             Some(answered) => Ok(answered),
@@ -71,16 +69,24 @@ pub fn restored<D: Disk>(
     })
 }
 
-/// Returns a runtime of one thread, which a restore's steps run on.
+/// Runs `steps` to their end on a runtime of one thread, holding the lock of `lock`, taken through
+/// `disk` without waiting, from before they begin until they are done.
 ///
 /// # Errors
 ///
-/// [`Unstarted::Unrun`] where none could be started.
-fn runtime() -> Result<tokio::runtime::Runtime, Error> {
-    tokio::runtime::Builder::new_current_thread()
+/// [`Unstarted::Unrun`] where no runtime could be started; as [`locked`] fails; and as `steps`
+/// fail.
+fn held<D: Disk, T>(
+    disk: &D,
+    lock: &Path,
+    steps: impl Future<Output = Result<T, Error>>,
+) -> Result<T, Error> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .map_err(|_| Error::Unstarted(Unstarted::Unrun))
+        .map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
+    let _held = locked(disk, lock)?;
+    runtime.block_on(steps)
 }
 
 /// Returns what `asked` is answered with before anything is written: the plan `read` makes, where

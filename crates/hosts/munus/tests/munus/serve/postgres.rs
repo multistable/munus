@@ -7,8 +7,7 @@
 //! it, end to end (`journey`); two starts at once with one charter (`charter`); and a task's
 //! changes streamed over A2A (`streams`); a store a later release wrote, refused (`ahead`); and
 //! a send to fifty seats, admitted whole (`selected`); and a plan of a send to 120 keys, applied
-//! by its author, and again across a kill (`planned`); and `munus restore` of a store on Postgres,
-//! and each cut of its apply (`restored`). Each test makes a schema of its own,
+//! by its author, and again across a kill (`planned`). Each test makes a schema of its own,
 //! which the store never makes. A start dials the address its settings name, as they name it, at
 //! a listener of the test's own and no Postgres (`dialed`).
 
@@ -23,7 +22,6 @@ mod limits;
 mod lists;
 mod planned;
 pub(super) mod relay;
-mod restored;
 mod selected;
 pub(super) mod sql;
 mod stalled;
@@ -96,7 +94,7 @@ pub(super) fn migrated(folder: &Path, words: &[&str]) -> (Option<i32>, Value) {
 
 /// Returns how a start of `munus serve` on the settings in `folder` ended: its exit code, its one
 /// line read as JSON, and its standard error; or panics where it serves.
-fn refused(folder: &Path) -> (Option<i32>, Value, String) {
+pub(super) fn refused(folder: &Path) -> (Option<i32>, Value, String) {
     let mut start = Running::start_in(folder, &["--config", "munus.toml"]);
     let status = start.ended();
     let printed = start.out_once(|_| false);
