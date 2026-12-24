@@ -22,7 +22,9 @@
 //!
 //! with a `GET`, `/v1/spaces/{space}/health`: the space's health as its owner reads it, a
 //! `wire::Health`, with the release and the count of its log's dropped lines that the host states
-//! ([`Server::stating`]), and `not_holder` for any other principal;
+//! ([`Server::stating`]), and `not_holder` for any other principal; and `/metrics`, the same
+//! read of the one space the server serves, with the refusals its store counted, as a page of six
+//! series in the text form collectors read, to the space's owner alone, `not_holder` for any other;
 //!
 //! and, without a token, `GET /livez`, which answers an empty 200 at once and asks the machine
 //! nothing; and `GET /readyz`, an empty 200 where the machine reads its anchor and its store
@@ -30,7 +32,8 @@
 //! was stopped to drain ([`Stop`]).
 //!
 //! In development a call names `127.0.0.1` or `localhost` as its host, with any port, or is
-//! refused `foreign_host`, 421. Then every call but health is let in by the seam, from its
+//! refused `foreign_host`, 421. Then every call but health is let in by the seam, the metrics
+//! among them, from its
 //! `authorization` and the principal it states in `munus-principal`, or is refused whatever it
 //! asked: development's adapter refuses one without the server's token `unauthenticated`, 401; an
 //! issuer's, a token that fails a check `token_refused`, 401, naming the check, and one whose
@@ -55,6 +58,7 @@ mod bounds;
 mod call;
 mod caller;
 mod clock;
+mod metrics;
 mod refused;
 mod route;
 mod server;

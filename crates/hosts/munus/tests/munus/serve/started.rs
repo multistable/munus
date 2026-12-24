@@ -3,13 +3,15 @@
 //! it listens on, which answers, and takes a body up to the wire's bound; a start at a port
 //! that is taken prints its one refusal; a start with a charter (`charter`); what a started
 //! server's log says of its ledger (`landed`), and of an act its plane refused (`refused`); the
-//! operator's read of a space's health (`health`); and `munus doctor` against it (`doctor`).
+//! operator's read of a space's health (`health`), and of its metrics (`metrics`); and
+//! `munus doctor` against it (`doctor`).
 
 mod charter;
 pub(crate) mod doctor;
 mod health;
 mod landed;
 pub mod limits;
+mod metrics;
 mod refused;
 
 use std::io::{Read as _, Write as _};
