@@ -73,8 +73,8 @@ mod retry;
 mod text;
 
 pub use describe::{
-    CodeEntry, Description, Effect, EventEntry, Leaf, LeafError, Level, ReasonEntry, SettingEntry,
-    Tree, TreeEntry, Word,
+    CodeEntry, Description, Effect, EventEntry, Leaf, LeafError, Level, OutputEntry, OutputPlace,
+    Placed, ReasonEntry, SettingEntry, Tree, TreeEntry, Word,
 };
 pub use error::Error;
 pub use exit::{Code, ExitClass};
