@@ -358,7 +358,7 @@ pub(super) fn result() -> Value {
                     "data": restating(text.clone(), "store.data"),
                     "postgres": Postgres::schema(),
                     "clock": restating(listed(CLOCKS), "clock"),
-                    "token": described(json!({ "type": "string", "pattern": Token::PATTERN }), "The development token, which every call but a health check carries, made at the start."),
+                    "token": described(json!({ "type": "string", "pattern": Token::PATTERN }), "The development token, which every call but a health check carries, made at the first start, or kept in `store.data` where the settings name one."),
                     "issuers": restating(Kind::Issuers.schema(), "identity.issuers"),
                     "doors": {
                         "type": "object",

@@ -431,7 +431,7 @@ pub(super) fn schema() -> Value {
                 "name": { "type": "string", "minLength": 1, "maxLength": NAME, "pattern": "^[a-z][a-z0-9_-]*$", "not": { "const": "owner" }, "description": "The role it declares." },
                 "match": described(told::listed(MATCHES), "How a take's seat covers the role's seats: `exact`, that seat alone; or `prefix`, that seat and every seat under its key by whole segments."),
                 "lease": described(told::listed(LEASES), "The silence after which a hold of the role lapses: `none`, so that it never lapses by silence and ends only by its release."),
-                "scope": described(told::listed(SCOPES), "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`."),
+                "scope": described(told::listed(SCOPES), "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`; or `none`, where the role's `rule` states no scope, so the role is declared with none."),
                 "eligible": {
                     "description": "Who may take the role's seats: `any`, every principal; or the list of the principals it admits, so that those alone may take them.",
                     "oneOf": [

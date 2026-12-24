@@ -161,7 +161,7 @@ fn shown() -> Value {
     if let Some(properties) = file.get_mut("properties").and_then(Value::as_object_mut) {
         properties.insert(
             "read".to_owned(),
-            json!({ "type": "boolean", "description": "Whether a file was read there." }),
+            json!({ "type": "boolean", "description": "Whether a file was read where the profile's file is looked for." }),
         );
     }
     if let Some(required) = file.get_mut("required").and_then(Value::as_array_mut) {

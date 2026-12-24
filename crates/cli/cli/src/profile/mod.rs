@@ -79,7 +79,7 @@ pub enum Origin {
     File,
     /// Its variable.
     Environment,
-    /// Its flag on the line.
+    /// Its option on the line.
     Line,
 }
 
@@ -92,7 +92,7 @@ impl Origin {
         (Self::Default.word(), "It came from its default."),
         (Self::File.word(), "It came from the profile's file."),
         (Self::Environment.word(), "It came from its variable."),
-        (Self::Line.word(), "It came from its flag on the line."),
+        (Self::Line.word(), "It came from its option on the line."),
     ];
 
     /// Returns the origin's word.
