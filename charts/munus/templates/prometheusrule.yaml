@@ -1,6 +1,11 @@
 {{- /*
 SPDX-License-Identifier: Apache-2.0
 */ -}}
+{{- /* A label of `alerts.labels` that the chart sets itself is refused here, the
+chart's one refusal outside its schema: the schema could name the chart's own
+labels only in a second list, which a new label would outrun, while the template
+reads them from their helper. Kept, the chart's value would leave a collector
+that selects by the label loading no rule, and saying nothing. */ -}}
 {{- if .Values.alerts.enabled }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
@@ -10,9 +15,10 @@ metadata:
     {{- include "munus.labels" . | nindent 4 }}
     {{- $own := include "munus.labels" . | fromYaml }}
     {{- range $key, $value := .Values.alerts.labels }}
-    {{- if not (hasKey $own $key) }}
-    {{ $key | quote }}: {{ $value | quote }}
+    {{- if hasKey $own $key }}
+    {{- fail (printf "alerts.labels sets %q, which the chart sets itself to %q: select the rule by another label" $key (get $own $key)) }}
     {{- end }}
+    {{ $key | quote }}: {{ $value | quote }}
     {{- end }}
 spec:
   groups:

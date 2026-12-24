@@ -147,6 +147,6 @@ alerts:
   enabled: false
   # Labels added to the rule's own, so that a collector that loads rules by
   # their labels loads it: commonly one naming the collector's release, as
-  # `release: prometheus`. A label the chart sets itself keeps the chart's
-  # value. None by default.
+  # `release: prometheus`. A label the chart sets itself is refused, as
+  # `app.kubernetes.io/name`. None by default.
   labels: {}

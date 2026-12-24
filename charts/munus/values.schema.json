@@ -317,7 +317,7 @@
       "then": { "properties": { "namespaces": { "minItems": 1 } } }
     },
     "alerts": {
-      "description": "Two alerts on the server's metrics page, as a PrometheusRule, where `enabled` is true: a task waiting past half the time to its deadline, and the courier more than 60 seconds behind, as `munus doctor` judges them; `labels` are added to the rule's own, so that a collector that loads rules by label loads it. No other key is taken: their bounds are the command's own.",
+      "description": "Two alerts on the server's metrics page, as a PrometheusRule, where `enabled` is true: a task waiting past half the time to its deadline, and the courier more than 60 seconds behind, as `munus doctor` judges them; `labels` are added to the rule's own, so that a collector that loads rules by label loads it; the template refuses one the chart sets itself. No other key is taken: their bounds are the command's own.",
       "type": "object",
       "additionalProperties": false,
       "required": ["enabled", "labels"],
