@@ -35,8 +35,9 @@ Owns:
 - **reason**: the plane's own name for a refusal, a member of the one registry. The specification's reason is an addressee's, given when it declines a task, and the plane's refusal there cites its rule.
 - **exit class**: one of the eight numbers that a command exits with, each with its meaning.
 - **next action**: a command that may follow, written so that it runs as it is; a template, whose parameters are written `<name>`, lives in a leaf's `template`.
-- **description**: what `describe` returns: a leaf, the tree, a word, a reason, a code or an event, under its own key.
-- **leaf**: a command of the tree, as its description declares it: path, template, parameters, result, examples, effect, errors and its timeout.
+- **description**: what `describe` returns, under one key of `Description::KEYS`.
+- **leaf**: a command of the tree, as its description declares it in `Leaf`'s fields.
+- **level**: of a line of a server's log, `info` or `error`; its `error` is no refusal's.
 - **effect**: what a leaf does to the plane: read, signal, act or destructive. Not what an effector performs outside the ledger, which is the specification's.
 - **open on the wire**: said of a sum whose member for the unknown keeps the text of a member it does not know.
 - **voice**: whose text a string is: the plane's, a rule-maker's or a party's.

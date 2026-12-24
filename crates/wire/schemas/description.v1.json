@@ -74,6 +74,18 @@
             "event"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "setting": {
+              "$ref": "#/$defs/SettingEntry"
+            }
+          },
+          "required": [
+            "setting"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -90,7 +102,8 @@
             "word",
             "reason",
             "code",
-            "event"
+            "event",
+            "setting"
           ]
         }
       }
@@ -6143,6 +6156,53 @@
         }
       ],
       "description": "The level of a line of a server's log: `error` where a person must act before what it tells works, `info` for everything the server goes on from by itself."
+    },
+    "SettingEntry": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The setting's key, dotted, as the settings file and `munus config show` name it."
+        },
+        "takes": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the setting takes, as its reference page says it."
+        },
+        "meaning": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the setting says."
+        },
+        "default": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its value where nothing sets it. Absent where it has none."
+        },
+        "production": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Its value where nothing sets it in production, where production's differs from the default. Absent where production has none of its own."
+        },
+        "variable": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The variable of the process that sets it."
+        },
+        "option": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The option of `munus serve` that sets it, and, where that option gives the setting a value of its own, that value. Absent where no option sets it."
+        }
+      },
+      "required": [
+        "name",
+        "takes",
+        "meaning",
+        "variable"
+      ],
+      "description": "A setting of a server, as `describe setting <key>` gives it: its key, what it takes, what it says, its default and production's where it has them, its variable, and its option on the line where it has one."
     }
   }
 }
