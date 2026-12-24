@@ -78,7 +78,7 @@ use serde_json::{Map, Value, json};
 pub use server::{Logs, Server, Serving};
 pub use start::{Clock, LOOPBACK, PORT, Serve};
 pub(crate) use start::{OWNER, SPACE};
-pub use store::Storage;
+pub use store::{OPERATED, Storage};
 pub use token::Token;
 pub use warning::Warning;
 use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};

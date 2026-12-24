@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The operator's calls without a server: the order of a restore's and an import's refusals, and
-//! the heads a backup or an export gives from its records.
+//! The operator's calls without a server: the order of a restore's and an import's refusals, the
+//! heads a backup or an export gives from its records, and the lock wait of a read of every record.
 
 use kernel::shape::ledger::{Bookmark, Generation, Name, Revision, Space};
 use store::Error;
 use store::kept::export::{Kind, Record};
 use store::records::Field;
 
-use super::{Put, heads, stands};
+use super::{Put, READING, heads, stands};
+use crate::commit::BEGIN;
+use crate::handle::{WAITING, lock_wait};
 
 /// An import into a store that holds a ledger is refused before its era, and a restore or an
 /// import at an era not after the store's is refused.
@@ -98,4 +100,33 @@ fn the_heads_a_backup_or_an_export_gives_are_its_records_heads_by_space() {
         ])
     );
     assert_eq!(unreadable, Err(Error::Unreadable));
+}
+
+/// Every place the store sets its lock wait takes it from the one text that says it: a commit's
+/// transaction, a read of every record's, and the session of a place opened at the database's own
+/// address, so that a backup, an export and a restore behind another's lock are refused by the
+/// server at its end, not cut by a command's bound on an answer.
+///
+/// Scenario: the store's lock wait; the opening of a read of every record, and of a commit's
+/// transaction; and the statement a direct place's connection sets its session with.
+///
+/// Expected behavior:
+/// - the lock wait is ten seconds;
+/// - each transaction's opening ends by setting it for itself, and the read's opens one snapshot
+///   that writes nothing; the session's statement sets it for the session.
+#[test]
+fn every_place_the_store_waits_on_a_lock_takes_the_one_text_that_says_it() {
+    let waits = lock_wait!();
+
+    assert_eq!(waits, "lock_timeout = '10s'");
+    assert!(BEGIN.ends_with(&format!("; SET LOCAL {waits}")), "{BEGIN}");
+    assert!(
+        READING.ends_with(&format!("; SET LOCAL {waits}")),
+        "{READING}"
+    );
+    assert!(
+        READING.starts_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;"),
+        "{READING}"
+    );
+    assert_eq!(WAITING, format!("SET {waits}"));
 }

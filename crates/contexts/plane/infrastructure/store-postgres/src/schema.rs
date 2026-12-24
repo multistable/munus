@@ -33,7 +33,7 @@ use crate::Postgres;
 use crate::fault::fault;
 use crate::flight::{Open, Sent, all};
 use crate::handle::connect::Connect;
-use crate::handle::{HELD, READ_VERSION, Shared, connection, opening};
+use crate::handle::{HELD, READ_VERSION, Reached, Shared, connection, opening};
 use crate::migration::{MIGRATIONS, VERSION, quoted, version, written};
 use crate::unopened::{Unopened, opened};
 
@@ -153,7 +153,30 @@ impl Schema {
     /// [`Unopened::Version`], not moved; [`Unopened::Password`] where the password's file gives
     /// none; [`Unopened::Rights`] where the user lacks a right serving needs.
     pub async fn served(to: &Connect, schema: &str) -> Result<Self, Unopened> {
-        let shared = shared(to, schema)?;
+        Self::serving(to, schema, Reached::Pooled).await
+    }
+
+    /// Returns a store opened as [`Schema::served`] opens it, at the database's own address, which
+    /// `to` names where no transaction pooler stands, so that a setting of a connection's session
+    /// stays with it: each of its connections, one opened again in a lost one's place among them,
+    /// waits for a lock as a commit does, for each of its statements, inside a transaction or not.
+    /// What `munus restore` opens, through `store.migrate_url`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Schema::served`].
+    pub async fn direct(to: &Connect, schema: &str) -> Result<Self, Unopened> {
+        Self::serving(to, schema, Reached::Direct).await
+    }
+
+    /// Returns a store opened as [`Schema::served`] says, reaching the database as `reached` says,
+    /// each connection's session waiting for a lock as a commit does where it is direct
+    /// ([`Schema::direct`]).
+    async fn serving(to: &Connect, schema: &str, reached: Reached) -> Result<Self, Unopened> {
+        let shared = Shared {
+            reached,
+            ..shared(to, schema)?
+        };
         // The rights are read within the opening's timeout, as its settings are.
         let checking = opening(&shared).await?;
         rights::serving(&checking, &shared).await?;
@@ -214,6 +237,7 @@ fn shared(connect: &Connect, schema: &str) -> Result<Shared, Unopened> {
         password: connect.password.clone(),
         timeout: connect.timeout,
         answered: connect.answered,
+        reached: Reached::Pooled,
         name: schema.to_owned(),
         quoted: quoted(schema),
         runtime,

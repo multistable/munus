@@ -29,8 +29,8 @@ use crate::{Error, answer};
 const KEPT: [&str; 3] = ["config", "mode", "data"];
 
 /// The longest `backup` or `restore` takes, in seconds: the store read, and its copy written or
-/// put back.
-const TIMEOUT: NonZeroU32 = match NonZeroU32::new(300) {
+/// put back. Each call these commands make of a store on Postgres waits for its answer as long.
+pub const OPERATED: NonZeroU32 = match NonZeroU32::new(300) {
     Some(seconds) => seconds,
     None => NonZeroU32::MIN,
 };

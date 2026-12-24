@@ -273,6 +273,9 @@ struct Held {
     input: Mutex<Option<Box<dyn std::io::Read + Send>>>,
     /// The program's release, as its host states it: the first one given stands.
     release: OnceLock<&'static str>,
+    /// The drafts a leaf made and has not yet linked or removed, which the leaf's time limit
+    /// removes before the program prints that it ended the leaf, and exits.
+    drafts: Mutex<Vec<PathBuf>>,
 }
 
 /// The time now, in seconds since the Unix epoch.
@@ -340,6 +343,7 @@ impl World {
             fetched: Fetched::default(),
             input: Mutex::new(None),
             release: OnceLock::new(),
+            drafts: Mutex::new(Vec::new()),
         }))
     }
 
@@ -349,6 +353,30 @@ impl World {
     pub fn reading(self, input: impl std::io::Read + Send + 'static) -> Self {
         *self.0.input.lock().unwrap_or_else(PoisonError::into_inner) = Some(Box::new(input));
         self
+    }
+
+    /// Holds that `path` is a draft a leaf is writing, which the leaf's time limit removes where
+    /// the leaf has not removed it or let it go by then ([`World::drafted`]).
+    pub(crate) fn drafting(&self, path: &Path) {
+        self.drafts().push(path.to_owned());
+    }
+
+    /// Holds that the draft at `path` is no longer the leaf's to remove: linked, or removed.
+    pub(crate) fn drafted(&self, path: &Path) {
+        self.drafts().retain(|held| held != path);
+    }
+
+    /// Removes each draft a leaf made and has not let go: what a leaf ended at its time limit
+    /// leaves, since the program then exits without the leaf.
+    pub(crate) fn unfinished(&self) {
+        for path in self.drafts().drain(..) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+
+    /// Returns the drafts a leaf made, under their lock.
+    fn drafts(&self) -> std::sync::MutexGuard<'_, Vec<PathBuf>> {
+        self.0.drafts.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Returns standard input as text, read whole: none where the world has none, a leaf read it

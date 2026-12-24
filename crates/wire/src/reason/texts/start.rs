@@ -40,7 +40,7 @@ pub(super) const SCHEMA_LOCKED: &str = "Two runs of `munus migrate` on the same 
 /// What `schema_locked` asks.
 pub(super) const SCHEMA_LOCKED_FIX: &str = "Run the same migration again once the other one ends; a killed migration's lock is let go when the statement it had in flight ends.";
 /// What `database_refused` says.
-pub(super) const DATABASE_REFUSED_MESSAGE: &str = "The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take.";
+pub(super) const DATABASE_REFUSED_MESSAGE: &str = "The store's database refuses what the start, the migration, the backup or the restore needs of it, or holds what the store does not take.";
 /// The usual causes of `database_refused`.
 pub(super) const DATABASE_REFUSED: &str = "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself, or, for a restore, does not own the store's tables; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward. A store a later release wrote is refused `store_ahead`.";
 /// What `database_refused` asks.

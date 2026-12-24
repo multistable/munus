@@ -28,7 +28,7 @@ use wire::{
     RestorePlan, Text,
 };
 
-use super::{Storage, TIMEOUT, kept_options, refused};
+use super::{OPERATED, Storage, kept_options, refused};
 use crate::bound::DIRECTORY;
 use crate::bound::address::outlined;
 use crate::command::{Ran, options_alone};
@@ -89,7 +89,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         )?,
         Text::new(TEMPLATE)?,
         Effect::Destructive,
-        TIMEOUT,
+        OPERATED,
     );
     leaf.parameters = serde_json::from_value(options())?;
     leaf.result = serde_json::from_value(schema::result())?;

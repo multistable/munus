@@ -4,10 +4,11 @@
 //! records and their bytes), and none holds a transaction while it waits on a sink or a supply.
 //!
 //! A backup and an export read every record of the port's form, `store::kept::export`, in one
-//! flight of one `REPEATABLE READ READ ONLY` transaction, so that they are of one snapshot, and
-//! write their bytes after it ends: an export as `munus export`, a backup under the store's own
-//! opening, `munus postgres backup` and a line feed, at format 1, never the database's own tools,
-//! so that only the port's restore begins an era. A restore takes only a backup of this store,
+//! flight of one `REPEATABLE READ READ ONLY` transaction, so that they are of one snapshot, which
+//! waits for a lock as long as a commit does, and write their bytes after it ends: an export as
+//! `munus export`, a backup under the store's own opening, `munus postgres backup` and a line
+//! feed, at format 1, never the database's own tools, so that only the port's restore begins an
+//! era. A restore takes only a backup of this store,
 //! and an import only an export: any other bytes are unreadable.
 //!
 //! A restore and an import read their supply whole and check it before anything else. Then one
@@ -50,7 +51,7 @@ use crate::Postgres;
 use crate::commit::{BEGIN, rolled_back};
 use crate::fault::{column, fault, text};
 use crate::flight::{Answer, Open, Parameters, Sent, all};
-use crate::handle::{Held, ends};
+use crate::handle::{Held, ends, lock_wait};
 
 /// The opening of a backup's bytes, and the number of its format: the export's records, under
 /// the store's own opening.
@@ -62,8 +63,13 @@ const BACKUP: Format = Format {
 /// How many bytes a backup or an export gives its sink at once.
 const CHUNK: usize = 64 * 1024;
 
-/// The opening of a read of every record: one snapshot, which writes nothing.
-const READING: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
+/// The opening of a read of every record: one snapshot, which writes nothing, and waits for a lock
+/// as long as a commit does ([`lock_wait`]), so that a read behind another's lock is refused by the
+/// server, not cut by its bound on an answer, however long a command makes that bound.
+const READING: &str = concat!(
+    "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL ",
+    lock_wait!()
+);
 
 /// The era's fence: the table every commit moves the head in, taken before any other.
 const FENCE: &str = "LOCK TABLE {s}.head IN EXCLUSIVE MODE";

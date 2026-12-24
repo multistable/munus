@@ -17,8 +17,8 @@
 //! The copy is written to a draft beside `--to`, under a name drawn at random and with the mode
 //! `0600`, flushed, and then linked at `--to`, which fails where anything is there: so a backup
 //! never writes over a file, and `--to` holds a whole copy or nothing, whatever stops the run.
-//! The draft's name is removed on every path but a kill, or the leaf's time limit, which can
-//! leave a draft beside `--to` and nothing at it. The result says the copy's length and its
+//! The draft's name is removed on every path but a kill, which can leave a draft beside `--to`
+//! and nothing at it: the leaf's time limit removes it before the program exits. The result says the copy's length and its
 //! SHA-256 digest, taken as it was written, and the head of each space the copy holds.
 
 use std::io::{self, Write};
@@ -27,13 +27,13 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path as LeafPath, Reason, Refusal, Text};
 
-use super::{Storage, TIMEOUT, copied, kept_options, refused};
+use super::{OPERATED, Storage, copied, kept_options, refused};
 use crate::bound::DIRECTORY;
 use crate::command::{Ran, digits, drawn, options_alone};
 use crate::describe::told::described;
 use crate::serve::settings::{Reading, Settings};
 use crate::serve::{Backed, Files as _, Stored, SystemFiles, settled};
-use crate::{Command, Error, Tree, Uncopied, answer};
+use crate::{Command, Error, Tree, Uncopied, World, answer};
 
 /// The leaf's path.
 const PATH: &str = "backup";
@@ -64,7 +64,7 @@ pub(crate) fn command() -> Result<Command, Error> {
             "munus {PATH} --to <to> [--config <config>] [--mode <mode>] [--data <data>]"
         ))?,
         Effect::Read,
-        TIMEOUT,
+        OPERATED,
     );
     leaf.parameters = serde_json::from_value(options())?;
     leaf.result = serde_json::from_value(result())?;
@@ -275,12 +275,15 @@ impl<W: Write> Write for Counted<W> {
 
 /// A file of the backup's own beside the copy's path, that the copy is written to before it is
 /// linked there: under a name drawn at random, so that no two backups share one. Its name is
-/// removed when it is dropped, whatever came of it.
+/// removed when it is dropped, whatever came of it, and by the leaf's time limit where that ends
+/// the leaf first.
 struct Draft {
     /// The draft's path.
     path: PathBuf,
     /// The draft's file, as it is written.
     counted: Counted,
+    /// The world the leaf runs in, which holds the draft until it is dropped.
+    world: World,
 }
 
 impl Draft {
@@ -302,13 +305,19 @@ impl Draft {
         let file = SystemFiles
             .make_draft(&path)
             .map_err(|failed| unwritten(&failed))?;
+        let world = tree.world().clone();
+        world.drafting(&path);
         let counted = Counted {
             file,
             bytes: 0,
             hash: hmac_sha256::Hash::new(),
             failed: None,
         };
-        Ok(Self { path, counted })
+        Ok(Self {
+            path,
+            counted,
+            world,
+        })
     }
 
     /// Links the draft, written whole and flushed, at `to`, which then holds the copy, and has
@@ -343,6 +352,7 @@ impl Drop for Draft {
     /// Removes the draft's name; a copy linked from it keeps its own.
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
+        self.world.drafted(&self.path);
     }
 }
 
