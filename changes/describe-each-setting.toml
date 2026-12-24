@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus describe", "description.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)", "docs/settings.md", "log"]
+text = "`munus describe setting <key>` explains each setting of a server as one entry: what it takes, what it says, its default and production's, its variable and its option on the line, each the column of `docs/settings.md` that the same table writes, the three a setting may lack left out where it does; it offers `munus config show` next, and `describe event` offers each setting an event's meaning names. `description.v1` gains the key `setting`, which a reader of an older version keeps as one it does not know, and `munus-wire` gains `SettingEntry`. `bell.refused` also tells of a workload token that no header can carry."
