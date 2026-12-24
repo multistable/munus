@@ -48,10 +48,10 @@ use tokio_postgres::types::Type;
 
 use self::rows::Filled;
 use crate::Postgres;
-use crate::commit::{BEGIN, lock_wait, rolled_back};
+use crate::commit::{BEGIN, rolled_back};
 use crate::fault::{column, fault, text};
 use crate::flight::{Answer, Open, Parameters, Sent, all};
-use crate::handle::{Held, ends};
+use crate::handle::{Held, ends, lock_wait};
 
 /// The opening of a backup's bytes, and the number of its format: the export's records, under
 /// the store's own opening.

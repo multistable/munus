@@ -8,8 +8,8 @@ use store::kept::export::{Kind, Record};
 use store::records::Field;
 
 use super::{Put, READING, heads, stands};
-use crate::commit::{BEGIN, lock_wait};
-use crate::handle::WAITING;
+use crate::commit::BEGIN;
+use crate::handle::{WAITING, lock_wait};
 
 /// An import into a store that holds a ledger is refused before its era, and a restore or an
 /// import at an era not after the store's is refused.

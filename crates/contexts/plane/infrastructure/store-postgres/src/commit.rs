@@ -42,24 +42,12 @@ use self::turned::Key;
 use crate::Postgres;
 use crate::fault::fault;
 use crate::flight::{Open, Parameters};
-use crate::handle::Held;
+use crate::handle::{Held, lock_wait};
 
 mod carried;
 mod looked;
 mod turned;
 mod written;
-
-/// How long a statement of the store's waits for a lock, ten seconds: fixed text, no value in it,
-/// said here alone so that every place that sets it takes it from one text, each transaction the
-/// store opens for itself (`SET LOCAL`), and the session of a place opened at the database's own
-/// address (`SET`, [`crate::Schema::direct`]).
-macro_rules! lock_wait {
-    () => {
-        "lock_timeout = '10s'"
-    };
-}
-
-pub(crate) use lock_wait;
 
 /// The opening of a commit's transaction, with how long a statement waits for a lock
 /// ([`lock_wait`]). A restore and an import open theirs so too.

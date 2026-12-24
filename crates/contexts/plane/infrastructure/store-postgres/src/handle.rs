@@ -69,7 +69,6 @@ pub(crate) use held::{Connected, Held, ends};
 
 use tls::{Transport, untrusted};
 
-use crate::commit::lock_wait;
 use crate::fault::{column, fault};
 use crate::migration::{version, written};
 use crate::unopened::{Settings, Unopened, opened, settled};
@@ -99,6 +98,18 @@ pub(crate) const HELD: &str = "SELECT
 
 /// The schema's version, as its table keeps it.
 pub(crate) const READ_VERSION: &str = "SELECT version FROM {s}.version";
+
+/// How long a statement of the store's waits for a lock, ten seconds: fixed text, no value in it,
+/// said here alone so that every place that sets it takes it from one text, each transaction the
+/// store opens for itself (`SET LOCAL`), and the session of a place opened at the database's own
+/// address (`SET`, [`crate::Schema::direct`]).
+macro_rules! lock_wait {
+    () => {
+        "lock_timeout = '10s'"
+    };
+}
+
+pub(crate) use lock_wait;
 
 /// How a place reaches the database.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
