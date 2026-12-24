@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The form each of the kernel's keys is kept in, as text in a column: a space, an author, a
 //! party, a seat, a region, a region's role, the word an item is served under, a signal, a
-//! refusal's rule and a measure's group; the
-//! numbers of the kernel, as a store's integer holds them, each below 2^63; and the counts of
-//! refusals read back, summed by code.
+//! refusal's rule and a measure's group; and the
+//! numbers of the kernel, as a store's integer holds them, each below 2^63.
 //!
 //! Each text is written as its length in bytes, a colon and the text, so that no text can run
 //! into the next; a member of a sum is its word with its fields in brackets; a list is its count,
@@ -15,8 +14,6 @@
 //! or the plane: the same principal at the same seat in another capacity, or under another chain
 //! of holds, is the same author of an id (§9, clause 3). A selection is kept as how many seats it
 //! holds and its digest, which freezes the seats (§2, §4.7), and not as the seats themselves.
-
-use std::collections::BTreeMap;
 
 use crate::Error;
 use kernel::shape::ledger::{Grouped, Name, Signal, Space};
@@ -226,22 +223,6 @@ pub fn number(number: u64) -> Result<i64, Error> {
 /// [`Error::Unreadable`] when the integer is below zero, which no number of the kernel is.
 pub fn natural(kept: i64) -> Result<u64, Error> {
     u64::try_from(kept).map_err(|_| Error::Unreadable)
-}
-
-/// Returns the counts of refusals `counts` holds, each a code with its count by one rule and one
-/// author, summed by code as [`crate::Beside::refusals`] answers them, in the order of the codes' bytes; a sum past what a `u64` holds is held
-/// at its most.
-#[must_use]
-pub fn summed(counts: impl IntoIterator<Item = (String, u64)>) -> Vec<(Name, u64)> {
-    let mut by_code = BTreeMap::new();
-    for (code, count) in counts {
-        let sum: &mut u64 = by_code.entry(code).or_default();
-        *sum = sum.saturating_add(count);
-    }
-    by_code
-        .into_iter()
-        .map(|(code, sum)| (Name(code), sum))
-        .collect()
 }
 
 /// Returns the form a scope is kept in.

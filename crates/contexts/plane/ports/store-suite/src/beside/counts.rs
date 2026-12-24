@@ -166,19 +166,19 @@ where
 /// A space that counted none reads none. In `a`, `not_found` is counted once, then `full` four
 /// times, by `p` under `places` twice, by `q` under no rule and by `p` at another seat, then
 /// `burst` once; in `b`, `full` once. Then `a` reads `burst` 1, `full` 4 and `not_found` 1, `b`
-/// reads `full` 1 alone, a space that counted none still reads none, and the head reads as it
-/// was.
+/// reads `full` 1 alone, a space that counted none still reads none, `a` read again reads as it
+/// first did, and the head reads as it was.
 ///
 /// # Errors
 ///
 /// [`Broken`] when the store does not hold it.
-pub async fn the_counts_of_a_space_are_read_back_by_code<F: Factory>(
+pub async fn the_refusals_of_a_space_are_read_back_by_code<F: Factory>(
     factory: &F,
 ) -> Result<Ran, Broken>
 where
     F::Opened: Ledger + Beside,
 {
-    let clause = Clause::TheCountsOfASpaceAreReadBackByCode;
+    let clause = Clause::TheRefusalsOfASpaceAreReadBackByCode;
     clause.judged(
         async {
             let (_place, store, a, _) = begun(factory).await?;
@@ -215,6 +215,8 @@ where
             judge::equal("the counts of `b`, by code", &in_b, &vec![code("full", 1)])?;
             let in_c = answered("refusals", read(&none_counted).await)?;
             judge::equal("the counts of `c`, which counted none", &in_c, &Vec::new())?;
+            let again = answered("refusals", read(&a).await)?;
+            judge::equal("the counts of `a`, read again", &again, &in_a)?;
             head_is(&store, &a, at(1, 1)).await?;
             Ok(Ran::Held)
         }

@@ -19,8 +19,9 @@
 //! that without the lock a keep could find the fact unmoved after a step that rested on the value
 //! ended it. With it, the second of the two reads what the first wrote. A count inserts its first
 //! refusal or adds one to it in the statement that returns the count, so that writers at once lose
-//! none and count none twice; the counts are read back by the space's rows, summed by code as the
-//! port sums them. Each number named is held below 2^63 before any statement.
+//! none and count none twice; the counts are read back summed by code in the one statement, where
+//! the sum of `bigint`s is an exact `numeric`, so that one row a code is sent and not every row of
+//! the space. Each number named is held below 2^63 before any statement.
 
 use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
@@ -91,8 +92,10 @@ const COUNT: &str =
     ON CONFLICT (space, code, rule, author) DO UPDATE SET count = refusal.count + 1
     RETURNING count";
 
-/// Each count of refusals a space holds, by its code.
-const REFUSALS: &str = "SELECT code, count FROM {s}.refusal WHERE space = $1";
+/// The counts of refusals a space holds, each code's summed over its rules and authors, held at a
+/// `u64`'s most, as text, since the exact sum is a `numeric`; in the order of the codes' bytes.
+const REFUSALS: &str = "SELECT code, LEAST(SUM(count), 18446744073709551615)::text
+    FROM {s}.refusal WHERE space = $1 GROUP BY code ORDER BY code";
 
 /// Keeps the last time the plane could admit anything, in place of the one before.
 const KEEP_LAST_ABLE: &str = "INSERT INTO {s}.last_able (space, at) VALUES ($1, $2)
@@ -205,11 +208,12 @@ impl Beside for Postgres {
             .await
             .map_err(fault)?;
         drop(client);
-        let counts = rows.iter().map(|row| {
-            let code = text(column(row, 0)?)?;
-            Ok((code, natural(column(row, 1)?)?))
-        });
-        Ok(keys::summed(counts.collect::<Result<Vec<_>, Error>>()?))
+        let sum = |row| {
+            let code = Name(text(column(row, 0)?)?);
+            let sum: String = column(row, 1)?;
+            Ok((code, sum.parse().map_err(|_| Error::Unreadable)?))
+        };
+        rows.iter().map(sum).collect()
     }
 
     async fn keep_last_able(&self, space: &Space, at: Time) -> Result<(), Error> {
