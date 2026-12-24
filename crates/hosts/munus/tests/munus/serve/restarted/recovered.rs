@@ -4,7 +4,10 @@
 //! backup` copies its store, `munus restore` puts the copy back, making or raising the anchor,
 //! and the next start records the restore and serves. And a copy put back over a store served on
 //! after it: the plan says what the restore loses, and the start after it records the restore,
-//! the space at its next generation, past every revision issued.
+//! the space at its next generation, past every revision issued. And the same way back on Postgres,
+//! with what a restore there never says and the role it needs (`postgres`).
+
+mod postgres;
 
 use std::path::Path;
 use std::process::Command;

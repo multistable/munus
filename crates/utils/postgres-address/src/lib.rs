@@ -12,7 +12,7 @@
 //! `password`, since an address is said where a password must not be. Every reader of an address,
 //! the settings' check and the store alike, reads it through [`read`].
 //!
-//! [`Address::written`] writes it again for the driver, each key in lower case, leaving out the
+//! [`Address::place`] says where it names its database ([`Place`]); [`Address::written`] writes it again for the driver, each key in lower case, leaving out the
 //! keys its reader keeps for itself; [`redacted`] writes any text that may be an address with every
 //! credential replaced, for a person to read, whether or not it reads as an address.
 
@@ -20,8 +20,11 @@ use std::fmt;
 
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 
+mod place;
 #[cfg(test)]
 mod tests;
+
+pub use place::Place;
 
 /// The keys an address may name, beside its head's: those the store's driver takes and the store
 /// reads, `sslrootcert` the store's own.

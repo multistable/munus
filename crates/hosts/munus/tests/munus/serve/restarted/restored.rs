@@ -22,11 +22,11 @@ impl Clock for Still {
 
 /// A backup kept in memory, which a restore reads back once.
 #[derive(Default)]
-struct Kept {
+pub(super) struct Kept {
     /// The backup's bytes.
-    bytes: Vec<u8>,
+    pub(super) bytes: Vec<u8>,
     /// Whether a restore read them.
-    read: bool,
+    pub(super) read: bool,
 }
 
 impl Sink for Kept {

@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use super::backing::{Backing, Head};
+use super::backing::{Backing, Head, Stored};
 use super::migrating::Migrating;
 use crate::Error;
 
@@ -115,21 +115,23 @@ pub enum Restored {
     Applied(PutBack),
 }
 
-/// What puts a copy back in place of a data directory's store: the program's composition, as its
-/// world holds it.
+/// What puts a copy back in place of a store, a data directory's or one on Postgres: the program's
+/// composition, as its world holds it.
 pub trait Restoring: Send + Sync {
-    /// Puts back `copy`, the bytes of a backup's copy, in place of the store in `directory`, as
-    /// `asked`, holding the lock of `lock`, the file a start of the directory's settings locks,
-    /// from before it reads the store until it is done.
+    /// Puts back `copy`, the bytes of a backup's copy, in place of the store that `stored` names,
+    /// as `asked`, holding the lock of `lock`, the file a start of the same settings locks in the
+    /// directory of the store or of its anchor, from before it reads the store until it is done.
     ///
     /// # Errors
     ///
-    /// [`Error::Unrestored`] where the copy is no backup this store can put back, or the store or
-    /// its anchor cannot be read or written, or a start holds the lock; [`Error::Ahead`] where a
-    /// later release wrote the store or its anchor; any other [`Error`] for a fault of the program.
+    /// [`Error::Unrestored`] where the copy is no backup this store can put back, or a data
+    /// directory's store or the anchor cannot be read or written, or a start holds the lock;
+    /// [`Error::Database`] where a store on Postgres refuses what the restore needs of it;
+    /// [`Error::Ahead`] where a later release wrote the store or its anchor; any other [`Error`]
+    /// for a fault of the program.
     fn restore(
         &self,
-        directory: &Path,
+        stored: Stored<'_>,
         lock: &Path,
         copy: &[u8],
         asked: Restore<'_>,

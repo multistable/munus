@@ -65,7 +65,7 @@ mod held;
 mod tests;
 pub(crate) mod tls;
 
-pub(crate) use held::{Connected, Held};
+pub(crate) use held::{Connected, Held, ends};
 
 use tls::{Transport, untrusted};
 

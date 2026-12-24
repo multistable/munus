@@ -625,8 +625,8 @@
       "name": "database_refused",
       "code": "generic",
       "answers": "operator",
-      "message": "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",
-      "causes": "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward. A store a later release wrote is refused `store_ahead`.",
+      "message": "The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take.",
+      "causes": "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself, or, for a restore, does not own the store's tables; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward. A store a later release wrote is refused `store_ahead`.",
       "fix": "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
       "details": {
         "cause": "What the store found, in words: the server, its settings, the schema, the user's rights or the password."
@@ -1187,7 +1187,7 @@
       "answers": "operator",
       "message": "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.",
       "causes": "The anchor beside the store, the file `anchor` of the data directory or of `store.data`, was put back from a copy older than the store's last steps, or is another store's. The store's head, which the details give, is past the anchor's highest revision issued or at a generation past the anchor's, so a start on them could issue a revision twice. Nothing of the ledger or the anchor was written.",
-      "fix": "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.",
+      "fix": "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store. After a `munus restore` cut short, plan and apply it again.",
       "details": {
         "space": "The space whose head is past what the anchor holds.",
         "head_generation": "The generation of the space's head in the store, as a whole number.",

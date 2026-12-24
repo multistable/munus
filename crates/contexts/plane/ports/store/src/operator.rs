@@ -12,9 +12,11 @@
 //! it is given: each space's generation then advances by the plane's own entries, committed
 //! as steps (§9, clause 4), the first of them past the anchor's highest revision issued (§1.1).
 //!
-//! When a restore or an import answers any error, nothing is put back and the era does not
-//! begin: the store holds what it held. A supply may cut the bytes at other places than the
-//! sink was given them.
+//! When a restore or an import answers an error, nothing is put back and the era does not
+//! begin: the store holds what it held; but where it answers that it is unavailable because the
+//! store did not answer, the copy may or may not have been put back and the era begun, as a step
+//! may or may not have landed. A supply may cut the bytes at other places than the sink was given
+//! them.
 //!
 //! A backup and an export each hold what takes no revision at the heads they give. A restore puts
 //! back a signal's last value, the last time the plane could admit and a follower's saved cursor
@@ -69,8 +71,9 @@ pub trait Operator {
     /// [`Error::Unreadable`] when the supply holds no backup of this adapter;
     /// [`Error::Incomplete`] when it holds fewer records of a kind than what else it holds says
     /// there were, with the kind, a kind the store it is of did not keep taken as none; what the
-    /// supply answers; [`Error::Unavailable`] when the store does not answer; [`Error::NotBuilt`]
-    /// when the store has not built the call.
+    /// supply answers; [`Error::Unavailable`] when the store does not answer, in which case the
+    /// backup may or may not have been put back and `era` begun; [`Error::NotBuilt`] when the store
+    /// has not built the call.
     fn restore<S: Supply + Send>(
         &self,
         from: &mut S,
@@ -101,7 +104,8 @@ pub trait Operator {
     /// what else it holds says there were, with the kind, a kind the store it is of did not keep
     /// taken as none; [`Error::Unreadable`] when it holds no export, or one whose records do not
     /// fit together; what the supply answers; [`Error::Unavailable`] when the store does not
-    /// answer; [`Error::NotBuilt`] when the store has not built the call.
+    /// answer, in which case the export may or may not have been taken and `era` begun;
+    /// [`Error::NotBuilt`] when the store has not built the call.
     fn import<S: Supply + Send>(
         &self,
         from: &mut S,

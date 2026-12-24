@@ -85,7 +85,7 @@ impl Backing for Copies {
 impl Restoring for Copies {
     fn restore(
         &self,
-        _: &std::path::Path,
+        _: Stored<'_>,
         _: &std::path::Path,
         _: &[u8],
         asked: Restore<'_>,

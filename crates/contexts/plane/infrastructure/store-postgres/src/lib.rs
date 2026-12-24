@@ -66,5 +66,6 @@ mod unopened;
 pub use handle::Postgres;
 pub use handle::connect::{Connect, Password};
 pub use migration::version;
+pub use operator::Stopped;
 pub use schema::{Migration, Schema};
 pub use unopened::Unopened;

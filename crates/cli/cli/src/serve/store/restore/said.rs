@@ -11,22 +11,46 @@ use wire::{NextAction, Outcome, RestorePlace, Text};
 use super::{BEFORE_APPLY, Copied, PATH, UNKNOWN, planned_of};
 use crate::bound::ARGUMENT;
 use crate::command::{Ran, digits};
-use crate::serve::{Head, Planned, PutBack, Raise, Raised};
+use crate::serve::{Head, Planned, PutBack, Raise, Raised, Standing};
 use crate::shell;
 
-/// What the leaf says, of a plan or an apply, of the store at `place` in `directory` and `copy`.
+/// What the leaf says, of a plan or an apply, of the store kept as `kept` says, at `place`, and
+/// `copy`.
 pub(super) struct Said<'a> {
-    /// The data directory, as the settings name it.
-    pub(super) directory: &'a Path,
+    /// Where the settings keep the store, as the result names it.
+    pub(super) kept: Where<'a>,
     /// Where the copy is put back, as the digest names it.
     pub(super) place: &'a RestorePlace,
     /// The copy.
     pub(super) copy: &'a Copied<'a>,
 }
 
+/// Where the settings keep the store, as a result names it: by its data directory, or by the schema
+/// of a store on Postgres.
+#[derive(Clone, Copy)]
+pub(super) enum Where<'a> {
+    /// In this data directory, as the settings name it.
+    Directory(&'a Path),
+    /// On Postgres, in this schema.
+    Postgres(&'a str),
+}
+
+impl Where<'_> {
+    /// Returns whether a plan offers a backup first of `store`, by what it would lose: in a data
+    /// directory where a store stands, and on Postgres, where one always stands, where it holds a
+    /// head.
+    fn loses(self, store: Option<&Standing>) -> bool {
+        match self {
+            Self::Directory(_) => store.is_some(),
+            Self::Postgres(_) => store.is_some_and(|store| !store.heads.is_empty()),
+        }
+    }
+}
+
 impl Said<'_> {
-    /// Returns the plan's result and its next actions: a backup first where a store stands, the
-    /// apply line where every word of it is within the bound, and the leaf's help.
+    /// Returns the plan's result and its next actions: a backup first where the store holds what
+    /// the restore would lose, the apply line where every word of it is within the bound, and the
+    /// leaf's help.
     pub(super) fn planned(&self, args: Map<String, Value>, planned: &Planned) -> Ran {
         let plan = planned_of(self.place, self.copy, planned.store.as_ref())?;
         let digest = plan.digest()?;
@@ -57,7 +81,7 @@ impl Said<'_> {
         }
         restore.insert("digest".to_owned(), Value::from(digest.as_str()));
         let mut next = Vec::new();
-        if planned.store.is_some() {
+        if self.kept.loses(planned.store.as_ref()) {
             next.push(NextAction::new(
                 Text::new("munus backup --help")?,
                 Text::new("Keep a copy of the store as it stands first: the restore replaces it")?,
@@ -97,15 +121,33 @@ impl Said<'_> {
     }
 
     /// Returns the first fields of a plan's or an apply's result, `plan` first, as `asked` gives
-    /// it: then the storage, the data directory and the copy's path.
+    /// it: then the storage, the data directory, or on Postgres the host, the port and the database
+    /// the restore opens and the schema, and the copy's path.
     fn opening(&self, asked: Asked) -> Map<String, Value> {
         let mut restore = Map::new();
         restore.insert("plan".to_owned(), Value::from(asked == Asked::Plan));
-        restore.insert("storage".to_owned(), Value::from("directory"));
-        restore.insert(
-            "data".to_owned(),
-            Value::from(self.directory.to_string_lossy().into_owned()),
-        );
+        match self.kept {
+            Where::Directory(directory) => {
+                restore.insert("storage".to_owned(), Value::from("directory"));
+                let data = directory.to_string_lossy().into_owned();
+                restore.insert("data".to_owned(), Value::from(data));
+            }
+            Where::Postgres(schema) => {
+                restore.insert("storage".to_owned(), Value::from("postgres"));
+                if let RestorePlace::Postgres {
+                    host,
+                    port,
+                    database,
+                    ..
+                } = self.place
+                {
+                    restore.insert("host".to_owned(), Value::from(host.as_str()));
+                    restore.insert("port".to_owned(), Value::from(port.get()));
+                    restore.insert("database".to_owned(), Value::from(database.as_str()));
+                }
+                restore.insert("schema".to_owned(), Value::from(schema));
+            }
+        }
         restore.insert("from".to_owned(), Value::from(self.copy.given));
         restore
     }

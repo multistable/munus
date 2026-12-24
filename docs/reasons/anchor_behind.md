@@ -12,7 +12,7 @@ The anchor beside the store, the file `anchor` of the data directory or of `stor
 
 ## What to do
 
-Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.
+Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store. After a `munus restore` cut short, plan and apply it again.
 
 ## Details
 
