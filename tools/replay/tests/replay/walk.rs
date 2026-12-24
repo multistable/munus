@@ -28,13 +28,16 @@ use serde_json::{Map, Value};
 
 /// The walks recorded from the model, each by its seed, with its text: 60 steps each, under no
 /// guard but repeats.
-pub const WALKS: [(u64, &str); 6] = [
+pub const WALKS: [(u64, &str); 9] = [
     (2, include_str!("vectors/walk-2.jsonl")),
     (10, include_str!("vectors/walk-10.jsonl")),
     (15, include_str!("vectors/walk-15.jsonl")),
     (19, include_str!("vectors/walk-19.jsonl")),
     (33, include_str!("vectors/walk-33.jsonl")),
     (34, include_str!("vectors/walk-34.jsonl")),
+    (90, include_str!("vectors/walk-90.jsonl")),
+    (766, include_str!("vectors/walk-766.jsonl")),
+    (801, include_str!("vectors/walk-801.jsonl")),
 ];
 
 /// The recorded walk of `seed`, read.
@@ -113,7 +116,7 @@ impl Driver for Planted {
             }
             (true | false, _) => space.clone(),
         };
-        let taken = driver::step::<Admit>(asked, input)?;
+        let taken = KernelDriver.step(asked, input)?;
         let Built::Answered((mut after, observed)) = taken else {
             return Ok(taken);
         };

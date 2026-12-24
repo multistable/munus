@@ -76,26 +76,26 @@ fn stray_turn(space: &mut Kernel) {
 /// A turn in the kernel's state that no verdict opened is found at the step that leaves it, by
 /// the fold of the verdicts.
 ///
-/// Scenario: the walk recorded with the seed 15, its state planted after step 9, p4's take of
+/// Scenario: the walk recorded with the seed 15, its state planted after step 8, p4's take of
 /// `agent/k4`, with a turn `u1` that the registration pulled and no verdict carried; a turn is no
 /// fact and no read of the walk shows it (§4.6, §10).
 ///
 /// Expected behavior:
-/// - the walk fails at its line 10, step 9's state: its turns are not the fold of its verdicts
+/// - the walk fails at its line 9, step 8's state: its turns are not the fold of its verdicts
 ///   from the start.
 #[test]
 fn a_turn_no_verdict_opened_is_found_by_the_fold() {
     let found = judged(
-        &mut Checked::<Planted>::new(Planted::state(9, stray_turn), laws::all(), 1),
+        &mut Checked::<Planted>::new(Planted::state(8, stray_turn), laws::all(), 1),
         &recorded(15),
     );
 
     assert_eq!(
         found,
         Replayed::Failed {
-            line: 10,
+            line: 9,
             mismatch: Mismatch {
-                at: "step 9 state".to_owned(),
+                at: "step 8 state".to_owned(),
                 why: "the kernel's state is not the fold of its verdicts from the start: its turns differ".to_owned(),
             },
         }
@@ -115,10 +115,10 @@ fn no_fact(state: &State) -> Result<(), String> {
 /// walk's difference there.
 ///
 /// Scenario: the walk recorded with the seed 15, whose first fact is the hold that p4's take of
-/// `agent/k4` begins at step 9, read against a law that no fact is held.
+/// `agent/k4` begins at step 8, read against a law that no fact is held.
 ///
 /// Expected behavior:
-/// - the walk fails at its line 10, step 9's state, with what the law says, its name first.
+/// - the walk fails at its line 9, step 8's state, with what the law says, its name first.
 #[test]
 fn a_law_the_caller_gives_is_read_after_every_step() {
     let laws = Laws {
@@ -134,9 +134,9 @@ fn a_law_the_caller_gives_is_read_after_every_step() {
     assert_eq!(
         found,
         Replayed::Failed {
-            line: 10,
+            line: 9,
             mismatch: Mismatch {
-                at: "step 9 state".to_owned(),
+                at: "step 8 state".to_owned(),
                 why: "no fact: a fact is held".to_owned(),
             },
         }
@@ -201,23 +201,23 @@ fn every_fact(space: &mut Kernel) {
 /// A step that is no act is read by the laws alone, the fold starting again from the state it
 /// leaves, and a signal that moves what only an entry moves breaks clause 7 at its step.
 ///
-/// Scenario: the first 9 steps of the walk recorded with the seed 15, whose step 9 begins
-/// `@hold1`; then a heartbeat on it as step 10, taken by a driver that keeps the heartbeat's
-/// value and moves nothing else, or by one that drops every hold; then the walk's own step 10,
-/// the owner's `rule` of `review`, as step 11 (§1.3, §9, clause 7).
+/// Scenario: the first 3 steps of the walk recorded with the seed 2, whose step 3, p2's take of
+/// `agent/k2`, begins `@hold1`; then a heartbeat on it as step 4, taken by a driver that keeps the
+/// heartbeat's value and moves nothing else, or by one that drops every hold; then the walk's own
+/// step 4, p3's send, refused `not_holder`, as step 5 (§1.3, §9, clause 7).
 ///
 /// Expected behavior:
-/// - with the heartbeat's value kept, the walk passes its 11 steps, the act after the signal
+/// - with the heartbeat's value kept, the walk passes its 5 steps, the act after the signal
 ///   read against the fold from the state the signal left;
-/// - with every hold dropped, it fails at its line 11, step 10's state, by clause 7.
+/// - with every hold dropped, it fails at its line 5, step 4's state, by clause 7.
 #[test]
 fn a_signal_is_read_by_the_laws_and_one_that_moves_what_an_entry_moves_breaks_clause_7() {
-    let mut vector = recorded(15);
-    vector.steps.truncate(9);
-    let mut heartbeat = vector.steps[8].clone();
-    heartbeat.line = 11;
-    heartbeat.number = 10;
-    heartbeat.input = json!({"do": "signal", "signal": "heartbeat", "by": "p4", "hold": "@hold1"})
+    let mut vector = recorded(2);
+    vector.steps.truncate(3);
+    let mut heartbeat = vector.steps[2].clone();
+    heartbeat.line = 5;
+    heartbeat.number = 4;
+    heartbeat.input = json!({"do": "signal", "signal": "heartbeat", "by": "p2", "hold": "@hold1"})
         .as_object()
         .cloned()
         .unwrap();
@@ -226,10 +226,10 @@ fn a_signal_is_read_by_the_laws_and_one_that_moves_what_an_entry_moves_breaks_cl
         .cloned()
         .unwrap();
     vector.steps.push(heartbeat);
-    let mut rule = recorded(15).steps[9].clone();
-    rule.line = 12;
-    rule.number = 11;
-    vector.steps.push(rule);
+    let mut send = recorded(2).steps[3].clone();
+    send.line = 6;
+    send.number = 5;
+    vector.steps.push(send);
 
     let kept = judged(
         &mut Checked::<Signals>::new(
@@ -246,13 +246,13 @@ fn a_signal_is_read_by_the_laws_and_one_that_moves_what_an_entry_moves_breaks_cl
         &vector,
     );
 
-    assert_eq!(kept, Replayed::Passed { steps: 11 });
+    assert_eq!(kept, Replayed::Passed { steps: 5 });
     assert_eq!(
         dropped,
         Replayed::Failed {
-            line: 11,
+            line: 5,
             mismatch: Mismatch {
-                at: "step 10 state".to_owned(),
+                at: "step 4 state".to_owned(),
                 why: "clause 7: a signal moved what only an entry moves".to_owned(),
             },
         }
