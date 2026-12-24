@@ -6,12 +6,12 @@
 //! principal must be the space's owner, as `register` finds one. An agent never declares a role: its fixes say
 //! to tell the person who runs munus.
 //!
-//! The act's retry is kept before its first attempt, as every act's is ([`super::super::act`]): in a file
-//! of the owner's own, at its principal among the owners' files of the state directory, apart from
-//! every agent's session, so that none sits where it is kept; the file lives only while the act is
-//! unsure. A lost answer names `munus again <id> --owner <owner>` as what follows, and the same
-//! line run again sends that retry again. `redrive` made as the owner shares both: how the act is
-//! made and kept ([`as_owner`]), and that line ([`answered_as_owner`]).
+//! The act's retry is kept before its first attempt, as every act's is ([`super::super::act`]): in
+//! a file of the owner's own, at its principal among the owners' files of the state directory,
+//! apart from every agent's session, so that none sits where it is kept; the file lives only while
+//! the act is unsure. A lost answer names `munus again <id> --owner <owner>` as what follows, and
+//! the same line run again sends that retry again. `redrive` made as the owner shares both: how the
+//! act is made and kept ([`as_owner`]), and that line ([`answered_as_owner`]).
 
 use std::num::NonZeroU32;
 use std::path::Path as FilePath;

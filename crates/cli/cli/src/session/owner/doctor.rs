@@ -4,9 +4,11 @@
 //!
 //! It reaches the server as `rule` does, as the space's owner, `--owner`: a development server by
 //! `--data`, its token read from the folder, or a served munus by its URL with the profile's
-//! credential. It makes two calls, both reads: whether the server is ready, once, and the space's
-//! health. It never opens a store, served or not. Where the checks ran, it answers `ok: true`, and
-//! `healthy` says whether each holds: an unhealthy space is an answer, not a refusal.
+//! credential. It makes at most three calls, all reads, as its declared time counts them: whether
+//! the server is ready, once; the space's health, once; and that read again with a renewed
+//! credential where a served munus did not take the first. It never opens a store, served or not.
+//! Where the checks ran, it answers `ok: true`, and `healthy` says whether each holds: an unhealthy
+//! space is an answer, not a refusal.
 //!
 //! A check fails, or waits on another and is unread, as follows. A profile that does not read
 //! leaves every other check waiting on it. No answer from the server leaves every check after it
