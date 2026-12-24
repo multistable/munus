@@ -2,7 +2,7 @@
 //! The command tree: each leaf as its description declares it, with how its words become arguments and how it runs.
 
 use serde_json::{Map, Value};
-use wire::{Leaf, LeafError, NextAction, Outcome, Reason, Refusal, SettingEntry, Text};
+use wire::{Leaf, LeafError, NextAction, Outcome, Reason, Refusal, SettingEntry, SkillEntry, Text};
 
 use crate::Error;
 
@@ -314,11 +314,12 @@ pub struct Tree {
     commands: Vec<Command>,
     world: World,
     settings: Vec<SettingEntry>,
+    skills: Vec<SkillEntry>,
 }
 
 impl Tree {
     /// Returns the tree of `commands`, in the order `describe` lists them. It describes no
-    /// setting: [`Tree::describing`] adds them.
+    /// setting and carries no skill: [`Tree::describing`] and [`Tree::carrying`] add them.
     ///
     /// # Examples
     ///
@@ -335,8 +336,8 @@ impl Tree {
         Self::in_world(commands, World::none())
     }
 
-    /// Returns the tree of `commands` whose leaves run in `world`. It describes no setting:
-    /// [`Tree::describing`] adds them.
+    /// Returns the tree of `commands` whose leaves run in `world`. It describes no setting and
+    /// carries no skill: [`Tree::describing`] and [`Tree::carrying`] add them.
     ///
     /// # Examples
     ///
@@ -353,6 +354,7 @@ impl Tree {
             commands,
             world,
             settings: Vec::new(),
+            skills: Vec::new(),
         }
     }
 
@@ -386,6 +388,38 @@ impl Tree {
     #[must_use]
     pub fn settings(&self) -> &[SettingEntry] {
         &self.settings
+    }
+
+    /// Returns the tree that carries `skills`, each a skill for agents that operate its leaves:
+    /// what `describe skill <name>` answers, and what `describe` lists beside the leaves.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use wire::{SkillEntry, Text};
+    ///
+    /// let skill = SkillEntry::new(Text::new("a-skill")?, Text::new("Does a thing.")?, Text::new("text")?);
+    /// let tree = munus_cli::Tree::new(Vec::new()).carrying(vec![skill]);
+    /// assert_eq!(tree.skills()[0].name(), "a-skill");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn carrying(self, skills: Vec<SkillEntry>) -> Self {
+        Self { skills, ..self }
+    }
+
+    /// Returns each skill the tree carries, in its folders' order: none for a tree that carries
+    /// none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(munus_cli::tree()?.skills().iter().any(|skill| skill.name() == "operating-munus"));
+    /// # Ok::<(), munus_cli::Error>(())
+    /// ```
+    #[must_use]
+    pub fn skills(&self) -> &[SkillEntry] {
+        &self.skills
     }
 
     /// Returns the world the tree's leaves run in.

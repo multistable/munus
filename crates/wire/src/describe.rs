@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `describe` returns: a leaf, the tree, a word, a reason, a code, an event of the log, a
-//! server's setting or a name an output holds.
+//! server's setting, a name an output holds or a skill the program carries.
 
 mod entry;
 mod event;
@@ -8,6 +8,7 @@ mod leaf;
 mod level;
 mod output;
 mod setting;
+mod skill;
 
 pub use entry::{CodeEntry, ReasonEntry};
 pub use event::EventEntry;
@@ -15,6 +16,7 @@ pub use leaf::{Effect, Leaf, LeafError};
 pub use level::Level;
 pub use output::{OutputEntry, OutputPlace, Placed};
 pub use setting::SettingEntry;
+pub use skill::{SkillEntry, TreeSkill};
 
 use std::borrow::Cow;
 use std::fmt;
@@ -30,10 +32,10 @@ use crate::{Path, Section, Text, Unknown};
 
 /// What `describe` returns, and what `<path> --help` prints as `describe <path>` does: one object whose one key names what it describes.
 ///
-/// A later version may describe a ninth kind of thing: a reader keeps it as
+/// A later version may describe a tenth kind of thing: a reader keeps it as
 /// [`Description::Unknown`], with its key and its value as they came. Only a
 /// description's read makes that key, an [`Unknown<Description>`], and it
-/// names none of the eight.
+/// names none of the nine.
 ///
 /// A description written alone is not held to the depth that a reader reads,
 /// as an output is by [`Output::new`](crate::Output::new): a leaf's schemas
@@ -73,6 +75,8 @@ pub enum Description {
     Setting(SettingEntry),
     /// A name an output holds, with each place it stands and what it means there.
     Output(OutputEntry),
+    /// A skill the program carries, with its text.
+    Skill(SkillEntry),
     /// What a later version describes and this one does not know: its key, and its value as it came.
     Unknown(Unknown<Self>, Value),
 }
@@ -105,8 +109,10 @@ impl Description {
     pub const SETTING: &'static str = "setting";
     /// The key of an output's entry.
     pub const OUTPUT: &'static str = "output";
+    /// The key of a skill's entry.
+    pub const SKILL: &'static str = "skill";
     /// Every key that this version describes, in the order of the sum.
-    pub const KEYS: [&'static str; 8] = [
+    pub const KEYS: [&'static str; 9] = [
         Self::LEAF,
         Self::TREE,
         Self::WORD,
@@ -115,6 +121,7 @@ impl Description {
         Self::EVENT,
         Self::SETTING,
         Self::OUTPUT,
+        Self::SKILL,
     ];
 
     /// Returns the key that names what the description describes: one of [`Description::KEYS`], or the key of a thing this version does not know, as it came.
@@ -129,12 +136,14 @@ impl Description {
             Self::Event(_) => Self::EVENT,
             Self::Setting(_) => Self::SETTING,
             Self::Output(_) => Self::OUTPUT,
+            Self::Skill(_) => Self::SKILL,
             Self::Unknown(key, _) => key.as_str(),
         }
     }
 }
 
-/// Every leaf at or under a path of the tree, the root included.
+/// Every leaf at or under a path of the tree, the root included, and, for the whole tree, each
+/// skill the program carries.
 ///
 /// # Examples
 ///
@@ -143,6 +152,7 @@ impl Description {
 ///
 /// let tree = Tree::new(vec![TreeEntry::new(Path::new("describe")?, Text::new("Describes a name.")?)]);
 /// assert_eq!(tree.leaves[0].path.as_str(), "describe");
+/// assert!(tree.skills.is_empty());
 /// # Ok::<(), munus_wire::Error>(())
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -150,6 +160,9 @@ impl Description {
 pub struct Tree {
     /// Each leaf, with its path and its description.
     pub leaves: Vec<TreeEntry>,
+    /// Each skill the program carries, with its name and its description, which `describe skill <name>` gives whole: on the whole tree, never on the leaves under a path. Absent where there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<TreeSkill>,
 }
 
 /// How a tree's fields are read.
@@ -159,6 +172,9 @@ struct TreeFields {
     /// Each leaf, from a list.
     #[serde(deserialize_with = "expect::list")]
     leaves: Vec<TreeEntry>,
+    /// Each skill, from a list, where the tree lists any.
+    #[serde(default, deserialize_with = "expect::list")]
+    skills: Vec<TreeSkill>,
 }
 
 expect::own_object!(Tree, fields TreeFields, "a tree, which is a JSON object");
@@ -173,7 +189,27 @@ impl Tree {
     /// ```
     #[must_use]
     pub const fn new(leaves: Vec<TreeEntry>) -> Self {
-        Self { leaves }
+        Self {
+            leaves,
+            skills: Vec::new(),
+        }
+    }
+
+    /// Returns the tree that lists `skills` beside its leaves.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{SkillEntry, Text, Tree};
+    ///
+    /// let skill = SkillEntry::new(Text::new("operating-munus")?, Text::new("Operate munus.")?, Text::new("text")?);
+    /// let tree = Tree::new(Vec::new()).listing(vec![skill.listed()]);
+    /// assert_eq!(tree.skills[0].name.as_str(), "operating-munus");
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    #[must_use]
+    pub fn listing(self, skills: Vec<TreeSkill>) -> Self {
+        Self { skills, ..self }
     }
 }
 
@@ -300,6 +336,7 @@ impl Serialize for Description {
             Self::Event(event) => map.serialize_entry(Self::EVENT, event)?,
             Self::Setting(setting) => map.serialize_entry(Self::SETTING, setting)?,
             Self::Output(output) => map.serialize_entry(Self::OUTPUT, output)?,
+            Self::Skill(skill) => map.serialize_entry(Self::SKILL, skill)?,
             Self::Unknown(name, value) => map.serialize_entry(name, value)?,
         }
         map.end()
@@ -334,6 +371,7 @@ impl<'de> Visitor<'de> for Described {
                 Description::EVENT => Description::Event(access.next_value()?),
                 Description::SETTING => Description::Setting(access.next_value()?),
                 Description::OUTPUT => Description::Output(access.next_value()?),
+                Description::SKILL => Description::Skill(access.next_value()?),
                 _ => {
                     let name = Unknown::read(key).map_err(A::Error::custom)?;
                     Description::Unknown(name, access.next_value()?)
@@ -358,6 +396,7 @@ impl JsonSchema for Description {
             generator.subschema_for::<EventEntry>(),
             generator.subschema_for::<SettingEntry>(),
             generator.subschema_for::<OutputEntry>(),
+            generator.subschema_for::<SkillEntry>(),
         ];
         crate::open::keyed_schema(
             "What `describe` returns: one object whose one key names what it describes.",

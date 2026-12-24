@@ -2,11 +2,11 @@
 //! The leaf `describe`: everything a reader meets, each as the wire's
 //! description gives it.
 //!
-//! With no name it gives the tree. A name is answered with the first thing it
+//! With no name it gives the tree, with each skill the program carries. A name is answered with the first thing it
 //! names, in the order `Kind::ANSWERED` declares. When the name names
 //! more than one thing, the next actions give the literal command for each
 //! other one, and a first word that is the key of a description (`leaf`,
-//! `tree`, `word`, `reason`, `code`, `event`, `setting`, `output`) says which is meant:
+//! `tree`, `word`, `reason`, `code`, `event`, `setting`, `output`, `skill`) says which is meant:
 //! `describe word grant`. A name that names nothing is refused
 //! `unknown_name`, with the names near it as next actions, or, where none is
 //! near, the listing of the tree, `munus describe`. A name holds at most
@@ -17,6 +17,7 @@ pub mod events;
 mod kind;
 mod lookup;
 mod output;
+pub(crate) mod skills;
 pub(crate) mod told;
 
 use std::num::NonZeroU32;
@@ -25,7 +26,8 @@ use kind::Kind;
 use lookup::{listing, lookup, nearest_names};
 use serde_json::{Map, Value, json};
 use wire::{
-    Description, Effect, Leaf, NextAction, Outcome, Path, Reason, Refusal, Text, TreeEntry,
+    Description, Effect, Leaf, NextAction, Outcome, Path, Reason, Refusal, SkillEntry, Text,
+    TreeEntry,
 };
 
 use crate::bound::ARGUMENT;
@@ -50,7 +52,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting or a name an output holds.",
+            "Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting, a name an output holds or a skill.",
         )?,
         Text::new("munus describe [<key>] [<name>]")?,
         Effect::Read,
@@ -64,7 +66,7 @@ pub(crate) fn command() -> Result<Command, Error> {
                 "enum": Description::KEYS
             },
             "name": {
-                "description": "A path of the tree, a reason, a code, a word, an event of the log, a setting or a name an output holds; its words may be given apart.",
+                "description": "A path of the tree, a reason, a code, a word, an event of the log, a setting, a name an output holds or a skill; its words may be given apart.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": ARGUMENT
@@ -137,7 +139,9 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
                     command.leaf().description.clone(),
                 )
             });
-            let description = Description::Tree(wire::Tree::new(entries.collect()));
+            let skills = tree.skills().iter().map(SkillEntry::listed).collect();
+            let listed = wire::Tree::new(entries.collect()).listing(skills);
+            let description = Description::Tree(listed);
             success(args, &description, each_leaf(tree)?)
         }
         (Some(Kind::Tree), Some(path)) => subtree(tree, args, &path),

@@ -20,7 +20,7 @@ const ELSEWHERE: &str = "walk";
 
 /// The reasons the line's reader refuses a line for, before it reads anything else, so that a
 /// line refused for one answers alike in every shell.
-const MISREAD: [Reason; 5] = [
+pub(super) const MISREAD: [Reason; 5] = [
     Reason::UnknownCommand,
     Reason::UnknownOption,
     Reason::MissingOption,
