@@ -116,7 +116,7 @@ Level `info`. What tells the log what lands failed, and goes on from its last li
 
 ## `bell.refused`
 
-Level `error`. A bell the server never sent, refused before it left: an address that `doors.allow` does not allow, plain HTTP to an address it does not name, a URL or a certificate the server cannot take, or the workload token's file, which `doors.token` names, unreadable. The line's `note` names the case and the door: allow the address in `doors.allow`, make the file `doors.token` names readable, or mend the registration's door.
+Level `error`. A bell the server never sent, refused before it left: an address that `doors.allow` does not allow, plain HTTP to an address it does not name, a URL or a certificate the server cannot take, or the workload token's file, which `doors.token` names, unreadable or holding a token that no header can carry. The line's `note` names the case and the door: allow the address in `doors.allow`, make the file `doors.token` names readable, holding a token a header can carry, or mend the registration's door.
 
 | Field | What it says |
 |---|---|
@@ -141,7 +141,7 @@ Level `info`. A bell got no reply: an answer that is none, none in time, or a be
 
 ## `wake.refused`
 
-Level `error`. A wake's call the server never sent, refused before it left as `bell.refused` tells of a bell. The line's `note` names the case and the door: allow the address in `doors.allow`, make the file `doors.token` names readable, or mend the registration's door.
+Level `error`. A wake's call the server never sent, refused before it left as `bell.refused` tells of a bell. The line's `note` names the case and the door: allow the address in `doors.allow`, make the file `doors.token` names readable, holding a token a header can carry, or mend the registration's door.
 
 | Field | What it says |
 |---|---|
