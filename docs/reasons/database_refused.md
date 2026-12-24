@@ -1,6 +1,6 @@
 # database_refused
 
-The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take.
+The store's database refuses what the start, the migration, the backup or the restore needs of it, or holds what the store does not take.
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 

@@ -2,7 +2,9 @@
 //! A store on Postgres, as a start serves it and `munus migrate` migrates it: how to connect, from
 //! the settings the start names; the place opened at the store's version alone, with a pooled
 //! handle for the machine and a handle for the courier's loop; a migration, or its plan, through
-//! the address for migrations; and what the store refused, as the program's refusals say it:
+//! the address for migrations; the operator's calls, a backup through `store.url` and a restore
+//! through the address for migrations, each waiting for its answers as long as its command may
+//! take ([`operated`]); and what the store refused, as the program's refusals say it:
 //! `store_untrusted` for its TLS, `schema_unmigrated` for a schema `munus migrate` has not made or
 //! moved, `unavailable` for a migration that waited past its bound on another's lock, which the
 //! same migration made again may pass, and `database_refused` for the rest.
@@ -14,7 +16,7 @@ use std::num::NonZeroUsize;
 use std::path::Path;
 use std::time::Duration;
 
-use cli::serve::{Asked, Migrated, Moved, PASSWORD, Password as Given, Postgres};
+use cli::serve::{Asked, Migrated, Moved, OPERATED, PASSWORD, Password as Given, Postgres};
 use cli::{Ahead, AheadOf, Database, Error, Unstarted};
 use kernel::shape::ledger::{Revision, Space};
 use store::{Anchor, Ledger};
@@ -60,7 +62,7 @@ fn connect(postgres: &Postgres, url: &str) -> Result<Connect, Error> {
 /// [`Error::Database`] where the store refused, as [`refused`] says it; [`Error::Unstarted`] with
 /// [`Unstarted::Unrun`] outside a runtime, a fault of the program.
 pub async fn served(postgres: &Postgres) -> Result<(Schema, Handle, Handle), Error> {
-    let to = connect(postgres, &postgres.url)?;
+    let to = serving(postgres)?;
     let place = (Schema::served(&to, &postgres.schema).await)
         .map_err(|unopened| refused(&unopened, By::Server))?;
     let unopened = |error: store::Error| {
@@ -73,28 +75,76 @@ pub async fn served(postgres: &Postgres) -> Result<(Schema, Handle, Handle), Err
     Ok((place, store, courier))
 }
 
-/// How long a call of a restore waits for its answer: the plan's read of the whole store, and the
-/// apply's one transaction, on a store a hundred times the size `docs/store.md` measures, with
-/// room to spare.
-const RESTORE: Duration = Duration::from_mins(15);
-
-/// Returns the store on Postgres that `postgres` names, for a restore: opened through its address
-/// for migrations, which names the tables' owner, at the store's version alone, refused as a
-/// start's opening is (`schema_unmigrated` for a schema `munus migrate` has not made or moved),
-/// each call's answer waited for as long as [`RESTORE`].
+/// Returns how a start connects to the store on Postgres that `postgres` names: through
+/// `store.url`, each call's answer waited for as long as the store waits by default, thirty
+/// seconds, past the ten a commit waits on a lock.
 ///
 /// # Errors
 ///
-/// As [`served`] fails.
-pub async fn restoring(postgres: &Postgres) -> Result<Handle, Error> {
-    let to = connect(postgres, &postgres.migrate_url)?.answered(RESTORE);
-    let place = (Schema::served(&to, &postgres.schema).await)
-        .map_err(|unopened| refused(&unopened, By::Server))?;
+/// As [`connect`] fails.
+fn serving(postgres: &Postgres) -> Result<Connect, Error> {
+    connect(postgres, &postgres.url)
+}
+
+/// Returns how long a call of the operator's waits for its answer: as long as the command that
+/// makes it may take, `backup`'s or `restore`'s limit ([`OPERATED`]), which so ends it first: a
+/// backup's read of the whole store, a restore's plan, which reads it so too, and its apply's one
+/// transaction. A wait on another's lock is not held to it, but to the store's own ten seconds.
+fn operated() -> Duration {
+    Duration::from_secs(u64::from(OPERATED.get()))
+}
+
+/// Returns how a backup connects to the store on Postgres that `postgres` names: through
+/// `store.url`, since it only reads, each call's answer waited for as long as [`operated`] says.
+///
+/// # Errors
+///
+/// As [`connect`] fails.
+fn backing(postgres: &Postgres) -> Result<Connect, Error> {
+    Ok(connect(postgres, &postgres.url)?.answered(operated()))
+}
+
+/// Returns how a restore connects to the store on Postgres that `postgres` names: through its
+/// address for migrations, which names the tables' owner and is the database's own, each call's
+/// answer waited for as long as [`operated`] says.
+///
+/// # Errors
+///
+/// As [`connect`] fails.
+fn putting_back(postgres: &Postgres) -> Result<Connect, Error> {
+    Ok(connect(postgres, &postgres.migrate_url)?.answered(operated()))
+}
+
+/// Returns a handle on `place`, a store on Postgres opened for one of the operator's calls at the
+/// store's version alone, or its refusal as a start's opening is refused (`schema_unmigrated` for
+/// a schema `munus migrate` has not made or moved).
+async fn operating(place: Result<Schema, Unopened>) -> Result<Handle, Error> {
+    let place = place.map_err(|unopened| refused(&unopened, By::Server))?;
     place.open().await.map_err(|error| {
         Error::Database(Database::Refused(format!(
             "a connection to the store was not opened: {error}"
         )))
     })
+}
+
+/// Returns the store on Postgres that `postgres` names, for a backup ([`backing`]).
+///
+/// # Errors
+///
+/// As [`served`] fails.
+pub async fn backed(postgres: &Postgres) -> Result<Handle, Error> {
+    operating(Schema::served(&backing(postgres)?, &postgres.schema).await).await
+}
+
+/// Returns the store on Postgres that `postgres` names, for a restore ([`putting_back`]): opened
+/// at the database's own address, so that each of its statements waits for a lock as a commit
+/// does, whether a transaction holds it or not.
+///
+/// # Errors
+///
+/// As [`served`] fails.
+pub async fn restoring(postgres: &Postgres) -> Result<Handle, Error> {
+    operating(Schema::direct(&putting_back(postgres)?, &postgres.schema).await).await
 }
 
 /// Returns whether the store `store` has served the space `space`: whether its ledger holds an
@@ -299,3 +349,6 @@ fn marked(
         })),
     }
 }
+
+#[cfg(test)]
+mod tests;

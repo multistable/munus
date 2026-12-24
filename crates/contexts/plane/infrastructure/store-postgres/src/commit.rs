@@ -42,17 +42,19 @@ use self::turned::Key;
 use crate::Postgres;
 use crate::fault::fault;
 use crate::flight::{Open, Parameters};
-use crate::handle::Held;
+use crate::handle::{Held, lock_wait};
 
 mod carried;
 mod looked;
 mod turned;
 mod written;
 
-/// The opening of a commit's transaction, with how long a statement waits for a lock: fixed text,
-/// no value in it. A restore and an import open theirs so too.
-pub(crate) const BEGIN: &str =
-    "BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '10s'";
+/// The opening of a commit's transaction, with how long a statement waits for a lock
+/// ([`lock_wait`]). A restore and an import open theirs so too.
+pub(crate) const BEGIN: &str = concat!(
+    "BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL ",
+    lock_wait!()
+);
 
 /// Takes, until the transaction ends, the lock keyed by each fact named in a space of the schema
 /// named, `$1` to `$3`: a key of the server's hash of the schema's name, the space and the fact,

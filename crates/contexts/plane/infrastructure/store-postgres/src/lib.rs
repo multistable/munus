@@ -18,7 +18,10 @@
 //! the length of a call, and opens a fresh one at the call after one that found it closed. A call's
 //! statements go to the server in flights, sent one after another and answered together; each is
 //! the driver's typed call on the unnamed statement, so no statement is prepared and no setting of
-//! the session is taken, and a transaction pooler may stand between the store and the server. No
+//! the session is taken, and a transaction pooler may stand between the store and the server; but
+//! by a place opened at the database's own address ([`Schema::direct`], what `munus restore` opens
+//! through `store.migrate_url`, which the settings hold to that address), whose sessions wait for a
+//! lock as a commit does, where no pooler can carry the setting to another's session. No
 //! lock of the session and no `LISTEN` is taken, but by a migration, on its own connection; a step
 //! and a keep over a value take a lock of their transaction's keyed by a fact, which ends with it.
 //! A place connects over TLS where its address names `sslmode=verify-full`, the server verified

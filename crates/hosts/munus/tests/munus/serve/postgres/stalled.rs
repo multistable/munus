@@ -3,15 +3,19 @@
 //! lock past its bound: a relay of the tests' own in front of their Postgres carries each
 //! connection until the client sends a given text, then answers that connection nothing more, or
 //! answers that statement in the server's place and carries what follows. Through it, a start
-//! whose server stops answering at the user's rights is refused within `store.timeout`, and a
-//! migration that waited past its bound for another's lock says so, and that it changed nothing.
+//! whose server stops answering at the user's rights is refused within `store.timeout`, a
+//! migration that waited past its bound for another's lock says so, and that it changed nothing,
+//! and only a restore sets the store's lock wait for its connections' sessions.
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::channel;
+use std::time::Duration;
 
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{TcpListener, TcpStream};
@@ -19,6 +23,7 @@ use tokio::sync::Mutex;
 
 use super::sql::Database;
 use super::{emptied, folders, migrated, named, refused, settings};
+use crate::serve::missing;
 
 /// What a relay does to a connection once the client sends its text.
 #[derive(Clone, Copy)]
@@ -149,6 +154,40 @@ fn relayed(folder: &Path, data: &Path, database: &Database, schema: &str, port: 
     file.write_all(b"timeout = 1\n").unwrap();
 }
 
+/// Returns what `munus <words>` printed in `folder`, its one line read as JSON, and its exit code,
+/// where it ended within three seconds; none where it did not, once it is killed.
+fn munus_in(folder: &Path, words: &[&str]) -> Option<(Value, Option<i32>)> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_munus"))
+        .args(words)
+        .current_dir(folder)
+        .env_clear()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    // A channel no one sends on paces the looks at the process, a hundredth of a second apart.
+    let (_tell, pace) = channel::<()>();
+    for _ in 0..300 {
+        if let Some(status) = child.try_wait().unwrap() {
+            let mut line = String::new();
+            child
+                .stdout
+                .take()
+                .unwrap()
+                .read_to_string(&mut line)
+                .unwrap();
+            return Some((
+                serde_json::from_str(line.trim_end()).unwrap(),
+                status.code(),
+            ));
+        }
+        let _paced = pace.recv_timeout(Duration::from_millis(10));
+    }
+    let _killed = child.kill();
+    let _waited = child.wait();
+    None
+}
+
 /// A start whose server stops answering at the user's rights is refused within `store.timeout`,
 /// with its one line, as one whose server stops answering at its settings is.
 ///
@@ -232,4 +271,65 @@ fn a_migration_refused_on_another_s_lock_says_so_and_that_it_changed_nothing() {
         json!({ "schema": schema, "waited": "30" })
     );
     assert_eq!(plan["result"]["migrate"]["moved"], json!("made"), "{plan}");
+}
+
+/// Only a restore sets the store's lock wait for the whole session of each connection it opens,
+/// and a backup through the same address sets nothing of a session.
+///
+/// Scenario: a migrated schema; development settings of the store on Postgres through a relay
+/// that answers a connection nothing more once it sends `SET lock_timeout = '10s'`, a text that a
+/// transaction's `SET LOCAL lock_timeout` does not hold, with `store.timeout` one second and no
+/// `store.migrate_url`, so that both commands open through `store.url`; `munus backup` to a
+/// file, then `munus restore --plan` from it.
+///
+/// Expected behavior:
+/// - the backup ends within the three seconds the test waits for it, exiting 0, the file it wrote
+///   holding as many bytes as it says;
+/// - the plan ends within the three seconds too, exiting 1 with one line, refused
+///   `database_refused`, its cause that the store did not answer.
+#[test]
+fn only_a_restore_sets_the_lock_wait_of_its_sessions_and_a_backup_through_the_same_address_sets_none()
+ {
+    let database = Database::tests();
+    let schema = named("session");
+    emptied(&database, &schema);
+    let (folder, data) = folders("session");
+    let direct = database.address(&database.user, "");
+    settings(&folder, &data, (&direct, &schema, None), "");
+    assert_eq!(migrated(&folder, &[]).0, Some(0));
+    let port = relay(&database.at, b"SET lock_timeout = '10s'", Then::Hangs);
+    relayed(&folder, &data, &database, &schema, port);
+    let copy = missing(&named("session.copy"));
+    let copied = copy.to_str().unwrap();
+
+    let backup = munus_in(
+        &folder,
+        &["backup", "--config", "munus.toml", "--to", copied],
+    );
+    let words = [
+        "restore",
+        "--config",
+        "munus.toml",
+        "--from",
+        copied,
+        "--plan",
+    ];
+    let planning = munus_in(&folder, &words);
+
+    let (backed, code) = backup.expect("the backup did not end within three seconds");
+    assert_eq!(code, Some(0), "{backed}");
+    let length = std::fs::metadata(&copy).unwrap().len();
+    assert_eq!(
+        backed["result"]["backup"]["bytes"],
+        json!(length),
+        "{backed}"
+    );
+    let (plan, planned) = planning.expect("the plan did not end within three seconds");
+    assert_eq!(
+        (planned, &plan["error"]["reason"]),
+        (Some(1), &json!("database_refused")),
+        "{plan}"
+    );
+    let cause = plan["error"]["details"]["cause"].as_str().unwrap();
+    assert!(cause.contains("did not answer"), "{cause}");
 }
