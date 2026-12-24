@@ -19,14 +19,14 @@ Level `info`. The server listens: where a client calls it and how it was started
 | `space` | The one space it serves. |
 | `owner` | The principal that holds the space's `owner` seat. |
 | `storage` | Where it keeps what it serves: `memory`, `directory` or `postgres`. |
-| `data` | The directory that keeps the store, where `storage` is `directory`. |
-| `postgres` | The store on Postgres, where `storage` is `postgres`: its address, as `munus config show` gives it, its schema, its pool and its timeout. |
+| `data` | The directory that keeps the store, where `storage` is `directory`; beside a store on Postgres, the directory that keeps its anchor, as `store.data` names it. |
+| `postgres` | The store on Postgres, where `storage` is `postgres`: its address and the one `munus migrate` uses, each as `munus config show` gives it; under `password_file`, the file `store.password_file` names, or under `password`, `MUNUS_STORE_PASSWORD`, where the password is given in the environment; its schema, its pool and its timeout. |
 | `clock` | What it takes its time from: `system`, or `held`, a clock only a call moves. |
 | `identity` | Who it takes a caller to be: the principal the call states, in development, or the one an issuer's token names, with `oidc`. |
 | `token` | The development credential a session presents, in development alone: the one value of the log that is a credential. |
 | `issuers` | The issuers whose tokens it takes, with `oidc`, their addresses as `munus config show` gives them. |
 | `charter` | The digest of the charter its settings declare, where they declare one. |
-| `next_actions` | In development, the commands that may follow, each written to run as it is: the start of a session at this server, and, where no charter declares its roles, the owner's rule that admits a second key. |
+| `next_actions` | In development, the commands that may follow, each written to run as it is: where a directory keeps the token, the start of a session at this server and, where no charter declares its roles, the owner's rule that admits a second key; where nothing keeps it, `munus serve --help`, which shows how to start a server that keeps it. Absent in production. |
 
 ## `charter.applied`
 
@@ -161,7 +161,7 @@ Level `error`. A call on a space that the server answered `internal_error` or `u
 
 ## `caller.unseated`
 
-Level `error`. A call over A2A refused, since its principal has no address to act as: its answer names no setting, and this line does.
+Level `error`. A call over A2A refused, since its principal has no address to act as, or since the role of the seat it would act as is one the space does not declare or one that does not admit the principal: its answer names no setting, and this line does.
 
 | Field | What it says |
 |---|---|

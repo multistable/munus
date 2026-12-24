@@ -91,11 +91,11 @@ pub(crate) const REGISTERED: [Registered; 23] = [
             ),
             (
                 "data",
-                "The directory that keeps the store, where `storage` is `directory`.",
+                "The directory that keeps the store, where `storage` is `directory`; beside a store on Postgres, the directory that keeps its anchor, as `store.data` names it.",
             ),
             (
                 "postgres",
-                "The store on Postgres, where `storage` is `postgres`: its address, as `munus config show` gives it, its schema, its pool and its timeout.",
+                "The store on Postgres, where `storage` is `postgres`: its address and the one `munus migrate` uses, each as `munus config show` gives it; under `password_file`, the file `store.password_file` names, or under `password`, `MUNUS_STORE_PASSWORD`, where the password is given in the environment; its schema, its pool and its timeout.",
             ),
             (
                 "clock",
@@ -119,7 +119,7 @@ pub(crate) const REGISTERED: [Registered; 23] = [
             ),
             (
                 "next_actions",
-                "In development, the commands that may follow, each written to run as it is: the start of a session at this server, and, where no charter declares its roles, the owner's rule that admits a second key.",
+                "In development, the commands that may follow, each written to run as it is: where a directory keeps the token, the start of a session at this server and, where no charter declares its roles, the owner's rule that admits a second key; where nothing keeps it, `munus serve --help`, which shows how to start a server that keeps it. Absent in production.",
             ),
         ],
     },
@@ -258,7 +258,7 @@ pub(crate) const REGISTERED: [Registered; 23] = [
     Registered {
         name: "caller.unseated",
         level: Level::Error,
-        meaning: "A call over A2A refused, since its principal has no address to act as: its answer names no setting, and this line does.",
+        meaning: "A call over A2A refused, since its principal has no address to act as, or since the role of the seat it would act as is one the space does not declare or one that does not admit the principal: its answer names no setting, and this line does.",
         fields: &FAILED,
     },
     Registered {
