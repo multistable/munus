@@ -49,10 +49,20 @@ mod looked;
 mod turned;
 mod written;
 
-/// The opening of a commit's transaction, with how long a statement waits for a lock: fixed text,
-/// no value in it. A restore and an import open theirs so too.
-pub(crate) const BEGIN: &str =
-    "BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL lock_timeout = '10s'";
+/// How long a statement of the store's waits for a lock, ten seconds, as each transaction the
+/// store opens sets it for itself: fixed text, no value in it, said here alone so that every
+/// opening takes it from one place, a commit's and a read of every record's among them.
+macro_rules! lock_wait {
+    () => {
+        "SET LOCAL lock_timeout = '10s'"
+    };
+}
+
+pub(crate) use lock_wait;
+
+/// The opening of a commit's transaction, with how long a statement waits for a lock
+/// ([`lock_wait`]). A restore and an import open theirs so too.
+pub(crate) const BEGIN: &str = concat!("BEGIN ISOLATION LEVEL READ COMMITTED; ", lock_wait!());
 
 /// Takes, until the transaction ends, the lock keyed by each fact named in a space of the schema
 /// named, `$1` to `$3`: a key of the server's hash of the schema's name, the space and the fact,

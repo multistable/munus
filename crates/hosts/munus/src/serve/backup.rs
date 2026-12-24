@@ -2,16 +2,18 @@
 //! What copies a store for `munus backup`: the store's own backup, the port's
 //! (`store::Operator::backup`), taken on a runtime of its own and written as it comes to the
 //! command's file. A data directory's store is opened as it stands ([`kept::standing`]), and a
-//! store on Postgres as a start opens it ([`postgres::served`]); the anchor is never opened, and
-//! nothing is written to either store. A store that cannot be read for its copy is refused as
+//! store on Postgres through `store.url`, as a start opens it but on one connection whose calls
+//! wait for their answers as long as a restore's ([`postgres::backing`]); the anchor is never
+//! opened, and nothing is written to either store. A store that cannot be read for its copy is refused as
 //! the backup's own, `store_uncopied`, never as a start's refusal, whose fix moves the store.
 
 use std::io::Write;
 
-use cli::serve::{Backed, Head, Stored};
+use cli::serve::{Backed, Head, Postgres, Stored};
 use cli::{Database, Error, Uncopied, Unstarted};
 use kernel::shape::ledger::{Bookmark, Space};
 use store::{Operator, Sink};
+use store_postgres::Connect;
 
 use super::{kept, postgres};
 
@@ -26,6 +28,20 @@ use super::{kept, postgres};
 /// runtime could be started, a fault of the program. Where `into` fails, the store's backup
 /// answers that it is unavailable, and the command, which knows its own file, says why.
 pub fn copied(stored: Stored<'_>, into: &mut (dyn Write + Send)) -> Result<Backed, Error> {
+    copied_through(stored, into, postgres::backing)
+}
+
+/// Writes into `into` a backup of the store that `stored` names, as [`copied`] does, a store on
+/// Postgres connected to as `to` says from its settings.
+///
+/// # Errors
+///
+/// As [`copied`] fails, and as `to` does.
+fn copied_through(
+    stored: Stored<'_>,
+    into: &mut (dyn Write + Send),
+    to: fn(&Postgres) -> Result<Connect, Error>,
+) -> Result<Backed, Error> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -39,7 +55,8 @@ pub fn copied(stored: Stored<'_>, into: &mut (dyn Write + Send)) -> Result<Backe
                 .map_err(|_| Error::Uncopied(Some(Uncopied::Unreadable)))?
         }
         Stored::Postgres(settings) => runtime.block_on(async {
-            let (_place, store, _courier) = postgres::served(settings).await.map_err(uncopied)?;
+            let to = to(settings)?;
+            let store = (postgres::operated(settings, &to).await).map_err(uncopied)?;
             store.backup(&mut sink).await.map_err(|failed| {
                 Error::Database(Database::Refused(format!(
                     "the store could not be copied: {failed}"
@@ -90,3 +107,6 @@ impl Sink for Into<'_> {
         async move { written }
     }
 }
+
+#[cfg(test)]
+mod tests;

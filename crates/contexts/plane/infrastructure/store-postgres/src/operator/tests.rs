@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The operator's calls without a server: the order of a restore's and an import's refusals, and
-//! the heads a backup or an export gives from its records.
+//! The operator's calls without a server: the order of a restore's and an import's refusals, the
+//! heads a backup or an export gives from its records, and the lock wait of a read of every record.
 
 use kernel::shape::ledger::{Bookmark, Generation, Name, Revision, Space};
 use store::Error;
 use store::kept::export::{Kind, Record};
 use store::records::Field;
 
-use super::{Put, heads, stands};
+use super::{Put, READING, heads, stands};
+use crate::commit::{BEGIN, lock_wait};
 
 /// An import into a store that holds a ledger is refused before its era, and a restore or an
 /// import at an era not after the store's is refused.
@@ -98,4 +99,26 @@ fn the_heads_a_backup_or_an_export_gives_are_its_records_heads_by_space() {
         ])
     );
     assert_eq!(unreadable, Err(Error::Unreadable));
+}
+
+/// A read of every record waits for a lock as long as a commit does, from the one text that says
+/// the store's lock wait: a backup, an export and a restore's plan behind another's lock are
+/// refused by the server at its end, not cut by a command's bound on an answer.
+///
+/// Scenario: the opening of a read of every record, and of a commit's transaction.
+///
+/// Expected behavior:
+/// - each ends with the store's lock wait, ten seconds, and the read's opens one snapshot that
+///   writes nothing.
+#[test]
+fn a_read_of_every_record_waits_for_a_lock_as_long_as_a_commit_does() {
+    let waits = lock_wait!();
+
+    assert_eq!(waits, "SET LOCAL lock_timeout = '10s'");
+    assert!(BEGIN.ends_with(waits), "{BEGIN}");
+    assert!(READING.ends_with(waits), "{READING}");
+    assert!(
+        READING.starts_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;"),
+        "{READING}"
+    );
 }
