@@ -436,7 +436,7 @@ mod tests {
             let said = (super::SHARED.iter()).find(|(shared, _)| *shared == key);
             let said = said.map(|(_, said)| *said);
             for leaf in leaves {
-                let result = crate::describe::told::result(leaf);
+                let result = crate::describe::told::held::result(leaf);
                 let at = format!("/properties/{leaf}/properties/{key}/description");
                 let text = result.pointer(&at).and_then(Value::as_str);
                 assert_eq!(text, said, "`{key}` in {leaf}");

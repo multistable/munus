@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `doctor`'s result says of its checks: each closed list takes the values it took before.
 
-use crate::describe::told::constants;
+use crate::describe::told::held::constants;
 
 /// Each closed list `doctor`'s result holds, each member with its text, takes the same values it
 /// took when it was written as an `enum`.
