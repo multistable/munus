@@ -149,6 +149,66 @@ fn a_restore_counts_a_holds_id_with_the_copy_and_every_other_outside_it() {
     assert!(!space.state.facts.contains_key(&Id("task-1".to_owned())));
 }
 
+/// A take the plane refuses makes no hold, so a hold's id stays counted as the ledger holds it:
+/// after a restore the next take admitted makes the id the restore lost, however many takes were
+/// refused before it.
+///
+/// Scenario: ana attends her agent's seat; a backup; bo's take of ana's seat is refused `full`,
+/// and bo takes his own; a restore, which loses bo's hold; then cy twice takes a seat as one she
+/// does not attend, refused `not_holder`, and then takes her agent's seat (§9, clause 3: a hold's
+/// id is kept with the ledger, so a restore may make it again).
+///
+/// Expected behavior:
+/// - each refused take is refused, and bo's and cy's own takes are admitted;
+/// - cy's registration is bo's hold's id, which the restore lost, made again.
+#[test]
+fn a_refused_take_makes_no_hold_so_the_next_after_a_restore_is_the_one_it_lost() {
+    let rule = json!({"do": "act", "act": "rule", "by": "owner", "as": null, "declares": "role",
+                      "name": "agent", "declaration": {"scope": "key", "eligible": "any"}});
+    let take = |by: &str, seat: &str| json!({"do": "act", "act": "take", "by": by, "as": null, "seat": seat});
+    let astray = json!({"do": "act", "act": "take", "by": "cy", "as": "agent/zed",
+                        "seat": "agent/cy"});
+    let before = [rule, take("ana", "agent/ana"), json!({"do": "backup"})];
+    let lost = [take("bo", "agent/ana"), take("bo", "agent/bo")];
+    let again = [
+        json!({"do": "restore"}),
+        astray.clone(),
+        astray,
+        take("cy", "agent/cy"),
+    ];
+
+    let observed: Vec<Observation> = (1..=lost.len() + again.len())
+        .map(|n| {
+            let steps: Vec<Value> = (before.iter().chain(&lost).chain(&again))
+                .take(before.len() + n)
+                .cloned()
+                .collect();
+            after(&steps).1.expect("an observation")
+        })
+        .collect();
+
+    let outcomes: Vec<(&str, Option<&Value>)> = (observed.iter())
+        .map(|one| {
+            let code = one.refusal.as_ref().and_then(|refusal| refusal.get("code"));
+            (one.outcome.as_str(), code)
+        })
+        .collect();
+    let (full, not_holder) = (json!("full"), json!("not_holder"));
+    assert_eq!(
+        outcomes,
+        [
+            ("refused", Some(&full)),
+            ("admitted", None),
+            ("ok", None),
+            ("refused", Some(&not_holder)),
+            ("refused", Some(&not_holder)),
+            ("admitted", None)
+        ]
+    );
+    assert!(observed[1].receipt.is_some(), "{:?}", observed[1]);
+    assert_eq!(observed[5].receipt, observed[1].receipt);
+}
+
 /// A restore with no backup before it, and one that states a field, are not built.
 ///
 /// Scenario: ana attends her agent's seat and no backup was taken; a restore; and, after a backup,
