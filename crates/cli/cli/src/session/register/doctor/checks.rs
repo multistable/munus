@@ -270,7 +270,7 @@ pub(crate) fn judged(
             State::Failed(Failure {
                 message: format!(
                     "Task {id} was set aside at {}{among}.",
-                    shown(task.to.as_ref())
+                    seated(shown(task.to.as_ref()))
                 ),
                 fix: "Send it again, which starts its counts afresh.".to_owned(),
                 acts: Acts::Operator,
@@ -305,6 +305,12 @@ fn among(all: u64, words: &str) -> String {
     }
 }
 
+/// Returns `seat` as a message writes it: a JSON text, quoted and escaped, so that where a seat a
+/// caller chose ends is plain whatever it holds.
+fn seated(seat: &str) -> String {
+    serde_json::to_string(seat).unwrap_or_default()
+}
+
 /// Returns `text` as a check writes it, the empty text where there is none.
 fn shown(text: Option<&Text>) -> &str {
     text.map_or("", Text::as_str)
@@ -328,7 +334,7 @@ fn waiting(at: u64, task: Option<&TaskSeen>) -> State {
         format!(
             "Task {} has waited {waited} s at {}, past half its deadline.",
             shown(task.id.as_ref()),
-            shown(task.to.as_ref())
+            seated(shown(task.to.as_ref()))
         ),
         "See whether its seat is attended, whether that seat's door answers (the check `doors`), and what the log's lines that name the task say.",
     )
@@ -340,7 +346,10 @@ fn doors(health: &Health) -> State {
     let Some(door) = health.doors.unreached.first() else {
         return State::Ok;
     };
-    let named = door.seat.as_ref().unwrap_or(&door.registration);
+    let named = door.seat.as_ref().map_or_else(
+        || door.registration.as_str().to_owned(),
+        |seat| seated(seat.as_str()),
+    );
     let all = counted(health.doors.unreached.len(), health.doors.more.get());
     let among = among(all, "that have");
     State::Failed(Failure {

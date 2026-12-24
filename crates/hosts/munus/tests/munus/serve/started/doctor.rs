@@ -136,7 +136,7 @@ fn a_door_that_stops_answering_fails_doors() {
     let doors = check(&output, "doors");
     assert_eq!(
         doors["message"],
-        "The door of agent/bo has stopped answering."
+        "The door of \"agent/bo\" has stopped answering."
     );
     assert_eq!(
         (&doors["acts"], &doors["seat"]),
@@ -167,7 +167,8 @@ fn a_task_past_half_its_deadline_fails_waiting() {
     assert_eq!(check(&before, "waiting")["state"], "ok", "{before}");
     let waiting = check(&output, "waiting");
     assert_eq!(
-        waiting["message"], "Task task-1 has waited 691200 s at agent/bo, past half its deadline.",
+        waiting["message"],
+        "Task task-1 has waited 691200 s at \"agent/bo\", past half its deadline.",
         "{output}"
     );
     assert_eq!(waiting["acts"], "operator");
@@ -224,7 +225,7 @@ fn a_task_set_aside_fails_set_aside_and_its_redrive_mends_it() {
     let after = doctor(&folder, &running, &[]);
 
     assert_eq!(
-        aside["message"], "Task task-1 was set aside at agent/bo.",
+        aside["message"], "Task task-1 was set aside at \"agent/bo\".",
         "{output}"
     );
     let data = folder.join("data");

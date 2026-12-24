@@ -178,16 +178,16 @@ fn each_fact_past_its_bound_is_a_failed_check() -> Result<(), Failed> {
     );
     assert_eq!(
         message("waiting"),
-        "Task task-7 has waited 10000 s at review/cases, past half its deadline."
+        "Task task-7 has waited 10000 s at \"review/cases\", past half its deadline."
     );
     assert_eq!(
         message("doors"),
-        "The door of review/cases has stopped answering, one of 2 that have."
+        "The door of \"review/cases\" has stopped answering, one of 2 that have."
     );
     assert_eq!(message("courier"), "The courier is 120 s behind.");
     assert_eq!(
         message("set_aside"),
-        "Task task-4 was set aside at review/cases, one of 3 set aside."
+        "Task task-4 was set aside at \"review/cases\", one of 3 set aside."
     );
     assert_eq!(check(&output, "doors")["acts"], "registrant");
     assert_eq!(check(&output, "doors")["seat"], "review/cases");
@@ -218,6 +218,28 @@ fn a_fact_at_its_bound_passes() -> Result<(), Failed> {
     let output = doctor(&["--data", "data", "--space", "bounds"], &[])?;
 
     assert_eq!(states(&output), each("ok", &[]));
+    Ok(())
+}
+
+/// A seat in a message is written as a JSON text, quoted and escaped, so that where it ends is
+/// plain whatever the caller put in it.
+///
+/// Scenario: `munus doctor --data data --space quoted`, one door unreached, of the seat
+/// `review/a \`b\` c`, which holds a space and a backtick.
+///
+/// Expected behavior:
+/// - `doors` fails, its message naming the seat in double quotes, its backticks as they are;
+/// - its `seat` is the seat itself, unquoted.
+#[test]
+fn a_seat_in_a_message_is_written_as_a_json_text() -> Result<(), Failed> {
+    let output = doctor(&["--data", "data", "--space", "quoted"], &[])?;
+
+    let doors = check(&output, "doors");
+    assert_eq!(
+        doors["message"],
+        "The door of \"review/a `b` c\" has stopped answering."
+    );
+    assert_eq!(doors["seat"], "review/a `b` c");
     Ok(())
 }
 
