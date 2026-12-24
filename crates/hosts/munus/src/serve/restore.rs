@@ -5,9 +5,9 @@
 //! through the store's own port (`store::Operator::restore`) at a new era, bringing the anchor up
 //! to the copy.
 //!
-//! Every step runs under the lock of the file a start of the directory's settings locks, taken
-//! without waiting: a start holds it only while it makes its space, so a restore beside one is
-//! refused `store_unrestored` `locked`, and two restores on one directory never meet.
+//! Every step runs under the lock that a start of the same settings takes, taken without waiting:
+//! a start holds it only while it makes its space, so a restore beside one is refused
+//! `store_unrestored` `locked`. Other settings may name another file to lock in the directory.
 //!
 //! **The anchor's rule:** a restore brings it up to the copy, making it where none stands, and
 //! never lowers it. The copy needs, in each space it holds, its head's generation, its head's
