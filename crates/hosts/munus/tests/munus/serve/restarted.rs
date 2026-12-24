@@ -6,7 +6,8 @@
 //! refused (`ahead`); an apply of a plan whose answer was lost across a kill (`planned`); a
 //! copy of the store put back beside the anchor as it stands, the way back (`put_back`); a copy
 //! that `munus backup` takes beside a serving server (`backed`); a restore through the
-//! store's port, which the next start records (`restored`); and a store with no anchor, or beside
+//! store's port, which the next start records (`restored`); a start that records a restore,
+//! which says so once in its log, before its charter's lines, on either store (`recorded`); and a store with no anchor, or beside
 //! one that lacks its space, backed up and put back by `munus restore`, then served, and the
 //! same of a store on Postgres (`recovered`); and a restore beside a lock another holds, refused at once (`locked`);
 //! and a store put back under a serving server, which ends itself, and is served again once
@@ -20,6 +21,7 @@ mod moved;
 mod older;
 pub mod planned;
 mod put_back;
+mod recorded;
 mod recovered;
 mod restored;
 

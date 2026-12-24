@@ -20,6 +20,7 @@ impl Event {
         value.insert("level".to_owned(), json!(self.level().name()));
         match self {
             Self::Ready(ready) => ready.fields(&mut value),
+            Self::RestoreRecorded(recorded) => recorded.fields(&mut value),
             Self::CharterApplied(applied) => {
                 value.insert("role".to_owned(), json!(applied.role));
                 value.insert("change".to_owned(), json!(applied.change.name()));

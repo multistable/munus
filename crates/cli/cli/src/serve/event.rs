@@ -26,6 +26,7 @@ mod level;
 mod line;
 mod ready;
 mod refused;
+mod restored;
 mod why;
 
 pub use bell::{BellUnanswered, NoReply};
@@ -36,6 +37,7 @@ pub use landed::{ActLanded, TaskEnded};
 pub use level::Level;
 pub use ready::Ready;
 pub use refused::ActRefused;
+pub use restored::Recorded;
 pub use why::Why;
 
 /// An event of a development server's log.
@@ -53,6 +55,9 @@ pub use why::Why;
 pub enum Event {
     /// The server listens, and says where and how: `server.ready`.
     Ready(Ready),
+    /// A restore of the space's store that the start recorded before it listened, with the
+    /// charter's lines after it: `restore.recorded`. A later start of the same store records none.
+    RestoreRecorded(Recorded),
     /// A role of the start's charter that its store lacked or held otherwise, which the start's
     /// `rule`, as the space's owner, made stand before it listened: `charter.applied`.
     CharterApplied(Applied),
@@ -129,8 +134,9 @@ pub const UNREAD: &str = "the lines of `charter.limits` the store holds and thes
 
 impl Event {
     /// Every event's name, in the order of the sum: the one list of what a reader of the log meets.
-    pub const NAMES: [&'static str; 23] = [
+    pub const NAMES: [&'static str; 24] = [
         "server.ready",
+        "restore.recorded",
         "charter.applied",
         "charter.extra",
         "charter.unread",
@@ -160,6 +166,7 @@ impl Event {
     pub const fn name(&self) -> &'static str {
         match self {
             Self::Ready(_) => "server.ready",
+            Self::RestoreRecorded(_) => "restore.recorded",
             Self::CharterApplied(_) | Self::LimitApplied(_) => "charter.applied",
             Self::CharterExtra(_) | Self::LimitExtra(_) => "charter.extra",
             Self::LimitsUnread(_) => "charter.unread",
@@ -193,7 +200,8 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::{
-        Applied, Change, Event, Failed, Failure, FrontThrough, Limit, LimitApplied, Ready, Why,
+        Applied, Change, Event, Failed, Failure, FrontThrough, Limit, LimitApplied, Ready,
+        Recorded, Why,
         bell::tests::unanswered,
         front::tests::fronted,
         landed::tests::{ended, landed},
@@ -212,7 +220,7 @@ mod tests {
     }
 
     /// How many members the sum has: the places [`place`] gives run from 0 to one below it.
-    const MEMBERS: usize = 25;
+    const MEMBERS: usize = 26;
 
     /// Returns the place of `event`'s member in the order of the sum, by a match with no wildcard:
     /// a member added to the sum does not compile until it has a place here, the next one, which
@@ -220,30 +228,31 @@ mod tests {
     const fn place(event: &Event) -> usize {
         match event {
             Event::Ready(_) => 0,
-            Event::CharterApplied(_) => 1,
-            Event::CharterExtra(_) => 2,
-            Event::LimitApplied(_) => 3,
-            Event::LimitExtra(_) => 4,
-            Event::LimitsUnread(_) => 5,
-            Event::IssuerUnchecked(_) => 6,
-            Event::CourierFailed(_) => 7,
-            Event::CourierHeld(_) => 8,
-            Event::FollowerFailed(_) => 9,
-            Event::TellerFailed(_) => 10,
-            Event::BellRefused(_) => 11,
-            Event::BellUnanswered(_) => 12,
-            Event::WakeRefused(_) => 13,
-            Event::CallFailed(_) => 14,
-            Event::CallerUnseated(_) => 15,
-            Event::ActLanded(_) => 16,
-            Event::ActRefused(_) => 17,
-            Event::TaskEnded(_) => 18,
-            Event::Dropped(_) => 19,
-            Event::Stopped(_) => 20,
-            Event::FrontReady(_) => 21,
-            Event::FrontFailed(_) => 22,
-            Event::FrontThrough(_) => 23,
-            Event::FrontStopped(_) => 24,
+            Event::RestoreRecorded(_) => 1,
+            Event::CharterApplied(_) => 2,
+            Event::CharterExtra(_) => 3,
+            Event::LimitApplied(_) => 4,
+            Event::LimitExtra(_) => 5,
+            Event::LimitsUnread(_) => 6,
+            Event::IssuerUnchecked(_) => 7,
+            Event::CourierFailed(_) => 8,
+            Event::CourierHeld(_) => 9,
+            Event::FollowerFailed(_) => 10,
+            Event::TellerFailed(_) => 11,
+            Event::BellRefused(_) => 12,
+            Event::BellUnanswered(_) => 13,
+            Event::WakeRefused(_) => 14,
+            Event::CallFailed(_) => 15,
+            Event::CallerUnseated(_) => 16,
+            Event::ActLanded(_) => 17,
+            Event::ActRefused(_) => 18,
+            Event::TaskEnded(_) => 19,
+            Event::Dropped(_) => 20,
+            Event::Stopped(_) => 21,
+            Event::FrontReady(_) => 22,
+            Event::FrontFailed(_) => 23,
+            Event::FrontThrough(_) => 24,
+            Event::FrontStopped(_) => 25,
         }
     }
 
@@ -255,6 +264,12 @@ mod tests {
         let translator = failed("agent/translator", Failure::Refused, "task-1: failed");
         [
             Event::Ready(Ready::new(&serve, 7117, Some(7118))),
+            Event::RestoreRecorded(Recorded {
+                space: "dev".to_owned(),
+                generation: 2,
+                revision: 5,
+                ended: 1,
+            }),
             Event::CharterApplied(Applied {
                 role: "agent".to_owned(),
                 change: Change::Declared,
@@ -316,7 +331,8 @@ mod tests {
     /// Each event's name is its own and in the one list, in the order of the sum.
     ///
     /// Scenario: one event of each member of the sum, in its order: `server.ready` for the
-    /// start of a line with no option and a token that the test gives, a role of the charter
+    /// start of a line with no option and a token that the test gives, a restore the start
+    /// recorded, a role of the charter
     /// declared, a role the charter leaves out, a line of the charter set and one it leaves out,
     /// which share the two names of a role's, lines of the charter the store's could not be read
     /// for, an issuer named with no `org`, a courier's failure, what
@@ -327,8 +343,8 @@ mod tests {
     ///
     /// Expected behavior:
     /// - their names, each at its first place, are `Event::NAMES`, in order;
-    /// - `Event::NAMES` is, asserted whole, `server.ready`, `charter.applied`, `charter.extra`,
-    ///   `charter.unread`, `issuer.unchecked`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
+    /// - `Event::NAMES` is, asserted whole, `server.ready`, `restore.recorded`, `charter.applied`,
+    ///   `charter.extra`, `charter.unread`, `issuer.unchecked`, `courier.failed`, `courier.held`, `follower.failed`, `teller.failed`,
     ///   `bell.refused`, `bell.unanswered`, `wake.refused`, `call.failed`, `caller.unseated`, `act.landed`,
     ///   `act.refused`, `task.ended`, `log.dropped`, `server.stopped`, `front.ready`, `front.failed`,
     ///   `front.through` and `front.stopped`, none twice.
@@ -346,6 +362,7 @@ mod tests {
             Event::NAMES,
             [
                 "server.ready",
+                "restore.recorded",
                 "charter.applied",
                 "charter.extra",
                 "charter.unread",
