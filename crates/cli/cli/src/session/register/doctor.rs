@@ -199,8 +199,9 @@ struct Target {
 ///
 /// # Errors
 ///
-/// The refusals of [`Reached::by`] but `token_unreadable`, which is a check; and the health
-/// call's refusals but the credential's, relayed.
+/// The refusals of [`Reached::by`] but `token_unreadable`, which is a check; `server_untrusted`
+/// where the client will not call the server with the token, as every leaf that reaches a server
+/// refuses; and the health call's refusals but the credential's, relayed.
 fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<NextAction>), Stopped> {
     let mut found = Found::default();
     if let Err(unread) = Profile::read(&|name| world.variable(name)) {
@@ -226,6 +227,10 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
         Ok(()) => false,
         Err(Unanswered::Refused { refusal, .. }) if is(&refusal, Reason::Unavailable) => true,
         Err(Unanswered::Fault(_)) => return Err(Stopped::Fault(Error::Plane)),
+        Err(untrusted @ Unanswered::Untrusted { .. }) => {
+            let stopped = called(&target.server, Err::<(), _>(untrusted)).err();
+            return Err(stopped.unwrap_or(Stopped::Fault(Error::Plane)));
+        }
         Err(_) => {
             found.push(Id::Server, unanswered(&target, args)?);
             let credential = match target.data {

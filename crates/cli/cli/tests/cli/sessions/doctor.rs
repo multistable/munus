@@ -5,6 +5,9 @@
 
 use serde_json::{Value, json};
 
+use munus_cli::session::STATE_DIR;
+use munus_cli::{SystemPlane, SystemRandom, World};
+
 use super::{Failed, Place, RELEASE, answered};
 
 /// The checks, in the order the result gives them.
@@ -457,5 +460,41 @@ fn a_served_munus_is_checked_with_the_profile_s_credential() -> Result<(), Faile
     assert_eq!(states(&output), each("unread", &others));
     assert!(check(&output, "server").get("next").is_none());
     assert_eq!(output["next_actions"], json!([]));
+    Ok(())
+}
+
+/// A server the client will not call with the token is refused `server_untrusted`, as every leaf
+/// that reaches a server refuses it, and no check is written.
+///
+/// Scenario: `munus doctor --server http://192.0.2.1:7117`, a documentation address on no network
+/// of this machine's, written `http`, in a world calling through the client of munus.
+///
+/// Expected behavior:
+/// - it refuses `server_untrusted`, its cause `in_clear`, with the registry's fix;
+/// - its output holds no result, so no check.
+#[test]
+fn a_server_the_client_will_not_trust_is_refused_server_untrusted() -> Result<(), Failed> {
+    let place = Place::new("doctor-untrusted")?;
+    let state = place.state();
+    let world = World::new(
+        move |name| match name {
+            STATE_DIR => Some(state.clone().into_os_string()),
+            "MUNUS_TOKEN" => Some("served-token".into()),
+            _ => None,
+        },
+        Some(place.root().to_path_buf()),
+        SystemRandom,
+        SystemPlane::trying(std::num::NonZeroU32::MIN),
+    );
+    let tree = munus_cli::tree_in(world)?;
+
+    let output = answered(&tree, &["doctor", "--server", "http://192.0.2.1:7117"])?;
+
+    assert_eq!(output["ok"], false, "{output}");
+    assert_eq!(output["error"]["reason"], "server_untrusted");
+    assert_eq!(output["error"]["details"]["cause"], "in_clear");
+    let fix = wire::Refusal::server_untrusted(&wire::Text::new("in_clear")?);
+    assert_eq!(output["fix"], fix.fix());
+    assert!(output.get("result").is_none(), "{output}");
     Ok(())
 }
