@@ -183,7 +183,7 @@ where
         async {
             let (_place, store, a, _) = begun(factory).await?;
             let (b, none_counted) = (space("b"), space("c"));
-            let none = answered("counted", Beside::counted(&store, &a).await)?;
+            let none = answered("refusals", store.refusals(&a).await)?;
             judge::equal(
                 "the counts of `a` before any was counted",
                 &none,
@@ -207,13 +207,13 @@ where
                 answered("count", store.count(of, &refused, who).await)?;
             }
             let code = |name: &str, count: u64| (Name(name.to_owned()), count);
-            let read = |of| Beside::counted(&store, of);
-            let in_a = answered("counted", read(&a).await)?;
+            let read = |of| store.refusals(of);
+            let in_a = answered("refusals", read(&a).await)?;
             let due = vec![code("burst", 1), code("full", 4), code("not_found", 1)];
             judge::equal("the counts of `a`, by code", &in_a, &due)?;
-            let in_b = answered("counted", read(&b).await)?;
+            let in_b = answered("refusals", read(&b).await)?;
             judge::equal("the counts of `b`, by code", &in_b, &vec![code("full", 1)])?;
-            let in_c = answered("counted", read(&none_counted).await)?;
+            let in_c = answered("refusals", read(&none_counted).await)?;
             judge::equal("the counts of `c`, which counted none", &in_c, &Vec::new())?;
             head_is(&store, &a, at(1, 1)).await?;
             Ok(Ran::Held)

@@ -207,16 +207,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         without: Option<&Id>,
     ) -> Result<i64, Halt> {
         let window = self.window(asking, measure).await?;
-        let within = (measure, group);
-        let counted = Ledger::counted(
-            &self.store,
-            &self.setting.space,
-            within,
-            window,
-            now,
-            without,
-        )
-        .await?;
+        let counted = (self.store)
+            .counted(&self.setting.space, (measure, group), window, now, without)
+            .await?;
         asking.pin(counted.era, counted.head)?;
         i64::try_from(counted.count).map_err(|_| {
             Halt::fault(format!(

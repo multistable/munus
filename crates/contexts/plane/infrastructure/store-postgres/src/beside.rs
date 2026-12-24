@@ -92,7 +92,7 @@ const COUNT: &str =
     RETURNING count";
 
 /// Each count of refusals a space holds, by its code.
-const COUNTED: &str = "SELECT code, count FROM {s}.refusal WHERE space = $1";
+const REFUSALS: &str = "SELECT code, count FROM {s}.refusal WHERE space = $1";
 
 /// Keeps the last time the plane could admit anything, in place of the one before.
 const KEEP_LAST_ABLE: &str = "INSERT INTO {s}.last_able (space, at) VALUES ($1, $2)
@@ -197,11 +197,11 @@ impl Beside for Postgres {
         natural(column(&counted.ok_or(Error::Unreadable)?, 0)?)
     }
 
-    async fn counted(&self, space: &Space) -> Result<Vec<(Name, u64)>, Error> {
+    async fn refusals(&self, space: &Space) -> Result<Vec<(Name, u64)>, Error> {
         let space = keys::space(space).as_bytes();
         let client = self.client().await?;
         let rows = client
-            .query_typed(&self.sql(COUNTED), &[(&space, Type::BYTEA)])
+            .query_typed(&self.sql(REFUSALS), &[(&space, Type::BYTEA)])
             .await
             .map_err(fault)?;
         drop(client);

@@ -418,7 +418,7 @@ fn each_word_an_item_is_served_under_is_kept_as_its_word_and_reads_back() {
 /// The counts of refusals read back are summed by code, in the order of the codes' bytes, and a
 /// sum past what a `u64` holds is held at its most.
 ///
-/// Scenario: the rows of one space's counts as a store reads them back, each a code's count by
+/// Scenario: the rows of one space's counts as a store reads them back for `refusals`, each a code's count by
 /// one rule and one author, in no order: three of `full`, which sum past `u64::MAX`; one of
 /// `not_found`; and two of `burst`.
 ///

@@ -115,7 +115,7 @@ impl<C: Clock> Beside for Embedded<C> {
         natural(count)
     }
 
-    async fn counted(&self, space: &Space) -> Result<Vec<(Name, u64)>, Error> {
+    async fn refusals(&self, space: &Space) -> Result<Vec<(Name, u64)>, Error> {
         let connection = self.connection();
         let mut statement = connection
             .prepare("SELECT code, count FROM refusal WHERE space = ?1")

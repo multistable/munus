@@ -334,8 +334,7 @@ fn the_wrapper_passes_the_read_of_a_measure_over_live_facts_through_to_its_store
         name: Name("unattended".to_owned()),
     };
 
-    let (s, within) = (space(), (&measure, &[][..]));
-    let answer = ready(Ledger::counted(&faults, &s, within, None, Time(1), None));
+    let answer = ready(faults.counted(&space(), (&measure, &[]), None, Time(1), None));
 
     assert_eq!(answer, Err(Error::NotBuilt));
     assert_eq!(asked(&calls), ["counted"]);
@@ -350,15 +349,15 @@ fn the_wrapper_passes_the_read_of_a_measure_over_live_facts_through_to_its_store
 ///
 /// Expected behavior:
 /// - the read answers the store's `NotBuilt`;
-/// - the store was asked `counted`, once, and nothing else.
+/// - the store was asked `refusals`, once, and nothing else.
 #[test]
 fn the_wrapper_passes_the_read_of_a_space_s_counts_of_refusals_through_to_its_store() {
     let (faults, calls) = wrapped(&[]);
 
-    let answer = ready(Beside::counted(&faults, &space()));
+    let answer = ready(faults.refusals(&space()));
 
     assert_eq!(answer, Err(Error::NotBuilt));
-    assert_eq!(asked(&calls), ["counted"]);
+    assert_eq!(asked(&calls), ["refusals"]);
 }
 
 /// Returns a turn of the space every call names, opened by `r1` and named `u`.

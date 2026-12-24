@@ -452,11 +452,11 @@ impl<S: Beside> Beside for Moving<S> {
         self.store.count(space, refusal, author)
     }
 
-    fn counted(
+    fn refusals(
         &self,
         space: &Space,
     ) -> impl Future<Output = Result<Vec<(Name, u64)>, Error>> + Send {
-        Beside::counted(&self.store, space)
+        self.store.refusals(space)
     }
 
     fn keep_last_able(

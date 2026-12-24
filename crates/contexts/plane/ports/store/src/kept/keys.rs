@@ -229,7 +229,7 @@ pub fn natural(kept: i64) -> Result<u64, Error> {
 }
 
 /// Returns the counts of refusals `counts` holds, each a code with its count by one rule and one
-/// author, summed by code, in the order of the codes' bytes; a sum past what a `u64` holds is held
+/// author, summed by code as [`crate::Beside::refusals`] answers them, in the order of the codes' bytes; a sum past what a `u64` holds is held
 /// at its most.
 #[must_use]
 pub fn summed(counts: impl IntoIterator<Item = (String, u64)>) -> Vec<(Name, u64)> {

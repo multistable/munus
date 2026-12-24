@@ -132,7 +132,7 @@ pub trait Beside {
     /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what it
     /// holds does not read back; [`Error::NotBuilt`] when the store has not built the call, which
     /// is what a store answers that does not build it.
-    fn counted(
+    fn refusals(
         &self,
         space: &Space,
     ) -> impl Future<Output = Result<Vec<(Name, u64)>, Error>> + Send {
