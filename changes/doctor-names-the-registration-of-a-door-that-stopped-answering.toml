@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus doctor"]
+text = "`munus doctor`'s failed `doors` check names the door's registration by its id, `registration`, as the server's `bell.unanswered` lines name it, beside its `seat` where the registration names one; its message and every other key stay as they were."

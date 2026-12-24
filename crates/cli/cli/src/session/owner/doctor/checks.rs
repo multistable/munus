@@ -2,11 +2,11 @@
 //! The ten checks of `doctor`, in the order it gives them, and how each is judged and written.
 //!
 //! A check is `ok`, `failed` or `unread`. A failed one says what is wrong (`message`), what mends
-//! it (`fix`), whose move that is (`acts`: `operator`, or `registrant` with the seat where its
-//! registration names one), and the command that follows where there is one (`next`). An unread
-//! one says, in backticks, the check it waits on. The health a server answers states facts; the
-//! three bounds it is judged by are this leaf's own ([`HALF`], [`BEHIND`], [`DROPPED`]), never a
-//! setting.
+//! it (`fix`), whose move that is (`acts`: `operator`, or `registrant` with its registration, and
+//! the seat where that names one), and the command that follows where there is one (`next`). An
+//! unread one says, in backticks, the check it waits on. The health a server answers states facts;
+//! the three bounds it is judged by are this leaf's own ([`HALF`], [`BEHIND`], [`DROPPED`]), never
+//! a setting.
 
 use serde_json::{Map, Value, json};
 use wire::{Health, NextAction, TaskSeen, Text};
@@ -115,7 +115,7 @@ impl Id {
 const OPERATOR: Told = ("operator", "The person who runs the server.");
 
 /// [`Acts::Registrant`]'s word, with whose move it says.
-const REGISTRANT: Told = (
+pub(crate) const REGISTRANT: Told = (
     "registrant",
     "A registration's registrant, at the seat its registration names, where it names one.",
 );
@@ -143,8 +143,14 @@ pub(crate) const STATES: [Told; 3] = [OK, FAILED, UNREAD];
 pub(crate) enum Acts {
     /// The person who runs the server.
     Operator,
-    /// A registration's registrant, at the seat its registration names, where it names one.
-    Registrant(Option<String>),
+    /// A registration's registrant: the registration, by its id, and the seat it names, where it
+    /// names one.
+    Registrant {
+        /// The registration, by its id, as the log's lines of its door name it.
+        registration: String,
+        /// The seat it names, where it names one.
+        seat: Option<String>,
+    },
 }
 
 impl Acts {
@@ -152,7 +158,7 @@ impl Acts {
     pub(crate) const fn told(&self) -> Told {
         match self {
             Self::Operator => OPERATOR,
-            Self::Registrant(_) => REGISTRANT,
+            Self::Registrant { .. } => REGISTRANT,
         }
     }
 }
@@ -262,8 +268,11 @@ impl Found {
                     check.insert("fix".to_owned(), json!(failure.fix));
                     let (acts, _) = failure.acts.told();
                     check.insert("acts".to_owned(), json!(acts));
-                    if let Acts::Registrant(Some(seat)) = &failure.acts {
-                        check.insert("seat".to_owned(), json!(seat));
+                    if let Acts::Registrant { registration, seat } = &failure.acts {
+                        check.insert("registration".to_owned(), json!(registration));
+                        if let Some(seat) = seat {
+                            check.insert("seat".to_owned(), json!(seat));
+                        }
                     }
                     if let Some(then) = &failure.next {
                         check.insert("next".to_owned(), json!(then.command.as_str()));
@@ -418,7 +427,10 @@ fn doors(health: &Health) -> State {
     State::Failed(Failure {
         message: format!("The door of {named} has stopped answering{among}."),
         fix: "Its registrant mends the runtime behind the door.".to_owned(),
-        acts: Acts::Registrant(door.seat.as_ref().map(|seat| seat.as_str().to_owned())),
+        acts: Acts::Registrant {
+            registration: door.registration.as_str().to_owned(),
+            seat: door.seat.as_ref().map(|seat| seat.as_str().to_owned()),
+        },
         next: None,
     })
 }

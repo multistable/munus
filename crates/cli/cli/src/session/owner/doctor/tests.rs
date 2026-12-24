@@ -24,7 +24,11 @@ fn each_list_of_the_checks_takes_the_words_its_type_writes() {
         State::Unread("waits on `server`".to_owned()),
     ];
     let states: Vec<&str> = states.iter().map(|state| state.told().0).collect();
-    let acts = [Acts::Operator, Acts::Registrant(None)];
+    let registrant = Acts::Registrant {
+        registration: "hold-1".to_owned(),
+        seat: None,
+    };
+    let acts = [Acts::Operator, registrant];
     let acts: Vec<&str> = acts.iter().map(|acts| acts.told().0).collect();
 
     for (key, words) in [("id", ids), ("state", states), ("acts", acts)] {
