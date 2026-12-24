@@ -18,6 +18,8 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 
+use super::settings::schema::restating;
+use super::settings::told::{described, listed};
 use super::settings::{MODES, Reading, SETTINGS, Source};
 use super::{OPTIONS, Warning, layered, parameters, settled, warning};
 use crate::command::{Ran, options_alone};
@@ -57,9 +59,10 @@ pub(crate) fn check() -> Result<Command, Error> {
         "properties": {
             "config": {
                 "type": "object",
+                "description": "The settings, read and checked as `munus serve` reads and checks them: the mode they run in, and their warnings where they give any.",
                 "properties": {
-                    "mode": { "enum": MODES },
-                    "check": { "const": "passed" },
+                    "mode": restating(listed(MODES), "mode"),
+                    "check": described(json!({ "const": "passed" }), "The settings passed, as `munus serve` checks them; settings it would refuse are refused as `serve` would refuse them."),
                     "warnings": Warning::listed()
                 },
                 "required": ["mode", "check"],
@@ -118,19 +121,21 @@ pub(crate) fn show() -> Result<Command, Error> {
     Command::listing_unprovoked(leaf, options_alone, showing, &refusing, &[])
 }
 
-/// Returns the schema of `config show`'s result: each setting by its path, its value of its kind
-/// or null, and its source.
+/// What a setting's value is in `config show`, and a value of the profile.
+const VALUE: &str = "Its value, of the kind it takes, or none where it has none.";
+
+/// Returns the schema of `config show`'s result: each setting by its path, with what it says and
+/// its value of its kind or null, of the one shape of a setting, its value and its source, which
+/// is said once under `$defs` with each source and each origin of the profile's values.
 fn shown() -> Value {
     let properties: Map<String, Value> = (SETTINGS.iter())
         .map(|setting| {
             let held = json!({
-                "type": "object",
+                "$ref": "#/$defs/Setting",
+                "description": setting.about,
                 "properties": {
-                    "value": { "anyOf": [setting.kind.schema(), { "type": "null" }] },
-                    "source": { "enum": Source::WORDS }
-                },
-                "required": ["value", "source"],
-                "additionalProperties": false
+                    "value": described(json!({ "anyOf": [setting.kind.schema(), { "type": "null" }] }), VALUE)
+                }
             });
             (setting.path.to_owned(), held)
         })
@@ -141,8 +146,8 @@ fn shown() -> Value {
             "type": "object",
             "description": what,
             "properties": {
-                "value": value,
-                "source": { "enum": Origin::WORDS }
+                "value": described(value, VALUE),
+                "source": { "$ref": "#/$defs/Origin" }
             },
             "required": ["value", "source"],
             "additionalProperties": false
@@ -154,7 +159,10 @@ fn shown() -> Value {
         "Where the profile's file is looked for, none where no variable names a place; and `read`, whether a file was read there.",
     );
     if let Some(properties) = file.get_mut("properties").and_then(Value::as_object_mut) {
-        properties.insert("read".to_owned(), json!({ "type": "boolean" }));
+        properties.insert(
+            "read".to_owned(),
+            json!({ "type": "boolean", "description": "Whether a file was read where the profile's file is looked for." }),
+        );
     }
     if let Some(required) = file.get_mut("required").and_then(Value::as_array_mut) {
         required.push(json!("read"));
@@ -164,26 +172,48 @@ fn shown() -> Value {
         "properties": {
             "config": {
                 "type": "object",
+                "description": "Each setting of `munus serve`, by its path, with its value and where it came from.",
                 "properties": properties,
                 "required": paths,
                 "additionalProperties": false
             },
             "profile": {
                 "type": "object",
+                "description": "The command line's profile: where its file is looked for, and the server, the space, where the credential comes from, never the credential, the most seconds its command runs, and the output's form, each with where it came from.",
                 "properties": {
                     "file": file,
                     "server": held(text.clone(), "The URL of the served munus a session reaches, none where none is named."),
                     "space": held(text.clone(), "The space a session's start reaches where `--space` names none, none where none is named: the server's default, `dev`."),
                     "credential": held(text, "Where a served munus's credential comes from: `MUNUS_TOKEN`; the program of the profile's `credential` command; or `credential` where the command's first word names no program, as it may be the credential itself; never the credential."),
                     "credential_wait": held(json!({ "type": "integer", "minimum": 1, "maximum": 600 }), "The most seconds the profile's `credential` command runs before it is killed, with every program it started, and the line refused."),
-                    "output": held(json!({ "enum": ["json", "human"] }), "The form of the output that `--human` does not ask for.")
+                    "output": held(listed(&Form::TOLD), "The form of the output that `--human` does not ask for.")
                 },
                 "required": ["file", "server", "space", "credential", "credential_wait", "output"],
                 "additionalProperties": false
             }
         },
         "required": ["config", "profile"],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "$defs": defs()
+    })
+}
+
+/// Returns the shapes `config show`'s result says once: a setting's, its value and its source, and
+/// each source of a setting and each origin of a value of the profile.
+fn defs() -> Value {
+    json!({
+        "Setting": {
+            "type": "object",
+            "description": "A setting of `munus serve`: its value, and where its value came from.",
+            "properties": {
+                "value": { "description": VALUE },
+                "source": { "$ref": "#/$defs/Source" }
+            },
+            "required": ["value", "source"],
+            "additionalProperties": false
+        },
+        "Source": described(listed(&Source::TOLD), "Where its value came from: the layer that gave it."),
+        "Origin": described(listed(&Origin::TOLD), "Where its value came from: the layer of the profile that gave it.")
     })
 }
 

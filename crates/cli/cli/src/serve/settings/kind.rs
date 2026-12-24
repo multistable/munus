@@ -6,14 +6,15 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use serde_json::{Map, Value, json};
 
+use super::told::{Told, listed};
 use super::{a2a, charter, limits, once};
 use crate::bound::{ARGUMENT, DIRECTORY};
 
 /// The kind of value a setting takes, which reads a value of a file, a variable or an option.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// One of these words.
-    Word(&'static [&'static str]),
+    /// One of these words, each with what it says.
+    Word(&'static [Told]),
     /// A port: an integer from 0 to 65,535.
     Port,
     /// An IPv4 address, written as `127.0.0.1`.
@@ -69,17 +70,38 @@ const ADDRESS: usize = 1_024;
 /// The longest prefix, in characters.
 const PREFIX: usize = 32;
 
-/// The keys of an issuer's table, each with the longest text it takes.
-pub const ISSUER: [(&str, usize); 4] = [
-    ("issuer", ADDRESS),
-    ("jwks", ADDRESS),
-    ("audience", ARGUMENT),
-    ("prefix", PREFIX),
+/// The keys of an issuer's table, each with the longest text it takes and what it says, in the
+/// words of `identity.issuers` and of the settings' page on a token an issuer signed.
+pub const ISSUER: [(&str, usize, &str); 4] = [
+    (
+        "issuer",
+        ADDRESS,
+        "The issuer's `iss`, which a token's `iss` names exactly.",
+    ),
+    (
+        "jwks",
+        ADDRESS,
+        "The address of the issuer's keys, `https`, or `http` on `127.0.0.1` or `localhost`, one of which a token's `kid` names.",
+    ),
+    (
+        "audience",
+        ARGUMENT,
+        "What a token's `aud` must be for that issuer's tokens to be taken.",
+    ),
+    (
+        "prefix",
+        PREFIX,
+        "The prefix the issuer's subjects are named under, of its own, so that a token's principal is `<prefix>:<sub>`.",
+    ),
 ];
 
 /// The key of an issuer's table that may be left out, the organisation its tokens must name, with
-/// the longest text it takes.
-pub const ORG: (&str, usize) = ("org", ARGUMENT);
+/// the longest text it takes and what it says.
+pub const ORG: (&str, usize, &str) = (
+    "org",
+    ARGUMENT,
+    "For a platform's issuer, which mints the plane's token for people, operators and runs, the organisation its tokens must name, the space's.",
+);
 
 /// Whether `prefix` is a prefix of an issuer's subjects: a lowercase letter, then lowercase
 /// letters, digits and `-`, so that `<prefix>:<sub>` is read back one way.
@@ -93,13 +115,13 @@ fn prefixed(prefix: &str) -> bool {
 /// no other, each a text of 1 to its longest characters, its prefix [`prefixed`].
 fn issuer(value: &Value) -> Option<Value> {
     let table = value.as_object()?;
-    let (org, longest) = ORG;
+    let (org, longest, _) = ORG;
     let text = |key: &str, longest: usize| {
         (table.get(key).and_then(Value::as_str))
             .is_some_and(|text| (1..=longest).contains(&text.chars().count()))
     };
     let held = table.len() == ISSUER.len() + usize::from(table.contains_key(org))
-        && ISSUER.iter().all(|(key, longest)| text(key, *longest))
+        && ISSUER.iter().all(|(key, longest, _)| text(key, *longest))
         && (!table.contains_key(org) || text(org, longest))
         && table
             .get("prefix")
@@ -134,7 +156,7 @@ impl Kind {
         match self {
             Self::Word(words) => format!(
                 "one of {}",
-                (words.iter().map(|word| format!("`{word}`")))
+                (words.iter().map(|(word, _)| format!("`{word}`")))
                     .collect::<Vec<String>>()
                     .join(", ")
             ),
@@ -231,7 +253,7 @@ impl Kind {
         match self {
             Self::Word(words) => value
                 .as_str()
-                .filter(|text| words.contains(text))
+                .filter(|text| words.iter().any(|(word, _)| word == text))
                 .map(Value::from),
             Self::Port => value
                 .as_u64()
@@ -280,7 +302,7 @@ impl Kind {
     #[must_use]
     pub fn schema(self) -> Value {
         match self {
-            Self::Word(words) => json!({ "type": "string", "enum": words }),
+            Self::Word(words) => listed(words),
             Self::Port => json!({ "type": "integer", "minimum": 0, "maximum": u16::MAX }),
             Self::Address => json!({ "type": "string", "format": "ipv4" }),
             Self::Name => json!({ "type": "string", "minLength": 1, "maxLength": ARGUMENT }),
@@ -298,11 +320,11 @@ impl Kind {
             }
             Self::Issuers => {
                 let properties: Map<String, Value> = (ISSUER.iter().chain([&ORG]))
-                    .map(|(key, longest)| {
+                    .map(|(key, longest, about)| {
                         let text = if *key == "prefix" {
-                            json!({ "type": "string", "minLength": 1, "maxLength": longest, "pattern": "^[a-z][a-z0-9-]*$" })
+                            json!({ "type": "string", "minLength": 1, "maxLength": longest, "pattern": "^[a-z][a-z0-9-]*$", "description": about })
                         } else {
-                            json!({ "type": "string", "minLength": 1, "maxLength": longest })
+                            json!({ "type": "string", "minLength": 1, "maxLength": longest, "description": about })
                         };
                         ((*key).to_owned(), text)
                     })
@@ -314,7 +336,7 @@ impl Kind {
                     "items": {
                         "type": "object",
                         "properties": properties,
-                        "required": ISSUER.map(|(key, _)| key),
+                        "required": ISSUER.map(|(key, _, _)| key),
                         "additionalProperties": false
                     }
                 })

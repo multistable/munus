@@ -19,8 +19,9 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path, Reason, Text};
 
-use super::settings::{Reading, Settings};
-use super::{Asked, Migrated, Moved, OPTIONS, Postgres, Storage, parameters, settled};
+use super::settings::{Reading, STORES, Settings};
+use super::settings::{schema, told};
+use super::{Asked, Migrated, Moved, OPTIONS, Postgres, parameters, settled};
 use crate::command::{Ran, options_alone};
 use crate::{Command, Error, Tree, answer};
 
@@ -94,13 +95,14 @@ fn result() -> Value {
         "properties": {
             "migrate": {
                 "type": "object",
+                "description": "Where the store is kept, whether it was a plan, and, for a store on Postgres, its schema, the version it held, the one it reaches and how.",
                 "properties": {
-                    "storage": { "enum": Storage::NAMES },
-                    "plan": { "type": "boolean" },
-                    "schema": { "type": "string", "minLength": 1 },
-                    "held": { "type": ["integer", "null"] },
-                    "reaches": { "type": "integer" },
-                    "moved": { "enum": Moved::WORDS }
+                    "storage": schema::restating(told::listed(STORES), "store.kind"),
+                    "plan": told::described(json!({ "type": "boolean" }), "Whether it was a plan, `--plan`: what a migration would do, changing nothing."),
+                    "schema": schema::restating(json!({ "type": "string", "minLength": 1 }), "store.schema"),
+                    "held": told::described(json!({ "type": ["integer", "null"] }), "The version the schema held, none where it held no store."),
+                    "reaches": told::described(json!({ "type": "integer" }), "The version it reaches, the one the program reads."),
+                    "moved": told::described(told::listed(&Moved::TOLD), "How it reaches it.")
                 },
                 "required": ["storage", "plan"],
                 "additionalProperties": false

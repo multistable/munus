@@ -13,3 +13,5 @@ result:
 next:
   munus config show
     Show each setting's value and where it came from
+  munus describe output store.data
+    Describe where an output holds the same name

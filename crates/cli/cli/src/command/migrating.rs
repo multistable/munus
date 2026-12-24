@@ -107,6 +107,22 @@ impl Moved {
         Self::Current.word(),
     ];
 
+    /// Every word, with what it says, in the order of the sum.
+    pub const TOLD: [(&'static str, &'static str); 3] = [
+        (
+            Self::Made.word(),
+            "The store's tables are made in a schema that held nothing.",
+        ),
+        (
+            Self::Forward.word(),
+            "A store at the version before is moved forward.",
+        ),
+        (
+            Self::Current.word(),
+            "The store is at the version already: nothing is done.",
+        ),
+    ];
+
     /// Returns its word, as `munus migrate` says it.
     #[must_use]
     pub const fn word(self) -> &'static str {
