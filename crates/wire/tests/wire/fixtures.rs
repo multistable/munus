@@ -209,8 +209,8 @@ fn every_valid_output_is_written_back_byte_for_byte_and_both_kinds_are_there() {
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
-/// - the lines hold a leaf, a tree, a word, a reason, a code, and a description
-///   of a kind that this version does not know.
+/// - the lines hold a leaf, a tree, a word, a reason, a code, an event, and a
+///   description of a kind that this version does not know.
 #[test]
 fn every_valid_description_is_written_back_byte_for_byte_and_each_kind_is_there() {
     let descriptions: Vec<Description> = written_back(DESCRIPTION_VALID).unwrap();
@@ -222,11 +222,12 @@ fn every_valid_description_is_written_back_byte_for_byte_and_each_kind_is_there(
             Description::Word(_) => "word",
             Description::Reason(_) => "reason",
             Description::Code(_) => "code",
+            Description::Event(_) => "event",
             Description::Unknown(..) => "unknown",
             _ => "a kind that this test does not name",
         })
         .collect();
-    for kind in ["leaf", "tree", "word", "reason", "code", "unknown"] {
+    for kind in ["leaf", "tree", "word", "reason", "code", "event", "unknown"] {
         assert!(kinds.contains(&kind), "no valid example of a {kind}");
     }
 }
@@ -302,5 +303,5 @@ fn every_invalid_output_is_refused_for_its_reason() {
 ///   its `rust`.
 #[test]
 fn every_invalid_description_is_refused_for_its_reason() {
-    assert_eq!(refused::<Description>(DESCRIPTION_INVALID), Ok(45));
+    assert_eq!(refused::<Description>(DESCRIPTION_INVALID), Ok(47));
 }

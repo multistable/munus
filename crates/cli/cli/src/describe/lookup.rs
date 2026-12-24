@@ -8,62 +8,12 @@ use wire::{
     Code, CodeEntry, Description, NextAction, Reason, ReasonEntry, Refusal, Section, Text, Word,
 };
 
+use super::events;
+use super::kind::Kind;
 use super::{PATH, refusal, success};
 use crate::command::Ran;
 use crate::words::{SECTION, WORDS};
 use crate::{Command, Error, Tree, nearest, shell};
-
-/// What a key names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Kind {
-    /// A leaf, by its path.
-    Leaf,
-    /// The leaves at or under a path.
-    Tree,
-    /// A word of the specification.
-    Word,
-    /// A reason of the registry.
-    Reason,
-    /// A code.
-    Code,
-}
-
-impl Kind {
-    /// What a name may name, in the order a name with no key is answered.
-    pub(super) const ANSWERED: [Self; 4] = [Self::Leaf, Self::Reason, Self::Code, Self::Word];
-
-    /// Returns the key that names the kind, which its description carries.
-    pub(super) const fn key(self) -> &'static str {
-        match self {
-            Self::Leaf => Description::LEAF,
-            Self::Tree => Description::TREE,
-            Self::Word => Description::WORD,
-            Self::Reason => Description::REASON,
-            Self::Code => Description::CODE,
-        }
-    }
-
-    /// Returns the kind that `key` names.
-    pub(super) fn named(key: &str) -> Option<Self> {
-        [Self::Leaf, Self::Tree, Self::Word, Self::Reason, Self::Code]
-            .into_iter()
-            .find(|kind| kind.key() == key)
-    }
-
-    /// Returns every name of the kind on `tree`, in order.
-    fn names(self, tree: &Tree) -> Vec<&str> {
-        match self {
-            Self::Leaf | Self::Tree => tree
-                .commands()
-                .iter()
-                .map(|command| command.leaf().path.as_str())
-                .collect(),
-            Self::Word => WORDS.iter().map(|(word, _)| *word).collect(),
-            Self::Reason => Reason::ALL.iter().map(|reason| reason.name()).collect(),
-            Self::Code => Code::ALL.iter().map(|code| code.name()).collect(),
-        }
-    }
-}
 
 /// Answers `describe [<key>] <name>`: the first thing the name names, or the one of the kind its key names.
 pub(super) fn lookup(tree: &Tree, args: Map<String, Value>, key: Option<Kind>, name: &str) -> Ran {
@@ -148,6 +98,18 @@ fn described(
             let section = Section::new(SECTION)?;
             Description::Word(Word::new(Text::new(word)?, Text::new(meaning)?, section))
         }
+        Kind::Event => {
+            let Some(entry) = events::entry(name)? else {
+                return Ok(None);
+            };
+            for other in events::named_by(name) {
+                next_actions.push(NextAction::new(
+                    Text::new(&shell::line([PATH, Kind::Event.key(), other]))?,
+                    Text::new("Describe the event its meaning names")?,
+                ));
+            }
+            Description::Event(entry)
+        }
         Kind::Tree => return Ok(None),
     };
     Ok(Some((description, next_actions)))
@@ -191,6 +153,7 @@ mod tests {
     };
 
     use super::Kind;
+    use crate::describe::events::REGISTERED;
     use crate::describe::{command, resolve};
     use crate::{Command, Tree};
 
@@ -233,9 +196,9 @@ mod tests {
 
     /// Each kind's key is the one key its description carries on the wire.
     ///
-    /// Scenario: the five kinds of what a name names, each with a description of its kind:
-    /// the leaf `describe`, an empty tree, the word `grant` of §12, the reason `timed_out`
-    /// and the code `usage`.
+    /// Scenario: the six kinds of what a name names, each with a description of its kind:
+    /// the leaf `describe`, an empty tree, the word `grant` of §12, the reason `timed_out`,
+    /// the code `usage` and the event `log.dropped`.
     ///
     /// Expected behavior:
     /// - the kinds' keys, in order, are `Description::KEYS`;
@@ -254,6 +217,10 @@ mod tests {
                 Description::Reason(ReasonEntry::from(Reason::TimedOut)),
             ),
             (Kind::Code, Description::Code(CodeEntry::from(Code::Usage))),
+            (
+                Kind::Event,
+                Description::Event(super::events::entry("log.dropped").unwrap().unwrap()),
+            ),
         ];
         let keys: Vec<&str> = described.iter().map(|(kind, _)| kind.key()).collect();
         assert_eq!(keys, Description::KEYS);
@@ -455,6 +422,41 @@ mod tests {
             (
                 "unknown_name",
                 vec!["munus describe tree describe".to_owned()]
+            )
+        );
+    }
+
+    /// Every name of the log is answered as an event, with the events its meaning names next.
+    ///
+    /// Scenario: a tree that holds the leaf `describe` alone, asked through `describe` for each
+    /// name of the log's registry under the key `event`; for `task.ended` with no key; and for
+    /// `act.landd`, near `act.landed`, under the key `event`.
+    ///
+    /// Expected behavior:
+    /// - each name of the log is described as an event;
+    /// - `task.ended` with no key is described as an event, and its one next action is
+    ///   `munus describe event act.landed`, the event its meaning names;
+    /// - `event act.landd` is refused `unknown_name`, and its one next action is
+    ///   `munus describe event act.landed`.
+    #[test]
+    fn every_name_of_the_log_is_answered_as_an_event() {
+        let tree = tree(&[]);
+        for registered in &REGISTERED {
+            let name = registered.name;
+            assert_eq!(answered(&tree, &["event", name]).0, "event", "{name}");
+        }
+        assert_eq!(
+            answered(&tree, &["task.ended"]),
+            (
+                "event".to_owned(),
+                vec!["munus describe event act.landed".to_owned()]
+            )
+        );
+        assert_eq!(
+            answered(&tree, &["event", "act.landd"]),
+            (
+                "unknown_name".to_owned(),
+                vec!["munus describe event act.landed".to_owned()]
             )
         );
     }
