@@ -32,9 +32,10 @@ fn runtime() -> tokio::runtime::Runtime {
         .unwrap()
 }
 
-/// Returns the name of a schema of the test's own, `word`'s, in this run.
+/// Returns the name of a schema of the test's own, `word`'s, which it empties before it makes a
+/// store there: each run of the tests has a database of its own.
 fn named(word: &str) -> String {
-    format!("munus_unit_{word}_{}", std::process::id())
+    format!("munus_unit_{word}")
 }
 
 /// Returns the settings of a store on Postgres in the schema `schema` of the tests' database.
