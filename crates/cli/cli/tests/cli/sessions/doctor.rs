@@ -575,3 +575,21 @@ fn a_ready_call_refused_is_the_command_s_refusal() -> Result<(), Failed> {
     assert!(output.get("result").is_none(), "{output}");
     Ok(())
 }
+
+/// A list past the ten the health shows is counted with what lies past them.
+///
+/// Scenario: `munus doctor --data data --space crowded`, ten doors unreached shown, the first of
+/// `hold-1`, and 3 more past them.
+///
+/// Expected behavior:
+/// - `doors` fails, naming `hold-1` as one of 13.
+#[test]
+fn a_list_past_the_ten_shown_counts_the_rest() -> Result<(), Failed> {
+    let output = doctor(&["--data", "data", "--space", "crowded"], &[])?;
+
+    assert_eq!(
+        check(&output, "doors")["message"],
+        "The door of hold-1 has stopped answering, one of 13 that have."
+    );
+    Ok(())
+}

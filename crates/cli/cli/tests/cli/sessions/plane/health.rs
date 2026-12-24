@@ -12,10 +12,10 @@ const HEALTH: &str = r#"{"at":"1800000000","version":"0.1.0","doors":{"unreached
 /// What a test world's plane shows of a space's health, by the space: of `logged`, 3 lines dropped;
 /// of `worn`, a server of `0.0.9` whose every check fails, a task that has waited past half its
 /// deadline, two doors unreached, the first of `review/cases` and the second of no seat, the
-/// courier 120 s behind, a task set aside of 3 and 3 lines dropped; of `bounds`, a task that has waited
-/// half its deadline and the courier 60 s behind, each at its bound; of `ranged`, a door of no
-/// seat alone; of `quoted`, a door alone, of a seat that holds a space and a backtick; and of any
-/// other, [`HEALTH`].
+/// courier 120 s behind, a task set aside of 3 and 3 lines dropped; of `bounds`, a task that has
+/// waited half its deadline and the courier 60 s behind, each at its bound; of `ranged`, a door of
+/// no seat alone; of `crowded`, ten doors of no seat shown and 3 more past them; of `quoted`, a
+/// door alone, of a seat that holds a space and a backtick; and of any other, [`HEALTH`].
 pub fn health_of(space: &str) -> Value {
     let mut health: Value = serde_json::from_str(HEALTH).unwrap_or_default();
     let task = |id: &str, position: &str, deadline: &str| serde_json::json!({ "id": id, "position": position, "unattended": true, "to": "review/cases", "opened_at": "1799990000", "deadline": deadline });
@@ -36,6 +36,12 @@ pub fn health_of(space: &str) -> Value {
         "ranged" => serde_json::json!({
             "doors": { "unreached": [{ "registration": "hold-4" }], "more": "0" }
         }),
+        "crowded" => {
+            let doors: Vec<Value> = (1..=10)
+                .map(|n| serde_json::json!({ "registration": format!("hold-{n}") }))
+                .collect();
+            serde_json::json!({ "doors": { "unreached": doors, "more": "3" } })
+        }
         "quoted" => serde_json::json!({
             "doors": { "unreached": [{ "registration": "hold-5", "seat": "review/a `b` c" }], "more": "0" }
         }),
