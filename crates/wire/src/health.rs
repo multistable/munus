@@ -60,7 +60,7 @@ pub struct Health {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "TaskSeen")]
     pub waiting: Option<TaskSeen>,
-    /// The doors that read `unreached` (§8.4, rule 8).
+    /// Each live registration's door that reads `unreached` (§8.4, rule 8).
     pub doors: HealthDoors,
     /// What waits for the courier (§8.2).
     pub courier: HealthCourier,
@@ -125,14 +125,14 @@ impl Health {
     }
 }
 
-/// The doors of a space that read `unreached`, by their registrations' ids, at most [`SHOWN`],
-/// with how many more there are.
+/// Each live registration's door of a space that reads `unreached`, by the registration's id, at
+/// most ten, with how many more there are; a registration that has ended is not counted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct HealthDoors {
-    /// The doors shown, in the order of their registrations' ids, by the bytes of each.
+    /// The doors shown, in the order of their registrations' ids as text.
     pub unreached: Vec<HealthDoor>,
-    /// How many more doors read `unreached`.
+    /// How many more live registrations' doors read `unreached`.
     pub more: Natural,
 }
 
@@ -160,7 +160,7 @@ impl HealthDoors {
     }
 }
 
-/// A door that reads `unreached`: its registration, and the seat it is a registration of,
+/// A live registration's door that reads `unreached`: its registration, and the seat it is a registration of,
 /// `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a registration of a prefix, the
 /// seat its prefix names; absent for one of a range or of a whole role, which name no seat.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -200,7 +200,7 @@ impl HealthDoor {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct HealthCourier {
-    /// When the oldest of what has fallen due fell due, where anything has.
+    /// When the oldest task or door that has fallen due fell due, where any has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
     pub oldest_due: Option<Natural>,
@@ -227,7 +227,7 @@ impl HealthCourier {
     }
 }
 
-/// The tasks set aside, at most [`SHOWN`], with how many more there are.
+/// The tasks set aside, at most ten, with how many more there are.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct HealthAside {

@@ -73,8 +73,8 @@ export type OpenDetail = Detail | (string & {});
 export type Detail = "answer" | "report" | "attention" | "declined" | "failed" | "gone" | "at_the_close" | "line_met" | "stop" | "proceed" | "escalate";
 
 /**
- * The doors of a space that read `unreached`, by their registrations' ids, at most [`SHOWN`], with
- * how many more there are.
+ * Each live registration's door of a space that reads `unreached`, by the registration's id, at
+ * most ten, with how many more there are; a registration that has ended is not counted.
  */
 export interface HealthDoors {
   unreached: HealthDoor[];
@@ -82,9 +82,10 @@ export interface HealthDoors {
 }
 
 /**
- * A door that reads `unreached`: its registration, and the seat it is a registration of,
- * `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a registration of a prefix, the
- * seat its prefix names; absent for one of a range or of a whole role, which name no seat.
+ * A live registration's door that reads `unreached`: its registration, and the seat it is a
+ * registration of, `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a registration
+ * of a prefix, the seat its prefix names; absent for one of a range or of a whole role, which name
+ * no seat.
  */
 export interface HealthDoor {
   registration: string;
@@ -100,7 +101,7 @@ export interface HealthCourier {
 }
 
 /**
- * The tasks set aside, at most [`SHOWN`], with how many more there are.
+ * The tasks set aside, at most ten, with how many more there are.
  */
 export interface HealthAside {
   tasks: TaskSeen[];

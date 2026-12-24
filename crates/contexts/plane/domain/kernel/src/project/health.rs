@@ -8,8 +8,9 @@
 //!
 //! It is shown at the grade of the envelope. A task is shown as a read of it as the owner shows it
 //! (`task_seen`), and nothing else is read off it: so the operator's read of its health and its
-//! read of the task cannot disagree. A door is shown by its registration and the region its
-//! registration covers, as its envelope names them, never its URL, a hand or what a hand carried:
+//! read of the task cannot disagree. A door is shown only while its registration lives, by the
+//! registration and the seat it covers, as its envelope names them, never its URL, a hand or what
+//! a hand carried:
 //! the plane's own `change status` to `unreached` is an entry of the ledger (§1.1; §8.4, rule 8),
 //! the audit seam receives entries with their content left out (§12), and an implementation
 //! answers the reads of §13, `{door}`'s `state` among them, as the operator reads.
@@ -17,7 +18,8 @@
 //! It is read as of one revision, and says none (§1.1: outside the plane a revision is never
 //! shown). Its two lists are ordered, and cut at the length the read asks for, with a count of
 //! what was cut: the tasks set aside by when each was opened, oldest first, then by id; the doors
-//! by their registrations' ids. How long something waited, and whether that is too long, is not
+//! by their registrations' ids as text, the live ones alone counted. What has fallen due is read
+//! off the one read of every open task, by each one's own due time. How long something waited, and whether that is too long, is not
 //! its to judge: it shows the times, and its reader compares them.
 
 use alloc::vec::Vec;
@@ -30,7 +32,7 @@ use crate::shape::ask::{Decider, Round, Stop, Written, kind};
 use crate::shape::ledger::{Fact, Id, Space, Time};
 use crate::shape::parties::Credential;
 use crate::shape::rules::Scope;
-use crate::shape::seats::{Hold, Seat};
+use crate::shape::seats::{Hold, Live, Seat};
 use crate::shape::task::{Position, Task};
 
 /// The end of time a read of what falls due reads to, the last time a store keeps (`2^63 - 1`):
@@ -73,11 +75,13 @@ pub struct Health {
     /// The open task that has waited longest at its seat, unattended and neither gated nor set
     /// aside, as a read of it as the owner shows it; none where no task waits.
     pub waiting: Option<Seen>,
-    /// Each door that reads `unreached` (§8.4, rule 8), by its registration, in the order of their
-    /// ids, with the seat whose head was told so (§4.6), where its region names one.
+    /// Each live registration's door that reads `unreached` (§8.4, rule 8), by its registration,
+    /// ordered by the registrations' ids as text, with the seat whose head was told so (§4.6),
+    /// where its region names one. A registration that has ended is no longer attended, and its
+    /// door is not shown.
     pub unreached: Listed<(Id, Option<Seat>)>,
-    /// The earliest time a task or a door fell due at, among those that have fallen due by the
-    /// time of the read and wait for the courier; none where nothing does (§8.2).
+    /// The earliest time the oldest task or door fell due at, among those that have fallen due by
+    /// the time of the read and wait for the courier; none where nothing has (§8.2).
     pub oldest_due: Option<Time>,
     /// Each task set aside (§4.5), as a read of it as the owner shows it.
     pub set_aside: Listed<Seen>,
@@ -100,11 +104,10 @@ impl Decider for HealthProject {
 
     /// Names the owner's check first, and what the space holds only once the reader is known to
     /// be its owner: a reader that is not reads nothing of it.
-    fn reads(read: &HealthRead, now: Time, round: &mut Round<'_>) {
+    fn reads(read: &HealthRead, _: Time, round: &mut Round<'_>) {
         reads_owner(&read.credential, &read.space, round);
         if owns(&read.credential, &read.space, round).is_ok() {
             round.read::<kind::Due>(EVER);
-            round.read::<kind::Due>(now);
             round.read::<kind::Doors>(());
         }
     }
@@ -113,7 +116,6 @@ impl Decider for HealthProject {
         owns(&read.credential, &read.space, round)?;
         let scope = Scope::Space(read.space.clone());
         let open = tasks(round.need::<kind::Due>(EVER)?, &scope);
-        let overdue = tasks(round.need::<kind::Due>(now)?, &scope);
         let doors = round.need::<kind::Doors>(())?;
         let waits =
             |found: &&Task| task::position(found) == Position::Waiting && task::unattended(found);
@@ -130,12 +132,10 @@ impl Decider for HealthProject {
             ),
             read.shown,
         );
-        let mut unreached: Vec<&Id> = (doors.iter())
+        let unreached: Vec<&Id> = (doors.iter())
             .filter(|(_, hands)| hands.unreached)
             .map(|(registration, _)| registration)
             .collect();
-        unreached.sort();
-        let unreached = Listed::cut(unreached, read.shown);
         for shown in waiting.iter().chain(aside.shown.iter()) {
             if let Some(turns) = round.read::<kind::Shown>(task::id(shown).clone()) {
                 for each in turns {
@@ -143,25 +143,26 @@ impl Decider for HealthProject {
                 }
             }
         }
-        for registration in &unreached.shown {
+        for registration in &unreached {
             round.read::<kind::Hold>((*registration).clone());
         }
-        let oldest_due = (overdue
-            .iter()
-            .filter_map(|found| crate::ledger::keys::due(found)))
-        .chain(doors.iter().filter_map(|(_, hands)| door::due(hands)))
-        .filter(|at| *at <= now)
-        .min();
+        let mut live = Vec::with_capacity(unreached.len());
+        for registration in unreached {
+            if let Some(registered) = attended(registration, round)? {
+                live.push((registration.clone(), door::told(&registered.region)));
+            }
+        }
+        live.sort_by(|one, other| one.0.cmp(&other.0));
+        let oldest_due = (open.iter())
+            .filter_map(|found| crate::ledger::keys::due(found))
+            .chain(doors.iter().filter_map(|(_, hands)| door::due(hands)))
+            .filter(|at| *at <= now)
+            .min();
         Ok(Health {
             waiting: waiting
                 .map(|found| task_seen(found, now, round))
                 .transpose()?,
-            unreached: Listed {
-                shown: (unreached.shown.iter())
-                    .map(|registration| covered(registration, round))
-                    .collect::<Result<_, _>>()?,
-                more: unreached.more,
-            },
+            unreached: Listed::cut(live, read.shown),
             oldest_due,
             set_aside: Listed {
                 shown: (aside.shown.iter())
@@ -195,20 +196,18 @@ fn ordered<'t>(found: impl Iterator<Item = &'t Task>) -> Vec<&'t Task> {
     found
 }
 
-/// The registration `registration`, with the seat it is a registration of, as its hold's envelope
-/// names it and as the seat told it is unreached is found (`seats::door::told`): none for a region
-/// that names no seat.
+/// Returns the registration `registration` where it lives; none where it has ended, so that no
+/// one attends its door.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where its hold is not known; the fault of a registration that names no hold.
-fn covered(registration: &Id, round: &mut Round<'_>) -> Result<(Id, Option<Seat>), Stop> {
-    let region = match round.need::<kind::Hold>(registration.clone())? {
-        Some(Hold::Live(live)) => &live.region,
-        Some(Hold::Ended(ended)) => &ended.region,
-        None => return Err(Stop::Fault(crate::shape::ask::Fault(NO_HOLD))),
-    };
-    Ok((registration.clone(), door::told(region)))
+fn attended<'a>(registration: &Id, round: &mut Round<'a>) -> Result<Option<&'a Live>, Stop> {
+    match round.need::<kind::Hold>(registration.clone())? {
+        Some(Hold::Live(live)) => Ok(Some(live)),
+        Some(Hold::Ended(_)) => Ok(None),
+        None => Err(Stop::Fault(crate::shape::ask::Fault(NO_HOLD))),
+    }
 }
 
 /// The fault of a door whose registration names no hold.

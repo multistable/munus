@@ -18,7 +18,7 @@
     },
     "doors": {
       "$ref": "#/$defs/HealthDoors",
-      "description": "The doors that read `unreached` (§8.4, rule 8)."
+      "description": "Each live registration's door that reads `unreached` (§8.4, rule 8)."
     },
     "courier": {
       "$ref": "#/$defs/HealthCourier",
@@ -311,20 +311,20 @@
           "items": {
             "$ref": "#/$defs/HealthDoor"
           },
-          "description": "The doors shown, in the order of their registrations' ids, by the bytes of each."
+          "description": "The doors shown, in the order of their registrations' ids as text."
         },
         "more": {
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
-          "description": "How many more doors read `unreached`."
+          "description": "How many more live registrations' doors read `unreached`."
         }
       },
       "required": [
         "unreached",
         "more"
       ],
-      "description": "The doors of a space that read `unreached`, by their registrations' ids, at most [`SHOWN`], with how many more there are."
+      "description": "Each live registration's door of a space that reads `unreached`, by the registration's id, at most ten, with how many more there are; a registration that has ended is not counted."
     },
     "HealthDoor": {
       "type": "object",
@@ -343,7 +343,7 @@
       "required": [
         "registration"
       ],
-      "description": "A door that reads `unreached`: its registration, and the seat it is a registration of, `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a registration of a prefix, the seat its prefix names; absent for one of a range or of a whole role, which name no seat."
+      "description": "A live registration's door that reads `unreached`: its registration, and the seat it is a registration of, `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a registration of a prefix, the seat its prefix names; absent for one of a range or of a whole role, which name no seat."
     },
     "HealthCourier": {
       "type": "object",
@@ -352,7 +352,7 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
-          "description": "When the oldest of what has fallen due fell due, where anything has."
+          "description": "When the oldest task or door that has fallen due fell due, where any has."
         }
       },
       "description": "What waits for the courier: when the oldest task or door that has fallen due by the time of the read fell due, in the store's seconds (§8.2); absent where nothing has."
@@ -378,7 +378,7 @@
         "tasks",
         "more"
       ],
-      "description": "The tasks set aside, at most [`SHOWN`], with how many more there are."
+      "description": "The tasks set aside, at most ten, with how many more there are."
     }
   }
 }

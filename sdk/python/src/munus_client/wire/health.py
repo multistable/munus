@@ -66,8 +66,8 @@ OpenDetail: TypeAlias = Union["Detail", str]
 # `detail`).
 Detail: TypeAlias = Literal["answer", "report", "attention", "declined", "failed", "gone", "at_the_close", "line_met", "stop", "proceed", "escalate"]
 
-# The doors of a space that read `unreached`, by their registrations' ids, at most [`SHOWN`], with
-# how many more there are.
+# Each live registration's door of a space that reads `unreached`, by the registration's id, at most
+# ten, with how many more there are; a registration that has ended is not counted.
 HealthDoors = TypedDict(
     "HealthDoors",
     {
@@ -76,9 +76,10 @@ HealthDoors = TypedDict(
     },
 )
 
-# A door that reads `unreached`: its registration, and the seat it is a registration of,
-# `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a registration of a prefix, the
-# seat its prefix names; absent for one of a range or of a whole role, which name no seat.
+# A live registration's door that reads `unreached`: its registration, and the seat it is a
+# registration of, `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a registration
+# of a prefix, the seat its prefix names; absent for one of a range or of a whole role, which name
+# no seat.
 HealthDoor = TypedDict(
     "HealthDoor",
     {
@@ -96,7 +97,7 @@ HealthCourier = TypedDict(
     },
 )
 
-# The tasks set aside, at most [`SHOWN`], with how many more there are.
+# The tasks set aside, at most ten, with how many more there are.
 HealthAside = TypedDict(
     "HealthAside",
     {
