@@ -53,9 +53,10 @@ const UNPROVOKED: [Reason; 8] = [
     Reason::CredentialUnusable,
 ];
 
-/// The longest it runs, in seconds, as an act's leaf does: each of its two calls is made once,
-/// within the client's time to connect and to answer.
-const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
+/// The longest it runs, in seconds: three calls, the ready call, the health call and that call
+/// again with a renewed credential, each made once within the client's 10 seconds to connect and
+/// 10 to answer.
+const TIMEOUT: NonZeroU32 = match NonZeroU32::new(60) {
     Some(seconds) => seconds,
     None => NonZeroU32::MIN,
 };

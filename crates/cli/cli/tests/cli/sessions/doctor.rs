@@ -531,3 +531,26 @@ fn a_server_the_client_will_not_trust_is_refused_server_untrusted() -> Result<()
     assert!(output.get("result").is_none(), "{output}");
     Ok(())
 }
+
+/// The time `doctor` declares holds its three calls, the ready call, the health call and that call
+/// again with a renewed credential, each made once within the client's 10 seconds to connect and
+/// 10 to answer.
+///
+/// Scenario: the leaf `doctor` of a test world's tree.
+///
+/// Expected behavior:
+/// - it declares at least three times 20 seconds.
+#[test]
+fn the_time_doctor_declares_holds_its_three_calls() -> Result<(), Failed> {
+    let place = Place::new("doctor-time")?;
+    let tree = place.tree(&[])?;
+
+    let declared = (tree.commands().iter())
+        .map(munus_cli::Command::leaf)
+        .find(|leaf| leaf.path.as_str() == "doctor")
+        .map(|leaf| leaf.timeout_seconds.get())
+        .ok_or("the leaf doctor")?;
+
+    assert!(declared >= 3 * (10 + 10), "{declared}");
+    Ok(())
+}
