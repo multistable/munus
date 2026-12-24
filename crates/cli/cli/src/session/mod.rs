@@ -33,6 +33,7 @@ pub use file::{Change, NAMED_MAX, Reach, STATE_DIR, Session, Sessions, holds, st
 pub use kept::{Kept, says};
 pub use key::{KEY, KEY_LONGEST, Key, Origin, SESSION, key, own, worktree};
 pub(crate) use owner::doctor::command as doctor;
+pub use owner::doctor::{BEHIND, HALF};
 pub(crate) use owner::rule::command as rule;
 pub(crate) use pull::command as pull;
 pub(crate) use reads::commands as reads;

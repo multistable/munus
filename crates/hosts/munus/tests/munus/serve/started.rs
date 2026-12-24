@@ -4,8 +4,10 @@
 //! that is taken prints its one refusal; a start with a charter (`charter`); what a started
 //! server's log says of its ledger (`landed`), and of an act its plane refused (`refused`); the
 //! operator's read of a space's health (`health`), and of its metrics (`metrics`); `munus doctor`
-//! against it (`doctor`); and the page's waiting pair against the doctor's `waiting` (`judged`).
+//! against it (`doctor`); the page's waiting pair against the doctor's `waiting` (`judged`); and
+//! the chart's alerts against the page and the doctor's bounds (`alerted`).
 
+mod alerted;
 mod charter;
 pub(crate) mod doctor;
 mod health;

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A bound for an alert, which is `munus doctor`'s own and no value.
+alerts:
+  enabled: true
+  behind: 120

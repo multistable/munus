@@ -2,7 +2,8 @@
 //! The page's two waiting values against `munus doctor`'s judgement of the same health: a server
 //! in process over a machine that answers one health to both reads, its page read, and the built
 //! program's `munus doctor` run against it. The page's pair says "past half" exactly where the
-//! doctor fails `waiting`, whether a task waits, states its opening, or states its deadline.
+//! doctor fails `waiting`, whether a task waits, states its opening, or states its deadline. Its
+//! server, health and reads of the page serve the chart's alerts too (`alerted`).
 
 use std::collections::BTreeMap;
 use std::fs::Permissions;
@@ -139,7 +140,7 @@ impl Speak for Fixed {
 
 /// The health at [`AT`] whose task that has waited longest is opened at `opened` with the
 /// deadline `deadline`, each where it states one, or where nothing waits, none.
-fn health(task: Option<(Option<u64>, Option<u64>)>) -> Health {
+pub(super) fn health(task: Option<(Option<u64>, Option<u64>)>) -> Health {
     let waiting = task.map(|(opened, deadline)| {
         let mut task = TaskSeen::new(Position::Waiting);
         task.unattended = true;
@@ -160,7 +161,10 @@ fn health(task: Option<(Option<u64>, Option<u64>)>) -> Health {
 
 /// Serves `health` on `runtime` as development does, at the program's own release: its address,
 /// and what stops it once dropped.
-fn served(runtime: &tokio::runtime::Runtime, health: Health) -> (SocketAddr, oneshot::Sender<()>) {
+pub(super) fn served(
+    runtime: &tokio::runtime::Runtime,
+    health: Health,
+) -> (SocketAddr, oneshot::Sender<()>) {
     let bound = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     bound.set_nonblocking(true).unwrap();
     let address = bound.local_addr().unwrap();
@@ -186,7 +190,7 @@ fn served(runtime: &tokio::runtime::Runtime, health: Health) -> (SocketAddr, one
 }
 
 /// Returns the page at `address`, read as the owner with the token.
-fn page(address: SocketAddr) -> String {
+pub(super) fn page(address: SocketAddr) -> String {
     let mut stream = TcpStream::connect(address).unwrap();
     let head = format!(
         "GET /metrics HTTP/1.1\r\nhost: 127.0.0.1:{}\r\nauthorization: Bearer {TOKEN}\r\nmunus-principal: owner\r\nconnection: close\r\n\r\n",
@@ -201,7 +205,7 @@ fn page(address: SocketAddr) -> String {
 }
 
 /// Returns the value of the sample of `page` named `named`, as written.
-fn sample<'a>(page: &'a str, named: &str) -> &'a str {
+pub(super) fn sample<'a>(page: &'a str, named: &str) -> &'a str {
     (page.lines())
         .find_map(|line| line.strip_prefix(named)?.strip_prefix(' '))
         .unwrap_or_default()

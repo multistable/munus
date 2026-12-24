@@ -30,8 +30,13 @@ From the tree, the chart's version is `0.0.0`: the program's version has one hom
 | `resources`, `nodeSelector`, `tolerations`, `podLabels`, `podAnnotations` | The pod's resources, its placement, and what is added to it. |
 | `priorityClassName` | A PriorityClass made beforehand, as a cluster gives a store of one replica that nothing should preempt; none by default. |
 | `networkPolicy.enabled`, `.namespaces` | A NetworkPolicy that admits calls from the namespaces it names alone, at least one where it is on; off by default. |
+| `alerts.enabled`, `.labels` | [Two alerts](#the-alerts) on the server's metrics, as a PrometheusRule, and the labels added to it; off by default, with no label, and no value sets their bounds. |
 
 The chart renders the settings into `munus.toml`, in a ConfigMap. The server's settings are mounted by `subPath`, which the kubelet never updates, and it reads them at its start alone: so its pod carries the settings' SHA-256 as `checksum/config`, and a changed setting replaces the pod. The doors' token and each Secret are mounted whole as files, never by `subPath`, so a rotated one reaches the files: the server reads the doors' token again at every bell, and the password at each new connection. The chart makes no Secret, and takes no token or password as a value.
+
+## The alerts
+
+With `alerts.enabled` on, the chart makes a PrometheusRule of [the two alerts](install.md#collect-its-metrics), under the release's name and labels. The rule is the Prometheus operator's kind, so the cluster must hold it, or the install fails; with the value off, the default, the chart renders none and installs on any cluster as before. The operator's Prometheus loads the rule where its `ruleSelector` matches the rule's labels and its `ruleNamespaceSelector` the release's namespace. Where it selects by a label of its own, commonly one naming its release, as `release: prometheus`, give that label in `alerts.labels`: each is added to the chart's own labels, and one the chart sets itself keeps the chart's value. The rule judges only what the collector already gathers, so it must already scrape the server's page with the owner's credential, as [Collect its metrics](install.md#collect-its-metrics) says; the chart makes no ServiceMonitor or PodMonitor. The alerts' bounds are those of `munus doctor`, and no value moves them: other bounds are a rule of the operator's own.
 
 ## Reaching munus from outside the cluster
 

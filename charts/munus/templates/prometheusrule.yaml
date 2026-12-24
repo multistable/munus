@@ -1,0 +1,33 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+{{- if .Values.alerts.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "munus.fullname" . }}
+  labels:
+    {{- include "munus.labels" . | nindent 4 }}
+    {{- $own := include "munus.labels" . | fromYaml }}
+    {{- range $key, $value := .Values.alerts.labels }}
+    {{- if not (hasKey $own $key) }}
+    {{ $key | quote }}: {{ $value | quote }}
+    {{- end }}
+    {{- end }}
+spec:
+  groups:
+    - name: munus
+      rules:
+        - alert: MunusWaitingPastHalf
+          expr: munus_waiting_oldest_seconds * 2 > munus_waiting_oldest_deadline_seconds
+          for: 5m
+          annotations:
+            summary: A task has waited at its seat, unattended, past half the time to its deadline.
+            description: "Run `munus doctor` as the space's owner: its check `waiting` names the task and its seat."
+        - alert: MunusCourierBehind
+          expr: munus_courier_overdue_oldest_seconds > 60
+          for: 5m
+          annotations:
+            summary: What has fallen due has waited more than 60 seconds for the courier.
+            description: "Run `munus doctor` as the space's owner: its check `courier` says what to give the server."
+{{- end }}
