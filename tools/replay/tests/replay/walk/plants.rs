@@ -65,44 +65,44 @@ fn answers_only(seed: u64, steps: usize) -> replay::form::Vector {
 /// A wrong answer given to the kernel at one step stops the walk at that step, with the
 /// observation and both answers.
 ///
-/// Scenario: the walk recorded with the seed 2, whose step 15 is p4's send of `a` to
-/// `lock/space`, which the model refuses `repeat` since p4 sent it at step 10 (§6.7); at that
+/// Scenario: the walk recorded with the seed 15, whose step 49 is p3's send of `c` to
+/// `agent/k1`, which the model refuses `repeat` since p3 sent it at step 17 (§6.7); at that
 /// step alone, the kernel is answered from a space that has forgotten every task, as a store
 /// that lost them would answer, so the repeats guard counts nothing.
 ///
 /// Expected behavior:
-/// - the walk fails at its line 16, step 15's outcome: the model observed `refused`, and the
+/// - the walk fails at its line 50, step 49's outcome: the model observed `refused`, and the
 ///   kernel gave `admitted`.
 #[test]
 fn a_wrong_answer_given_to_the_kernel_stops_the_walk_at_its_step_with_both_answers() {
     assert_eq!(
         judge(
-            Planted::answers(15, forget_tasks),
+            Planted::answers(49, forget_tasks),
             laws::all(),
-            &recorded(2)
+            &recorded(15)
         ),
         Replayed::Failed {
-            line: 16,
+            line: 50,
             mismatch: Mismatch {
-                at: "step 15 outcome".to_owned(),
+                at: "step 49 outcome".to_owned(),
                 why: "expected \"refused\", got \"admitted\"".to_owned(),
             },
         }
     );
 }
 
-/// A fault planted in the kernel's state that no answer and no read shows for seven steps is
+/// A fault planted in the kernel's state that no answer and no read shows for six steps is
 /// found at the step it is made, by the fold of the verdicts.
 ///
 /// Scenario: the walk recorded with the seed 15, whose step 1 declares `agent`, whose seats are
-/// keys, and whose first take of an agent's seat in a principal's own name is step 9; the state
+/// keys, and whose first take of an agent's seat in a principal's own name is step 8; the state
 /// step 1 leaves is planted with `agent` as a role whose seats are not keys, which no read of the
 /// kit shows (§3.1, §13).
 ///
 /// Expected behavior:
 /// - with the kernel's state read after every step, the walk fails at its line 2, step 1's state:
 ///   its roles are not the fold of its verdicts from the start;
-/// - with no read and no state read, the walk's answers first differ at step 9, eight steps
+/// - with no read and no state read, the walk's answers first differ at step 8, seven steps
 ///   later: the model admits the take, and the kernel refuses it.
 #[test]
 fn a_fault_in_the_state_that_nothing_shows_is_found_at_its_step_by_the_fold() {
@@ -129,9 +129,9 @@ fn a_fault_in_the_state_that_nothing_shows_is_found_at_its_step_by_the_fold() {
     assert_eq!(
         shown,
         Replayed::Failed {
-            line: 10,
+            line: 9,
             mismatch: Mismatch {
-                at: "step 9 outcome".to_owned(),
+                at: "step 8 outcome".to_owned(),
                 why: "expected \"admitted\", got \"refused\"".to_owned(),
             },
         }
@@ -141,36 +141,36 @@ fn a_fault_in_the_state_that_nothing_shows_is_found_at_its_step_by_the_fold() {
 /// A fault planted in a task that no answer shows for three steps is found at the step it is
 /// made, by the standing read of the task.
 ///
-/// Scenario: the walk recorded with the seed 2, whose step 10 is p4's send to `lock/space`,
-/// which opens `@task1`, the walk's first task, with the deadline of fourteen days, read at that
-/// step; the state step 10 leaves is planted with that deadline a second later, and steps 11 to 13 are two sends and a
-/// binding that read nothing of it (§4.2, §13).
+/// Scenario: the walk recorded with the seed 2, whose step 40 is p3's send to `agent/k1`, which
+/// opens `@task1`, the walk's first task, with the deadline of fourteen days, read at that step;
+/// the state step 40 leaves is planted with that deadline a second later, and steps 41 to 43 are a
+/// backup, a cancel refused and a take that read nothing of it (§4.2, §9, §13).
 ///
 /// Expected behavior:
-/// - with the standing reads, the walk fails at its line 11, step 10's read of `@task1`, whose
-///   deadline the model gives as 1209600 and the kernel as 1209601;
-/// - with no read, the walk's first 13 steps pass.
+/// - with the standing reads, the walk fails at its line 41, step 40's read of `@task1`, whose
+///   deadline the model gives as 1210331 and the kernel as 1210332;
+/// - with no read, the walk's first 43 steps pass.
 #[test]
 fn a_fault_in_a_task_that_no_answer_shows_is_found_at_its_step_by_its_standing_read() {
     let found = judge(
-        Planted::state(10, later_deadline),
+        Planted::state(40, later_deadline),
         laws::all(),
         &recorded(2),
     );
     let shown = replay::replay::vector(
-        &mut Planted::state(10, later_deadline),
-        &answers_only(2, 13),
+        &mut Planted::state(40, later_deadline),
+        &answers_only(2, 43),
     );
 
     assert_eq!(
         found,
         Replayed::Failed {
-            line: 11,
+            line: 41,
             mismatch: Mismatch {
-                at: "step 10 read {\"task\": \"@task1\"}.deadline".to_owned(),
-                why: "expected 1209600, got 1209601".to_owned(),
+                at: "step 40 read {\"task\": \"@task1\"}.deadline".to_owned(),
+                why: "expected 1210331, got 1210332".to_owned(),
             },
         }
     );
-    assert_eq!(shown, Replayed::Passed { steps: 13 });
+    assert_eq!(shown, Replayed::Passed { steps: 43 });
 }
