@@ -23,6 +23,7 @@
 //! store's and the anchor's, read just before the port's restore: a store at an era before its
 //! anchor's is refused, and one at the anchor's own is served as it stands.
 
+mod failed;
 mod needs;
 
 use std::path::Path;
@@ -35,6 +36,7 @@ use store_embedded::Embedded;
 
 use super::clock::{self, Hands};
 use super::kept::{self, ANCHOR, Disk, LEDGER, Locked, SystemDisk, Unopened};
+use failed::{opened, read, unfit, unmade, unrestored, written, wrote};
 use needs::{Needs, Values};
 
 /// Puts back `copy` in place of the store in `directory`, through `disk`, as `asked`, holding the
@@ -406,85 +408,6 @@ fn head((space, bookmark): (Space, Bookmark)) -> Head {
         generation: bookmark.generation.0,
         revision: bookmark.revision.0,
     }
-}
-
-/// Returns the error of a restore that put back nothing, for `why`.
-const fn unrestored(why: Unrestored) -> Error {
-    Error::Unrestored(Some(why))
-}
-
-/// Returns the error of a restore whose read of the store or the anchor failed with `error`.
-fn read(error: &store::Error) -> Error {
-    unrestored(if full(error) {
-        Unrestored::Full
-    } else {
-        Unrestored::Unreadable
-    })
-}
-
-/// Returns the error of a restore whose write of the store or the anchor failed with `error`.
-fn wrote(error: &store::Error) -> Error {
-    unrestored(if full(error) {
-        Unrestored::Full
-    } else {
-        Unrestored::Unwritten
-    })
-}
-
-/// Returns whether `error` says the volume has no room.
-const fn full(error: &store::Error) -> bool {
-    matches!(error, store::Error::Unusable(store::Cause::Full(_)))
-}
-
-/// Returns the error of a copy that the store's read of a backup refused with `error`: an image of
-/// another version, of another release; any other backup it does not read, of another kind.
-fn unfit(error: store::Error) -> Error {
-    match error {
-        store::Error::OtherFormat(holds) => unrestored(Unrestored::OtherRelease {
-            holds,
-            reads: store_embedded::schema(),
-        }),
-        store::Error::Unreadable | store::Error::Incomplete(_) => unrestored(Unrestored::OtherKind),
-        error @ (store::Error::NotBuilt
-        | store::Error::Unavailable
-        | store::Error::StaleEra
-        | store::Error::EmptyStep
-        | store::Error::NotNext
-        | store::Error::TimeBehind
-        | store::Error::IdRecorded
-        | store::Error::MadeTwice
-        | store::Error::NotEmpty
-        | store::Error::AdvanceBehind
-        | store::Error::TooLarge
-        | store::Error::Unusable(_)) => read(&error),
-    }
-}
-
-/// Returns the error of a restore whose opening of the anchor failed as `unopened` says.
-const fn opened(unopened: Unopened) -> Error {
-    match unopened {
-        Unopened::Full => unrestored(Unrestored::Full),
-        Unopened::Ahead(ahead) => Error::Ahead(ahead),
-        Unopened::Version | Unopened::Other => unrestored(Unrestored::Unreadable),
-    }
-}
-
-/// Returns the error of a restore whose making of the anchor failed as `unopened` says.
-const fn unmade(unopened: Unopened) -> Error {
-    match unopened {
-        Unopened::Full => unrestored(Unrestored::Full),
-        Unopened::Ahead(ahead) => Error::Ahead(ahead),
-        Unopened::Version | Unopened::Other => unrestored(Unrestored::Unwritten),
-    }
-}
-
-/// Returns the error of a restore whose drafting of a ledger failed with `error`, a start's.
-fn written(error: &Error) -> Error {
-    unrestored(if *error == Error::Unstarted(Unstarted::Full) {
-        Unrestored::Full
-    } else {
-        Unrestored::Unwritten
-    })
 }
 
 /// The copy's bytes, which a read of the store takes once, whole.
