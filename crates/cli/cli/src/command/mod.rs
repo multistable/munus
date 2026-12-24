@@ -313,14 +313,16 @@ pub struct Tree {
 }
 
 impl Tree {
-    /// Returns the tree of `commands`, in the order `describe` lists them.
+    /// Returns the tree of `commands`, in the order `describe` lists them. It describes no
+    /// setting: [`Tree::describing`] adds them.
     ///
     /// # Examples
     ///
     /// ```
     /// let tree = munus_cli::tree()?;
-    /// let again = munus_cli::Tree::new(tree.commands().to_vec());
+    /// let again = munus_cli::Tree::new(tree.commands().to_vec()).describing(tree.settings().to_vec());
     /// assert_eq!(again.commands().len(), 26);
+    /// assert_eq!(again.settings(), tree.settings());
     /// # Ok::<(), munus_cli::Error>(())
     /// ```
     #[must_use]
@@ -328,7 +330,8 @@ impl Tree {
         Self::in_world(commands, World::none())
     }
 
-    /// Returns the tree of `commands` whose leaves run in `world`.
+    /// Returns the tree of `commands` whose leaves run in `world`. It describes no setting:
+    /// [`Tree::describing`] adds them.
     ///
     /// # Examples
     ///
