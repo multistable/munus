@@ -2,9 +2,10 @@
 //! An apply of `munus restore` on Postgres cut short after each of its steps that write, over the
 //! seven anchors of the program's own table of kills, as the state each cut leaves: the store and
 //! the anchor built through the ports, then the built program started on them. The order of the
-//! steps is the one apply's, which the table in process holds; here, the start on Postgres judges
-//! each state as it judges a directory's, but that a store that has served beside an anchor that
-//! lacks its space is refused `anchor_unmatched`.
+//! steps is the one apply's, which the table in process holds; each anchor is a test of its own,
+//! from a base of its own, so that each stays within a test's time. Here, the start on Postgres
+//! judges each state as it judges a directory's, but that a store that has served beside an anchor
+//! that lacks its space is refused `anchor_unmatched`.
 
 use std::path::Path;
 
@@ -20,6 +21,7 @@ use super::{served, served_again};
 use crate::serve::postgres::sql::Database;
 use crate::serve::postgres::{emptied, folders, migrated, named, settings};
 use crate::serve::running::{Running, act, dev};
+use Next::{Behind, EraBehind, Serves, Unmatched};
 
 /// Returns a runtime of one thread, its timers and its sockets on.
 fn runtime() -> Runtime {
@@ -288,61 +290,123 @@ fn next(folder: &Path) -> Next {
     }
 }
 
-/// An apply on Postgres cut short after any of its steps that write, over any of seven anchors,
-/// leaves a store and an anchor that no start serves wrongly: each start refuses, or serves past
-/// every id the copy holds; and an apply let run to its end is served after every one of them.
-///
-/// Scenario: a schema served to its third generation, a copy of it then, and the store served on
-/// (`based`). For each anchor of [`ANCHORS`], made in `store.data` from what the copy needs, beside
-/// a store at the era 2 that a backup of the served store makes, in a schema and a data directory
-/// of its own, and for each of the steps 4 (the counts and revisions issued raised where the
-/// anchor holds anything), 5 (the copy restored through the port at the era past the store's and
-/// the anchor's) and 6 (the anchor made where none stood and every value raised): the state that
-/// step leaves is built through the ports, and the built program started on it. Each item says
-/// what the start does after the steps 4, 5 and 6, in order.
-///
-/// Expected behavior:
-/// - absent: `anchor_unmatched`, `anchor_unmatched`, serves;
-/// - empty: `anchor_unmatched`, `anchor_unmatched`, serves;
-/// - a charter's alone: `anchor_behind`, `anchor_behind`, serves;
-/// - behind in a count alone, at the era 4: `era_behind`, serves, serves;
-/// - behind in a generation: `anchor_behind`, `anchor_behind`, serves;
-/// - ahead in every value, at the era 3: `era_behind`, serves, serves;
-/// - lacking a space: `anchor_unmatched`, `anchor_unmatched`, serves;
-/// - wherever a start serves, ana's take and send land, the send opening a task past the copy's
-///   three.
-#[test]
-fn each_cut_of_an_apply_on_postgres_leaves_a_state_no_start_serves_wrongly() {
-    use Next::{Behind, EraBehind, Serves, Unmatched};
-
+/// Returns what a start does after an apply beside the anchor `name` is cut short after each of
+/// the steps 4, 5 and 6, in order: each state built in a schema and a data directory of its own,
+/// beside the store served on past the copy, at the era 2, from a base of its own.
+fn cuts(name: &str) -> Vec<Next> {
+    let index = ANCHORS.iter().position(|anchor| *anchor == name).unwrap();
     let database = Database::tests();
     let runtime = runtime();
     let base = based(&database, &runtime);
-    let mut found = Vec::new();
-    for (index, name) in ANCHORS.iter().enumerate() {
-        let mut row = Vec::new();
-        for cut in [Cut::Raised, Cut::Restored, Cut::Whole] {
+    [Cut::Raised, Cut::Restored, Cut::Whole]
+        .into_iter()
+        .map(|cut| {
             let word = format!("killed_{index}_{}", cut as u8);
             let schema = named(&word);
             emptied(&database, &schema);
             let (folder, data) = folders(&word);
             built(&base, &runtime, (&schema, &data), (name, cut));
             settings(&folder, &data, (&base.url, &schema, None), "");
-            row.push(next(&folder));
-        }
-        found.push((*name, row));
-    }
+            next(&folder)
+        })
+        .collect()
+}
 
-    assert_eq!(
-        found,
-        [
-            ("absent", vec![Unmatched, Unmatched, Serves]),
-            ("empty", vec![Unmatched, Unmatched, Serves]),
-            ("a charter's alone", vec![Behind, Behind, Serves]),
-            ("behind in a count alone", vec![EraBehind, Serves, Serves]),
-            ("behind in a generation", vec![Behind, Behind, Serves]),
-            ("ahead in every value", vec![EraBehind, Serves, Serves]),
-            ("lacking a space", vec![Unmatched, Unmatched, Serves]),
-        ]
-    );
+/// An apply cut short beside no anchor is refused `anchor_unmatched` until it ends, and served
+/// after.
+///
+/// Scenario: the base, a store served to its third generation at the era 2, its copy, and the store
+/// served on past it (`based`);
+/// no anchor in `store.data`; the state an apply leaves after each of the steps 4 (the counts and
+/// revisions issued raised where the anchor holds anything), 5 (the copy restored through the port
+/// at the era past the store's and the anchor's) and 6 (the anchor made and every value raised),
+/// built through the ports; the built program started on each.
+///
+/// Expected behavior:
+/// - `anchor_unmatched`, `anchor_unmatched`, then it serves, ana's send opening a task past the
+///   copy's three.
+#[test]
+fn cut_short_beside_no_anchor_a_start_is_unmatched_until_the_apply_ends() {
+    assert_eq!(cuts("absent"), [Unmatched, Unmatched, Serves]);
+}
+
+/// An apply cut short beside an empty anchor is refused `anchor_unmatched` until it ends, and
+/// served after.
+///
+/// Scenario: as `cut_short_beside_no_anchor_a_start_is_unmatched_until_the_apply_ends`, but an
+/// anchor in `store.data` that holds nothing.
+///
+/// Expected behavior:
+/// - `anchor_unmatched`, `anchor_unmatched`, then it serves past the copy's three tasks.
+#[test]
+fn cut_short_beside_an_empty_anchor_a_start_is_unmatched_until_the_apply_ends() {
+    assert_eq!(cuts("empty"), [Unmatched, Unmatched, Serves]);
+}
+
+/// An apply cut short beside an anchor that holds a charter's first generation alone is refused
+/// `anchor_behind` until it ends, and served after.
+///
+/// Scenario: as `cut_short_beside_no_anchor_a_start_is_unmatched_until_the_apply_ends`, but an
+/// anchor at the era 0 that holds `dev` at its first generation, 64 revisions issued.
+///
+/// Expected behavior:
+/// - `anchor_behind`, `anchor_behind`, then it serves past the copy's three tasks.
+#[test]
+fn cut_short_beside_a_charter_s_anchor_alone_a_start_is_behind_until_the_apply_ends() {
+    assert_eq!(cuts("a charter's alone"), [Behind, Behind, Serves]);
+}
+
+/// An apply cut short beside an anchor behind the copy in its count of tasks alone, at an era past
+/// the store's, is refused `era_behind` until the port's restore, and served from then on.
+///
+/// Scenario: as `cut_short_beside_no_anchor_a_start_is_unmatched_until_the_apply_ends`, but an
+/// anchor at the era 4, two past the store's, at the copy's generation, past its revisions and its
+/// counts but for its tasks, at 1.
+///
+/// Expected behavior:
+/// - `era_behind`, then it serves, and serves, past the copy's three tasks.
+#[test]
+fn cut_short_beside_an_anchor_behind_in_a_count_alone_a_start_serves_once_the_copy_is_back() {
+    assert_eq!(cuts("behind in a count alone"), [EraBehind, Serves, Serves]);
+}
+
+/// An apply cut short beside an anchor behind the copy in its generation is refused
+/// `anchor_behind` until it ends, and served after.
+///
+/// Scenario: as `cut_short_beside_no_anchor_a_start_is_unmatched_until_the_apply_ends`, but an
+/// anchor at the store's era 2 that holds `dev` at its first generation, past the copy's revisions
+/// and counts.
+///
+/// Expected behavior:
+/// - `anchor_behind`, `anchor_behind`, then it serves past the copy's three tasks.
+#[test]
+fn cut_short_beside_an_anchor_behind_in_a_generation_a_start_is_behind_until_the_apply_ends() {
+    assert_eq!(cuts("behind in a generation"), [Behind, Behind, Serves]);
+}
+
+/// An apply cut short beside an anchor ahead of the copy in every value, at an era past the
+/// store's, is refused `era_behind` until the port's restore, and served from then on.
+///
+/// Scenario: as `cut_short_beside_no_anchor_a_start_is_unmatched_until_the_apply_ends`, but an
+/// anchor at the era 3, one past the store's, at the fifth generation, far past the copy's
+/// revisions and counts.
+///
+/// Expected behavior:
+/// - `era_behind`, then it serves, and serves, past the copy's three tasks.
+#[test]
+fn cut_short_beside_an_anchor_ahead_in_every_value_a_start_serves_once_the_copy_is_back() {
+    assert_eq!(cuts("ahead in every value"), [EraBehind, Serves, Serves]);
+}
+
+/// An apply cut short beside an anchor that lacks the space is refused `anchor_unmatched` until it
+/// ends, and served after.
+///
+/// Scenario: as `cut_short_beside_no_anchor_a_start_is_unmatched_until_the_apply_ends`, but an
+/// anchor at the store's era 2 that holds another space alone.
+///
+/// Expected behavior:
+/// - `anchor_unmatched`, `anchor_unmatched`, then it serves past the copy's three tasks.
+#[test]
+fn cut_short_beside_an_anchor_lacking_the_space_a_start_is_unmatched_until_the_apply_ends() {
+    assert_eq!(cuts("lacking a space"), [Unmatched, Unmatched, Serves]);
 }
