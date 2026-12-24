@@ -165,9 +165,11 @@ where
 ///
 /// A space that counted none reads none. In `a`, `not_found` is counted once, then `full` four
 /// times, by `p` under `places` twice, by `q` under no rule and by `p` at another seat, then
-/// `burst` once; in `b`, `full` once. Then `a` reads `burst` 1, `full` 4 and `not_found` 1, `b`
-/// reads `full` 1 alone, a space that counted none still reads none, `a` read again reads as it
-/// first did, and the head reads as it was.
+/// `burst` once and `Unworded` once; in `b`, `full` once. Then `a` reads `Unworded` 1, `burst` 1,
+/// `full` 4 and `not_found` 1, `b` reads `full` 1 alone, a space that counted none still reads
+/// none, `a` read again reads as it first did, and the head reads as it was. A capital sorts
+/// before every lowercase letter by bytes, and after `not_found` by a locale's order, or by one
+/// that folds case: so `Unworded` first tells the order of the bytes from either.
 ///
 /// # Errors
 ///
@@ -201,6 +203,7 @@ where
                 (&a, unruled, &other),
                 (&a, places.clone(), &elsewhere),
                 (&a, refusal("burst", None, &[]), &p),
+                (&a, refusal("Unworded", None, &[]), &p),
                 (&b, places, &p),
             ];
             for (of, refused, who) in counted {
@@ -209,7 +212,12 @@ where
             let code = |name: &str, count: u64| (Name(name.to_owned()), count);
             let read = |of| store.refusals(of);
             let in_a = answered("refusals", read(&a).await)?;
-            let due = vec![code("burst", 1), code("full", 4), code("not_found", 1)];
+            let due = vec![
+                code("Unworded", 1),
+                code("burst", 1),
+                code("full", 4),
+                code("not_found", 1),
+            ];
             judge::equal("the counts of `a`, by code", &in_a, &due)?;
             let in_b = answered("refusals", read(&b).await)?;
             judge::equal("the counts of `b`, by code", &in_b, &vec![code("full", 1)])?;
