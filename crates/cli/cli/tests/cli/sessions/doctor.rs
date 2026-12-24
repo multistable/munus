@@ -153,10 +153,11 @@ fn a_log_that_dropped_lines_fails_log_and_the_command_still_succeeds() -> Result
 ///
 /// Scenario: `munus doctor --data data --space worn --owner boss`, whose server is of `0.0.9` and
 /// shows a task that has waited 10,000 s of the 19,000 to its deadline, two doors unreached, the
-/// first of `review/cases`, the courier 120 s behind, `task-4` set aside and 3 lines dropped.
+/// first of `review/cases`, the courier 120 s behind, `task-4` set aside of 3 and 3 lines dropped.
 ///
 /// Expected behavior:
-/// - `version`, `waiting`, `doors`, `courier`, `set_aside` and `log` fail, each with its message;
+/// - `version`, `waiting`, `doors`, `courier`, `set_aside` and `log` fail, each with its message,
+///   that of `doors` and of `set_aside` saying how many their list holds;
 /// - `doors` is the registrant's move, at `review/cases`, and every other the operator's;
 /// - `set_aside` is followed by `munus redrive task-4 --owner boss --data data --space worn`,
 ///   the one next action.
@@ -181,12 +182,12 @@ fn each_fact_past_its_bound_is_a_failed_check() -> Result<(), Failed> {
     );
     assert_eq!(
         message("doors"),
-        "The door of review/cases has stopped answering."
+        "The door of review/cases has stopped answering, one of 2 that have."
     );
     assert_eq!(message("courier"), "The courier is 120 s behind.");
     assert_eq!(
         message("set_aside"),
-        "Task task-4 was set aside at review/cases."
+        "Task task-4 was set aside at review/cases, one of 3 set aside."
     );
     assert_eq!(check(&output, "doors")["acts"], "registrant");
     assert_eq!(check(&output, "doors")["seat"], "review/cases");
@@ -227,7 +228,7 @@ fn a_fact_at_its_bound_passes() -> Result<(), Failed> {
 /// names no seat.
 ///
 /// Expected behavior:
-/// - `doors` fails, saying `hold-4`, `acts` `registrant`, and no `seat`.
+/// - `doors` fails, saying `hold-4` and no count, `acts` `registrant`, and no `seat`.
 #[test]
 fn a_door_of_no_seat_is_named_by_its_registration() -> Result<(), Failed> {
     let output = doctor(&["--data", "data", "--space", "ranged"], &[])?;

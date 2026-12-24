@@ -249,7 +249,9 @@ pub(crate) fn version_waiting_on(release: Option<&str>, on: Id) -> State {
 
 /// Returns the checks of what the plane showed in `health`, `waiting` to `log`, each judged by
 /// this leaf's own bound; a task set aside followed by `redrive`, the line `redrive` makes of its
-/// id.
+/// id. A check of a list names its first item, and how many the list holds where it holds more:
+/// the one next command is the first's, and the next run names the next. `waiting` shows one task
+/// alone, with no count.
 ///
 /// # Errors
 ///
@@ -263,8 +265,13 @@ pub(crate) fn judged(
         None => State::Ok,
         Some(task) => {
             let id = shown(task.id.as_ref());
+            let all = counted(health.set_aside.tasks.len(), health.set_aside.more.get());
+            let among = among(all, "set aside");
             State::Failed(Failure {
-                message: format!("Task {id} was set aside at {}.", shown(task.to.as_ref())),
+                message: format!(
+                    "Task {id} was set aside at {}{among}.",
+                    shown(task.to.as_ref())
+                ),
                 fix: "Send it again, which starts its counts afresh.".to_owned(),
                 acts: Acts::Operator,
                 next: redrive(id)?,
@@ -278,6 +285,24 @@ pub(crate) fn judged(
         (Id::SetAside, aside),
         (Id::Log, log(health.dropped.get())),
     ])
+}
+
+/// Returns how many items a list of the health holds: the `shown`, and `more` past them.
+fn counted(shown: usize, more: u64) -> u64 {
+    u64::try_from(shown)
+        .unwrap_or(u64::MAX)
+        .saturating_add(more)
+}
+
+/// Returns what a list check's message adds where its list holds `all` items, more than the one
+/// it names, `words` saying of what: `, one of <all> <words>`; nothing where it holds that one
+/// alone.
+fn among(all: u64, words: &str) -> String {
+    if all > 1 {
+        format!(", one of {all} {words}")
+    } else {
+        String::new()
+    }
 }
 
 /// Returns `text` as a check writes it, the empty text where there is none.
@@ -316,8 +341,10 @@ fn doors(health: &Health) -> State {
         return State::Ok;
     };
     let named = door.seat.as_ref().unwrap_or(&door.registration);
+    let all = counted(health.doors.unreached.len(), health.doors.more.get());
+    let among = among(all, "that have");
     State::Failed(Failure {
-        message: format!("The door of {named} has stopped answering."),
+        message: format!("The door of {named} has stopped answering{among}."),
         fix: "Its registrant mends the runtime behind the door.".to_owned(),
         acts: Acts::Registrant(door.seat.as_ref().map(|seat| seat.as_str().to_owned())),
         next: None,

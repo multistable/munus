@@ -12,7 +12,7 @@ const HEALTH: &str = r#"{"at":"1800000000","version":"0.1.0","doors":{"unreached
 /// What a test world's plane shows of a space's health, by the space: of `logged`, 3 lines dropped;
 /// of `worn`, a server of `0.0.9` whose every check fails, a task that has waited past half its
 /// deadline, two doors unreached, the first of `review/cases` and the second of no seat, the
-/// courier 120 s behind, a task set aside and 3 lines dropped; of `bounds`, a task that has waited
+/// courier 120 s behind, a task set aside of 3 and 3 lines dropped; of `bounds`, a task that has waited
 /// half its deadline and the courier 60 s behind, each at its bound; of `ranged`, a door of no
 /// seat alone; and of any other, [`HEALTH`].
 pub fn health_of(space: &str) -> Value {
@@ -25,7 +25,7 @@ pub fn health_of(space: &str) -> Value {
             "waiting": task("task-7", "waiting", "1800009000"),
             "doors": { "unreached": [{ "registration": "hold-3", "seat": "review/cases" }, { "registration": "hold-4" }], "more": "0" },
             "courier": { "oldest_due": "1799999880" },
-            "set_aside": { "tasks": [task("task-4", "set_aside", "1800009000")], "more": "0" },
+            "set_aside": { "tasks": [task("task-4", "set_aside", "1800009000")], "more": "2" },
             "dropped": "3"
         }),
         "bounds" => serde_json::json!({
