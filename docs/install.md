@@ -189,6 +189,20 @@ burst = "60/1m"
 
 The server makes each line stand as the space's owner at every start, before it listens, as it does a role of `charter.roles`, and the log says each one it sets, `charter.applied`, with the key `limit`. While it serves, it refuses every other `rule` of those lines, `limit_chartered`. A line they leave out keeps the value the store holds, and the log names it, `charter.extra`: to go back to a default, set it. Where the start could not read those lines, as while other writers keep the store busy, it serves all the same and the log says so instead, `charter.unread`, naming none: the next start names them. Two servers started on one store with different `charter.limits` each make their own lines stand at their start: the last to start wins, and each refuses a `rule` of its own lines alone, so every server on a store runs the same settings. `munus config check` refuses a name that is no line an owner sets, with the nearest ones, a line that nothing enforces yet (those by the clock, and the spend on wakes), and a value in another form than its line's; [the settings](settings.md) list each line and its form.
 
+## Check a space
+
+```sh
+munus doctor --data <dir>
+```
+
+It checks a space as its owner, reaching the server as `munus rule` does: `--data`, with `--port`, for a development server, or `--server` and the profile's credential for a served munus. It asks whether the server is ready, then reads the space's health (`health.v1`); it never opens a store. It answers ten checks, in this order: `profile`, `server`, `version`, `credential`, `store`, `waiting`, `doors`, `courier`, `set_aside` and `log`. Each is `ok`, `failed` or `unread`. A failed one says what is wrong, its fix, whose move that is (`acts`: `operator`, or `registrant` with the door's `seat`), and the command that follows where there is one, which `next_actions` carries too: a development server's start where none answers, and the `munus redrive` of a task set aside. `doors` and `set_aside` name the first of their list, and how many it holds where it holds more than one. An unread one names, in backticks, the check it waits on: after a profile that does not read, a server that does not answer, or a credential the server does not take as the owner's, the checks after it wait. Whenever the checks ran, it succeeds and exits 0, and `healthy` says whether every one is `ok`.
+
+`version` fails where the server's release is another than this program's. Three bounds are the command's own, never settings:
+
+- `waiting` fails once the task that has waited longest has waited past half the time from its opening to its deadline; a task with no deadline never fails it.
+- `courier` fails once the oldest of what it owes fell due more than 60 seconds before the read.
+- `log` fails at any line dropped since the server started; the count returns to zero only when the server next starts.
+
 ## Ask the program
 
 `munus describe` lists every command, and `munus describe <name>` gives a command's form, its options, its result and each refusal with its fix, or describes a reason, a code or a word of the [specification](spec/kernel.md). Each reason a refusal names also has [its page](reasons.md). Every command answers in JSON on standard output, and in prose with `--human`.

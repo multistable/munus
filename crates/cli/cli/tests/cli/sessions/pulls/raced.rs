@@ -166,6 +166,14 @@ impl Plane for Raced {
     fn wait(&self, _: &Call<'_>, _: &Read, _: (u16, Until)) -> Result<Waited, Unanswered> {
         Err(Unanswered::Unreached)
     }
+
+    fn ready(&self, _: &Call<'_>) -> Result<(), Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn health(&self, _: &Call<'_>) -> Result<wire::Health, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
 }
 
 /// Two pulls of one session at once each end well, and between them the task is taken once and

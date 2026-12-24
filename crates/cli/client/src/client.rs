@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client: what it states in every call, how it times and tries a call again, its four calls on a space, the move of a held clock, and the retry of an act.
+//! The client: what it states in every call, how it times and tries a call again, its four calls on a space, the move of a held clock, the retry of an act, and the operator's two reads (`client/operating.rs`): whether a server is ready, and a space's health.
 //!
 //! The four calls on a space are `POST`s under `/v1/spaces/<space>/`, one for
 //! each of its routes in the API's version 1: `acts`, `signals`, `reads` and
@@ -14,8 +14,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use hyper::StatusCode;
 use hyper::header::HeaderValue;
+use hyper::{Method, StatusCode};
 use serde::de::DeserializeOwned;
 use tokio::time::Instant;
 use wire::{
@@ -27,6 +27,7 @@ use crate::attempt::{self, Stated};
 use crate::failure::{self, Class, Failure, Transport, Unsendable, Withheld};
 use crate::retries::{self, Missed, Retries, Told};
 
+mod operating;
 mod timing;
 use crate::retry::Retry;
 use crate::server::{Server, route};
@@ -379,7 +380,12 @@ impl Client {
     /// Returns the receipt of the act that `retry` holds, where `landed` is what was known of the act before this call.
     fn acted(&self, retry: &Retry, landed: Landed) -> Result<Receipt, Failure> {
         let path = |_| route(retry.space(), "acts");
-        let ended = match self.call(path, retry.body(), Duration::ZERO, landed) {
+        let ended = match self.call(
+            (Method::POST, path),
+            retry.body(),
+            Duration::ZERO,
+            (landed, attempt::answered),
+        ) {
             Ok(receipt) => match retry.amiss(&receipt) {
                 None => return Ok(receipt),
                 Some(said) => Ended {
@@ -404,17 +410,22 @@ impl Client {
     ) -> Result<T, Failure> {
         let body = serde_json::to_string(shape)
             .map_err(|_| Failure::of(Class::Transport(Transport::Unsent)))?;
-        self.call(path, &body, held, Landed::No)
-            .map_err(Ended::of_call)
+        self.call(
+            (Method::POST, path),
+            &body,
+            held,
+            (Landed::No, attempt::answered),
+        )
+        .map_err(Ended::of_call)
     }
 
-    /// Returns the answer to `body` sent to the path that `path` gives for what is left of `held`, tried as the client's retries say, on a runtime of one thread that lives as long as the call; a body past the wire's bound is withheld, and nothing is sent.
-    fn call<T: DeserializeOwned>(
+    /// Returns the answer to `body` sent by `method` to the path that `path` gives for what is left of `held`, read as `read` reads it, tried as the client's retries say, on a runtime of one thread that lives as long as the call; a body past the wire's bound is withheld, and nothing is sent.
+    fn call<T>(
         &self,
-        path: impl Fn(Duration) -> String,
+        (method, path): (Method, impl Fn(Duration) -> String),
         body: &str,
         held: Duration,
-        landed: Landed,
+        (landed, read): (Landed, Reader<T>),
     ) -> Result<T, Ended> {
         if body.len() > wire::BODY_BOUND {
             return Err(Ended {
@@ -435,16 +446,20 @@ impl Client {
         let attempt = |left: Duration, connected: Instant| {
             let path = path(left);
             let within = (connected, answer.saturating_add(left));
+            let method = method.clone();
             async move {
-                let request = stated.request(&path, body.to_owned())?;
+                let request = stated.request(method, &path, body.to_owned())?;
                 let (status, asked, answer) = attempt::exchange(stated, request, within).await?;
-                attempt::answered(status, &answer).map_err(|class| Missed { class, asked })
+                read(status, &answer).map_err(|class| Missed { class, asked })
             }
         };
         let told = self.told.as_deref();
         runtime.block_on(retries::tried(&self.retries, held, landed, (attempt, told)))
     }
 }
+
+/// How an answer is read: its status and its body, into the call's shape or a failure's class.
+pub(crate) type Reader<T> = fn(StatusCode, &[u8]) -> Result<T, Class>;
 
 /// The path of the held clock's route.
 const CLOCK: &str = "/v1/clock";

@@ -4,7 +4,7 @@
 //! of the task, the pair `task` alone. Made from the session at its key, as its seat under its
 //! hold, as `cancel` is; or, with `--owner`, as the space's owner with no session, at the server
 //! whose `--data` it names or at a served munus, as `rule` is, its options declared once for both
-//! ([`super::super::register::owning`]). The role's declarer and the space's owner may redrive;
+//! ([`super::super::owner::owning`]). The role's declarer and the space's owner may redrive;
 //! the plane refuses anyone else `no_power`, a task none of them may see `no_such_fact`, and a task
 //! that was not set aside `not_set_aside`.
 //!
@@ -16,8 +16,8 @@ use wire::{Act, ActName, MadeAs, NextAction, Reason, Refusal, Text};
 
 use super::super::act::acted;
 use super::super::made::redrive;
-use super::super::register::owning;
-use super::super::rule::{answered_as_owner, as_owner};
+use super::super::owner::owning;
+use super::super::owner::rule::{answered_as_owner, as_owner};
 use super::super::{Stopped, ran, read_of, receipted_then};
 use super::{Declared, option, task_of};
 use crate::bound::ARGUMENT;

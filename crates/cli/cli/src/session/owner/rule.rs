@@ -6,12 +6,12 @@
 //! principal must be the space's owner, as `register` finds one. An agent never declares a role: its fixes say
 //! to tell the person who runs munus.
 //!
-//! The act's retry is kept before its first attempt, as every act's is ([`super::act`]): in a file
-//! of the owner's own, at its principal among the owners' files of the state directory, apart from
-//! every agent's session, so that none sits where it is kept; the file lives only while the act is
-//! unsure. A lost answer names `munus again <id> --owner <owner>` as what follows, and the same
-//! line run again sends that retry again. `redrive` made as the owner shares both: how the act is
-//! made and kept ([`as_owner`]), and that line ([`answered_as_owner`]).
+//! The act's retry is kept before its first attempt, as every act's is ([`super::super::act`]): in
+//! a file of the owner's own, at its principal among the owners' files of the state directory,
+//! apart from every agent's session, so that none sits where it is kept; the file lives only while
+//! the act is unsure. A lost answer names `munus again <id> --owner <owner>` as what follows, and
+//! the same line run again sends that retry again. `redrive` made as the owner shares both: how the
+//! act is made and kept ([`as_owner`]), and that line ([`answered_as_owner`]).
 
 use std::num::NonZeroU32;
 use std::path::Path as FilePath;
@@ -19,12 +19,13 @@ use std::path::Path as FilePath;
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Effect, Leaf, MadeAs, NextAction, Path, Reason, Receipt, Refusal, Text};
 
-use super::act::{keep, kept_first};
-use super::file::{Sessions, state_directory};
-use super::kept::says;
-use super::key::key;
-use super::register::{Reached, option, owning};
-use super::{Stopped, receipted};
+use super::super::act::{keep, kept_first};
+use super::super::file::{Sessions, state_directory};
+use super::super::kept::says;
+use super::super::key::key;
+use super::super::register::{Reached, option};
+use super::super::{Stopped, receipted};
+use super::owning;
 use crate::bound::ARGUMENT;
 use crate::serve::OWNER;
 use crate::{Command, Error, Ran, Tree, World, act_id, shell};
@@ -190,7 +191,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// Returns what the leaf at `path` ran to with `args` where it made an act as the space's owner
 /// `owner`: the act's receipt, or its refusal; where its answer was lost, followed by `munus again
 /// <id> --owner <owner>` ([`again_as_owner`]), which sends it again from the owner's own file.
-pub(super) fn answered_as_owner(
+pub(in crate::session) fn answered_as_owner(
     path: &str,
     args: Map<String, Value>,
     came: Result<Receipt, Stopped>,
@@ -226,7 +227,7 @@ pub(super) fn answered_as_owner(
 /// # Errors
 ///
 /// [`Error`] where the line is one no next action can be, a fault of the program.
-pub(super) fn again_as_owner(id: &str, owner: &str) -> Result<NextAction, Error> {
+pub(in crate::session) fn again_as_owner(id: &str, owner: &str) -> Result<NextAction, Error> {
     let words = ["again", id].map(str::to_owned).into_iter();
     Ok(NextAction::new(
         Text::new(&shell::line(words.chain(shell::option("owner", owner))))?,
@@ -298,7 +299,7 @@ fn ruled(world: &World, args: &Map<String, Value>) -> Result<Receipt, Stopped> {
 /// # Errors
 ///
 /// The refusals and faults of [`key`], [`Reached::by`] and [`kept_first`].
-pub(super) fn as_owner(
+pub(in crate::session) fn as_owner(
     world: &World,
     args: &Map<String, Value>,
     (path, usage): (&str, &str),

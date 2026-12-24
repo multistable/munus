@@ -19,8 +19,9 @@
 //! shown). Its two lists are ordered, and cut at the length the read asks for, with a count of
 //! what was cut: the tasks set aside by when each was opened, oldest first, then by id; the doors
 //! by their registrations' ids as text, the live ones alone counted. What has fallen due is read
-//! off the one read of every open task, by each one's own due time. How long something waited, and whether that is too long, is not
-//! its to judge: it shows the times, and its reader compares them.
+//! off the one read of every open task, by each one's own due time. How long something waited,
+//! and whether that is too long, is not its to judge: it shows the times, and its reader compares
+//! them.
 
 use alloc::vec::Vec;
 
