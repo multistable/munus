@@ -73,6 +73,24 @@ pub async fn served(postgres: &Postgres) -> Result<(Schema, Handle, Handle), Err
     Ok((place, store, courier))
 }
 
+/// Returns the store on Postgres that `postgres` names, for a restore: opened through its address
+/// for migrations, which names the tables' owner, at the store's version alone, refused as a
+/// start's opening is (`schema_unmigrated` for a schema `munus migrate` has not made or moved).
+///
+/// # Errors
+///
+/// As [`served`] fails.
+pub async fn restoring(postgres: &Postgres) -> Result<Handle, Error> {
+    let to = connect(postgres, &postgres.migrate_url)?;
+    let place = (Schema::served(&to, &postgres.schema).await)
+        .map_err(|unopened| refused(&unopened, By::Server))?;
+    place.open().await.map_err(|error| {
+        Error::Database(Database::Refused(format!(
+            "a connection to the store was not opened: {error}"
+        )))
+    })
+}
+
 /// Returns whether the store `store` has served the space `space`: whether its ledger holds an
 /// entry of it.
 ///

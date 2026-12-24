@@ -66,8 +66,9 @@ pub(super) fn result() -> Value {
                 "type": "object",
                 "properties": {
                     "plan": { "type": "boolean" },
-                    "storage": { "enum": ["directory"] },
+                    "storage": { "enum": ["directory", "postgres"] },
                     "data": { "type": "string", "minLength": 1 },
+                    "schema": { "type": "string", "minLength": 1 },
                     "from": { "type": "string", "minLength": 1 },
                     "copy": {
                         "type": "object",
@@ -107,7 +108,7 @@ pub(super) fn result() -> Value {
                     "unknown": { "type": "string", "minLength": 1 },
                     "digest": { "type": "string", "pattern": Digest::<RestorePlan>::PATTERN }
                 },
-                "required": ["plan", "storage", "data", "from", "store", "anchor"],
+                "required": ["plan", "storage", "from", "store", "anchor"],
                 "additionalProperties": false
             }
         },

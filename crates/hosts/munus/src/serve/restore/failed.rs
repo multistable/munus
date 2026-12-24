@@ -1,10 +1,49 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The errors a restore answers with where a step of it fails: each failure of the store, the
-//! anchor or the disk, as `store_unrestored` by its `why`, `copy_unfit` or `store_ahead` says it.
+//! The errors a restore answers with where a step of it fails: each failure of a data directory's
+//! store, the anchor or the disk, as `store_unrestored` by its `why`, `copy_unfit` or
+//! `store_ahead` says it; and each failure of a store on Postgres as `database_refused`, since
+//! there `store_unrestored` speaks of the anchor's directory alone ([`Restorable`]).
 
-use cli::{Error, Unrestored, Unstarted};
+use cli::{Database, Error, Unrestored, Unstarted};
+use store::{Ledger, Operator};
+use store_embedded::Embedded;
+use store_postgres::Postgres;
 
+use super::super::clock::Hands;
 use super::super::kept::Unopened;
+
+/// A store that a restore reads and puts a copy back into, and what its failures say.
+pub(super) trait Restorable: Operator + Ledger {
+    /// Returns the error of a restore whose read of the store failed with `error`.
+    fn unread(error: &store::Error) -> Error;
+
+    /// Returns the error of a restore whose write of the store failed with `error`.
+    fn unwritten(error: &store::Error) -> Error;
+}
+
+impl Restorable for Embedded<Hands> {
+    fn unread(error: &store::Error) -> Error {
+        read(error)
+    }
+
+    fn unwritten(error: &store::Error) -> Error {
+        wrote(error)
+    }
+}
+
+impl Restorable for Postgres {
+    fn unread(error: &store::Error) -> Error {
+        Error::Database(Database::Refused(format!(
+            "the store could not be read: {error}"
+        )))
+    }
+
+    fn unwritten(error: &store::Error) -> Error {
+        Error::Database(Database::Refused(format!(
+            "the store could not be restored: {error}"
+        )))
+    }
+}
 
 /// Returns the error of a restore that did not finish, for `why`.
 pub(super) const fn unrestored(why: Unrestored) -> Error {
@@ -34,9 +73,10 @@ const fn full(error: &store::Error) -> bool {
     matches!(error, store::Error::Unusable(store::Cause::Full(_)))
 }
 
-/// Returns the error of a copy that the store's read of a backup refused with `error`: an image of
-/// another version, of another release; any other backup it does not read, of another kind.
-pub(super) fn unfit(error: store::Error) -> Error {
+/// Returns the error of a copy that the store `S`'s read of a backup refused with `error`: an image
+/// of another version, of another release, which the embedded store alone tells apart; any other
+/// backup it does not read, of another kind; and any other failure, as `S` says it.
+pub(super) fn unfit<S: Restorable>(error: store::Error) -> Error {
     match error {
         store::Error::OtherFormat(holds) => unrestored(Unrestored::OtherRelease {
             holds,
@@ -54,7 +94,7 @@ pub(super) fn unfit(error: store::Error) -> Error {
         | store::Error::NotEmpty
         | store::Error::AdvanceBehind
         | store::Error::TooLarge
-        | store::Error::Unusable(_)) => read(&error),
+        | store::Error::Unusable(_)) => S::unread(&error),
     }
 }
 

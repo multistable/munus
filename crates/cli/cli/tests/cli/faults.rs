@@ -103,7 +103,7 @@ impl Backing for Ahead7 {
 impl Restoring for Ahead7 {
     fn restore(
         &self,
-        _: &std::path::Path,
+        _: Stored<'_>,
         _: &std::path::Path,
         _: &[u8],
         _: Restore<'_>,

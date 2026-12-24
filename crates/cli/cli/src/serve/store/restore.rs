@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaf `restore`: a copy that `munus backup` wrote put back in place of the store a server
-//! keeps in its data directory, beginning a new era. It reads the settings as `munus backup` does
+//! keeps, in its data directory or on Postgres, beginning a new era. It reads the settings as `munus backup` does
 //! (`crate::serve::settled`), so it restores the store that a server on the same settings opens.
 //!
 //! `--plan` says what the restore would do and the plan's digest; `--apply <digest>` makes the
@@ -13,7 +13,9 @@
 //! The anchor is brought up to the copy, made where none stands, and never lowered: the
 //! composition does it (`crate::serve::Restoring`), with the port's restore, under the lock a
 //! start of these settings takes, which the leaf makes where it is missing, as a start does. A
-//! store on Postgres is not restored by this version.
+//! store on Postgres is named in the digest by the host, the port and the database that
+//! `store.url` names, never by a user or a password; the composition reads and restores it through
+//! `store.migrate_url`, and keeps its anchor in `store.data`.
 
 mod said;
 mod schema;
@@ -28,13 +30,16 @@ use wire::{
 
 use super::{Storage, TIMEOUT, kept_options, refused};
 use crate::bound::DIRECTORY;
+use crate::bound::address::outlined;
 use crate::command::{Ran, options_alone};
+use crate::profile::told;
 use crate::serve::settings::{Reading, Settings};
 use crate::serve::{
-    FILE, Head, LOCK, Planned, Restore, Restored, Standing, Token, locked, settled,
+    FILE, Head, LOCK, Planned, Postgres, Restore, Restored, Standing, Stored, Token, locked,
+    settled,
 };
 use crate::{Command, Error, Tree, answer};
-use said::Said;
+use said::{Said, Where};
 
 /// The leaf's path.
 const PATH: &str = "restore";
@@ -52,17 +57,23 @@ const BEFORE_APPLY: &str = "Stop every server on this store before --apply: one 
 /// What a plan or an apply that takes values of the anchor from the copy says of them.
 const UNKNOWN: &str = "The apply takes these values of the anchor from the copy, so what was given after the copy is not known: a revision, a bookmark, a token or an id given since may be given again here, and the generation tells the two apart only where the store was not itself restored after the copy was taken.";
 
+/// What `store.url` takes where a restore puts a copy back on Postgres.
+const NAMED: &str = "an address that names its host and its database, `postgresql://<user>@<host>:<port>/<database>`, its port a number where it names one: a restore names the database it replaces, and never takes it from the driver's defaults";
+
 /// The reasons it is refused with for what the copy, the store or its anchor hold, or for a data
-/// directory a start would refuse, or a store on Postgres, which the leaf lists and states no
-/// line for: no line that `cli::run` runs reaches a store or a file of its own.
-const UNPROVOKED: [Reason; 7] = [
+/// directory a start would refuse, or a database that refuses the store's reads or writes, which
+/// the leaf lists and states no line for: no line that `cli::run` runs reaches a store or a file of
+/// its own.
+const UNPROVOKED: [Reason; 9] = [
     Reason::RestoreMoved,
     Reason::CopyUnfit,
     Reason::StoreUnrestored,
     Reason::StoreAhead,
     Reason::DataUnusable,
     Reason::VolumeFull,
-    Reason::NotBuilt,
+    Reason::StoreUntrusted,
+    Reason::SchemaUnmigrated,
+    Reason::DatabaseRefused,
 ];
 
 /// Returns the leaf `restore`, with how it reads its words and runs.
@@ -165,11 +176,12 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         Ok(settings) => settings,
         Err(refusal) => return answer::helped(PATH, Some(args), *refusal),
     };
-    let data = match kept(&settings)? {
-        Ok(data) => data,
+    let storage = Storage::of(&settings)?;
+    let (data, at) = match kept(&settings, &storage)? {
+        Ok(kept) => kept,
         Err(refusal) => return answer::helped(PATH, Some(args), refusal),
     };
-    let directory = tree.world().resolved(&data);
+    let directory = tree.world().resolved(data);
     let lock = match prepared(&settings, &directory) {
         Ok(lock) => lock,
         Err(error) => return refused(PATH, args, error),
@@ -177,20 +189,12 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let Some(given) = args.get("from").and_then(Value::as_str).map(str::to_owned) else {
         return Err(Error::Json);
     };
-    // A regular file once its links are followed, before a byte is read: a directory, a pipe or
-    // a device is no copy, and a pipe or a device may never end.
-    let from = tree.world().resolved(Path::new(&given));
-    let regular = std::fs::metadata(&from).is_ok_and(|kind| kind.is_file());
-    let Some(bytes) = regular.then(|| std::fs::read(&from).ok()).flatten() else {
-        let expected = "a file that `munus backup` wrote, which this user may read";
-        let refusal = Refusal::invalid_value(
-            &Text::new("--from")?,
-            &Text::new(&given)?,
-            &Text::new(expected)?,
-        );
-        return answer::helped(PATH, Some(args), refusal);
+    let bytes = match read_from(tree, &given)? {
+        Ok(bytes) => bytes,
+        Err(refusal) => return answer::helped(PATH, Some(args), refusal),
     };
-    let place = RestorePlace::Directory(Text::new(&whole(&directory))?);
+    let resolved = resolved(&storage, &directory);
+    let (place, stored, kept) = placed(resolved.as_ref(), at, data, &directory)?;
     let copy = Copied {
         given: &given,
         sha256: hmac_sha256::Hash::hash(&bytes),
@@ -211,11 +215,11 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         Restore::Plan
     };
     let said = Said {
-        directory: &data,
+        kept,
         place: &place,
         copy: &copy,
     };
-    match server.restore(&directory, &lock, &bytes, asked) {
+    match server.restore(stored, &lock, &bytes, asked) {
         Ok(Restored::Planned(planned)) => said.planned(args, &planned),
         Ok(Restored::Moved(planned)) => {
             let now = planned_of(&place, &copy, planned.store.as_ref())?;
@@ -227,20 +231,130 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     }
 }
 
-/// Returns the data directory where `settings` keep the store in one, as they name it, or the
-/// refusal of a store kept elsewhere: `missing_option` `--data` in memory, and `not_built` on
-/// Postgres, which this version does not restore.
+/// Returns the directory where `storage`, which `settings` name, keeps the store or its anchor, as
+/// they name it, with where a store on Postgres is, as `store.url` names it; or the refusal of a
+/// store in memory, `missing_option` `--data`, and of an address that does not name where its
+/// database is, `invalid_setting`, before anything is read.
 ///
 /// # Errors
 ///
-/// As [`Storage::of`] fails.
-fn kept(settings: &Settings) -> Result<Result<PathBuf, Refusal>, Error> {
-    Ok(match Storage::of(settings)? {
+/// [`Error::Json`] where `store.url` names a store on Postgres and does not read, which the
+/// settings' check refuses first, so a fault of the program.
+fn kept<'a>(
+    settings: &Settings,
+    storage: &'a Storage,
+) -> Result<Result<(&'a Path, Option<At>), Refusal>, Error> {
+    Ok(match storage {
         Storage::Memory => Err(Refusal::missing_option(&Text::new("--data")?)),
-        Storage::Postgres(_) => Err(Refusal::not_built(&Text::new(
-            "a restore of a store on Postgres",
-        )?)),
-        Storage::Directory(directory) => Ok(directory),
+        Storage::Directory(directory) => Ok((directory.as_path(), None)),
+        Storage::Postgres(postgres) => {
+            let url = settings.text("store.url").ok_or(Error::Json)?;
+            let place = postgres_address::read(url)
+                .map_err(|_| Error::Json)?
+                .place();
+            let port = place
+                .port
+                .as_deref()
+                .map_or(Some(PORT), |port| port.parse().ok());
+            match (place.host, port, place.database) {
+                (Some(host), Some(port), Some(database)) => Ok((
+                    postgres.data.as_path(),
+                    Some(At {
+                        host,
+                        port,
+                        database,
+                    }),
+                )),
+                _ => Err(Refusal::invalid_setting(
+                    &Text::new("store.url")?,
+                    &Text::new(&crate::bound::cut(
+                        &outlined(url).unwrap_or_else(|| told(url)),
+                    ))?,
+                    &Text::new(NAMED)?,
+                )),
+            }
+        }
+    })
+}
+
+/// The port a store on Postgres is reached at where its address names none: the driver's own.
+const PORT: u16 = 5432;
+
+/// Where a store on Postgres is, as `store.url` names it: its first host, that host's port, and
+/// the database.
+struct At {
+    /// The first host it names.
+    host: String,
+    /// The port it names for that host, else [`PORT`].
+    port: u16,
+    /// The database it names.
+    database: String,
+}
+
+/// Returns the bytes of the copy at `given`, as the line names it, resolved in the world; or the
+/// refusal `invalid_value` `--from` where it names no regular file this user may read.
+///
+/// # Errors
+///
+/// [`Error::Wire`] where `given` is no text, which the line's check refuses first.
+fn read_from(tree: &Tree, given: &str) -> Result<Result<Vec<u8>, Refusal>, Error> {
+    // A regular file once its links are followed, before a byte is read: a directory, a pipe or
+    // a device is no copy, and a pipe or a device may never end.
+    let from = tree.world().resolved(Path::new(given));
+    let regular = std::fs::metadata(&from).is_ok_and(|kind| kind.is_file());
+    Ok(match regular.then(|| std::fs::read(&from).ok()).flatten() {
+        Some(bytes) => Ok(bytes),
+        None => Err(Refusal::invalid_value(
+            &Text::new("--from")?,
+            &Text::new(given)?,
+            &Text::new("a file that `munus backup` wrote, which this user may read")?,
+        )),
+    })
+}
+
+/// Returns the store on Postgres that `storage` names, its anchor's directory `directory`, as the
+/// world resolves it; none for a store kept elsewhere.
+fn resolved(storage: &Storage, directory: &Path) -> Option<Postgres> {
+    match storage {
+        Storage::Postgres(postgres) => Some(Postgres {
+            data: directory.to_path_buf(),
+            ..(**postgres).clone()
+        }),
+        Storage::Memory | Storage::Directory(_) => None,
+    }
+}
+
+/// Returns where the copy is put back, as the plan's digest names it, the store as the composition
+/// takes it, and where it is kept, as the result names it: on Postgres, at `at`, where `postgres`
+/// is the store the settings name, its anchor's directory resolved; else in `directory`, the data
+/// directory `data` resolved.
+///
+/// # Errors
+///
+/// [`Error::Wire`] where a name is no text, which the settings' check refuses first.
+fn placed<'a>(
+    postgres: Option<&'a Postgres>,
+    at: Option<At>,
+    data: &'a Path,
+    directory: &'a Path,
+) -> Result<(RestorePlace, Stored<'a>, Where<'a>), Error> {
+    Ok(match (postgres, at) {
+        (Some(postgres), Some(at)) => (
+            RestorePlace::Postgres {
+                host: Text::new(&at.host)?,
+                port: u64::from(at.port).into(),
+                database: Text::new(&at.database)?,
+                schema: Text::new(&postgres.schema)?,
+                data: Text::new(&whole(directory))?,
+            },
+            Stored::Postgres(postgres),
+            Where::Postgres(&postgres.schema),
+        ),
+        _ => (
+            RestorePlace::Directory(Text::new(&whole(directory))?),
+            Stored::Directory(directory),
+            Where::Directory(data),
+        ),
     })
 }
 

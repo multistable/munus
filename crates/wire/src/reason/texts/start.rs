@@ -75,7 +75,7 @@ pub(super) const ANCHOR_BEHIND_MESSAGE: &str = "The store holds entries past wha
 /// The usual causes of `anchor_behind`.
 pub(super) const ANCHOR_BEHIND: &str = "The anchor beside the store, the file `anchor` of the data directory or of `store.data`, was put back from a copy older than the store's last steps, or is another store's. The store's head, which the details give, is past the anchor's highest revision issued or at a generation past the anchor's, so a start on them could issue a revision twice. Nothing of the ledger or the anchor was written.";
 /// What `anchor_behind` asks.
-pub(super) const ANCHOR_BEHIND_FIX: &str = "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.";
+pub(super) const ANCHOR_BEHIND_FIX: &str = "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store. After a `munus restore` cut short, plan and apply it again.";
 /// What `era_behind` says.
 pub(super) const ERA_BEHIND_MESSAGE: &str =
     "The store is at an era before its anchor's, so the server did not start.";

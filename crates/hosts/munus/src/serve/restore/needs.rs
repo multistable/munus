@@ -6,11 +6,10 @@
 use cli::Error;
 use cli::serve::{Head, Lost, Raise, Raised};
 use kernel::shape::ledger::{Generation, Name, Revision, Space};
-use store::{Advance, Anchor, Anchored, Count, Operator};
-use store_embedded::Embedded;
+use store::{Advance, Anchor, Anchored, Count};
 
-use super::super::clock::Hands;
-use super::{head, read, wrote};
+use super::failed::{read, wrote};
+use super::{Restorable, head};
 
 /// How many times the anchor is read and raised again where another writer raised a value first,
 /// as a start judges its anchor again: writers of one store settle in a few, so the bound is only
@@ -48,10 +47,10 @@ impl Needs {
     ///
     /// # Errors
     ///
-    /// [`Unrestored::Unreadable`](cli::Unrestored::Unreadable) where the store does not answer.
-    pub(super) async fn lost(
+    /// As the store says ([`Restorable`]) where it does not answer.
+    pub(super) async fn lost<S: Restorable>(
         &self,
-        store: &Embedded<Hands>,
+        store: &S,
         heads: &[Head],
     ) -> Result<Vec<Lost>, Error> {
         let mut lost = Vec::new();
@@ -61,7 +60,7 @@ impl Needs {
                 .map_or(0, |head| head.revision);
             let space = Space(Name(standing.space.clone()));
             let entries =
-                (store.past(&space, Revision(after)).await).map_err(|error| read(&error))?;
+                (store.past(&space, Revision(after)).await).map_err(|error| S::unread(&error))?;
             lost.push(Lost {
                 space: standing.space.clone(),
                 entries,

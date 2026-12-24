@@ -7,7 +7,8 @@
 //! it, end to end (`journey`); two starts at once with one charter (`charter`); and a task's
 //! changes streamed over A2A (`streams`); a store a later release wrote, refused (`ahead`); and
 //! a send to fifty seats, admitted whole (`selected`); and a plan of a send to 120 keys, applied
-//! by its author, and again across a kill (`planned`). Each test makes a schema of its own,
+//! by its author, and again across a kill (`planned`); and `munus restore` of a store on Postgres,
+//! and each cut of its apply (`restored`). Each test makes a schema of its own,
 //! which the store never makes. A start dials the address its settings name, as they name it, at
 //! a listener of the test's own and no Postgres (`dialed`).
 
@@ -22,6 +23,7 @@ mod limits;
 mod lists;
 mod planned;
 pub(super) mod relay;
+mod restored;
 mod selected;
 pub(super) mod sql;
 mod stalled;

@@ -1054,7 +1054,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   anchor_behind: {
     code: "generic",
     message: "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.",
-    fix: "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.",
+    fix: "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store. After a `munus restore` cut short, plan and apply it again.",
     details: ["space", "head_generation", "head_revision", "anchor_generation", "anchor_issued"],
     also: [],
     answers: "operator",

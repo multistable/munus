@@ -22,11 +22,11 @@ impl Clock for Still {
 
 /// A backup kept in memory, which a restore reads back once.
 #[derive(Default)]
-struct Kept {
+pub struct Kept {
     /// The backup's bytes.
-    bytes: Vec<u8>,
+    pub bytes: Vec<u8>,
     /// Whether a restore read them.
-    read: bool,
+    pub read: bool,
 }
 
 impl Sink for Kept {
@@ -61,7 +61,7 @@ fn send(n: u32) -> wire::Act {
 
 /// The revisions the server said `count` takes and sends landed at, once it has said so of
 /// that many, in the order of the log.
-pub(super) fn landed(running: &Running, count: usize) -> Vec<u64> {
+pub fn landed(running: &Running, count: usize) -> Vec<u64> {
     let said = |line: &str| {
         line.contains(r#""event":"act.landed""#)
             && (line.contains(r#""act":"take""#) || line.contains(r#""act":"send""#))

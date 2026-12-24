@@ -18,7 +18,7 @@ mod older;
 pub mod planned;
 mod put_back;
 mod recovered;
-mod restored;
+pub mod restored;
 
 use wire::{AgentSeat, Pull, Signal, Text};
 
