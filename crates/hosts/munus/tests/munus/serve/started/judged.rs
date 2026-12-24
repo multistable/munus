@@ -223,17 +223,17 @@ fn folder(name: &str) -> PathBuf {
 
 /// The page's waiting pair says the task has waited past half its time to its deadline exactly
 /// where `munus doctor` fails `waiting` on the same health: where nothing waits, the task states
-/// no opening, it states no deadline, or it states both, under half and past it.
+/// no opening, it states no deadline, or it states both, past half, at it and under it.
 ///
 /// Scenario: for each health at 10,000, a server in process over a machine that answers it to the
 /// health read and the metrics: nothing waiting; a task with no opening and its deadline at
-/// 10,500; one opened at 9,000 with no deadline; one opened at 9,000 with its deadline at 10,500;
-/// and one opened at 9,000 with its deadline at 12,000. Its page is read as the owner, then the
+/// 10,500; one opened at 9,000 with no deadline; and one opened at 9,000 with its deadline at
+/// 10,500, at 11,000, its bound, where it has waited half the time to it, and at 12,000. Its page is read as the owner, then the
 /// built program's `munus doctor --data data --port <port>` runs against it.
 ///
 /// Expected behavior:
-/// - the pairs are `0 0`, `0 0`, `1000 +Inf`, `1000 1500` and `1000 3000`, each value a number of
-///   the text form;
+/// - the pairs are `0 0`, `0 0`, `1000 +Inf`, `1000 1500`, `1000 2000` and `1000 3000`, each value
+///   a number of the text form;
 /// - the pair's wait, doubled, is past its time to deadline in the fourth alone, and the doctor
 ///   fails `waiting` there alone, every other `ok`.
 #[test]
@@ -248,6 +248,7 @@ fn the_page_s_pair_is_past_half_exactly_where_the_doctor_fails_waiting() {
         ("unopened", Some((None, Some(10_500)))),
         ("endless", Some((Some(9_000), None))),
         ("past", Some((Some(9_000), Some(10_500)))),
+        ("bound", Some((Some(9_000), Some(11_000)))),
         ("within", Some((Some(9_000), Some(12_000)))),
     ];
 
@@ -277,6 +278,7 @@ fn the_page_s_pair_is_past_half_exactly_where_the_doctor_fails_waiting() {
         ("0", "0", false, "ok"),
         ("1000", "+Inf", false, "ok"),
         ("1000", "1500", true, "failed"),
+        ("1000", "2000", false, "ok"),
         ("1000", "3000", false, "ok"),
     ]
     .map(|(waited, span, past, state)| {

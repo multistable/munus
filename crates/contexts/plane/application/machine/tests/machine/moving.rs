@@ -17,7 +17,8 @@
 //! that reads the list without end fails its test, never hangs it. It counts the reads made at a
 //! head, and passes the feed through to a follower, which saves no cursor; its pages can be made
 //! short, too old or to fail, and its time made to fail, so that a follower meets what the port allows.
-//! It counts the reads of its time, one for each try of a call. What it answers wrongly once a
+//! It counts the reads of its time, one for each try of a call, and the reads of a space's counts
+//! of refusals. What it answers wrongly once a
 //! test sets it is `twist`'s; the anchor two machines share is `shared`'s.
 
 mod again;
@@ -105,6 +106,8 @@ pub struct Moving<S> {
     feeding: Feeding,
     /// The reads of its time.
     times: AtomicUsize,
+    /// The reads of a space's counts of refusals.
+    refusals: AtomicUsize,
     /// What it answers wrongly.
     twist: Twist,
 }
@@ -147,6 +150,7 @@ impl<S> Moving<S> {
                 failing: AtomicUsize::new(0),
             },
             times: AtomicUsize::new(0),
+            refusals: AtomicUsize::new(0),
             twist: Twist::new(),
         }
     }
@@ -159,6 +163,11 @@ impl<S> Moving<S> {
     /// Returns how many times its time has been read.
     pub fn times(&self) -> usize {
         self.times.load(Ordering::SeqCst)
+    }
+
+    /// Returns how many times a space's counts of refusals have been read.
+    pub fn refusals_read(&self) -> usize {
+        self.refusals.load(Ordering::SeqCst)
     }
 
     /// Returns how many pages of the feed it has been asked for.
@@ -456,6 +465,7 @@ impl<S: Beside> Beside for Moving<S> {
         &self,
         space: &Space,
     ) -> impl Future<Output = Result<Vec<(Name, u64)>, Error>> + Send {
+        self.refusals.fetch_add(1, Ordering::SeqCst);
         self.store.refusals(space)
     }
 

@@ -215,7 +215,7 @@ It checks a space as its owner, reaching the server as `munus rule` does: `--dat
 
 Each is read as the space's health is (`health.v1`), at the store's time; the page states facts and judges none, and names no space, seat, task or principal. Give the collector the owner's credential as a bearer token in a file it reads at each scrape: in production an issuer's token for the owner, renewed in that file; in development the file `token` of the data directory, with the header `munus-principal` naming the owner. Without the token the page answers 401, and as another principal 409 `not_holder`. A scrape that fails, as once a token has expired, shows as the collector's own `up` at 0 for the target, and every alert on the series stays silent while it fails: alert on `up` as for any target.
 
-Every server of one space gives the same series of the store, all but `munus_log_dropped_total`, which is each server's own: where several serve one space, take the greatest of each, never the sum.
+Scrape each server as its own target: the series of the store read the same on each, so take the greatest; `munus_log_dropped_total` is each server's own. A restore sets `munus_refusals_total` back to the copy's counts, which a collector reads as a reset.
 
 ## Ask the program
 

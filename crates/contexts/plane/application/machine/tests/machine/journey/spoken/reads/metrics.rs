@@ -104,13 +104,14 @@ fn the_owner_is_given_the_health_read_cut_to_counts_and_the_refusals_by_reason()
 }
 
 /// A principal that is not the space's owner is given nothing, as an agent at work or as the
-/// runtime whose door has stopped answering.
+/// runtime whose door has stopped answering, and nothing of the store's counts is read for it.
 ///
 /// Scenario: the world of the test above at 80, ana's refusal counted; ana and the runtime are
-/// each given the metrics (§8.3, §12).
+/// each given the metrics; then the owner is (§8.3, §12).
 ///
 /// Expected behavior:
-/// - each is given nothing.
+/// - each is given nothing, and the store's counts of refusals were read for neither;
+/// - for the owner they are read once.
 #[test]
 fn a_principal_that_is_not_the_owner_is_given_nothing() {
     let (world, _) = opened("metrics-not-owner");
@@ -118,8 +119,11 @@ fn a_principal_that_is_not_the_owner_is_given_nothing() {
     world.at(80);
 
     let given = [metrics(&world, "ana"), metrics(&world, "runtime")];
+    let read = world.machine.store().refusals_read();
+    metrics(&world, "owner").unwrap();
 
     assert_eq!(given, [None, None]);
+    assert_eq!((read, world.machine.store().refusals_read()), (0, 1));
 }
 
 /// A code the wire's registry does not word, as a release before this one may have counted, is
