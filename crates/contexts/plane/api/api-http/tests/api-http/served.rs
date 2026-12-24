@@ -5,6 +5,7 @@
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener as Listening, TcpStream};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -12,7 +13,7 @@ use std::time::Duration;
 use machine::{Development, Identity};
 use munus_api_http::{Bounds, Clock, Mode, Server, Stop, Unserved};
 use tokio::sync::oneshot;
-use wire::Problem;
+use wire::{Problem, Text};
 
 use crate::scripted::Scripted;
 
@@ -24,6 +25,9 @@ pub const SPACE: &str = "dev";
 
 /// The principal a call states, unless a test says otherwise.
 pub const ANA: &str = "ana";
+
+/// The release the server states of its program.
+pub const VERSION: &str = "0.0.0-served";
 
 /// How long a test waits for a whole answer before it fails.
 const ANSWERED: Duration = Duration::from_secs(3);
@@ -55,6 +59,8 @@ pub type Seam = (Arc<dyn Identity>, Mode);
 pub struct Served {
     /// The address it listens on.
     pub address: SocketAddr,
+    /// How many lines the server states its log has dropped, which a test sets.
+    pub dropped: Arc<AtomicU64>,
     /// The machine it asks.
     pub machine: Arc<Scripted>,
     /// What stops it, and how.
@@ -90,6 +96,8 @@ impl Served {
         let (tell, ran) = channel();
         let (end, ending) = channel::<()>();
         let serving = Arc::clone(&machine);
+        let dropped = Arc::new(AtomicU64::new(0));
+        let counted = Arc::clone(&dropped);
         let thread = std::thread::spawn(move || {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -99,6 +107,9 @@ impl Served {
                 let listener = tokio::net::TcpListener::from_std(listening).unwrap();
                 Server::new(listener, serving, identity, mode, clock)
                     .bounded(bounds)
+                    .stating(Text::new(VERSION).unwrap(), move || {
+                        counted.load(Ordering::SeqCst)
+                    })
                     .run(async { stopped.await.unwrap_or(Stop::Now) })
                     .await
             });
@@ -107,6 +118,7 @@ impl Served {
         });
         Self {
             address,
+            dropped,
             machine,
             stop: Some(stop),
             ran,

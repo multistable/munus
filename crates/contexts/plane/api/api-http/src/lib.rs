@@ -20,6 +20,10 @@
 //! - `/v1/clock`, where the clock is held ([`HeldClock`]): a `wire::Advance`, answered
 //!   `wire::Advanced` once the courier's loop has passed at the time the clock holds;
 //!
+//! with a `GET`, `/v1/spaces/{space}/health`: the space's health as its owner reads it, a
+//! `wire::Health`, with the release and the count of its log's dropped lines that the host states
+//! ([`Server::stating`]), and `not_holder` for any other principal;
+//!
 //! and, without a token, `GET /livez`, which answers an empty 200 at once and asks the machine
 //! nothing; and `GET /readyz`, an empty 200 where the machine reads its anchor and its store
 //! within [`Bounds::ready_time`], and `unavailable`, 503, where it does not, or once the server

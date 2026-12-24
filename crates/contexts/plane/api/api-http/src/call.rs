@@ -8,6 +8,11 @@
 //! whatever its path. A call answered before
 //! its body is read, health or a refusal, has its body read off first (`listen::read_off`).
 //!
+//! A space's health is read by the space's owner alone: the machine says what the plane shows, and
+//! the server adds the release and the count of its log's dropped lines its host stated
+//! ([`Stated`]); a principal that is not the owner is refused `not_holder`, as one that does not
+//! hold what it reads.
+//!
 //! A wait is held for its `seconds` (`wait::parameters`) while it holds one of the waits' share of the
 //! connections, and is refused `busy` where the share is full. The held clock's route asks the
 //! seam to let the call in, and takes no principal, as it moves the server's time and is no one's act; where the server
@@ -23,7 +28,7 @@ use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
 use listen::{Answers, Came, Cut, Held, Phase, Phases, Raced, raced};
 use machine::{Acted, Awaited, Failed, Heard, Identity, Speak, Unidentified};
-use wire::{Act, Advance, Advanced, Natural, Read, Signal, Text, Thing};
+use wire::{Act, Advance, Advanced, Health, Natural, Read, Refusal, Signal, Text, Thing};
 
 use crate::answer::{self, Mode};
 use crate::bounds::Bounds;
@@ -53,6 +58,17 @@ pub(crate) struct Serving<M> {
     pub(crate) told: Option<Told>,
     /// Where the server is in its run, which readiness and the waits read.
     pub(crate) phases: Phases,
+    /// What its host states of itself, which a space's health carries, where it stated it.
+    pub(crate) stated: Option<Stated>,
+}
+
+/// What a host states of itself to the operator, which a space's health carries: its release, and
+/// how many lines its log has dropped since it started, read at each call.
+pub(crate) struct Stated {
+    /// The release of the program that serves.
+    pub(crate) version: Text,
+    /// How many lines its log has dropped since it started.
+    pub(crate) dropped: Box<dyn Fn() -> u64 + Send + Sync>,
 }
 
 /// What a host is told of a call the machine took to no answer.
@@ -268,7 +284,36 @@ impl<M: Speak> Serving<M> {
                 let now = || (self.machine).waited_until(principal, &read, (Some(0), waiting.1));
                 self.hold(called.lasts, held, now).await
             }
+            Call::Health => self.health(principal).await,
         }
+    }
+
+    /// Answers the read of the space's health made by `principal`: what the plane shows, with the
+    /// release and the count of dropped lines its host stated; `not_holder` where the principal is
+    /// not the space's owner, and not built where its host stated nothing.
+    async fn health(&self, principal: &Text) -> Result<String, Refused> {
+        let Some(stated) = &self.stated else {
+            return Err(Refused::NotBuilt(
+                "a server whose host states no release reads no space's health".to_owned(),
+            ));
+        };
+        let Some(shown) = (self.machine.health(principal).await).map_err(|f| self.failed(f))?
+        else {
+            return Err(Refused::Plane {
+                refusal: Box::new(Refusal::not_holder()),
+                rule: None,
+            });
+        };
+        let health = Health::new(
+            shown.at,
+            stated.version.clone(),
+            shown.waiting,
+            shown.doors,
+            shown.courier,
+            shown.set_aside,
+            Natural::from((stated.dropped)()),
+        );
+        written(serde_json::to_string(&health))
     }
 
     /// Answers a wait for a change of the task `read` names, past `past`: held in the waits' share

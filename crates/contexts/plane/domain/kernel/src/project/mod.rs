@@ -20,6 +20,7 @@
 
 mod door;
 mod gated;
+pub mod health;
 mod held;
 pub mod owner;
 mod turns;

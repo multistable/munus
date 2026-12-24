@@ -107,6 +107,26 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
+    /// Answers every door of the space with its hands, from one read of the rows its hands are
+    /// written under (`spell::door::hands_key`).
+    pub(super) async fn doors(
+        &self,
+        asking: &mut Asking<'_>,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let mut doors = Vec::new();
+        for row in self
+            .rows(asking, By::Begins(spell::door::HANDS.to_owned()))
+            .await?
+        {
+            if let Row::Hands(registration, hands) = row_of(&row.written)? {
+                doors.push((registration, hands));
+            }
+        }
+        known.put::<kind::Doors>((), doors);
+        Ok(())
+    }
+
     /// Answers the tasks a read by overlap of `region` finds within the seats it covers, as the
     /// question `asked` keeps them, from one read: each waiting under it, not set aside (§8.4);
     /// each gated at a cap of one of those seats (§6.7; §8.2, step 7); or each, whatever its

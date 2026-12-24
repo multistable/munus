@@ -4,6 +4,7 @@
 mod cards;
 mod doors;
 mod gated;
+mod health;
 mod messages;
 mod signalled;
 

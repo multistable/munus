@@ -33,6 +33,9 @@ pub fn answer(space: &Kernel, question: &Question, into: &mut Answers) {
         into.put::<kind::Capped>(region.clone(), capped);
     } else if let Question::RunOut(at) = question {
         into.put::<kind::RunOut>(*at, ledger::state::run_out(state, *at));
+    } else if let Question::Doors(()) = question {
+        let doors = (state.hands.iter()).map(|(id, hands)| (id.clone(), hands.clone()));
+        into.put::<kind::Doors>((), doors.collect());
     }
 }
 

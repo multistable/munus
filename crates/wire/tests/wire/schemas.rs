@@ -16,7 +16,7 @@ use serde_json::Value;
 use crate::{compat, derived, registry};
 
 /// Each published shape's committed schema, by the name of its file.
-const COMMITTED: [(&str, &str); 19] = [
+const COMMITTED: [(&str, &str); 20] = [
     (
         "output.v1.json",
         include_str!("../../schemas/output.v1.json"),
@@ -66,6 +66,10 @@ const COMMITTED: [(&str, &str); 19] = [
         include_str!("../../schemas/called.v1.json"),
     ),
     ("retry.v1.json", include_str!("../../schemas/retry.v1.json")),
+    (
+        "health.v1.json",
+        include_str!("../../schemas/health.v1.json"),
+    ),
 ];
 
 /// The committed registry, version 1.
@@ -74,20 +78,20 @@ const REGISTRY: &str = include_str!("../../registry.v1.json");
 /// Every published shape has one committed schema, and the crate gives it.
 ///
 /// Scenario: the committed schemas, `schemas/<shape>.v<major>.json`, by the
-/// name of their shape, beside the nineteen published shapes, `output`,
+/// name of their shape, beside the twenty published shapes, `output`,
 /// `description`, `act`, `entry`, `receipt`, `field`, `problem`, `signal`,
 /// `signalled`, `read`, `seen`, `waited`, `advance`, `advanced`, `bell`,
-/// `rung`, `call`, `called` and `retry`, and the
+/// `rung`, `call`, `called`, `retry` and `health`, and the
 /// crate's `OUTPUT_SCHEMA`, `DESCRIPTION_SCHEMA`, `ACT_SCHEMA`, `ENTRY_SCHEMA`,
 /// `RECEIPT_SCHEMA`, `FIELD_SCHEMA`, `PROBLEM_SCHEMA`, `SIGNAL_SCHEMA`,
 /// `SIGNALLED_SCHEMA`, `READ_SCHEMA`, `SEEN_SCHEMA`, `WAITED_SCHEMA`,
 /// `ADVANCE_SCHEMA`, `ADVANCED_SCHEMA`, `BELL_SCHEMA`, `RUNG_SCHEMA`,
-/// `CALL_SCHEMA`, `CALLED_SCHEMA` and `RETRY_SCHEMA`.
+/// `CALL_SCHEMA`, `CALLED_SCHEMA`, `RETRY_SCHEMA` and `HEALTH_SCHEMA`.
 ///
 /// Expected behavior:
 /// - the committed schemas are the files of the published shapes, one each and
 ///   in order, each of major version 1 but the act's and the entry's, of 2;
-/// - each of the crate's nineteen constants is the committed text of its shape,
+/// - each of the crate's twenty constants is the committed text of its shape,
 ///   in that order.
 #[test]
 fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
@@ -119,6 +123,7 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
             "call.v1.json",
             "called.v1.json",
             "retry.v1.json",
+            "health.v1.json",
         ]
     );
     let texts: Vec<&str> = COMMITTED.iter().map(|(_, text)| *text).collect();
@@ -143,6 +148,7 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
             munus_wire::CALL_SCHEMA,
             munus_wire::CALLED_SCHEMA,
             munus_wire::RETRY_SCHEMA,
+            munus_wire::HEALTH_SCHEMA,
         ],
         texts.as_slice()
     );

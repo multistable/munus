@@ -55,8 +55,7 @@ impl Decider for OwnerProject {
     type Output = Seen;
 
     fn reads(read: &OwnerRead, _: Time, round: &mut Round<'_>) {
-        round.read::<kind::Principal>(read.credential.clone());
-        round.read::<kind::Owner>(Scope::Space(read.space.clone()));
+        reads_owner(&read.credential, &read.space, round);
         if let Some(head) = owner_head(read) {
             round.read::<kind::Head>(head.clone());
         }
@@ -66,12 +65,8 @@ impl Decider for OwnerProject {
     }
 
     fn checks(read: &OwnerRead, now: Time, round: &mut Round<'_>) -> Result<Seen, Stop> {
-        let (principal, _) = round.need::<kind::Principal>(read.credential.clone())?;
-        let principal = principal.clone();
+        owns(&read.credential, &read.space, round)?;
         let scope = Scope::Space(read.space.clone());
-        if round.need::<kind::Owner>(scope.clone())?.as_ref() != Some(&principal) {
-            return Err(Stop::NotBuilt(NotBuilt(NOT_THE_OWNER)));
-        }
         if let Some(head) = owner_head(read) {
             return Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()));
         }
@@ -95,6 +90,37 @@ impl Decider for OwnerProject {
             | Thing::Wakes(_) => Err(Stop::NotBuilt(NotBuilt(ELSE))),
         }
     }
+}
+
+/// Names the reads by which a reader is known as the owner of `space`: the principal its
+/// `credential` names, and the principal that holds the space's `owner` seat (§6.1, §12).
+pub(crate) fn reads_owner(credential: &Credential, space: &Space, round: &mut Round<'_>) {
+    round.read::<kind::Principal>(credential.clone());
+    round.read::<kind::Owner>(Scope::Space(space.clone()));
+}
+
+/// Checks that the principal `credential` names holds the `owner` seat of `space`, the one check
+/// by which a read is made as the scope's owner (§6.1, §12).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where either principal is not known; [`Stop::NotBuilt`] with [`NOT_THE_OWNER`]
+/// where they differ, which the projection answers as nothing (§8.3).
+pub(crate) fn owns(
+    credential: &Credential,
+    space: &Space,
+    round: &mut Round<'_>,
+) -> Result<(), Stop> {
+    let (principal, _) = round.need::<kind::Principal>(credential.clone())?;
+    let principal = principal.clone();
+    if round
+        .need::<kind::Owner>(Scope::Space(space.clone()))?
+        .as_ref()
+        != Some(&principal)
+    {
+        return Err(Stop::NotBuilt(NotBuilt(NOT_THE_OWNER)));
+    }
+    Ok(())
 }
 
 /// The head `read` names, where it is the head of its space's `owner` seat (§4.6).
