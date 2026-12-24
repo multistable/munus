@@ -11,7 +11,7 @@ use super::super::{BellUnanswered, Event, Failed, Failure, NoReply, Ready};
 use super::{each, unanswered};
 use crate::Error;
 use crate::describe::events::REGISTERED;
-use crate::serve::settings::{Layers, Settings};
+use crate::serve::settings::{Layers, SETTINGS, Settings};
 use crate::serve::{Serve, Token};
 
 /// Returns a start in development on Postgres, its anchor in a directory, whose calls are known
@@ -155,5 +155,39 @@ fn each_name_s_lines_carry_every_field_it_registers_and_no_other() {
         carried.sort_by_key(|key| fields.iter().position(|field| field == key));
 
         assert_eq!(carried, fields, "{}", registered.name);
+    }
+}
+
+/// Every dotted name that a registered text writes in backticks is a name of the log or a setting,
+/// so that what `describe event` offers next from it names something.
+///
+/// Scenario: each registered name's meaning and its fields' texts, and each part of them written
+/// in backticks that is lower case, dotted and of letters, digits and `_` alone.
+///
+/// Expected behavior:
+/// - each such part is a name of `Event::NAMES` or the path of a setting of the settings' table.
+#[test]
+fn every_dotted_name_a_registered_text_writes_is_an_event_or_a_setting() {
+    let dotted = |part: &str| {
+        part.contains('.')
+            && part.starts_with(|first: char| first.is_ascii_lowercase())
+            && !part.ends_with('.')
+            && (part.chars()).all(|each| {
+                each.is_ascii_lowercase() || each.is_ascii_digit() || each == '.' || each == '_'
+            })
+    };
+    for registered in &REGISTERED {
+        let texts = std::iter::once(registered.meaning)
+            .chain(registered.fields.iter().map(|(_, text)| *text));
+        for part in texts.flat_map(|text| text.split('`').skip(1).step_by(2)) {
+            if dotted(part) {
+                assert!(
+                    Event::NAMES.contains(&part)
+                        || SETTINGS.iter().any(|setting| setting.path == part),
+                    "`{}` writes `{part}`, which is neither a name of the log nor a setting",
+                    registered.name
+                );
+            }
+        }
     }
 }
