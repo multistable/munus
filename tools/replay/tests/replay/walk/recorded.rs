@@ -28,9 +28,9 @@ fn passed(seeds: [u64; 2]) -> Vec<(u64, Replayed)> {
 ///
 /// Scenario: two walks recorded from the reference model, of 60 steps each under no guard but
 /// repeats: roles declared, seats taken in their takers' own names and bound as agents' seats,
-/// sends with budgets, capacities and deadlines, backups, and the refusals of each, every step one
-/// the kernel decided when the walk was recorded; every read stated stands after every later step
-/// (§13). What varies is the walk.
+/// sends with budgets and deadlines, backups, and the refusals of each, every step one the kernel
+/// decided when the walk was recorded; every read stated stands after every later step (§13).
+/// What varies is the walk.
 ///
 /// Expected behavior:
 /// - each passes after its 60 steps, with no difference in an observation, a standing read or
