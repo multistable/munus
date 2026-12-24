@@ -158,16 +158,18 @@ fn each_name_s_lines_carry_every_field_it_registers_and_no_other() {
     }
 }
 
-/// Every dotted name that a registered text writes in backticks is a name of the log or a setting,
-/// so that what `describe event` offers next from it names something.
+/// Every dotted name that a registered text or a setting's text writes in backticks is a name of
+/// the log or a setting, so that what `describe` offers next from it, or a reader looks up, names
+/// something.
 ///
-/// Scenario: each registered name's meaning and its fields' texts, and each part of them written
-/// in backticks that is lower case, dotted and of letters, digits and `_` alone.
+/// Scenario: each registered name's meaning and its fields' texts, and each setting's text in the
+/// settings' table; and each part of them written in backticks that is lower case, dotted and of
+/// letters, digits and `_` alone.
 ///
 /// Expected behavior:
 /// - each such part is a name of `Event::NAMES` or the path of a setting of the settings' table.
 #[test]
-fn every_dotted_name_a_registered_text_writes_is_an_event_or_a_setting() {
+fn every_dotted_name_the_log_s_or_a_setting_s_text_writes_is_an_event_or_a_setting() {
     let dotted = |part: &str| {
         part.contains('.')
             && part.starts_with(|first: char| first.is_ascii_lowercase())
@@ -176,18 +178,24 @@ fn every_dotted_name_a_registered_text_writes_is_an_event_or_a_setting() {
                 each.is_ascii_lowercase() || each.is_ascii_digit() || each == '.' || each == '_'
             })
     };
-    for registered in &REGISTERED {
-        let texts = std::iter::once(registered.meaning)
-            .chain(registered.fields.iter().map(|(_, text)| *text));
-        for part in texts.flat_map(|text| text.split('`').skip(1).step_by(2)) {
-            if dotted(part) {
-                assert!(
-                    Event::NAMES.contains(&part)
-                        || SETTINGS.iter().any(|setting| setting.path == part),
-                    "`{}` writes `{part}`, which is neither a name of the log nor a setting",
-                    registered.name
-                );
-            }
+    let registered = REGISTERED.iter().flat_map(|registered| {
+        let fields = registered.fields.iter().map(|(_, text)| *text);
+        std::iter::once(registered.meaning)
+            .chain(fields)
+            .map(|text| (registered.name, text))
+    });
+    let settings = SETTINGS.iter().map(|setting| (setting.path, setting.about));
+    for (whose, text) in registered.chain(settings) {
+        for part in text
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|part| dotted(part))
+        {
+            assert!(
+                Event::NAMES.contains(&part) || SETTINGS.iter().any(|setting| setting.path == part),
+                "`{whose}`'s text writes `{part}`, which is neither a name of the log nor a setting"
+            );
         }
     }
 }
