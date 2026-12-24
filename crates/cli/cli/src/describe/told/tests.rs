@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a test reads of a leaf's declared result: the result itself, and the constants of a
-//! closed list in it, each with its text. A module of tests' own, so that `describe` reaches no
-//! leaf through the tree outside a test.
+//! What the tests of the results that `told` writes read of a leaf's declared result: the result
+//! itself, and the constants of a closed list in it, each with its text. A module of tests' own,
+//! so that `describe` reaches no leaf through the tree outside a test.
 
 use serde_json::Value;
 

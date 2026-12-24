@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use crate::describe::told::held::{constants, result};
+use crate::describe::told::tests::{constants, result};
 use crate::serve::settings::SETTINGS;
 
 /// Returns the sentence the settings' table gives the setting at `path`.
