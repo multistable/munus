@@ -9,7 +9,7 @@ use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::send::Topic;
 use munus_kernel::saying::task;
 use munus_kernel::seats::take::Take;
-use munus_kernel::shape::ask::NotBuilt;
+use munus_kernel::shape::ask::{Missing, NotBuilt};
 use munus_kernel::shape::ledger::{Id, Time};
 use munus_kernel::shape::parties::Capacity;
 use munus_kernel::shape::saying::{ClosingRule, Rest};
@@ -346,20 +346,23 @@ fn the_scope_s_owner_cancelling_as_no_seat_a_closed_root_another_sent_is_refused
 ///
 /// Expected behavior:
 /// - the owner's cancels stop as not built, naming a message or a set that does not exist;
+/// - each stops at a lookup that missed, the one a message, the other a set;
 /// - di's are refused `not_holder`;
 /// - nothing is recorded.
 #[test]
 fn a_cancel_made_as_no_seat_of_a_root_that_does_not_exist_stops_for_the_owner_alone() {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
     let before = world.state.entries.len();
-    for (root, missing) in [
+    for (root, missing, missed) in [
         (
             Canceling::Message(id("message-9")),
             "an act on a message that does not exist",
+            Some(Missing::Message),
         ),
         (
             Canceling::Set(id("set-9")),
             "an act on a set that does not exist",
+            Some(Missing::Set),
         ),
     ] {
         let owner = world.act("owner", None, Stated::Cancel(root.clone()));
@@ -368,6 +371,11 @@ fn a_cancel_made_as_no_seat_of_a_root_that_does_not_exist_stops_for_the_owner_al
         assert_eq!(
             (owner, stranger),
             (Err(NotBuilt(missing)), Ok(Err(refusal("not_holder")))),
+            "{root:?}"
+        );
+        assert_eq!(
+            world.missed("owner", None, Stated::Cancel(root.clone())),
+            missed,
             "{root:?}"
         );
     }

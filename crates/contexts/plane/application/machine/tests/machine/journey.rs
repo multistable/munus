@@ -16,6 +16,7 @@ use munus_machine::{Admission, Failed};
 
 use crate::space::{DAY, World, agent, answer, declare, lines, principal, register, send, take};
 
+mod missed;
 mod spoken;
 mod told;
 pub mod wait;

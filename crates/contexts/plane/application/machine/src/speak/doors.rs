@@ -63,7 +63,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .await?
         {
             Conversed::Gave { output, asking, .. } => (output, asking),
-            Conversed::Stopped(stop) => return Err(Halt::Failed(Failed::NotBuilt(stop))),
+            Conversed::Stopped(stopped) => return Err(Halt::Failed(stopped)),
         };
         let (registration, hands, wait, carries) = match shown {
             Shown::Door { door, hands } => (door.registration, hands, door.wait, door.carries),

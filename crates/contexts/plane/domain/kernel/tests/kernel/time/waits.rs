@@ -25,6 +25,7 @@ pub fn converse_at<D: Decider>(
         match decide::<D>(happened, now, &known).unwrap() {
             Asked::Output(output) => return Ok(output),
             Asked::NotBuilt(what) => return Err(what),
+            Asked::Missed(missed) => return Err(missed.stop),
             Asked::Questions(questions) => {
                 for question in &questions {
                     assert!(known.fill(question, world), "no answer to {question:?}");

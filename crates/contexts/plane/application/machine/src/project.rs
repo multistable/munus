@@ -123,7 +123,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 .await
             {
                 Ok(Conversed::Gave { output, .. }) => return Ok(output),
-                Ok(Conversed::Stopped(what)) => return Err(Failed::NotBuilt(what)),
+                Ok(Conversed::Stopped(stopped)) => return Err(stopped),
                 Err(Halt::Moved) => {}
                 Err(Halt::Failed(failed)) => return Err(failed),
             }
@@ -223,13 +223,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let mut messages = Vec::with_capacity(tasks.len());
         let (found, _) = self.read_each(&reads, &mut asking).await?;
         for (id, found) in tasks.iter().zip(found) {
-            let (found, _) = found.map_err(|what| Halt::Failed(Failed::NotBuilt(what)))?;
+            let (found, _) = found.map_err(Halt::Failed)?;
             messages.push(as_reader(Thing::Message(message_id(id, &found)?)));
         }
         let mut shown = Vec::with_capacity(tasks.len());
         let (said, _) = self.read_each(&messages, &mut asking).await?;
         for (id, said) in tasks.iter().zip(said) {
-            let (seen, told) = said.map_err(|what| Halt::Failed(Failed::NotBuilt(what)))?;
+            let (seen, told) = said.map_err(Halt::Failed)?;
             shown.push(Shown {
                 task: id.clone(),
                 message: message(id, &seen)?,
@@ -242,7 +242,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Reads each of `reads` side by side in the conversation `asking` reads at, as its acting
     /// principal, through the kernel's `Project`, with what a message each shows says where it
     /// shows one at the grade of content, the contents in one read: for each, what the projection
-    /// shows, or the words of the check it stopped at; and who the conversation found its readers
+    /// shows, or where it stopped; and who the conversation found its readers
     /// to be. It commits nothing.
     ///
     /// # Errors
@@ -252,7 +252,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         reads: &[Read],
         asking: &mut Asking<'_>,
-    ) -> Result<(Vec<Result<(Seen, Option<Told>), String>>, Readers), Halt> {
+    ) -> Result<(Vec<Result<(Seen, Option<Told>), Failed>>, Readers), Halt> {
         let (ended, known) = self.rounds_each::<Project>(reads, asking).await?;
         let readers = Readers {
             principals: known.principal,
@@ -295,7 +295,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                         (self.said(&output, &mut asking).await).map(|told| (output, told))
                     }
                 },
-                Ok(Conversed::Stopped(what)) => return Err(Failed::NotBuilt(what)),
+                Ok(Conversed::Stopped(stopped)) => return Err(stopped),
                 Err(halt) => Err(halt),
             };
             match filled {

@@ -75,8 +75,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 .await
             {
                 Ok(Conversed::Gave { output, .. }) => output,
-                Ok(Conversed::Stopped(what)) if project::unseen(&what) => return Ok(None),
-                Ok(Conversed::Stopped(what)) => return Err(Failed::NotBuilt(what)),
+                Ok(Conversed::Stopped(Failed::NotBuilt(what))) if project::unseen(&what) => {
+                    return Ok(None);
+                }
+                Ok(Conversed::Stopped(stopped)) => return Err(stopped),
                 Err(Halt::Moved) => continue,
                 Err(Halt::Failed(failed)) => return Err(failed),
             };

@@ -110,7 +110,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 self.settle(writing, made, output, &mut asking, &known, content)
                     .await
             }
-            Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
+            Conversed::Stopped(stopped) => Err(Halt::Failed(stopped)),
         }
     }
 

@@ -268,7 +268,7 @@ fn a_binding_answered_that_is_not_the_seat_s_or_does_not_cover_the_task_s_seat_i
                         }
                     }
                 }
-                Ok(Asked::Output(_) | Asked::NotBuilt(_)) => return None,
+                Ok(Asked::Output(_) | Asked::NotBuilt(_) | Asked::Missed(_)) => return None,
                 Err(fault) => return Some(fault),
             }
         }

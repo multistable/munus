@@ -47,7 +47,7 @@ use cli::serve::settings::Mode as Moded;
 use cli::serve::{
     Asked, Event, FILE, Identity, LOCK, Logs, Migrated, Postgres, Serve, Serving, Storage, Why,
 };
-use cli::{Ahead, AheadOf, Database, Error, Unstarted};
+use cli::{Ahead, AheadOf, Error, Unstarted};
 use kernel::shape::ledger::{Name, Space};
 use kernel::shape::parties::Principal;
 use listen::Stop;
@@ -350,7 +350,7 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     held: Option<&HeldClock>,
 ) -> Result<(Vec<Event>, Through), Error> {
     let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
-    let unmade = |error: &store::Error| unmade(start.storage(), error);
+    let unmade = |error: store::Error| kept::unmade(start.storage(), &error);
     let ahead = |holds| {
         Error::Ahead(Ahead {
             of: AheadOf::Spelling,
@@ -360,13 +360,11 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     };
     if let Judged::Ahead(holds) = runtime
         .block_on(mark::judged(machine.store()))
-        .map_err(|error| unmade(&error))?
+        .map_err(unmade)?
     {
         return Err(ahead(holds));
     }
-    let kept = runtime
-        .block_on(machine.store().time())
-        .map_err(|error| unmade(&error))?;
+    let kept = runtime.block_on(machine.store().time()).map_err(unmade)?;
     match held {
         Some(held) => {
             held.moved(kept.0);
@@ -376,13 +374,17 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
         }
         None => {}
     }
-    let failed = |failed: Failed| match &failed {
+    let failed = |failed: Failed| match failed {
         Failed::Store(error) => unmade(error),
-        Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => unserved(Unstarted::Unmade),
+        Failed::NotBuilt(_)
+        | Failed::Refuses(_)
+        | Failed::PutBack(_)
+        | Failed::Fault(_)
+        | Failed::Unsure(_) => unserved(Unstarted::Unmade),
     };
     if let Marked::Ahead(holds) = runtime
         .block_on(mark::marked(machine.store()))
-        .map_err(|error| unmade(&error))?
+        .map_err(unmade)?
     {
         return Err(ahead(holds));
     }
@@ -437,21 +439,6 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
         repeats.ended();
         ran?;
         why.ok_or(Error::Ended)
-    }
-}
-
-/// Returns the error of a start on `storage` whose store failed with `error` as the space was read
-/// or made: the database's refusal on Postgres, in the store's words; elsewhere, as the data
-/// directory's step, or a fault in memory.
-fn unmade(storage: &Storage, error: &store::Error) -> Error {
-    match storage {
-        Storage::Postgres(_) => Error::Database(Database::Refused(format!(
-            "the store failed as the space was read or made: {error}"
-        ))),
-        Storage::Memory | Storage::Directory(_) => Error::Unstarted(kept::unserved(
-            storage,
-            kept::stepped(error, Unstarted::Unmade),
-        )),
     }
 }
 

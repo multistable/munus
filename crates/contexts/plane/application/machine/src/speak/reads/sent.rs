@@ -193,8 +193,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         match found.into_iter().next() {
             Some(Ok((Shown::Task { .. }, _))) => Ok(true),
             Some(Ok(_)) | None => Ok(false),
-            Some(Err(stop)) if project::unseen(&stop) => Ok(false),
-            Some(Err(stop)) => Err(Halt::Failed(Failed::NotBuilt(stop))),
+            Some(Err(Failed::NotBuilt(stop))) if project::unseen(&stop) => Ok(false),
+            Some(Err(stopped)) => Err(Halt::Failed(stopped)),
         }
     }
 

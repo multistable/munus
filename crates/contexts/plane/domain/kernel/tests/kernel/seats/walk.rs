@@ -125,7 +125,7 @@ impl Walk {
                     });
                     return Some(verdict);
                 }
-                Asked::NotBuilt(_) => return None,
+                Asked::NotBuilt(_) | Asked::Missed(_) => return None,
                 Asked::Questions(questions) => {
                     for question in &questions {
                         self.answer(question, &mut known);

@@ -112,7 +112,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 mut asking,
                 known,
             } => self.land(writing, output, &mut asking, &known).await,
-            Conversed::Stopped(what) => Err(Halt::Failed(Failed::NotBuilt(what))),
+            Conversed::Stopped(stopped) => Err(Halt::Failed(stopped)),
         }
     }
 

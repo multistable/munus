@@ -11,7 +11,7 @@ use kernel::shape::ask::Heard as Decided;
 use kernel::shape::ledger::{Id, Name, Signal as Kind, Signalled as KernelKept};
 use kernel::shape::parties::Credential;
 use kernel::shape::turn::Head;
-use munus_machine::{Failed, Heard, spell};
+use munus_machine::{Case, Failed, Heard, Refuses, spell};
 use store::Beside;
 use store_suite::Point as Lost;
 use wire::{Refusal, Signal, Signalled};
@@ -248,7 +248,8 @@ fn a_pull_made_again_after_its_answer_was_lost_shows_the_same_and_counts_one_sho
 /// - the pulls at `agent/bo`, named or not, each show `task-1`, as the kernel's keep it;
 /// - the pull at `agent/ana` is refused `not_held`, by no guard, as the kernel's pull at that seat
 ///   is;
-/// - the pull at `desk` stops as not built, saying how a seat is written;
+/// - the pull at `desk` stops as a refusal not built, in the case of a form, saying how a seat is
+///   written;
 /// - no turn named `w` fetched anything, and the two ledgers are the same.
 #[test]
 fn a_pull_s_at_names_the_seat_its_tasks_are_at_and_none_is_the_seat_it_is_made_as() {
@@ -288,9 +289,10 @@ fn a_pull_s_at_names_the_seat_its_tasks_are_at_and_none_is_the_seat_it_is_made_a
     );
     assert_eq!(
         unwritten,
-        Err(Failed::NotBuilt(
-            "a seat is written `<role>/<key>`, which `desk` is not".to_owned()
-        ))
+        Err(Failed::Refuses(Refuses {
+            case: Case::Form,
+            words: "a seat is written `<role>/<key>`, which `desk` is not".to_owned(),
+        }))
     );
     let named_w = |turns: Vec<kernel::shape::turn::Turn>| {
         turns
@@ -313,8 +315,8 @@ fn a_pull_s_at_names_the_seat_its_tasks_are_at_and_none_is_the_seat_it_is_made_a
 /// Expected behavior:
 /// - the pull and the cursor made as `"owner"` are refused by the wire's reader, saying that only
 ///   a runtime at an agent's seat signals;
-/// - each made as `{"seat":"owner"}` is read as the seat `owner`, and stops as not built, saying
-///   how a seat is written;
+/// - each made as `{"seat":"owner"}` is read as the seat `owner`, and stops as a refusal not built,
+///   in the case of a form, saying how a seat is written;
 /// - the pull made as `agent/ana` is refused `not_holder`, by no guard;
 /// - the cursor made as `agent/ana` stops as not built, naming both seats, and keeps nothing:
 ///   munus holds no position for bo's registration at `agent/bo` after it;
@@ -375,9 +377,10 @@ fn a_pull_and_a_cursor_are_made_as_an_agent_s_seat() {
         );
     }
     let unwritten = || {
-        Err(Failed::NotBuilt(
-            "a seat is written `<role>/<key>`, which `owner` is not".to_owned(),
-        ))
+        Err(Failed::Refuses(Refuses {
+            case: Case::Form,
+            words: "a seat is written `<role>/<key>`, which `owner` is not".to_owned(),
+        }))
     };
     assert_eq!(a_seat_named_owner, [unwritten(), unwritten()]);
     let not_holder = Heard::Refused {
