@@ -27,7 +27,7 @@ use std::path::{Path as FilePath, PathBuf};
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
 
-use self::checks::{ACTS, Failure, Found, Id, STATES, State};
+use self::checks::{ACTS, Failure, Found, Id, REGISTRANT, STATES, State};
 pub use self::checks::{BEHIND, HALF};
 use super::super::act::{Credential, called, renewed};
 use super::super::register::{Reached, option, spaced};
@@ -153,6 +153,10 @@ fn result() -> Value {
                                 },
                                 "fix": { "description": "What mends it.", "type": "string" },
                                 "acts": described(listed(&ACTS), "Whose move that is: the person who runs the server, or the registrant at `seat`."),
+                                "registration": {
+                                    "description": "The registration whose door it is, by its id, as the log's lines of that door name it: on every check whose `acts` is `registrant`.",
+                                    "type": "string"
+                                },
                                 "seat": {
                                     "description": "The seat a registrant's registration names, where it names one.",
                                     "type": "string"
@@ -163,7 +167,13 @@ fn result() -> Value {
                                 }
                             },
                             "required": ["id", "state"],
-                            "dependentRequired": { "fix": ["message", "acts"], "seat": ["acts"] },
+                            "dependentRequired": {
+                                "fix": ["message", "acts"],
+                                "registration": ["acts"],
+                                "seat": ["acts"]
+                            },
+                            "if": { "properties": { "acts": { "const": REGISTRANT.0 } }, "required": ["acts"] },
+                            "then": { "required": ["registration"] },
                             "additionalProperties": false
                         }
                     },

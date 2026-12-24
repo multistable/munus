@@ -98,13 +98,16 @@ fn a_quiet_space_is_healthy_at_the_program_s_own_release() {
     assert_eq!(check(&output, "version")["state"], "ok");
 }
 
-/// A door that stops answering fails `doors`, the registrant's move at the seat it registered.
+/// A door that stops answering fails `doors`, the registrant's move at the seat it registered,
+/// named by the registration the log's lines of that door name.
 ///
 /// Scenario: bo registers and opens a door at a port where nothing listens, its wait 1 s; ana
 /// sends bo a task; the held clock moves on a second at a time until the hand has run out.
 ///
 /// Expected behavior:
 /// - `doors` fails, saying `agent/bo`, `acts` `registrant`, `seat` `agent/bo`;
+/// - its `registration` is bo's registration, the one each of the server's `bell.unanswered`
+///   lines names;
 /// - `ok` stays true.
 #[test]
 fn a_door_that_stops_answering_fails_doors() {
@@ -141,6 +144,20 @@ fn a_door_that_stops_answering_fails_doors() {
     assert_eq!(
         (&doors["acts"], &doors["seat"]),
         (&Value::from("registrant"), &Value::from("agent/bo"))
+    );
+    assert_eq!(doors["registration"], hold.as_str());
+    let out = running.out_when(|text| text.contains("\"bell.unanswered\""));
+    let unanswered: Vec<Value> = (out.lines())
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter(|line| line["event"] == "bell.unanswered")
+        .map(|line| line["registration"].clone())
+        .collect();
+    assert!(!unanswered.is_empty(), "{out}");
+    assert!(
+        unanswered
+            .iter()
+            .all(|named| *named == doors["registration"]),
+        "{out}"
     );
     assert_eq!(output["ok"], true);
 }
