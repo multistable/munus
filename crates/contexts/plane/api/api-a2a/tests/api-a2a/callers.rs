@@ -2,7 +2,7 @@
 //! Who calls: the seat a principal acts as, a call that shows no credential, and one that names
 //! another host.
 
-use machine::Failed;
+use machine::{Case, Failed, Refuses};
 use munus_api_a2a::{Callers, Facing, Others};
 
 use crate::edge::{BO, Edge, TOKEN, development, text};
@@ -210,4 +210,40 @@ fn what_the_machine_fails_is_answered_by_what_it_says() {
     assert_eq!(came[0].1, Vec::<String>::new());
     assert_eq!(came[1].1.len(), 2);
     assert!(came[1].1[0].contains("the seam tore"), "{:?}", came[1].1);
+}
+
+/// A refusal the plane has not built is answered as what it has not built is, in the stop's own
+/// words, whatever its case, and the host is told nothing of it.
+///
+/// Scenario: for each case of a refusal not built, an edge over a machine that stops every call
+/// at it, in the words `a seat is not written so`; a task read of each.
+///
+/// Expected behavior:
+/// - each read is answered 400, carrying the stop's words, as a stop not built is;
+/// - the host is told of none.
+#[test]
+fn a_refusal_the_plane_has_not_built_is_answered_as_not_built() {
+    for case in [
+        Case::Task,
+        Case::Set,
+        Case::Thread,
+        Case::Form,
+        Case::Owner,
+        Case::Moved,
+    ] {
+        let failed = Failed::Refuses(Refuses {
+            case,
+            words: "a seat is not written so".to_owned(),
+        });
+        let edge = Edge::start(Scripted::failing(failed), development());
+
+        let answer = edge.call("GET", &format!("{BO}/tasks/task-1")).send();
+
+        assert_eq!(answer.status(), 400, "{case:?}");
+        assert!(
+            answer.body().contains("a seat is not written so"),
+            "{case:?}"
+        );
+        assert_eq!(edge.told(), Vec::<String>::new(), "{case:?}");
+    }
 }

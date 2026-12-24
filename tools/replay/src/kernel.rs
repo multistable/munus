@@ -330,6 +330,9 @@ pub fn converse_from<D: Decider>(
         match decide::<D>(happened, space.now, &known).map_err(|fault| Fault(fault.0.to_owned()))? {
             Asked::Output(output) => return Ok(Built::Answered(output)),
             Asked::NotBuilt(what) => return Ok(Built::NotBuilt(what.0.to_owned())),
+            // A lookup that missed whose refusal the kernel has not built is out of scope, as a
+            // check not built is (§13): the kernel decided nothing.
+            Asked::Missed(missed) => return Ok(Built::NotBuilt(missed.stop.0.to_owned())),
             Asked::Questions(questions) => {
                 for question in &questions {
                     space.transcript.asked(question);

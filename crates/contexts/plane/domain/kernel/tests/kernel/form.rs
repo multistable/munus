@@ -42,6 +42,9 @@ fn converse<D: Decider>(
                 rounds.push(questions);
             }
             Asked::NotBuilt(what) => panic!("it met a check it has not built: {}", what.0),
+            Asked::Missed(missed) => {
+                panic!("it met a lookup that missed: {}", missed.stop.0)
+            }
         }
     }
     panic!("no output after {ROUNDS} rounds: {rounds:?}")

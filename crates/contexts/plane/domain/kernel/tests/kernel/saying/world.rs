@@ -9,7 +9,7 @@ use munus_kernel::acts::{Made, Stated, Taking};
 use munus_kernel::admit::Admit;
 use munus_kernel::ledger::{State, apply};
 use munus_kernel::seats::take::Take;
-use munus_kernel::shape::ask::{Answers, Asked, NotBuilt, Verdict, decide};
+use munus_kernel::shape::ask::{Answers, Asked, Missing, NotBuilt, Verdict, decide};
 use munus_kernel::shape::ledger::{Bookmark, Digest, Generation, Id, Revision, Time};
 use munus_kernel::shape::machine::Refusal;
 use munus_kernel::shape::parties::{Credential, Principal};
@@ -117,8 +117,34 @@ impl World {
 
     /// Makes an act by `who`, as `seat`, under the next id, and folds what it came to.
     pub fn act(&mut self, who: &str, seat: Option<Seat>, stated: Stated) -> Came {
+        let made = self.made(who, seat, stated);
+        self.decided(&made)
+    }
+
+    /// What a lookup that missed named, where an act by `who`, as `seat`, under the next id, stops
+    /// at one; none where it does not. A stop folds nothing, so the world is as it was.
+    pub fn missed(&mut self, who: &str, seat: Option<Seat>, stated: Stated) -> Option<Missing> {
+        let made = self.made(who, seat, stated);
+        let mut known = Answers::default();
+        let mut handed = BTreeMap::new();
+        for _ in 0..ROUNDS {
+            match decide::<Admit>(&made, self.now, &known).expect("answers that fit") {
+                Asked::Missed(missed) => return Some(missed.missing),
+                Asked::Output(_) | Asked::NotBuilt(_) => return None,
+                Asked::Questions(questions) => {
+                    for question in &questions {
+                        self.answer(question, &mut handed, &mut known);
+                    }
+                }
+            }
+        }
+        panic!("no verdict in {ROUNDS} rounds")
+    }
+
+    /// The act by `who`, as `seat`, under the next id.
+    fn made(&mut self, who: &str, seat: Option<Seat>, stated: Stated) -> Made {
         self.acts += 1;
-        let made = Made {
+        Made {
             credential: Credential(who.to_owned()),
             space: space(),
             seat,
@@ -127,8 +153,7 @@ impl World {
             id: Id(format!("act-{}", self.acts)),
             digest: Digest(format!("act-{}'s", self.acts)),
             stated,
-        };
-        self.decided(&made)
+        }
     }
 
     /// What `who`, reading as `at`, sees of `thing`, decided by projection over the state.
@@ -175,6 +200,7 @@ impl World {
                     });
                 }
                 Asked::NotBuilt(what) => return Err(what),
+                Asked::Missed(missed) => return Err(missed.stop),
                 Asked::Questions(questions) => {
                     for question in &questions {
                         self.answer(question, &mut handed, &mut known);

@@ -23,7 +23,7 @@ use door_http::Unrung;
 use kernel::seats::door::{self as schedule, Next};
 use kernel::shape::hand::{Call, Outstanding};
 use kernel::shape::seats::Door;
-use machine::{Called, Failed, Machine, Pass, Rung, Unreplied, courier, follow};
+use machine::{Called, Failed, Machine, Pass, Refuses, Rung, Unreplied, courier, follow};
 use store::{Anchor, Beside, Courier, Followers, Ledger};
 use tokio::runtime::Runtime;
 
@@ -274,7 +274,9 @@ pub fn told(repeats: &Repeats, space: &str, event: fn(Said) -> Event, failed: &F
 /// Returns `failed`, in `space`, as an event of the log says it: its kind and its own words.
 fn said(space: &str, failed: &Failed) -> Said {
     let (kind, note) = match failed {
-        Failed::NotBuilt(words) => (Failure::NotBuilt, words.clone()),
+        Failed::NotBuilt(words) | Failed::Refuses(Refuses { words, .. }) => {
+            (Failure::NotBuilt, words.clone())
+        }
         Failed::Fault(words) => (Failure::Fault, words.clone()),
         Failed::Store(error) => (Failure::Store, error.to_string()),
         Failed::Unsure(error) => (Failure::Unsure, error.to_string()),

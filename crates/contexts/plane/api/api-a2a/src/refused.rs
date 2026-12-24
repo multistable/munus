@@ -7,7 +7,7 @@
 //! that does not answer, carries munus's reason as that `ErrorInfo`'s, under munus's own domain. The
 //! message is munus's text: what happened, then what to do.
 
-use machine::{Failed, Unidentified};
+use machine::{Failed, Refuses, Unidentified};
 use serde_json::{Value, json};
 use wire::{Reason, Text};
 
@@ -231,7 +231,9 @@ impl From<&Failed> for Refused {
     /// Returns what the edge answers a call the machine took to no answer: no word of a fault.
     fn from(failed: &Failed) -> Self {
         match failed {
-            Failed::NotBuilt(stop) => Self::Munus(Reason::NotBuilt, Some(stop.clone())),
+            Failed::NotBuilt(stop) | Failed::Refuses(Refuses { words: stop, .. }) => {
+                Self::Munus(Reason::NotBuilt, Some(stop.clone()))
+            }
             Failed::Unsure(_) => Self::Munus(Reason::Unavailable, None),
             Failed::Store(error) => match error.code() {
                 "unavailable" => Self::Munus(Reason::Unavailable, None),

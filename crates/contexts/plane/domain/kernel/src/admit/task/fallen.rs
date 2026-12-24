@@ -13,7 +13,7 @@ use crate::admit::task::{Order, closing, covered, ended, set};
 use crate::parties::acting::Attending;
 use crate::saying::joined::{self, Clock};
 use crate::saying::task;
-use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
+use crate::shape::ask::{Fault, Missed, Missing, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{Bookmark, Fact, Id, Name, Outcome, Revision, Time};
 use crate::shape::machine::Reaction;
@@ -56,12 +56,13 @@ pub fn chained(
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the task is not known; [`Stop::NotBuilt`] for a task that does not exist.
+/// [`Stop::Ask`] where the task is not known; [`Stop::Missed`] for a task that does not exist.
 pub fn named(id: &Id, fallen: &Fallen, round: &mut Round<'_>) -> Result<Task, Stop> {
     let Some(found) = round.need::<kind::Task>(id.clone())? else {
-        return Err(Stop::NotBuilt(NotBuilt(
-            "an act on a task that does not exist",
-        )));
+        return Err(Stop::Missed(Missed {
+            missing: Missing::Task,
+            stop: NotBuilt("an act on a task that does not exist"),
+        }));
     };
     Ok(fallen.task(id).unwrap_or(found).clone())
 }

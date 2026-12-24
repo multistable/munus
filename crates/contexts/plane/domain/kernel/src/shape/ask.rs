@@ -307,6 +307,28 @@ impl Answers {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotBuilt(pub &'static str);
 
+/// A lookup that missed, at a check that refuses it (§8.1), whose refusal a decider has not built:
+/// it stops there as at a check not built, writing nothing and counting nothing, and says what
+/// the lookup named, so that its caller may answer it as the specification refuses it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Missed {
+    /// What the lookup named.
+    pub missing: Missing,
+    /// The check, in the words of a check not built.
+    pub stop: NotBuilt,
+}
+
+/// What a lookup that missed named, as [`Missed`] says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Missing {
+    /// A task that does not exist.
+    Task,
+    /// A set that does not exist.
+    Set,
+    /// A fact that is no task, set or message, which a message is about (§4.3).
+    Thread,
+}
+
 /// What a decider stops for before its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
@@ -314,6 +336,8 @@ pub enum Stop {
     Ask,
     /// It met a check it has not built.
     NotBuilt(NotBuilt),
+    /// It met a lookup that missed, whose refusal it has not built.
+    Missed(Missed),
     /// Its answers do not fit together: a fault of whoever answered, and no refusal.
     Fault(Fault),
 }
@@ -380,6 +404,8 @@ pub enum Asked<O> {
     Questions(Vec<Question>),
     /// It met a check it has not built, and decided nothing.
     NotBuilt(NotBuilt),
+    /// It met a lookup that missed, whose refusal it has not built, and decided nothing.
+    Missed(Missed),
 }
 
 /// What a decider returns, as its step writes it: each task among its facts noted with what it
@@ -411,7 +437,8 @@ pub trait Decider {
     /// # Errors
     ///
     /// [`Stop::Ask`] where an answer it rests on is not known, [`Stop::NotBuilt`] at a check it
-    /// has not built, [`Stop::Fault`] where its answers do not fit together.
+    /// has not built, [`Stop::Missed`] at a lookup that missed whose refusal it has not built,
+    /// [`Stop::Fault`] where its answers do not fit together.
     fn checks(
         happened: &Self::Happened,
         now: Time,
@@ -436,6 +463,7 @@ pub fn decide<D: Decider>(
         Ok(output) => Ok(Asked::Output(output.noted()?)),
         Err(Stop::Ask) => Ok(Asked::Questions(round.into_questions())),
         Err(Stop::NotBuilt(what)) => Ok(Asked::NotBuilt(what)),
+        Err(Stop::Missed(missed)) => Ok(Asked::Missed(missed)),
         Err(Stop::Fault(fault)) => Err(fault),
     }
 }

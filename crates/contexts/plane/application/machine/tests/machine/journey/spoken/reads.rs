@@ -22,7 +22,7 @@ use kernel::shape::ledger::{Id, Name};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use kernel::shape::turn::Item;
-use munus_machine::Failed;
+use munus_machine::{Case, Failed, Refuses};
 use wire::Read;
 
 use super::moved::lands;
@@ -263,7 +263,8 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
 /// Expected behavior:
 /// - made as `"owner"`, it answers nothing, as an id that names nothing does: ana is not the
 ///   space's owner;
-/// - made as `{"seat":"owner"}`, it is read as a seat, and stops saying how one is written;
+/// - made as `{"seat":"owner"}`, it is read as a seat, and stops as a refusal not built, in
+///   the case of a form, saying how one is written;
 /// - in a capacity, it stops as not built, naming the capacity;
 /// - of a set it stops as not built, before anything is read, naming what the wire's `Seen` names;
 ///   of a budget, naming what the machine reads.
@@ -293,7 +294,10 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
     assert_eq!(owner, Ok(None));
     assert_eq!(
         a_seat_named_owner,
-        not_built("a seat is written `<role>/<key>`, which `owner` is not")
+        Err(Failed::Refuses(Refuses {
+            case: Case::Form,
+            words: "a seat is written `<role>/<key>`, which `owner` is not".to_owned(),
+        }))
     );
     assert_eq!(
         in_a_capacity,
@@ -392,7 +396,8 @@ fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat(
 /// - the kernel stops each of the eight, so that the machine tells the stop from a thing seen;
 /// - through the wire each is answered nothing, exactly as the read beside it is: of the message,
 ///   neither what it says, nor who said it, nor whom it is to;
-/// - ana's read of the restored store stops as not built, naming the eras.
+/// - ana's read of the restored store stops as a refusal not built, in the case of a store moved,
+///   naming the eras.
 #[test]
 fn a_read_of_what_its_reader_may_not_see_answers_as_an_id_that_names_nothing() {
     let mut world = taken("reads-stranger");
@@ -427,7 +432,7 @@ fn a_read_of_what_its_reader_may_not_see_answers_as_an_id_that_names_nothing() {
     world.restored(7);
     let restored = viewed(&world, "ana", &read("ana", task_1));
     assert!(
-        matches!(&restored, Err(Failed::NotBuilt(what)) if what.contains("the store reads at the era 7")),
+        matches!(&restored, Err(Failed::Refuses(Refuses { case: Case::Moved, words })) if words.contains("the store reads at the era 7")),
         "{restored:?}"
     );
 }

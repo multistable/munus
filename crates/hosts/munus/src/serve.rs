@@ -350,7 +350,7 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     held: Option<&HeldClock>,
 ) -> Result<(Vec<Event>, Through), Error> {
     let unserved = |step| Error::Unstarted(kept::unserved(start.storage(), step));
-    let unmade = |error: &store::Error| unmade(start.storage(), error);
+    let unmade = |error: store::Error| unmade(start.storage(), &error);
     let ahead = |holds| {
         Error::Ahead(Ahead {
             of: AheadOf::Spelling,
@@ -360,13 +360,11 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     };
     if let Judged::Ahead(holds) = runtime
         .block_on(mark::judged(machine.store()))
-        .map_err(|error| unmade(&error))?
+        .map_err(unmade)?
     {
         return Err(ahead(holds));
     }
-    let kept = runtime
-        .block_on(machine.store().time())
-        .map_err(|error| unmade(&error))?;
+    let kept = runtime.block_on(machine.store().time()).map_err(unmade)?;
     match held {
         Some(held) => {
             held.moved(kept.0);
@@ -376,13 +374,15 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
         }
         None => {}
     }
-    let failed = |failed: Failed| match &failed {
+    let failed = |failed: Failed| match failed {
         Failed::Store(error) => unmade(error),
-        Failed::NotBuilt(_) | Failed::Fault(_) | Failed::Unsure(_) => unserved(Unstarted::Unmade),
+        Failed::NotBuilt(_) | Failed::Refuses(_) | Failed::Fault(_) | Failed::Unsure(_) => {
+            unserved(Unstarted::Unmade)
+        }
     };
     if let Marked::Ahead(holds) = runtime
         .block_on(mark::marked(machine.store()))
-        .map_err(|error| unmade(&error))?
+        .map_err(unmade)?
     {
         return Err(ahead(holds));
     }

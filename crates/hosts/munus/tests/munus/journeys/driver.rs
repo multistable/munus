@@ -484,6 +484,7 @@ fn refused<T, E: std::fmt::Debug>(act: &Result<E, kernel::shape::machine::Refusa
 fn failed<T>(failed: Failed) -> Answer<T> {
     match failed {
         Failed::NotBuilt(what) => Answer::NotBuilt(what),
+        Failed::Refuses(refuses) => Answer::NotBuilt(refuses.words),
         Failed::Unsure(_) => Answer::Unsure,
         Failed::Fault(what) => Answer::Failed(what),
         Failed::Store(error) => Answer::Failed(format!("the store: {error:?}")),

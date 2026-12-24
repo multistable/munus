@@ -81,9 +81,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, for a read of anything but a task, made as the scope's owner, who
-    /// is shown no message, or in a capacity, and a seat not written `<role>/<key>`; whatever
-    /// [`Machine::viewed`] fails with, for the task and for each message; and the store's
-    /// `unavailable` where the head moves 64 times in a row under the task's read or one piece's.
+    /// is shown no message, or in a capacity; a refusal not built, for a seat not written
+    /// `<role>/<key>`; whatever [`Machine::viewed`] fails with, for the task and for each message;
+    /// and the store's `unavailable` where the head moves 64 times in a row under the task's read or
+    /// one piece's.
     pub async fn task_with_messages(
         &self,
         principal: &Text,
@@ -249,11 +250,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         for (found, read) in found.into_iter().zip(reads) {
             let shown = match found {
                 Ok((shown, _)) => shown,
-                Err(stop) if project::unseen(&stop) => {
+                Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => {
                     each.push(None);
                     continue;
                 }
-                Err(stop) => return Err(Halt::Failed(Failed::NotBuilt(stop))),
+                Err(stopped) => return Err(Halt::Failed(stopped)),
             };
             each.push(
                 self.found(&mut asking, &shown, read, pick, &readers)
@@ -374,8 +375,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     }
                 }
                 Ok(_) => {}
-                Err(stop) if project::unseen(&stop) => {}
-                Err(stop) => return Err(Halt::Failed(Failed::NotBuilt(stop))),
+                Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => {}
+                Err(stopped) => return Err(Halt::Failed(stopped)),
             }
         }
         let acts: Vec<Id> = (shown.iter())

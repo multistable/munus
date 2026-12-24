@@ -9,7 +9,7 @@
 //! `transient`, as a wait the server holds no room for, `busy`; a fault 500.
 
 use hyper::StatusCode;
-use machine::{Check, Failed, Unidentified};
+use machine::{Check, Failed, Refuses, Unidentified};
 use wire::{Refusal, Text};
 
 use crate::bounds::{ECHO, SAID, cut};
@@ -115,7 +115,9 @@ impl From<Failed> for Refused {
     /// Returns what the server answers a call the machine took to no answer.
     fn from(failed: Failed) -> Self {
         match failed {
-            Failed::NotBuilt(stop) => Self::NotBuilt(stop),
+            Failed::NotBuilt(stop) | Failed::Refuses(Refuses { words: stop, .. }) => {
+                Self::NotBuilt(stop)
+            }
             Failed::Store(error) if error.code() == "unavailable" => Self::Unavailable,
             Failed::Store(error) if error.code() == "not_built" => {
                 Self::NotBuilt(error.to_string())

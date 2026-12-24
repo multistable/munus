@@ -296,7 +296,7 @@ impl<M: Speak> Serving<M> {
     /// the answer carries no word of what failed.
     pub(crate) fn failed(&self, failed: &Failed) -> Refused {
         match failed {
-            Failed::NotBuilt(_) => {}
+            Failed::NotBuilt(_) | Failed::Refuses(_) => {}
             Failed::Fault(_) | Failed::Store(_) | Failed::Unsure(_) => {
                 self.tell(Told::Failed(failed));
             }
