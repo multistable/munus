@@ -38,7 +38,7 @@ The log says each act once the ledger holds it, and each task once it ended, so 
 {"event":"task.ended","level":"info","space":"dev","task":"task-1","ending":"completed","detail":"answer","revision":"7","seconds":"90"}
 ```
 
-Every line says its `level`, second, after its name: `error` where a person must act before it works, `info` for everything the server goes on from by itself. A name has one level. Five names are `error`: `bell.refused` and `wake.refused`, a bell or a wake's call that never left; `call.failed`, a call answered `internal_error` or `unavailable`, whose words the line gives; `caller.unseated`, a caller over A2A with no address to act as; and `courier.held`, a reaction the program does not build yet, which stays due until a release builds it. Every other name is `info`. A front's log says its level as a server's does.
+Every line says its `level`, second, after its name: `error` where a person must act before it works, `info` for everything the server goes on from by itself. A name has one level. [The log's events](events.md) lists every name with its level and the fields its line carries, and `munus describe event <name>` gives each. A front's log says its level as a server's does.
 
 The names, the fields and the levels are a stable surface, `log` in [the version policy](versioning.md): a reader ignores a field it does not know, and keeps a name it does not know as one unknown to it.
 
