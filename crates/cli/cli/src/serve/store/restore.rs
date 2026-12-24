@@ -47,7 +47,7 @@ const DIGEST: usize = 71;
 const TEMPLATE: &str = "munus restore --from <from> [--config <config>] [--mode <mode>] [--data <data>] [--plan] [--apply <apply>]";
 
 /// What a plan says to do before its apply.
-const BEFORE_APPLY: &str = "Stop every server on this store before --apply: one left running does not serve what the restore puts back, and what it takes after the plan is lost.";
+const BEFORE_APPLY: &str = "Stop every server on this store before --apply: one left running does not serve what the restore puts back, and an act it takes after the plan may be lost.";
 
 /// What a plan or an apply that takes values of the anchor from the copy says of them.
 const UNKNOWN: &str = "The apply takes these values of the anchor from the copy, so what was given after the copy is not known: a revision, a bookmark, a token or an id given since may be given again here, and the generation tells the two apart only where the store was not itself restored after the copy was taken.";
