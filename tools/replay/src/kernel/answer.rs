@@ -314,6 +314,29 @@ fn made(space: &Kernel, handed: &mut Handed, word: &Name, n: u32) -> Id {
     Id::made(word, made.saturating_add(u64::from(n)))
 }
 
+/// The highest id of each kind of `kinds` among the facts `verdict` records: what the count of
+/// that kind moves to. An id is made only where the step records a fact under it, as the model
+/// makes one only as its act is recorded (a hold as its take is admitted, one past the holds the
+/// ledger holds; a gated act as it is gated; a message, a task and a set as they are recorded).
+/// An id the decider was handed and that its refusal, or a take that renews, never used is not
+/// made, so a hold's count, which a backup copies and a restore puts back (§9, clause 3), is the
+/// model's.
+pub fn made_in<'k>(
+    verdict: &kernel::shape::ask::Verdict,
+    kinds: impl Iterator<Item = &'k String>,
+) -> Vec<(String, u64)> {
+    kinds
+        .filter_map(|kind| {
+            let word = Name(kind.clone());
+            (verdict.facts.iter())
+                .filter_map(ledger::state::id)
+                .filter_map(|id| id.count_of(&word))
+                .max()
+                .map(|highest| (kind.clone(), highest))
+        })
+        .collect()
+}
+
 /// The digest of a selection: the text of its seats in their order, so that two lists of the same
 /// seats in the same order have one digest, and lists that differ have two (§4.7).
 fn digest(seats: &[Seat]) -> kernel::shape::ledger::Digest {
