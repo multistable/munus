@@ -174,14 +174,14 @@ fn next_actions_fail_a_line_that_sets_a_variable_or_is_refused_for_usage() -> Re
 /// The digest a planted result gives, in the form of a plan's.
 const GIVEN: &str = "sha256:2fac2621b2b53b91aa085a832d97cb900e51bc3830120d7cce2e05c1a5ab5191";
 
-/// Succeeds for a line with no name with a result whose one object gives the digest [`GIVEN`],
+/// Succeeds for a line with no name with a result whose one object gives `gives` as its digest,
 /// as a plan's result does, and offers a line that names `named`; refuses a name as [`fine`]
 /// does.
-fn digested(tree: &Tree, args: Map<String, Value>, named: &str) -> Ran {
+fn digested(tree: &Tree, args: Map<String, Value>, gives: &str, named: &str) -> Ran {
     if args.contains_key("name") {
         return fine(tree, args);
     }
-    let result = json!({ "plan": { "digest": GIVEN } });
+    let result = json!({ "plan": { "digest": gives } });
     let line = Text::new(&format!("munus describe --help {named}"))?;
     let offered = NextAction::new(line, Text::new("Show the help")?);
     Ok((Outcome::Result { args, result }, vec![offered]))
@@ -189,7 +189,7 @@ fn digested(tree: &Tree, args: Map<String, Value>, named: &str) -> Ran {
 
 /// Offers a line that names the digest its result gives.
 fn given(tree: &Tree, args: Map<String, Value>) -> Ran {
-    digested(tree, args, GIVEN)
+    digested(tree, args, GIVEN, GIVEN)
 }
 
 /// Offers a line that names a digest its result does not give.
@@ -197,22 +197,28 @@ fn ungiven(tree: &Tree, args: Map<String, Value>) -> Ran {
     digested(
         tree,
         args,
+        GIVEN,
         "sha256:0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e0f1e",
     )
 }
 
+/// Offers a line that names the word its result gives as a digest, which is spelt as none.
+fn misspelt(tree: &Tree, args: Map<String, Value>) -> Ran {
+    digested(tree, args, "kept", "kept")
+}
+
 /// The check `next actions` takes a line that names the digest its result gives as the program's
-/// own word, and fails one that names a digest its result does not give, as it fails the caller's
-/// word.
+/// own word, and fails one that names a digest its result does not give, or a word its result
+/// gives as a digest that is spelt as none, as it fails the caller's word.
 ///
-/// Scenario: two leaves, each planted made right in the program's tree but for its run and its
-/// result's schema, an object; each succeeds with a result whose one object gives a digest, as a
-/// plan's does, and offers `munus describe --help <digest>`: `given` the digest its result gives,
-/// and `ungiven` another.
+/// Scenario: three leaves, each planted made right in the program's tree but for its run and its
+/// result's schema, an object; each succeeds with a result whose one object gives a `digest`, as
+/// a plan's does, and offers `munus describe --help <word>`: `given` the digest its result gives,
+/// `ungiven` another digest, and `misspelt` the word `kept` its result gives as its digest.
 ///
 /// Expected behavior:
 /// - `given` is found by no check;
-/// - `ungiven` is found by `next actions` alone.
+/// - `ungiven` and `misspelt` are each found by `next actions` alone.
 #[test]
 fn next_actions_take_a_digest_the_result_gives_and_fail_one_it_does_not() -> Result<(), Failed> {
     let object = |leaf: &mut wire::Leaf| {
@@ -221,9 +227,13 @@ fn next_actions_take_a_digest_the_result_gives_and_fail_one_it_does_not() -> Res
     let found = [
         failed(&changed("given", given, object)?, "given"),
         failed(&changed("ungiven", ungiven, object)?, "ungiven"),
+        failed(&changed("misspelt", misspelt, object)?, "misspelt"),
     ];
 
-    assert_eq!(found, [Vec::new(), vec!["next actions"]]);
+    assert_eq!(
+        found,
+        [Vec::new(), vec!["next actions"], vec!["next actions"]]
+    );
     Ok(())
 }
 

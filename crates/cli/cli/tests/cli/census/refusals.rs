@@ -4,7 +4,7 @@
 use munus_cli::bound::{ARGUMENT, WORDS};
 use munus_cli::{Settings, SystemClock, Tree};
 use serde_json::Value;
-use wire::{Code, Description, Open, Outcome, Output, Reason};
+use wire::{Code, Description, Digest, Open, Outcome, Output, Reason};
 
 use super::checks::{found, options, placeholders, reason_of};
 use super::{Finding, Given, Run, words_of};
@@ -90,7 +90,8 @@ fn broken(
 
 /// Returns the words a next action of `output` may hold as the program's own: the id of an act
 /// that `unsure` gives, which `munus again <id>` sends again; the digest of a plan that a result
-/// gives, as `restore --plan` does, which its `--apply` names; and nothing for any other output.
+/// gives, as `restore --plan` does, which its `--apply` names, where it is spelt as a digest is;
+/// and nothing for any other output.
 fn acted(output: &Output) -> Vec<String> {
     let refusal = match output.outcome() {
         Outcome::Refusal { refusal, .. } => refusal,
@@ -99,7 +100,9 @@ fn acted(output: &Output) -> Vec<String> {
                 .as_object()
                 .into_iter()
                 .flat_map(|fields| fields.values()))
-            .filter_map(|form| form.get("digest").and_then(Value::as_str));
+            .filter_map(|form| form.get("digest").and_then(Value::as_str))
+            // Spelt as every digest is, whatever it is of.
+            .filter(|digest| Digest::<()>::new(digest).is_ok());
             return digest.map(str::to_owned).collect();
         }
     };
