@@ -19,6 +19,12 @@
 //! the wire's `Output::line()` escapes, and the rest of C0,
 //! `\u{1b}`. So the only codes a rendering holds are its own paints, and no
 //! line of it is a caller's.
+//!
+//! One result is written as it is kept, not as fields: a skill's, from `describe skill <name>`,
+//! whose text, the program's own file, follows the output's head line for line, so that a person
+//! reads it as its file reads, each control of it still escaped.
+
+mod skill;
 
 use serde_json::Value;
 use wire::Output;
@@ -125,7 +131,14 @@ fn top(fields: &serde_json::Map<String, Value>, colour: Colour) -> String {
                 let ok = painted(&ok.to_string(), paint, colour);
                 push(&mut text, 0, &[&shown, ": ", &ok]);
             }
-            _ => field(&mut text, 0, &shown, value),
+            _ => match skill::text(fields, key, value) {
+                Some(kept) => {
+                    for line in kept.lines() {
+                        push(&mut text, 0, &[&escaped(line)]);
+                    }
+                }
+                None => field(&mut text, 0, &shown, value),
+            },
         }
     }
     next(&mut text, 0, fields.get(NEXT_ACTIONS), colour);

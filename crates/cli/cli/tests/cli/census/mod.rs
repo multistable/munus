@@ -3,7 +3,8 @@
 //! the lines its declaration gives, through the program's outermost writer,
 //! and finds each leaf that breaks the contract for agents. Each check is a
 //! function of `checks`, `refusals` or `shell`, and each is seen to fail, on a
-//! leaf or a run made wrong for it, in `planted`.
+//! leaf or a run made wrong for it, in `planted`. Beside it, `skills` reads each command the
+//! program's skills quote with the same reader, and holds each skill to its form.
 //!
 //! What it runs, for each leaf: each example, within the limit and past it;
 //! `<path> --help`; each line the leaf states will refuse; the reader's own
@@ -19,6 +20,7 @@
 mod checks;
 mod refusals;
 mod shell;
+mod skills;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;

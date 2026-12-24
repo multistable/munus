@@ -40,7 +40,8 @@ pub(super) fn lookup(tree: &Tree, args: Map<String, Value>, key: Option<Kind>, n
                 | Kind::Reason
                 | Kind::Code
                 | Kind::Event
-                | Kind::Setting => format!("Describe the {} of the same name", kind.key()),
+                | Kind::Setting
+                | Kind::Skill => format!("Describe the {} of the same name", kind.key()),
             })?,
         ));
     }
@@ -131,23 +132,38 @@ fn described(
             Description::Event(entry)
         }
         Kind::Output => return output_described(tree, name),
-        Kind::Setting => {
-            let Some(entry) = tree
-                .settings()
-                .iter()
-                .find(|setting| setting.name() == name)
-            else {
-                return Ok(None);
-            };
-            next_actions.push(NextAction::new(
-                Text::new(&shell::line(["config", "show"]))?,
-                Text::new("Show each setting's value and where it came from")?,
-            ));
-            Description::Setting(entry.clone())
-        }
+        Kind::Setting => return setting_described(tree, name),
+        Kind::Skill => return Ok(skill_described(tree, name)),
         Kind::Tree => return Ok(None),
     };
     Ok(Some((description, next_actions)))
+}
+
+/// Returns the description of the setting `name`, with the command that shows each setting's
+/// value, or none when the tree describes no setting of that name.
+fn setting_described(
+    tree: &Tree,
+    name: &str,
+) -> Result<Option<(Description, Vec<NextAction>)>, Error> {
+    let Some(entry) = tree
+        .settings()
+        .iter()
+        .find(|setting| setting.name() == name)
+    else {
+        return Ok(None);
+    };
+    let shown = NextAction::new(
+        Text::new(&shell::line(["config", "show"]))?,
+        Text::new("Show each setting's value and where it came from")?,
+    );
+    Ok(Some((Description::Setting(entry.clone()), vec![shown])))
+}
+
+/// Returns the description of the skill `name`, which no command follows, or none when the tree
+/// carries no skill of that name.
+fn skill_described(tree: &Tree, name: &str) -> Option<(Description, Vec<NextAction>)> {
+    let entry = tree.skills().iter().find(|skill| skill.name() == name)?;
+    Some((Description::Skill(entry.clone()), Vec::new()))
 }
 
 /// Returns the description of the name an output holds, `name`, with the commands that describe

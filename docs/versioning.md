@@ -45,6 +45,7 @@ What is not on this list promises nothing.
 | `a2a` | [A2A over munus](a2a.md): the paths, what a card and a task say, and the address a caller acts as; its extensions change by [their own rule](a2a.md#extensions) | preview |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
 | `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |
+| `skills` | the skills that `munus describe skill <name>` prints, each for agents: each one's name stays; their text promises nothing | preview |
 | every other crate | each crate that `internal-crates` of `packaging/release.toml` lists | internal |
 
 A change names the surfaces it touches by the names in the first column.
