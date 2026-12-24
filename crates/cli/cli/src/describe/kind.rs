@@ -3,6 +3,7 @@
 
 use wire::{Code, Description, Reason};
 
+use super::events::REGISTERED;
 use crate::Tree;
 use crate::words::WORDS;
 
@@ -19,11 +20,21 @@ pub(super) enum Kind {
     Reason,
     /// A code.
     Code,
+    /// An event of a server's log.
+    Event,
 }
 
 impl Kind {
-    /// What a name may name, in the order a name with no key is answered.
-    pub(super) const ANSWERED: [Self; 4] = [Self::Leaf, Self::Reason, Self::Code, Self::Word];
+    /// What a name may name, in the order a name with no key is answered: a leaf, a reason, a
+    /// code, a word, then an event. An answer offers each other kind of the same name as a next
+    /// action.
+    pub(super) const ANSWERED: [Self; 5] = [
+        Self::Leaf,
+        Self::Reason,
+        Self::Code,
+        Self::Word,
+        Self::Event,
+    ];
 
     /// Returns the key that names the kind, which its description carries.
     pub(super) const fn key(self) -> &'static str {
@@ -33,14 +44,22 @@ impl Kind {
             Self::Word => Description::WORD,
             Self::Reason => Description::REASON,
             Self::Code => Description::CODE,
+            Self::Event => Description::EVENT,
         }
     }
 
     /// Returns the kind that `key` names.
     pub(super) fn named(key: &str) -> Option<Self> {
-        [Self::Leaf, Self::Tree, Self::Word, Self::Reason, Self::Code]
-            .into_iter()
-            .find(|kind| kind.key() == key)
+        [
+            Self::Leaf,
+            Self::Tree,
+            Self::Word,
+            Self::Reason,
+            Self::Code,
+            Self::Event,
+        ]
+        .into_iter()
+        .find(|kind| kind.key() == key)
     }
 
     /// Returns every name of the kind on `tree`, in order.
@@ -54,6 +73,28 @@ impl Kind {
             Self::Word => WORDS.iter().map(|(word, _)| *word).collect(),
             Self::Reason => Reason::ALL.iter().map(|reason| reason.name()).collect(),
             Self::Code => Code::ALL.iter().map(|code| code.name()).collect(),
+            Self::Event => REGISTERED
+                .iter()
+                .map(|registered| registered.name)
+                .collect(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Kind;
+
+    /// A name with no key is answered as a leaf, a reason, a code, a word, then an event.
+    ///
+    /// Scenario: the kinds a name with no key may name, in the order they are tried.
+    ///
+    /// Expected behavior:
+    /// - their keys are, in order, `leaf`, `reason`, `code`, `word` and `event`.
+    #[test]
+    fn a_name_with_no_key_is_answered_in_the_order_the_kinds_are_declared() {
+        let keys: Vec<&str> = Kind::ANSWERED.iter().map(|kind| kind.key()).collect();
+
+        assert_eq!(keys, ["leaf", "reason", "code", "word", "event"]);
     }
 }
