@@ -23,16 +23,20 @@
 //! task it opened that the waiter sees (§4.7), and a wait says which message is a task's answer as
 //! a read of the task does. A wait on its waiter's own seat is answered `waiting` once a task waits
 //! there for a holder, and refused `not_holder` to a principal that does not attend the seat
-//! (`speak/reads/seat.rs`).
+//! (`speak/reads/seat.rs`). The operator's read of a space's health is in `speak/reads/health.rs`,
+//! and what a collector of its metrics is given, the same read with the refusals the store counted,
+//! in `speak/reads/metrics.rs`.
 
 mod changes;
 mod health;
+mod metrics;
 mod seat;
 mod sent;
 mod task;
 mod with_messages;
 
 pub use health::Health;
+pub use metrics::Metrics;
 pub use sent::{Naming, SentTask, TasksSent};
 pub(super) use task::ended;
 pub use with_messages::TaskWithMessages;

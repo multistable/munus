@@ -104,6 +104,12 @@ impl World {
         }
     }
 
+    /// Another handle on the same store, as a second server holds one: for what a test keeps beside
+    /// the ledger that no act of the machine would.
+    pub fn store(&self) -> Embedded<Hands> {
+        self.place.open().unwrap()
+    }
+
     /// Another machine on the same store and anchor, serving the same space: another writer.
     pub fn another(&self) -> Machine<Embedded<Hands>, Shared> {
         let setting = Setting {

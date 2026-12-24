@@ -36,7 +36,7 @@ fn opened(place: &str) -> (World, Id, Id) {
 
 /// `who` opens the door of its registration `registration`, at an address that holds [`MARK`],
 /// its wait 2 seconds.
-fn open(world: &World, who: &str, registration: &Id) {
+pub(super) fn open(world: &World, who: &str, registration: &Id) {
     let opening = Opening {
         credential: Credential(who.to_owned()),
         registration: registration.clone(),

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus serve", "metrics"]
+text = "A server answers its space's owner `GET /metrics`, the new surface `metrics`: six series in the text form collectors read, read as the space's health is, of the task that has waited longest at its seat and the time from its opening to its deadline, of what the courier owes past due, of the doors that have stopped answering, of the acts the plane refused by `reason`, its one label, and of the lines the log dropped; without the token it is refused 401, and to any other principal `not_holder`."

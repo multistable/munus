@@ -9,6 +9,7 @@ pub(super) mod changes;
 mod doors;
 mod health;
 mod held;
+mod metrics;
 mod sent;
 mod with_messages;
 

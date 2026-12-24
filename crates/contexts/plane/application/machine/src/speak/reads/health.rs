@@ -47,11 +47,26 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// not fit together or a task it shows does not read as one; and the store's error, where a
     /// call fails, its `unavailable` where the head moves under 64 reads in a row.
     pub async fn health(&self, principal: &Text) -> Result<Option<Health>, Failed> {
+        self.health_shown(principal, wire::SHOWN).await
+    }
+
+    /// Reads the health of the space it serves as [`Machine::health`] does, each list cut at
+    /// `shown`, its count of what was cut whole: the one read both the operator's health and its
+    /// metrics are made of.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::health`].
+    pub(super) async fn health_shown(
+        &self,
+        principal: &Text,
+        shown: usize,
+    ) -> Result<Option<Health>, Failed> {
         let acting = Principal(Name(principal.as_str().to_owned()));
         let read = HealthRead {
             credential: Credential(principal.as_str().to_owned()),
             space: self.setting.space.clone(),
-            shown: wire::SHOWN,
+            shown,
         };
         for _ in 0..AGAIN {
             let now = self.store.time().await.map_err(Failed::Store)?;
