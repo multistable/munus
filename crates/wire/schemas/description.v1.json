@@ -98,6 +98,18 @@
             "output"
           ],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "skill": {
+              "$ref": "#/$defs/SkillEntry"
+            }
+          },
+          "required": [
+            "skill"
+          ],
+          "additionalProperties": false
         }
       ]
     },
@@ -116,7 +128,8 @@
             "code",
             "event",
             "setting",
-            "output"
+            "output",
+            "skill"
           ]
         }
       }
@@ -3142,12 +3155,19 @@
             "$ref": "#/$defs/TreeEntry"
           },
           "description": "Each leaf, with its path and its description."
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TreeSkill"
+          },
+          "description": "Each skill the program carries, with its name and its description, which `describe skill <name>` gives whole: on the whole tree, never on the leaves under a path. Absent where there is none."
         }
       },
       "required": [
         "leaves"
       ],
-      "description": "Every leaf at or under a path of the tree, the root included."
+      "description": "Every leaf at or under a path of the tree, the root included, and, for the whole tree, each skill the program carries."
     },
     "TreeEntry": {
       "type": "object",
@@ -3168,6 +3188,26 @@
         "description"
       ],
       "description": "A leaf of the tree, by its path and its description."
+    },
+    "TreeSkill": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The skill's name."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the skill does and when to use it."
+        }
+      },
+      "required": [
+        "name",
+        "description"
+      ],
+      "description": "A skill the tree lists, by its name and its description: `describe skill <name>` gives its text."
     },
     "Word": {
       "type": "object",
@@ -6318,6 +6358,32 @@
         "meaning"
       ],
       "description": "One place a name stands: the leaves whose results hold it, or the reason whose details carry it; where in the schema it stands; and what it means there."
+    },
+    "SkillEntry": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The skill's name, as its front matter and its folder give it."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "What the skill does and when to use it, as its front matter gives it."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The skill's text: its file as the program keeps it, its front matter included."
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "text"
+      ],
+      "description": "A skill the program carries, as `describe skill <name>` gives it: its name, what it is for, and its text, the file as the program keeps it."
     }
   }
 }

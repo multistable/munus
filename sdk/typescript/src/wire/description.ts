@@ -15,6 +15,7 @@ export interface DescriptionLeaf {
   event?: never;
   setting?: never;
   output?: never;
+  skill?: never;
 }
 
 /**
@@ -90,13 +91,16 @@ export interface DescriptionTree {
   event?: never;
   setting?: never;
   output?: never;
+  skill?: never;
 }
 
 /**
- * Every leaf at or under a path of the tree, the root included.
+ * Every leaf at or under a path of the tree, the root included, and, for the whole tree, each skill
+ * the program carries.
  */
 export interface Tree {
   leaves: TreeEntry[];
+  skills?: TreeSkill[];
 }
 
 /**
@@ -104,6 +108,14 @@ export interface Tree {
  */
 export interface TreeEntry {
   path: string;
+  description: string;
+}
+
+/**
+ * A skill the tree lists, by its name and its description: `describe skill <name>` gives its text.
+ */
+export interface TreeSkill {
+  name: string;
   description: string;
 }
 
@@ -116,6 +128,7 @@ export interface DescriptionWord {
   event?: never;
   setting?: never;
   output?: never;
+  skill?: never;
 }
 
 /**
@@ -136,6 +149,7 @@ export interface DescriptionReason {
   event?: never;
   setting?: never;
   output?: never;
+  skill?: never;
 }
 
 /**
@@ -162,6 +176,7 @@ export interface DescriptionCode {
   event?: never;
   setting?: never;
   output?: never;
+  skill?: never;
 }
 
 /**
@@ -182,6 +197,7 @@ export interface DescriptionEvent {
   code?: never;
   setting?: never;
   output?: never;
+  skill?: never;
 }
 
 /**
@@ -216,6 +232,7 @@ export interface DescriptionSetting {
   code?: never;
   event?: never;
   output?: never;
+  skill?: never;
 }
 
 /**
@@ -242,6 +259,7 @@ export interface DescriptionOutput {
   code?: never;
   event?: never;
   setting?: never;
+  skill?: never;
 }
 
 /**
@@ -280,7 +298,29 @@ export interface OutputPlaceMember {
   key?: never;
 }
 
+export interface DescriptionSkill {
+  skill: SkillEntry;
+  leaf?: never;
+  tree?: never;
+  word?: never;
+  reason?: never;
+  code?: never;
+  event?: never;
+  setting?: never;
+  output?: never;
+}
+
+/**
+ * A skill the program carries, as `describe skill <name>` gives it: its name, what it is for, and
+ * its text, the file as the program keeps it.
+ */
+export interface SkillEntry {
+  name: string;
+  description: string;
+  text: string;
+}
+
 /**
  * What `describe` returns: one object whose one key names what it describes.
  */
-export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | DescriptionEvent | DescriptionSetting | DescriptionOutput | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; event?: never; setting?: never; output?: never; };
+export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | DescriptionEvent | DescriptionSetting | DescriptionOutput | DescriptionSkill | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; event?: never; setting?: never; output?: never; skill?: never; };

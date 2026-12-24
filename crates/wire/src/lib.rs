@@ -74,7 +74,7 @@ mod text;
 
 pub use describe::{
     CodeEntry, Description, Effect, EventEntry, Leaf, LeafError, Level, OutputEntry, OutputPlace,
-    Placed, ReasonEntry, SettingEntry, Tree, TreeEntry, Word,
+    Placed, ReasonEntry, SettingEntry, SkillEntry, Tree, TreeEntry, TreeSkill, Word,
 };
 pub use error::Error;
 pub use exit::{Code, ExitClass};

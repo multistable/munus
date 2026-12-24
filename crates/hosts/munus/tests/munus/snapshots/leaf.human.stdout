@@ -5,7 +5,7 @@ args:
 result:
   leaf:
     path: describe
-    description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting or a name an output holds.
+    description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting, a name an output holds or a skill.
     template: munus describe [<key>] [<name>]
     parameters:
       type: object
@@ -21,8 +21,9 @@ result:
             - event
             - setting
             - output
+            - skill
         name:
-          description: A path of the tree, a reason, a code, a word, an event of the log, a setting or a name an output holds; its words may be given apart.
+          description: A path of the tree, a reason, a code, a word, an event of the log, a setting, a name an output holds or a skill; its words may be given apart.
           type: string
           minLength: 1
           maxLength: 128
@@ -96,6 +97,14 @@ result:
               required:
                 - output
               additionalProperties: false
+            -
+              type: object
+              properties:
+                skill:
+                  $ref: #/$defs/SkillEntry
+              required:
+                - skill
+              additionalProperties: false
         -
           type: object
           minProperties: 1
@@ -112,6 +121,7 @@ result:
                 - event
                 - setting
                 - output
+                - skill
       title: Description
       $schema: https://json-schema.org/draft/2020-12/schema
       $defs:
@@ -2031,9 +2041,14 @@ result:
               items:
                 $ref: #/$defs/TreeEntry
               description: Each leaf, with its path and its description.
+            skills:
+              type: array
+              items:
+                $ref: #/$defs/TreeSkill
+              description: Each skill the program carries, with its name and its description, which `describe skill <name>` gives whole: on the whole tree, never on the leaves under a path. Absent where there is none.
           required:
             - leaves
-          description: Every leaf at or under a path of the tree, the root included.
+          description: Every leaf at or under a path of the tree, the root included, and, for the whole tree, each skill the program carries.
         TreeEntry:
           type: object
           properties:
@@ -2049,6 +2064,21 @@ result:
             - path
             - description
           description: A leaf of the tree, by its path and its description.
+        TreeSkill:
+          type: object
+          properties:
+            name:
+              type: string
+              minLength: 1
+              description: The skill's name.
+            description:
+              type: string
+              minLength: 1
+              description: What the skill does and when to use it.
+          required:
+            - name
+            - description
+          description: A skill the tree lists, by its name and its description: `describe skill <name>` gives its text.
         Word:
           type: object
           properties:
@@ -3963,6 +3993,26 @@ result:
           required:
             - meaning
           description: One place a name stands: the leaves whose results hold it, or the reason whose details carry it; where in the schema it stands; and what it means there.
+        SkillEntry:
+          type: object
+          properties:
+            name:
+              type: string
+              minLength: 1
+              description: The skill's name, as its front matter and its folder give it.
+            description:
+              type: string
+              minLength: 1
+              description: What the skill does and when to use it, as its front matter gives it.
+            text:
+              type: string
+              minLength: 1
+              description: The skill's text: its file as the program keeps it, its front matter included.
+          required:
+            - name
+            - description
+            - text
+          description: A skill the program carries, as `describe skill <name>` gives it: its name, what it is for, and its text, the file as the program keeps it.
     examples:
       - munus describe
       - munus describe describe
