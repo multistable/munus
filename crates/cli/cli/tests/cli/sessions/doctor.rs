@@ -224,8 +224,8 @@ fn a_fact_at_its_bound_passes() -> Result<(), Failed> {
 /// A seat in a message is written as a JSON text, quoted and escaped, so that where it ends is
 /// plain whatever the caller put in it.
 ///
-/// Scenario: `munus doctor --data data --space quoted`, one door unreached, of the seat
-/// `review/a \`b\` c`, which holds a space and a backtick.
+/// Scenario: `munus doctor --data data --space quoted`, one door unreached, of a seat that holds
+/// a space and a backtick.
 ///
 /// Expected behavior:
 /// - `doors` fails, its message naming the seat in double quotes, its backticks as they are;

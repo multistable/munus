@@ -18,7 +18,7 @@
 mod checks;
 
 use std::num::NonZeroU32;
-use std::path::Path as FilePath;
+use std::path::{Path as FilePath, PathBuf};
 
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
@@ -267,7 +267,7 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
         Err(refused) if untaken(&refused) => {
             let untaken = State::operator(
                 "The server did not take this credential as its owner's.".to_owned(),
-                owned(&refused, target.data.is_some()),
+                owned(&refused, target.data.as_ref()),
             );
             found.stopped_at(Id::Credential, release, untaken);
         }
@@ -351,15 +351,23 @@ fn untaken(came: &Unanswered) -> bool {
 }
 
 /// Returns the fix of a credential the server did not take as the owner's, as `refused` says:
-/// where the line reached a development server by `--data`, `by_data`, and the server took the
-/// caller as a principal that is not the owner, `not_holder`, the move is `--owner`, with the
-/// owner the server's `server.ready` line names; else the owner's credential.
-fn owned(refused: &Unanswered, by_data: bool) -> &'static str {
-    match refused {
-        Unanswered::Refused { refusal, .. } if by_data && is(refusal, Reason::NotHolder) => {
+/// where the line reached a development server by `--data`, the folder `data`, and the server
+/// took the caller as a principal that is not the owner, `not_holder`, the move is `--owner`, with
+/// the owner the server's `server.ready` line names; else the owner's credential.
+fn owned(refused: &Unanswered, data: Option<&PathBuf>) -> &'static str {
+    match (refused, data) {
+        (Unanswered::Refused { refusal, .. }, Some(_)) if is(refusal, Reason::NotHolder) => {
             "Run it again with `--owner` and the owner that the server's `server.ready` line names."
         }
-        _ => "Run it again with the credential of the space's owner.",
+        (
+            Unanswered::Refused { .. }
+            | Unanswered::Unauthenticated { .. }
+            | Unanswered::Unreached
+            | Unanswered::Unsure
+            | Unanswered::Untrusted { .. }
+            | Unanswered::Fault(_),
+            _,
+        ) => "Run it again with the credential of the space's owner.",
     }
 }
 
