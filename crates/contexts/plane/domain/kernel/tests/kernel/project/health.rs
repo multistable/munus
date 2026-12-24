@@ -83,6 +83,23 @@ fn unreached(_: &str) -> Hands {
     }
 }
 
+/// The hands of a door with room for another, `task-1` queued for it since `since`.
+fn queued_since(since: u64) -> Hands {
+    Hands {
+        queue: vec![Queued {
+            task: Id("task-1".to_owned()),
+            key: seat("agent", "door-a"),
+            made: Bookmark {
+                generation: Generation(1),
+                revision: Revision(1),
+            },
+            effect: 0,
+            since: Time(since),
+        }],
+        ..Hands::default()
+    }
+}
+
 /// The ids of the doors `shown`, in the order shown.
 fn ids(shown: &Listed<(Id, Option<munus_kernel::shape::seats::Seat>)>) -> Vec<&str> {
     (shown.shown.iter()).map(|(id, _)| id.0.as_str()).collect()
@@ -446,23 +463,31 @@ fn a_task_already_taken_on_is_not_the_longest_wait() {
 fn what_falls_due_after_the_read_is_not_shown_as_due() {
     let mut world = world();
     holding(&mut world, vec![task("task-1", 0, None, scope(), 100)]);
-    doors(&mut world, &["door-a"], |_| Hands {
-        queue: vec![Queued {
-            task: Id("task-1".to_owned()),
-            key: seat("agent", "door-a"),
-            made: Bookmark {
-                generation: Generation(1),
-                revision: Revision(1),
-            },
-            effect: 0,
-            since: Time(50),
-        }],
-        ..Hands::default()
-    });
+    doors(&mut world, &["door-a"], |_| queued_since(50));
 
     let shown = converse::<HealthProject>(&health("owner", 10), &world)
         .0
         .unwrap();
 
     assert_eq!(shown.oldest_due, None);
+}
+
+/// Where no task has fallen due, a door's queue is what fell due earliest.
+///
+/// Scenario: the one task of the space is due at 100; the one door, `door-a`, has a task queued
+/// for it since 0, and room for it; the owner reads the space's health at 0 (§8.2, step 10).
+///
+/// Expected behavior:
+/// - what waits for the courier fell due at 0, when the door's queue did.
+#[test]
+fn where_no_task_has_fallen_due_a_door_s_queue_is_the_oldest_due() {
+    let mut world = world();
+    holding(&mut world, vec![task("task-1", 0, None, scope(), 100)]);
+    doors(&mut world, &["door-a"], |_| queued_since(0));
+
+    let shown = converse::<HealthProject>(&health("owner", 10), &world)
+        .0
+        .unwrap();
+
+    assert_eq!(shown.oldest_due, Some(Time(0)));
 }
