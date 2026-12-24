@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A label of the alerts' rule whose value is a number, where a label's is text.
+alerts:
+  enabled: true
+  labels:
+    release: 1

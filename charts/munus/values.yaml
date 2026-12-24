@@ -136,3 +136,17 @@ podAnnotations: {}
 networkPolicy:
   enabled: false
   namespaces: []
+
+# Two alerts on the server's metrics page, as a PrometheusRule, the kind of
+# the Prometheus operator, which the cluster must hold where this is on: a
+# task waiting past half the time to its deadline, and the courier more than
+# 60 seconds behind, each for five minutes, as `munus doctor` judges them.
+# A collector must already scrape the page with the owner's credential; the
+# chart makes nothing that scrapes it. Off by default.
+alerts:
+  enabled: false
+  # Labels added to the rule's own, so that a collector that loads rules by
+  # their labels loads it: commonly one naming the collector's release, as
+  # `release: prometheus`. A label the chart sets itself is refused, as
+  # `app.kubernetes.io/name`. None by default.
+  labels: {}
