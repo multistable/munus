@@ -7,7 +7,6 @@ use wire::{Leaf, LeafError, NextAction, Outcome, Reason, Refusal, Text};
 use crate::Error;
 
 mod backing;
-pub(crate) mod doctoring;
 mod migrating;
 mod random;
 mod system;

@@ -207,7 +207,8 @@ fn each_fact_past_its_bound_is_a_failed_check() -> Result<(), Failed> {
 ///
 /// Scenario: `munus doctor --data data --space bounds`.
 ///
-/// Expected behavior: every check is `ok`.
+/// Expected behavior:
+/// - every check is `ok`.
 #[test]
 fn a_fact_at_its_bound_passes() -> Result<(), Failed> {
     let output = doctor(&["--data", "data", "--space", "bounds"], &[])?;
@@ -222,7 +223,8 @@ fn a_fact_at_its_bound_passes() -> Result<(), Failed> {
 /// Scenario: `munus doctor --data data --space ranged`, one door unreached, of `hold-4`, which
 /// names no seat.
 ///
-/// Expected behavior: `doors` fails, saying `hold-4`, `acts` `registrant`, and no `seat`.
+/// Expected behavior:
+/// - `doors` fails, saying `hold-4`, `acts` `registrant`, and no `seat`.
 #[test]
 fn a_door_of_no_seat_is_named_by_its_registration() -> Result<(), Failed> {
     let output = doctor(&["--data", "data", "--space", "ranged"], &[])?;
@@ -276,7 +278,8 @@ fn a_store_that_does_not_answer_fails_store() -> Result<(), Failed> {
 /// Scenario: `munus doctor --data data --space unanchored`, whose server answers `/readyz` 503,
 /// its anchor not answering, and the health of a quiet space.
 ///
-/// Expected behavior: `store` fails, and every other check is `ok`.
+/// Expected behavior:
+/// - `store` fails, and every other check is `ok`.
 #[test]
 fn a_server_not_ready_that_reads_its_health_fails_store_alone() -> Result<(), Failed> {
     let output = doctor(&["--data", "data", "--space", "unanchored"], &[])?;
@@ -291,8 +294,9 @@ fn a_server_not_ready_that_reads_its_health_fails_store_alone() -> Result<(), Fa
 /// Scenario: `munus doctor --data data` at the space `foreign`, whose health the server refuses
 /// `not_holder`; and at `untaken`, where it does not take the token.
 ///
-/// Expected behavior: in each, `credential` fails with the same message and fix, `version` and
-/// every check after `credential` are unread naming it, and `ok` is true.
+/// Expected behavior:
+/// - in each, `credential` fails with the same message and fix;
+/// - `version` and every check after `credential` are unread naming it, and `ok` is true.
 #[test]
 fn a_credential_not_taken_as_the_owner_s_fails_credential() -> Result<(), Failed> {
     for space in ["foreign", "untaken"] {
@@ -383,7 +387,8 @@ fn with_data_and_no_server_the_folder_alone_is_read() -> Result<(), Failed> {
 ///
 /// Scenario: `munus doctor --data nowhere`, at the test world's server.
 ///
-/// Expected behavior: `server` is `ok`, `credential` failed, and every check after it unread.
+/// Expected behavior:
+/// - `server` is `ok`, `credential` failed, and every check after it unread.
 #[test]
 fn a_folder_with_no_token_at_a_server_fails_credential() -> Result<(), Failed> {
     let output = doctor(&["--data", "nowhere"], &[])?;
@@ -404,8 +409,9 @@ fn a_folder_with_no_token_at_a_server_fails_credential() -> Result<(), Failed> {
 /// Scenario: `munus doctor --data data` with `MUNUS_SERVER` set to `ftp://example`, no URL a
 /// profile takes.
 ///
-/// Expected behavior: `profile` fails naming `MUNUS_SERVER`, its fix that of `invalid_setting`;
-/// every other check is unread, naming `profile`; `ok` is true.
+/// Expected behavior:
+/// - `profile` fails naming `MUNUS_SERVER`, its fix that of `invalid_setting`;
+/// - every other check is unread, naming `profile`; `ok` is true.
 #[test]
 fn a_profile_that_does_not_read_fails_profile() -> Result<(), Failed> {
     let output = doctor(
@@ -437,8 +443,9 @@ fn a_profile_that_does_not_read_fails_profile() -> Result<(), Failed> {
 /// Scenario: `munus doctor --server http://127.0.0.1:7117`, `MUNUS_TOKEN` set; and `munus doctor
 /// --server http://127.0.0.1:1`.
 ///
-/// Expected behavior: the first is healthy; in the second `server` fails with no next command and
-/// `credential` waits on `server`.
+/// Expected behavior:
+/// - the first is healthy;
+/// - in the second, `server` fails with no next command and `credential` waits on `server`.
 #[test]
 fn a_served_munus_is_checked_with_the_profile_s_credential() -> Result<(), Failed> {
     let token = [("MUNUS_TOKEN", Some("served-token"))];

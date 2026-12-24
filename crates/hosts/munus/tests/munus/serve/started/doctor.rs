@@ -80,7 +80,8 @@ fn sent(running: &Running) {
 ///
 /// Scenario: the built program serving a folder; `munus doctor --data data --port <its port>`.
 ///
-/// Expected behavior: `ok` and `healthy` are true, and every check, `version` among them, is `ok`.
+/// Expected behavior:
+/// - `ok` and `healthy` are true, and every check, `version` among them, is `ok`.
 #[test]
 fn a_quiet_space_is_healthy_at_the_program_s_own_release() {
     let folder = folder("quiet");
@@ -102,8 +103,9 @@ fn a_quiet_space_is_healthy_at_the_program_s_own_release() {
 /// Scenario: bo registers and opens a door at a port where nothing listens, its wait 1 s; ana
 /// sends bo a task; the held clock moves on a second at a time until the hand has run out.
 ///
-/// Expected behavior: `doors` fails, saying `agent/bo`, `acts` `registrant`, `seat` `agent/bo`;
-/// `ok` stays true.
+/// Expected behavior:
+/// - `doors` fails, saying `agent/bo`, `acts` `registrant`, `seat` `agent/bo`;
+/// - `ok` stays true.
 #[test]
 fn a_door_that_stops_answering_fails_doors() {
     let folder = folder("door");
@@ -148,8 +150,9 @@ fn a_door_that_stops_answering_fails_doors() {
 /// Scenario: ana sends a task to `agent/bo`, which nobody holds, and its deadline is the default;
 /// the held clock moves eight days on.
 ///
-/// Expected behavior: `waiting` fails, saying `task-1`, its 691,200 s waited and `agent/bo`, the
-/// operator's move, with no next command.
+/// Expected behavior:
+/// - `waiting` fails, saying `task-1`, its 691,200 s waited and `agent/bo`, the
+///   operator's move, with no next command.
 #[test]
 fn a_task_past_half_its_deadline_fails_waiting() {
     let folder = folder("waiting");
@@ -247,8 +250,9 @@ fn a_task_set_aside_fails_set_aside_and_its_redrive_mends_it() {
 /// Scenario: the built program serving a folder; `munus doctor --data data --port <its port>` run
 /// in process by a command line whose world states the release `0.0.0-other`.
 ///
-/// Expected behavior: `version` fails, saying `0.0.0-other` and the server's release, the
-/// operator's move; every other check is `ok`.
+/// Expected behavior:
+/// - `version` fails, saying `0.0.0-other` and the server's release, the operator's move;
+/// - every other check is `ok`.
 #[test]
 fn a_program_of_another_release_fails_version() {
     let folder = folder("release");

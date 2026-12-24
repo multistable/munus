@@ -10,8 +10,10 @@
 //! replica's does not, and the acts an earlier session at the key left unsure, kept for the next start to settle. A
 //! second start at the same key so repoints the seat to itself. The take's retry is kept before
 //! its first attempt, as every act's is ([`super::act`]). Beside it, `front`, which takes a seat as
-//! it does for a runtime that fronts an agent of another protocol.
+//! it does for a runtime that fronts an agent of another protocol; and `doctor`, which reaches a
+//! server as the space's owner does, as [`Reached`] finds it, and checks the space.
 
+pub(super) mod doctor;
 pub mod front;
 mod options;
 mod stranded;
@@ -200,7 +202,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// # Errors
 ///
 /// [`Stopped::Refused`] with `invalid_setting` where the profile is not understood.
-pub(crate) fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
+fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
     if let Some(space) = args.get("space").and_then(Value::as_str) {
         return Ok(space.to_owned());
     }
@@ -211,14 +213,14 @@ pub(crate) fn spaced(world: &World, args: &Map<String, Value>) -> Result<String,
 }
 
 /// Returns the option `name` of `args` as text, or `default` where it is not given.
-pub(crate) fn option<'a>(args: &'a Map<String, Value>, name: &str, default: &'a str) -> &'a str {
+pub(super) fn option<'a>(args: &'a Map<String, Value>, name: &str, default: &'a str) -> &'a str {
     args.get(name).and_then(Value::as_str).unwrap_or(default)
 }
 
 /// A running server that a leaf reaches as a start does: a development server by its line's
 /// `--data` and `--port`, or a served munus by its URL; its space, the sessions of the world's
 /// state directory, and what lets its calls in.
-pub(crate) struct Reached {
+pub(super) struct Reached {
     /// The server's URL: `http://127.0.0.1:<port>` for a development server.
     pub server: String,
     /// The space it serves.
@@ -244,7 +246,7 @@ impl Reached {
     /// unreadable to this user; `invalid_setting` where `--server` or the profile is not
     /// understood; `no_server` where none is named; and the refusals of [`act::got`].
     /// [`Error::Session`] where the state directory is none or cannot be made.
-    pub(crate) fn by(
+    pub(super) fn by(
         world: &World,
         args: &Map<String, Value>,
         usage: &str,

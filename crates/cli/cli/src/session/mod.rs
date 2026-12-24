@@ -3,7 +3,8 @@
 //! found at (`key`), and the leaves `register`, which takes the seat and writes the file, and
 //! `session`, which reads it alone. Both run in their tree's [`crate::World`]. Beside them, `rule`:
 //! the space's owner declares a role, its act kept while unsure in a file of the owner's own among
-//! the owners' files, apart from every agent's session.
+//! the owners' files, apart from every agent's session; and `doctor`, which checks a space as its
+//! owner.
 //!
 //! A leaf never prints the token, and never puts it in the environment: it reads it at each call
 //! from the data directory the session names.
@@ -24,8 +25,6 @@ mod register;
 mod rule;
 mod show;
 
-pub(crate) use act::ended::called;
-pub(crate) use act::{Credential, renewed};
 pub(crate) use acts::commands as acts;
 pub(crate) use again::command as again;
 pub use attend::DUTY;
@@ -36,10 +35,10 @@ pub use key::{KEY, KEY_LONGEST, Key, Origin, SESSION, key, own, worktree};
 pub(crate) use pull::command as pull;
 pub(crate) use reads::commands as reads;
 pub(crate) use register::command as register;
+pub(crate) use register::doctor::command as doctor;
 pub use register::front;
 pub(crate) use register::{
-    ROLE, Reached, UNPROVOKED as UNPROVOKED_TAKE, incarnation, option, owning, reaching,
-    registered, seated, spaced,
+    ROLE, UNPROVOKED as UNPROVOKED_TAKE, incarnation, reaching, registered, seated,
 };
 pub(crate) use rule::command as rule;
 pub(crate) use show::command as show;

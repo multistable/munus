@@ -24,10 +24,12 @@ use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
 
 use self::checks::{Failure, Found, Id, State};
+use super::super::act::{Credential, called, renewed};
+use super::super::{Stopped, ran};
+use super::{Reached, option, owning, spaced};
 use crate::bound::ARGUMENT;
 use crate::profile::Profile;
 use crate::serve::{OWNER, PORT};
-use crate::session::{self, Credential, Reached, Stopped, option, owning, renewed, spaced};
 use crate::{Call, Command, Error, Ran, Tree, Unanswered, World, shell};
 
 /// The leaf's path.
@@ -94,7 +96,13 @@ pub(crate) fn command() -> Result<Command, Error> {
         ),
         (Reason::InvalidValue, "munus doctor --data data --port 0"),
     ];
-    Command::listing_unprovoked(leaf, super::options_alone, run, &refusing, &UNPROVOKED)
+    Command::listing_unprovoked(
+        leaf,
+        crate::command::options_alone,
+        run,
+        &refusing,
+        &UNPROVOKED,
+    )
 }
 
 /// Returns the schema of the leaf's options: the owner's, as `rule` takes them.
@@ -170,7 +178,7 @@ fn result() -> Value {
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     match doctored(tree.world(), &args) {
         Ok((result, next)) => Ok((Outcome::Result { args, result }, next)),
-        Err(stopped) => session::ran(PATH, args, Err(stopped), Vec::new()),
+        Err(stopped) => ran(PATH, args, Err(stopped), Vec::new()),
     }
 }
 
@@ -262,7 +270,7 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
             found.stopped_at(Id::Store, release, State::waiting_on(Id::Store));
         }
         Err(other) => {
-            let stopped = session::called(&target.server, Err::<(), _>(other)).err();
+            let stopped = called(&target.server, Err::<(), _>(other)).err();
             return Err(stopped.unwrap_or(Stopped::Fault(Error::Plane)));
         }
     }
