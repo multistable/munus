@@ -43,12 +43,14 @@ const TEMPLATE: &str = "munus doctor [--owner <owner>] [--data <data>] [--port <
 
 /// The reasons that only a running server relays, or a profile's credential gives, which no line
 /// that `cli::run` runs in the census's one world can provoke: a server gone between the two
-/// calls, or that the client cannot trust with the token; the ready call's refusals, its answer
-/// that the call was not let in, and no whole answer to it; the health call's refusals other than the credential's;
+/// calls, or that the client cannot trust with the token; the ready call's refusals, among them
+/// `foreign_host` of a development server reached by another name, its answer that the call was
+/// not let in, and no whole answer to it; the health call's refusals other than the credential's;
 /// and a credential none names or the command could not get.
-const UNPROVOKED: [Reason; 9] = [
+const UNPROVOKED: [Reason; 10] = [
     Reason::NotRunning,
     Reason::ServerUntrusted,
+    Reason::ForeignHost,
     Reason::Unauthenticated,
     Reason::Unavailable,
     Reason::Busy,
