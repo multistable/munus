@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["log"]
-text = "A start that records a restore of its store now says so in its log, `restore.recorded`, at the level `info`, before the charter's lines: the space, the generation the restore's own entry begins, that entry's revision, and how many holds it ended; a later start of the same store, and a start with no restore to record, say none. It is an addition to the log's stable surface: a new name, which a reader that does not know it keeps as one unknown to it, and no field of another line changes."
+text = "A start that records a restore of its store now says so in its log, `restore.recorded`, at the level `info`, before the charter's lines: the space, the generation the restore's own entry begins, that entry's revision, and how many holds it ended; a later start of the same store, and a start with no restore to record, say none. It is an addition to the log's stable surface: a new name, which a program that does not know it takes as a name unknown to it, and no field of another line changes."
