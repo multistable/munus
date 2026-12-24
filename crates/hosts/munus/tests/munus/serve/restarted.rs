@@ -5,15 +5,19 @@
 //! served on by this one, an agent's turn open in it (`older`); one a later release wrote,
 //! refused (`ahead`); an apply of a plan whose answer was lost across a kill (`planned`); a
 //! copy of the store put back beside the anchor as it stands, the way back (`put_back`); a copy
-//! that `munus backup` takes beside a serving server (`backed`); and a restore through the
-//! store's port, which the next start records (`restored`).
+//! that `munus backup` takes beside a serving server (`backed`); a restore through the
+//! store's port, which the next start records (`restored`); and a store with no anchor, or beside
+//! one that lacks its space, backed up and put back by `munus restore`, then served
+//! (`recovered`); and a restore beside a lock another holds, refused at once (`locked`).
 
 mod ahead;
 pub mod asked;
 mod backed;
+mod locked;
 mod older;
 pub mod planned;
 mod put_back;
+mod recovered;
 mod restored;
 
 use wire::{AgentSeat, Pull, Signal, Text};

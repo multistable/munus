@@ -15,8 +15,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use client::{Class, Failure, Retry, Server};
 use wire::{Act, Health, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Until, Waited};
 
-use super::backing::Composition;
 use super::random::{Random, SystemRandom};
+use super::restoring::Composition;
 use crate::profile::credential::Fetched;
 
 mod none;

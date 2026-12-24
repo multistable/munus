@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the program's composition copies a store through ([`Backing`]), and the values it takes
 //! and gives: the store as its settings name it ([`Stored`]), and what the copy held ([`Backed`],
-//! a [`Head`] for each space). With [`Migrating`](super::Migrating) it is the whole of what the
-//! world holds of the program's composition ([`Composition`]), apart from the leaf `serve`'s.
+//! a [`Head`] for each space).
 
 use std::io::Write;
 use std::path::Path;
 
-use super::migrating::{Migrating, Postgres};
+use super::migrating::Postgres;
 use crate::Error;
 
 /// A store kept past its process, which a backup copies: in a data directory, or on Postgres.
@@ -60,9 +59,3 @@ pub trait Backing: Send + Sync {
     /// start's opening does; any other [`Error`] for a fault of the program.
     fn backup(&self, stored: Stored<'_>, into: &mut (dyn Write + Send)) -> Result<Backed, Error>;
 }
-
-/// The program's composition as a world holds it: what migrates a store on Postgres, and what
-/// copies a store.
-pub trait Composition: Migrating + Backing {}
-
-impl<T: Migrating + Backing> Composition for T {}

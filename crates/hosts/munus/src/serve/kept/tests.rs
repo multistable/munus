@@ -84,6 +84,10 @@ impl Disk for Failing {
         Ok(Locked(None))
     }
 
+    fn try_lock(&self, _: &Path) -> io::Result<Option<Locked>> {
+        Ok(Some(Locked(None)))
+    }
+
     fn holds(&self, path: &Path) -> io::Result<bool> {
         let kept = path.ends_with("anchor") || path.ends_with("ledger");
         Ok(self.holds == Holds::Both && kept)
@@ -121,6 +125,10 @@ impl Disk for Failing {
         memory(&name, hands)
             .map(|(place, _)| place)
             .map_err(|_| Unopened::Other)
+    }
+
+    fn ledger_standing(&self, path: &Path, hands: Hands) -> Result<Place, Unopened> {
+        self.ledger_at(path, hands)
     }
 }
 

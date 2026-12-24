@@ -9,13 +9,17 @@ use crate::Error;
 mod backing;
 mod migrating;
 mod random;
+mod restoring;
 mod system;
 mod world;
 
-pub use backing::{Backed, Backing, Composition, Head, Stored};
+pub use backing::{Backed, Backing, Head, Stored};
 pub use migrating::{Asked, Migrated, Migrating, Moved, PASSWORD, Password, Postgres};
 pub use random::{Random, SystemRandom, act_id};
 pub(crate) use random::{digits, drawn, nonce};
+pub use restoring::{
+    Composition, Lost, Planned, PutBack, Raise, Raised, Restore, Restored, Restoring, Standing,
+};
 pub use system::{Noting, SystemPlane, trying_again};
 pub use world::{Call, Plane, Unanswered, World};
 
@@ -300,9 +304,9 @@ impl Command {
 /// ```
 /// let tree = munus_cli::tree()?;
 /// let paths: Vec<&str> = tree.commands().iter().map(|command| command.leaf().path.as_str()).collect();
-/// assert_eq!(&paths[..10], ["describe", "serve", "config check", "config show", "migrate", "backup", "doctor", "register", "session", "rule"]);
-/// assert_eq!(&paths[10..20], ["send", "apply", "answer", "report", "refuse", "release", "cancel", "take", "redrive", "again"]);
-/// assert_eq!(&paths[20..], ["pull", "attend", "cursor", "card", "read", "wait", "front"]);
+/// assert_eq!(&paths[..11], ["describe", "serve", "config check", "config show", "migrate", "backup", "restore", "doctor", "register", "session", "rule"]);
+/// assert_eq!(&paths[11..21], ["send", "apply", "answer", "report", "refuse", "release", "cancel", "take", "redrive", "again"]);
+/// assert_eq!(&paths[21..], ["pull", "attend", "cursor", "card", "read", "wait", "front"]);
 /// # Ok::<(), munus_cli::Error>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -322,7 +326,7 @@ impl Tree {
     /// let tree = munus_cli::tree()?;
     /// let again = munus_cli::Tree::new(tree.commands().to_vec())
     ///     .describing(tree.settings().to_vec());
-    /// assert_eq!(again.commands().len(), 27);
+    /// assert_eq!(again.commands().len(), 28);
     /// assert_eq!(again.settings(), tree.settings());
     /// # Ok::<(), munus_cli::Error>(())
     /// ```

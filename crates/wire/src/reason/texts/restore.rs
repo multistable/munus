@@ -16,8 +16,8 @@ pub(super) const COPY_UNFIT: &str = "By `why`: `other_kind`, it is no backup of 
 /// What `copy_unfit` asks.
 pub(super) const COPY_UNFIT_FIX: &str = "By `why`: `other_kind`, name a copy `munus backup` took of this kind of store; `other_release`, restore it with the release that reads `holds`; `time_ahead`, set this clock right, or wait until the copy's time, or name an older copy.";
 /// What `store_unrestored` says.
-pub(super) const STORE_UNRESTORED_MESSAGE: &str = "The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.";
+pub(super) const STORE_UNRESTORED_MESSAGE: &str = "The restore could not read or write the store or the anchor that `--data` names, and did not finish.";
 /// The usual causes of `store_unrestored`.
 pub(super) const STORE_UNRESTORED: &str = "By `why`: `behind`, the store is at a version this release does not open; `locked`, a start of this store holds the directory's lock; `unreadable` or `unwritten`, this user cannot open, read or write them; `full`, the volume has no room.";
 /// What `store_unrestored` asks.
-pub(super) const STORE_UNRESTORED_FIX: &str = "By `why`: `behind`, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room.";
+pub(super) const STORE_UNRESTORED_FIX: &str = "By `why`: `behind`, stop every server on it, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room. Then plan again.";

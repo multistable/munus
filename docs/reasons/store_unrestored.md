@@ -1,6 +1,6 @@
 # store_unrestored
 
-The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.
+The restore could not read or write the store or the anchor that `--data` names, and did not finish.
 
 Its code is `generic`: a refusal that no other code describes. A command that meets it ends with exit class 1, generic.
 
@@ -12,7 +12,7 @@ By `why`: `behind`, the store is at a version this release does not open; `locke
 
 ## What to do
 
-By `why`: `behind`, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room.
+By `why`: `behind`, stop every server on it, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room. Then plan again.
 
 ## Details
 

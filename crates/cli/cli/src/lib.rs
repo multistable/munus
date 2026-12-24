@@ -49,7 +49,8 @@ pub use command::{
 };
 pub use describe::events;
 pub use error::{
-    Ahead, AheadOf, Behind, Database, Error, Uncharted, Uncopied, Unkept, Unlimited, Unstarted,
+    Ahead, AheadOf, Behind, Database, Error, Uncharted, Uncopied, Unkept, Unlimited, Unrestored,
+    Unstarted,
 };
 pub use line::{HELP, HUMAN, Read, read};
 pub use profile::Unread;

@@ -62,8 +62,9 @@ use std::num::NonZeroU32;
 pub use a2a::A2a;
 
 pub use crate::command::{
-    Asked, Backed, Backing, Composition, Head, Migrated, Migrating, Moved, PASSWORD, Password,
-    Postgres, Stored,
+    Asked, Backed, Backing, Composition, Head, Lost, Migrated, Migrating, Moved, PASSWORD,
+    Password, Planned, Postgres, PutBack, Raise, Raised, Restore, Restored, Restoring, Standing,
+    Stored,
 };
 pub use data::{FILE, LOCK, locked};
 pub use doors::Doors;

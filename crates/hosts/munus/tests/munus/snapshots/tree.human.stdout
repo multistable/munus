@@ -23,6 +23,9 @@ result:
         path: backup
         description: Copies the store that a server keeps, in `--data` or on Postgres, to a new file at `--to`, beside any server that serves it; never writes over a file.
       -
+        path: restore
+        description: Puts back a copy that `munus backup` wrote in place of the store a server keeps, beginning a new era, and brings the anchor up to it; `--plan` first, then `--apply`.
+      -
         path: doctor
         description: Checks a space as its owner: the profile, the server, its release, the credential, the store, and what waits, each failure with its fix.
       -
@@ -98,6 +101,8 @@ next:
     Describe `migrate`: its form, its options and its refusals
   munus describe backup
     Describe `backup`: its form, its options and its refusals
+  munus describe restore
+    Describe `restore`: its form, its options and its refusals
   munus describe doctor
     Describe `doctor`: its form, its options and its refusals
   munus describe register

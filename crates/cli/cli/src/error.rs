@@ -18,6 +18,7 @@ mod behind;
 mod charter;
 mod database;
 mod uncopied;
+mod unrestored;
 mod unstarted;
 
 pub use ahead::{Ahead, AheadOf};
@@ -25,6 +26,7 @@ pub use behind::Behind;
 pub use charter::{Uncharted, Unlimited};
 pub use database::Database;
 pub use uncopied::Uncopied;
+pub use unrestored::Unrestored;
 pub use unstarted::Unstarted;
 use unstarted::taken;
 
@@ -70,6 +72,10 @@ pub enum Error {
     /// says; or it was asked in a world that holds no composition of the program's to copy the
     /// store, none: a test's, or the tree's own.
     Uncopied(Option<Uncopied>),
+    /// `munus restore` put back no copy, for what the copy, the store or its anchor held, as the
+    /// message says; or it was asked in a world that holds no composition of the program's to put
+    /// a copy back, none: a test's, or the tree's own.
+    Unrestored(Option<Unrestored>),
     /// A store on Postgres refused a start or a migration, for what the store found in its
     /// database, which the message says in the store's words.
     Database(Database),
@@ -212,6 +218,10 @@ impl fmt::Display for Error {
             Self::Uncopied(None) => formatter.write_str(
                 "a store was to be copied in a world that holds no composition of the program's to copy it",
             ),
+            Self::Unrestored(Some(why)) => write!(formatter, "{why}"),
+            Self::Unrestored(None) => formatter.write_str(
+                "a copy was to be put back in a world that holds no composition of the program's to put it back",
+            ),
             Self::Unmigrated => formatter.write_str(
                 "a store on Postgres was to be migrated in a world that holds no composition of the program's to migrate it",
             ),
@@ -241,7 +251,8 @@ impl Error {
     /// listens at its port or at A2A's, naming the port's setting; `data_unusable` where its data directory keeps no token, or keeps a
     /// time ahead of the system's clock that it is started on; `volume_full` where the directory's
     /// volume has no room for its token, its store or its anchor; `store_unopened` where the store or the anchor there could not be
-    /// opened, or the space made; and of a backup that wrote no copy, as [`Uncopied`] says. None
+    /// opened, or the space made; of a backup that wrote no copy, as [`Uncopied`] says; and of a
+    /// restore that put back none, as [`Unrestored`] says. None
     /// for a fault of the program, which is answered
     /// `internal_error`: a bind that the system refuses whatever the port among them.
     ///
@@ -283,6 +294,7 @@ impl Error {
             }
             Self::Database(why) => why.refusal(),
             Self::Uncopied(why) => why.and_then(Uncopied::refusal),
+            Self::Unrestored(why) => why.and_then(Unrestored::refusal),
             Self::Unfronted(refusal) => Some(*refusal),
             Self::Ahead(ahead) => ahead.refusal().ok(),
             Self::Behind(behind) => behind.refusal().ok(),
