@@ -115,7 +115,7 @@ result:
                 migrate_url:
                   type: string
                   minLength: 1
-                  description: The address `munus migrate` uses, the database's own where `store.url` goes through a pooler, since a migration holds a lock of its session's; `store.url` where it names none. Held to the same rules as `store.url`.
+                  description: The address `munus migrate` and `munus restore` use: one that names the role that owns the store's tables, and the database's own where `store.url` goes through a pooler, since a migration holds a lock of its session's; `store.url` where it names none. Held to the same rules as `store.url`.
                 password_file:
                   type: string
                   minLength: 1
