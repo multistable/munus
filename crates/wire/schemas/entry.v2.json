@@ -86,7 +86,8 @@
       "anyOf": [
         {
           "type": "string",
-          "const": "plane"
+          "const": "plane",
+          "description": "The plane, which is a party: its reactions enter admission as acts of the plane (§2)."
         },
         {
           "description": "A principal at a seat, under `party`, or the scope's owner, under `owner`: an object of one key.",
@@ -174,6 +175,7 @@
               "type": "object",
               "properties": {
                 "seat": {
+                  "description": "Another seat that the seat acted as holds, named as the seat (§2).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -187,6 +189,7 @@
               "type": "object",
               "properties": {
                 "grant": {
+                  "description": "A grant made to the seat acted as: a power or a read grade passed on to it (§2, §10).",
                   "type": "string",
                   "minLength": 1
                 }

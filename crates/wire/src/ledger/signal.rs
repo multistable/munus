@@ -323,7 +323,10 @@ impl JsonSchema for AgentSeat {
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        let seat = generator.subschema_for::<Text>();
+        let seat = crate::open::described(
+            generator.subschema_for::<Text>(),
+            Some("The agent's seat that the signal's principal attends (§2)."),
+        );
         json_schema!({
             "description": "What a signal is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends; never `owner`, and no other form.",
             "type": "object",

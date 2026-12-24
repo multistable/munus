@@ -14,6 +14,7 @@ export interface DescriptionLeaf {
   code?: never;
   event?: never;
   setting?: never;
+  output?: never;
 }
 
 /**
@@ -88,6 +89,7 @@ export interface DescriptionTree {
   code?: never;
   event?: never;
   setting?: never;
+  output?: never;
 }
 
 /**
@@ -113,6 +115,7 @@ export interface DescriptionWord {
   code?: never;
   event?: never;
   setting?: never;
+  output?: never;
 }
 
 /**
@@ -132,6 +135,7 @@ export interface DescriptionReason {
   code?: never;
   event?: never;
   setting?: never;
+  output?: never;
 }
 
 /**
@@ -157,6 +161,7 @@ export interface DescriptionCode {
   reason?: never;
   event?: never;
   setting?: never;
+  output?: never;
 }
 
 /**
@@ -176,6 +181,7 @@ export interface DescriptionEvent {
   reason?: never;
   code?: never;
   setting?: never;
+  output?: never;
 }
 
 /**
@@ -209,6 +215,7 @@ export interface DescriptionSetting {
   reason?: never;
   code?: never;
   event?: never;
+  output?: never;
 }
 
 /**
@@ -226,7 +233,54 @@ export interface SettingEntry {
   option?: string;
 }
 
+export interface DescriptionOutput {
+  output: OutputEntry;
+  leaf?: never;
+  tree?: never;
+  word?: never;
+  reason?: never;
+  code?: never;
+  event?: never;
+  setting?: never;
+}
+
+/**
+ * A name that an output holds, as `describe output <name>` gives it: the name, and each place it
+ * stands, in the order of the output's schema, then the leaves' results in the tree's order, then
+ * the registry's details.
+ */
+export interface OutputEntry {
+  name: string;
+  places: OutputPlace[];
+}
+
+/**
+ * What a name is at one place: an object of one key, `key` or `member`, whose value is the place.
+ */
+export type OutputPlace = OutputPlaceKey | OutputPlaceMember | { [key: string]: unknown; key?: never; member?: never; };
+
+export interface OutputPlaceKey {
+  key: Placed;
+  member?: never;
+}
+
+/**
+ * One place a name stands: the leaves whose results hold it, or the reason whose details carry it;
+ * where in the schema it stands; and what it means there.
+ */
+export interface Placed {
+  leaves?: string[];
+  reason?: OpenReason;
+  at?: string;
+  meaning: string;
+}
+
+export interface OutputPlaceMember {
+  member: Placed;
+  key?: never;
+}
+
 /**
  * What `describe` returns: one object whose one key names what it describes.
  */
-export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | DescriptionEvent | DescriptionSetting | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; event?: never; setting?: never; };
+export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | DescriptionEvent | DescriptionSetting | DescriptionOutput | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; event?: never; setting?: never; output?: never; };

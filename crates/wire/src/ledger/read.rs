@@ -196,14 +196,14 @@ crate::open::keyed_sum!(
     "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `hold`, `card`, `gated` or `door`",
     "What a read names: an object of one key, `task`, `message`, `set`, `hold`, `gated` or `door` with its id, or `seat`, `head` or `card` with its seat.",
     [
-        Task(Text) = TASK,
-        Message(Text) = MESSAGE,
-        Set(Text) = SET,
-        Seat(Text) = SEAT,
-        Head(Text) = HEAD,
-        Hold(Text) = HOLD,
-        Card(Text) = CARD,
-        Gated(Text) = GATED,
-        Door(Text) = DOOR,
+        Task(Text) = TASK: "A task, the one record of what is owed about a message, by its id (§4.2).",
+        Message(Text) = MESSAGE: "A message, what one party says to another on its author's own word, by its id (§4.1).",
+        Set(Text) = SET: "A set of copies, or an ask's expected set, by its id (§4.7).",
+        Seat(Text) = SEAT: "A seat, a role at one point of its scope, whose open tasks the read counts (§3.1, §6.7).",
+        Head(Text) = HEAD: "A seat, whose head, the counter of what is served to it, the read gives (§4.6).",
+        Hold(Text) = HOLD: "A hold that its reader holds, by its id (§3.3).",
+        Card(Text) = CARD: "An agent's seat, whose card, its signed description of itself, the read gives (§12).",
+        Gated(Text) = GATED: "A gated act, recorded as an entry and not in effect, by the id the plane made for it (§5).",
+        Door(Text) = DOOR: "A registration, by its id, whose door, how the plane reaches a runtime, the read gives (§3.4).",
     ]
 );

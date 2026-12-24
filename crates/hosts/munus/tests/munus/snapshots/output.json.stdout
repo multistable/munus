@@ -1,0 +1,1 @@
+{"ok":true,"command":"describe","args":{"key":"output","name":"failed"},"result":{"output":{"name":"failed","places":[{"member":{"leaves":["read","wait"],"at":"/$defs/Detail/oneOf/4","meaning":"Refused, failed."}}]}},"next_actions":[{"command":"munus describe output detail","description":"Describe a name its places hold beside it"}]}

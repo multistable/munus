@@ -273,16 +273,27 @@ pub(crate) fn keyed_schema(
     })
 }
 
+/// Returns `schema` with `text` as its description, where there is one: what a key of an object
+/// means at that key, beside the shape it carries.
+pub(crate) fn described(mut schema: Schema, text: Option<&str>) -> Schema {
+    if let Some(text) = text {
+        schema.insert("description".to_owned(), Value::from(text));
+    }
+    schema
+}
+
 /// Writes, reads and describes a sum that travels as an object of one key,
 /// which names its member: `$sum` holds a member for each key, one of its
 /// constants, carrying a value of the type given, and `Unknown`, which keeps a
 /// key that this version does not know with its value as it came. `$reader`
 /// names the reader it makes, `$what` what the reader expects, `$one` what the
-/// object holds, and `$description` the schema's first sentence.
+/// object holds, and `$description` the schema's first sentence. A member's
+/// `$text`, where it has one, says what its key means, where the shape it
+/// carries says nothing of its own.
 macro_rules! keyed_sum {
     (
         $sum:ident, $reader:ident, $what:literal, $one:literal, $description:literal,
-        [$($member:ident($carried:ty) = $key:ident),+ $(,)?]
+        [$($member:ident($carried:ty) = $key:ident $(: $text:literal)?),+ $(,)?]
     ) => {
         impl serde::Serialize for $sum {
             fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
@@ -333,7 +344,10 @@ macro_rules! keyed_sum {
             }
 
             fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
-                let members = vec![$(($sum::$key, generator.subschema_for::<$carried>()),)+];
+                let members = vec![$((
+                    $sum::$key,
+                    crate::open::described(generator.subschema_for::<$carried>(), None $(.or(Some($text)))?),
+                ),)+];
                 crate::open::keyed_schema($description, members, &$sum::KEYS)
             }
         }
