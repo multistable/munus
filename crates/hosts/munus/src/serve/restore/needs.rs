@@ -12,6 +12,11 @@ use store_embedded::Embedded;
 use super::super::clock::Hands;
 use super::{head, read, wrote};
 
+/// How many times the anchor is read and raised again where another writer raised a value first,
+/// as a start judges its anchor again: writers of one store settle in a few, so the bound is only
+/// ever reached by an anchor that refuses every raise.
+const AGAIN: usize = 64;
+
 /// Which values of the anchor a raise names.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Values {
@@ -111,20 +116,21 @@ impl Needs {
 
     /// Raises each of `values` that `anchor` holds less of than the copy needs, read again just
     /// before; where another writer raised one first, reads again and raises what is still
-    /// below, since a value past the copy's is the rule met. Returns each value it raised.
+    /// below, since a value past the copy's is the rule met, at most [`AGAIN`] times. Returns
+    /// each value it raised.
     ///
     /// # Errors
     ///
     /// [`Unrestored::Full`](cli::Unrestored::Full) where the volume has no room;
     /// [`Unrestored::Unreadable`](cli::Unrestored::Unreadable) or
     /// [`Unrestored::Unwritten`](cli::Unrestored::Unwritten) where the anchor cannot be read or
-    /// written.
+    /// written, the latter also where it refused each of [`AGAIN`] raises as behind it.
     pub(super) async fn raised<A: Anchor>(
         &self,
         anchor: &A,
         values: Values,
     ) -> Result<Vec<Raise>, Error> {
-        loop {
+        for _ in 0..AGAIN {
             let held = anchor.read().await.map_err(|error| read(&error))?;
             let (advance, raises) = self.raising(&held, values);
             if raises.is_empty() {
@@ -136,5 +142,6 @@ impl Needs {
                 Err(error) => return Err(wrote(&error)),
             }
         }
+        Err(wrote(&store::Error::AdvanceBehind))
     }
 }

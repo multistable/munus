@@ -3,6 +3,7 @@
 //! killed after each of its steps over seven anchors, and what the next start then does; and the
 //! refusals of the plan, each provoked.
 
+mod raised;
 mod refused;
 mod unfinished;
 mod unledgered;
