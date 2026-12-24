@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a store keeps beside the ledger, which takes no revision and is not in the hash chain
-//! (§9, clause 7): a signal's last value (§1.3), a pull's turn (§4.6), a count of refusals, and
-//! the last time the plane could admit anything for a space (§5).
+//! (§9, clause 7): a signal's last value (§1.3), a pull's turn (§4.6), a count of refusals, read
+//! back by code for a space, and the last time the plane could admit anything for a space (§5).
 //!
 //! A signal's value carries the next time the kernel decided its thing falls due, so that a
 //! heartbeat moves its registration's due time without a call of its own. It only moves a due
@@ -9,7 +9,7 @@
 //! signal never makes or removes a fact's due time, so a late one cannot bring back what a step
 //! ended.
 
-use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 
@@ -121,6 +121,24 @@ pub trait Beside {
         refusal: &Refusal,
         author: &Author,
     ) -> impl Future<Output = Result<u64, Error>> + Send;
+
+    /// Returns the refusals counted for the space, by code: each code that [`Beside::count`]
+    /// counted any of, with its counts by every rule and author summed, in the order of the codes'
+    /// bytes, a sum past what a `u64` holds held at its most; none where the space counted none.
+    /// It writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unavailable`] when the store does not answer; [`Error::Unreadable`] when what it
+    /// holds does not read back; [`Error::NotBuilt`] when the store has not built the call, which
+    /// is what a store answers that does not build it.
+    fn refusals(
+        &self,
+        space: &Space,
+    ) -> impl Future<Output = Result<Vec<(Name, u64)>, Error>> + Send {
+        let _ = space;
+        std::future::ready(Err(Error::NotBuilt))
+    }
 
     /// Keeps the last time the plane could admit anything for the space, in place of the one
     /// before, whatever its time.

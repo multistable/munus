@@ -19,9 +19,11 @@
 //! that without the lock a keep could find the fact unmoved after a step that rested on the value
 //! ended it. With it, the second of the two reads what the first wrote. A count inserts its first
 //! refusal or adds one to it in the statement that returns the count, so that writers at once lose
-//! none and count none twice. Each number named is held below 2^63 before any statement.
+//! none and count none twice; the counts are read back summed by code in the one statement, where
+//! the sum of `bigint`s is an exact `numeric`, so that one row a code is sent and not every row of
+//! the space. Each number named is held below 2^63 before any statement.
 
-use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
+use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use store::kept::keys::{self, natural, number};
@@ -31,7 +33,7 @@ use tokio_postgres::types::{ToSql, Type};
 
 use crate::Postgres;
 use crate::commit::{BEGIN, LOCKED};
-use crate::fault::{column, fault};
+use crate::fault::{column, fault, text};
 use crate::flight::all;
 
 /// Keeps a signal's value, and moves the due time of the fact it names where it may.
@@ -89,6 +91,11 @@ const COUNT: &str =
     "INSERT INTO {s}.refusal (space, code, rule, author, count) VALUES ($1, $2, $3, $4, 1)
     ON CONFLICT (space, code, rule, author) DO UPDATE SET count = refusal.count + 1
     RETURNING count";
+
+/// The counts of refusals a space holds, each code's summed over its rules and authors, held at a
+/// `u64`'s most, as text, since the exact sum is a `numeric`; in the order of the codes' bytes.
+const REFUSALS: &str = "SELECT code, LEAST(SUM(count), 18446744073709551615)::text
+    FROM {s}.refusal WHERE space = $1 GROUP BY code ORDER BY code";
 
 /// Keeps the last time the plane could admit anything, in place of the one before.
 const KEEP_LAST_ABLE: &str = "INSERT INTO {s}.last_able (space, at) VALUES ($1, $2)
@@ -191,6 +198,22 @@ impl Beside for Postgres {
             .map(|key| (key as &(dyn ToSql + Sync), Type::BYTEA));
         let counted = self.row(COUNT, &parameters).await?;
         natural(column(&counted.ok_or(Error::Unreadable)?, 0)?)
+    }
+
+    async fn refusals(&self, space: &Space) -> Result<Vec<(Name, u64)>, Error> {
+        let space = keys::space(space).as_bytes();
+        let client = self.client().await?;
+        let rows = client
+            .query_typed(&self.sql(REFUSALS), &[(&space, Type::BYTEA)])
+            .await
+            .map_err(fault)?;
+        drop(client);
+        let sum = |row| {
+            let code = Name(text(column(row, 0)?)?);
+            let sum: String = column(row, 1)?;
+            Ok((code, sum.parse().map_err(|_| Error::Unreadable)?))
+        };
+        rows.iter().map(sum).collect()
     }
 
     async fn keep_last_able(&self, space: &Space, at: Time) -> Result<(), Error> {

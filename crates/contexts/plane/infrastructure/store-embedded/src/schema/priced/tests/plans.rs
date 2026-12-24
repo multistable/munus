@@ -25,30 +25,11 @@ use store_suite::Factory;
 use store_suite::ledger;
 use store_suite::{Group, every_group};
 
+use super::listed::{ONE_ROW, UNPLANNED, WHOLE};
 use crate::kills::drive;
 use crate::memory::Heard;
 use crate::operator::rows::drained;
 use crate::{Clock, Embedded, Memory};
-
-/// The tables of one row, which a statement reads whole by reading it: the era and the clock.
-const ONE_ROW: [&str; 2] = ["era", "clock"];
-
-/// The statements the test cannot prepare on the store it plans on, each by the schema they name,
-/// the part whose run records it, which holds that it still does, and why: a restore's, and its
-/// check's, read the image attached as `incoming`, which that store does not hold.
-const UNPLANNED: [(Part, &str, &str); 1] = [(
-    Part::Group(Group::Operator),
-    "incoming.",
-    "a restore's or its check's, of the image a restore attaches as `incoming`",
-)];
-
-/// The statements, but an export's, that read a table whole by what they are, each with the part
-/// whose run records it, which holds that it still does, and why.
-const WHOLE: [(Part, &str, &str); 1] = [(
-    Part::Group(Group::Operator),
-    "SELECT EXISTS (SELECT 1 FROM head)",
-    "an import asks whether the store holds any ledger, and stops at its first head",
-)];
 
 /// How many rows a table of the store planned on holds in each space: a few, since the plans
 /// follow the store's fixed statistics and not its rows.
@@ -314,8 +295,14 @@ fn judged(part: Part) -> (Vec<String>, usize) {
         .collect();
     let mut planned = 0;
     let mut found = Vec::new();
-    let listed = (UNPLANNED.iter().map(|(group, naming, _)| (*group, *naming)))
-        .chain(WHOLE.iter().map(|(group, whole, _)| (*group, *whole)));
+    let listed = (UNPLANNED
+        .iter()
+        .map(|(group, naming, _)| (Part::Group(*group), *naming)))
+    .chain(
+        WHOLE
+            .iter()
+            .map(|(group, whole, _)| (Part::Group(*group), *whole)),
+    );
     for (listed_for, naming) in listed {
         if listed_for == part && !ran.iter().any(|text| text.contains(naming)) {
             found.push(format!(

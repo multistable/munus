@@ -340,6 +340,26 @@ fn the_wrapper_passes_the_read_of_a_measure_over_live_facts_through_to_its_store
     assert_eq!(asked(&calls), ["counted"]);
 }
 
+/// The wrapper passes the read of a space's counts of refusals through to its store, though the
+/// port gives that call a default.
+///
+/// Scenario: a store that has built nothing, behind the wrapper with no point armed, asked for the
+/// counts of refusals of one space; the port's default answers `NotBuilt` too, so only the calls
+/// the store was asked tell the two apart.
+///
+/// Expected behavior:
+/// - the read answers the store's `NotBuilt`;
+/// - the store was asked `refusals`, once, and nothing else.
+#[test]
+fn the_wrapper_passes_the_read_of_a_space_s_counts_of_refusals_through_to_its_store() {
+    let (faults, calls) = wrapped(&[]);
+
+    let answer = ready(faults.refusals(&space()));
+
+    assert_eq!(answer, Err(Error::NotBuilt));
+    assert_eq!(asked(&calls), ["refusals"]);
+}
+
 /// Returns a turn of the space every call names, opened by `r1` and named `u`.
 fn turn() -> Turn {
     Turn {

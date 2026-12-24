@@ -10,10 +10,13 @@
 //! allows. A pull's keep is `turns`' own transaction. Each other call is one
 //! statement, in a transaction of its own: a
 //! count inserts its first refusal or adds one to it in the statement that returns the count, so
-//! that writers at once lose none and count none twice. Each number named is held below 2^63
-//! before any statement.
+//! that writers at once lose none and count none twice; the counts are read back by the space's
+//! rows and summed by code here, not by SQLite's `SUM`, which fails past 2^63 where the port holds
+//! a sum at its most. Each number named is held below 2^63 before any statement.
 
-use kernel::shape::ledger::{Bookmark, Id, Signal, Space, Time};
+use std::collections::BTreeMap;
+
+use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -112,6 +115,24 @@ impl<C: Clock> Beside for Embedded<C> {
             )
             .map_err(fault)?;
         natural(count)
+    }
+
+    async fn refusals(&self, space: &Space) -> Result<Vec<(Name, u64)>, Error> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare("SELECT code, count FROM refusal WHERE space = ?1")
+            .map_err(fault)?;
+        let rows = statement
+            .query_map([keys::space(space)], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
+            })
+            .map_err(fault)?;
+        let mut counts = Vec::new();
+        for row in rows {
+            let (code, count) = row.map_err(fault)?;
+            counts.push((code, natural(count)?));
+        }
+        Ok(summed(counts))
     }
 
     async fn keep_last_able(&self, space: &Space, at: Time) -> Result<(), Error> {
@@ -219,3 +240,21 @@ fn kept_over(
     keeping.commit().map_err(fault)?;
     Ok(Keep::Kept)
 }
+
+/// Returns the counts of refusals `counts` holds, each a code with its count by one rule and one
+/// author, summed by code as [`Beside::refusals`] answers them, in the order of the codes' bytes;
+/// a sum past what a `u64` holds is held at its most.
+fn summed(counts: impl IntoIterator<Item = (String, u64)>) -> Vec<(Name, u64)> {
+    let mut by_code = BTreeMap::new();
+    for (code, count) in counts {
+        let sum: &mut u64 = by_code.entry(code).or_default();
+        *sum = sum.saturating_add(count);
+    }
+    by_code
+        .into_iter()
+        .map(|(code, sum)| (Name(code), sum))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
