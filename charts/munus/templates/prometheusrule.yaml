@@ -1,0 +1,39 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+*/ -}}
+{{- /* A label of `alerts.labels` that the chart sets itself is refused here, the
+chart's one refusal outside its schema: the schema could name the chart's own
+labels only in a second list, which a new label would outrun, while the template
+reads them from their helper. Kept, the chart's value would leave a collector
+that selects by the label loading no rule, and saying nothing. */ -}}
+{{- if .Values.alerts.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "munus.fullname" . }}
+  labels:
+    {{- include "munus.labels" . | nindent 4 }}
+    {{- $own := include "munus.labels" . | fromYaml }}
+    {{- range $key, $value := .Values.alerts.labels }}
+    {{- if hasKey $own $key }}
+    {{- fail (printf "alerts.labels sets %q, which the chart sets itself to %q: select the rule by another label" $key (get $own $key)) }}
+    {{- end }}
+    {{ $key | quote }}: {{ $value | quote }}
+    {{- end }}
+spec:
+  groups:
+    - name: munus
+      rules:
+        - alert: MunusWaitingPastHalf
+          expr: munus_waiting_oldest_seconds * 2 > munus_waiting_oldest_deadline_seconds
+          for: 5m
+          annotations:
+            summary: A task has waited at its seat, unattended, past half the time to its deadline.
+            description: "Run `munus doctor` as the space's owner: its check `waiting` names the task and its seat."
+        - alert: MunusCourierBehind
+          expr: munus_courier_overdue_oldest_seconds > 60
+          for: 5m
+          annotations:
+            summary: What has fallen due has waited more than 60 seconds for the courier.
+            description: "Run `munus doctor` as the space's owner: its check `courier` says what to give the server."
+{{- end }}

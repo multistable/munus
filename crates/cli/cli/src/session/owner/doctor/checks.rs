@@ -14,13 +14,14 @@ use wire::{Health, NextAction, TaskSeen, Text};
 use crate::Error;
 use crate::describe::told::Told;
 
-/// A task fails `waiting` once it has waited past a half of the time from its opening to its
-/// deadline: its wait, doubled, is past that time. A task with no deadline never fails it.
-pub(crate) const HALF: u64 = 2;
+/// The bound of `munus doctor`'s check `waiting`: a task fails it once it has waited past a half
+/// of the time from its opening to its deadline, its wait times this past that time. A task with
+/// no deadline never fails it.
+pub const HALF: u64 = 2;
 
-/// The courier fails once the oldest task or door it owes fell due more than these seconds
-/// before the read: six of its rounds.
-pub(crate) const BEHIND: u64 = 60;
+/// The bound of `munus doctor`'s check `courier`: it fails once the oldest task or door the
+/// courier owes fell due more than these seconds before the read, six of its rounds.
+pub const BEHIND: u64 = 60;
 
 /// The log fails once it has dropped more than these lines since the server started: any.
 pub(crate) const DROPPED: u64 = 0;

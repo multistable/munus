@@ -27,6 +27,7 @@ use std::path::{Path as FilePath, PathBuf};
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
 
+pub use self::checks::{BEHIND, HALF};
 use self::checks::{ACTS, Failure, Found, Id, STATES, State};
 use super::super::act::{Credential, called, renewed};
 use super::super::register::{Reached, option, spaced};

@@ -167,7 +167,7 @@ fn when_the_sources_cannot_be_read_a_change_affects_every_crate() {
 
 /// Each read of the tree's crates outside their folders, by crate and path,
 /// sorted by path: a new one is added here as it is written.
-const TREE_READS: [(&str, &str); 85] = [
+const TREE_READS: [(&str, &str); 86] = [
     ("xtask", ".cargo/config.toml"),
     ("xtask", ".claude/settings.json"),
     ("xtask", ".env"),
@@ -187,6 +187,7 @@ const TREE_READS: [(&str, &str); 85] = [
     ("xtask", "Cargo.lock"),
     ("xtask", "Cargo.toml"),
     ("xtask", "GOVERNANCE.md"),
+    ("munus", "charts/munus"),
     ("xtask", "charts/munus/ci/directory-values.yaml"),
     ("munus-cli", "charts/munus/values.schema.json"),
     ("xtask", "clippy.toml"),
