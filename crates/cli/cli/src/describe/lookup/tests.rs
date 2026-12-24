@@ -414,8 +414,8 @@ fn a_setting_is_answered_and_an_event_offers_the_settings_it_names() {
 ///
 /// Expected behavior:
 /// - `ending` is described as an output's name, with a key and with none, and its next actions
-///   are `munus describe output completed`, `canceled`, `expired`, then `word`, the key whose
-///   list holds `ending`;
+///   are `munus describe output completed`, `refused`, `canceled`, `expired`, then `word`, the
+///   key whose list holds `ending`;
 /// - `failed` is described as an output's name, its one next action
 ///   `munus describe output detail`;
 /// - `card` is described as the leaf, and offers `munus describe output card`;
@@ -432,7 +432,7 @@ fn a_name_an_output_holds_is_answered_and_offers_the_names_beside_it() {
     };
     let ending = (
         "output".to_owned(),
-        offered(&["completed", "canceled", "expired", "word"]),
+        offered(&["completed", "refused", "canceled", "expired", "word"]),
     );
 
     assert_eq!(answered(&tree, &["output", "ending"]), ending);

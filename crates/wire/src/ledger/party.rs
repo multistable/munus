@@ -238,7 +238,7 @@ impl JsonSchema for Capacity {
                 (
                     Self::GRANT,
                     text(
-                        "A grant made to the seat acted as: a power or a read grade passed on to it (§2, §12).",
+                        "A grant made to the seat acted as: a power or a read grade passed on to it (§2, §10).",
                     ),
                 ),
             ],

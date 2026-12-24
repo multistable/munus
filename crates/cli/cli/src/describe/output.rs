@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The names an output holds, walked when they are asked for from the output's schema, each
 //! leaf's declared result and the registry's details: each place a name stands, as a key or as a
-//! member of a closed list, with the text the schema gives it there. A reason's or a code's name
-//! is its own key's to answer, and is none of these.
+//! member of a closed list, with the text the schema gives it there. The registry's own lists,
+//! of every reason and of every code, are their own keys' to answer, and no place of an output; a
+//! reason's or a code's name that an output holds elsewhere is answered there.
+
+use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 use wire::{Code, Open, OutputEntry, OutputPlace, Path, Placed, Reason, ReasonEntry, Text};
@@ -153,14 +156,34 @@ fn walk(tree: &Tree) -> Result<Vec<Met>, Error> {
             });
         }
     }
-    met.retain(|one| !registered(&one.name));
+    let mut lists: HashMap<(Option<&Path>, &[String]), Vec<&str>> = HashMap::new();
+    for one in met.iter().filter(|one| one.stands == Stands::Member) {
+        let list = lists.entry((one.leaf.as_ref(), &one.lists)).or_default();
+        list.push(&one.name);
+    }
+    let registry: Vec<(Option<Path>, Vec<String>)> = (lists.into_iter())
+        .filter(|(_, members)| the_registry_s(members))
+        .map(|((leaf, list), _)| (leaf.cloned(), list.to_vec()))
+        .collect();
+    met.retain(|one| {
+        one.stands == Stands::Key
+            || !(registry.iter()).any(|(leaf, list)| *leaf == one.leaf && *list == one.lists)
+    });
     Ok(met)
 }
 
-/// Returns whether `name` is a reason's or a code's, which its own key answers.
-fn registered(name: &str) -> bool {
-    Reason::ALL.iter().any(|reason| reason.name() == name)
-        || Code::ALL.iter().any(|code| code.name() == name)
+/// Returns whether a closed list of `members` is the registry's own: every reason, or every code,
+/// whose members their own keys answer, and which is no output's place.
+fn the_registry_s(members: &[&str]) -> bool {
+    let every = |names: &[&str]| {
+        names.len() == members.len() && names.iter().all(|name| members.contains(name))
+    };
+    every(
+        &Reason::ALL
+            .iter()
+            .map(|reason| reason.name())
+            .collect::<Vec<_>>(),
+    ) || every(&Code::ALL.iter().map(|code| code.name()).collect::<Vec<_>>())
 }
 
 /// A walk of one schema, which a `$ref` in it is resolved against.

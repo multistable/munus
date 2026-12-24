@@ -3,29 +3,94 @@
 //! the wire's own shapes has a text, and each place's pointer names it in every leaf it lists.
 
 use serde_json::{Map, Value};
-use wire::{OutputPlace, Reason};
+use wire::{Code, OutputPlace, Reason};
 
-use super::{entry_in, named, registered, walk};
+use super::{entry_in, named, walk};
 
-/// Returns the names that `schema` gives a text, as a key or as a member, walked here on its own:
-/// each object's keys and each constant, with its own description or, for a key whose value is a
-/// `$ref` alone, its target's; never under a keyword that restates a condition.
-fn described(schema: &Map<String, Value>) -> Vec<(String, bool)> {
+/// A name a schema holds, as this test finds it.
+#[derive(Clone, Debug)]
+struct Found {
+    /// The name.
+    name: String,
+    /// Whether the schema gives it a text there.
+    text: bool,
+    /// Whether the shape it stands in always holds, or only under a condition.
+    holds: Holds,
+}
+
+/// Whether a shape always holds, or only under a condition: under `then` or `else`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holds {
+    /// It holds always.
+    Always,
+    /// It holds only under a condition.
+    Conditionally,
+}
+
+/// Returns every name of the registry's own lists: each reason's, then each code's.
+fn registry() -> (Vec<&'static str>, Vec<&'static str>) {
+    let reasons = Reason::ALL.iter().map(|reason| reason.name()).collect();
+    let codes = Code::ALL.iter().map(|code| code.name()).collect();
+    (reasons, codes)
+}
+
+/// Returns whether a closed list of `members` is one of the registry's own: every reason, or
+/// every code, in any order.
+fn the_registry_s(members: &[&str]) -> bool {
+    let (reasons, codes) = registry();
+    let every = |names: &[&str]| {
+        names.len() == members.len() && names.iter().all(|name| members.contains(name))
+    };
+    every(&reasons) || every(&codes)
+}
+
+/// Returns the names that `schema` holds, walked here on its own: each object's keys and each
+/// member of a closed list, an `enum`'s or a choice of constants', but the registry's own lists,
+/// with whether each has a text there: its own description or, for a key whose value is a `$ref`
+/// alone, its target's. It walks `then` and `else` too, marking what it finds there, and never
+/// `if`, `not` or `propertyNames`, which hold a condition's values and no place.
+fn described(schema: &Map<String, Value>) -> Vec<Found> {
     let mut found = Vec::new();
-    gather(schema, &Value::Object(schema.clone()), &mut found);
+    gather(
+        schema,
+        &Value::Object(schema.clone()),
+        Holds::Always,
+        &mut found,
+    );
     found
 }
 
-/// Adds to `found` each name under `node` of the schema `root`, with whether it has a text.
-fn gather(root: &Map<String, Value>, node: &Value, found: &mut Vec<(String, bool)>) {
+/// Adds to `found` each name under `node` of the schema `root`, a shape that `holds` as given.
+fn gather(root: &Map<String, Value>, node: &Value, holds: Holds, found: &mut Vec<Found>) {
+    let mut push = |name: &str, text: bool| {
+        let name = name.to_owned();
+        found.push(Found { name, text, holds });
+    };
     match node {
         Value::Object(map) => {
-            if let Some(Value::String(member)) = map.get("const") {
-                found.push((member.clone(), map.contains_key("description")));
-            }
             if let Some(Value::Array(members)) = map.get("enum") {
-                for member in members.iter().filter_map(Value::as_str) {
-                    found.push((member.to_owned(), false));
+                let members: Vec<&str> = members.iter().filter_map(Value::as_str).collect();
+                if !the_registry_s(&members) {
+                    for member in &members {
+                        push(member, false);
+                    }
+                }
+            }
+            for choice in ["oneOf", "anyOf"] {
+                let Some(Value::Array(items)) = map.get(choice) else {
+                    continue;
+                };
+                let constants: Vec<(&str, bool)> = (items.iter())
+                    .filter_map(|item| {
+                        let member = item.get("const")?.as_str()?;
+                        Some((member, item.get("description").is_some()))
+                    })
+                    .collect();
+                let members: Vec<&str> = constants.iter().map(|(member, _)| *member).collect();
+                if !the_registry_s(&members) {
+                    for (member, text) in &constants {
+                        push(member, *text);
+                    }
                 }
             }
             if let Some(Value::Object(properties)) = map.get("properties") {
@@ -39,66 +104,84 @@ fn gather(root: &Map<String, Value>, node: &Value, found: &mut Vec<(String, bool
                         });
                     let text = value.get("description").is_some()
                         || target.is_some_and(|target| target.get("description").is_some());
-                    found.push((key.clone(), text));
+                    push(key, text);
                 }
             }
             for (keyword, value) in map {
-                let restated = ["if", "then", "else", "not", "propertyNames"];
-                let values = ["enum", "const", "examples", "default", "required"];
-                if restated.contains(&keyword.as_str()) || values.contains(&keyword.as_str()) {
+                let values = ["if", "not", "propertyNames", "enum", "const", "examples"];
+                if values.contains(&keyword.as_str()) || keyword == "default" {
                     continue;
                 }
+                let holds = if keyword == "then" || keyword == "else" {
+                    Holds::Conditionally
+                } else {
+                    holds
+                };
                 if keyword == "properties" || keyword == "$defs" {
                     for child in value.as_object().into_iter().flat_map(Map::values) {
-                        gather(root, child, found);
+                        gather(root, child, holds, found);
                     }
                 } else {
-                    gather(root, value, found);
+                    gather(root, value, holds, found);
                 }
             }
         }
         Value::Array(items) => {
             for item in items {
-                gather(root, item, found);
+                gather(root, item, holds, found);
             }
         }
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
     }
 }
 
-/// Every name that a schema of the program's tree gives a text, as a key or as a member, but a
-/// reason's or a code's, answers `describe output <name>` as itself.
-///
-/// Scenario: the program's tree; the names its schemas give a text, walked by this test's own
-/// recursion over the output's schema and each leaf's result, with each reason's details and the
-/// keys it also carries; and `describe output` asked for each.
-///
-/// Expected behavior:
-/// - each is among the walk's names, and its entry names it, with at least one place;
-/// - no reason's or code's name is among the walk's names.
-#[test]
-fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
+/// Returns the program's tree and every schema of it: the output's, then each leaf's result.
+fn schemas() -> (crate::Tree, Vec<Map<String, Value>>) {
     let tree = crate::tree().unwrap();
     let output: Value = serde_json::from_str(wire::OUTPUT_SCHEMA).unwrap();
     let mut schemas = vec![output.as_object().unwrap().clone()];
-    schemas.extend(
-        tree.commands()
-            .iter()
-            .map(|command| command.leaf().result.clone()),
-    );
-    let mut expected: Vec<String> = (schemas.iter())
-        .flat_map(described)
-        .filter(|(name, text)| *text && !registered(name))
-        .map(|(name, _)| name)
-        .collect();
+    schemas.extend((tree.commands().iter()).map(|command| command.leaf().result.clone()));
+    (tree, schemas)
+}
+
+/// Returns each key a reason's details or its `also` carry.
+fn detail_keys() -> Vec<String> {
+    let mut keys = Vec::new();
     for reason in Reason::ALL {
         let entry = wire::ReasonEntry::from(*reason);
-        let keys = entry.details().iter().chain(entry.also());
-        expected.extend(
-            keys.map(|(key, _)| key.as_str().to_owned())
-                .filter(|key| !registered(key)),
+        keys.extend(
+            (entry.details().iter().chain(entry.also())).map(|(key, _)| key.as_str().to_owned()),
         );
     }
+    keys
+}
+
+/// Every name that a schema of the program's tree gives a text, as a key or as a member, but in the
+/// registry's own lists, answers `describe output <name>` as itself; and so does every name that
+/// a shape holding only under a condition gives a text, unless it is a key of a reason's details.
+///
+/// Scenario: the program's tree; the names its schemas hold, walked by this test's own recursion
+/// over the output's schema and each leaf's result, `then` and `else` included; each key that a
+/// reason's details or its `also` carry; and `describe output` asked for each.
+///
+/// Expected behavior:
+/// - each name with a text at a place that holds always is among the walk's names, and its entry
+///   names it with at least one place, as does each key of a reason's details;
+/// - each name with a text under `then` or `else` is among the walk's names or is a key of a
+///   reason's details, so that no condition holds a name the walk never meets.
+#[test]
+fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
+    let (tree, schemas) = schemas();
+    let found: Vec<Found> = schemas.iter().flat_map(described).collect();
+    let details = detail_keys();
+    let mut expected: Vec<String> = (found.iter())
+        .filter(|one| one.text && one.holds == Holds::Always)
+        .map(|one| one.name.clone())
+        .collect();
+    expected.extend(details.iter().cloned());
+    let conditional: Vec<&Found> = (found.iter())
+        .filter(|one| one.text && one.holds == Holds::Conditionally)
+        .collect();
     let met = walk(&tree).unwrap();
     let names = named(met.clone());
 
@@ -111,7 +194,56 @@ fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
         assert_eq!(entry.name(), name);
         assert!(!entry.places().is_empty(), "`{name}`");
     }
-    assert!(names.iter().all(|name| !registered(name)));
+    for one in conditional {
+        assert!(
+            names.contains(&one.name) || details.contains(&one.name),
+            "`{}`, which a condition holds, is not among the walk's names",
+            one.name
+        );
+    }
+}
+
+/// A name that is a reason's or a code's and also stands at an output's own place is answered
+/// there wherever a place gives it a text, and a name the registry's lists alone hold is not an
+/// output's.
+///
+/// Scenario: the program's tree; the names its schemas hold outside the registry's own lists and
+/// outside a shape that holds only under a condition that are a reason's or a code's, found by
+/// this test's own recursion, with whether a place gives each a text; and `describe output` asked
+/// for each, and for `unknown_name`, which only the list of reasons holds.
+///
+/// Expected behavior:
+/// - those names are, in order, `burst`, `closed`, `gated`, `hops`, `rate`, `refused`, `share`,
+///   `taken` and `unsure`;
+/// - each but `hops` and `unsure`, which no place gives a text yet, has a text, and each is
+///   answered exactly where it has one;
+/// - `unknown_name` is not answered.
+#[test]
+fn a_reason_s_or_a_code_s_name_that_an_output_holds_is_answered_where_it_stands() {
+    let (tree, schemas) = schemas();
+    let (reasons, codes) = registry();
+    let found: Vec<Found> = (schemas.iter())
+        .flat_map(described)
+        .filter(|one| one.holds == Holds::Always)
+        .filter(|one| reasons.contains(&one.name.as_str()) || codes.contains(&one.name.as_str()))
+        .collect();
+    let mut both: Vec<&str> = found.iter().map(|one| one.name.as_str()).collect();
+    both.sort_unstable();
+    both.dedup();
+    let told = |name: &str| (found.iter()).any(|one| one.name == name && one.text);
+    let met = walk(&tree).unwrap();
+
+    let expected = [
+        "burst", "closed", "gated", "hops", "rate", "refused", "share", "taken", "unsure",
+    ];
+    assert_eq!(both, expected);
+    let untold: Vec<&str> = expected.into_iter().filter(|name| !told(name)).collect();
+    assert_eq!(untold, ["hops", "unsure"]);
+    for name in expected {
+        let answered = entry_in(&met, name).unwrap();
+        assert_eq!(answered.is_some(), told(name), "`{name}`");
+    }
+    assert!(entry_in(&met, "unknown_name").unwrap().is_none());
 }
 
 /// Every place in the wire's own shapes has a text, so that each name they hold answers with what
@@ -119,8 +251,9 @@ fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
 /// its places are held to a text by the change that writes those texts.
 ///
 /// Scenario: each schema the wire publishes, from the output's to the retry's; and each key of an
-/// object and each member of a closed list in them, but a reason's or a code's, walked by this
-/// test's own recursion.
+/// object and each member of a closed list in them, but in the registry's own lists and in a
+/// shape that holds only under a condition, which restates its places, walked by this test's own
+/// recursion.
 ///
 /// Expected behavior:
 /// - each has a text: its own, or, for a key whose value is a `$ref` alone, its target's.
@@ -153,9 +286,9 @@ fn every_place_of_the_wire_s_own_shapes_has_a_text() {
     for schema in schemas {
         let schema: Value = serde_json::from_str(schema).unwrap();
         let title = schema["title"].as_str().unwrap_or("a schema").to_owned();
-        for (name, text) in described(schema.as_object().unwrap()) {
-            if !text && !registered(&name) {
-                untold.push(format!("{title}: `{name}`"));
+        for one in described(schema.as_object().unwrap()) {
+            if !one.text && one.holds == Holds::Always {
+                untold.push(format!("{title}: `{}`", one.name));
             }
         }
     }

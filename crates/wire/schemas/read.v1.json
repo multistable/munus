@@ -69,7 +69,7 @@
               "type": "object",
               "properties": {
                 "grant": {
-                  "description": "A grant made to the seat acted as: a power or a read grade passed on to it (§2, §12).",
+                  "description": "A grant made to the seat acted as: a power or a read grade passed on to it (§2, §10).",
                   "type": "string",
                   "minLength": 1
                 }
