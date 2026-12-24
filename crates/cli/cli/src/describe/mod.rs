@@ -6,7 +6,7 @@
 //! names, in the order `Kind::ANSWERED` declares. When the name names
 //! more than one thing, the next actions give the literal command for each
 //! other one, and a first word that is the key of a description (`leaf`,
-//! `tree`, `word`, `reason`, `code`, `event`) says which is meant:
+//! `tree`, `word`, `reason`, `code`, `event`, `setting`) says which is meant:
 //! `describe word grant`. A name that names nothing is refused
 //! `unknown_name`, with the names near it as next actions, or, where none is
 //! near, the listing of the tree, `munus describe`. A name holds at most
@@ -48,7 +48,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Describes a command of the tree, a reason, a code, a word of the specification or an event of the log.",
+            "Describes a command of the tree, a reason, a code, a word of the specification, an event of the log or a server's setting.",
         )?,
         Text::new("munus describe [<key>] [<name>]")?,
         Effect::Read,
@@ -62,7 +62,7 @@ pub(crate) fn command() -> Result<Command, Error> {
                 "enum": Description::KEYS
             },
             "name": {
-                "description": "A path of the tree, a reason, a code, a word or an event of the log; its words may be given apart.",
+                "description": "A path of the tree, a reason, a code, a word, an event of the log or a setting; its words may be given apart.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": ARGUMENT
@@ -77,6 +77,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "munus describe unknown_name",
         "munus describe word grant",
         "munus describe event act.refused",
+        "munus describe setting store.data",
     ] {
         leaf.examples.push(Text::new(example)?);
     }

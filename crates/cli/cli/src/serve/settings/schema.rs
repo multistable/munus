@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The settings file's schema, and the settings' reference page, each written from the one table,
-//! so that neither can name a setting the table lacks: `cargo xtask gen` writes them to
+//! The settings file's schema, the settings' reference page and each setting's entry, as
+//! `describe setting <key>` gives it, each written from the one table, so that none can name a
+//! setting the table lacks: `cargo xtask gen` writes the first two to
 //! `crates/cli/cli/schemas/settings.v1.json` and `docs/settings.md`, and holds them to the table.
 
 use std::fmt::Write as _;
 
 use serde_json::{Map, Value, json};
+use wire::{SettingEntry, Text};
 
 use super::table::{Line, SETTINGS, Setting, tables};
+use crate::Error;
 
 /// Returns the JSON Schema of the settings file: each setting at its path, with its kind, its
 /// default and what it says, and no key that the table does not hold, at any depth.
@@ -103,10 +106,48 @@ pub fn page() -> String {
     page
 }
 
+/// Returns each setting's entry, in the table's order, as `describe setting <key>` gives it: a
+/// field for each column of the page, the default, production's and the option left out where
+/// the page says none.
+///
+/// # Errors
+///
+/// [`Error`] when a text of the table is one that the wire refuses, a fault of the program.
+///
+/// # Examples
+///
+/// ```
+/// let entries = munus_cli::serve::settings::schema::described()?;
+/// let port = entries.iter().find(|entry| entry.name() == "listen.port").ok_or("listen.port")?;
+/// assert_eq!((port.variable(), port.option().map(|option| option.as_str())), ("MUNUS_LISTEN_PORT", Some("--port")));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+pub fn described() -> Result<Vec<SettingEntry>, Error> {
+    let text = |text: Option<&str>| text.map(Text::new).transpose();
+    let mut entries = Vec::new();
+    for setting in &SETTINGS {
+        let option = match setting.line {
+            Line::None => None,
+            Line::Takes(option) => Some(format!("--{option}")),
+            Line::Implied(option, value) => Some(format!("--{option}, which gives it `{value}`")),
+        };
+        let entry = SettingEntry::new(
+            Text::new(setting.path)?,
+            Text::new(&setting.kind.takes())?,
+            Text::new(setting.about)?,
+            Text::new(setting.variable)?,
+        )
+        .defaulting(text(setting.default)?, text(setting.production)?)
+        .on_the_line(text(option.as_deref())?);
+        entries.push(entry);
+    }
+    Ok(entries)
+}
+
 /// What the page says before its table.
 const INTRODUCTION: &str = "# Settings
 
-Settings say how `munus serve` runs: its mode, where it listens, what it serves and where it keeps it. What a space holds is kept in its store, never in a setting, but for `charter.roles`: roles the server declares, or amends where they differ, as the space's owner at each start before it listens, each a `rule` in the ledger like the owner's own. A role the settings leave out stays as it stands. This page is written from the settings' own table by `cargo xtask gen`, as is the settings file's schema, `crates/cli/cli/schemas/settings.v1.json`: edit the table, never the page.
+Settings say how `munus serve` runs: its mode, where it listens, what it serves and where it keeps it. What a space holds is kept in its store, never in a setting, but for `charter.roles`: roles the server declares, or amends where they differ, as the space's owner at each start before it listens, each a `rule` in the ledger like the owner's own. A role the settings leave out stays as it stands. This page is written from the settings' own table by `cargo xtask gen`, as is the settings file's schema, `crates/cli/cli/schemas/settings.v1.json`, and each row is the entry `munus describe setting <key>` gives: edit the table, never the page.
 
 A start reads each setting in layers, each over the one before:
 
