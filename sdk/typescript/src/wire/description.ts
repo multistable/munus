@@ -13,6 +13,7 @@ export interface DescriptionLeaf {
   reason?: never;
   code?: never;
   event?: never;
+  setting?: never;
 }
 
 /**
@@ -86,6 +87,7 @@ export interface DescriptionTree {
   reason?: never;
   code?: never;
   event?: never;
+  setting?: never;
 }
 
 /**
@@ -110,6 +112,7 @@ export interface DescriptionWord {
   reason?: never;
   code?: never;
   event?: never;
+  setting?: never;
 }
 
 /**
@@ -128,6 +131,7 @@ export interface DescriptionReason {
   word?: never;
   code?: never;
   event?: never;
+  setting?: never;
 }
 
 /**
@@ -152,6 +156,7 @@ export interface DescriptionCode {
   word?: never;
   reason?: never;
   event?: never;
+  setting?: never;
 }
 
 /**
@@ -170,6 +175,7 @@ export interface DescriptionEvent {
   word?: never;
   reason?: never;
   code?: never;
+  setting?: never;
 }
 
 /**
@@ -195,7 +201,32 @@ export type OpenLevel = Level | (string & {});
  */
 export type Level = "info" | "error";
 
+export interface DescriptionSetting {
+  setting: SettingEntry;
+  leaf?: never;
+  tree?: never;
+  word?: never;
+  reason?: never;
+  code?: never;
+  event?: never;
+}
+
+/**
+ * A setting of a server, as `describe setting <key>` gives it: its key, what it takes, what it
+ * says, its default and production's where it has them, its variable, and its option on the line
+ * where it has one.
+ */
+export interface SettingEntry {
+  name: string;
+  takes: string;
+  meaning: string;
+  default?: string;
+  production?: string;
+  variable: string;
+  option?: string;
+}
+
 /**
  * What `describe` returns: one object whose one key names what it describes.
  */
-export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | DescriptionEvent | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; event?: never; };
+export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | DescriptionEvent | DescriptionSetting | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; event?: never; setting?: never; };

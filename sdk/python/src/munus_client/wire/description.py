@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "DescriptionEvent", "EventEntry", "OpenLevel", "Level", "Description"]
+__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "DescriptionEvent", "EventEntry", "OpenLevel", "Level", "DescriptionSetting", "SettingEntry", "Description"]
 
 DescriptionLeaf = TypedDict(
     "DescriptionLeaf",
@@ -175,5 +175,28 @@ OpenLevel: TypeAlias = Union["Level", str]
 # `info` for everything the server goes on from by itself.
 Level: TypeAlias = Literal["info", "error"]
 
+DescriptionSetting = TypedDict(
+    "DescriptionSetting",
+    {
+        "setting": "SettingEntry",
+    },
+)
+
+# A setting of a server, as `describe setting <key>` gives it: its key, what it takes, what it says,
+# its default and production's where it has them, its variable, and its option on the line where it
+# has one.
+SettingEntry = TypedDict(
+    "SettingEntry",
+    {
+        "name": str,
+        "takes": str,
+        "meaning": str,
+        "default": NotRequired[str],
+        "production": NotRequired[str],
+        "variable": str,
+        "option": NotRequired[str],
+    },
+)
+
 # What `describe` returns: one object whose one key names what it describes.
-Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode", "DescriptionEvent"], dict[str, Any]]
+Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode", "DescriptionEvent", "DescriptionSetting"], dict[str, Any]]
