@@ -28,6 +28,12 @@ pub(super) enum Fails {
     Unwritten,
     /// No ledger can be made: the volume has no room for it.
     Full,
+    /// A draft cannot be moved into place, as a directory this user cannot write in answers: a
+    /// write after the port's restore has landed in the draft.
+    Unmoved,
+    /// No anchor can be made, as a full volume answers: a write after the port's restore has
+    /// landed in the ledger.
+    Unanchored,
 }
 
 /// What a file of a volume holds.
@@ -46,8 +52,8 @@ pub(super) struct Volume {
     word: String,
     /// How many ledgers it has made, which names the next.
     made: Mutex<u64>,
-    /// How it fails, where it does.
-    fails: Option<Fails>,
+    /// How it fails, where it does, until it is told otherwise.
+    fails: Mutex<Option<Fails>>,
 }
 
 impl Volume {
@@ -57,8 +63,18 @@ impl Volume {
             files: Mutex::new(BTreeMap::new()),
             word: word.to_owned(),
             made: Mutex::new(0),
-            fails,
+            fails: Mutex::new(fails),
         }
+    }
+
+    /// Has it fail as `fails` says from now on: none, where it no longer fails.
+    pub(super) fn failing(&self, fails: Option<Fails>) {
+        *self.fails.lock().unwrap() = fails;
+    }
+
+    /// Returns how it fails now, where it does.
+    fn fails(&self) -> Option<Fails> {
+        *self.fails.lock().unwrap()
     }
 
     /// Removes what `path` holds, if anything.
@@ -83,7 +99,7 @@ impl Disk for Volume {
     }
 
     fn try_lock(&self, _: &Path) -> io::Result<Option<Locked>> {
-        Ok((self.fails != Some(Fails::Locked)).then_some(Locked(None)))
+        Ok((self.fails() != Some(Fails::Locked)).then_some(Locked(None)))
     }
 
     fn holds(&self, path: &Path) -> io::Result<bool> {
@@ -98,6 +114,13 @@ impl Disk for Volume {
     }
 
     fn anchor_made(&self, path: &Path) -> Result<Shared, Unopened> {
+        if self.fails() == Some(Fails::Unanchored) {
+            return Err(Unopened::Full);
+        }
+        if self.files.lock().unwrap().contains_key(path) {
+            // As the anchor's file is made: never over one that stands.
+            return Err(Unopened::Other);
+        }
         let anchor = Shared::default();
         let held = Held::Anchor(anchor.clone());
         self.files.lock().unwrap().insert(path.to_owned(), held);
@@ -110,7 +133,7 @@ impl Disk for Volume {
     }
 
     fn ledger_made(&self, path: &Path, hands: &Hands) -> Result<(), Unopened> {
-        match self.fails {
+        match self.fails() {
             Some(Fails::Full) => return Err(Unopened::Full),
             Some(Fails::Unwritten) => return Err(Unopened::Other),
             _ => {}
@@ -125,6 +148,9 @@ impl Disk for Volume {
     }
 
     fn moved(&self, from: &Path, to: &Path) -> io::Result<()> {
+        if self.fails() == Some(Fails::Unmoved) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
         let mut files = self.files.lock().unwrap();
         let held = files.remove(from).ok_or(io::ErrorKind::NotFound)?;
         files.insert(to.to_owned(), held);
@@ -140,10 +166,13 @@ impl Disk for Volume {
     }
 
     fn ledger_standing(&self, path: &Path, _: Hands) -> Result<Place, Unopened> {
-        match self.fails {
+        match self.fails() {
             Some(Fails::Behind) => Err(Unopened::Version),
             Some(Fails::Unreadable) => Err(Unopened::Other),
-            Some(Fails::Locked | Fails::Unwritten | Fails::Full) | None => self.ledger(path),
+            Some(
+                Fails::Locked | Fails::Unwritten | Fails::Full | Fails::Unmoved | Fails::Unanchored,
+            )
+            | None => self.ledger(path),
         }
     }
 }

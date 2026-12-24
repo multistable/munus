@@ -1244,9 +1244,9 @@
       "name": "store_unrestored",
       "code": "generic",
       "answers": "operator",
-      "message": "The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.",
+      "message": "The restore could not read or write the store or the anchor that `--data` names, and did not finish.",
       "causes": "By `why`: `behind`, the store is at a version this release does not open; `locked`, a start of this store holds the directory's lock; `unreadable` or `unwritten`, this user cannot open, read or write them; `full`, the volume has no room.",
-      "fix": "By `why`: `behind`, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room.",
+      "fix": "By `why`: `behind`, stop every server on it, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room. Then plan again.",
       "details": {
         "why": "Why the store or the anchor could not be read or written: `behind`, the store is at a version before the one this release opens; `locked`, a start holds the directory's lock; `unreadable` or `unwritten`, this user cannot open, read or write them; or `full`, their volume has no room left."
       }

@@ -3057,7 +3057,7 @@
         {
           "type": "string",
           "const": "store_unrestored",
-          "description": "The restore could not read or write the store or the anchor that `--data` names, and nothing was restored."
+          "description": "The restore could not read or write the store or the anchor that `--data` names, and did not finish."
         }
       ],
       "description": "A refusal that the plane can give, spelt on the wire as its name."

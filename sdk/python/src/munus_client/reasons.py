@@ -980,8 +980,8 @@ REASONS: dict[str, Reason] = {
     "store_unrestored": Reason(
         "store_unrestored",
         "generic",
-        "The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.",
-        "By `why`: `behind`, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room.",
+        "The restore could not read or write the store or the anchor that `--data` names, and did not finish.",
+        "By `why`: `behind`, stop every server on it, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room. Then plan again.",
         ("why",),
         answers="operator",
     ),
@@ -1794,7 +1794,7 @@ class CopyUnfit(Refused):
 
 
 class StoreUnrestored(Refused):
-    """`store_unrestored`: The restore could not read or write the store or the anchor that `--data` names, and nothing was restored."""
+    """`store_unrestored`: The restore could not read or write the store or the anchor that `--data` names, and did not finish."""
 
     reason = "store_unrestored"
     answers = "operator"

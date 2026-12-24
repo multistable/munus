@@ -4,6 +4,7 @@
 //! refusals of the plan, each provoked.
 
 mod refused;
+mod unfinished;
 mod unledgered;
 mod volume;
 

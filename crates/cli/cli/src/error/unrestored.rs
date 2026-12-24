@@ -93,19 +93,19 @@ impl fmt::Display for Unrestored {
                 "the copy's time, {copy}, is past this machine's clock, {now}: set the clock right, wait until the copy's time, or name an older copy"
             ),
             Self::Behind => formatter.write_str(
-                "the store is at a version this release does not open: move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again",
+                "the store is at a version this release does not open: stop every server on it, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again",
             ),
             Self::Locked => formatter.write_str(
-                "a start of this store holds the directory's lock: wait for that start",
+                "a start of this store holds the directory's lock: wait for that start, and plan again",
             ),
             Self::Unreadable => formatter.write_str(
-                "the store or the anchor could not be opened or read: run as the directory's owner",
+                "the store or the anchor could not be opened or read: run as the directory's owner, and plan again",
             ),
             Self::Unwritten => formatter.write_str(
-                "the store or the anchor could not be written: run as the directory's owner",
+                "the store or the anchor could not be written: run as the directory's owner, and plan again",
             ),
             Self::Full => {
-                formatter.write_str("the volume of the data directory has no room: free room")
+                formatter.write_str("the volume of the data directory has no room: free room, and plan again")
             }
         }
     }
