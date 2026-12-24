@@ -34,6 +34,9 @@ pub(super) enum Fails {
     /// No anchor can be made, as a full volume answers: a write after the port's restore has
     /// landed in the ledger.
     Unanchored,
+    /// No raise of a generation lands in the anchor, as a store that does not answer: the last
+    /// raise, after the port's restore has landed in the ledger.
+    Unraised,
 }
 
 /// What a file of a volume holds.
@@ -52,8 +55,8 @@ pub(super) struct Volume {
     word: String,
     /// How many ledgers it has made, which names the next.
     made: Mutex<u64>,
-    /// How it fails, where it does, until it is told otherwise.
-    fails: Mutex<Option<Fails>>,
+    /// How it fails, where it does, until it is told otherwise; its anchors fail so too.
+    fails: Arc<Mutex<Option<Fails>>>,
 }
 
 impl Volume {
@@ -63,7 +66,7 @@ impl Volume {
             files: Mutex::new(BTreeMap::new()),
             word: word.to_owned(),
             made: Mutex::new(0),
-            fails: Mutex::new(fails),
+            fails: Arc::new(Mutex::new(fails)),
         }
     }
 
@@ -121,7 +124,10 @@ impl Disk for Volume {
             // As the anchor's file is made: never over one that stands.
             return Err(Unopened::Other);
         }
-        let anchor = Shared::default();
+        let anchor = Shared {
+            anchor: Arc::default(),
+            fails: Arc::clone(&self.fails),
+        };
         let held = Held::Anchor(anchor.clone());
         self.files.lock().unwrap().insert(path.to_owned(), held);
         Ok(anchor)
@@ -170,36 +176,50 @@ impl Disk for Volume {
             Some(Fails::Behind) => Err(Unopened::Version),
             Some(Fails::Unreadable) => Err(Unopened::Other),
             Some(
-                Fails::Locked | Fails::Unwritten | Fails::Full | Fails::Unmoved | Fails::Unanchored,
+                Fails::Locked
+                | Fails::Unwritten
+                | Fails::Full
+                | Fails::Unmoved
+                | Fails::Unanchored
+                | Fails::Unraised,
             )
             | None => self.ledger(path),
         }
     }
 }
 
-/// An anchor in memory that every start that opens its file shares.
-#[derive(Clone, Debug, Default)]
-pub(super) struct Shared(Arc<MemoryAnchor>);
+/// An anchor in memory that every start that opens its file shares, failing as its volume does.
+#[derive(Clone, Debug)]
+pub(super) struct Shared {
+    /// The anchor.
+    anchor: Arc<MemoryAnchor>,
+    /// How its volume fails, where it does.
+    fails: Arc<Mutex<Option<Fails>>>,
+}
 
 impl Anchor for Shared {
     fn read(&self) -> impl Future<Output = Result<Anchored, store::Error>> + Send {
-        self.0.read()
+        self.anchor.read()
     }
 
-    fn advance(&self, to: Advance) -> impl Future<Output = Result<Anchored, store::Error>> + Send {
-        self.0.advance(to)
+    async fn advance(&self, to: Advance) -> Result<Anchored, store::Error> {
+        let unraised = *self.fails.lock().unwrap() == Some(Fails::Unraised);
+        if unraised && !to.generations.is_empty() {
+            return Err(store::Error::Unavailable);
+        }
+        self.anchor.advance(to).await
     }
 
     fn record(
         &self,
         checkpoint: Checkpoint,
     ) -> impl Future<Output = Result<Anchored, store::Error>> + Send {
-        self.0.record(checkpoint)
+        self.anchor.record(checkpoint)
     }
 }
 
 impl Store for Shared {
     fn lacks(&self) -> &[Capability] {
-        self.0.lacks()
+        self.anchor.lacks()
     }
 }
