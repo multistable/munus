@@ -6,7 +6,7 @@ result:
     leaves:
       -
         path: describe
-        description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting or a name an output holds.
+        description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting, a name an output holds or a skill.
       -
         path: serve
         description: Serves one space until `SIGINT` or `SIGTERM`, on `127.0.0.1` in development, its settings from `--config`, `MUNUS_*` and the line; `--data` keeps what it serves.
@@ -88,6 +88,10 @@ result:
       -
         path: front
         description: Attends the seat `<role>/<key>` for the agent whose card is at `<card>`, beside it: each task sent there is sent on to the agent, and the agent's answer is the task's.
+    skills:
+      -
+        name: operating-munus
+        description: Operate a munus server as the space's owner: say whether a space is healthy, what is wrong and whose move it is, then act. Use when you install or start munus, when `munus doctor` reports a check that is not `ok`, when an alert `MunusWaitingPastHalf` or `MunusCourierBehind` fires, when a door does not answer, when the log says `bell.unanswered` or `bell.refused`, or when a task was set aside.
 next:
   munus describe describe
     Describe `describe`: its form, its options and its refusals

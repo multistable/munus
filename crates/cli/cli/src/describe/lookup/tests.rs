@@ -4,7 +4,7 @@
 
 use wire::{
     Code, CodeEntry, Description, Outcome, OutputEntry, Path, Reason, ReasonEntry, Section,
-    SettingEntry, Text, Word,
+    SettingEntry, SkillEntry, Text, Word,
 };
 
 use super::Kind;
@@ -33,6 +33,12 @@ fn setting(name: &str) -> SettingEntry {
         text("What it says."),
         text("MUNUS_X"),
     )
+}
+
+/// Returns the entry of the skill `name`, with a description and a text of its own.
+fn skill(name: &str) -> SkillEntry {
+    let text = |text: &str| Text::new(text).unwrap();
+    SkillEntry::new(text(name), text("Does a thing."), text("# A skill\n"))
 }
 
 /// Returns the entry of `listen.port`, with its default and its option.
@@ -69,10 +75,10 @@ fn answered(tree: &Tree, words: &[&str]) -> (String, Vec<String>) {
 
 /// Each kind's key is the one key its description carries on the wire.
 ///
-/// Scenario: the eight kinds of what a name names, each with a description of its kind:
+/// Scenario: the nine kinds of what a name names, each with a description of its kind:
 /// the leaf `describe`, an empty tree, the word `grant` of §12, the reason `timed_out`,
-/// the code `usage`, the event `log.dropped`, the setting `listen.port` and the name
-/// `ending`, which an output holds.
+/// the code `usage`, the event `log.dropped`, the setting `listen.port`, the name
+/// `ending`, which an output holds, and the skill `a-skill`.
 ///
 /// Expected behavior:
 /// - the kinds' keys, in order, are `Description::KEYS`;
@@ -100,6 +106,7 @@ fn each_key_is_the_one_its_description_carries_on_the_wire() {
             Kind::Output,
             Description::Output(OutputEntry::new(text("ending"), Vec::new())),
         ),
+        (Kind::Skill, Description::Skill(skill("a-skill"))),
     ];
     let keys: Vec<&str> = described.iter().map(|(kind, _)| kind.key()).collect();
     assert_eq!(keys, Description::KEYS);
@@ -458,4 +465,98 @@ fn a_name_an_output_holds_is_answered_and_offers_the_names_beside_it() {
             vec!["munus describe reason unknown_name".to_owned()]
         )
     );
+}
+
+/// A skill is answered under its key and with none, and a skill's name that is another kind's
+/// name answers as that kind, offering the skill.
+///
+/// Scenario: a tree that carries three skills, `a-skill`, `describe`, a leaf's path, and
+/// `timed_out`, a reason; asked for `skill a-skill`, `a-skill`, `describe`, `skill describe`,
+/// `timed_out`, and `skill a-skil`, near `a-skill`; and the same tree carrying none, asked for
+/// `skill a-skill`.
+///
+/// Expected behavior:
+/// - `a-skill` is described as a skill, with its key and with none;
+/// - `describe` is described as the leaf, and offers `munus describe skill describe`;
+///   `skill describe` is described as the skill;
+/// - `timed_out` is described as the reason, and offers `munus describe skill timed_out`;
+/// - `skill a-skil` is refused `unknown_name`, its one next action `munus describe skill a-skill`;
+/// - the tree that carries none refuses `skill a-skill` `unknown_name`.
+#[test]
+fn a_skill_is_answered_and_a_skill_s_name_never_shadows_another_kind_s() {
+    let bare = tree(&[]);
+    let tree = (bare.clone()).carrying(vec![
+        skill("a-skill"),
+        skill("describe"),
+        skill("timed_out"),
+    ]);
+
+    assert_eq!(
+        answered(&tree, &["skill", "a-skill"]),
+        ("skill".to_owned(), Vec::new())
+    );
+    assert_eq!(
+        answered(&tree, &["a-skill"]),
+        ("skill".to_owned(), Vec::new())
+    );
+    let (key, next) = answered(&tree, &["describe"]);
+    assert_eq!(key, "leaf");
+    assert!(
+        next.contains(&"munus describe skill describe".to_owned()),
+        "{next:?}"
+    );
+    assert_eq!(answered(&tree, &["skill", "describe"]).0, "skill");
+    let (key, next) = answered(&tree, &["timed_out"]);
+    assert_eq!(key, "reason");
+    assert_eq!(
+        next.last().map(String::as_str),
+        Some("munus describe skill timed_out")
+    );
+    assert_eq!(
+        answered(&tree, &["skill", "a-skil"]),
+        (
+            "unknown_name".to_owned(),
+            vec!["munus describe skill a-skill".to_owned()]
+        )
+    );
+    assert_eq!(answered(&bare, &["skill", "a-skill"]).0, "unknown_name");
+}
+
+/// No name the program answers today is answered otherwise for the skills it carries: a skill is
+/// tried after every other kind and offered beside it only where it shares its name, so no name
+/// of another kind is a skill's, and none begins with the key `skill`, which the line would now
+/// read as that key. The key itself is a name `describe`'s result holds, which
+/// `describe output skill` answers, and no name answered before it was one.
+///
+/// Scenario: the program's tree, and every name of every kind but the skill that it holds.
+///
+/// Expected behavior:
+/// - the tree carries one skill, `operating-munus`;
+/// - no name is a skill's name, and none but the output's `skill` has `skill` as its first
+///   word.
+#[test]
+fn no_name_of_another_kind_is_a_skill_s_or_begins_with_its_key() {
+    let tree = crate::tree().unwrap();
+    let skills: Vec<&str> = tree.skills().iter().map(SkillEntry::name).collect();
+    assert_eq!(skills, ["operating-munus"]);
+
+    for kind in Kind::ANSWERED
+        .into_iter()
+        .filter(|kind| *kind != Kind::Skill)
+    {
+        for name in kind.names(&tree).unwrap() {
+            assert!(
+                !skills.contains(&name.as_ref()),
+                "`{name}`, a {}",
+                kind.key()
+            );
+            let key = kind == Kind::Output && name == Description::SKILL;
+            let first = name.split(' ').next();
+            assert!(
+                key || first != Some(Description::SKILL),
+                "`{name}`, a {}",
+                kind.key()
+            );
+        }
+    }
 }

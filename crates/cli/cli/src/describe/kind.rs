@@ -29,13 +29,16 @@ pub(super) enum Kind {
     Setting,
     /// A name an output holds.
     Output,
+    /// A skill the program carries.
+    Skill,
 }
 
 impl Kind {
     /// What a name may name, in the order a name with no key is answered: a leaf, a reason, a
-    /// code, a word, an event, a setting, then a name an output holds. An answer offers each other
-    /// kind of the same name as a next action.
-    pub(super) const ANSWERED: [Self; 7] = [
+    /// code, a word, an event, a setting, a name an output holds, then a skill, after every other
+    /// kind, so that a skill's name never shadows another's. An answer offers each other kind of
+    /// the same name as a next action.
+    pub(super) const ANSWERED: [Self; 8] = [
         Self::Leaf,
         Self::Reason,
         Self::Code,
@@ -43,6 +46,7 @@ impl Kind {
         Self::Event,
         Self::Setting,
         Self::Output,
+        Self::Skill,
     ];
 
     /// Returns the key that names the kind, which its description carries.
@@ -56,6 +60,7 @@ impl Kind {
             Self::Event => Description::EVENT,
             Self::Setting => Description::SETTING,
             Self::Output => Description::OUTPUT,
+            Self::Skill => Description::SKILL,
         }
     }
 
@@ -70,6 +75,7 @@ impl Kind {
             Self::Event,
             Self::Setting,
             Self::Output,
+            Self::Skill,
         ]
         .into_iter()
         .find(|kind| kind.key() == key)
@@ -99,6 +105,9 @@ impl Kind {
                 .map(|setting| Cow::Borrowed(setting.name()))
                 .collect(),
             Self::Output => output::names(tree)?.into_iter().map(Cow::Owned).collect(),
+            Self::Skill => (tree.skills().iter())
+                .map(|skill| Cow::Borrowed(skill.name()))
+                .collect(),
         })
     }
 }
@@ -107,13 +116,14 @@ impl Kind {
 mod tests {
     use super::Kind;
 
-    /// A name with no key is answered as a leaf, a reason, a code, a word, an event, a setting, then
-    /// a name an output holds.
+    /// A name with no key is answered as a leaf, a reason, a code, a word, an event, a setting, a
+    /// name an output holds, then a skill.
     ///
     /// Scenario: the kinds a name with no key may name, in the order they are tried.
     ///
     /// Expected behavior:
-    /// - their keys are, in order, `leaf`, `reason`, `code`, `word`, `event`, `setting` and `output`.
+    /// - their keys are, in order, `leaf`, `reason`, `code`, `word`, `event`, `setting`, `output`
+    ///   and `skill`.
     #[test]
     fn a_name_with_no_key_is_answered_in_the_order_the_kinds_are_declared() {
         let keys: Vec<&str> = Kind::ANSWERED.iter().map(|kind| kind.key()).collect();
@@ -121,7 +131,7 @@ mod tests {
         assert_eq!(
             keys,
             [
-                "leaf", "reason", "code", "word", "event", "setting", "output"
+                "leaf", "reason", "code", "word", "event", "setting", "output", "skill"
             ]
         );
     }

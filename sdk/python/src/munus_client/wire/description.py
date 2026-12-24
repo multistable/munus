@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "DescriptionEvent", "EventEntry", "OpenLevel", "Level", "DescriptionSetting", "SettingEntry", "DescriptionOutput", "OutputEntry", "OutputPlace", "OutputPlaceKey", "Placed", "OutputPlaceMember", "Description"]
+__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "TreeSkill", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "DescriptionEvent", "EventEntry", "OpenLevel", "Level", "DescriptionSetting", "SettingEntry", "DescriptionOutput", "OutputEntry", "OutputPlace", "OutputPlaceKey", "Placed", "OutputPlaceMember", "DescriptionSkill", "SkillEntry", "Description"]
 
 DescriptionLeaf = TypedDict(
     "DescriptionLeaf",
@@ -74,11 +74,13 @@ DescriptionTree = TypedDict(
     },
 )
 
-# Every leaf at or under a path of the tree, the root included.
+# Every leaf at or under a path of the tree, the root included, and, for the whole tree, each skill
+# the program carries.
 Tree = TypedDict(
     "Tree",
     {
         "leaves": list["TreeEntry"],
+        "skills": NotRequired[list["TreeSkill"]],
     },
 )
 
@@ -87,6 +89,15 @@ TreeEntry = TypedDict(
     "TreeEntry",
     {
         "path": str,
+        "description": str,
+    },
+)
+
+# A skill the tree lists, by its name and its description: `describe skill <name>` gives its text.
+TreeSkill = TypedDict(
+    "TreeSkill",
+    {
+        "name": str,
         "description": str,
     },
 )
@@ -245,5 +256,23 @@ OutputPlaceMember = TypedDict(
     },
 )
 
+DescriptionSkill = TypedDict(
+    "DescriptionSkill",
+    {
+        "skill": "SkillEntry",
+    },
+)
+
+# A skill the program carries, as `describe skill <name>` gives it: its name, what it is for, and
+# its text, the file as the program keeps it.
+SkillEntry = TypedDict(
+    "SkillEntry",
+    {
+        "name": str,
+        "description": str,
+        "text": str,
+    },
+)
+
 # What `describe` returns: one object whose one key names what it describes.
-Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode", "DescriptionEvent", "DescriptionSetting", "DescriptionOutput"], dict[str, Any]]
+Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode", "DescriptionEvent", "DescriptionSetting", "DescriptionOutput", "DescriptionSkill"], dict[str, Any]]

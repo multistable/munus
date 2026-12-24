@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus describe", "description.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)", "skills"]
+text = "`munus describe skill operating-munus` prints the skill an agent follows to operate a munus server as the space's owner, the program's own text at its version, and `munus describe` lists each skill the program carries by its name and description; `description.v1` gains the key `skill`, and its tree the list `skills`, which an older reader passes over."
