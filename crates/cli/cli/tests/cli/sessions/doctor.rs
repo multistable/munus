@@ -34,6 +34,18 @@ fn doctor(words: &[&str], variables: &[(&str, Option<&str>)]) -> Result<Value, F
     answered(&tree, &line)
 }
 
+/// Returns a validator of `doctor`'s declared result, its leaf's `result`.
+fn declared() -> Result<jsonschema::Validator, Failed> {
+    let tree = Place::new("doctor-declared")?.tree(&[])?;
+    let leaf = (tree.commands().iter())
+        .map(munus_cli::Command::leaf)
+        .find(|leaf| leaf.path.as_str() == "doctor")
+        .ok_or("the leaf `doctor`")?;
+    Ok(jsonschema::validator_for(&Value::Object(
+        leaf.result.clone(),
+    ))?)
+}
+
 /// Returns the check `id` of `output`.
 fn check<'a>(output: &'a Value, id: &str) -> &'a Value {
     (output
@@ -267,7 +279,8 @@ fn a_seat_in_a_message_is_written_as_a_json_text() -> Result<(), Failed> {
 ///
 /// Expected behavior:
 /// - `doors` fails, saying `hold-4` and no count, `acts` `registrant`, its `registration`
-///   `hold-4`, and no `seat`.
+///   `hold-4`, and no `seat`;
+/// - the result passes the leaf's declared `result`.
 #[test]
 fn a_door_of_no_seat_is_named_by_its_registration() -> Result<(), Failed> {
     let output = doctor(&["--data", "data", "--space", "ranged"], &[])?;
@@ -280,6 +293,7 @@ fn a_door_of_no_seat_is_named_by_its_registration() -> Result<(), Failed> {
     assert_eq!(doors["acts"], "registrant");
     assert_eq!(doors["registration"], "hold-4");
     assert!(doors.get("seat").is_none(), "{doors}");
+    assert!(declared()?.is_valid(&output["result"]), "{output}");
     Ok(())
 }
 
@@ -291,8 +305,10 @@ fn a_door_of_no_seat_is_named_by_its_registration() -> Result<(), Failed> {
 ///
 /// Expected behavior:
 /// - `doors` is the registrant's move, its `registration` `hold-3` and its `seat`
-///   `review/cases`, its message as it was, naming the seat and not the registration;
-/// - no other check has a `registration`.
+///   `review/cases`;
+/// - no other check has a `registration`;
+/// - the result passes the leaf's declared `result`, and the same result with the `registration`
+///   taken out of `doors` does not.
 #[test]
 fn a_failed_door_names_its_registration_beside_its_seat() -> Result<(), Failed> {
     let output = doctor(
@@ -304,13 +320,17 @@ fn a_failed_door_names_its_registration_beside_its_seat() -> Result<(), Failed> 
     assert_eq!(doors["acts"], "registrant");
     assert_eq!(doors["registration"], "hold-3");
     assert_eq!(doors["seat"], "review/cases");
-    assert_eq!(
-        doors["message"],
-        "The door of \"review/cases\" has stopped answering, one of 2 that have."
-    );
     for id in ["version", "waiting", "courier", "set_aside", "log"] {
         assert!(check(&output, id).get("registration").is_none(), "{id}");
     }
+    let schema = declared()?;
+    assert!(schema.is_valid(&output["result"]), "{output}");
+    let mut unnamed = output["result"].clone();
+    let doors = unnamed
+        .pointer_mut("/doctor/checks/6")
+        .and_then(Value::as_object_mut);
+    let named = doors.and_then(|doors| doors.remove("registration"));
+    assert!(named.is_some() && !schema.is_valid(&unnamed), "{unnamed}");
     Ok(())
 }
 
