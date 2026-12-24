@@ -1,22 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The skills the program carries, against their form and against the program: each is the
 //! folder of its name, its front matter and its text in bounds, kept as its file is; and every
-//! command it quotes is one the program's own reader reads.
+//! command it quotes is one the program reads and runs as it is written.
 //!
 //! A command is quoted where a span in backticks, or a line of a fenced block, begins `munus `.
 //! A word in angle brackets, such as `<dir>`, is given the value that the first of the leaf's
 //! examples to have one gives after the same word, as `data` after `--data`; else, after an
-//! option, the default the leaf declares for it; else the word itself, without its brackets. A quoted line the reader refuses for a reason that says it was misread
-//! ([`MISREAD`]) is a finding; one it reads, or that is refused past its reader, is not. A span
-//! that is a leaf's path alone, as `munus read`, names the leaf, and is held to be one.
+//! option, the default the leaf declares for it; else the word itself, without its brackets.
+//!
+//! Each quoted line is run, as the census runs a line, in the census's own place, whose plane is
+//! the test's and which reaches no server, its `--data` a folder of a place of the test's own, so
+//! that a run keeps nothing beside the crate: a line refused for a reason that says it was misread
+//! ([`MISREAD`]), by the reader or by the leaf, is a finding, and so is a `describe` that holds no
+//! word in angle brackets and is refused `unknown_name`. A line refused for anything else, past
+//! its form, is not. A span that is a leaf's path alone, as `munus read`, names the leaf, and is
+//! held to be one.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use munus_cli::{Command, Tree};
-use wire::{Open, Outcome, SkillEntry};
+use wire::{Open, Outcome, Reason, SkillEntry};
 
 use super::shell::MISREAD;
 use super::{Given, run, words_of};
+use crate::sessions::{Place, census_tree};
 
 /// The most characters a skill's description holds.
 const DESCRIBED: usize = 1024;
@@ -89,22 +96,25 @@ fn filled(tree: &Tree, words: &[String]) -> Result<Vec<String>, String> {
     Ok(given)
 }
 
-/// Returns what is wrong with the command `line`, a skill's quote, on `tree`: nothing where its
-/// reader reads it, where it is refused past its reader, or where it is a leaf's path alone.
-fn misread(tree: &Tree, line: &str) -> Option<String> {
+/// Returns what is wrong with the command `line`, a skill's quote, run on `tree` in the census's
+/// own place: a refusal for a reason that says it was misread, or, for a `describe` that holds no
+/// word in angle brackets, `unknown_name`; nothing where it is a leaf's path alone.
+fn misread(tree: &Tree, line: &str, place: &Path) -> Option<String> {
     let Some(words) = words_of(line) else {
         return Some(format!("`{line}` is no line of the program"));
     };
     if tree.command(&words.join(" ")).is_some() {
         return None;
     }
-    let words = match filled(tree, &words) {
+    let named = words.first().is_some_and(|leaf| leaf == "describe")
+        && !words.iter().any(|word| word.contains('<'));
+    let mut words = match filled(tree, &words) {
         Ok(words) => words,
         Err(word) => return Some(format!("`{line}`: {word} is not filled")),
     };
-    let read = munus_cli::read(tree, &words).ok()?;
-    if read.call().is_some() {
-        return None;
+    let data = words.iter().position(|word| word == "--data");
+    if let Some(value) = data.and_then(|at| words.get_mut(at + 1)) {
+        *value = place.join(&*value).to_string_lossy().into_owned();
     }
     let leaf = words.first().cloned().unwrap_or_default();
     let ran = run(tree, &leaf, words.clone(), Given::Example);
@@ -113,14 +123,15 @@ fn misread(tree: &Tree, line: &str) -> Option<String> {
         return None;
     };
     let reason = refusal.reason();
-    let misread = MISREAD.iter().any(|known| reason == &Open::Known(*known));
+    let misread = MISREAD.iter().any(|known| reason == &Open::Known(*known))
+        || (named && reason == &Open::Known(Reason::UnknownName));
     let name = serde_json::to_value(reason).ok();
     let name = name
         .as_ref()
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
     let read = words.join(" ");
-    misread.then(|| format!("`{line}`, read as `munus {read}`, is refused `{name}`"))
+    misread.then(|| format!("`{line}`, run as `munus {read}`, is refused `{name}`"))
 }
 
 /// Returns `skill`'s text after its front matter.
@@ -132,24 +143,28 @@ fn body(skill: &SkillEntry) -> &str {
     after.map_or(text, |(_, body)| body)
 }
 
-/// Every command a skill quotes is one the program's reader reads.
+/// Every command a skill quotes is one the program reads and runs as it is written.
 ///
-/// Scenario: the program's tree, and each command each skill it carries quotes, each word in
-/// angle brackets given its value from the leaf's examples.
+/// Scenario: the census's tree, carrying the program's skills, and each command each skill
+/// quotes, each word in angle brackets given its value from the leaf's examples, run in the
+/// census's own place.
 ///
 /// Expected behavior:
 /// - the tree carries a skill, which quotes commands;
-/// - no quoted command is refused for a reason that says it was misread.
+/// - no quoted command is refused for a reason that says it was misread, and no `describe` that
+///   holds no word in angle brackets is refused `unknown_name`.
 #[test]
 fn every_command_a_skill_quotes_is_read_by_the_program() {
-    let tree = munus_cli::tree().unwrap();
+    let program = munus_cli::tree().unwrap();
+    let tree = census_tree().unwrap().carrying(program.skills().to_vec());
+    let place = Place::new("skills").unwrap();
     assert_ne!(tree.skills().len(), 0);
 
     let mut misreads = Vec::new();
     for skill in tree.skills() {
         let lines = quoted(skill.text());
         assert!(!lines.is_empty(), "{} quotes no command", skill.name());
-        misreads.extend(lines.iter().filter_map(|line| misread(&tree, line)));
+        misreads.extend((lines.iter()).filter_map(|line| misread(&tree, line, place.root())));
     }
 
     assert_eq!(misreads, Vec::<String>::new());
