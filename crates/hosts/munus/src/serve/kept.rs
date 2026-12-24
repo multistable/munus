@@ -19,7 +19,7 @@ mod disk;
 
 use std::fs::File as Opened;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cli::serve::Storage;
@@ -208,13 +208,25 @@ fn unwritten(failure: &io::Error) -> Error {
     })
 }
 
-/// Makes a new ledger in `directory`, on `hands`, through `disk`: as [`DRAFT`], what a draft cut
-/// short left removed first, then moved to [`LEDGER`] once whole, and the directory flushed.
+/// Makes a new ledger in `directory`, on `hands`, through `disk`: as [`DRAFT`] ([`draft_made`]),
+/// then moved to [`LEDGER`] once whole, and the directory flushed ([`placed`]).
 ///
 /// # Errors
 ///
 /// As [`directory`] fails.
 pub fn drafted(disk: &impl Disk, directory: &Path, hands: &Hands) -> Result<(), Error> {
+    draft_made(disk, directory, hands)?;
+    placed(disk, directory)
+}
+
+/// Makes a new ledger in `directory`, on `hands`, through `disk`, at [`DRAFT`] and no further,
+/// what a draft cut short left removed first: no start reads a draft, and the next draft, a
+/// start's or a restore's, removes it. Returns the draft's path.
+///
+/// # Errors
+///
+/// As [`directory`] fails.
+pub fn draft_made(disk: &impl Disk, directory: &Path, hands: &Hands) -> Result<PathBuf, Error> {
     let draft = directory.join(DRAFT);
     for ending in [""].into_iter().chain(BESIDE) {
         let left = directory.join(format!("{DRAFT}{ending}"));
@@ -223,6 +235,26 @@ pub fn drafted(disk: &impl Disk, directory: &Path, hands: &Hands) -> Result<(), 
         }
     }
     disk.ledger_made(&draft, hands).map_err(named)?;
+    Ok(draft)
+}
+
+/// Moves the whole draft in `directory` to [`LEDGER`] through `disk`, in one rename, and has the
+/// directory flushed, so that the rename outlasts a crash: until it, no ledger stands there, and
+/// after it, the draft whole. Every handle on the draft is closed first, so its log is folded
+/// into its file; a log still beside it is refused, as a move without it would lose what it holds.
+///
+/// # Errors
+///
+/// [`Unstarted::Full`] where the system said the volume or the quota has no room, and otherwise
+/// [`Unstarted::Unopened`].
+pub fn placed(disk: &impl Disk, directory: &Path) -> Result<(), Error> {
+    let draft = directory.join(DRAFT);
+    if disk
+        .holds(&directory.join(format!("{DRAFT}-wal")))
+        .map_err(unopened)?
+    {
+        return Err(unopened(()));
+    }
     disk.moved(&draft, &directory.join(LEDGER))
         .map_err(|failure| unwritten(&failure))?;
     disk.flushed(directory)

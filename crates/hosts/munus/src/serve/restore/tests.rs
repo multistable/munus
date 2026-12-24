@@ -4,6 +4,7 @@
 //! refusals of the plan, each provoked.
 
 mod refused;
+mod unledgered;
 mod volume;
 
 use std::collections::BTreeMap;
@@ -15,7 +16,7 @@ use kernel::shape::ledger::{Generation, Name, Revision, Space};
 use kernel::shape::parties::Principal;
 use machine::{Acted, Machine, Setting};
 use serde_json::{Map, Value, json};
-use store::{Advance, Anchor, Count, Era, Operator, Sink};
+use store::{Advance, Anchor, By, Count, Era, Ledger as _, Operator, Sink};
 use store_embedded::Embedded;
 use tokio::runtime::Runtime;
 use wire::{Act, Text};
@@ -102,6 +103,14 @@ impl Started {
             .as_str()
             .strip_prefix("task-")?;
         task.parse().ok()
+    }
+
+    /// Returns the generation and the revision of the head of the space `dev`.
+    fn head(&self) -> (u64, u64) {
+        let dev = Space(Name("dev".to_owned()));
+        let read = self.machine.store().read(&dev, By::Facts(Vec::new()));
+        let head = self.runtime.block_on(read).unwrap().head;
+        (head.generation.0, head.revision.0)
     }
 
     /// Has `who` take their seat again, under an id of its own: what an agent does after a
@@ -268,6 +277,9 @@ fn beside(word: &str, name: &str, revision: u64, counts: &[Count]) -> Served {
 /// What the next start on a directory did after an apply was killed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Next {
+    /// It served the directory as a new one, its space holding no entry: what a start does where
+    /// neither a ledger nor an anchor stands, before an apply as after one killed before its move.
+    Fresh,
     /// It served past every id and revision the copy holds: an agent's take and send landed, the
     /// send opening a task past the copy's.
     Serves,
@@ -285,6 +297,7 @@ enum Next {
 fn next(served: &Served) -> Next {
     let (data, tasks) = (&served.data, served.tasks);
     match started(&served.volume, data) {
+        Ok(start) if start.head() == (0, 0) => Next::Fresh,
         Ok(start) => {
             assert!(start.taken("ana", 9), "{}", data.display());
             let task = start.sent(9);
@@ -302,20 +315,40 @@ fn next(served: &Served) -> Next {
     }
 }
 
-/// Runs the apply of `served`'s copy in its directory to the end of its step `last`, 4, 5 or 6,
-/// as a kill just after it leaves it.
-fn killed(served: &Served, last: u8) {
+/// The step of an apply a kill follows, in the apply's order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Kill {
+    /// The draft of a ledger made, where none stood.
+    Drafted,
+    /// The counts and revisions issued raised, where the anchor holds anything: the step 4.
+    Raised,
+    /// The port's restore landed, in the draft where there is one: the step 5.
+    Restored,
+    /// The draft moved into place, where there is one.
+    Placed,
+    /// The anchor made where none stood and every value raised, the apply's end: the step 6.
+    Whole,
+}
+
+/// Runs the apply of `served`'s copy in its directory to the end of the step `last`, as a kill
+/// just after it leaves it.
+fn killed(served: &Served, last: Kill) {
     let (volume, data, copy) = (&served.volume, &served.data, &served.copy[..]);
     let runtime = runtime();
     let lock = super::locked(volume, &data.join(FILE)).unwrap();
     runtime.block_on(async {
         let plan = Read::of(volume, data, copy).await.unwrap();
         let mut applying = Applying::drafted(volume, data, plan).unwrap();
-        applying.raised_before().await.unwrap();
-        if last >= 5 {
+        if last >= Kill::Raised {
+            applying.raised_before().await.unwrap();
+        }
+        if last >= Kill::Restored {
             applying.restored(copy).await.unwrap();
         }
-        if last >= 6 {
+        if last >= Kill::Placed {
+            applying.placed().unwrap();
+        }
+        if last == Kill::Whole {
             applying.anchored().await.unwrap();
         }
     });
@@ -358,8 +391,8 @@ fn each_kill_of_an_apply_leaves_a_place_no_start_serves_wrongly() {
     let mut found = Vec::new();
     for name in ANCHORS {
         let mut row = Vec::new();
-        for last in [4, 5, 6] {
-            let served = beside(&format!("kills {name} {last}"), name, revision, &counts);
+        for last in [Kill::Raised, Kill::Placed, Kill::Whole] {
+            let served = beside(&format!("kills {name} {last:?}"), name, revision, &counts);
             killed(&served, last);
             row.push(next(&served));
         }

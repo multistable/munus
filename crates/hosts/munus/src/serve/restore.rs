@@ -205,12 +205,16 @@ async fn applied<D: Disk>(
     let mut applying = Applying::drafted(disk, directory, plan)?;
     applying.raised_before().await?;
     applying.restored(copy).await?;
+    applying.placed()?;
     applying.anchored().await
 }
 
-/// An apply between its steps, each of which a kill may follow: a ledger drafted where none
-/// stood; the counts and revisions issued raised where the anchor holds anything; the port's
-/// restore; the anchor made where none stood, and every value still below the copy's raised.
+/// An apply between its steps, each of which a kill may follow: a draft of a ledger made beside
+/// where none stood; the counts and revisions issued raised where the anchor holds anything; the
+/// port's restore, into the draft where there is one; the draft moved into place; the anchor made
+/// where none stood, and every value still below the copy's raised. Until the move no ledger
+/// stands, so a kill before it leaves the directory as the plan found it, but for the anchor's
+/// numbers raised and a draft that the next draft removes.
 struct Applying<'a, D: Disk> {
     /// What it makes and opens the data directory's files through.
     disk: &'a D,
@@ -218,6 +222,9 @@ struct Applying<'a, D: Disk> {
     directory: &'a Path,
     /// The store, until the port's restore.
     store: Option<Embedded<Hands>>,
+    /// Whether the store is a draft, which the port's restore lands in before it is moved into
+    /// place.
+    drafting: bool,
     /// The anchor, where it stood.
     anchor: Option<D::Anchor>,
     /// What the copy needs of the anchor.
@@ -229,24 +236,26 @@ struct Applying<'a, D: Disk> {
 }
 
 impl<'a, D: Disk> Applying<'a, D> {
-    /// Takes the store and the anchor `plan` read, a ledger drafted in `directory` where none
-    /// stands, through `disk`.
+    /// Takes the store and the anchor `plan` read, or, where no ledger stands, a draft of one made
+    /// in `directory` beside it, through `disk`.
     ///
     /// # Errors
     ///
-    /// [`Unrestored::Full`] or [`Unrestored::Unwritten`] where the ledger cannot be drafted, and as
-    /// [`standing`] fails.
+    /// [`Unrestored::Full`] or [`Unrestored::Unwritten`] where the draft cannot be made, and as
+    /// [`open_at`] fails.
     fn drafted(disk: &'a D, directory: &'a Path, plan: Read<D::Anchor>) -> Result<Self, Error> {
-        let store = if let Some((store, _)) = plan.store {
-            store
+        let (store, drafting) = if let Some((store, _)) = plan.store {
+            (store, false)
         } else {
-            kept::drafted(disk, directory, &Hands::System).map_err(|error| written(&error))?;
-            standing(disk, directory)?.ok_or(unrestored(Unrestored::Unwritten))?
+            let draft = kept::draft_made(disk, directory, &Hands::System);
+            let draft = draft.map_err(|error| written(&error))?;
+            (open_at(disk, &draft)?, true)
         };
         Ok(Self {
             disk,
             directory,
             store: Some(store),
+            drafting,
             anchor: plan.anchor.map(|(anchor, _)| anchor),
             needs: plan.needs,
             restored: None,
@@ -295,6 +304,19 @@ impl<'a, D: Disk> Applying<'a, D> {
         Ok(())
     }
 
+    /// Moves the draft the port's restore landed in to the ledger's place, where there is one: in
+    /// one rename once every handle on it is closed, and the directory flushed (`kept::placed`).
+    ///
+    /// # Errors
+    ///
+    /// [`Unrestored::Full`] or [`Unrestored::Unwritten`] where the move or the flush fails.
+    fn placed(&self) -> Result<(), Error> {
+        if self.drafting {
+            kept::placed(self.disk, self.directory).map_err(|error| written(&error))?;
+        }
+        Ok(())
+    }
+
     /// Makes the anchor where none stood, then raises every value it holds less of than the copy
     /// needs, the generations among them, and returns what the apply did.
     ///
@@ -330,18 +352,26 @@ impl<'a, D: Disk> Applying<'a, D> {
 fn standing<D: Disk>(disk: &D, directory: &Path) -> Result<Option<Embedded<Hands>>, Error> {
     let ledger = directory.join(LEDGER);
     match disk.holds(&ledger) {
-        Ok(false) => return Ok(None),
-        Ok(true) => {}
-        Err(_) => return Err(unrestored(Unrestored::Unreadable)),
+        Ok(false) => Ok(None),
+        Ok(true) => open_at(disk, &ledger).map(Some),
+        Err(_) => Err(unrestored(Unrestored::Unreadable)),
     }
-    let place = disk.ledger_standing(&ledger, Hands::System);
+}
+
+/// Returns a handle on the store on the file at `path`, opened as it stands.
+///
+/// # Errors
+///
+/// As [`standing`] fails.
+fn open_at<D: Disk>(disk: &D, path: &Path) -> Result<Embedded<Hands>, Error> {
+    let place = disk.ledger_standing(path, Hands::System);
     let place = place.map_err(|unopened| match unopened {
         Unopened::Version => unrestored(Unrestored::Behind),
         Unopened::Ahead(ahead) => Error::Ahead(ahead),
         Unopened::Full => unrestored(Unrestored::Full),
         Unopened::Other => unrestored(Unrestored::Unreadable),
     })?;
-    place.open().map(Some).map_err(|error| read(&error))
+    place.open().map_err(|error| read(&error))
 }
 
 /// Returns the store's era.
