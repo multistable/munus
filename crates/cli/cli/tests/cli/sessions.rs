@@ -9,6 +9,7 @@
 mod acts;
 mod attends;
 mod cards;
+mod doctor;
 mod file;
 mod guards;
 mod plane;
@@ -32,7 +33,7 @@ use serde_json::Value;
 use wire::{Act, ActName, MadeAs, Text};
 
 use plane::Shared;
-pub use plane::{Answering, CARD, DOOR, HOLD};
+pub use plane::{Answering, CARD, DOOR, HOLD, RELEASE};
 
 /// The token kept in a test world's data directory, which no line may ever carry.
 pub const TOKEN: &str = "dev_c0ffeec0ffeec0ffeec0ffeec0ffee00";
@@ -167,7 +168,7 @@ impl Place {
         }
     }
 
-    /// Returns the world of this place, `MUNUS_STATE_DIR` and `MUNUS_KEY` set, and `MUNUS_TOKEN`
+    /// Returns the world of this place, of [`RELEASE`], `MUNUS_STATE_DIR` and `MUNUS_KEY` set, and `MUNUS_TOKEN`
     /// to a text the run makes, so that a line reaching a served munus has a credential, which
     /// calls `reading` with the name of each variable it reads.
     pub fn world_with(&self, reading: impl Fn(&str) + Send + Sync + 'static) -> World {
@@ -187,9 +188,10 @@ impl Place {
             SystemRandom,
             Shared(Arc::clone(&self.plane)),
         )
+        .releasing(RELEASE)
     }
 
-    /// Returns the world of this place, with `variables` set beside `MUNUS_STATE_DIR` and
+    /// Returns the world of this place, of [`RELEASE`], with `variables` set beside `MUNUS_STATE_DIR` and
     /// `MUNUS_KEY`, which a variable of `variables` given `None` leaves unset.
     pub fn world(&self, variables: &[(&str, Option<&str>)]) -> World {
         self.world_from(self.root(), variables)
@@ -215,6 +217,7 @@ impl Place {
             SystemRandom,
             Shared(Arc::clone(&self.plane)),
         )
+        .releasing(RELEASE)
     }
 
     /// Returns the program's tree in this place's world, with `variables` set.

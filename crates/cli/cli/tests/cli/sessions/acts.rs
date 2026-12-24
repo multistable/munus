@@ -287,6 +287,14 @@ impl Plane for Held {
     ) -> Result<wire::Waited, Unanswered> {
         Err(Unanswered::Unreached)
     }
+
+    fn ready(&self, _: &Call<'_>) -> Result<(), Unanswered> {
+        Err(Unanswered::Unreached)
+    }
+
+    fn health(&self, _: &Call<'_>) -> Result<wire::Health, Unanswered> {
+        Err(Unanswered::Unreached)
+    }
 }
 
 /// A clock whose limit passes once the plane has been given an act.

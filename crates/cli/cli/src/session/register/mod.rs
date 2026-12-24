@@ -16,7 +16,7 @@ pub mod front;
 mod options;
 mod stranded;
 
-pub(crate) use options::{owning, reaching};
+pub(crate) use options::reaching;
 
 use std::num::NonZeroU32;
 use std::path::{Path as FilePath, PathBuf};
@@ -200,7 +200,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// # Errors
 ///
 /// [`Stopped::Refused`] with `invalid_setting` where the profile is not understood.
-fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
+pub(super) fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
     if let Some(space) = args.get("space").and_then(Value::as_str) {
         return Ok(space.to_owned());
     }

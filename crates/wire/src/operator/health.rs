@@ -160,9 +160,10 @@ impl HealthDoors {
     }
 }
 
-/// A live registration's door that reads `unreached`: its registration, and the seat it is a registration of,
-/// `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a registration of a prefix, the
-/// seat its prefix names; absent for one of a range or of a whole role, which name no seat.
+/// A live registration's door that reads `unreached`: its registration, and the seat it is a
+/// registration of, `<role>/<key>`, whose head was told so (§4.6; §8.4, rule 8); for a
+/// registration of a prefix, the seat its prefix names; absent for one of a range or of a whole
+/// role, which name no seat.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct HealthDoor {

@@ -13,6 +13,7 @@ const RELEASE: &str = env!("CARGO_PKG_VERSION");
 
 fn main() -> ExitCode {
     cli::main(
+        RELEASE,
         std::env::args_os().skip(1),
         |name| std::env::var_os(name),
         &cli::SystemClock,
