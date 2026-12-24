@@ -18,11 +18,11 @@ mod file;
 mod kept;
 mod key;
 mod made;
+mod owner;
 mod pull;
 mod reads;
 mod record;
 mod register;
-mod rule;
 mod show;
 
 pub(crate) use acts::commands as acts;
@@ -32,18 +32,20 @@ pub(crate) use attend::command as attend;
 pub use file::{Change, NAMED_MAX, Reach, STATE_DIR, Session, Sessions, holds, state_directory};
 pub use kept::{Kept, says};
 pub use key::{KEY, KEY_LONGEST, Key, Origin, SESSION, key, own, worktree};
+pub(crate) use owner::doctor::command as doctor;
+pub(crate) use owner::rule::command as rule;
 pub(crate) use pull::command as pull;
 pub(crate) use reads::commands as reads;
 pub(crate) use register::command as register;
-pub(crate) use register::doctor::command as doctor;
 pub use register::front;
 pub(crate) use register::{
     ROLE, UNPROVOKED as UNPROVOKED_TAKE, incarnation, reaching, registered, seated,
 };
-pub(crate) use rule::command as rule;
 pub(crate) use show::command as show;
 
 use wire::{NextAction, Outcome, Reason, Refusal, Text};
+
+use self::owner::rule;
 
 use crate::bound::ARGUMENT;
 use crate::{Error, Ran, shell};

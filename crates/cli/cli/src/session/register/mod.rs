@@ -10,15 +10,13 @@
 //! replica's does not, and the acts an earlier session at the key left unsure, kept for the next start to settle. A
 //! second start at the same key so repoints the seat to itself. The take's retry is kept before
 //! its first attempt, as every act's is ([`super::act`]). Beside it, `front`, which takes a seat as
-//! it does for a runtime that fronts an agent of another protocol; and `doctor`, which reaches a
-//! server as the space's owner does, as [`Reached`] finds it, and checks the space.
+//! it does for a runtime that fronts an agent of another protocol.
 
-pub(super) mod doctor;
 pub mod front;
 mod options;
 mod stranded;
 
-pub(crate) use options::{owning, reaching};
+pub(crate) use options::reaching;
 
 use std::num::NonZeroU32;
 use std::path::{Path as FilePath, PathBuf};
@@ -202,7 +200,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// # Errors
 ///
 /// [`Stopped::Refused`] with `invalid_setting` where the profile is not understood.
-fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
+pub(super) fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
     if let Some(space) = args.get("space").and_then(Value::as_str) {
         return Ok(space.to_owned());
     }
