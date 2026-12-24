@@ -86,11 +86,7 @@ pub fn page() -> String {
     for setting in &SETTINGS {
         let shown =
             |text: Option<&str>| text.map_or_else(|| "none".to_owned(), |text| format!("`{text}`"));
-        let option = match setting.line {
-            Line::None => "none".to_owned(),
-            Line::Takes(option) => format!("`--{option}`"),
-            Line::Implied(option, value) => format!("`--{option}` gives `{value}`"),
-        };
+        let option = option(setting.line, "`").unwrap_or_else(|| "none".to_owned());
         let _ = writeln!(
             page,
             "| `{}` | {} | {} | {} | `{}` | {option} | {} |",
@@ -126,11 +122,7 @@ pub fn described() -> Result<Vec<SettingEntry>, Error> {
     let text = |text: Option<&str>| text.map(Text::new).transpose();
     let mut entries = Vec::new();
     for setting in &SETTINGS {
-        let option = match setting.line {
-            Line::None => None,
-            Line::Takes(option) => Some(format!("--{option}")),
-            Line::Implied(option, value) => Some(format!("--{option}, which gives it `{value}`")),
-        };
+        let option = option(setting.line, "");
         let entry = SettingEntry::new(
             Text::new(setting.path)?,
             Text::new(&setting.kind.takes())?,
@@ -142,6 +134,18 @@ pub fn described() -> Result<Vec<SettingEntry>, Error> {
         entries.push(entry);
     }
     Ok(entries)
+}
+
+/// Returns the option of the line that sets a setting, its flag written between two `mark`s, and,
+/// where it gives the setting a value of its own, that value, as the page's `` `--data` gives
+/// `directory` ``; none where no option sets it. The page and each setting's entry say it in these
+/// words alone, the entry with no mark round the flag.
+fn option(line: Line, mark: &str) -> Option<String> {
+    match line {
+        Line::None => None,
+        Line::Takes(option) => Some(format!("{mark}--{option}{mark}")),
+        Line::Implied(option, value) => Some(format!("{mark}--{option}{mark} gives `{value}`")),
+    }
 }
 
 /// What the page says before its table.

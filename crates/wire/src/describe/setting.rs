@@ -47,7 +47,7 @@ pub struct SettingEntry {
     production: Option<Text>,
     /// The variable of the process that sets it.
     variable: Text,
-    /// The option of `munus serve` that sets it, and what that option gives where it gives the setting a value of its own. Absent where no option sets it.
+    /// The option of `munus serve` that sets it, and, where that option gives the setting a value of its own, that value. Absent where no option sets it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Text")]
     option: Option<Text>,

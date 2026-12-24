@@ -426,7 +426,7 @@ fn each_setting_s_entry_is_its_row_of_the_table() {
         json!({
             "name": "store.kind", "takes": row("store.kind").kind.takes(),
             "meaning": row("store.kind").about, "default": "memory",
-            "variable": "MUNUS_STORE_KIND", "option": "--data, which gives it `directory`"
+            "variable": "MUNUS_STORE_KIND", "option": "--data gives `directory`"
         })
     );
     assert_eq!(
