@@ -350,7 +350,7 @@
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "How deep a chain of sends may go, by the parent of each send: a task's depth is its parent's and one more, and a send whose task would be deeper than the line is refused (§6.7); its value is a count, as `20`."
+                  "description": "How deep a chain of sends may go, by the parent of each send: a task's depth is its parent's and one more, and a send whose task would be deeper than the line is refused (§6.7); its value is a count, as `20`, by default `4`."
                 },
                 {
                   "type": "integer",
@@ -358,34 +358,34 @@
                   "maximum": 999999999
                 }
               ],
-              "description": "How deep a chain of sends may go, by the parent of each send: a task's depth is its parent's and one more, and a send whose task would be deeper than the line is refused (§6.7); its value is a count, as `20`."
+              "description": "How deep a chain of sends may go, by the parent of each send: a task's depth is its parent's and one more, and a send whose task would be deeper than the line is refused (§6.7); its value is a count, as `20`, by default `4`."
             },
             "repeats": {
               "type": "string",
               "pattern": "^[1-9][0-9]{0,8}[smhd]$",
-              "description": "The window of a message that says the same about the same thing as one sent within it, from the same seat to the same address, while that one is still unattended: past it the send is refused (§6.7); its value is a length, as `24h`."
+              "description": "The window within which a message is refused that says the same about the same thing as one sent from the same seat to the same address, while that one is still unattended (§6.7); its value is a length, as `24h`, by default `24h`."
             },
             "rate": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
-              "description": "The messages one principal says, by default 30 an hour: each act that leaves a message but an `answer`, once for each party it reaches; past the line the act is refused (§6.7); its value is a count in a window, as `20/24h`."
+              "description": "The messages one principal says in the line's window, one of two lines on that count beside `burst`: each act that leaves a message but an `answer`, once for each party it reaches; past the line the act is refused (§6.7); its value is a count in a window, as `20/24h`, by default `30/1h`."
             },
             "burst": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
-              "description": "The messages one principal says, by default 10 a minute: each act that leaves a message but an `answer`, once for each party it reaches; past the line the act is refused (§6.7); its value is a count in a window, as `20/24h`."
+              "description": "The messages one principal says in the line's window, one of two lines on that count beside `rate`: each act that leaves a message but an `answer`, once for each party it reaches; past the line the act is refused (§6.7); its value is a count in a window, as `20/24h`, by default `10/1m`."
             },
             "limit for a pair": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}[smhd]$",
-              "description": "The exchanges between two parties, the seat an act is made as and the party it is sent to, in either direction; an answer never counts, and past the line a send is refused (§6.7); its value is a count in a window, as `20/24h`."
+              "description": "The exchanges between two parties, the seat an act is made as and the party it is sent to, in either direction; an answer never counts, and past the line a send is refused (§6.7); its value is a count in a window, as `20/24h`, by default `20/24h`."
             },
             "unattended": {
               "anyOf": [
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "How many tasks one address may have unattended, counting each task that a send opens there; past it, or a principal's share of it, a new task is `gated` (§6.7); its value is a count, as `20`."
+                  "description": "How many tasks one address may have unattended, counting each task that a send opens there; past it, or a principal's share of it, a new task is `gated` (§6.7); its value is a count, as `20`, by default `20`."
                 },
                 {
                   "type": "integer",
@@ -393,14 +393,14 @@
                   "maximum": 999999999
                 }
               ],
-              "description": "How many tasks one address may have unattended, counting each task that a send opens there; past it, or a principal's share of it, a new task is `gated` (§6.7); its value is a count, as `20`."
+              "description": "How many tasks one address may have unattended, counting each task that a send opens there; past it, or a principal's share of it, a new task is `gated` (§6.7); its value is a count, as `20`, by default `20`."
             },
             "gated": {
               "anyOf": [
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "How many tasks one address may have gated, counting each task that a send opens there; past it, or a principal's share of it, the send is refused whole (§6.7); its value is a count, as `20`."
+                  "description": "How many tasks one address may have gated, counting each task that a send opens there; past it, or a principal's share of it, the send is refused whole (§6.7); its value is a count, as `20`, by default `100`."
                 },
                 {
                   "type": "integer",
@@ -408,19 +408,19 @@
                   "maximum": 999999999
                 }
               ],
-              "description": "How many tasks one address may have gated, counting each task that a send opens there; past it, or a principal's share of it, the send is refused whole (§6.7); its value is a count, as `20`."
+              "description": "How many tasks one address may have gated, counting each task that a send opens there; past it, or a principal's share of it, the send is refused whole (§6.7); its value is a count, as `20`, by default `100`."
             },
             "share": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$",
-              "description": "A principal's share of each cap of open tasks: the part of it that its sends may fill (§6.7); its value is a share, as `1/2`."
+              "description": "A principal's share of each cap of open tasks: the part of it that its sends may fill (§6.7); its value is a share, as `1/2`, by default `1/2`."
             },
             "selections": {
               "anyOf": [
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "How many seats one selection may name; past it the send is refused whole (§6.7); its value is a count, as `20`."
+                  "description": "How many seats one selection may name; past it the send is refused whole (§6.7); its value is a count, as `20`, by default `10000`."
                 },
                 {
                   "type": "integer",
@@ -428,14 +428,14 @@
                   "maximum": 999999999
                 }
               ],
-              "description": "How many seats one selection may name; past it the send is refused whole (§6.7); its value is a count, as `20`."
+              "description": "How many seats one selection may name; past it the send is refused whole (§6.7); its value is a count, as `20`, by default `10000`."
             },
             "wakes": {
               "anyOf": [
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "How often a sleeping agent is started, counted over the 24 hours before the decision (§6.7); its value is a count, as `20`."
+                  "description": "How often a sleeping agent is started, counted over the 24 hours before the decision (§6.7); its value is a count, as `20`, by default `12`."
                 },
                 {
                   "type": "integer",
@@ -443,17 +443,17 @@
                   "maximum": 999999999
                 }
               ],
-              "description": "How often a sleeping agent is started, counted over the 24 hours before the decision (§6.7); its value is a count, as `20`."
+              "description": "How often a sleeping agent is started, counted over the 24 hours before the decision (§6.7); its value is a count, as `20`, by default `12`."
             },
             "fold": {
               "type": "string",
               "pattern": "^[1-9][0-9]{0,8}[smhd]$",
-              "description": "How close together arrivals fold into one wake: a wake asked less than the fold after one granted at that address is `folded` into it (§6.7); its value is a length, as `24h`."
+              "description": "How close together arrivals fold into one wake: a wake asked less than the fold after one granted at that address is `folded` into it (§6.7); its value is a length, as `24h`, by default `15m`."
             },
             "wakes share": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]{0,8})/[1-9][0-9]{0,8}$",
-              "description": "A principal's share of the wakes, counted as its send was (§6.7); its value is a share, as `1/2`."
+              "description": "A principal's share of the wakes, counted as its send was (§6.7); its value is a share, as `1/2`, by default `1/2`."
             }
           },
           "additionalProperties": false,
