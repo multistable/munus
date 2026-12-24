@@ -88,19 +88,15 @@ const DROPPED: Series = Series {
 pub(crate) fn page(metrics: &Metrics, dropped: u64) -> String {
     let health = &metrics.health;
     let at = health.at.get();
-    let waiting = health.waiting.as_ref();
+    let (waited, span) = waiting(at, health.waiting.as_ref());
     let mut page = Vec::new();
-    gauge(
-        &mut page,
-        &WAITING,
-        waiting.map_or(0, |task| waited(at, task)),
-    );
-    gauge(&mut page, &DEADLINE, waiting.map_or(Span::Seconds(0), span));
+    sampled(&mut page, &WAITING, waited);
+    sampled(&mut page, &DEADLINE, span);
     let overdue =
         (health.courier.oldest_due.as_ref()).map_or(0, |due| at.saturating_sub(due.get()));
-    gauge(&mut page, &OVERDUE, overdue);
+    sampled(&mut page, &OVERDUE, overdue);
     let shown = u64::try_from(health.doors.unreached.len()).unwrap_or(u64::MAX);
-    gauge(
+    sampled(
         &mut page,
         &UNREACHED,
         shown.saturating_add(health.doors.more.get()),
@@ -109,7 +105,7 @@ pub(crate) fn page(metrics: &Metrics, dropped: u64) -> String {
     for (reason, count) in metrics.refusals.iter().flatten() {
         page.push(format!("{}{{reason=\"{reason}\"}} {count}", REFUSALS.name));
     }
-    gauge(&mut page, &DROPPED, dropped);
+    sampled(&mut page, &DROPPED, dropped);
     page.push(String::new());
     page.join("\n")
 }
@@ -134,27 +130,24 @@ impl fmt::Display for Span {
     }
 }
 
-/// Returns when `task` was opened; 0 where it says no opening, which no task the health read
-/// shows does.
-fn opened(task: &TaskSeen) -> u64 {
-    (task.opened_at.as_ref()).map_or(0, wire::Natural::get)
-}
-
-/// Returns how long `task` has waited at `at`, from its opening.
-fn waited(at: u64, task: &TaskSeen) -> u64 {
-    at.saturating_sub(opened(task))
-}
-
-/// Returns the span from `task`'s opening to its deadline: unbounded where it has none.
-fn span(task: &TaskSeen) -> Span {
-    match &task.deadline {
-        Some(deadline) => Span::Seconds(deadline.get().saturating_sub(opened(task))),
-        None => Span::Unbounded,
+/// Returns how long the task that has waited longest, `task`, has waited at `at`, and the span
+/// from its opening to its deadline, judged on the two fields `munus doctor` judges `waiting` by:
+/// 0 and 0 where none waits or it states no opening, as the check then never fails; its wait and
+/// an unbounded span where it states no deadline; its wait and the seconds between where it states
+/// both.
+fn waiting(at: u64, task: Option<&TaskSeen>) -> (u64, Span) {
+    match task.map(|task| (&task.opened_at, &task.deadline)) {
+        None | Some((None, _)) => (0, Span::Seconds(0)),
+        Some((Some(opened), None)) => (at.saturating_sub(opened.get()), Span::Unbounded),
+        Some((Some(opened), Some(deadline))) => (
+            at.saturating_sub(opened.get()),
+            Span::Seconds(deadline.get().saturating_sub(opened.get())),
+        ),
     }
 }
 
 /// Writes `series`' `HELP` and `TYPE` lines, then its one sample, `value`, each a line of `page`.
-fn gauge(page: &mut Vec<String>, series: &Series, value: impl fmt::Display) {
+fn sampled(page: &mut Vec<String>, series: &Series, value: impl fmt::Display) {
     head(page, series);
     page.push(format!("{} {value}", series.name));
 }
