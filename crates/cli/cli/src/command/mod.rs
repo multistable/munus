@@ -2,7 +2,7 @@
 //! The command tree: each leaf as its description declares it, with how its words become arguments and how it runs.
 
 use serde_json::{Map, Value};
-use wire::{Leaf, LeafError, NextAction, Outcome, Reason, Refusal, Text};
+use wire::{Leaf, LeafError, NextAction, Outcome, Reason, Refusal, SettingEntry, Text};
 
 use crate::Error;
 
@@ -313,17 +313,21 @@ impl Command {
 pub struct Tree {
     commands: Vec<Command>,
     world: World,
+    settings: Vec<SettingEntry>,
 }
 
 impl Tree {
-    /// Returns the tree of `commands`, in the order `describe` lists them.
+    /// Returns the tree of `commands`, in the order `describe` lists them. It describes no
+    /// setting: [`Tree::describing`] adds them.
     ///
     /// # Examples
     ///
     /// ```
     /// let tree = munus_cli::tree()?;
-    /// let again = munus_cli::Tree::new(tree.commands().to_vec());
+    /// let again = munus_cli::Tree::new(tree.commands().to_vec())
+    ///     .describing(tree.settings().to_vec());
     /// assert_eq!(again.commands().len(), 27);
+    /// assert_eq!(again.settings(), tree.settings());
     /// # Ok::<(), munus_cli::Error>(())
     /// ```
     #[must_use]
@@ -331,7 +335,8 @@ impl Tree {
         Self::in_world(commands, World::none())
     }
 
-    /// Returns the tree of `commands` whose leaves run in `world`.
+    /// Returns the tree of `commands` whose leaves run in `world`. It describes no setting:
+    /// [`Tree::describing`] adds them.
     ///
     /// # Examples
     ///
@@ -344,7 +349,43 @@ impl Tree {
     /// ```
     #[must_use]
     pub const fn in_world(commands: Vec<Command>, world: World) -> Self {
-        Self { commands, world }
+        Self {
+            commands,
+            world,
+            settings: Vec::new(),
+        }
+    }
+
+    /// Returns the tree that describes `settings`, each a setting its leaves read, beside its
+    /// leaves: what `describe setting <key>` answers.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use wire::{SettingEntry, Text};
+    ///
+    /// let port = SettingEntry::new(Text::new("listen.port")?, Text::new("an integer")?, Text::new("The port.")?, Text::new("MUNUS_LISTEN_PORT")?);
+    /// let tree = munus_cli::Tree::new(Vec::new()).describing(vec![port]);
+    /// assert_eq!(tree.settings()[0].name(), "listen.port");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn describing(self, settings: Vec<SettingEntry>) -> Self {
+        Self { settings, ..self }
+    }
+
+    /// Returns each setting the tree describes, in its table's order: none for a tree that
+    /// describes none.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(munus_cli::tree()?.settings().iter().any(|setting| setting.name() == "listen.port"));
+    /// # Ok::<(), munus_cli::Error>(())
+    /// ```
+    #[must_use]
+    pub fn settings(&self) -> &[SettingEntry] {
+        &self.settings
     }
 
     /// Returns the world the tree's leaves run in.

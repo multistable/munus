@@ -96,7 +96,8 @@ fn shell(tree: &Tree) -> Result<(Place, Tree), crate::sessions::Failed> {
         ("MUNUS_KEY", Some(ELSEWHERE)),
         ("MUNUS_TOKEN", Some("census-shell")),
     ]);
-    let shell = Tree::in_world(tree.commands().to_vec(), world);
+    let shell =
+        Tree::in_world(tree.commands().to_vec(), world).describing(tree.settings().to_vec());
     Ok((place, shell))
 }
 

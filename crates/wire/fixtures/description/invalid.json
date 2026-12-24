@@ -233,5 +233,10 @@
     "example": "{\"event\":{\"name\":\"log.dropped\",\"level\":1,\"meaning\":\"m\",\"fields\":{}}}",
     "because": "An event's level is a word, and a number is not one.",
     "rust": "expected a member's name, not the number `1`"
+  },
+  {
+    "example": "{\"setting\":{\"name\":\"listen.port\",\"takes\":\"t\",\"meaning\":\"m\",\"default\":null,\"variable\":\"MUNUS_LISTEN_PORT\"}}",
+    "because": "A setting's entry gives its default as `null`, and a field it lacks is left out.",
+    "rust": "expected a text, not `null`"
   }
 ]

@@ -5,7 +5,7 @@ args:
 result:
   leaf:
     path: describe
-    description: Describes a command of the tree, a reason, a code, a word of the specification or an event of the log.
+    description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log or a server's setting.
     template: munus describe [<key>] [<name>]
     parameters:
       type: object
@@ -19,8 +19,9 @@ result:
             - reason
             - code
             - event
+            - setting
         name:
-          description: A path of the tree, a reason, a code, a word or an event of the log; its words may be given apart.
+          description: A path of the tree, a reason, a code, a word, an event of the log or a setting; its words may be given apart.
           type: string
           minLength: 1
           maxLength: 128
@@ -78,6 +79,14 @@ result:
               required:
                 - event
               additionalProperties: false
+            -
+              type: object
+              properties:
+                setting:
+                  $ref: #/$defs/SettingEntry
+              required:
+                - setting
+              additionalProperties: false
         -
           type: object
           minProperties: 1
@@ -92,6 +101,7 @@ result:
                 - reason
                 - code
                 - event
+                - setting
       title: Description
       $schema: https://json-schema.org/draft/2020-12/schema
       $defs:
@@ -3834,12 +3844,50 @@ result:
               const: error
               description: A person must act before it works.
           description: The level of a line of a server's log: `error` where a person must act before what it tells works, `info` for everything the server goes on from by itself.
+        SettingEntry:
+          type: object
+          properties:
+            name:
+              type: string
+              minLength: 1
+              description: The setting's key, dotted, as the settings file and `munus config show` name it.
+            takes:
+              type: string
+              minLength: 1
+              description: What the setting takes, as its reference page says it.
+            meaning:
+              type: string
+              minLength: 1
+              description: What the setting says.
+            default:
+              type: string
+              minLength: 1
+              description: Its value where nothing sets it. Absent where it has none.
+            production:
+              type: string
+              minLength: 1
+              description: Its value where nothing sets it in production, where production's differs from the default. Absent where production has none of its own.
+            variable:
+              type: string
+              minLength: 1
+              description: The variable of the process that sets it.
+            option:
+              type: string
+              minLength: 1
+              description: The option of `munus serve` that sets it, and, where that option gives the setting a value of its own, that value. Absent where no option sets it.
+          required:
+            - name
+            - takes
+            - meaning
+            - variable
+          description: A setting of a server, as `describe setting <key>` gives it: its key, what it takes, what it says, its default and production's where it has them, its variable, and its option on the line where it has one.
     examples:
       - munus describe
       - munus describe describe
       - munus describe unknown_name
       - munus describe word grant
       - munus describe event act.refused
+      - munus describe setting store.data
     effect: read
     errors:
       -
@@ -3888,4 +3936,6 @@ next:
   munus describe word grant
     Run an example of `describe`
   munus describe event act.refused
+    Run an example of `describe`
+  munus describe setting store.data
     Run an example of `describe`

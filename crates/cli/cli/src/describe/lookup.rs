@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a name names: a leaf by its path, a reason, a code or a word, in that
-//! order, or the one of the kind its key names; and, when it names nothing,
+//! What a name names: the first thing it names in the order `Kind::ANSWERED`
+//! declares, or the one of the kind its key names; and, when it names nothing,
 //! the names near it, or the listing of the tree when none is.
 
 use serde_json::{Map, Value};
 use wire::{
-    Code, CodeEntry, Description, NextAction, Reason, ReasonEntry, Refusal, Section, Text, Word,
+    Code, CodeEntry, Description, NextAction, Reason, ReasonEntry, Refusal, Section, SettingEntry,
+    Text, Word,
 };
 
 use super::events;
@@ -108,7 +109,30 @@ fn described(
                     Text::new("Describe the event its meaning names")?,
                 ));
             }
+            let named = |setting: &&SettingEntry| {
+                (entry.meaning()).contains(&format!("`{}`", setting.name()))
+            };
+            for setting in tree.settings().iter().filter(named) {
+                next_actions.push(NextAction::new(
+                    Text::new(&shell::line([PATH, Kind::Setting.key(), setting.name()]))?,
+                    Text::new("Describe the setting its meaning names")?,
+                ));
+            }
             Description::Event(entry)
+        }
+        Kind::Setting => {
+            let Some(entry) = tree
+                .settings()
+                .iter()
+                .find(|setting| setting.name() == name)
+            else {
+                return Ok(None);
+            };
+            next_actions.push(NextAction::new(
+                Text::new(&shell::line(["config", "show"]))?,
+                Text::new("Show each setting's value and where it came from")?,
+            ));
+            Description::Setting(entry.clone())
         }
         Kind::Tree => return Ok(None),
     };
@@ -149,7 +173,8 @@ pub(super) fn nearest_names(
 #[cfg(test)]
 mod tests {
     use wire::{
-        Code, CodeEntry, Description, Outcome, Path, Reason, ReasonEntry, Section, Text, Word,
+        Code, CodeEntry, Description, Outcome, Path, Reason, ReasonEntry, Section, SettingEntry,
+        Text, Word,
     };
 
     use super::Kind;
@@ -167,6 +192,24 @@ mod tests {
             commands.push(Command::new(leaf, describe.resolver(), describe.runner()));
         }
         Tree::new(commands)
+    }
+
+    /// Returns the entry of the setting `name`, with a text of its own for each field it holds.
+    fn setting(name: &str) -> SettingEntry {
+        let text = |text: &str| Text::new(text).unwrap();
+        SettingEntry::new(
+            text(name),
+            text("a value"),
+            text("What it says."),
+            text("MUNUS_X"),
+        )
+    }
+
+    /// Returns the entry of `listen.port`, with its default and its option.
+    fn port() -> SettingEntry {
+        setting("listen.port")
+            .defaulting(Some(Text::new("7117").unwrap()), None)
+            .on_the_line(Some(Text::new("--port").unwrap()))
     }
 
     /// Returns what `describe` answers to `words` on `tree`: the result's one key or the refusal's reason, and the next commands.
@@ -196,9 +239,9 @@ mod tests {
 
     /// Each kind's key is the one key its description carries on the wire.
     ///
-    /// Scenario: the six kinds of what a name names, each with a description of its kind:
+    /// Scenario: the seven kinds of what a name names, each with a description of its kind:
     /// the leaf `describe`, an empty tree, the word `grant` of §12, the reason `timed_out`,
-    /// the code `usage` and the event `log.dropped`.
+    /// the code `usage`, the event `log.dropped` and the setting `listen.port`.
     ///
     /// Expected behavior:
     /// - the kinds' keys, in order, are `Description::KEYS`;
@@ -221,6 +264,7 @@ mod tests {
                 Kind::Event,
                 Description::Event(super::events::entry("log.dropped").unwrap().unwrap()),
             ),
+            (Kind::Setting, Description::Setting(port())),
         ];
         let keys: Vec<&str> = described.iter().map(|(kind, _)| kind.key()).collect();
         assert_eq!(keys, Description::KEYS);
@@ -458,6 +502,67 @@ mod tests {
                 "unknown_name".to_owned(),
                 vec!["munus describe event act.landed".to_owned()]
             )
+        );
+    }
+
+    /// A setting the tree describes is answered under its key and with none, after an event and a
+    /// word, and an event offers each setting its meaning names.
+    ///
+    /// Scenario: a tree that holds the leaf `describe` alone and describes `listen.port`,
+    /// `doors.allow`, `doors.token` and `owner`, asked for `setting listen.port`; `listen.port`
+    /// and `owner`, a word too, with no key; `setting listen.prot`, near `listen.port`; and
+    /// `event bell.refused`, whose meaning names `doors.allow` and `doors.token`; and a tree that
+    /// describes no setting, asked for `setting listen.port`.
+    ///
+    /// Expected behavior:
+    /// - `listen.port` is described as a setting, with a key and with none, and its one next action
+    ///   is `munus config show`;
+    /// - `owner` is described as the word, its one next action `munus describe setting owner`;
+    /// - `setting listen.prot` is refused `unknown_name`, its one next action
+    ///   `munus describe setting listen.port`;
+    /// - `event bell.refused` is described as an event, its next actions
+    ///   `munus describe setting doors.allow`, then `munus describe setting doors.token`;
+    /// - the tree that describes no setting refuses `setting listen.port` `unknown_name`.
+    #[test]
+    fn a_setting_is_answered_and_an_event_offers_the_settings_it_names() {
+        let bare = tree(&[]);
+        let tree = bare.clone().describing(vec![
+            port(),
+            setting("doors.allow"),
+            setting("doors.token"),
+            setting("owner"),
+        ]);
+        let shown = ("setting".to_owned(), vec!["munus config show".to_owned()]);
+
+        assert_eq!(answered(&tree, &["setting", "listen.port"]), shown);
+        assert_eq!(answered(&tree, &["listen.port"]), shown);
+        assert_eq!(
+            answered(&tree, &["owner"]),
+            (
+                "word".to_owned(),
+                vec!["munus describe setting owner".to_owned()]
+            )
+        );
+        assert_eq!(
+            answered(&tree, &["setting", "listen.prot"]),
+            (
+                "unknown_name".to_owned(),
+                vec!["munus describe setting listen.port".to_owned()]
+            )
+        );
+        assert_eq!(
+            answered(&tree, &["event", "bell.refused"]),
+            (
+                "event".to_owned(),
+                vec![
+                    "munus describe setting doors.allow".to_owned(),
+                    "munus describe setting doors.token".to_owned()
+                ]
+            )
+        );
+        assert_eq!(
+            answered(&bare, &["setting", "listen.port"]).0,
+            "unknown_name"
         );
     }
 }
