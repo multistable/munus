@@ -212,4 +212,3 @@ It checks a space as its owner, reaching the server as `munus rule` does: `--dat
 - No hooks: the program does not yet start, or follow, a session from an agent's own tool; that comes in a later release.
 - No second server beside the first: a production server keeps what it serves in a data directory or on Postgres, as [the settings](settings.md) say, and [the chart](chart.md) runs one.
 - No Windows build.
-- No `munus restore` of a store on Postgres: it restores a data directory's store alone, and a store on Postgres is refused as `not_built`.

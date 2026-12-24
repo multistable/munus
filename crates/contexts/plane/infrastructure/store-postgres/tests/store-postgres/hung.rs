@@ -6,7 +6,10 @@
 //! the next opens a fresh connection; a commit whose answer never comes is cut too, though it
 //! landed, and its retry finds it there once; and so are a keep over a value and a step resting on
 //! one, past the lock keyed by their fact. Neither keepalives nor `tcp_user_timeout` would find any
-//! of these, since the relay's host answers both.
+//! of these, since the relay's host answers both. A restore cut on either side of its commit says
+//! which (`restored`).
+
+mod restored;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};

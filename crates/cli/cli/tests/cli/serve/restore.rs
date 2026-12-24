@@ -2,10 +2,12 @@
 //! The leaf `restore`, over a composition of the test's own that plans a store as it stands and
 //! applies only where the command's check passes ([`Restores`]): the plan's digest and the apply
 //! line it offers; an apply that names that digest restores, and one that names another is
-//! refused `restore_moved`; its usage; and a store on Postgres, which this version does not
-//! restore. The program's tests restore a real store.
+//! refused `restore_moved`; its usage; and a store on Postgres (`postgres`), named by where its
+//! address says it is. The program's tests restore a real store.
 
-use std::path::Path;
+mod postgres;
+
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use munus_cli::serve::{
@@ -20,21 +22,38 @@ use crate::planted::Failed;
 use crate::sessions::{Place, census_tree};
 
 /// A composition whose store stands at the era 2, its head `dev` at generation 3 and revision 9,
-/// and whose copy's head there is at revision 7: its plan says so, and its apply restores only
-/// where the command's check passes, counting each it did and each it was asked.
+/// or, empty, at the era 0 with no head; and whose copy's head there is at revision 7: its plan
+/// says so, and its apply restores only where the command's check passes, counting each it did
+/// and each it was asked, and keeping the store on Postgres it was given for each.
 struct Restores {
     /// How many restores it was asked for, a plan or an apply.
     asked: AtomicUsize,
     /// How many applies it did.
     applied: AtomicUsize,
+    /// Whether its store is empty.
+    empty: bool,
+    /// The store on Postgres it was given for each restore, none for a data directory's.
+    given: Mutex<Vec<Option<Postgres>>>,
 }
 
 impl Restores {
-    /// Returns a composition asked nothing yet.
+    /// Returns a composition asked nothing yet, whose store holds a head.
     const fn new() -> Self {
         Self {
             asked: AtomicUsize::new(0),
             applied: AtomicUsize::new(0),
+            empty: false,
+            given: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Returns a composition asked nothing yet, whose store holds nothing.
+    const fn empty() -> Self {
+        Self {
+            asked: AtomicUsize::new(0),
+            applied: AtomicUsize::new(0),
+            empty: true,
+            given: Mutex::new(Vec::new()),
         }
     }
 }
@@ -49,21 +68,35 @@ fn head(revision: u64) -> Head {
 }
 
 impl Restoring for Restores {
-    fn restore(&self, _: &Path, _: &Path, _: &[u8], asked: Restore<'_>) -> Result<Restored, Error> {
+    fn restore(
+        &self,
+        stored: Stored<'_>,
+        _: &std::path::Path,
+        _: &[u8],
+        asked: Restore<'_>,
+    ) -> Result<Restored, Error> {
         self.asked.fetch_add(1, Ordering::SeqCst);
-        let planned = Planned {
-            store: Some(Standing {
-                era: 2,
-                heads: vec![head(9)],
-            }),
-            copy: vec![head(7)],
-            lost: vec![Lost {
+        let given = match stored {
+            Stored::Directory(_) => None,
+            Stored::Postgres(postgres) => Some(postgres.clone()),
+        };
+        self.given.lock().map_err(|_| Error::Json)?.push(given);
+        let (era, heads, lost) = if self.empty {
+            (0, Vec::new(), Vec::new())
+        } else {
+            let lost = Lost {
                 space: "dev".to_owned(),
                 entries: 2,
-            }],
+            };
+            (2, vec![head(9)], vec![lost])
+        };
+        let planned = Planned {
+            store: Some(Standing { era, heads }),
+            copy: vec![head(7)],
+            lost,
             anchored: true,
             raises: Vec::new(),
-            begins: 3,
+            begins: era + 1,
         };
         Ok(match asked {
             Restore::Plan => Restored::Planned(planned),
@@ -72,7 +105,7 @@ impl Restoring for Restores {
                 self.applied.fetch_add(1, Ordering::SeqCst);
                 Restored::Applied(PutBack {
                     store: Standing {
-                        era: 3,
+                        era: era + 1,
                         heads: vec![head(7)],
                     },
                     made: false,
@@ -300,54 +333,6 @@ fn restore_s_usage_is_refused_and_a_long_word_leaves_the_apply_line_out() -> Res
         "{planned}"
     );
     assert_eq!(RESTORES.asked.load(Ordering::SeqCst), 1);
-    Ok(())
-}
-
-/// A restore of a store on Postgres is refused `not_built` before it reads the copy or the store:
-/// this version restores a data directory's store alone.
-///
-/// Scenario: a place whose `munus.toml` names a store on Postgres in development, its data
-/// directory in the place; `munus restore --config munus.toml --from missing.copy --plan`, no file
-/// at `missing.copy`.
-///
-/// Expected behavior:
-/// - `not_built`, its `stop` naming a restore of a store on Postgres;
-/// - the composition was asked nothing.
-#[test]
-fn a_restore_of_a_store_on_postgres_is_not_built_before_anything_is_read() -> Result<(), Failed> {
-    static RESTORES: Restores = Restores::new();
-    let place = Place::new("restore-postgres")?;
-    let data = place.root().join("kept");
-    std::fs::write(
-        place.root().join("munus.toml"),
-        format!(
-            "[store]\nkind = \"postgres\"\ndata = \"{}\"\nurl = \"postgresql://munus@db.example:5432/munus\"\n",
-            data.display()
-        ),
-    )?;
-
-    let said = answered(
-        &place,
-        &RESTORES,
-        &[
-            "restore",
-            "--config",
-            "munus.toml",
-            "--from",
-            "missing.copy",
-            "--plan",
-        ],
-    )?;
-
-    assert_eq!(
-        (&said["error"]["reason"], &said["error"]["details"]["stop"]),
-        (
-            &json!("not_built"),
-            &json!("a restore of a store on Postgres")
-        ),
-        "{said}"
-    );
-    assert_eq!(RESTORES.asked.load(Ordering::SeqCst), 0);
     Ok(())
 }
 

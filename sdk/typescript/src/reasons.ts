@@ -605,7 +605,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   },
   database_refused: {
     code: "generic",
-    message: "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",
+    message: "The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take.",
     fix: "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
     details: ["cause"],
     also: [],
@@ -1054,7 +1054,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   anchor_behind: {
     code: "generic",
     message: "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.",
-    fix: "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.",
+    fix: "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store. After a `munus restore` cut short, plan and apply it again.",
     details: ["space", "head_generation", "head_revision", "anchor_generation", "anchor_issued"],
     also: [],
     answers: "operator",

@@ -246,7 +246,7 @@ pub const SETTINGS: [Setting; 28] = [
         production: None,
         variable: "MUNUS_STORE_MIGRATE_URL",
         line: Line::None,
-        about: "The address `munus migrate` uses, the database's own where `store.url` goes through a pooler, since a migration holds a lock of its session's; `store.url` where it names none. Held to the same rules as `store.url`.",
+        about: "The address `munus migrate` and `munus restore` use: one that names the role that owns the store's tables, and the database's own where `store.url` goes through a pooler, since a migration holds a lock of its session's; `store.url` where it names none. Held to the same rules as `store.url`.",
     },
     Setting {
         path: "identity.kind",

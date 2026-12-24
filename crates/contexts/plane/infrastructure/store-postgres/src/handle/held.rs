@@ -210,7 +210,7 @@ impl<'h> Held<'h> {
 
 /// Whether `failure` ends its connection's session: the client found the connection closed, or the
 /// server or a pooler answered an error that [`ended`] reads as the session's end.
-fn ends(failure: &Error) -> bool {
+pub(crate) fn ends(failure: &Error) -> bool {
     failure.is_closed() || failure.as_db_error().is_some_and(ended)
 }
 

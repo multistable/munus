@@ -492,7 +492,7 @@ REASONS: dict[str, Reason] = {
     "database_refused": Reason(
         "database_refused",
         "generic",
-        "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",
+        "The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take.",
         "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
         ("cause",),
         answers="operator",
@@ -947,7 +947,7 @@ REASONS: dict[str, Reason] = {
         "anchor_behind",
         "generic",
         "The store holds entries past what the anchor beside it holds: the anchor is older than the store, so the server did not start.",
-        "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store.",
+        "Put back the anchor that stood beside this store when it last served, and start again; never put an anchor back with a copy of the store. After a `munus restore` cut short, plan and apply it again.",
         ("space", "head_generation", "head_revision", "anchor_generation", "anchor_issued"),
         answers="operator",
     ),
@@ -1374,7 +1374,7 @@ class SchemaLocked(Refused):
 
 
 class DatabaseRefused(Refused):
-    """`database_refused`: The store's database refuses what the start or the migration needs of it, or holds what the store does not take."""
+    """`database_refused`: The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take."""
 
     reason = "database_refused"
     answers = "operator"

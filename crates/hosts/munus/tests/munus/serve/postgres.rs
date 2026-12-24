@@ -94,7 +94,7 @@ pub(super) fn migrated(folder: &Path, words: &[&str]) -> (Option<i32>, Value) {
 
 /// Returns how a start of `munus serve` on the settings in `folder` ended: its exit code, its one
 /// line read as JSON, and its standard error; or panics where it serves.
-fn refused(folder: &Path) -> (Option<i32>, Value, String) {
+pub(super) fn refused(folder: &Path) -> (Option<i32>, Value, String) {
     let mut start = Running::start_in(folder, &["--config", "munus.toml"]);
     let status = start.ended();
     let printed = start.out_once(|_| false);
