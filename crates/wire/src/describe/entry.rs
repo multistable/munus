@@ -299,14 +299,15 @@ impl<'de> Deserialize<'de> for Keys {
     }
 }
 
-/// Reads the keys of a reason's details, refusing a key given twice.
+/// Reads keys, each with its meaning, as a reason's details and an event's fields give them,
+/// refusing a key given twice.
 struct KeysVisitor;
 
 impl<'de> Visitor<'de> for KeysVisitor {
     type Value = Keys;
 
     fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-        formatter.write_str("the keys of a reason's details, an object of each key and its meaning")
+        formatter.write_str("keys, as a reason's details or an event's fields give them, an object of each key and its meaning")
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut access: A) -> Result<Keys, A::Error> {

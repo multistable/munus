@@ -207,7 +207,7 @@
   {
     "example": "{\"reason\":{\"name\":\"unknown_option\",\"code\":\"usage\",\"message\":\"The command takes no option of this name.\",\"causes\":\"The option is misspelt, or it belongs to another command or another version of `munus`.\",\"fix\":\"Use an option that the command's `--help` lists; the next actions give the nearest ones or, where none is near, that `--help`.\",\"details\":[{\"key\":\"option\",\"meaning\":\"m\"}]}}",
     "because": "A reason's entry gives its details as a list, and they are an object of each key and its meaning.",
-    "rust": "expected the keys of a reason's details, an object of each key and its meaning, not a list"
+    "rust": "expected keys, as a reason's details or an event's fields give them, an object of each key and its meaning, not a list"
   },
   {
     "example": "{\"word\":[\"seat\",\"A place that parties hold.\",\"§3.5\"]}",
