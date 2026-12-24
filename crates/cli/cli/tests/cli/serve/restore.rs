@@ -340,3 +340,43 @@ fn a_restore_of_a_store_on_postgres_is_not_built_before_anything_is_read() -> Re
     assert_eq!(RESTORES.asked.load(Ordering::SeqCst), 0);
     Ok(())
 }
+
+/// A `--from` that names no regular file once its links are followed is refused `invalid_value`
+/// before a byte of it is read: a directory, a link to one, and a device.
+///
+/// Scenario: a place whose data directory holds a token, a directory `kept`, and a link
+/// `kept.link` to it; `munus restore --data data --from <from> --plan` with each of `kept`,
+/// `kept.link` and `/dev/null`.
+///
+/// Expected behavior:
+/// - each is refused `invalid_value`, naming `--from` and the value given;
+/// - the composition was asked nothing.
+#[cfg(unix)]
+#[test]
+fn a_from_that_names_no_regular_file_is_refused_invalid_value_before_it_is_read()
+-> Result<(), Failed> {
+    static RESTORES: Restores = Restores::new();
+    let place = Place::new("restore-irregular")?;
+    std::fs::create_dir(place.root().join("kept"))?;
+    std::os::unix::fs::symlink(place.root().join("kept"), place.root().join("kept.link"))?;
+
+    let mut refused = Vec::new();
+    for from in ["kept", "kept.link", "/dev/null"] {
+        let line = ["restore", "--data", "data", "--from", from, "--plan"];
+        let said = answered(&place, &RESTORES, &line)?;
+        let details = &said["error"]["details"];
+        refused.push((
+            said["error"]["reason"].clone(),
+            details["option"].clone(),
+            details["value"].clone(),
+        ));
+    }
+
+    let wanted = |from: &str| (json!("invalid_value"), json!("--from"), json!(from));
+    assert_eq!(
+        refused,
+        vec![wanted("kept"), wanted("kept.link"), wanted("/dev/null")]
+    );
+    assert_eq!(RESTORES.asked.load(Ordering::SeqCst), 0);
+    Ok(())
+}

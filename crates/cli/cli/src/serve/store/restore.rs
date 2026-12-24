@@ -177,7 +177,11 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let Some(given) = args.get("from").and_then(Value::as_str).map(str::to_owned) else {
         return Err(Error::Json);
     };
-    let Ok(bytes) = std::fs::read(tree.world().resolved(Path::new(&given))) else {
+    // A regular file once its links are followed, before a byte is read: a directory, a pipe or
+    // a device is no copy, and a pipe or a device may never end.
+    let from = tree.world().resolved(Path::new(&given));
+    let regular = std::fs::metadata(&from).is_ok_and(|kind| kind.is_file());
+    let Some(bytes) = regular.then(|| std::fs::read(&from).ok()).flatten() else {
         let expected = "a file that `munus backup` wrote, which this user may read";
         let refusal = Refusal::invalid_value(
             &Text::new("--from")?,
