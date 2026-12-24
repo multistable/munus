@@ -11,6 +11,7 @@ use wire::{
 
 use super::events;
 use super::kind::Kind;
+use super::output;
 use super::{PATH, refusal, success};
 use crate::command::Ran;
 use crate::words::{SECTION, WORDS};
@@ -31,7 +32,16 @@ pub(super) fn lookup(tree: &Tree, args: Map<String, Value>, key: Option<Kind>, n
     for (kind, _) in named.iter().filter(|(kind, _)| Some(*kind) != chosen) {
         others.push(NextAction::new(
             Text::new(&shell::line([PATH, kind.key(), name]))?,
-            Text::new(&format!("Describe the {} of the same name", kind.key()))?,
+            Text::new(&match kind {
+                Kind::Output => "Describe where an output holds the same name".to_owned(),
+                Kind::Leaf
+                | Kind::Tree
+                | Kind::Word
+                | Kind::Reason
+                | Kind::Code
+                | Kind::Event
+                | Kind::Setting => format!("Describe the {} of the same name", kind.key()),
+            })?,
         ));
     }
     let Some((_, (description, mut next_actions))) =
@@ -120,6 +130,7 @@ fn described(
             }
             Description::Event(entry)
         }
+        Kind::Output => return output_described(tree, name),
         Kind::Setting => {
             let Some(entry) = tree
                 .settings()
@@ -139,6 +150,26 @@ fn described(
     Ok(Some((description, next_actions)))
 }
 
+/// Returns the description of the name an output holds, `name`, with the commands that describe
+/// the names its places hold beside it: each member of a list it takes, and the key that holds a
+/// member's list; or none when no place of it has a text.
+fn output_described(
+    tree: &Tree,
+    name: &str,
+) -> Result<Option<(Description, Vec<NextAction>)>, Error> {
+    let Some((entry, related)) = output::entry(tree, name)? else {
+        return Ok(None);
+    };
+    let mut next_actions = Vec::new();
+    for other in related {
+        next_actions.push(NextAction::new(
+            Text::new(&shell::line([PATH, Kind::Output.key(), &other]))?,
+            Text::new("Describe a name its places hold beside it")?,
+        ));
+    }
+    Ok(Some((Description::Output(entry), next_actions)))
+}
+
 /// Returns the next action that lists every command of the tree.
 pub(super) fn listing() -> Result<NextAction, Error> {
     Ok(NextAction::new(
@@ -155,7 +186,11 @@ pub(super) fn nearest_names(
     key: Option<Kind>,
 ) -> Result<Vec<NextAction>, Error> {
     let kinds: Vec<Kind> = key.map_or(Kind::ANSWERED.to_vec(), |key| vec![key]);
-    let candidates: Vec<&str> = kinds.iter().flat_map(|kind| kind.names(tree)).collect();
+    let mut names = Vec::new();
+    for kind in &kinds {
+        names.extend(kind.names(tree)?);
+    }
+    let candidates: Vec<&str> = names.iter().map(AsRef::as_ref).collect();
     let mut next_actions = Vec::new();
     for found in nearest::nearest(name, candidates) {
         let line = match key {
@@ -173,8 +208,8 @@ pub(super) fn nearest_names(
 #[cfg(test)]
 mod tests {
     use wire::{
-        Code, CodeEntry, Description, Outcome, Path, Reason, ReasonEntry, Section, SettingEntry,
-        Text, Word,
+        Code, CodeEntry, Description, Outcome, OutputEntry, Path, Reason, ReasonEntry, Section,
+        SettingEntry, Text, Word,
     };
 
     use super::Kind;
@@ -239,9 +274,10 @@ mod tests {
 
     /// Each kind's key is the one key its description carries on the wire.
     ///
-    /// Scenario: the seven kinds of what a name names, each with a description of its kind:
+    /// Scenario: the eight kinds of what a name names, each with a description of its kind:
     /// the leaf `describe`, an empty tree, the word `grant` of §12, the reason `timed_out`,
-    /// the code `usage`, the event `log.dropped` and the setting `listen.port`.
+    /// the code `usage`, the event `log.dropped`, the setting `listen.port` and the name
+    /// `ending`, which an output holds.
     ///
     /// Expected behavior:
     /// - the kinds' keys, in order, are `Description::KEYS`;
@@ -265,6 +301,10 @@ mod tests {
                 Description::Event(super::events::entry("log.dropped").unwrap().unwrap()),
             ),
             (Kind::Setting, Description::Setting(port())),
+            (
+                Kind::Output,
+                Description::Output(OutputEntry::new(text("ending"), Vec::new())),
+            ),
         ];
         let keys: Vec<&str> = described.iter().map(|(kind, _)| kind.key()).collect();
         assert_eq!(keys, Description::KEYS);
@@ -517,7 +557,8 @@ mod tests {
     /// Expected behavior:
     /// - `listen.port` is described as a setting, with a key and with none, and its one next action
     ///   is `munus config show`;
-    /// - `owner` is described as the word, its one next action `munus describe setting owner`;
+    /// - `owner` is described as the word, its next actions `munus describe setting owner`, then
+    ///   `munus describe output owner`, since an output holds it too;
     /// - `setting listen.prot` is refused `unknown_name`, its one next action
     ///   `munus describe setting listen.port`;
     /// - `event bell.refused` is described as an event, its next actions
@@ -540,7 +581,10 @@ mod tests {
             answered(&tree, &["owner"]),
             (
                 "word".to_owned(),
-                vec!["munus describe setting owner".to_owned()]
+                vec![
+                    "munus describe setting owner".to_owned(),
+                    "munus describe output owner".to_owned()
+                ]
             )
         );
         assert_eq!(
@@ -563,6 +607,61 @@ mod tests {
         assert_eq!(
             answered(&bare, &["setting", "listen.port"]).0,
             "unknown_name"
+        );
+    }
+
+    /// A name an output holds is answered under its key and with none, last, and offers the names
+    /// its places hold beside it; a reason asked under it is refused, offering the reason.
+    ///
+    /// Scenario: the program's tree, asked for `output ending`; `ending` with no key; `output
+    /// failed`, a member of the list `detail` takes; `card` with no key, a leaf's path and a name
+    /// an output holds; `output endng`, near `ending`; and `output unknown_name`, a reason.
+    ///
+    /// Expected behavior:
+    /// - `ending` is described as an output's name, with a key and with none, and its next actions
+    ///   are `munus describe output completed`, `canceled`, `expired`, then `word`, the key whose
+    ///   list holds `ending`;
+    /// - `failed` is described as an output's name, its one next action
+    ///   `munus describe output detail`;
+    /// - `card` is described as the leaf, and offers `munus describe output card`;
+    /// - `output endng` is refused `unknown_name`, offering `munus describe output ending`;
+    /// - `output unknown_name` is refused `unknown_name`, its one next action
+    ///   `munus describe reason unknown_name`.
+    #[test]
+    fn a_name_an_output_holds_is_answered_and_offers_the_names_beside_it() {
+        let tree = crate::tree().unwrap();
+        let offered = |names: &[&str]| -> Vec<String> {
+            (names.iter())
+                .map(|name| format!("munus describe output {name}"))
+                .collect()
+        };
+        let ending = (
+            "output".to_owned(),
+            offered(&["completed", "canceled", "expired", "word"]),
+        );
+
+        assert_eq!(answered(&tree, &["output", "ending"]), ending);
+        assert_eq!(answered(&tree, &["ending"]), ending);
+        assert_eq!(
+            answered(&tree, &["output", "failed"]),
+            ("output".to_owned(), offered(&["detail"]))
+        );
+        let (key, next) = answered(&tree, &["card"]);
+        assert_eq!(key, "leaf");
+        assert!(
+            next.contains(&"munus describe output card".to_owned()),
+            "{next:?}"
+        );
+        assert_eq!(
+            answered(&tree, &["output", "endng"]),
+            ("unknown_name".to_owned(), offered(&["ending"]))
+        );
+        assert_eq!(
+            answered(&tree, &["output", "unknown_name"]),
+            (
+                "unknown_name".to_owned(),
+                vec!["munus describe reason unknown_name".to_owned()]
+            )
         );
     }
 }

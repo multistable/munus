@@ -8,4 +8,6 @@ result:
     word: grant
     meaning: a power or a read grade that one party passes on to a named party. It only narrows, and it ends with its source (§2, §10)
     section: §12
-next: none
+next:
+  munus describe output grant
+    Describe where an output holds the same name

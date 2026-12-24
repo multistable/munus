@@ -5,7 +5,7 @@ args:
 result:
   leaf:
     path: describe
-    description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log or a server's setting.
+    description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting or a name an output holds.
     template: munus describe [<key>] [<name>]
     parameters:
       type: object
@@ -20,8 +20,9 @@ result:
             - code
             - event
             - setting
+            - output
         name:
-          description: A path of the tree, a reason, a code, a word, an event of the log or a setting; its words may be given apart.
+          description: A path of the tree, a reason, a code, a word, an event of the log, a setting or a name an output holds; its words may be given apart.
           type: string
           minLength: 1
           maxLength: 128
@@ -87,6 +88,14 @@ result:
               required:
                 - setting
               additionalProperties: false
+            -
+              type: object
+              properties:
+                output:
+                  $ref: #/$defs/OutputEntry
+              required:
+                - output
+              additionalProperties: false
         -
           type: object
           minProperties: 1
@@ -102,6 +111,7 @@ result:
                 - code
                 - event
                 - setting
+                - output
       title: Description
       $schema: https://json-schema.org/draft/2020-12/schema
       $defs:
@@ -3881,6 +3891,78 @@ result:
             - meaning
             - variable
           description: A setting of a server, as `describe setting <key>` gives it: its key, what it takes, what it says, its default and production's where it has them, its variable, and its option on the line where it has one.
+        OutputEntry:
+          type: object
+          properties:
+            name:
+              type: string
+              minLength: 1
+              description: The name, as the output holds it.
+            places:
+              type: array
+              items:
+                $ref: #/$defs/OutputPlace
+              description: Each place the name stands, as a key or as a member of a closed list, with what it means there.
+          required:
+            - name
+            - places
+          description: A name that an output holds, as `describe output <name>` gives it: the name, and each place it stands, in the order of the output's schema, then the leaves' results in the tree's order, then the registry's details.
+        OutputPlace:
+          description: What a name is at one place: an object of one key, `key` or `member`, whose value is the place.
+          anyOf:
+            -
+              oneOf:
+                -
+                  type: object
+                  properties:
+                    key:
+                      description: The name is a key of an object there.
+                      $ref: #/$defs/Placed
+                  required:
+                    - key
+                  additionalProperties: false
+                -
+                  type: object
+                  properties:
+                    member:
+                      description: The name is a member of a closed list there.
+                      $ref: #/$defs/Placed
+                  required:
+                    - member
+                  additionalProperties: false
+            -
+              type: object
+              minProperties: 1
+              maxProperties: 1
+              propertyNames:
+                pattern: ^[a-z][a-z0-9_]*$
+                not:
+                  enum:
+                    - key
+                    - member
+        Placed:
+          type: object
+          properties:
+            leaves:
+              type: array
+              items:
+                type: string
+                pattern: ^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$
+              description: The leaves whose results hold the place, by their paths, in the tree's order. Absent where it is the output's own or a reason's.
+            reason:
+              $ref: #/$defs/OpenReason
+              description: The reason whose `details` or `also` carry the name as a key. Absent elsewhere.
+            at:
+              type: string
+              minLength: 1
+              description: Where it stands: a JSON Pointer (RFC 6901) into the output's schema, or into the result of each leaf it lists. Absent for a reason's key.
+            meaning:
+              type: string
+              minLength: 1
+              description: What the name means there, as the schema says it.
+          required:
+            - meaning
+          description: One place a name stands: the leaves whose results hold it, or the reason whose details carry it; where in the schema it stands; and what it means there.
     examples:
       - munus describe
       - munus describe describe
@@ -3888,6 +3970,7 @@ result:
       - munus describe word grant
       - munus describe event act.refused
       - munus describe setting store.data
+      - munus describe output fix
     effect: read
     errors:
       -
@@ -3938,4 +4021,6 @@ next:
   munus describe event act.refused
     Run an example of `describe`
   munus describe setting store.data
+    Run an example of `describe`
+  munus describe output fix
     Run an example of `describe`
