@@ -200,8 +200,8 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::{
-        Applied, Change, Event, Failed, Failure, FrontThrough, Limit, LimitApplied, Ready, Recorded,
-        Why,
+        Applied, Change, Event, Failed, Failure, FrontThrough, Limit, LimitApplied, Ready,
+        Recorded, Why,
         bell::tests::unanswered,
         front::tests::fronted,
         landed::tests::{ended, landed},

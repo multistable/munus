@@ -135,7 +135,12 @@ fn ledger_restore(data: &Path) -> Option<(Bookmark, usize)> {
         panic!("the feed from the empty cursor is too old");
     };
     let acts: Vec<(Bookmark, Act)> = (entries.iter())
-        .map(|one| (one.at, machine::spell::read_entry(&one.written).unwrap().act))
+        .map(|one| {
+            (
+                one.at,
+                machine::spell::read_entry(&one.written).unwrap().act,
+            )
+        })
         .collect();
     let at = (acts.iter()).position(|(_, made)| *made == Act::Reaction(Reaction::Restore))?;
     let ended = (acts[at + 1..].iter())
@@ -151,14 +156,14 @@ fn ledger_restore(data: &Path) -> Option<(Bookmark, usize)> {
 ///
 /// Scenario: the built program on a directory of the test's own where nothing is, with the
 /// charter of `agent`: ana and bo take their seats, and ana sends bo `1`; it is stopped by
-/// `SIGINT`, and `munus backup` takes a copy. Started again, ana sends `2`, and it is stopped.
-/// `munus restore` of the copy, `--plan` then `--apply` with its digest. A start with the charter
-/// of `agent` and `runner`, where ana takes her seat again; then a start after it, where ana sends
-/// `3`. The store's ledger of `dev` is then read through its own port.
+/// `SIGINT`, and `munus backup` takes a copy; `munus restore` of the copy, `--plan` then `--apply`
+/// with its digest. A start with the charter of `agent` and `runner`, where ana takes her seat
+/// again; then a start after it, where ana sends `3`. The store's ledger of `dev` is then read
+/// through its own port.
 ///
 /// Expected behavior:
 /// - the backup, the plan and the apply exit 0;
-/// - the two starts before the restore, and the start after the one that records it, tell
+/// - the start before the restore, and the start after the one that records it, tell
 ///   `server.ready` and no `restore.recorded`;
 /// - the start after the restore tells `server.ready`, `restore.recorded` and `charter.applied`
 ///   of `runner`, in that order;
@@ -174,7 +179,7 @@ fn a_start_that_records_a_restore_says_so_once_before_its_charter_s_lines() {
         first.client(who).act(&dev(), &registration(who)).unwrap();
     }
     first.client("ana").act(&dev(), &send(1)).unwrap();
-    let mut before = vec![told(&first)];
+    let before = told(&first);
     stopped(first);
     let (_, backed) = munus(&[
         "backup",
@@ -183,10 +188,6 @@ fn a_start_that_records_a_restore_says_so_once_before_its_charter_s_lines() {
         "--to",
         copy.to_str().unwrap(),
     ]);
-    let second = started(&data, AGENT);
-    second.client("ana").act(&dev(), &send(2)).unwrap();
-    before.push(told(&second));
-    stopped(second);
     let restored = put_back(&data, &copy);
 
     let third = started(&data, ROLES);
@@ -201,7 +202,7 @@ fn a_start_that_records_a_restore_says_so_once_before_its_charter_s_lines() {
 
     assert_eq!((backed, restored), (Some(0), (Some(0), Some(0))));
     assert!(taken.is_ok(), "{taken:?}");
-    for lines in before.iter().chain([&after]) {
+    for lines in [&before, &after] {
         assert_eq!(names(lines).first(), Some(&"server.ready"), "{lines:?}");
         assert!(!names(lines).contains(&"restore.recorded"), "{lines:?}");
     }

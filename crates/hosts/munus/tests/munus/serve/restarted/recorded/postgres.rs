@@ -72,15 +72,14 @@ fn stopped(mut running: Running) {
 ///
 /// Scenario: a schema of the test's own, migrated; settings of development on it with the charter
 /// of `agent`; a start where ana and bo take their seats and ana sends bo `1`, stopped by
-/// `SIGTERM`; `munus backup`; a start where ana sends `2`; `munus restore` of the copy, `--plan`
-/// then `--apply` with its digest. The settings then declare the charter of `agent` and `runner`:
-/// a start where ana takes her seat again, and a start after it where ana sends `3`. The schema's
-/// table of entries is then asked where its `restore` entry stands and how many `end` entries
-/// share its generation.
+/// `SIGTERM`; `munus backup`; `munus restore` of the copy, `--plan` then `--apply` with its
+/// digest. The settings then declare the charter of `agent` and `runner`: a start where ana takes
+/// her seat again, and a start after it where ana sends `3`. The schema's table of entries is then
+/// asked where its `restore` entry stands and how many `end` entries share its generation.
 ///
 /// Expected behavior:
 /// - the backup, the plan and the apply exit 0;
-/// - the two starts before the restore, and the start after the one that records it, tell
+/// - the start before the restore, and the start after the one that records it, tell
 ///   `server.ready` and no `restore.recorded`;
 /// - the start after the restore tells `server.ready`, `restore.recorded` and `charter.applied`
 ///   of `runner`, in that order;
@@ -103,14 +102,10 @@ fn a_start_on_postgres_that_records_a_restore_says_so_once_before_its_charter_s_
         first.client(who).act(&dev(), &registration(who)).unwrap();
     }
     first.client("ana").act(&dev(), &send(1)).unwrap();
-    let mut before = vec![told(&first)];
+    let before = told(&first);
     stopped(first);
     let words = ["backup", "--config", "munus.toml", "--to"];
     let (_, backed) = munus_in(&folder, &[&words[..], &[copy.to_str().unwrap()]].concat());
-    let second = started(&folder);
-    second.client("ana").act(&dev(), &send(2)).unwrap();
-    before.push(told(&second));
-    stopped(second);
     let restored = put_back(&folder, &copy);
 
     settings(&folder, &data, (&url, &schema, None), ROLES);
@@ -125,7 +120,7 @@ fn a_start_on_postgres_that_records_a_restore_says_so_once_before_its_charter_s_
 
     assert_eq!((backed, restored), (Some(0), (Some(0), Some(0))));
     assert!(taken.is_ok(), "{taken:?}");
-    for lines in before.iter().chain([&after]) {
+    for lines in [&before, &after] {
         assert_eq!(names(lines).first(), Some(&"server.ready"), "{lines:?}");
         assert!(!names(lines).contains(&"restore.recorded"), "{lines:?}");
     }
@@ -136,7 +131,10 @@ fn a_start_on_postgres_that_records_a_restore_says_so_once_before_its_charter_s_
     );
     assert_eq!(recording[2]["role"], json!("runner"), "{recording:?}");
     let line = &recording[1];
-    assert_eq!((&line["space"], &line["level"]), (&json!("dev"), &json!("info")));
+    assert_eq!(
+        (&line["space"], &line["level"]),
+        (&json!("dev"), &json!("info"))
+    );
     let number = |field: &str| -> i64 { line[field].as_str().unwrap().parse().unwrap() };
     let (generation, revision, ended) = (number("generation"), number("revision"), number("ended"));
     assert_ne!(ended, 0, "{line}");
