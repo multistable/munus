@@ -21,6 +21,7 @@ impl Event {
             | Self::CallFailed(_)
             | Self::CourierHeld(_) => Level::Error,
             Self::Ready(_)
+            | Self::RestoreRecorded(_)
             | Self::CharterApplied(_)
             | Self::CharterExtra(_)
             | Self::LimitApplied(_)
@@ -95,6 +96,7 @@ mod tests {
             levels,
             [
                 ("server.ready", "info"),
+                ("restore.recorded", "info"),
                 ("charter.applied", "info"),
                 ("charter.extra", "info"),
                 ("charter.unread", "info"),

@@ -30,6 +30,17 @@ Level `info`. The server listens: where a client calls it and how it was started
 | `charter` | The digest of the charter its settings declare, where they declare one. |
 | `next_actions` | In development, the commands that may follow, each written to run as it is: where a directory keeps the token, the start of a session at this server and, where no charter declares its roles, the owner's rule that admits a second key; where nothing keeps it, `munus serve --help`, which shows how to start a server that keeps it. Absent in production. |
 
+## `restore.recorded`
+
+Level `info`. A start recorded a restore of the space's store before it listened: the restore's own entry, one generation on and past every revision issued before it, then the end of each hold the copy held live. It comes before the charter's lines, and a later start of the same store says none.
+
+| Field | What it says |
+|---|---|
+| `space` | The space the event is in. |
+| `generation` | The generation the restore's own entry begins, a whole number written as a string. |
+| `revision` | The revision of the entry: its place in the space's ledger, a whole number written as a string. |
+| `ended` | How many holds the restore ended, each by an entry of its own after the restore's, a whole number written as a string. |
+
 ## `charter.applied`
 
 Level `info`. A start's `rule`, made as the space's owner before it listened, made a role or a line of §6.7 of its charter stand as the settings say.
