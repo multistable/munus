@@ -120,8 +120,8 @@ def draw(rng, w, n):
         return {"do": "act", "act": "rule", "by": "owner", "declares": "role", "name": "agent",
                 "declaration": {"scope": "key", "eligible": "any"}, "as": None}
     choices = [(2, {"do": "time", "advance": rng.choice([1, 10, 60, 600])}), (1, {"do": "courier"})]
-    if rng.random() < 0.05:
-        choices.append((1, {"do": rng.choice(["backup", "restore"])}))
+    choices.append((1, {"do": "backup"}))
+    if "backup" in w.outside: choices.append((1, {"do": "restore"}))
     choices += acts(rng, w, rng.choice(PRINCIPALS))
     weights, steps = zip(*choices)
     return copy.deepcopy(rng.choices(steps, weights)[0])
