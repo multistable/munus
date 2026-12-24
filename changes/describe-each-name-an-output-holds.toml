@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus describe", "description.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)"]
+text = "`munus describe output <name>` explains a name an output holds: each place it stands as a key or as a member of a closed list, in the output's schema, the results of the leaves that share it or a reason's details, with the text the schema gives it there, and offers the names beside it next, walked from the schemas when it is asked; `description.v1` gains the key `output`, which a reader of an older version keeps as one it does not know, `munus-wire` gains `OutputEntry`, `OutputPlace` and `Placed`, and the wire's own shapes give each key of a seat, a grant, a read's thing and the plane's authorship the specification's words."

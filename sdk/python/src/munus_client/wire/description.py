@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "DescriptionEvent", "EventEntry", "OpenLevel", "Level", "DescriptionSetting", "SettingEntry", "Description"]
+__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "DescriptionEvent", "EventEntry", "OpenLevel", "Level", "DescriptionSetting", "SettingEntry", "DescriptionOutput", "OutputEntry", "OutputPlace", "OutputPlaceKey", "Placed", "OutputPlaceMember", "Description"]
 
 DescriptionLeaf = TypedDict(
     "DescriptionLeaf",
@@ -198,5 +198,52 @@ SettingEntry = TypedDict(
     },
 )
 
+DescriptionOutput = TypedDict(
+    "DescriptionOutput",
+    {
+        "output": "OutputEntry",
+    },
+)
+
+# A name that an output holds, as `describe output <name>` gives it: the name, and each place it
+# stands, in the order of the output's schema, then the leaves' results in the tree's order, then
+# the registry's details.
+OutputEntry = TypedDict(
+    "OutputEntry",
+    {
+        "name": str,
+        "places": list["OutputPlace"],
+    },
+)
+
+# What a name is at one place: an object of one key, `key` or `member`, whose value is the place.
+OutputPlace: TypeAlias = Union[Union["OutputPlaceKey", "OutputPlaceMember"], dict[str, Any]]
+
+OutputPlaceKey = TypedDict(
+    "OutputPlaceKey",
+    {
+        "key": "Placed",
+    },
+)
+
+# One place a name stands: the leaves whose results hold it, or the reason whose details carry it;
+# where in the schema it stands; and what it means there.
+Placed = TypedDict(
+    "Placed",
+    {
+        "leaves": NotRequired[list[str]],
+        "reason": NotRequired["OpenReason"],
+        "at": NotRequired[str],
+        "meaning": str,
+    },
+)
+
+OutputPlaceMember = TypedDict(
+    "OutputPlaceMember",
+    {
+        "member": "Placed",
+    },
+)
+
 # What `describe` returns: one object whose one key names what it describes.
-Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode", "DescriptionEvent", "DescriptionSetting"], dict[str, Any]]
+Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode", "DescriptionEvent", "DescriptionSetting", "DescriptionOutput"], dict[str, Any]]

@@ -238,5 +238,15 @@
     "example": "{\"setting\":{\"name\":\"listen.port\",\"takes\":\"t\",\"meaning\":\"m\",\"default\":null,\"variable\":\"MUNUS_LISTEN_PORT\"}}",
     "because": "A setting's entry gives its default as `null`, and a field it lacks is left out.",
     "rust": "expected a text, not `null`"
+  },
+  {
+    "example": "{\"output\":{\"name\":\"ending\",\"places\":[{\"key\":{\"at\":\"/a\",\"meaning\":\"m\"},\"member\":{\"at\":\"/b\",\"meaning\":\"m\"}}]}}",
+    "because": "A place holds one key, `key` or `member`.",
+    "rust": "a place holds one key, `key` or `member`"
+  },
+  {
+    "example": "{\"output\":{\"name\":\"ending\",\"places\":[{\"key\":{\"at\":null,\"meaning\":\"m\"}}]}}",
+    "because": "A place gives its pointer as `null`, and a field it lacks is left out.",
+    "rust": "expected a text, not `null`"
   }
 ]

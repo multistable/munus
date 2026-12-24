@@ -11,4 +11,6 @@
 {"event":{"name":"log.later","level":"a_later_level","meaning":"A name a later version of the log writes, at a level this one does not know.","fields":{"count":"How many, a whole number written as a string."}}}
 {"setting":{"name":"listen.port","takes":"an integer from 0 to 65535","meaning":"The port it listens on, which is 0 where the system chooses one.","default":"7117","variable":"MUNUS_LISTEN_PORT","option":"--port"}}
 {"setting":{"name":"store.url","takes":"an address that begins `postgresql://` or `postgres://`","meaning":"The address of the database a store on Postgres is kept in.","variable":"MUNUS_STORE_URL"}}
+{"output":{"name":"ending","places":[{"key":{"leaves":["send","read"],"at":"/$defs/Ended/properties/ending","meaning":"How it ended."}},{"member":{"leaves":["read"],"at":"/$defs/Item/oneOf/2","meaning":"An ending."}}]}}
+{"output":{"name":"space","places":[{"key":{"reason":"unknown_space","meaning":"The space, as it was named."}},{"key":{"reason":"a_later_reason","meaning":"The space."}},{"a_later_place":{"at":"/x"}}]}}
 {"a_later_kind":{"anything":[1,"two",null]}}
