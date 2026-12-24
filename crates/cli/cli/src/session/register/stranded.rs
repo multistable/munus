@@ -23,7 +23,10 @@ pub(super) fn given_up() -> Value {
         "type": "array",
         "items": {
             "type": "object",
-            "properties": { "id": { "type": "string" }, "says": { "type": "string" } },
+            "properties": {
+                "id": { "type": "string", "description": "The act's id." },
+                "says": { "type": "string", "description": "What the act says: its leaf's path and its arguments, its id aside." }
+            },
             "required": ["id", "says"],
             "additionalProperties": false
         }

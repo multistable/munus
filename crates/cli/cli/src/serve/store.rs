@@ -9,6 +9,7 @@
 //! file or the environment ([`Password`]), and the program reads it there.
 
 pub(crate) mod backup;
+mod copied;
 pub(crate) mod restore;
 
 use std::num::NonZeroU32;

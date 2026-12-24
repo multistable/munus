@@ -2,7 +2,8 @@
 //! What a schema says at each of its places: a text beside a shape ([`described`]), and a closed
 //! list's words, each with its own ([`listed`]), so that `munus describe output <name>` answers
 //! each name a result holds with the words the program already says it in; a key that restates a
-//! setting takes the setting's own sentence (`super::schema::restating`).
+//! setting takes the setting's own sentence (`crate::serve::settings::schema::restating`). It is
+//! `describe`'s own, which each leaf calls to say what `describe output` tells of its result.
 
 use serde_json::{Value, json};
 
@@ -35,4 +36,4 @@ pub fn words(words: &[Told]) -> Vec<&'static str> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

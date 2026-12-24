@@ -29,6 +29,7 @@ use super::act::{self, Credential, credential, keep, kept_first};
 use super::file::{Reach, Session, Sessions, state_directory};
 use super::kept::says;
 use super::key::{KEY_LONGEST, Origin, key, worktree};
+use super::record::shared;
 use super::{Stopped, ran};
 use crate::bound::ARGUMENT;
 use crate::command::{nonce, options_alone};
@@ -157,20 +158,21 @@ fn result() -> Value {
         "properties": {
             "register": {
                 "type": "object",
+                "description": "The session it started.",
                 "properties": {
-                    "key": { "type": "string" },
-                    "seat": { "type": "string" },
+                    "key": shared("key"),
+                    "seat": shared("seat"),
                     "principal": {
                         "description": "The principal it states, its key, at a development server; none at a served munus, whose credential names it.",
                         "type": "string"
                     },
-                    "hold": { "type": "string" },
+                    "hold": shared("hold"),
                     "incarnation": {
                         "description": "The incarnation of the hold the session acts under, which a replica presents to join it; none where the server says none.",
                         "type": "string"
                     },
-                    "server": { "type": "string" },
-                    "space": { "type": "string" },
+                    "server": shared("server"),
+                    "space": shared("space"),
                     "given_up": stranded::given_up()
                 },
                 "required": ["key", "seat", "hold", "server", "space"],

@@ -20,9 +20,9 @@ use std::collections::BTreeSet;
 use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Content, MadeAs, Text};
 
-use super::told::{self, Told, described, words};
 use crate::Error;
 use crate::bound::ARGUMENT;
+use crate::describe::told::{self, Told, described, words};
 
 /// The most roles a charter declares.
 pub const ROLES: usize = 32;

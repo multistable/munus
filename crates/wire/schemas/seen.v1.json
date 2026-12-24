@@ -333,57 +333,57 @@
         {
           "type": "string",
           "const": "answer",
-          "description": "Completed by an `answer`."
+          "description": "A task that an `answer` completed (§4.5)."
         },
         {
           "type": "string",
           "const": "report",
-          "description": "Completed by a `report` of kind `completion`."
+          "description": "A task that a `report` of kind `completion` completed (§4.5)."
         },
         {
           "type": "string",
           "const": "attention",
-          "description": "Completed by `attend`: a turn that showed it ran to its end."
+          "description": "A task that `attend` completed: a turn that showed it ran to its end (§4.5)."
         },
         {
           "type": "string",
           "const": "declined",
-          "description": "Refused, declined; where no reason is given too."
+          "description": "A task refused with the reason `declined`, or with no reason given (§4.5)."
         },
         {
           "type": "string",
           "const": "failed",
-          "description": "Refused, failed."
+          "description": "A task refused with the reason `failed` (§4.5)."
         },
         {
           "type": "string",
           "const": "gone",
-          "description": "Refused, gone."
+          "description": "A task refused with the reason `gone` (§4.5)."
         },
         {
           "type": "string",
           "const": "at_the_close",
-          "description": "A copy that its set's close canceled."
+          "description": "A copy that its set's close canceled (§4.5)."
         },
         {
           "type": "string",
           "const": "line_met",
-          "description": "A set whose line was met."
+          "description": "A set whose line was met (§4.5)."
         },
         {
           "type": "string",
           "const": "stop",
-          "description": "The default `stop` of a set that ended `refused` or `expired`."
+          "description": "The default `stop` of a set that ended `refused` or `expired` (§4.5)."
         },
         {
           "type": "string",
           "const": "proceed",
-          "description": "The default `proceed` of a set that ended `refused` or `expired`."
+          "description": "The default `proceed` of a set that ended `refused` or `expired` (§4.5)."
         },
         {
           "type": "string",
           "const": "escalate",
-          "description": "The default `escalate` of a set that ended `refused` or `expired`."
+          "description": "The default `escalate` of a set that ended `refused` or `expired` (§4.5)."
         }
       ],
       "description": "The detail of how a task or a set ended: one word of §4.5's closed set (§13, the read `{task}` `detail`)."

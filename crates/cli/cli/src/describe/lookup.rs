@@ -152,7 +152,7 @@ fn described(
 
 /// Returns the description of the name an output holds, `name`, with the commands that describe
 /// the names its places hold beside it: each member of a list it takes, and the key that holds a
-/// member's list; or none when no place of it has a text.
+/// member's list; or none when no output holds it.
 fn output_described(
     tree: &Tree,
     name: &str,

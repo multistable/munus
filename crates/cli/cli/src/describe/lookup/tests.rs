@@ -409,15 +409,15 @@ fn a_setting_is_answered_and_an_event_offers_the_settings_it_names() {
 /// its places hold beside it; a reason asked under it is refused, offering the reason.
 ///
 /// Scenario: the program's tree, asked for `output ending`; `ending` with no key; `output
-/// failed`, a member of the list `detail` takes; `card` with no key, a leaf's path and a name
+/// failed`, a member of the lists `detail` and a check's `state` take; `card` with no key, a leaf's path and a name
 /// an output holds; `output endng`, near `ending`; and `output unknown_name`, a reason.
 ///
 /// Expected behavior:
 /// - `ending` is described as an output's name, with a key and with none, and its next actions
 ///   are `munus describe output completed`, `refused`, `canceled`, `expired`, then `word`, the
 ///   key whose list holds `ending`;
-/// - `failed` is described as an output's name, its one next action
-///   `munus describe output detail`;
+/// - `failed` is described as an output's name, its next actions
+///   `munus describe output state`, then `munus describe output detail`;
 /// - `card` is described as the leaf, and offers `munus describe output card`;
 /// - `output endng` is refused `unknown_name`, offering `munus describe output ending`;
 /// - `output unknown_name` is refused `unknown_name`, its one next action
@@ -439,7 +439,7 @@ fn a_name_an_output_holds_is_answered_and_offers_the_names_beside_it() {
     assert_eq!(answered(&tree, &["ending"]), ending);
     assert_eq!(
         answered(&tree, &["output", "failed"]),
-        ("output".to_owned(), offered(&["detail"]))
+        ("output".to_owned(), offered(&["state", "detail"]))
     );
     let (key, next) = answered(&tree, &["card"]);
     assert_eq!(key, "leaf");

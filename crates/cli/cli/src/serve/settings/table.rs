@@ -5,7 +5,7 @@
 //! this table, so no setting can be known to one of them and not to another.
 
 pub use super::kind::{ISSUER, ISSUERS, Kind};
-use super::told::Told;
+use crate::describe::told::Told;
 
 /// How the line sets a setting: by no option, by an option that takes its value, or by an option
 /// whose presence gives it one value, as `--data` gives the store's kind `directory`.

@@ -59,7 +59,7 @@ pub struct RestorePlan {
 #[serde(untagged)]
 #[non_exhaustive]
 pub enum RestorePlace {
-    /// The data directory that `--data` names, its path made whole.
+    /// The data directory, as `--data` or `store.data` names it, its path made whole.
     Directory(Text),
     /// The store on Postgres that the settings name.
     Postgres {

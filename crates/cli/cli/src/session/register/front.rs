@@ -19,7 +19,9 @@ use wire::{Effect, Leaf, Natural, NextAction, Path, Reason, Refusal, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::Noting;
+use crate::describe::told::described;
 use crate::serve::{Logs, Why};
+use crate::session::record::shared;
 use crate::session::{self, Stopped, ran};
 use crate::{Answered, Command, Error, Ran, Tree, World};
 
@@ -264,11 +266,18 @@ fn result() -> Value {
         "properties": {
             "front": {
                 "type": "object",
+                "description": "The start, with no credential.",
                 "properties": {
-                    "card": text, "key": text, "seat": text, "hold": text, "server": text,
-                    "space": text, "state": text, "agent_token": text,
-                    "allow": { "type": "array", "items": text },
-                    "at_once": { "type": "integer" }
+                    "card": described(text.clone(), "The URL of the agent's card, as the operator gave it."),
+                    "key": shared("key"),
+                    "seat": shared("seat"),
+                    "hold": shared("hold"),
+                    "server": shared("server"),
+                    "space": shared("space"),
+                    "state": described(text.clone(), "The file it keeps which of the agent's tasks answers which of munus's in."),
+                    "agent_token": described(text.clone(), "The file the agent's credential is read from, at each call; none where the line names none, which a card that asks for a credential refuses at start."),
+                    "allow": described(json!({ "type": "array", "items": text }), "The ranges that are not public that its calls may reach, beside those the card's host resolved to at start."),
+                    "at_once": described(json!({ "type": "integer" }), "How many of its tasks it holds at the agent at once.")
                 },
                 "required": ["card", "key", "seat", "hold", "server", "space", "state", "allow", "at_once"],
                 "additionalProperties": false

@@ -18,6 +18,8 @@
 //! would have shown waits on `store`.
 
 mod checks;
+#[cfg(test)]
+mod tests;
 
 use std::num::NonZeroU32;
 use std::path::{Path as FilePath, PathBuf};
@@ -25,13 +27,14 @@ use std::path::{Path as FilePath, PathBuf};
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
 
+use self::checks::{ACTS, Failure, Found, Id, STATES, State};
 pub use self::checks::{BEHIND, HALF};
-use self::checks::{Failure, Found, Id, State};
 use super::super::act::{Credential, called, renewed};
 use super::super::register::{Reached, option, spaced};
 use super::super::{Stopped, ran};
 use super::owning;
 use crate::bound::ARGUMENT;
+use crate::describe::told::{described, listed};
 use crate::profile::Profile;
 use crate::serve::{OWNER, PORT};
 use crate::{Call, Command, Error, Ran, Tree, Unanswered, World, shell};
@@ -125,7 +128,6 @@ fn parameters() -> Value {
 
 /// Returns the schema of the leaf's result.
 fn result() -> Value {
-    let id: Vec<&str> = Id::ALL.iter().map(|id| id.name()).collect();
     json!({
         "type": "object",
         "properties": {
@@ -138,22 +140,19 @@ fn result() -> Value {
                         "type": "boolean"
                     },
                     "checks": {
+                        "description": "The checks, in this order, each with what is wrong, what mends it, whose move that is and the command that follows, where it failed.",
                         "type": "array",
                         "items": {
                             "type": "object",
                             "properties": {
-                                "id": { "type": "string", "enum": id },
-                                "state": { "type": "string", "enum": ["ok", "failed", "unread"] },
+                                "id": described(listed(&Id::told()), "A check, by its id."),
+                                "state": described(listed(&STATES), "How a check came out."),
                                 "message": {
                                     "description": "What is wrong; for an unread check, the check it waits on, in backticks.",
                                     "type": "string"
                                 },
                                 "fix": { "description": "What mends it.", "type": "string" },
-                                "acts": {
-                                    "description": "Whose move that is: the person who runs the server, or the registrant at `seat`.",
-                                    "type": "string",
-                                    "enum": ["operator", "registrant"]
-                                },
+                                "acts": described(listed(&ACTS), "Whose move that is: the person who runs the server, or the registrant at `seat`."),
                                 "seat": {
                                     "description": "The seat a registrant's registration names, where it names one.",
                                     "type": "string"
