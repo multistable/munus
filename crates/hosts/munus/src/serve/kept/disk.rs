@@ -45,6 +45,14 @@ pub trait Disk {
     /// What the system said where the file could not be opened or locked.
     fn lock(&self, token: &Path) -> io::Result<Locked>;
 
+    /// Opens and locks the token's file at `token` without waiting, as `munus restore` takes it:
+    /// none where another holds its lock.
+    ///
+    /// # Errors
+    ///
+    /// What the system said where the file could not be opened or locked otherwise.
+    fn try_lock(&self, token: &Path) -> io::Result<Option<Locked>>;
+
     /// Returns whether anything is at `path`.
     ///
     /// # Errors
@@ -100,6 +108,14 @@ pub trait Disk {
     ///
     /// Why it could not be opened, as the store's crate names it.
     fn ledger_at(&self, path: &Path, hands: Hands) -> Result<Place, Unopened>;
+
+    /// Opens the ledger at `path`, on `hands`, as it stands, for a copy or a restore: its content
+    /// and its version are never moved, so a ledger at any other version is refused.
+    ///
+    /// # Errors
+    ///
+    /// Why it could not be opened, as the store's crate names it.
+    fn ledger_standing(&self, path: &Path, hands: Hands) -> Result<Place, Unopened>;
 }
 
 /// The system's own file system.
@@ -113,6 +129,15 @@ impl Disk for SystemDisk {
         let file = Opened::open(token)?;
         file.lock()?;
         Ok(Locked(Some(file)))
+    }
+
+    fn try_lock(&self, token: &Path) -> io::Result<Option<Locked>> {
+        let file = Opened::open(token)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(Locked(Some(file)))),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(error)) => Err(error),
+        }
     }
 
     fn holds(&self, path: &Path) -> io::Result<bool> {
@@ -147,6 +172,12 @@ impl Disk for SystemDisk {
 
     fn ledger_at(&self, path: &Path, hands: Hands) -> Result<Place, Unopened> {
         File::at(path, hands)
+            .map(Place::File)
+            .map_err(|unopened| stored(&unopened))
+    }
+
+    fn ledger_standing(&self, path: &Path, hands: Hands) -> Result<Place, Unopened> {
+        File::standing(path, hands)
             .map(Place::File)
             .map_err(|unopened| stored(&unopened))
     }

@@ -89,10 +89,19 @@ fn broken(
 }
 
 /// Returns the words a next action of `output` may hold as the program's own: the id of an act
-/// that `unsure` gives, which `munus again <id>` sends again, and nothing for any other output.
+/// that `unsure` gives, which `munus again <id>` sends again; the digest of a plan that a result
+/// gives, as `restore --plan` does, which its `--apply` names; and nothing for any other output.
 fn acted(output: &Output) -> Vec<String> {
-    let Outcome::Refusal { refusal, .. } = output.outcome() else {
-        return Vec::new();
+    let refusal = match output.outcome() {
+        Outcome::Refusal { refusal, .. } => refusal,
+        Outcome::Result { result, .. } => {
+            let digest = (result
+                .as_object()
+                .into_iter()
+                .flat_map(|fields| fields.values()))
+            .filter_map(|form| form.get("digest").and_then(Value::as_str));
+            return digest.map(str::to_owned).collect();
+        }
     };
     let id = refusal
         .details()
@@ -106,8 +115,9 @@ fn acted(output: &Output) -> Vec<String> {
 
 /// Next actions: each is a line that the program takes, made from the tree,
 /// the registry and the words, and never from the caller's text, but the
-/// literal retry of `timed_out` and `internal_error`, and the act's id that
-/// `unsure` gives, which `munus again <id>` carries; run back, none is
+/// literal retry of `timed_out` and `internal_error`, the act's id that
+/// `unsure` gives, which `munus again <id>` carries, and a plan's digest that a
+/// result gives, which its `--apply` carries; run back, none is
 /// refused for usage, as an unknown name, or, of `again`, as nothing to send
 /// again; every refusal offers one, but a
 /// refusal about a setting, which offers none.

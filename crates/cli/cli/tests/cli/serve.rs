@@ -5,8 +5,8 @@
 //! short (`race`), and what another user's directory, or a volume that fails
 //! a step or is full, gives (`files`); its refusals within their bound
 //! (`widest`); its events, whose rendering says what their line says; what its ready line offers
-//! next (`ready`); its log, which never keeps a teller waiting on its stream (`log`); and the leaf
-//! `backup`, on the same settings (`backup`).
+//! next (`ready`); its log, which never keeps a teller waiting on its stream (`log`); and the leaves
+//! `backup` and `restore`, on the same settings (`backup`, `restore`).
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -29,6 +29,7 @@ mod kept;
 mod log;
 mod race;
 mod ready;
+mod restore;
 mod widest;
 
 /// Returns the output of `munus <line>` on the program's tree, as JSON.

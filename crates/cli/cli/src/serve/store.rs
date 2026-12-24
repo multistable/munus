@@ -2,22 +2,74 @@
 //! Where a server keeps what it serves ([`Storage`]): in memory, in a data directory, or on
 //! Postgres ([`Postgres`]), as its settings name it; how a start writes it in its value and reads
 //! it back; and the address of a database a store on Postgres is given, with the CA bundle that
-//! `store.ca` names written into it as `verify-full`; and the leaf that copies the store it
-//! names, `backup` (`backup`).
+//! `store.ca` names written into it as `verify-full`; the leaf that copies the store it names,
+//! `backup` (`backup`); and the leaf that puts a copy back, `restore` (`restore`).
 //!
 //! No password is written anywhere: a start says only where its store's password is given, its
 //! file or the environment ([`Password`]), and the program reads it there.
 
 pub(crate) mod backup;
+pub(crate) mod restore;
 
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use postgres_address::redacted;
 use serde_json::{Map, Value, json};
 
+use super::parameters;
 use super::settings::Settings;
-use crate::Error;
-use crate::command::{PASSWORD, Password, Postgres};
+use crate::command::{PASSWORD, Password, Postgres, Ran};
+use crate::{Error, answer};
+
+/// The options of `serve` that `backup` and `restore` take: those that say where the store is
+/// kept.
+const KEPT: [&str; 3] = ["config", "mode", "data"];
+
+/// The longest `backup` or `restore` takes, in seconds: the store read, and its copy written or
+/// put back.
+const TIMEOUT: NonZeroU32 = match NonZeroU32::new(300) {
+    Some(seconds) => seconds,
+    None => NonZeroU32::MIN,
+};
+
+/// Returns the schema of the options of `backup` or `restore`: `serve`'s that say where the store
+/// is kept, and `added`, of which those `required` names must be given.
+fn kept_options(added: Map<String, Value>, required: &[&str]) -> Value {
+    let mut options = parameters();
+    if let Some(properties) = options.get_mut("properties").and_then(Value::as_object_mut) {
+        properties.retain(|name, _| KEPT.contains(&name.as_str()));
+        properties.extend(added);
+    }
+    if let Some(object) = options.as_object_mut() {
+        object.insert("required".to_owned(), json!(required));
+    }
+    options
+}
+
+/// Returns the schema of a space's head as the result of `backup` or `restore` writes it: its
+/// name, the generation of its last entry and that entry's revision.
+fn head() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "space": { "type": "string", "minLength": 1 },
+            "generation": { "type": "integer", "minimum": 1 },
+            "revision": { "type": "integer", "minimum": 1 }
+        },
+        "required": ["space", "generation", "revision"],
+        "additionalProperties": false
+    })
+}
+
+/// Returns what the leaf at `path` answers for `error`: its refusal, with the leaf's help, or the
+/// fault.
+fn refused(path: &str, args: Map<String, Value>, error: Error) -> Ran {
+    match error.clone().refusal() {
+        Some(refusal) => answer::helped(path, Some(args), refusal),
+        None => Err(error),
+    }
+}
 
 /// Where a server keeps what it serves.
 ///

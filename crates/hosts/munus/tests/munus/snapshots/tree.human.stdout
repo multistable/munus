@@ -23,6 +23,9 @@ result:
         path: backup
         description: Copies the store that a server keeps, in `--data` or on Postgres, to a new file at `--to`, beside any server that serves it; never writes over a file.
       -
+        path: restore
+        description: Puts back a copy that `munus backup` wrote in place of the store a server keeps, beginning a new era, and brings the anchor up to it; `--plan` first, then `--apply`.
+      -
         path: register
         description: Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names, or at a served munus by its URL.
       -
@@ -95,6 +98,8 @@ next:
     Describe `migrate`: its form, its options and its refusals
   munus describe backup
     Describe `backup`: its form, its options and its refusals
+  munus describe restore
+    Describe `restore`: its form, its options and its refusals
   munus describe register
     Describe `register`: its form, its options and its refusals
   munus describe session

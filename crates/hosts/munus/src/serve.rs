@@ -18,7 +18,8 @@
 //! [`Composed`]'s start makes all of it and listens before it returns, so `server.ready`, which
 //! the command tree writes once it returns, says a port that is listened on. Every rule it meets
 //! is the crate's that owns it; this module only joins them. It copies a store for `munus backup`
-//! too ([`backup`]), and migrates one on Postgres for `munus migrate`.
+//! too ([`backup`]), puts a copy back in a data directory for `munus restore` ([`restore`]), and
+//! migrates one on Postgres for `munus migrate`.
 
 mod a2a;
 mod backup;
@@ -31,6 +32,7 @@ mod landed;
 mod loops;
 mod postgres;
 mod repeats;
+mod restore;
 mod seam;
 
 use std::future::poll_fn;

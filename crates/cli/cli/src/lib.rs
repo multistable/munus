@@ -48,7 +48,8 @@ pub use command::{
     SystemRandom, Tree, Unanswered, World, act_id, trying_again,
 };
 pub use error::{
-    Ahead, AheadOf, Behind, Database, Error, Uncharted, Uncopied, Unkept, Unlimited, Unstarted,
+    Ahead, AheadOf, Behind, Database, Error, Uncharted, Uncopied, Unkept, Unlimited, Unrestored,
+    Unstarted,
 };
 pub use line::{HELP, HUMAN, Read, read};
 pub use profile::Unread;

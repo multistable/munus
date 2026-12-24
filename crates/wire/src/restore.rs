@@ -190,12 +190,23 @@ impl RestorePlan {
         Ok(Refusal::restore_moved(&planned, &now, self.store()?))
     }
 
-    /// Returns the store as its form writes it: `stands`, and where it stands its era and its heads.
+    /// Returns the store as its form writes it: `stands`, and where it stands its era and its heads:
+    /// what the digest covers of it, and what `munus restore` prints of it, from this one writer.
     ///
     /// # Errors
     ///
     /// [`Error::NotHashable`] where it cannot be written, which a form of texts never meets.
-    pub(crate) fn store(&self) -> Result<Value, Error> {
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{RestorePlace, RestorePlan, Text};
+    ///
+    /// let plan = RestorePlan::new(RestorePlace::Directory(Text::new("/srv/munus")?), [0; 32]);
+    /// assert_eq!(plan.store()?, serde_json::json!({ "stands": false }));
+    /// # Ok::<(), munus_wire::Error>(())
+    /// ```
+    pub fn store(&self) -> Result<Value, Error> {
         serde_json::to_value(self.store_form()).map_err(|_| Error::NotHashable)
     }
 
