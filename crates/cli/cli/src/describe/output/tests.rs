@@ -3,9 +3,9 @@
 //! the wire's own shapes has a text, and each place's pointer names it in every leaf it lists.
 
 use serde_json::{Map, Value};
-use wire::{Code, OutputPlace, Reason};
+use wire::{OutputPlace, Reason};
 
-use super::{entry, names};
+use super::{entry, names, registered};
 
 /// Returns the names that `schema` gives a text, as a key or as a member, walked here on its own:
 /// each object's keys and each constant, with its own description or, for a key whose value is a
@@ -64,12 +64,6 @@ fn gather(root: &Map<String, Value>, node: &Value, found: &mut Vec<(String, bool
         }
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
     }
-}
-
-/// Returns whether `name` is a reason's or a code's.
-fn registered(name: &str) -> bool {
-    Reason::ALL.iter().any(|reason| reason.name() == name)
-        || Code::ALL.iter().any(|code| code.name() == name)
 }
 
 /// Every name that a schema of the program's tree gives a text, as a key or as a member, but a
