@@ -1,10 +1,84 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Holds the log's registry, `crate::describe::events`, to the lines the log writes: each name
-//! once in the order of `Event::NAMES`, each line's level and fields its name's.
+//! once in the order of `Event::NAMES`, each line's level its name's, and each name's lines
+//! carrying every field it registers and no other.
 
-use super::super::Event;
-use super::each;
+use std::ffi::OsString;
+
+use serde_json::{Map, json};
+
+use super::super::{BellUnanswered, Event, Failed, Failure, NoReply, Ready};
+use super::{each, unanswered};
+use crate::Error;
 use crate::describe::events::REGISTERED;
+use crate::serve::settings::{Layers, Settings};
+use crate::serve::{Serve, Token};
+
+/// Returns a start in development on Postgres, its anchor in a directory, whose calls are known
+/// by an issuer's tokens and whose settings declare a charter: one whose ready line carries
+/// `data`, `postgres`, `issuers` and `charter`. Its value is read back with the issuer in place of
+/// the token, as no start of development's identity names one, so that nothing is written.
+fn on_postgres() -> Serve {
+    let roles =
+        r#"[{"name":"agent","match":"exact","lease":"none","scope":"key","eligible":"any"}]"#;
+    let variables = [
+        ("MUNUS_STORE_KIND", "postgres"),
+        (
+            "MUNUS_STORE_URL",
+            "postgresql://munus@db.example:5432/munus",
+        ),
+        ("MUNUS_STORE_DATA", "/srv/munus"),
+        ("MUNUS_CHARTER_ROLES", roles),
+    ];
+    let variable = |name: &str| {
+        (variables.iter())
+            .find(|(held, _)| *held == name)
+            .map(|(_, value)| OsString::from(value))
+    };
+    let layers = Layers {
+        options: &Map::new(),
+        variables: &variable,
+        directory: None,
+    };
+    let settings = Settings::layered(&layers).unwrap();
+    let token = |_: &_| Token::read("dev_0123456789abcdef0123456789abcdef").ok_or(Error::Json);
+    let mut value = Serve::of(&settings, token).unwrap().value();
+    let start = value.as_object_mut().unwrap();
+    start.remove("token");
+    start.insert(
+        "issuers".to_owned(),
+        json!([{"issuer": "platform", "jwks": "https://platform.example/keys", "audience": "munus", "prefix": "app"}]),
+    );
+    Serve::shown(&value, None).unwrap()
+}
+
+/// Returns a line of each field that [`each`] leaves out: each failure said again, a bell the
+/// door answered 503, and the ready line of [`on_postgres`].
+fn optional() -> Vec<Event> {
+    let again = |kind: Failure| Failed {
+        space: "dev".to_owned(),
+        kind,
+        note: "unavailable".to_owned(),
+        repeated: 3,
+    };
+    vec![
+        Event::Ready(Ready::new(&on_postgres(), 7117, Some(7118))),
+        Event::CourierFailed(again(Failure::Store)),
+        Event::CourierHeld(again(Failure::NotBuilt)),
+        Event::FollowerFailed(again(Failure::Fault)),
+        Event::TellerFailed(again(Failure::Store)),
+        Event::BellRefused(again(Failure::Refused)),
+        Event::BellUnanswered(BellUnanswered {
+            attempt: 20,
+            why: NoReply::Status(503),
+            ..unanswered()
+        }),
+        Event::WakeRefused(again(Failure::Refused)),
+        Event::CallFailed(again(Failure::Unsure)),
+        Event::CallerUnseated(again(Failure::Refused)),
+        Event::FrontFailed(again(Failure::Refused)),
+    ]
+}
 
 /// The registry holds each name of the log once, in the order of `Event::NAMES`.
 ///
@@ -26,7 +100,8 @@ fn the_registry_holds_each_name_of_the_log_once_in_its_order() {
 /// Each line says the level its name registers, and carries only the fields its name
 /// registers, in their order.
 ///
-/// Scenario: one event of each member of the sum, `each()`, each written as its line.
+/// Scenario: one event of each member of the sum, `each()`, and a line of each field it leaves
+/// out, `optional()`, each written as its line.
 ///
 /// Expected behavior:
 /// - each event's level is the one its name registers;
@@ -34,7 +109,7 @@ fn the_registry_holds_each_name_of_the_log_once_in_its_order() {
 ///   registered fields, in theirs.
 #[test]
 fn each_line_says_its_registered_level_and_carries_only_registered_fields() {
-    for event in each() {
+    for event in each().into_iter().chain(optional()) {
         let registered = REGISTERED
             .iter()
             .find(|registered| registered.name == event.name());
@@ -53,37 +128,32 @@ fn each_line_says_its_registered_level_and_carries_only_registered_fields() {
     }
 }
 
-/// A name with two shapes registers each field once, and its two members together carry all
-/// of them.
+/// Each name's lines, together, carry every field its name registers, and no other.
 ///
-/// Scenario: the members of `each()` named `charter.applied`, a role's and a line's, and those
-/// named `charter.extra`, likewise.
+/// Scenario: the lines of `each()` and `optional()`: one event of each member of the sum, each
+/// failure said again, a bell the door answered 503, and a ready line of a start on Postgres with
+/// an issuer and a charter.
 ///
 /// Expected behavior:
-/// - for each of the two names, the keys its members' lines carry after `event` and `level`,
-///   together, are its registered fields.
+/// - for each registered name, the keys its lines carry after `event` and `level`, together and
+///   set in the order of its registered fields, are its registered fields: none unwritten, none
+///   unregistered.
 #[test]
-fn a_name_with_two_shapes_has_one_entry_that_its_members_carry_together() {
-    for name in ["charter.applied", "charter.extra"] {
+fn each_name_s_lines_carry_every_field_it_registers_and_no_other() {
+    let lines: Vec<Event> = each().into_iter().chain(optional()).collect();
+    for registered in &REGISTERED {
+        let fields: Vec<&str> = registered.fields.iter().map(|(key, _)| *key).collect();
         let mut carried: Vec<String> = Vec::new();
-        for event in each().iter().filter(|event| event.name() == name) {
+        for event in lines.iter().filter(|event| event.name() == registered.name) {
             for key in event.value().keys().skip(2) {
                 if !carried.contains(key) {
                     carried.push(key.clone());
                 }
             }
         }
-        let registered = REGISTERED.iter().find(|registered| registered.name == name);
-        let mut fields: Vec<&str> = registered
-            .unwrap()
-            .fields
-            .iter()
-            .map(|(key, _)| *key)
-            .collect();
         let mut carried: Vec<&str> = carried.iter().map(String::as_str).collect();
-        fields.sort_unstable();
-        carried.sort_unstable();
+        carried.sort_by_key(|key| fields.iter().position(|field| field == key));
 
-        assert_eq!(carried, fields, "{name}");
+        assert_eq!(carried, fields, "{}", registered.name);
     }
 }
