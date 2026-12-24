@@ -1,0 +1,15 @@
+ok: true
+command: describe
+args:
+  key: setting
+  name: store.data
+result:
+  setting:
+    name: store.data
+    takes: a path of 1 to 4096 characters
+    meaning: The directory that keeps the store, or beside a store on Postgres its anchor, and the development token, or the start's lock where calls are known by issuers' tokens, made when it is missing; named where `store.kind` is `directory` or `postgres`, and only there.
+    variable: MUNUS_STORE_DATA
+    option: --data
+next:
+  munus config show
+    Show each setting's value and where it came from

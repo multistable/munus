@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `describe` returns: a leaf, the tree, a word, a reason, a code or an event of the log.
+//! What `describe` returns: a leaf, the tree, a word, a reason, a code, an event of the log or a
+//! server's setting.
 
 mod entry;
 mod event;
 mod leaf;
 mod level;
+mod setting;
 
 pub use entry::{CodeEntry, ReasonEntry};
 pub use event::EventEntry;
 pub use leaf::{Effect, Leaf, LeafError};
 pub use level::Level;
+pub use setting::SettingEntry;
 
 use std::borrow::Cow;
 use std::fmt;
@@ -25,10 +28,10 @@ use crate::{Path, Section, Text, Unknown};
 
 /// What `describe` returns, and what `<path> --help` prints as `describe <path>` does: one object whose one key names what it describes.
 ///
-/// A later version may describe a seventh kind of thing: a reader keeps it as
+/// A later version may describe an eighth kind of thing: a reader keeps it as
 /// [`Description::Unknown`], with its key and its value as they came. Only a
 /// description's read makes that key, an [`Unknown<Description>`], and it
-/// names none of the six.
+/// names none of the seven.
 ///
 /// A description written alone is not held to the depth that a reader reads,
 /// as an output is by [`Output::new`](crate::Output::new): a leaf's schemas
@@ -64,6 +67,8 @@ pub enum Description {
     Code(CodeEntry),
     /// An event of a server's log, with its level and the fields its line carries.
     Event(EventEntry),
+    /// A server's setting, with what it takes, its defaults, its variable and its option.
+    Setting(SettingEntry),
     /// What a later version describes and this one does not know: its key, and its value as it came.
     Unknown(Unknown<Self>, Value),
 }
@@ -92,14 +97,17 @@ impl Description {
     pub const CODE: &'static str = "code";
     /// The key of an event's entry.
     pub const EVENT: &'static str = "event";
+    /// The key of a setting's entry.
+    pub const SETTING: &'static str = "setting";
     /// Every key that this version describes, in the order of the sum.
-    pub const KEYS: [&'static str; 6] = [
+    pub const KEYS: [&'static str; 7] = [
         Self::LEAF,
         Self::TREE,
         Self::WORD,
         Self::REASON,
         Self::CODE,
         Self::EVENT,
+        Self::SETTING,
     ];
 
     /// Returns the key that names what the description describes: one of [`Description::KEYS`], or the key of a thing this version does not know, as it came.
@@ -112,6 +120,7 @@ impl Description {
             Self::Reason(_) => Self::REASON,
             Self::Code(_) => Self::CODE,
             Self::Event(_) => Self::EVENT,
+            Self::Setting(_) => Self::SETTING,
             Self::Unknown(key, _) => key.as_str(),
         }
     }
@@ -281,6 +290,7 @@ impl Serialize for Description {
             Self::Reason(reason) => map.serialize_entry(Self::REASON, reason)?,
             Self::Code(code) => map.serialize_entry(Self::CODE, code)?,
             Self::Event(event) => map.serialize_entry(Self::EVENT, event)?,
+            Self::Setting(setting) => map.serialize_entry(Self::SETTING, setting)?,
             Self::Unknown(name, value) => map.serialize_entry(name, value)?,
         }
         map.end()
@@ -313,6 +323,7 @@ impl<'de> Visitor<'de> for Described {
                 Description::REASON => Description::Reason(access.next_value()?),
                 Description::CODE => Description::Code(access.next_value()?),
                 Description::EVENT => Description::Event(access.next_value()?),
+                Description::SETTING => Description::Setting(access.next_value()?),
                 _ => {
                     let name = Unknown::read(key).map_err(A::Error::custom)?;
                     Description::Unknown(name, access.next_value()?)
@@ -335,6 +346,7 @@ impl JsonSchema for Description {
             generator.subschema_for::<ReasonEntry>(),
             generator.subschema_for::<CodeEntry>(),
             generator.subschema_for::<EventEntry>(),
+            generator.subschema_for::<SettingEntry>(),
         ];
         crate::open::keyed_schema(
             "What `describe` returns: one object whose one key names what it describes.",

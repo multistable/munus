@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The settings' layers with no file, a variable of another kind, each rule of the check, the
-//! table's defaults, the ranges a door's bell may reach and A2A's settings, one case each; the file's cases are the program's tests (`tests/cli/settings.rs`).
+//! table's defaults, each setting's entry, the ranges a door's bell may reach and A2A's settings, one case each; the file's cases are the program's tests (`tests/cli/settings.rs`).
 
 use std::ffi::OsString;
 
 use serde_json::{Map, Value, json};
 use wire::Refusal;
 
-use super::{Layers, Mode, Settings, Source};
+use super::{Layers, Mode, SETTINGS, Settings, Source};
 
 /// Returns the settings that `options` and the variables `variables` give, with no working
 /// directory.
@@ -376,4 +376,64 @@ fn production_serves_a2a_only_at_the_address_it_names() {
         (true, Some("a2a.port"))
     );
     assert_eq!(broken(json!({ "port": 0 }), &free), (true, None));
+}
+
+/// Each setting's entry is its row of the table: its path, what it takes, what it says and its
+/// variable, with its default, production's and its option where it has them.
+///
+/// Scenario: the entries `described()` gives, beside the table; and the entries of `listen.port`,
+/// with a default and an option; `listen.address`, with production's default and no option; `store.kind`,
+/// whose option gives it a value of its own; and `store.url`, with none of the three.
+///
+/// Expected behavior:
+/// - the entries' names are the table's paths, in its order;
+/// - each of the four entries is asserted whole, its `takes` and `meaning` the table's own.
+#[test]
+fn each_setting_s_entry_is_its_row_of_the_table() {
+    let entries = super::schema::described().unwrap();
+    let row = |path: &str| {
+        SETTINGS
+            .iter()
+            .find(|setting| setting.path == path)
+            .unwrap()
+    };
+    let entry = |path: &str| {
+        let entry = entries.iter().find(|entry| entry.name() == path).unwrap();
+        serde_json::to_value(entry).unwrap()
+    };
+    let names: Vec<&str> = entries.iter().map(wire::SettingEntry::name).collect();
+    let paths: Vec<&str> = SETTINGS.iter().map(|setting| setting.path).collect();
+
+    assert_eq!(names, paths);
+    assert_eq!(
+        entry("listen.port"),
+        json!({
+            "name": "listen.port", "takes": row("listen.port").kind.takes(),
+            "meaning": row("listen.port").about, "default": "7117",
+            "variable": "MUNUS_LISTEN_PORT", "option": "--port"
+        })
+    );
+    assert_eq!(
+        entry("listen.address"),
+        json!({
+            "name": "listen.address", "takes": row("listen.address").kind.takes(),
+            "meaning": row("listen.address").about, "default": "127.0.0.1", "production": "0.0.0.0",
+            "variable": "MUNUS_LISTEN_ADDRESS"
+        })
+    );
+    assert_eq!(
+        entry("store.kind"),
+        json!({
+            "name": "store.kind", "takes": row("store.kind").kind.takes(),
+            "meaning": row("store.kind").about, "default": "memory",
+            "variable": "MUNUS_STORE_KIND", "option": "--data gives `directory`"
+        })
+    );
+    assert_eq!(
+        entry("store.url"),
+        json!({
+            "name": "store.url", "takes": row("store.url").kind.takes(),
+            "meaning": row("store.url").about, "variable": "MUNUS_STORE_URL"
+        })
+    );
 }

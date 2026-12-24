@@ -1,6 +1,6 @@
 # Settings
 
-Settings say how `munus serve` runs: its mode, where it listens, what it serves and where it keeps it. What a space holds is kept in its store, never in a setting, but for `charter.roles`: roles the server declares, or amends where they differ, as the space's owner at each start before it listens, each a `rule` in the ledger like the owner's own. A role the settings leave out stays as it stands. This page is written from the settings' own table by `cargo xtask gen`, as is the settings file's schema, `crates/cli/cli/schemas/settings.v1.json`: edit the table, never the page.
+Settings say how `munus serve` runs: its mode, where it listens, what it serves and where it keeps it. What a space holds is kept in its store, never in a setting, but for `charter.roles`: roles the server declares, or amends where they differ, as the space's owner at each start before it listens, each a `rule` in the ledger like the owner's own. A role the settings leave out stays as it stands. This page is written from the settings' own table by `cargo xtask gen`, as is the settings file's schema, `crates/cli/cli/schemas/settings.v1.json`, and each row is the entry `munus describe setting <key>` gives: edit the table, never the page.
 
 A start reads each setting in layers, each over the one before:
 

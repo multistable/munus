@@ -58,5 +58,5 @@ pub fn tree_in(world: World) -> Result<Tree, Error> {
     commands.push(session::attend()?);
     commands.extend(session::reads()?);
     commands.push(front::command()?);
-    Ok(Tree::in_world(commands, world))
+    Ok(Tree::in_world(commands, world).describing(serve::settings::schema::described()?))
 }

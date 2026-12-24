@@ -77,13 +77,19 @@ pub fn planted(path: &str, run: munus_cli::Run) -> Result<Command, Failed> {
     Ok(command)
 }
 
-/// Returns the program's leaves that keep nothing, `describe` and `serve`, with `command`, in the
+/// Returns the program's leaves that keep nothing, `describe`, `serve` and `config show`, which
+/// `describe setting` offers, with `command`, in the
 /// census's world: a planted leaf's checks read it and the leaves it may name, and the census of
 /// every leaf of the program is `the_program_s_tree_passes_every_check`'s.
 pub fn with(command: Command) -> Result<Tree, Failed> {
     let program = munus_cli::tree()?;
     let mut commands: Vec<Command> = (program.commands().iter())
-        .filter(|kept| matches!(kept.leaf().path.as_str(), "describe" | "serve"))
+        .filter(|kept| {
+            matches!(
+                kept.leaf().path.as_str(),
+                "describe" | "serve" | "config show"
+            )
+        })
         .cloned()
         .collect();
     commands.push(command);

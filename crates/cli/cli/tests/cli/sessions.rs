@@ -246,7 +246,8 @@ pub fn census_tree() -> Result<Tree, Failed> {
     census_tree_of(munus_cli::tree()?.commands().to_vec())
 }
 
-/// Returns a tree of `commands` in a place of its own, with no server and the test's composition,
+/// Returns a tree of `commands`, describing the program's settings, in a place of its own, with no
+/// server and the test's composition,
 /// whose `ana` keeps [`KEPT`]
 /// and an open turn that owes nothing at the start of each run: a run that sends one of them
 /// again, or attends, finds them, as each line that the census runs is a run of its own.
@@ -260,7 +261,8 @@ pub fn census_tree_of(commands: Vec<munus_cli::Command>) -> Result<Tree, Failed>
             }
         })
         .serving(&crate::serve::backup::COPIES);
-    Ok(Tree::in_world(commands, world))
+    let settings = munus_cli::serve::settings::schema::described()?;
+    Ok(Tree::in_world(commands, world).describing(settings))
 }
 
 /// Keeps [`KEPT`] in the session `ana` of the state directory `state`, each where it is gone.

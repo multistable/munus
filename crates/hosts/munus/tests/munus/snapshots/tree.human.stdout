@@ -6,7 +6,7 @@ result:
     leaves:
       -
         path: describe
-        description: Describes a command of the tree, a reason, a code, a word of the specification or an event of the log.
+        description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log or a server's setting.
       -
         path: serve
         description: Serves one space until `SIGINT` or `SIGTERM`, on `127.0.0.1` in development, its settings from `--config`, `MUNUS_*` and the line; `--data` keeps what it serves.
