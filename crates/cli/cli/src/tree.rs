@@ -47,6 +47,7 @@ pub fn tree_in(world: World) -> Result<Tree, Error> {
         serve::config::show()?,
         serve::migrate::command()?,
         serve::store::backup::command()?,
+        crate::command::doctoring::command()?,
         session::register()?,
         session::show()?,
         session::rule()?,

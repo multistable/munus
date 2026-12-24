@@ -24,6 +24,8 @@ mod register;
 mod rule;
 mod show;
 
+pub(crate) use act::ended::called;
+pub(crate) use act::{Credential, renewed};
 pub(crate) use acts::commands as acts;
 pub(crate) use again::command as again;
 pub use attend::DUTY;
@@ -36,7 +38,8 @@ pub(crate) use reads::commands as reads;
 pub(crate) use register::command as register;
 pub use register::front;
 pub(crate) use register::{
-    ROLE, UNPROVOKED as UNPROVOKED_TAKE, incarnation, reaching, registered, seated,
+    ROLE, Reached, UNPROVOKED as UNPROVOKED_TAKE, incarnation, option, owning, reaching,
+    registered, seated, spaced,
 };
 pub(crate) use rule::command as rule;
 pub(crate) use show::command as show;

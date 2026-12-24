@@ -13,14 +13,16 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use client::{Class, Failure, Retry, Server};
-use wire::{Act, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Until, Waited};
+use wire::{Act, Health, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Until, Waited};
 
 use super::backing::Composition;
 use super::random::{Random, SystemRandom};
 use crate::profile::credential::Fetched;
 
+mod none;
 mod reached;
 
+use none::NoServer;
 use reached::{unreached, untrusted};
 
 /// Where an act is taken: the server, by its URL, the token it lets a call in by, the principal
@@ -229,6 +231,21 @@ pub trait Plane: Send + Sync {
     /// [`Unanswered`], [`Unanswered::of_call`]'s.
     fn wait(&self, call: &Call<'_>, read: &Read, until: (u16, Until))
     -> Result<Waited, Unanswered>;
+
+    /// Asks the server `call` names whether it is ready, once: nothing where it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Unanswered`], [`Unanswered::of_call`]'s: refused `unavailable` where its store or
+    /// anchor does not answer it.
+    fn ready(&self, call: &Call<'_>) -> Result<(), Unanswered>;
+
+    /// Reads the health of the space `call` names, as its owner reads it.
+    ///
+    /// # Errors
+    ///
+    /// [`Unanswered`], [`Unanswered::of_call`]'s.
+    fn health(&self, call: &Call<'_>) -> Result<Health, Unanswered>;
 }
 
 /// The variables of the environment, read by their name.
@@ -254,6 +271,8 @@ struct Held {
     fetched: Fetched,
     /// Standard input, where the program gave the world one, until a leaf reads it.
     input: Mutex<Option<Box<dyn std::io::Read + Send>>>,
+    /// The program's release, as its host states it: the first one given stands.
+    release: OnceLock<&'static str>,
 }
 
 /// The time now, in seconds since the Unix epoch.
@@ -320,6 +339,7 @@ impl World {
             server: OnceLock::new(),
             fetched: Fetched::default(),
             input: Mutex::new(None),
+            release: OnceLock::new(),
         }))
     }
 
@@ -352,6 +372,28 @@ impl World {
     pub fn serving(self, server: &'static dyn Composition) -> Self {
         let _first = self.0.server.set(server);
         self
+    }
+
+    /// Returns the same world, holding `release`, the program's release as its host states it:
+    /// the first one given stands.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// let world = munus_cli::World::none().releasing("0.1.0");
+    /// assert_eq!(world.release(), Some("0.1.0"));
+    /// ```
+    #[must_use]
+    pub fn releasing(self, release: &'static str) -> Self {
+        let _first = self.0.release.set(release);
+        self
+    }
+
+    /// Returns the program's release, where its host gave the world one: none in a world a test or
+    /// the tree made that gives none.
+    #[must_use]
+    pub fn release(&self) -> Option<&'static str> {
+        self.0.release.get().copied()
     }
 
     /// Returns the program's composition, where the program gave the world one: none in a world a
@@ -424,32 +466,6 @@ fn system_seconds() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
-}
-
-/// A plane that no server answers at.
-#[derive(Clone, Copy, Debug)]
-struct NoServer;
-
-impl Plane for NoServer {
-    fn act(&self, _: &Call<'_>, _: &Act) -> Result<Receipt, Unanswered> {
-        Err(Unanswered::Unreached)
-    }
-
-    fn again(&self, _: &Call<'_>, _: &Retry) -> Result<Receipt, Unanswered> {
-        Err(Unanswered::Unreached)
-    }
-
-    fn signal(&self, _: &Call<'_>, _: &Signal) -> Result<Signalled, Unanswered> {
-        Err(Unanswered::Unreached)
-    }
-
-    fn read(&self, _: &Call<'_>, _: &Read) -> Result<Seen, Unanswered> {
-        Err(Unanswered::Unreached)
-    }
-
-    fn wait(&self, _: &Call<'_>, _: &Read, _: (u16, Until)) -> Result<Waited, Unanswered> {
-        Err(Unanswered::Unreached)
-    }
 }
 
 #[cfg(test)]

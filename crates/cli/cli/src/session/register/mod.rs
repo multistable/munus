@@ -200,7 +200,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// # Errors
 ///
 /// [`Stopped::Refused`] with `invalid_setting` where the profile is not understood.
-fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
+pub(crate) fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
     if let Some(space) = args.get("space").and_then(Value::as_str) {
         return Ok(space.to_owned());
     }
@@ -211,14 +211,14 @@ fn spaced(world: &World, args: &Map<String, Value>) -> Result<String, Stopped> {
 }
 
 /// Returns the option `name` of `args` as text, or `default` where it is not given.
-pub(super) fn option<'a>(args: &'a Map<String, Value>, name: &str, default: &'a str) -> &'a str {
+pub(crate) fn option<'a>(args: &'a Map<String, Value>, name: &str, default: &'a str) -> &'a str {
     args.get(name).and_then(Value::as_str).unwrap_or(default)
 }
 
 /// A running server that a leaf reaches as a start does: a development server by its line's
 /// `--data` and `--port`, or a served munus by its URL; its space, the sessions of the world's
 /// state directory, and what lets its calls in.
-pub(super) struct Reached {
+pub(crate) struct Reached {
     /// The server's URL: `http://127.0.0.1:<port>` for a development server.
     pub server: String,
     /// The space it serves.
@@ -244,7 +244,7 @@ impl Reached {
     /// unreadable to this user; `invalid_setting` where `--server` or the profile is not
     /// understood; `no_server` where none is named; and the refusals of [`act::got`].
     /// [`Error::Session`] where the state directory is none or cannot be made.
-    pub(super) fn by(
+    pub(crate) fn by(
         world: &World,
         args: &Map<String, Value>,
         usage: &str,

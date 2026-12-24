@@ -23,6 +23,9 @@ result:
         path: backup
         description: Copies the store that a server keeps, in `--data` or on Postgres, to a new file at `--to`, beside any server that serves it; never writes over a file.
       -
+        path: doctor
+        description: Checks a space as its owner: the profile, the server, its release, the credential, the store, and what waits, each failure with its fix.
+      -
         path: register
         description: Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names, or at a served munus by its URL.
       -
@@ -95,6 +98,8 @@ next:
     Describe `migrate`: its form, its options and its refusals
   munus describe backup
     Describe `backup`: its form, its options and its refusals
+  munus describe doctor
+    Describe `doctor`: its form, its options and its refusals
   munus describe register
     Describe `register`: its form, its options and its refusals
   munus describe session

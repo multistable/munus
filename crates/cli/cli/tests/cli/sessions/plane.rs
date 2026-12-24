@@ -8,10 +8,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use client::Retry;
 use munus_cli::{Call, Plane, Unanswered};
+
+mod health;
+
+use health::{health_of, unavailable};
 use serde_json::Value;
 use wire::{
-    Act, CardKept, CursorKept, FactKind, HeadSeen, MessageSeen, Natural, Position, PullKept, Read,
-    Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing, Until, Waited,
+    Act, CardKept, CursorKept, FactKind, HeadSeen, Health, MessageSeen, Natural, Position,
+    PullKept, Read, Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing,
+    Until, Waited,
 };
 
 /// What a test world's plane answers a read of a hold: a live registration of `review/cases` and
@@ -86,6 +91,9 @@ const GATED_SEEN: &str = r#"{"gated":{"state":"STATE","waits":"apply","expires":
 /// act's read, which `munus apply` shows as its example.
 pub const FORM_DIGEST: &str =
     "sha256:cf828983a068fe8689526106cac36a8d43635bdd697ddd35d6a6bbac590e75d4";
+
+/// The release a test world states, which its plane's server states too.
+pub const RELEASE: &str = "0.1.0";
 
 /// A place's directory, removed once nothing holds it: neither its place nor a world made of it.
 #[derive(Debug)]
@@ -335,6 +343,35 @@ fn word(act: &Act) -> String {
 pub struct Shared(pub Arc<Answering>);
 
 impl Plane for Shared {
+    /// Answers that the server is ready, but of the spaces `unready`, whose store does not
+    /// answer, and `unanchored`, whose anchor does not.
+    fn ready(&self, call: &Call<'_>) -> Result<(), Unanswered> {
+        let space = call.space.as_str();
+        self.0.called(&call.server.to_string(), "ready", || ())?;
+        if space == "unready" || space == "unanchored" {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
+
+    /// Answers a space's health as [`health_of`] shows it; but refuses the space `unready`
+    /// `unavailable`, `foreign` `not_holder`, and does not take the credential for `untaken`.
+    fn health(&self, call: &Call<'_>) -> Result<Health, Unanswered> {
+        let space = call.space.as_str();
+        let health = self.0.called(&call.server.to_string(), "health", || {
+            serde_json::from_value(health_of(space))
+        })?;
+        match space {
+            "unready" => Err(unavailable()),
+            "foreign" => Err(Unanswered::Refused {
+                refusal: Box::new(wire::Refusal::not_holder()),
+                kept: false,
+            }),
+            "untaken" => Err(Unanswered::Unauthenticated { kept: false }),
+            _ => health.map_err(|said| Unanswered::Fault(said.to_string())),
+        }
+    }
+
     fn act(&self, call: &Call<'_>, act: &Act) -> Result<Receipt, Unanswered> {
         self.0.heard(format!("act {}", word(act)));
         self.0

@@ -49,6 +49,14 @@ impl Plane for Deaf {
     ) -> Result<Waited, Unanswered> {
         self.plane.wait(call, read, until)
     }
+
+    fn ready(&self, call: &Call<'_>) -> Result<(), Unanswered> {
+        self.plane.ready(call)
+    }
+
+    fn health(&self, call: &Call<'_>) -> Result<wire::Health, Unanswered> {
+        self.plane.health(call)
+    }
 }
 
 /// A pull whose answer was lost is made again naming the same tasks, and any taken since.

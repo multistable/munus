@@ -21,7 +21,7 @@ use crate::profile::{Profile, Unread};
 use crate::serve::{FILE, Token};
 use crate::{Call, Error, Unanswered, World, act_id};
 
-mod ended;
+pub(crate) mod ended;
 
 pub(crate) use ended::{answered, begins, called, joined, settled};
 

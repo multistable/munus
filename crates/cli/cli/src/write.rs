@@ -366,8 +366,8 @@ fn refused(
     Ok(Answered::new(output, form.unwrap_or(Form::Json)))
 }
 
-/// Runs the program: answers `words` on the program's tree, with the
-/// variables that `variable` gives and each limit kept by `clock`, writes the
+/// Runs the program of the release `release`, as its host states it: answers `words` on the
+/// program's tree, with the variables that `variable` gives and each limit kept by `clock`, writes the
 /// answer to standard output and standard error, and returns the exit status
 /// that [`run`] gives; but serves a start of `serve` through `server`, the
 /// program's composition, writing the server's [`Log`] to standard output in
@@ -380,6 +380,7 @@ fn refused(
     reason = "OUT-001: this is the one writer of the one output, and of the one note of a fault"
 )]
 pub fn main(
+    release: &'static str,
     words: impl IntoIterator<Item = OsString>,
     variable: impl Fn(&str) -> Option<OsString>,
     clock: &dyn Clock,
@@ -404,8 +405,10 @@ pub fn main(
     let (mut stdout, mut stderr) = (stdout, stderr);
     let [stdout_colour, stderr_colour] = colours;
     let mut streams = Streams::new((&mut stdout, stdout_colour), (&mut stderr, stderr_colour));
-    let tree =
-        tree_in(World::system_noting(Some(trying())).serving(server as &'static dyn Composition));
+    let world = World::system_noting(Some(trying()))
+        .serving(server as &'static dyn Composition)
+        .releasing(release);
+    let tree = tree_in(world);
     let out: Box<dyn Write + Send> = Box::new(std::io::stdout());
     let status = served(
         tree.as_ref().map_err(Clone::clone),
