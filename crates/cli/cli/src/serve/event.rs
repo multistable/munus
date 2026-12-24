@@ -26,8 +26,6 @@ mod level;
 mod line;
 mod ready;
 mod refused;
-#[cfg(test)]
-mod registry;
 mod why;
 
 pub use bell::{BellUnanswered, NoReply};
@@ -190,6 +188,8 @@ impl Event {
 
 #[cfg(test)]
 mod tests {
+    mod registry;
+
     use serde_json::{Map, json};
 
     use super::{
