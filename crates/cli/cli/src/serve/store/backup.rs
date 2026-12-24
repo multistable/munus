@@ -38,10 +38,12 @@ use crate::{Command, Error, Tree, Uncopied, World, answer};
 /// The leaf's path.
 const PATH: &str = "backup";
 
-/// The reasons it is refused with for what the store holds, or what its database refuses, which
-/// the leaf lists and states no line for: no line that `cli::run` runs reaches a store, since the
-/// tree's world holds no composition of the program's to copy one.
-const UNPROVOKED: [Reason; 5] = [
+/// The reasons it is refused with for what the store holds, its own `store_uncopied` among them,
+/// or what its database refuses, which the leaf lists and states no line for: no line that
+/// `cli::run` runs reaches a store, since the tree's world holds no composition of the program's
+/// to copy one.
+const UNPROVOKED: [Reason; 6] = [
+    Reason::StoreUncopied,
     Reason::StoreUnopened,
     Reason::StoreUntrusted,
     Reason::SchemaUnmigrated,

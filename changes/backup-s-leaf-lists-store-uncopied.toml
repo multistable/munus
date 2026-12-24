@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus backup", "description.v1"]
+text = "`munus describe leaf backup` now lists `store_uncopied`, which `munus backup` gives where the store it would copy is missing, at another version, or cannot be read; before, the leaf's declaration left it out. No reason's words change."
