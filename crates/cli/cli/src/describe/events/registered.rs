@@ -193,7 +193,7 @@ pub(crate) const REGISTERED: [Registered; 23] = [
     Registered {
         name: "courier.held",
         level: Level::Error,
-        meaning: "The courier's pass of a space met a reaction the program does not build yet, which stays due until a release builds it, and went on without it.",
+        meaning: "The courier's pass of a space met a reaction the program does not build yet, which stays due until a release builds it, and went on without it. The line's `note` names the reaction; the move is a later release of munus that builds it.",
         fields: &FAILED,
     },
     Registered {
@@ -211,7 +211,7 @@ pub(crate) const REGISTERED: [Registered; 23] = [
     Registered {
         name: "bell.refused",
         level: Level::Error,
-        meaning: "A bell the server never sent, refused before it left: the door's address refused by the policy, or the workload token's file unreadable.",
+        meaning: "A bell the server never sent, refused before it left: an address that `doors.allow` does not allow, plain HTTP to an address it does not name, a URL or a certificate the server cannot take, or the workload token's file, which `doors.token` names, unreadable. The line's `note` names the case and the door: allow the address in `doors.allow`, make the file `doors.token` names readable, or mend the registration's door.",
         fields: &FAILED,
     },
     Registered {
@@ -246,19 +246,19 @@ pub(crate) const REGISTERED: [Registered; 23] = [
     Registered {
         name: "wake.refused",
         level: Level::Error,
-        meaning: "A wake's call the server never sent, refused before it left as a bell is.",
+        meaning: "A wake's call the server never sent, refused before it left as `bell.refused` tells of a bell. The line's `note` names the case and the door: allow the address in `doors.allow`, make the file `doors.token` names readable, or mend the registration's door.",
         fields: &FAILED,
     },
     Registered {
         name: "call.failed",
         level: Level::Error,
-        meaning: "A call on a space that the server answered `internal_error` or `unavailable`, with no word of what failed: the line gives its words.",
+        meaning: "A call on a space that the server answered `internal_error` or `unavailable`, with no word of what failed: the line gives its words. The line's `note` names the case: with `kind` `store` or `unsure`, the store did not answer, and the call made again once it answers is answered; with `fault`, a fault of the program, which a later release of munus mends.",
         fields: &FAILED,
     },
     Registered {
         name: "caller.unseated",
         level: Level::Error,
-        meaning: "A call over A2A refused, since its principal has no address to act as, or since the role of the seat it would act as is one the space does not declare or one that does not admit the principal: its answer names no setting, and this line does.",
+        meaning: "A call over A2A refused, since its principal has no address to act as, or since the role of the seat it would act as is one the space does not declare or one that does not admit the principal: its answer names no setting, and this line does. The line's `note` names the case and the change: name the principal in `a2a.callers`, or declare the role in `charter.roles`, or admit the principal in its `eligible`.",
         fields: &FAILED,
     },
     Registered {

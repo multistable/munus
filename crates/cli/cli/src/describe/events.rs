@@ -110,12 +110,12 @@ mod tests {
     /// An event's next names are those its meaning names, and its entry is its registry's.
     ///
     /// Scenario: the entries of `task.ended`, whose meaning names `act.landed`; of `charter.unread`,
-    /// whose meaning names `charter.extra`; of `log.dropped`, which names none; and of `log.lost`,
-    /// no name of the log.
+    /// whose meaning names `charter.extra`; of `wake.refused`, whose meaning names `bell.refused`; of
+    /// `log.dropped`, which names none; and of `log.lost`, no name of the log.
     ///
     /// Expected behavior:
-    /// - `task.ended` names `act.landed`, `charter.unread` names `charter.extra`, and `log.dropped`
-    ///   names none;
+    /// - `task.ended` names `act.landed`, `charter.unread` names `charter.extra`, `wake.refused`
+    ///   names `bell.refused`, and `log.dropped` names none;
     /// - `log.dropped`'s entry has the level `info` and the one field `lines`;
     /// - `log.lost` has no entry.
     #[test]
@@ -129,6 +129,7 @@ mod tests {
 
         assert_eq!(named_by("task.ended"), ["act.landed"]);
         assert_eq!(named_by("charter.unread"), ["charter.extra"]);
+        assert_eq!(named_by("wake.refused"), ["bell.refused"]);
         assert_eq!(named_by("log.dropped"), Vec::<&str>::new());
         assert_eq!(dropped.level(), &wire::Open::Known(wire::Level::Info));
         assert_eq!(keys, ["lines"]);
