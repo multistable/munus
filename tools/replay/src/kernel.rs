@@ -429,7 +429,8 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
 
 /// Takes one step through the decider of an act `A`, and returns the space it leaves and its
 /// observation: the verdict folded into the state by the kernel's own `apply`, and nothing else
-/// but the counts of the ids made and of the steps, which stand outside the revision.
+/// but the counts of the ids made, only where the step records a fact under one, and of the steps, which stand
+/// outside the revision.
 ///
 /// # Errors
 ///
@@ -443,13 +444,33 @@ pub fn step<A: Decider<Happened = Made, Output = Verdict>>(
         Built::NotBuilt(what) => return Ok(Built::NotBuilt(what)),
     };
     let observed = observe::observation(&verdict)?;
-    for (kind, most) in handed {
+    for (kind, highest) in recorded(&verdict, handed.keys()) {
         let made = space.made.entry(kind).or_default();
-        *made = made.saturating_add(u64::from(most));
+        *made = (*made).max(highest);
     }
     space.steps = space.steps.saturating_add(1);
     space.state = ledger::apply(space.state, &verdict);
     Ok(Built::Answered((space, observed)))
+}
+
+/// The highest id of each kind of `kinds` among the facts `verdict` records: what the count of
+/// that kind moves to. An id is made only where the step records a fact under it, as the model
+/// makes one only as its act is recorded (a hold as its take is admitted, one past the holds the
+/// ledger holds; a gated act as it is gated; a message, a task and a set as they are recorded).
+/// An id the decider was handed and that its refusal, or a take that renews, never used is not
+/// made, so a hold's count, which a backup copies and a restore puts back (§9, clause 3), is the
+/// model's.
+fn recorded<'k>(verdict: &Verdict, kinds: impl Iterator<Item = &'k String>) -> Vec<(String, u64)> {
+    kinds
+        .filter_map(|kind| {
+            let word = Name(kind.clone());
+            (verdict.facts.iter())
+                .filter_map(ledger::state::id)
+                .filter_map(|id| id.count_of(&word))
+                .max()
+                .map(|highest| (kind.clone(), highest))
+        })
+        .collect()
 }
 
 /// The kernel's driver: its decider of an act and of a read, the kernel's own.
