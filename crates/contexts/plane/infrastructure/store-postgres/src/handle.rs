@@ -69,6 +69,7 @@ pub(crate) use held::{Connected, Held, ends};
 
 use tls::{Transport, untrusted};
 
+use crate::commit::lock_wait;
 use crate::fault::{column, fault};
 use crate::migration::{version, written};
 use crate::unopened::{Settings, Unopened, opened, settled};
@@ -99,6 +100,19 @@ pub(crate) const HELD: &str = "SELECT
 /// The schema's version, as its table keeps it.
 pub(crate) const READ_VERSION: &str = "SELECT version FROM {s}.version";
 
+/// How a place reaches the database.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reached {
+    /// At an address a transaction pooler may stand at, so that no setting of a session is taken.
+    Pooled,
+    /// At the database's own address, where a setting of a connection's session stays with it.
+    Direct,
+}
+
+/// The store's lock wait ([`lock_wait`]), for the whole session of a connection of a place opened at
+/// the database's own address ([`crate::Schema::direct`]).
+pub(crate) const WAITING: &str = concat!("SET ", lock_wait!());
+
 /// What a store on Postgres lacks: it starts no era at the promotion of a replica. Every commit is
 /// flushed before it is answered, as the settings read back at every connection hold, each handle
 /// is a connection of its own, and a backup is the store's own, so it keeps what it commits, serves
@@ -128,6 +142,10 @@ pub(crate) struct Shared {
     pub(crate) timeout: Duration,
     /// How long a call's answer is waited for.
     pub(crate) answered: Duration,
+    /// How the place reaches the database: at an address a transaction pooler may stand at, or at
+    /// the database's own, where each connection's session waits for a lock as a commit does
+    /// ([`WAITING`]).
+    pub(crate) reached: Reached,
     /// The schema's name, as it was given.
     pub(crate) name: String,
     /// The schema's name as an identifier in a statement's text.
@@ -245,6 +263,10 @@ pub(crate) async fn connection(shared: &Shared) -> Result<Connected, Unopened> {
             reads: version(),
         }),
         Some(_) => {
+            if shared.reached == Reached::Direct {
+                (client.batch_execute(WAITING).await)
+                    .map_err(|failure| Unopened::Store(fault(failure)))?;
+            }
             client.disarm();
             Ok(client)
         }

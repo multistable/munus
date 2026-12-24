@@ -67,7 +67,7 @@ const CHUNK: usize = 64 * 1024;
 /// as long as a commit does ([`lock_wait`]), so that a read behind another's lock is refused by the
 /// server, not cut by its bound on an answer, however long a command makes that bound.
 const READING: &str = concat!(
-    "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; ",
+    "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY; SET LOCAL ",
     lock_wait!()
 );
 

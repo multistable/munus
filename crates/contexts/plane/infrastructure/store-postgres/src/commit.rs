@@ -49,12 +49,13 @@ mod looked;
 mod turned;
 mod written;
 
-/// How long a statement of the store's waits for a lock, ten seconds, as each transaction the
-/// store opens sets it for itself: fixed text, no value in it, said here alone so that every
-/// opening takes it from one place, a commit's and a read of every record's among them.
+/// How long a statement of the store's waits for a lock, ten seconds: fixed text, no value in it,
+/// said here alone so that every place that sets it takes it from one text, each transaction the
+/// store opens for itself (`SET LOCAL`), and the session of a place opened at the database's own
+/// address (`SET`, [`crate::Schema::direct`]).
 macro_rules! lock_wait {
     () => {
-        "SET LOCAL lock_timeout = '10s'"
+        "lock_timeout = '10s'"
     };
 }
 
@@ -62,7 +63,10 @@ pub(crate) use lock_wait;
 
 /// The opening of a commit's transaction, with how long a statement waits for a lock
 /// ([`lock_wait`]). A restore and an import open theirs so too.
-pub(crate) const BEGIN: &str = concat!("BEGIN ISOLATION LEVEL READ COMMITTED; ", lock_wait!());
+pub(crate) const BEGIN: &str = concat!(
+    "BEGIN ISOLATION LEVEL READ COMMITTED; SET LOCAL ",
+    lock_wait!()
+);
 
 /// Takes, until the transaction ends, the lock keyed by each fact named in a space of the schema
 /// named, `$1` to `$3`: a key of the server's hash of the schema's name, the space and the fact,

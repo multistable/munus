@@ -9,6 +9,7 @@ use store::records::Field;
 
 use super::{Put, READING, heads, stands};
 use crate::commit::{BEGIN, lock_wait};
+use crate::handle::WAITING;
 
 /// An import into a store that holds a ledger is refused before its era, and a restore or an
 /// import at an era not after the store's is refused.
@@ -101,24 +102,31 @@ fn the_heads_a_backup_or_an_export_gives_are_its_records_heads_by_space() {
     assert_eq!(unreadable, Err(Error::Unreadable));
 }
 
-/// A read of every record waits for a lock as long as a commit does, from the one text that says
-/// the store's lock wait: a backup, an export and a restore's plan behind another's lock are
-/// refused by the server at its end, not cut by a command's bound on an answer.
+/// Every place the store sets its lock wait takes it from the one text that says it: a commit's
+/// transaction, a read of every record's, and the session of a place opened at the database's own
+/// address, so that a backup, an export and a restore behind another's lock are refused by the
+/// server at its end, not cut by a command's bound on an answer.
 ///
-/// Scenario: the opening of a read of every record, and of a commit's transaction.
+/// Scenario: the store's lock wait; the opening of a read of every record, and of a commit's
+/// transaction; and the statement a direct place's connection sets its session with.
 ///
 /// Expected behavior:
-/// - each ends with the store's lock wait, ten seconds, and the read's opens one snapshot that
-///   writes nothing.
+/// - the lock wait is ten seconds;
+/// - each transaction's opening ends by setting it for itself, and the read's opens one snapshot
+///   that writes nothing; the session's statement sets it for the session.
 #[test]
-fn a_read_of_every_record_waits_for_a_lock_as_long_as_a_commit_does() {
+fn every_place_the_store_waits_on_a_lock_takes_the_one_text_that_says_it() {
     let waits = lock_wait!();
 
-    assert_eq!(waits, "SET LOCAL lock_timeout = '10s'");
-    assert!(BEGIN.ends_with(waits), "{BEGIN}");
-    assert!(READING.ends_with(waits), "{READING}");
+    assert_eq!(waits, "lock_timeout = '10s'");
+    assert!(BEGIN.ends_with(&format!("; SET LOCAL {waits}")), "{BEGIN}");
+    assert!(
+        READING.ends_with(&format!("; SET LOCAL {waits}")),
+        "{READING}"
+    );
     assert!(
         READING.starts_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;"),
         "{READING}"
     );
+    assert_eq!(WAITING, format!("SET {waits}"));
 }
