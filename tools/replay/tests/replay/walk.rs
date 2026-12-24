@@ -113,7 +113,7 @@ impl Driver for Planted {
             }
             (true | false, _) => space.clone(),
         };
-        let taken = driver::step::<Admit>(asked, input)?;
+        let taken = KernelDriver.step(asked, input)?;
         let Built::Answered((mut after, observed)) = taken else {
             return Ok(taken);
         };

@@ -28,8 +28,8 @@ fn passed(seeds: [u64; 2]) -> Vec<(u64, Replayed)> {
 ///
 /// Scenario: two walks recorded from the reference model, of 60 steps each under no guard but
 /// repeats: roles declared, seats taken in their takers' own names and bound as agents' seats,
-/// sends with budgets, capacities and deadlines, and the refusals of each, every step one the
-/// kernel decided when the walk was recorded; every read stated stands after every later step
+/// sends with budgets, capacities and deadlines, backups, and the refusals of each, every step one
+/// the kernel decided when the walk was recorded; every read stated stands after every later step
 /// (§13). What varies is the walk.
 ///
 /// Expected behavior:
@@ -43,7 +43,7 @@ fn the_walks_of_the_seeds_2_and_10_pass_with_every_standing_read_and_law() {
 /// The walks of the seeds 15 and 19 pass against the kernel's driver, its state the fold of its
 /// verdicts and every law of the ledger holding after every step.
 ///
-/// Scenario: two walks recorded from the reference model as above, the second with one send
+/// Scenario: two walks recorded from the reference model as above, the first with one send
 /// refused `repeat` (§6.7, §13). What varies is the walk.
 ///
 /// Expected behavior:
@@ -57,8 +57,9 @@ fn the_walks_of_the_seeds_15_and_19_pass_with_every_standing_read_and_law() {
 /// The walks of the seeds 33 and 34 pass against the kernel's driver, its state the fold of its
 /// verdicts and every law of the ledger holding after every step.
 ///
-/// Scenario: two walks recorded from the reference model as above, with the most sends of the
-/// six, 31 and 28 admitted (§1.5, §13). What varies is the walk.
+/// Scenario: two walks recorded from the reference model as above, with the fewest sends of the
+/// six admitted, 2 and 1, the second with the one restore of the six (§9, §13). What varies is
+/// the walk.
 ///
 /// Expected behavior:
 /// - each passes after its 60 steps, with no difference in an observation, a standing read or

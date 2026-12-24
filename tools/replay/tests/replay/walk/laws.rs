@@ -80,7 +80,7 @@ fn broken(state: &State) -> Option<String> {
 /// Each law of the ledger that a walk holds is read of the state, and each breaks on a state that
 /// breaks it.
 ///
-/// Scenario: the state the walk recorded with the seed 33 leaves after its 60 steps, which holds
+/// Scenario: the state the walk recorded with the seed 2 leaves after its 60 steps, which holds
 /// its entries, its holds and the budgets its sends gave; then that state changed four ways: its
 /// last two entries in each other's place (P8); a live hold showing a token of the generation 0
 /// (P10); a budget drawn on the first budget with more than it, and no overrun recorded (P19);
@@ -93,7 +93,7 @@ fn broken(state: &State) -> Option<String> {
 #[test]
 fn each_law_of_the_ledger_is_read_and_breaks_on_a_state_that_breaks_it() {
     let mut last = Last::default();
-    let walked = replay::replay::vector(&mut last, &recorded(33));
+    let walked = replay::replay::vector(&mut last, &recorded(2));
     let state = last.0.map_or_else(State::default, |space| space.state);
     let mut reordered = state.clone();
     let count = reordered.entries.len();
