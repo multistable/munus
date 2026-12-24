@@ -44,6 +44,18 @@ impl Form {
     /// Every form, by the value of `MUNUS_OUTPUT` that asks for it.
     const VALUES: [(&'static str, Self); 2] = [("json", Self::Json), ("human", Self::Human)];
 
+    /// Every form's word, with what it says, in the order of [`Form::VALUES`].
+    pub(crate) const TOLD: [(&'static str, &'static str); 2] = [
+        (
+            Self::Json.word(),
+            "The output as one line of JSON: what every program reads.",
+        ),
+        (
+            Self::Human.word(),
+            "The rendering for a person, made from the output alone.",
+        ),
+    ];
+
     /// Returns the values of `MUNUS_OUTPUT` that are understood, as a refusal states them.
     /// Returns the form's name, as `MUNUS_OUTPUT` names it.
     pub(crate) const fn word(self) -> &'static str {

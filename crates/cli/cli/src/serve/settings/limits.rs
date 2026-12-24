@@ -13,6 +13,60 @@ use wire::{
 
 use crate::nearest::nearest;
 
+/// What each line of [`LINES`] bounds, in its order, in the words of §6.7's table: the text each
+/// line's value gives in a result's schema, before its form and its default, which the wire alone
+/// gives ([`LINE_DEFAULTS`]), so that no text writes a default a second time.
+const BOUNDS: &[(&str, &str)] = &[
+    (
+        "hops",
+        "How deep a chain of sends may go, by the parent of each send: a task's depth is its parent's and one more, and a send whose task would be deeper than the line is refused",
+    ),
+    (
+        "repeats",
+        "The window within which a message is refused that says the same about the same thing as one sent from the same seat to the same address, while that one is still unattended",
+    ),
+    (
+        "rate",
+        "The messages one principal says in the line's window, one of two lines on that count beside `burst`: each act that leaves a message but an `answer`, once for each party it reaches; past the line the act is refused",
+    ),
+    (
+        "burst",
+        "The messages one principal says in the line's window, one of two lines on that count beside `rate`: each act that leaves a message but an `answer`, once for each party it reaches; past the line the act is refused",
+    ),
+    (
+        "limit for a pair",
+        "The exchanges between two parties, the seat an act is made as and the party it is sent to, in either direction; an answer never counts, and past the line a send is refused",
+    ),
+    (
+        "unattended",
+        "How many tasks one address may have unattended, counting each task that a send opens there; past it, or a principal's share of it, a new task is `gated`",
+    ),
+    (
+        "gated",
+        "How many tasks one address may have gated, counting each task that a send opens there; past it, or a principal's share of it, the send is refused whole",
+    ),
+    (
+        "share",
+        "A principal's share of each cap of open tasks: the part of it that its sends may fill",
+    ),
+    (
+        "selections",
+        "How many seats one selection may name; past it the send is refused whole",
+    ),
+    (
+        "wakes",
+        "How often a sleeping agent is started, counted over the 24 hours before the decision",
+    ),
+    (
+        "fold",
+        "How close together arrivals fold into one wake: a wake asked less than the fold after one granted at that address is `folded` into it",
+    ),
+    (
+        "wakes share",
+        "A principal's share of the wakes, counted as its send was",
+    ),
+];
+
 /// Returns the value of a line as the settings hold it, a text, where `value` writes one in the
 /// form of the line `name`, as [`refusal`] says where it does not.
 fn held(name: &str, value: &Value) -> Option<String> {
@@ -87,14 +141,28 @@ pub(super) fn takes() -> String {
     )
 }
 
-/// Returns the schema of `charter.limits`: each line an owner sets, at a value in its form.
+/// The one span of digits a text of [`BOUNDS`] holds: the time wakes are counted over, which is
+/// §6.7's and no line's value.
+#[cfg(test)]
+const COUNTED_OVER: &str = "24 hours";
+
+/// Returns the schema of `charter.limits`: each line an owner sets, at a value in its form, with
+/// what the line bounds, then its form and its default.
 pub(super) fn schema() -> Value {
-    let properties: Map<String, Value> = (LINES.iter())
-        .map(|(line, form)| {
-            let text =
-                json!({ "type": "string", "pattern": form.pattern(), "description": form.words() });
+    let properties: Map<String, Value> = (LINES.iter().zip(LINE_DEFAULTS))
+        .map(|((line, form), (_, default))| {
+            let bounds = BOUNDS.iter().find(|(name, _)| name == line);
+            let value = match default {
+                Some(default) => format!("{}, by default `{default}`", form.words()),
+                None => form.words().to_owned(),
+            };
+            let about = match bounds {
+                Some((_, bounds)) => format!("{bounds} (§6.7); its value is {value}."),
+                None => value,
+            };
+            let text = json!({ "type": "string", "pattern": form.pattern(), "description": about });
             let value = if *form == LineForm::Count {
-                json!({ "anyOf": [text, { "type": "integer", "minimum": 0, "maximum": LARGEST }] })
+                json!({ "anyOf": [text, { "type": "integer", "minimum": 0, "maximum": LARGEST }], "description": about })
             } else {
                 text
             };
@@ -112,7 +180,31 @@ pub(super) fn schema() -> Value {
 mod tests {
     use serde_json::json;
 
-    use super::{listed, refusal};
+    use super::{BOUNDS, COUNTED_OVER, listed, refusal};
+
+    /// Each line an owner sets says what it bounds: the table of what each bounds names the
+    /// wire's lines, each once, in their order, and writes no number of its own, since a line's
+    /// default is the wire's to give.
+    ///
+    /// Scenario: the table's names and texts, and the names of `munus_wire::LINES`.
+    ///
+    /// Expected behavior:
+    /// - the two are the same names in the same order;
+    /// - no text holds a digit, but in the time wakes are counted over.
+    #[test]
+    fn each_line_says_what_it_bounds_in_the_wire_s_order() {
+        let bounds: Vec<&str> = BOUNDS.iter().map(|(name, _)| *name).collect();
+        let lines: Vec<&str> = wire::LINES.iter().map(|(name, _)| *name).collect();
+
+        assert_eq!(bounds, lines);
+        for (name, text) in BOUNDS {
+            let text = text.replace(COUNTED_OVER, "");
+            assert!(
+                !text.chars().any(|one| one.is_ascii_digit()),
+                "{name}: {text}"
+            );
+        }
+    }
 
     /// A table of lines an owner sets, each in its form, is held, each value as its text.
     ///

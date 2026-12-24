@@ -18,7 +18,9 @@ use serde_json::{Map, Value, json};
 use super::a2a::A2a;
 use super::doors::Doors;
 use super::identity::Identity;
-use super::settings::{Charter, Kind, Layers, Mode, Settings};
+use super::settings::schema::{restating, restating_each};
+use super::settings::told::{described, listed};
+use super::settings::{CLOCKS, Charter, Kind, Layers, MODES, Mode, STORES, Settings};
 use super::store::{self, Storage};
 use super::{Token, locked};
 use crate::Error;
@@ -345,28 +347,30 @@ pub(super) fn result() -> Value {
         "properties": {
             "serve": {
                 "type": "object",
+                "description": "The start: its mode, its address, its space and owner, where it keeps what it serves, its clock, its token or its issuers, how it rings doors, its charter where its settings declare one, and how it serves A2A where it does.",
                 "properties": {
-                    "mode": { "enum": super::settings::MODES },
-                    "api": { "type": "string", "pattern": "^http://[0-9]{1,3}(\\.[0-9]{1,3}){3}:[0-9]{1,5}$" },
-                    "drain": { "type": "integer", "minimum": 0, "maximum": 120 },
-                    "space": text,
-                    "owner": text,
-                    "storage": { "enum": Storage::NAMES },
-                    "data": text,
+                    "mode": restating(listed(MODES), "mode"),
+                    "api": described(json!({ "type": "string", "pattern": "^http://[0-9]{1,3}(\\.[0-9]{1,3}){3}:[0-9]{1,5}$" }), "The address of the API, as a client calls it on this machine."),
+                    "drain": restating(json!({ "type": "integer", "minimum": 0, "maximum": 120 }), "listen.drain"),
+                    "space": restating(text.clone(), "space"),
+                    "owner": restating(text.clone(), "owner"),
+                    "storage": restating(listed(STORES), "store.kind"),
+                    "data": restating(text.clone(), "store.data"),
                     "postgres": Postgres::schema(),
-                    "clock": { "enum": Clock::NAMES },
-                    "token": { "type": "string", "pattern": Token::PATTERN },
-                    "issuers": Kind::Issuers.schema(),
+                    "clock": restating(listed(CLOCKS), "clock"),
+                    "token": described(json!({ "type": "string", "pattern": Token::PATTERN }), "The development token, which every call but a health check carries, made at the start, or kept from an earlier start in `store.data` where the settings name one."),
+                    "issuers": restating(Kind::Issuers.schema(), "identity.issuers"),
                     "doors": {
                         "type": "object",
+                        "description": "How it rings a registration's door: the addresses that are not public which a bell may reach, and the file of the token each bell carries, where there is one.",
                         "properties": {
-                            "allow": { "type": "array", "items": text },
-                            "token": text
+                            "allow": restating(json!({ "type": "array", "items": text }), "doors.allow"),
+                            "token": restating(text, "doors.token")
                         },
                         "required": ["allow"]
                     },
-                    "charter": Charter::schema(),
-                    "a2a": A2a::schema()
+                    "charter": described(restating_each(Charter::schema(), &[("roles", "charter.roles"), ("limits", "charter.limits")]), "The roles its settings declare, which it applies before it listens: its digest, its roles and its lines of §6.7, where it sets any."),
+                    "a2a": described(A2a::schema(), "How it serves A2A, where it does: production does not where its settings name no address clients call.")
                 },
                 "required": ["mode", "api", "drain", "space", "owner", "storage", "clock", "doors"]
             }

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus describe", "munus config show", "munus config check", "munus serve", "munus migrate"]
+text = "`munus describe output <name>` answers each name that `munus config show`, `munus config check`, `munus serve` and `munus migrate` give in their results, at each place they give it: their declared results' schemas give each key and each word of a closed list a text, a key that restates a setting the setting's own sentence from the settings' table, and each closed list is now written as a `oneOf` of constants, each with its text, taking the same values as before, as the settings file's schema `settings.v1.json` writes them too; `config show`'s source of a setting and of a value of the profile are each said once, under the result's `$defs`. What the four commands print is unchanged."

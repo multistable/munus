@@ -19,6 +19,7 @@ use serde_json::{Map, Value, json};
 
 use super::parameters;
 use super::settings::Settings;
+use super::settings::schema::restating;
 use crate::command::{PASSWORD, Password, Postgres, Ran};
 use crate::{Error, answer};
 
@@ -206,14 +207,15 @@ impl Postgres {
         let text = json!({ "type": "string", "minLength": 1 });
         json!({
             "type": "object",
+            "description": "The store on Postgres, as its settings name it: the database's address, with its TLS, and the one `munus migrate` uses; where its password is given; its schema; how many connections the server holds and how long one is waited for.",
             "properties": {
-                "url": text,
-                "migrate_url": text,
-                "password_file": text,
-                "password": { "const": PASSWORD },
-                "schema": text,
-                "pool": { "type": "integer", "minimum": 1 },
-                "timeout": { "type": "integer", "minimum": 1 }
+                "url": restating(text.clone(), "store.url"),
+                "migrate_url": restating(text.clone(), "store.migrate_url"),
+                "password_file": restating(text.clone(), "store.password_file"),
+                "password": restating(json!({ "const": PASSWORD }), "store.password"),
+                "schema": restating(text, "store.schema"),
+                "pool": restating(json!({ "type": "integer", "minimum": 1 }), "store.pool"),
+                "timeout": restating(json!({ "type": "integer", "minimum": 1 }), "store.timeout")
             },
             "required": ["url", "migrate_url", "schema", "pool", "timeout"],
             "additionalProperties": false

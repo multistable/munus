@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
+use super::settings::schema::restating;
+use super::settings::told::described;
 use super::settings::{Kind, LOOPBACK, Mode, Settings, Source};
 
 /// How a server serves A2A.
@@ -109,12 +111,12 @@ impl A2a {
         json!({
             "type": "object",
             "properties": {
-                "port": Kind::Port.schema(),
-                "url": Kind::Url.schema(),
-                "callers": Kind::Callers.schema(),
-                "root": Kind::Seat.schema(),
-                "public_cards": Kind::Truth.schema(),
-                "port_gives_way": Kind::Truth.schema()
+                "port": restating(Kind::Port.schema(), "a2a.port"),
+                "url": restating(Kind::Url.schema(), "a2a.public_url"),
+                "callers": restating(Kind::Callers.schema(), "a2a.callers"),
+                "root": restating(Kind::Seat.schema(), "a2a.root"),
+                "public_cards": restating(Kind::Truth.schema(), "a2a.public_cards"),
+                "port_gives_way": described(Kind::Truth.schema(), "Whether its port gives way where it is taken, to one the system chooses: in development, where no setting named it, since a port nobody asked for is no reason to stop a server.")
             },
             "required": ["port", "callers", "public_cards"]
         })

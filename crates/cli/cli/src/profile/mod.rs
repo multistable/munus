@@ -79,13 +79,21 @@ pub enum Origin {
     File,
     /// Its variable.
     Environment,
-    /// Its flag on the line.
+    /// Its option on the line.
     Line,
 }
 
 impl Origin {
     /// Each origin's word, in the order the layers are read.
     pub const WORDS: [&'static str; 4] = ["default", "file", "environment", "line"];
+
+    /// Each origin's word, with what it says, in the order the layers are read.
+    pub const TOLD: [(&'static str, &'static str); 4] = [
+        (Self::Default.word(), "It came from its default."),
+        (Self::File.word(), "It came from the profile's file."),
+        (Self::Environment.word(), "It came from its variable."),
+        (Self::Line.word(), "It came from its option on the line."),
+    ];
 
     /// Returns the origin's word.
     #[must_use]
