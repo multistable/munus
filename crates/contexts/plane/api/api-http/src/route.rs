@@ -2,9 +2,9 @@
 //! The routes of the API's version 1, by path, each with the one method it takes: the four calls
 //! on a space, `POST /v1/spaces/{space}/acts`, `/signals`, `/reads` and `/waits`, and its
 //! operator's read of its health, `GET /v1/spaces/{space}/health`; the held clock,
-//! `POST /v1/clock`, a route only where the server holds one; and health, `GET /livez`, whether
-//! the server lives, and `GET /readyz`, whether it is ready. A match on the path's segments; no
-//! router.
+//! `POST /v1/clock`, a route only where the server holds one; health, `GET /livez`, whether
+//! the server lives, and `GET /readyz`, whether it is ready; and the operator's metrics,
+//! `GET /metrics`, of the one space the server serves. A match on the path's segments; no router.
 
 use hyper::Method;
 
@@ -34,6 +34,9 @@ pub(crate) enum Route<'a> {
     Ready,
     /// The held clock, `/v1/clock`: a route only where the server holds one.
     Clock,
+    /// The operator's metrics, `/metrics`, of the space the server serves, which its path does not
+    /// name.
+    Metrics,
     /// A call on the space whose segment of the path is `space`, as it came.
     Call {
         /// The space's segment of the path, as it came, written as a path writes it.
@@ -58,12 +61,13 @@ impl Route<'_> {
         if self.read() { "GET" } else { "POST" }
     }
 
-    /// Returns whether the route is read with `GET`, which sends nothing: health, readiness and
-    /// a space's health; every other route takes a body with `POST`.
+    /// Returns whether the route is read with `GET`, which sends nothing: health, readiness, the
+    /// metrics and a space's health; every other route takes a body with `POST`.
     const fn read(self) -> bool {
         match self {
             Self::Live
             | Self::Ready
+            | Self::Metrics
             | Self::Call {
                 call: Call::Health, ..
             } => true,
@@ -82,6 +86,7 @@ pub(crate) fn route(path: &str) -> Option<Route<'_>> {
     match segments.as_slice() {
         ["livez"] => Some(Route::Live),
         ["readyz"] => Some(Route::Ready),
+        ["metrics"] => Some(Route::Metrics),
         ["v1", "clock"] => Some(Route::Clock),
         ["v1", "spaces", space, call] if !space.is_empty() => {
             let call = match *call {
@@ -183,6 +188,26 @@ mod tests {
             (reads.method(), reads.allowed()),
             (hyper::Method::POST, "POST")
         );
+    }
+
+    /// The operator's metrics are named by their path alone, and read with `GET`.
+    ///
+    /// Scenario: the path `/metrics`, the same with a trailing `/`, and the same under a space.
+    ///
+    /// Expected behavior:
+    /// - the first names the metrics, taken with `GET`, as `Allow` names it;
+    /// - the other two name none.
+    #[test]
+    fn the_metrics_are_named_by_their_path_alone_and_read_with_get() {
+        let named = route("/metrics");
+        let unnamed = ["/metrics/", "/v1/spaces/dev/metrics"].map(route);
+
+        assert_eq!(named, Some(Route::Metrics));
+        assert_eq!(
+            (Route::Metrics.method(), Route::Metrics.allowed()),
+            (hyper::Method::GET, "GET")
+        );
+        assert_eq!(unnamed, [None, None]);
     }
 
     /// A segment is read as the text it writes, and a broken one as none.

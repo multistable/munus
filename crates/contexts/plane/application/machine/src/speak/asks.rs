@@ -8,7 +8,7 @@ use std::future::Future;
 use store::{Anchor, Beside, Ledger};
 use wire::{Act, CardSeen, Natural, NothingSeen, Position, Read, Seen, Signal, Text, Until};
 
-use super::{Acted, Awaited, Health, Heard, Naming, TaskWithMessages, TasksSent};
+use super::{Acted, Awaited, Health, Heard, Metrics, Naming, TaskWithMessages, TasksSent};
 use crate::machine::{Failed, Machine};
 
 /// What a driving adapter asks of a machine, in the wire's words alone: whether it serves a space
@@ -135,6 +135,19 @@ pub trait Speak: Send + Sync {
             "a read of a space's health".to_owned(),
         )))
     }
+
+    /// Reads what a collector of the operator's metrics is given of the space it serves, made by
+    /// the principal named `principal`, as [`Machine::metrics`] does: none where the principal is
+    /// not the space's owner. An adapter's test that answers no such read leaves it not built.
+    fn metrics(
+        &self,
+        principal: &Text,
+    ) -> impl Future<Output = Result<Option<Metrics>, Failed>> + Send {
+        let _ = principal;
+        std::future::ready(Err(Failed::NotBuilt(
+            "a read of a space's metrics".to_owned(),
+        )))
+    }
 }
 
 impl<S, A> Speak for Machine<S, A>
@@ -235,5 +248,12 @@ where
         principal: &Text,
     ) -> impl Future<Output = Result<Option<Health>, Failed>> + Send {
         Self::health(self, principal)
+    }
+
+    fn metrics(
+        &self,
+        principal: &Text,
+    ) -> impl Future<Output = Result<Option<Metrics>, Failed>> + Send {
+        Self::metrics(self, principal)
     }
 }

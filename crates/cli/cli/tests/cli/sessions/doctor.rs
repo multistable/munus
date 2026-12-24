@@ -221,6 +221,22 @@ fn a_fact_at_its_bound_passes() -> Result<(), Failed> {
     Ok(())
 }
 
+/// A task with no deadline passes `waiting` however long it has waited: half of no deadline is
+/// never reached.
+///
+/// Scenario: `munus doctor --data data --space endless`, a task that has waited 10,000 s and has
+/// no deadline.
+///
+/// Expected behavior:
+/// - every check is `ok`.
+#[test]
+fn a_task_with_no_deadline_passes_waiting() -> Result<(), Failed> {
+    let output = doctor(&["--data", "data", "--space", "endless"], &[])?;
+
+    assert_eq!(states(&output), each("ok", &[]));
+    Ok(())
+}
+
 /// A seat in a message is written as a JSON text, quoted and escaped, so that where it ends is
 /// plain whatever the caller put in it.
 ///

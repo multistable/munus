@@ -15,13 +15,14 @@ The crate `api-http`, the plane's first of `api`: it imports `machine`, `wire` a
 - **A wait holds at most the waits' share of the connections, is answered as it stands at a drain's start or its caller's token's end, and is let go when its caller leaves or the server stops** (`src/call.rs`, `src/wait.rs`): the share and its places are `listen`'s held calls (`listen::share`, `Held`), which A2A's held sends take theirs from too; past the share a wait is refused `busy` with `Retry-After`, so that waits never hold acts out; `seconds` is 60 where not given, 0 is answered at once, past 300 is `malformed`; one the plane refuses, as on a seat its waiter does not attend, is answered its refusal, 409. A wait on a seat that names any `until` is `malformed`, before a wait until a change is read. Held by `tests/api-http/waits.rs`, `seam.rs` and `crates/hosts/munus/tests/munus/routes/held.rs`.
 - **The held clock answers a move once the courier's loop has reported a pass at the time moved to, and moves forward alone** (`src/clock.rs`), so that no earlier pass's report answers it and a move sent again is answered as the first; a move past the year 9999 is `malformed`, and one no pass answers within `Bounds::pass_time` is `unavailable`, so that no move leaves the store's time unheld or holds a connection; without one, `/v1/clock` is no route. Held by `tests/api-http/clock.rs` and `crates/hosts/munus/tests/munus/routes/held.rs`.
 - **A stop drops every connection before `Server::run` returns; one to drain fails `/readyz` first and answers the waits it holds as they stand, serves on, refusing a new wait `busy` until the drain is over, then lets calls in flight end,** so that nothing it served outlives it and no call is cut. Held by `tests/api-http/stopped.rs`, `ready.rs` and `waits.rs`.
+- **The operator's metrics, `GET /metrics`, are a page of six series in the text form collectors read, written from the machine's `metrics` and the host's count of dropped lines** (`src/metrics.rs`): let in by the seam as every call, given to the space's owner alone, `not_holder` to any other, and never written before the machine has given them; its one label is `reason`, so that no line names a space, seat, task or principal; it judges nothing, so that the page and `munus doctor` read one fact. Held by `tests/api-http/metrics.rs` and `crates/hosts/munus/tests/munus/serve/started/metrics.rs`.
 - **Its own tests run against a scripted `Speak` on the loopback address;** those on the real machine and through the client are the host's, in `crates/hosts/munus/tests/munus/routes/`, as only a host imports all three.
 
 ## Language
 
 Owns:
 
-- **route**: a path of the API's version 1, with the one method it takes: a call on a space, the held clock, or health.
+- **route**: a path of the API's version 1, with the one method it takes: a call on a space, the held clock, the metrics, or health.
 - **caller**: who sends a call: the host it names, in development, and what it presents to the identity seam, its `authorization` and the principal it states.
 - **bound**: a ceiling on what a caller sends or holds, a size, a time or a count, given in `Bounds`.
 - **held clock**: in development, the clock the store reads, moved forward by `POST /v1/clock` alone.
@@ -33,7 +34,7 @@ Never says: endpoint, for a route; response, for an answer; error, for a problem
 ## Commands
 
 ```sh
-cargo nextest run -p munus-api-http   # the routes, who calls, the problems, the bounds, waits, the held clock and a stop, over a scripted machine
+cargo nextest run -p munus-api-http   # the routes, who calls, the problems, the bounds, waits, the held clock, the metrics and a stop, over a scripted machine
 cargo nextest run -p munus routes     # the routes over the machine in process, through the client
 cargo test --doc -p munus-api-http    # every public item's example
 ```

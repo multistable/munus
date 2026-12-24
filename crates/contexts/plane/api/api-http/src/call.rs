@@ -11,7 +11,8 @@
 //! A space's health is read by the space's owner alone: the machine says what the plane shows, and
 //! the server adds the release and the count of its log's dropped lines its host stated
 //! ([`Stated`]); a principal that is not the owner is refused `not_holder`, as one that does not
-//! hold what it reads.
+//! hold what it reads. The operator's metrics are read so too, of the space the machine serves,
+//! and written as the page collectors read (`metrics`) only once the machine has given them.
 //!
 //! A wait is held for its `seconds` (`wait::parameters`) while it holds one of the waits' share of the
 //! connections, and is refused `busy` where the share is full. The held clock's route asks the
@@ -82,6 +83,8 @@ enum Admitted {
     Ready,
     /// A move of the held clock.
     Clock(Arc<HeldClock>),
+    /// A read of the operator's metrics, by the principal it states.
+    Metrics(Text),
     /// A call on the space the machine serves, by the principal it states.
     Call {
         /// The call.
@@ -113,6 +116,13 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                     return Ok(answer::healthy(self.mode));
                 }
                 Err(Refused::Unavailable)
+            }
+            Ok(Admitted::Metrics(principal)) => {
+                self.read_off(&head, body).await?;
+                match self.metrics(&principal).await {
+                    Ok(page) => return Ok(answer::page(self.mode, page)),
+                    Err(refused) => Err(refused),
+                }
             }
             Ok(Admitted::Clock(clock)) => match self.whole(&head, body).await? {
                 Ok(bytes) => moved(&clock, &bytes, self.bounds.pass_time, &self.waits).await,
@@ -207,10 +217,14 @@ impl<M: Speak> Serving<M> {
             (Route::Ready, _) => return Ok(Admitted::Ready),
             (Route::Clock, Some(clock)) => return Ok(Admitted::Clock(Arc::clone(clock))),
             (Route::Clock, None) => return Err(Refused::UnknownRoute(path.to_owned())),
+            (Route::Metrics, _) => {
+                let identified = identified.map_err(Refused::Malformed)?;
+                return Ok(Admitted::Metrics(named(&identified.principal)?));
+            }
             (Route::Call { space, call }, _) => (space, call),
         };
         let identified = identified.map_err(Refused::Malformed)?;
-        let principal = Text::new(&identified.principal).map_err(|_| Refused::Fault)?;
+        let principal = named(&identified.principal)?;
         let served = (route::decoded(space))
             .and_then(|name| Text::new(&name).ok())
             .is_some_and(|name| self.machine.serves_named(&name));
@@ -297,13 +311,7 @@ impl<M: Speak> Serving<M> {
                 "a server whose host states no release reads no space's health".to_owned(),
             ));
         };
-        let Some(shown) = (self.machine.health(principal).await).map_err(|f| self.failed(f))?
-        else {
-            return Err(Refused::Plane {
-                refusal: Box::new(Refusal::not_holder()),
-                rule: None,
-            });
-        };
+        let shown = self.owned(self.machine.health(principal).await)?;
         let health = Health::new(
             shown.at,
             stated.version.clone(),
@@ -314,6 +322,32 @@ impl<M: Speak> Serving<M> {
             Natural::from((stated.dropped)()),
         );
         written(serde_json::to_string(&health))
+    }
+
+    /// Answers the read of the operator's metrics made by `principal`: the page of what the machine
+    /// gives, with the count of dropped lines its host stated; `not_holder` where the principal is
+    /// not the space's owner, and not built where its host stated nothing.
+    async fn metrics(&self, principal: &Text) -> Result<String, Refused> {
+        let Some(stated) = &self.stated else {
+            return Err(Refused::NotBuilt(
+                "a server whose host states no count of its log's lines reads no metrics"
+                    .to_owned(),
+            ));
+        };
+        let given = self.owned(self.machine.metrics(principal).await)?;
+        Ok(crate::metrics::page(&given, (stated.dropped)()))
+    }
+
+    /// Returns what the machine gave of a read the space's owner alone is given, `given`;
+    /// `not_holder` where it gave nothing, as to a principal that is not the owner, as one that
+    /// does not hold what it reads; and the refusal of its failure where it failed.
+    fn owned<T>(&self, given: Result<Option<T>, Failed>) -> Result<T, Refused> {
+        given
+            .map_err(|failed| self.failed(failed))?
+            .ok_or_else(|| Refused::Plane {
+                refusal: Box::new(Refusal::not_holder()),
+                rule: None,
+            })
     }
 
     /// Answers a wait for a change of the task `read` names, past `past`: held in the waits' share
@@ -414,6 +448,15 @@ async fn moved(
     let held = u64::try_from(waits.taken()).unwrap_or(u64::MAX);
     let advanced = Advanced::new(Natural::from(now)).holding(Natural::from(held));
     written(serde_json::to_string(&advanced))
+}
+
+/// Returns the principal the identity seam named, `principal`, as the wire's text.
+///
+/// # Errors
+///
+/// A fault, where it is no text the wire holds.
+fn named(principal: &str) -> Result<Text, Refused> {
+    Text::new(principal).map_err(|_| Refused::Fault)
 }
 
 /// Returns a body as the wire's reader `read` it into a shape.
