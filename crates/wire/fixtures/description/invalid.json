@@ -223,5 +223,15 @@
     "example": "{\"word\":{\"word\":\"grammar\",\"meaning\":\"How a line is written.\",\"section\":\"Appendix b\"}}",
     "because": "An appendix is named by one capital letter.",
     "rust": "a text is not a section, which is `§` and its numbers, one dot apart, such as `§4.6`, or the word `Appendix` and one capital letter, such as `Appendix B`"
+  },
+  {
+    "example": "{\"event\":{\"name\":\"log.dropped\",\"level\":\"info\",\"meaning\":\"m\",\"fields\":{\"lines\":\"l\",\"lines\":\"k\"}}}",
+    "because": "An event's entry gives one key of its fields twice.",
+    "rust": "the key `lines` is given twice"
+  },
+  {
+    "example": "{\"event\":{\"name\":\"log.dropped\",\"level\":1,\"meaning\":\"m\",\"fields\":{}}}",
+    "because": "An event's level is a word, and a number is not one.",
+    "rust": "expected a member's name, not the number `1`"
   }
 ]

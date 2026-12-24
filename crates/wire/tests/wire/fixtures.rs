@@ -303,5 +303,5 @@ fn every_invalid_output_is_refused_for_its_reason() {
 ///   its `rust`.
 #[test]
 fn every_invalid_description_is_refused_for_its_reason() {
-    assert_eq!(refused::<Description>(DESCRIPTION_INVALID), Ok(45));
+    assert_eq!(refused::<Description>(DESCRIPTION_INVALID), Ok(47));
 }

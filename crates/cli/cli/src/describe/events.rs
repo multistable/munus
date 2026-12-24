@@ -7,7 +7,7 @@ mod registered;
 
 use std::fmt::Write as _;
 
-use wire::{EventEntry, Name, Text};
+use wire::{EventEntry, Level, Name, Text};
 
 pub(crate) use registered::REGISTERED;
 
@@ -64,17 +64,33 @@ pub fn named_by(name: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// Returns the page of the log's names, `docs/events.md`, as Markdown: each name with its
-/// level, what it tells and the fields its line carries, from the registry alone.
+/// Returns the page of the log's names, `docs/events.md`, as Markdown: the names whose level is
+/// `error`, then each name with its level, what it tells and the fields its line carries, from
+/// the registry alone.
 ///
 /// # Examples
 ///
 /// ```
-/// assert!(munus_cli::events::page().contains("## `act.refused`"));
+/// let page = munus_cli::events::page();
+/// assert!(page.contains("## `act.refused`"));
+/// assert!(page.contains("The names whose level is `error` are `courier.held`, "));
 /// ```
 #[must_use]
 pub fn page() -> String {
+    let errors: Vec<String> = (REGISTERED.iter())
+        .filter(|registered| registered.level == Level::Error)
+        .map(|registered| format!("`{}`", registered.name))
+        .collect();
     let mut page = String::from(INTRODUCTION);
+    if let Some((last, others)) = errors.split_last() {
+        let listed = if others.is_empty() {
+            last.clone()
+        } else {
+            format!("{} and {last}", others.join(", "))
+        };
+        let _ = writeln!(page, "The names whose level is `error` are {listed}.");
+    }
+    page.push_str(GENERATED);
     for registered in &REGISTERED {
         let _ = write!(
             page,
@@ -93,13 +109,17 @@ pub fn page() -> String {
     page
 }
 
-/// What the page says before its names.
+/// What the page says first, before the names whose level is `error`.
 const INTRODUCTION: &str = "# The log's events
 
 A server, and a front, write their log as lines of JSON once they listen, an event a line: its name under `event`, its level under `level`, then its fields. [What the log says](install.md#read-what-happened) shows how to read it. The names, the fields and the levels are a stable surface, `log` in [the version policy](versioning.md): a reader ignores a field it does not know, and keeps a name it does not know as one unknown to it.
 
 `munus describe event <name>` gives each name below as one entry. Each line says its level second, after its name: `error` where a person must act before what it tells works, `info` for everything the server goes on from by itself. A field whose text says when it is absent is then left out of the line, never written empty.
 
+";
+
+/// What the page says after the names whose level is `error`, before each name.
+const GENERATED: &str = "
 This page is written from the log's own registry by `cargo xtask gen`: edit the registry, never the page.
 ";
 

@@ -4,6 +4,8 @@ A server, and a front, write their log as lines of JSON once they listen, an eve
 
 `munus describe event <name>` gives each name below as one entry. Each line says its level second, after its name: `error` where a person must act before what it tells works, `info` for everything the server goes on from by itself. A field whose text says when it is absent is then left out of the line, never written empty.
 
+The names whose level is `error` are `courier.held`, `bell.refused`, `wake.refused`, `call.failed` and `caller.unseated`.
+
 This page is written from the log's own registry by `cargo xtask gen`: edit the registry, never the page.
 
 ## `server.ready`

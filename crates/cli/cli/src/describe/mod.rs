@@ -3,8 +3,7 @@
 //! description gives it.
 //!
 //! With no name it gives the tree. A name is answered with the first thing it
-//! names, in the order of `Kind::ANSWERED`: a leaf by its path, a reason, a
-//! code, a word of the specification, an event of the log. When the name names
+//! names, in the order `Kind::ANSWERED` declares. When the name names
 //! more than one thing, the next actions give the literal command for each
 //! other one, and a first word that is the key of a description (`leaf`,
 //! `tree`, `word`, `reason`, `code`, `event`) says which is meant:
