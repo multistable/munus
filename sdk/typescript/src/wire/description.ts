@@ -12,6 +12,7 @@ export interface DescriptionLeaf {
   word?: never;
   reason?: never;
   code?: never;
+  event?: never;
 }
 
 /**
@@ -84,6 +85,7 @@ export interface DescriptionTree {
   word?: never;
   reason?: never;
   code?: never;
+  event?: never;
 }
 
 /**
@@ -107,6 +109,7 @@ export interface DescriptionWord {
   tree?: never;
   reason?: never;
   code?: never;
+  event?: never;
 }
 
 /**
@@ -124,6 +127,7 @@ export interface DescriptionReason {
   tree?: never;
   word?: never;
   code?: never;
+  event?: never;
 }
 
 /**
@@ -147,6 +151,7 @@ export interface DescriptionCode {
   tree?: never;
   word?: never;
   reason?: never;
+  event?: never;
 }
 
 /**
@@ -158,7 +163,39 @@ export interface CodeEntry {
   meaning: string;
 }
 
+export interface DescriptionEvent {
+  event: EventEntry;
+  leaf?: never;
+  tree?: never;
+  word?: never;
+  reason?: never;
+  code?: never;
+}
+
+/**
+ * An event of a server's log, as `describe event <name>` gives it: its name, the level of its line,
+ * what it tells, and the key of each field its line carries after `event` and `level`, with its
+ * meaning, in the line's order.
+ */
+export interface EventEntry {
+  name: string;
+  level: OpenLevel;
+  meaning: string;
+  fields: { [key: string]: string; };
+}
+
+/**
+ * A member, or the text of a member that this version does not know.
+ */
+export type OpenLevel = Level | (string & {});
+
+/**
+ * The level of a line of a server's log: `error` where a person must act before what it tells
+ * works, `info` for everything the server goes on from by itself.
+ */
+export type Level = "info" | "error";
+
 /**
  * What `describe` returns: one object whose one key names what it describes.
  */
-export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; };
+export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | DescriptionEvent | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; event?: never; };

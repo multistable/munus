@@ -10,7 +10,7 @@ A crate of the row `cli`. It imports `wire` and `client` alone of the workspace;
 - **`main` hands `serve`, `migrate` to the program's `serve::Server`, `backup` to `serve::Backing`, `front` to its `Front`; `run` serves nothing,** so that the census holds the start.
 - **`run` is the outermost writer, and the only maker of `internal_error`:** a fault of the program, an `Error`, prints that refusal with its retry and exits `1`, its own text in one note on standard error. A refusal is never an `Error`.
 - **The bounds are `bound`'s, one home:** `WORDS`, 64 words; `ARGUMENT` and `ECHO`, 128 characters; `DIRECTORY`, 4,096; `REFUSAL`, 4,096 bytes.
-- **The example `words` writes `src/words.rs` and the settings' schema and page, to `cargo xtask gen`'s contract (`--check` writes nothing; no `--base`); `tests/cli/spec.rs` reads the table for it and the test,** so that the two read it alike. Built outside the repository, its words test fails, naming where it looked.
+- **The example `words` writes the generated files its own doc names, to `cargo xtask gen`'s contract (`--check` writes nothing; no `--base`); `tests/cli/spec.rs` reads the table for it and the test,** so that the two read it alike. Built outside the repository, its words test fails, naming where it looked.
 - **The census's validator, `jsonschema`, is a test's dependency alone, pinned exactly,** so that no program ships it.
 
 ## Commands

@@ -3,21 +3,24 @@
 //! description gives it.
 //!
 //! With no name it gives the tree. A name is answered with the first thing it
-//! names, in this order: a leaf by its path, a reason, a code, a word of the
-//! specification. When the name names more than one thing, the next actions
-//! give the literal command for each other one, and a first word that is the
-//! key of a description (`leaf`, `tree`, `word`, `reason`, `code`) says which
-//! is meant: `describe word grant`. A name that names nothing is refused
+//! names, in the order `Kind::ANSWERED` declares. When the name names
+//! more than one thing, the next actions give the literal command for each
+//! other one, and a first word that is the key of a description (`leaf`,
+//! `tree`, `word`, `reason`, `code`, `event`) says which is meant:
+//! `describe word grant`. A name that names nothing is refused
 //! `unknown_name`, with the names near it as next actions, or, where none is
 //! near, the listing of the tree, `munus describe`. A name holds at most
 //! [`ARGUMENT`](crate::bound::ARGUMENT) characters, which its declaration
 //! states, so that the reader refuses a longer one before any search.
 
+pub mod events;
+mod kind;
 mod lookup;
 
 use std::num::NonZeroU32;
 
-use lookup::{Kind, listing, lookup, nearest_names};
+use kind::Kind;
+use lookup::{listing, lookup, nearest_names};
 use serde_json::{Map, Value, json};
 use wire::{
     Description, Effect, Leaf, NextAction, Outcome, Path, Reason, Refusal, Text, TreeEntry,
@@ -45,7 +48,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Describes a command of the tree, a reason, a code or a word of the specification.",
+            "Describes a command of the tree, a reason, a code, a word of the specification or an event of the log.",
         )?,
         Text::new("munus describe [<key>] [<name>]")?,
         Effect::Read,
@@ -59,7 +62,7 @@ pub(crate) fn command() -> Result<Command, Error> {
                 "enum": Description::KEYS
             },
             "name": {
-                "description": "A path of the tree, a reason, a code or a word; its words may be given apart.",
+                "description": "A path of the tree, a reason, a code, a word or an event of the log; its words may be given apart.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": ARGUMENT
@@ -73,6 +76,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "munus describe describe",
         "munus describe unknown_name",
         "munus describe word grant",
+        "munus describe event act.refused",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
