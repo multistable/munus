@@ -12,7 +12,7 @@ use crate::serve::missing;
 use crate::serve::running::{RULE, Running, act, dev, registration};
 
 /// A clock that stands at 0: the store's time never goes back, so the store keeps its own.
-struct Still;
+pub(super) struct Still;
 
 impl Clock for Still {
     fn now(&self) -> Time {
@@ -45,7 +45,7 @@ impl Supply for Kept {
 }
 
 /// Runs `future` to its end on a runtime of its own.
-fn ran<T>(future: impl Future<Output = T>) -> T {
+pub(super) fn ran<T>(future: impl Future<Output = T>) -> T {
     tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap()

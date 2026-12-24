@@ -187,7 +187,8 @@ impl Logs for Log {
                 self.awaited(|state| state.ready.take(), Ok(()))
             }
             Event::Stopped(_) | Event::FrontStopped(_) => self.last(line),
-            Event::CharterApplied(_)
+            Event::RestoreRecorded(_)
+            | Event::CharterApplied(_)
             | Event::CharterExtra(_)
             | Event::LimitApplied(_)
             | Event::LimitExtra(_)

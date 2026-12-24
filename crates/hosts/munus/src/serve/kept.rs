@@ -22,9 +22,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use cli::serve::Storage;
+use cli::serve::{Recorded, Storage};
 use cli::{Behind, Database, Error, Uncopied, Unstarted};
 pub use disk::{Disk, SystemDisk, Unopened};
+use kernel::shape::ledger::Fact;
 use machine::Found;
 use store::{Anchor, Anchored, MemoryAnchor};
 use store_embedded::{Embedded, File, Memory};
@@ -295,6 +296,25 @@ pub fn behind(found: &Found, space: &str) -> Result<(), Error> {
             anchor: anchor.0,
         })),
     }
+}
+
+/// Returns what the log says of the restore whose reaction `found` found landed, in the space
+/// `space`: the generation the restore's own entry begins, its revision, and how many holds it
+/// ended; none where no reaction landed.
+pub fn recorded(found: &Found, space: &str) -> Option<Recorded> {
+    let Found::Reacted { recorded, .. } = found else {
+        return None;
+    };
+    let restore = recorded.due.first()?;
+    let ended = (recorded.facts.iter())
+        .filter(|fact| matches!(fact, Fact::Hold(_)))
+        .count();
+    Some(Recorded {
+        space: space.to_owned(),
+        generation: restore.generation.0,
+        revision: restore.revision.0,
+        ended: u64::try_from(ended).unwrap_or(u64::MAX),
+    })
 }
 
 #[cfg(test)]

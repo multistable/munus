@@ -61,7 +61,7 @@ const WHY: (&str, &str) = (
 const ACT: (&str, &str) = ("act", "The act's word, as the wire spells it.");
 
 /// Every name of the log, in the order of [`Event::NAMES`], as the registry describes it.
-pub(crate) const REGISTERED: [Registered; 23] = [
+pub(crate) const REGISTERED: [Registered; 24] = [
     Registered {
         name: "server.ready",
         level: Level::Info,
@@ -120,6 +120,23 @@ pub(crate) const REGISTERED: [Registered; 23] = [
             (
                 "next_actions",
                 "In development, the commands that may follow, each written to run as it is: where a directory keeps the token, the start of a session at this server and, where no charter declares its roles, the owner's rule that admits a second key; where nothing keeps it, `munus serve --help`, which shows how to start a server that keeps it. Absent in production.",
+            ),
+        ],
+    },
+    Registered {
+        name: "restore.recorded",
+        level: Level::Info,
+        meaning: "A start recorded a restore of the space's store before it listened: the restore's own entry, one generation on and past every revision issued before it, then the end of each hold the copy held live. It comes before the charter's lines, and a later start of the same store says none.",
+        fields: &[
+            SPACE,
+            (
+                "generation",
+                "The generation the restore's own entry begins, a whole number written as a string.",
+            ),
+            REVISION,
+            (
+                "ended",
+                "How many holds the restore ended, each by an entry of its own after the restore's, a whole number written as a string.",
             ),
         ],
     },

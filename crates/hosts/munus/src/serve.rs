@@ -227,7 +227,7 @@ struct Listening<S: Kept, A: Anchor + Send + Sync + 'static> {
 }
 
 /// Makes the space of `start`, as [`made`] does, on the store at `place` and the anchor `anchor`,
-/// telling the log what came of its charter's roles, then gives back
+/// telling the log of a restore it recorded and what came of its charter's roles, then gives back
 /// the data directory's lock where it holds one, so that a start on the same directory reads them
 /// as they stand; starts the follower and the
 /// courier's loop; and listens on the start's address and A2A's, each bound by `bind` before either
@@ -341,8 +341,10 @@ fn signals(runtime: &Runtime) -> Result<(Signal, Signal), Error> {
 /// of it; the mark raised to this build's spelling, judged again ([`mark::marked`]); then the space
 /// made; the store judged against its anchor, a restore through the port owed its reaction
 /// recorded, the start refused `anchor_behind` or `era_behind` where the two are out of step
-/// ([`kept::behind`]); the charter applied, and the place its ledger then stands at, from which the log
-/// tells what lands ([`landed`]). A start refused for its clock leaves the mark as it was.
+/// ([`kept::behind`]), and the restore it recorded told as `restore.recorded`, after the ready
+/// line and before the charter's lines ([`kept::recorded`]); the charter applied, and the place
+/// its ledger then stands at, from which the log tells what lands ([`landed`]). A start refused
+/// for its clock leaves the mark as it was.
 fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
     runtime: &Runtime,
     start: &Serve,
@@ -389,13 +391,14 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
         return Err(ahead(holds));
     }
     runtime.block_on(machine.make()).map_err(failed)?;
-    kept::behind(
-        &runtime.block_on(machine.restored()).map_err(failed)?,
-        start.space(),
-    )?;
-    let charted = charter::applied(runtime, machine, start.charter())?;
+    let found = runtime.block_on(machine.restored()).map_err(failed)?;
+    kept::behind(&found, start.space())?;
+    let mut told: Vec<Event> = (kept::recorded(&found, start.space()).into_iter())
+        .map(Event::RestoreRecorded)
+        .collect();
+    told.extend(charter::applied(runtime, machine, start.charter())?);
     let present = runtime.block_on(machine.present()).map_err(failed)?;
-    Ok((charted, present))
+    Ok((told, present))
 }
 
 impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
