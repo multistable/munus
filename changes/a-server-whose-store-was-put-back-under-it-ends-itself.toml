@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus serve", "log", "a2a"]
+text = "A server whose store a restore put back under it answers the call that finds it `unavailable`, over HTTP and over A2A, and ends itself as `SIGTERM` ends it, through its drain, its last line `server.stopped` with the new `why` `store_moved`, and exits `1`; it no longer answers every call `not_built` until it is restarted."

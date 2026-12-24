@@ -392,7 +392,7 @@ impl<M: Speak> Serving<M> {
 
     /// Returns what the server answers a call the machine took to no answer, having told the host
     /// of it where the answer carries no word of what failed: all but not built, whose words the
-    /// answer carries.
+    /// answer carries, and a store put back, which the machine tells its host itself.
     fn failed(&self, failed: Failed) -> Refused {
         if let Some(tell) = &self.told {
             match failed {

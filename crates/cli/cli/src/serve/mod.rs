@@ -28,7 +28,9 @@
 //! run of [`Event`]s, one line each, written by [`crate::Log`] in the line's
 //! form, their names one list, [`Event::NAMES`]. The log begins with
 //! `server.ready` once the server listens, and ends with `server.stopped`
-//! after a signal; a start that does not come to listen prints one refusal
+//! after a signal, or once the server found its store put back under it,
+//! ended itself as at `SIGTERM` and exits `1`; a start that does not come
+//! to listen prints one refusal
 //! instead, with a note that says what it met and the change: one of
 //! [`UNSTARTED`], for its port, its data directory, the directory's volume,
 //! its store or its charter, or `internal_error` for a fault of the program. A failure that repeats is said

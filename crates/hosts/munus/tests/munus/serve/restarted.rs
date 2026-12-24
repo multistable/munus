@@ -8,12 +8,15 @@
 //! that `munus backup` takes beside a serving server (`backed`); a restore through the
 //! store's port, which the next start records (`restored`); and a store with no anchor, or beside
 //! one that lacks its space, backed up and put back by `munus restore`, then served, and the
-//! same of a store on Postgres (`recovered`); and a restore beside a lock another holds, refused at once (`locked`).
+//! same of a store on Postgres (`recovered`); and a restore beside a lock another holds, refused at once (`locked`);
+//! and a store put back under a serving server, which ends itself, and is served again once
+//! started (`moved`).
 
 mod ahead;
 pub mod asked;
 mod backed;
 mod locked;
+mod moved;
 mod older;
 pub mod planned;
 mod put_back;

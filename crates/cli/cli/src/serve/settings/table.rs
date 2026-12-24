@@ -129,7 +129,7 @@ pub const SETTINGS: [Setting; 28] = [
         production: Some("5"),
         variable: "MUNUS_LISTEN_DRAIN",
         line: Line::None,
-        about: "How many seconds a server stopped by `SIGTERM` serves on, its `/readyz` failing, so that whoever sends it calls stops first; a call it holds, a wait or a held A2A send, is answered at the signal as it then stands, and one that would be held, made after it, is refused `busy` until the drain is over; then it accepts no more, and lets each other call in flight end within ten seconds. `SIGINT` stops it at once.",
+        about: "How many seconds a server stopped by `SIGTERM`, or one that ends itself on finding its store put back under it, serves on, its `/readyz` failing, so that whoever sends it calls stops first; a call it holds, a wait or a held A2A send, is answered at the signal as it then stands, and one that would be held, made after it, is refused `busy` until the drain is over; then it accepts no more, and lets each other call in flight end within ten seconds. `SIGINT` stops it at once.",
     },
     Setting {
         path: "space",

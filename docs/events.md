@@ -227,7 +227,7 @@ Level `info`. The server stopped, its held calls dropped.
 
 | Field | What it says |
 |---|---|
-| `why` | Why it stopped: `interrupted`, as by `SIGINT`, or `terminated`, as by `SIGTERM`. |
+| `why` | Why it stopped: `interrupted`, as by `SIGINT`; `terminated`, as by `SIGTERM`; or `store_moved`, where it found its store put back under it, by a restore beside it, and ended itself as `SIGTERM` ends it, exiting `1`. |
 
 ## `front.ready`
 
