@@ -3,7 +3,7 @@
 //! reason of the registry, kept apart from its message and its causes so that each list stays
 //! whole and one screen.
 
-use super::{acts, call, charter, guards, reach, start};
+use super::{acts, call, charter, guards, reach, restore, start};
 use crate::Reason;
 
 /// Returns what to do, as an instruction: the fix of a refusal for `reason`.
@@ -100,7 +100,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Start again with `--data` naming another directory, or a path where nothing is, which the start makes."
         }
         Reason::StoreUnopened => {
-            "Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served."
+            "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
         }
         Reason::VolumeFull => {
             "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume."
@@ -202,5 +202,8 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
         Reason::StoreAhead => start::STORE_AHEAD_FIX,
         Reason::CopyUnwritten => start::COPY_UNWRITTEN_FIX,
         Reason::StoreUncopied => start::STORE_UNCOPIED_FIX,
+        Reason::RestoreMoved => restore::RESTORE_MOVED_FIX,
+        Reason::CopyUnfit => restore::COPY_UNFIT_FIX,
+        Reason::StoreUnrestored => restore::STORE_UNRESTORED_FIX,
     }
 }

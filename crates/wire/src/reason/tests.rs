@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::Reason;
-use crate::{Code, Name, Natural, Refusal, Text};
+use crate::{Code, Name, Natural, Refusal, RestorePlace, RestorePlan, Text};
 
 /// Returns `text` as a [`Text`].
 fn text(text: &str) -> Text {
@@ -187,6 +187,14 @@ fn made(reason: Reason) -> Refusal {
         Reason::ServerNotPlain => Refusal::server_not_plain(&text("k"), Some(&text("s"))),
         Reason::CopyUnwritten => Refusal::copy_unwritten(&text("exists")),
         Reason::StoreUncopied => Refusal::store_uncopied(&text("behind")),
+        Reason::RestoreMoved => {
+            let plan = RestorePlan::new(RestorePlace::Directory(text("d")), [0; 32]);
+            Refusal::restore_moved(&one, &one, plan.store().unwrap())
+        }
+        Reason::CopyUnfit => {
+            Refusal::copy_unfit_of_another_release(&Natural::from(12), &Natural::from(13))
+        }
+        Reason::StoreUnrestored => Refusal::store_unrestored(&text("locked")),
     }
 }
 
@@ -283,7 +291,8 @@ fn a_reason_is_spelt_on_the_wire_as_its_name() {
 ///   `plan_digest` and `plan_ended` the code `refused`; and the command line's `server_untrusted`
 ///   the code `generic`, and its `server_not_plain` the code `usage`; and a backup's
 ///   `copy_unwritten` and `store_uncopied` the code `generic`; and a start's `anchor_behind`
-///   and `era_behind` the code `generic`.
+///   and `era_behind` the code `generic`; and a restore's `restore_moved`, `copy_unfit` and
+///   `store_unrestored` the code `generic`.
 #[expect(
     clippy::too_many_lines,
     reason = "one pair for each reason of the registry, in its order"
@@ -410,6 +419,9 @@ fn each_reason_has_its_one_code() {
             ("store_uncopied", Code::Generic),
             ("anchor_behind", Code::Generic),
             ("era_behind", Code::Generic),
+            ("restore_moved", Code::Generic),
+            ("copy_unfit", Code::Generic),
+            ("store_unrestored", Code::Generic),
         ]
     );
 }
@@ -432,6 +444,8 @@ fn each_reason_has_its_one_code() {
 /// - `invalid_usage`, which carries at most one of its keys beyond `usage`, the cause where there
 ///   is one, carries `usage` and `option`, `usage` and `words`, `usage` and `characters`, or `usage`
 ///   alone, by its four constructors, as its entry's meaning of each allows;
+/// - `copy_unfit` carries `why` with `holds` and `reads`, `why` alone, or `why` with `copy` and
+///   `now`, by its three constructors, as its entry's meaning of each allows;
 /// - the refusal's code is its reason's;
 /// - the refusal's message and fix are its reason's.
 #[test]
@@ -442,7 +456,13 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
         let carried: Vec<&str> = (reason.details().iter())
             .chain(reason.also())
             .map(|(key, _)| *key)
-            .filter(|key| *reason != Reason::InvalidUsage || ["usage", "option"].contains(key))
+            .filter(|key| {
+                if *reason == Reason::InvalidUsage {
+                    ["usage", "option"].contains(key)
+                } else {
+                    *reason != Reason::CopyUnfit || ["why", "holds", "reads"].contains(key)
+                }
+            })
             .collect();
         assert_eq!(keys, carried, "{reason:?}");
         assert_eq!(refusal.code(), reason.code());
@@ -485,6 +505,15 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
         .map(|(key, _)| *key)
         .collect();
     assert_eq!(also, ["option", "words", "characters"]);
+    let unfit = [
+        Refusal::copy_unfit_of_another_kind(),
+        Refusal::copy_unfit_ahead_of_the_clock(&Natural::from(2), &Natural::from(1)),
+    ];
+    let keys = unfit.map(|refusal| {
+        let keys = refusal.details().keys().cloned();
+        keys.collect::<Vec<_>>()
+    });
+    assert_eq!(keys, [vec!["why"], vec!["why", "copy", "now"]]);
 }
 
 /// A reason's fix never repeats its message.

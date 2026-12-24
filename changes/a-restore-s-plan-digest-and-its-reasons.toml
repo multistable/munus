@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "registry.v1", "problem.v1", "output.v1", "description.v1", "munus-client (Python)", "munus-client (TypeScript)", "munus serve"]
+text = "The wire gains `RestorePlan`, the form whose digest a restore's plan prints and its apply names, and three reasons the operator clears, `restore_moved`, `copy_unfit` and `store_unrestored`, while the fixes of `anchor_unmatched` and `store_unopened` name `munus backup` and then `munus restore` as the way back where an anchor is lost."

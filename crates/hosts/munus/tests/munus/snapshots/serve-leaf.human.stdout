@@ -397,7 +397,7 @@ result:
         code: generic
         reason: store_unopened
         answers: operator
-        fix: Start again with `--data` naming another directory, or a path where nothing is, which the start makes; leave this one as it is, since it may keep what was served.
+        fix: Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy.
       -
         code: generic
         reason: store_ahead
@@ -422,7 +422,7 @@ result:
         code: generic
         reason: anchor_unmatched
         answers: operator
-        fix: Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.
+        fix: Name in `store.data` the directory that kept this store's anchor. Where it is lost, `munus backup` the store, then `munus restore` the copy, which makes the anchor; or begin anew with an empty schema and `munus migrate`.
       -
         code: generic
         reason: charter_refused

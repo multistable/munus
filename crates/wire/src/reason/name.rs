@@ -130,6 +130,9 @@ impl Reason {
             Self::ServerNotPlain => "server_not_plain",
             Self::CopyUnwritten => "copy_unwritten",
             Self::StoreUncopied => "store_uncopied",
+            Self::RestoreMoved => "restore_moved",
+            Self::CopyUnfit => "copy_unfit",
+            Self::StoreUnrestored => "store_unrestored",
             Self::AnchorBehind => "anchor_behind",
             Self::EraBehind => "era_behind",
         }

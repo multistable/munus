@@ -12,7 +12,7 @@ The volume that held `store.data` was lost, emptied or replaced, or `store.data`
 
 ## What to do
 
-Name in `store.data` the directory that kept this store's anchor, or restore it from its backup; to begin the space anew instead, name an empty schema in `store.schema` and run `munus migrate`.
+Name in `store.data` the directory that kept this store's anchor. Where it is lost, `munus backup` the store, then `munus restore` the copy, which makes the anchor; or begin anew with an empty schema and `munus migrate`.
 
 ## Details
 

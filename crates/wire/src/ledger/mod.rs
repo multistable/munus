@@ -18,7 +18,7 @@
 
 mod act;
 mod content;
-mod digest;
+pub(crate) mod digest;
 mod entry;
 mod field;
 mod party;
