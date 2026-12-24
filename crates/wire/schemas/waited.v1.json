@@ -1035,6 +1035,7 @@
           "type": "object",
           "properties": {
             "seat": {
+              "description": "An agent's seat that the principal attends, the seat it acts as (§2).",
               "type": "string",
               "minLength": 1
             }
@@ -1046,7 +1047,8 @@
         },
         {
           "type": "string",
-          "const": "owner"
+          "const": "owner",
+          "description": "The holder of a scope's `owner` seat, acting with no seat (§1.1, §12)."
         }
       ]
     },

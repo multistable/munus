@@ -29,6 +29,7 @@
           "type": "object",
           "properties": {
             "seat": {
+              "description": "An agent's seat that the principal attends, the seat it acts as (§2).",
               "type": "string",
               "minLength": 1
             }
@@ -40,7 +41,8 @@
         },
         {
           "type": "string",
-          "const": "owner"
+          "const": "owner",
+          "description": "The holder of a scope's `owner` seat, acting with no seat (§1.1, §12)."
         }
       ]
     },
@@ -53,6 +55,7 @@
               "type": "object",
               "properties": {
                 "seat": {
+                  "description": "Another seat that the seat acted as holds, named as the seat (§2).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -66,6 +69,7 @@
               "type": "object",
               "properties": {
                 "grant": {
+                  "description": "A grant made to the seat acted as: a power or a read grade passed on to it (§2, §12).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -102,6 +106,7 @@
               "type": "object",
               "properties": {
                 "task": {
+                  "description": "A task, the one record of what is owed about a message, by its id (§4.2).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -115,6 +120,7 @@
               "type": "object",
               "properties": {
                 "message": {
+                  "description": "A message, what one party says to another on its author's own word, by its id (§4.1).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -128,6 +134,7 @@
               "type": "object",
               "properties": {
                 "set": {
+                  "description": "A set of copies, or an ask's expected set, by its id (§4.7).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -141,6 +148,7 @@
               "type": "object",
               "properties": {
                 "seat": {
+                  "description": "A seat, a role at one point of its scope, whose open tasks the read counts (§3.1, §6.7).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -154,6 +162,7 @@
               "type": "object",
               "properties": {
                 "head": {
+                  "description": "A seat, whose head, the counter of what is served to it, the read gives (§4.6).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -167,6 +176,7 @@
               "type": "object",
               "properties": {
                 "hold": {
+                  "description": "A hold that its reader holds, by its id (§3.3).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -180,6 +190,7 @@
               "type": "object",
               "properties": {
                 "card": {
+                  "description": "An agent's seat, whose card, its signed description of itself, the read gives (§12).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -193,6 +204,7 @@
               "type": "object",
               "properties": {
                 "gated": {
+                  "description": "A gated act, recorded as an entry and not in effect, by the id the plane made for it (§5).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -206,6 +218,7 @@
               "type": "object",
               "properties": {
                 "door": {
+                  "description": "A registration, by its id, whose door, how the plane reaches a runtime, the read gives (§3.4).",
                   "type": "string",
                   "minLength": 1
                 }

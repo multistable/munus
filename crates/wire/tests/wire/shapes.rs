@@ -461,11 +461,21 @@ fn what_an_act_is_made_as_is_a_closed_choice_of_a_seat_or_the_owner() {
         json!([
             {
                 "type": "object",
-                "properties": { "seat": { "type": "string", "minLength": 1 } },
+                "properties": {
+                    "seat": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "An agent's seat that the principal attends, the seat it acts as (§2)."
+                    }
+                },
                 "required": ["seat"],
                 "additionalProperties": false
             },
-            { "type": "string", "const": "owner" }
+            {
+                "type": "string",
+                "const": "owner",
+                "description": "The holder of a scope's `owner` seat, acting with no seat (§1.1, §12)."
+            }
         ])
     );
     let plane = shape_breaks("act", |schema| {

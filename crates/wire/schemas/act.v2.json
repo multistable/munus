@@ -260,6 +260,7 @@
           "type": "object",
           "properties": {
             "seat": {
+              "description": "An agent's seat that the principal attends, the seat it acts as (§2).",
               "type": "string",
               "minLength": 1
             }
@@ -271,7 +272,8 @@
         },
         {
           "type": "string",
-          "const": "owner"
+          "const": "owner",
+          "description": "The holder of a scope's `owner` seat, acting with no seat (§1.1, §12)."
         }
       ]
     },
@@ -284,6 +286,7 @@
               "type": "object",
               "properties": {
                 "seat": {
+                  "description": "Another seat that the seat acted as holds, named as the seat (§2).",
                   "type": "string",
                   "minLength": 1
                 }
@@ -297,6 +300,7 @@
               "type": "object",
               "properties": {
                 "grant": {
+                  "description": "A grant made to the seat acted as: a power or a read grade passed on to it (§2, §12).",
                   "type": "string",
                   "minLength": 1
                 }

@@ -288,7 +288,11 @@ fn a_read_is_made_as_a_seat_or_the_owner_and_a_signal_as_an_agent_s_seat_alone()
         ),
         (
             &json!("object"),
-            &json!({ "seat": { "type": "string", "minLength": 1 } }),
+            &json!({ "seat": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The agent's seat that the signal's principal attends (§2)."
+            } }),
             &json!(["seat"]),
             &json!(false),
         )

@@ -118,7 +118,10 @@ impl JsonSchema for MadeAs {
     }
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
-        let seat = generator.subschema_for::<Text>();
+        let seat = crate::open::described(
+            generator.subschema_for::<Text>(),
+            Some("An agent's seat that the principal attends, the seat it acts as (§2)."),
+        );
         json_schema!({
             "description": "What an act or a read is made as: an object of one key, `seat`, whose value is an agent's seat that its principal attends, or the text `owner`, for the scope's owner; no other form.",
             "oneOf": [
@@ -128,7 +131,11 @@ impl JsonSchema for MadeAs {
                     "required": [Self::SEAT],
                     "additionalProperties": false
                 },
-                { "type": "string", "const": Self::OWNER }
+                {
+                    "type": "string",
+                    "const": Self::OWNER,
+                    "description": "The holder of a scope's `owner` seat, acting with no seat (§1.1, §12)."
+                }
             ]
         })
     }
@@ -220,12 +227,21 @@ impl JsonSchema for Capacity {
 
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
         let text = generator.subschema_for::<Text>();
+        let text = |meaning| crate::open::described(text.clone(), Some(meaning));
         crate::open::keyed_schema(
             "What an act is made in beside the seat it is made as: an object of one key, `seat` or `grant`.",
-            Self::KEYS
-                .into_iter()
-                .map(|key| (key, text.clone()))
-                .collect(),
+            vec![
+                (
+                    Self::SEAT,
+                    text("Another seat that the seat acted as holds, named as the seat (§2)."),
+                ),
+                (
+                    Self::GRANT,
+                    text(
+                        "A grant made to the seat acted as: a power or a read grade passed on to it (§2, §12).",
+                    ),
+                ),
+            ],
             &Self::KEYS,
         )
     }
@@ -416,7 +432,11 @@ impl JsonSchema for Author {
         json_schema!({
             "description": "Who made an entry: the text `plane`; or an object of one key, `party`, a principal, the seat it acted as and the capacity it named, or `owner`, the scope's owner by its principal.",
             "anyOf": [
-                { "type": "string", "const": Self::PLANE },
+                {
+                    "type": "string",
+                    "const": Self::PLANE,
+                    "description": "The plane, which is a party: its reactions enter admission as acts of the plane (§2)."
+                },
                 keyed,
                 { "type": "string", "pattern": Name::PATTERN }
             ]
