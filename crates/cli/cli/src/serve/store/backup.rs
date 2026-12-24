@@ -22,30 +22,20 @@
 //! SHA-256 digest, taken as it was written, and the head of each space the copy holds.
 
 use std::io::{self, Write};
-use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Outcome, Path as LeafPath, Reason, Refusal, Text};
 
-use super::Storage;
+use super::{Storage, TIMEOUT, kept_options, refused};
 use crate::bound::DIRECTORY;
 use crate::command::{Ran, digits, drawn, options_alone};
 use crate::serve::settings::{Reading, Settings};
-use crate::serve::{Backed, Files as _, Stored, SystemFiles, parameters, settled};
+use crate::serve::{Backed, Files as _, Stored, SystemFiles, settled};
 use crate::{Command, Error, Tree, Uncopied, answer};
 
 /// The leaf's path.
 const PATH: &str = "backup";
-
-/// The longest it takes, in seconds: the store read and its copy written.
-const TIMEOUT: NonZeroU32 = match NonZeroU32::new(300) {
-    Some(seconds) => seconds,
-    None => NonZeroU32::MIN,
-};
-
-/// The options of `serve` that it takes: those that say where the store is kept.
-const KEPT: [&str; 3] = ["config", "mode", "data"];
 
 /// The reasons it is refused with for what the store holds, or what its database refuses, which
 /// the leaf lists and states no line for: no line that `cli::run` runs reaches a store, since the
@@ -104,23 +94,17 @@ pub(crate) fn command() -> Result<Command, Error> {
 
 /// Returns the schema of its options: `serve`'s that say where the store is kept, and `--to`.
 fn options() -> Value {
-    let mut options = parameters();
-    if let Some(properties) = options.get_mut("properties").and_then(Value::as_object_mut) {
-        properties.retain(|name, _| KEPT.contains(&name.as_str()));
-        properties.insert(
-            "to".to_owned(),
-            json!({
-                "description": "Where the copy is written: a path where nothing is, outside the data directory, which the backup makes.",
-                "type": "string",
-                "minLength": 1,
-                "maxLength": DIRECTORY
-            }),
-        );
-    }
-    if let Some(object) = options.as_object_mut() {
-        object.insert("required".to_owned(), json!(["to"]));
-    }
-    options
+    let mut added = Map::new();
+    added.insert(
+        "to".to_owned(),
+        json!({
+            "description": "Where the copy is written: a path where nothing is, outside the data directory, which the backup makes.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": DIRECTORY
+        }),
+    );
+    kept_options(added, &["to"])
 }
 
 /// Returns the schema of the leaf's result: where the store is kept, where the copy is, its
@@ -193,7 +177,7 @@ fn copied(tree: &Tree, args: Map<String, Value>, settings: &Settings) -> Ran {
     // Looked at first, so that a copy is not read whole only to be refused; the link holds it
     // all the same, where something comes there as the copy is written.
     if std::fs::symlink_metadata(&to).is_ok() {
-        return refused(args, Error::Uncopied(Some(Uncopied::Exists)));
+        return refused(PATH, args, Error::Uncopied(Some(Uncopied::Exists)));
     }
     let server = tree.world().server().ok_or(Error::Uncopied(None))?;
     let written = Draft::made(tree, &to).and_then(|mut draft| {
@@ -214,15 +198,7 @@ fn copied(tree: &Tree, args: Map<String, Value>, settings: &Settings) -> Ran {
             let result = json!({ "backup": said(&storage, &copy, backed) });
             Ok((Outcome::Result { args, result }, Vec::new()))
         }
-        Err(error) => refused(args, error),
-    }
-}
-
-/// Returns what the leaf answers for `error`: its refusal, with the leaf's help, or the fault.
-fn refused(args: Map<String, Value>, error: Error) -> Ran {
-    match error.clone().refusal() {
-        Some(refusal) => answer::helped(PATH, Some(args), refusal),
-        None => Err(error),
+        Err(error) => refused(PATH, args, error),
     }
 }
 

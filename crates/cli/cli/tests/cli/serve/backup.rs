@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use munus_cli::serve::{Asked, Backed, Backing, Head, Migrated, Migrating, Postgres, Stored};
+use munus_cli::serve::{
+    Asked, Backed, Backing, Head, Lost, Migrated, Migrating, Planned, Postgres, PutBack, Restore,
+    Restored, Restoring, Standing, Stored,
+};
 use munus_cli::{Error, Settings, SystemClock, Uncopied, tree_in};
 use serde_json::{Value, json};
 
@@ -72,6 +75,49 @@ impl Backing for Copies {
                 generation: 1,
                 revision: 3,
             }],
+        })
+    }
+}
+
+/// Puts nothing back: answers a plan of the store at the era 0, its head `dev` at generation 1 and
+/// revision 6, and the copy's at revision 4, and applies whatever digest it is named, so that the
+/// census runs each example of `restore` to its result. `restore`'s own tests check the digest.
+impl Restoring for Copies {
+    fn restore(
+        &self,
+        _: &std::path::Path,
+        _: &std::path::Path,
+        _: &[u8],
+        asked: Restore<'_>,
+    ) -> Result<Restored, Error> {
+        let head = |revision| Head {
+            space: "dev".to_owned(),
+            generation: 1,
+            revision,
+        };
+        Ok(match asked {
+            Restore::Plan => Restored::Planned(Planned {
+                store: Some(Standing {
+                    era: 0,
+                    heads: vec![head(6)],
+                }),
+                copy: vec![head(4)],
+                lost: vec![Lost {
+                    space: "dev".to_owned(),
+                    entries: 2,
+                }],
+                anchored: true,
+                raises: Vec::new(),
+                begins: 1,
+            }),
+            Restore::Apply(_) => Restored::Applied(PutBack {
+                store: Standing {
+                    era: 1,
+                    heads: vec![head(4)],
+                },
+                made: false,
+                raised: Vec::new(),
+            }),
         })
     }
 }

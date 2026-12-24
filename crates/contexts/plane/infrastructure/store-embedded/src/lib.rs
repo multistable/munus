@@ -60,3 +60,16 @@ pub use fault::Unopened;
 pub use file::File;
 pub use handle::{Clock, Embedded};
 pub use memory::Memory;
+
+/// Returns the version of the schema this store reads, which its own backup at another version
+/// answers beside [`store::Error::OtherFormat`].
+///
+/// # Examples
+///
+/// ```
+/// assert!(munus_store_embedded::schema() > 12);
+/// ```
+#[must_use]
+pub fn schema() -> u64 {
+    u64::try_from(schema::version()).unwrap_or(0)
+}

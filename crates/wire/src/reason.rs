@@ -277,7 +277,7 @@ pub enum Reason {
     RestoreMoved,
     /// The file that `--from` names is no backup this store can put back, and nothing was restored.
     CopyUnfit,
-    /// The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.
+    /// The restore could not read or write the store or the anchor that `--data` names, and did not finish.
     StoreUnrestored,
 }
 

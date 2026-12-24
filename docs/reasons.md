@@ -112,7 +112,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`store_ahead`](reasons/store_ahead.md) | `generic` | A later release of munus has written this store, in a form this one does not read. |
 | [`store_uncopied`](reasons/store_uncopied.md) | `generic` | The backup could not read the store that its settings name, and wrote no copy. |
 | [`store_unopened`](reasons/store_unopened.md) | `generic` | The start could not open the store or the anchor that its data directory keeps, or make its space there. |
-| [`store_unrestored`](reasons/store_unrestored.md) | `generic` | The restore could not read or write the store or the anchor that `--data` names, and nothing was restored. |
+| [`store_unrestored`](reasons/store_unrestored.md) | `generic` | The restore could not read or write the store or the anchor that `--data` names, and did not finish. |
 | [`store_untrusted`](reasons/store_untrusted.md) | `generic` | The start cannot trust the store's server as the store's address asks. |
 | [`superseded`](reasons/superseded.md) | `refused` | A newer start of the same registration has replaced the runtime that made the act. |
 | [`taken`](reasons/taken.md) | `refused` | The take is of a task that is not its author's to take: another holds it, or the author holds no seat the take lands at. |

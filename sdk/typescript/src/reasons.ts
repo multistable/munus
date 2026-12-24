@@ -1085,8 +1085,8 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   },
   store_unrestored: {
     code: "generic",
-    message: "The restore could not read or write the store or the anchor that `--data` names, and nothing was restored.",
-    fix: "By `why`: `behind`, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them, and plan again; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room.",
+    message: "The restore could not read or write the store or the anchor that `--data` names, and did not finish.",
+    fix: "By `why`: `behind`, stop every server on it, move `ledger`, `ledger-wal` and `ledger-shm` out of `--data`, keeping them; `locked`, wait for that start; `unreadable` or `unwritten`, run as the directory's owner; `full`, free room. Then plan again.",
     details: ["why"],
     also: [],
     answers: "operator",
