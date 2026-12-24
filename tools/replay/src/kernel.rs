@@ -429,7 +429,8 @@ pub fn verdict<A: Decider<Happened = Made, Output = Verdict>>(
 
 /// Takes one step through the decider of an act `A`, and returns the space it leaves and its
 /// observation: the verdict folded into the state by the kernel's own `apply`, and nothing else
-/// but the counts of the ids made and of the steps, which stand outside the revision.
+/// but the counts of the ids made, only where the step records a fact under one, and of the steps, which stand
+/// outside the revision.
 ///
 /// # Errors
 ///
@@ -443,9 +444,9 @@ pub fn step<A: Decider<Happened = Made, Output = Verdict>>(
         Built::NotBuilt(what) => return Ok(Built::NotBuilt(what)),
     };
     let observed = observe::observation(&verdict)?;
-    for (kind, most) in handed {
+    for (kind, highest) in answer::made_in(&verdict, handed.keys()) {
         let made = space.made.entry(kind).or_default();
-        *made = made.saturating_add(u64::from(most));
+        *made = (*made).max(highest);
     }
     space.steps = space.steps.saturating_add(1);
     space.state = ledger::apply(space.state, &verdict);
