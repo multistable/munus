@@ -158,8 +158,11 @@ impl Plane for SystemPlane {
             .map_err(|failure| Unanswered::of_call(&failure))
     }
 
+    /// Asks once too: a space's health is the state of the moment, and a server whose store does
+    /// not answer says so at once, never after the call's whole deadline.
     fn health(&self, call: &Call<'_>) -> Result<Health, Unanswered> {
         (self.client(call)?)
+            .attempts(NonZeroU32::MIN)
             .health(call.space)
             .map_err(|failure| Unanswered::of_call(&failure))
     }
