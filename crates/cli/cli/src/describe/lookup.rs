@@ -505,18 +505,19 @@ mod tests {
         );
     }
 
-    /// A setting the tree describes is answered under its key and with none, after an event, and
-    /// an event offers each setting its meaning names.
+    /// A setting the tree describes is answered under its key and with none, after an event and a
+    /// word, and an event offers each setting its meaning names.
     ///
     /// Scenario: a tree that holds the leaf `describe` alone and describes `listen.port`,
-    /// `doors.allow` and `doors.token`, asked for `setting listen.port`, `listen.port` with no key,
-    /// `setting listen.prot`, near `listen.port`, and `event bell.refused`, whose meaning names
-    /// `doors.allow` and `doors.token`; and a tree that describes no setting, asked for
-    /// `setting listen.port`.
+    /// `doors.allow`, `doors.token` and `owner`, asked for `setting listen.port`; `listen.port`
+    /// and `owner`, a word too, with no key; `setting listen.prot`, near `listen.port`; and
+    /// `event bell.refused`, whose meaning names `doors.allow` and `doors.token`; and a tree that
+    /// describes no setting, asked for `setting listen.port`.
     ///
     /// Expected behavior:
     /// - `listen.port` is described as a setting, with a key and with none, and its one next action
     ///   is `munus config show`;
+    /// - `owner` is described as the word, its one next action `munus describe setting owner`;
     /// - `setting listen.prot` is refused `unknown_name`, its one next action
     ///   `munus describe setting listen.port`;
     /// - `event bell.refused` is described as an event, its next actions
@@ -525,13 +526,23 @@ mod tests {
     #[test]
     fn a_setting_is_answered_and_an_event_offers_the_settings_it_names() {
         let bare = tree(&[]);
-        let tree =
-            bare.clone()
-                .describing(vec![port(), setting("doors.allow"), setting("doors.token")]);
+        let tree = bare.clone().describing(vec![
+            port(),
+            setting("doors.allow"),
+            setting("doors.token"),
+            setting("owner"),
+        ]);
         let shown = ("setting".to_owned(), vec!["munus config show".to_owned()]);
 
         assert_eq!(answered(&tree, &["setting", "listen.port"]), shown);
         assert_eq!(answered(&tree, &["listen.port"]), shown);
+        assert_eq!(
+            answered(&tree, &["owner"]),
+            (
+                "word".to_owned(),
+                vec!["munus describe setting owner".to_owned()]
+            )
+        );
         assert_eq!(
             answered(&tree, &["setting", "listen.prot"]),
             (
