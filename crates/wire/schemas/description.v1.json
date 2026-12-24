@@ -2796,7 +2796,7 @@
         {
           "type": "string",
           "const": "database_refused",
-          "description": "The store's database refuses what the start or the migration needs of it, or holds what the store does not take."
+          "description": "The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take."
         },
         {
           "type": "string",

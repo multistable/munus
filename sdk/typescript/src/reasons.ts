@@ -605,7 +605,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   },
   database_refused: {
     code: "generic",
-    message: "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",
+    message: "The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take.",
     fix: "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
     details: ["cause"],
     also: [],

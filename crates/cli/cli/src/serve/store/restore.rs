@@ -232,13 +232,14 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Returns the directory where `storage`, which `settings` name, keeps the store or its anchor, as
-/// they name it, with where a store on Postgres is, as `store.url` names it; or the refusal of a
-/// store in memory, `missing_option` `--data`, and of an address that does not name where its
-/// database is, `invalid_setting`, before anything is read.
+/// they name it, with where a store on Postgres is, as the address the restore opens names it:
+/// `store.migrate_url` where the settings name one, else `store.url`; or the refusal of a store in
+/// memory, `missing_option` `--data`, and of an address that does not name where its database is,
+/// `invalid_setting` naming that setting, before anything is read.
 ///
 /// # Errors
 ///
-/// [`Error::Json`] where `store.url` names a store on Postgres and does not read, which the
+/// [`Error::Json`] where that address names a store on Postgres and does not read, which the
 /// settings' check refuses first, so a fault of the program.
 fn kept<'a>(
     settings: &Settings,
@@ -248,7 +249,10 @@ fn kept<'a>(
         Storage::Memory => Err(Refusal::missing_option(&Text::new("--data")?)),
         Storage::Directory(directory) => Ok((directory.as_path(), None)),
         Storage::Postgres(postgres) => {
-            let url = settings.text("store.url").ok_or(Error::Json)?;
+            let (setting, url) = match settings.text("store.migrate_url") {
+                Some(url) => ("store.migrate_url", url),
+                None => ("store.url", settings.text("store.url").ok_or(Error::Json)?),
+            };
             let place = postgres_address::read(url)
                 .map_err(|_| Error::Json)?
                 .place();
@@ -266,7 +270,7 @@ fn kept<'a>(
                     }),
                 )),
                 _ => Err(Refusal::invalid_setting(
-                    &Text::new("store.url")?,
+                    &Text::new(setting)?,
                     &Text::new(&crate::bound::cut(
                         &outlined(url).unwrap_or_else(|| told(url)),
                     ))?,
@@ -280,8 +284,8 @@ fn kept<'a>(
 /// The port a store on Postgres is reached at where its address names none: the driver's own.
 const PORT: u16 = 5432;
 
-/// Where a store on Postgres is, as `store.url` names it: its first host, that host's port, and
-/// the database.
+/// Where a store on Postgres is, as the address the restore opens names it: its first host, that
+/// host's port, and the database.
 struct At {
     /// The first host it names.
     host: String,

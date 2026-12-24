@@ -121,7 +121,8 @@ impl Said<'_> {
     }
 
     /// Returns the first fields of a plan's or an apply's result, `plan` first, as `asked` gives
-    /// it: then the storage, the data directory or the schema on Postgres, and the copy's path.
+    /// it: then the storage, the data directory, or on Postgres the host, the port and the database
+    /// the restore opens and the schema, and the copy's path.
     fn opening(&self, asked: Asked) -> Map<String, Value> {
         let mut restore = Map::new();
         restore.insert("plan".to_owned(), Value::from(asked == Asked::Plan));
@@ -133,6 +134,17 @@ impl Said<'_> {
             }
             Where::Postgres(schema) => {
                 restore.insert("storage".to_owned(), Value::from("postgres"));
+                if let RestorePlace::Postgres {
+                    host,
+                    port,
+                    database,
+                    ..
+                } = self.place
+                {
+                    restore.insert("host".to_owned(), Value::from(host.as_str()));
+                    restore.insert("port".to_owned(), Value::from(port.get()));
+                    restore.insert("database".to_owned(), Value::from(database.as_str()));
+                }
                 restore.insert("schema".to_owned(), Value::from(schema));
             }
         }

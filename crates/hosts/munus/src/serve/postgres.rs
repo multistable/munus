@@ -73,15 +73,21 @@ pub async fn served(postgres: &Postgres) -> Result<(Schema, Handle, Handle), Err
     Ok((place, store, courier))
 }
 
+/// How long a call of a restore waits for its answer: the plan's read of the whole store, and the
+/// apply's one transaction, on a store a hundred times the size `docs/store.md` measures, with
+/// room to spare.
+const RESTORE: Duration = Duration::from_mins(15);
+
 /// Returns the store on Postgres that `postgres` names, for a restore: opened through its address
 /// for migrations, which names the tables' owner, at the store's version alone, refused as a
-/// start's opening is (`schema_unmigrated` for a schema `munus migrate` has not made or moved).
+/// start's opening is (`schema_unmigrated` for a schema `munus migrate` has not made or moved),
+/// each call's answer waited for as long as [`RESTORE`].
 ///
 /// # Errors
 ///
 /// As [`served`] fails.
 pub async fn restoring(postgres: &Postgres) -> Result<Handle, Error> {
-    let to = connect(postgres, &postgres.migrate_url)?;
+    let to = connect(postgres, &postgres.migrate_url)?.answered(RESTORE);
     let place = (Schema::served(&to, &postgres.schema).await)
         .map_err(|unopened| refused(&unopened, By::Server))?;
     place.open().await.map_err(|error| {

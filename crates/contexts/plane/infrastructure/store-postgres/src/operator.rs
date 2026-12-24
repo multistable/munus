@@ -20,8 +20,12 @@
 //! the era, the store's time and the counts of refusals, with the entries' trigger turned off
 //! inside the transaction alone, since it is the one place the store removes entries; an import
 //! replaces only what the store keeps beside an empty ledger. Each keeps for every count of
-//! refusals the larger of the two and the later of the two times, sets the era, reads the heads
-//! and commits. Reads beside it see the store as it was until it commits.
+//! refusals the larger of the two and the later of the two times, sets the era and reads the heads.
+//! Then `COMMIT` is sent alone, once every statement before it is answered: a call cut short before
+//! then, by its bound on an answer or a lost connection, leaves a transaction the server can only
+//! end without committing, so nothing of the store is written; one cut after it is sent and before
+//! its answer comes may have landed or not, which a restore says apart ([`Stopped`]). Reads
+//! beside it see the store as it was until it commits.
 //!
 //! A read of a backup without its restore reads and checks the supply as a restore does, and
 //! takes nothing to the database: the heads, the ids and the time are the records'. A count of
@@ -45,8 +49,8 @@ use self::rows::Filled;
 use crate::Postgres;
 use crate::commit::{BEGIN, rolled_back};
 use crate::fault::{column, fault, text};
-use crate::flight::{Answer, Parameters, Sent, all};
-use crate::handle::Held;
+use crate::flight::{Answer, Open, Parameters, Sent, all};
+use crate::handle::{Held, ends};
 
 /// The opening of a backup's bytes, and the number of its format: the export's records, under
 /// the store's own opening.
@@ -129,6 +133,35 @@ enum Put {
     Import,
 }
 
+/// Where a restore through [`Postgres::restored`] stopped, short of its end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stopped {
+    /// Before its commit was sent, or at a commit the server answered with an error: the server
+    /// ends the transaction without committing it, so the store stands as it was; what the port
+    /// answers.
+    BeforeCommit(Error),
+    /// At its commit, sent and not answered: the bound on an answer passed, or the connection or
+    /// its session ended, first. Whether the store holds the backup is not known.
+    AtCommit,
+}
+
+impl Stopped {
+    /// Returns what the port answers for it: [`Error::Unavailable`] at a commit not answered.
+    #[must_use]
+    pub fn error(self) -> Error {
+        match self {
+            Self::BeforeCommit(error) => error,
+            Self::AtCommit => Error::Unavailable,
+        }
+    }
+}
+
+impl From<Error> for Stopped {
+    fn from(error: Error) -> Self {
+        Self::BeforeCommit(error)
+    }
+}
+
 impl Operator for Postgres {
     async fn backup<S: Sink + Send>(&self, into: &mut S) -> Result<Heads, Error> {
         let records = self.drained().await?;
@@ -137,7 +170,7 @@ impl Operator for Postgres {
     }
 
     async fn restore<S: Supply + Send>(&self, from: &mut S, era: Era) -> Result<Heads, Error> {
-        self.put(Put::Restore, from, era).await
+        self.restored(from, era).await.map_err(Stopped::error)
     }
 
     async fn export<S: Sink + Send>(&self, into: &mut S) -> Result<Heads, Error> {
@@ -147,7 +180,7 @@ impl Operator for Postgres {
     }
 
     async fn import<S: Supply + Send>(&self, from: &mut S, era: Era) -> Result<Heads, Error> {
-        self.put(Put::Import, from, era).await
+        (self.put(Put::Import, from, era).await).map_err(Stopped::error)
     }
 
     async fn backed<S: Supply + Send>(&self, from: &mut S) -> Result<Backed, Error> {
@@ -247,6 +280,22 @@ fn refused(failure: tokio_postgres::Error) -> Error {
 }
 
 impl Postgres {
+    /// Puts back what a backup holds in place of what the store holds, begins `era`, and returns
+    /// each space's head after it, as the port's restore does, saying apart a failure before its
+    /// commit was sent from a commit not answered.
+    ///
+    /// # Errors
+    ///
+    /// [`Stopped::BeforeCommit`] with what the port's restore answers, where the store stands as it
+    /// was; [`Stopped::AtCommit`] where its commit was sent and not answered.
+    pub async fn restored<S: Supply + Send>(
+        &self,
+        from: &mut S,
+        era: Era,
+    ) -> Result<Heads, Stopped> {
+        self.put(Put::Restore, from, era).await
+    }
+
     /// Returns every record the store holds, kind by kind in the export's order, read in one
     /// flight of one snapshot that writes nothing.
     async fn drained(&self) -> Result<Vec<Record>, Error> {
@@ -278,13 +327,13 @@ impl Postgres {
 
     /// Puts back what a supply holds, as a restore or an import does: the era held below 2^63, the
     /// supply drained whole and read as a backup or an export, then one transaction of two
-    /// flights, which begins `era`.
+    /// flights and its commit, which begins `era`.
     async fn put<S: Supply + Send>(
         &self,
         put: Put,
         from: &mut S,
         era: Era,
-    ) -> Result<Heads, Error> {
+    ) -> Result<Heads, Stopped> {
         let era = number(era.0)?;
         let bytes = drain(from).await?;
         let records = match put {
@@ -309,21 +358,22 @@ impl Postgres {
         };
         if let Err(refusal) = refusal {
             rolled_back(&client, &mut open).await?;
-            return Err(refusal);
+            return Err(refusal.into());
         }
-        let answered = self.replaced(&client, put, &filled, era).await;
-        open.ended();
-        answered
+        self.replaced(&client, &mut open, put, &filled, era).await
     }
 
-    /// Writes the records in the second flight, sets the era, reads the heads and commits.
+    /// Writes the records in the second flight, sets the era and reads the heads; then, once each
+    /// of them is answered, sends `COMMIT` alone, and ends the transaction `open` holds with
+    /// `ROLLBACK` where one failed.
     async fn replaced(
         &self,
         client: &Held<'_>,
+        open: &mut Open<'_>,
         put: Put,
         filled: &Filled,
         era: i64,
-    ) -> Result<Heads, Error> {
+    ) -> Result<Heads, Stopped> {
         let emptied: &[&str] = match put {
             Put::Restore => &RESTORED,
             Put::Import => &IMPORTED,
@@ -341,27 +391,45 @@ impl Postgres {
             statements.push((self.sql(TRIGGERED), Vec::new()));
         }
         statements.push((self.sql(HEADS), Vec::new()));
-        let mut answers = all(client.committing(&statements)).await;
-        let committed = answers.pop().unwrap_or_else(|| Ok(Vec::new()));
+        let flight = (statements.iter())
+            .map(|(text, parameters)| client.typed(text, parameters))
+            .collect();
+        let mut answers = all(flight).await;
         let heads = answers.pop().unwrap_or_else(|| Ok(Vec::new()));
-        if let Some(failure) = answers.into_iter().find_map(Result::err) {
-            return Err(refused(failure));
+        let written = match answers.into_iter().find_map(Result::err) {
+            Some(failure) => Err(refused(failure)),
+            None => heads.map_err(refused).and_then(|rows| read_heads(&rows)),
+        };
+        let heads = match written {
+            Ok(heads) => heads,
+            Err(refusal) => {
+                let _rolled = rolled_back(client, open).await;
+                return Err(refusal.into());
+            }
+        };
+        let committed = client.batch_execute("COMMIT").await;
+        open.ended();
+        match committed {
+            Ok(()) => Ok(heads),
+            Err(failure) if ends(&failure) => Err(Stopped::AtCommit),
+            Err(failure) => Err(fault(failure).into()),
         }
-        let heads = heads.map_err(refused)?;
-        committed.map_err(fault)?;
-        heads
-            .iter()
-            .map(|row| {
-                Ok((
-                    Space(Name(text(column(row, 0)?)?)),
-                    Bookmark {
-                        generation: Generation(natural(column(row, 1)?)?),
-                        revision: Revision(natural(column(row, 2)?)?),
-                    },
-                ))
-            })
-            .collect()
     }
+}
+
+/// Returns each space's head of the rows a read of the heads answered.
+fn read_heads(rows: &[tokio_postgres::Row]) -> Result<Heads, Error> {
+    rows.iter()
+        .map(|row| {
+            Ok((
+                Space(Name(text(column(row, 0)?)?)),
+                Bookmark {
+                    generation: Generation(natural(column(row, 1)?)?),
+                    revision: Revision(natural(column(row, 2)?)?),
+                },
+            ))
+        })
+        .collect()
 }
 
 /// Returns the store's era and whether a space holds an entry, as the first flight read them.

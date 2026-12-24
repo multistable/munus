@@ -157,7 +157,7 @@ pub enum Reason {
     SchemaUnmigrated,
     /// Another migration holds the schema's lock, so this one changed nothing.
     SchemaLocked,
-    /// The store's database refuses what the start or the migration needs of it, or holds what the store does not take.
+    /// The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take.
     DatabaseRefused,
     /// The anchor in the start's data directory holds nothing of the space that the store on Postgres has served, so the start cannot tell which revisions the store has issued.
     AnchorUnmatched,

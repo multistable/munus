@@ -250,8 +250,7 @@ impl<'a, D: Disk, S: Restorable> Applying<'a, D, S> {
             None => 0,
         };
         let era = Era(begins(era(&store).await?.0, anchored));
-        let heads = store.restore(&mut Bytes::of(copy), era).await;
-        let heads = heads.map_err(|error| S::unwritten(&error))?;
+        let heads = store.put_back(copy, era).await?;
         self.restored = Some(Standing {
             era: era.0,
             heads: heads.into_iter().map(head).collect(),

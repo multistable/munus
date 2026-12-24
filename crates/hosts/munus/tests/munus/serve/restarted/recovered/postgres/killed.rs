@@ -63,11 +63,12 @@ struct Base {
 /// Returns the base the rows are built from: a schema migrated and served by the built program,
 /// then restored through its port at the eras 1 and 2, each from its own backup, each start then
 /// recording the restore while ana takes her seat again and sends; the copy taken; and one more
-/// start where ana sends, then the store backed up.
-fn based(database: &Database, runtime: &Runtime) -> Base {
-    let schema = named("killed");
+/// start where ana sends, then the store backed up; in a schema and a data directory named by
+/// `word`, so that tests in one process never meet.
+fn based(database: &Database, runtime: &Runtime, word: &str) -> Base {
+    let schema = named(word);
     emptied(database, &schema);
-    let (folder, data) = folders("killed");
+    let (folder, data) = folders(word);
     let url = database.address(&database.user, "");
     settings(&folder, &data, (&url, &schema, None), "");
     assert_eq!(migrated(&folder, &[]).0, Some(0));
@@ -297,7 +298,7 @@ fn cuts(name: &str) -> Vec<Next> {
     let index = ANCHORS.iter().position(|anchor| *anchor == name).unwrap();
     let database = Database::tests();
     let runtime = runtime();
-    let base = based(&database, &runtime);
+    let base = based(&database, &runtime, &format!("killed_{index}"));
     [Cut::Raised, Cut::Restored, Cut::Whole]
         .into_iter()
         .map(|cut| {

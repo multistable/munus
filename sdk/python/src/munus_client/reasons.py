@@ -492,7 +492,7 @@ REASONS: dict[str, Reason] = {
     "database_refused": Reason(
         "database_refused",
         "generic",
-        "The store's database refuses what the start or the migration needs of it, or holds what the store does not take.",
+        "The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take.",
         "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
         ("cause",),
         answers="operator",
@@ -1374,7 +1374,7 @@ class SchemaLocked(Refused):
 
 
 class DatabaseRefused(Refused):
-    """`database_refused`: The store's database refuses what the start or the migration needs of it, or holds what the store does not take."""
+    """`database_refused`: The store's database refuses what the start, the migration or the restore needs of it, or holds what the store does not take."""
 
     reason = "database_refused"
     answers = "operator"

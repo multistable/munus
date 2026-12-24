@@ -2,12 +2,16 @@
 //! The errors a restore answers with where a step of it fails: each failure of a data directory's
 //! store, the anchor or the disk, as `store_unrestored` by its `why`, `copy_unfit` or
 //! `store_ahead` says it; and each failure of a store on Postgres as `database_refused`, since
-//! there `store_unrestored` speaks of the anchor's directory alone ([`Restorable`]).
+//! there `store_unrestored` speaks of the anchor's directory alone, its cause saying whether the
+//! store stands as it was or its commit went unanswered ([`Restorable`]).
 
 use cli::{Database, Error, Unrestored, Unstarted};
-use store::{Ledger, Operator};
+use kernel::shape::ledger::{Bookmark, Space};
+use store::{Era, Ledger, Operator};
 use store_embedded::Embedded;
-use store_postgres::Postgres;
+use store_postgres::{Postgres, Stopped};
+
+use super::Bytes;
 
 use super::super::clock::Hands;
 use super::super::kept::Unopened;
@@ -17,8 +21,17 @@ pub(super) trait Restorable: Operator + Ledger {
     /// Returns the error of a restore whose read of the store failed with `error`.
     fn unread(error: &store::Error) -> Error;
 
-    /// Returns the error of a restore whose write of the store failed with `error`.
-    fn unwritten(error: &store::Error) -> Error;
+    /// Puts `copy` back in place of the store through its port, beginning `era`, and returns each
+    /// space's head after it.
+    ///
+    /// # Errors
+    ///
+    /// What the store's failure to put it back says.
+    fn put_back(
+        &self,
+        copy: &[u8],
+        era: Era,
+    ) -> impl Future<Output = Result<Vec<(Space, Bookmark)>, Error>>;
 }
 
 impl Restorable for Embedded<Hands> {
@@ -26,8 +39,8 @@ impl Restorable for Embedded<Hands> {
         read(error)
     }
 
-    fn unwritten(error: &store::Error) -> Error {
-        wrote(error)
+    async fn put_back(&self, copy: &[u8], era: Era) -> Result<Vec<(Space, Bookmark)>, Error> {
+        (self.restore(&mut Bytes::of(copy), era).await).map_err(|error| wrote(&error))
     }
 }
 
@@ -38,12 +51,28 @@ impl Restorable for Postgres {
         )))
     }
 
-    fn unwritten(error: &store::Error) -> Error {
-        Error::Database(Database::Refused(format!(
-            "the store could not be restored: {error}"
-        )))
+    async fn put_back(&self, copy: &[u8], era: Era) -> Result<Vec<(Space, Bookmark)>, Error> {
+        let restored = self.restored(&mut Bytes::of(copy), era).await;
+        restored.map_err(|stopped| Error::Database(Database::Refused(uncommitted(&stopped))))
     }
 }
+
+/// Returns the cause of a restore on Postgres that stopped as `stopped` says: before its commit, or
+/// at one the database answered with an error, the store standing as it was; or at its commit, sent
+/// and not answered, which a plan made again reads as the store stands.
+fn uncommitted(stopped: &Stopped) -> String {
+    match stopped {
+        Stopped::BeforeCommit(error) => {
+            format!("the store could not be restored, and stands as it was: {error}")
+        }
+        Stopped::AtCommit => UNANSWERED.to_owned(),
+    }
+}
+
+/// The cause of a restore on Postgres whose commit was sent and not answered.
+const UNANSWERED: &str = "the restore's commit was sent and not answered, so whether \
+    the store holds the copy is not known: plan the restore again, which reads the store as it \
+    stands";
 
 /// Returns the error of a restore that did not finish, for `why`.
 pub(super) const fn unrestored(why: Unrestored) -> Error {

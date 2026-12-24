@@ -68,6 +68,9 @@ pub(super) fn result() -> Value {
                     "plan": { "type": "boolean" },
                     "storage": { "enum": ["directory", "postgres"] },
                     "data": { "type": "string", "minLength": 1 },
+                    "host": { "type": "string", "minLength": 1 },
+                    "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+                    "database": { "type": "string", "minLength": 1 },
                     "schema": { "type": "string", "minLength": 1 },
                     "from": { "type": "string", "minLength": 1 },
                     "copy": {

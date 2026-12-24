@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaf `restore` of a store on Postgres, over the composition of the test's own: the plan's
-//! digest names the store by the first host, its port and the database that `store.url` names,
+//! digest and its result name the store by the first host, its port and the database of the
+//! address the restore opens, `store.migrate_url` where the settings name one, else `store.url`,
 //! never by its user; the composition is given the store with its anchor's directory resolved; a
 //! store that holds nothing is offered no backup first; and an address that does not name where
-//! its database is is refused before anything is read.
+//! its database is is refused before anything is read, naming its setting.
 
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -22,9 +23,18 @@ const COPY: &[u8] = b"a copy\n";
 /// Writes `munus.toml` in `place`, naming a store on Postgres at `url` whose anchor is kept in
 /// `kept`, and the copy at `kept.copy`.
 fn settled(place: &Place, url: &str) -> Result<(), Failed> {
+    migrating(place, url, None)
+}
+
+/// Writes `munus.toml` in `place` as [`settled`] does, and `store.migrate_url` at `migrate` where
+/// it is given.
+fn migrating(place: &Place, url: &str, migrate: Option<&str>) -> Result<(), Failed> {
+    let migrate = migrate.map_or_else(String::new, |migrate| {
+        format!("migrate_url = \"{migrate}\"\n")
+    });
     std::fs::write(
         place.root().join("munus.toml"),
-        format!("[store]\nkind = \"postgres\"\ndata = \"kept\"\nurl = \"{url}\"\n"),
+        format!("[store]\nkind = \"postgres\"\ndata = \"kept\"\nurl = \"{url}\"\n{migrate}"),
     )?;
     std::fs::write(place.root().join("kept.copy"), COPY)?;
     Ok(())
@@ -92,7 +102,8 @@ fn digest_of(place: &Place, host: &str, port: u64, database: &str) -> Result<Str
 /// host, and with no port.
 ///
 /// Expected behavior:
-/// - the plan is of `postgres`, in the schema `munus`, with no `data`, its args naming the config;
+/// - the plan is of `postgres` at `db.example`, 5433 and `ledger`, in the schema `munus`, with no
+///   `data`, its args naming the config;
 /// - its digest is the plan's of `db.example`, 5433 and `ledger`, the anchor's directory made whole;
 /// - it offers `munus backup --help`, its line with `--apply` and the digest, `--config` kept in
 ///   it, then `munus restore --help`;
@@ -126,19 +137,24 @@ fn a_plan_on_postgres_names_the_first_host_its_port_and_the_database_and_never_t
     let portless = planned(&place, &RESTORES)?;
 
     let restore = &plan["result"]["restore"];
+    let said = [
+        &restore["storage"],
+        &restore["host"],
+        &restore["port"],
+        &restore["database"],
+    ];
+    assert_eq!(
+        json!(said),
+        json!(["postgres", "db.example", 5433, "ledger"]),
+        "{plan}"
+    );
     assert_eq!(
         (
-            &restore["storage"],
             &restore["schema"],
             &restore["data"],
             &plan["args"]["config"]
         ),
-        (
-            &json!("postgres"),
-            &json!("munus"),
-            &Value::Null,
-            &json!("munus.toml")
-        ),
+        (&json!("munus"), &Value::Null, &json!("munus.toml")),
         "{plan}"
     );
     assert_eq!(digest, digest_of(&place, "db.example", 5433, "ledger")?);
@@ -222,13 +238,15 @@ fn a_store_on_postgres_that_holds_nothing_is_offered_no_backup_first() -> Result
 ///
 /// Scenario: a place whose `munus.toml` names a store on Postgres in `kept`, in turn at
 /// `postgresql://munus@db.example`, at `postgresql:///ledger` and at
-/// `postgresql://munus@db.example:five/ledger`; `munus restore --config munus.toml --from missing.copy --plan`, no
-/// file at `missing.copy`.
+/// `postgresql://munus@db.example:five/ledger`; then at `postgresql://munus@db.example/ledger`
+/// with `store.migrate_url` at `postgresql://owner@db.example`; `munus restore --config munus.toml
+/// --from missing.copy --plan`, no file at `missing.copy`.
 ///
 /// Expected behavior:
-/// - each is refused `invalid_setting`, naming `store.url`, the address by its scheme, host and port,
-///   the rest hidden, or by its scheme alone where it names no host and port a URL may, and the
-///   address a restore takes, and why;
+/// - each is refused `invalid_setting`, naming `store.url`, or `store.migrate_url` where the
+///   settings name one, the address by its scheme, host and port, the rest hidden, or by its
+///   scheme alone where it names no host and port a URL may, and the address a restore takes, and
+///   why;
 /// - the composition was asked nothing, and `kept` was not made.
 #[test]
 fn an_address_that_names_no_host_or_no_database_is_refused_before_anything_is_read()
@@ -238,12 +256,16 @@ fn an_address_that_names_no_host_or_no_database_is_refused_before_anything_is_re
     let expected = "an address that names its host and its database, `postgresql://<user>@<host>:<port>/<database>`, its port a number where it names one: a restore names the database it replaces, and never takes it from the driver's defaults";
 
     let mut refused = Vec::new();
-    for url in [
-        "postgresql://munus@db.example",
-        "postgresql:///ledger",
-        "postgresql://munus@db.example:five/ledger",
+    for (url, migrate) in [
+        ("postgresql://munus@db.example", None),
+        ("postgresql:///ledger", None),
+        ("postgresql://munus@db.example:five/ledger", None),
+        (
+            "postgresql://munus@db.example/ledger",
+            Some("postgresql://owner@db.example"),
+        ),
     ] {
-        settled(&place, url)?;
+        migrating(&place, url, migrate)?;
         let line = [
             "restore",
             "--config",
@@ -259,21 +281,92 @@ fn an_address_that_names_no_host_or_no_database_is_refused_before_anything_is_re
         ));
     }
 
-    let wanted = |value: &str| {
+    let wanted = |setting: &str, value: &str| {
         (
             json!("invalid_setting"),
-            json!({ "setting": "store.url", "value": value, "expected": expected }),
+            json!({ "setting": setting, "value": value, "expected": expected }),
         )
     };
     assert_eq!(
         refused,
         vec![
-            wanted("postgresql://(hidden)@db.example"),
-            wanted("postgresql://(hidden)"),
-            wanted("postgresql://(hidden)"),
+            wanted("store.url", "postgresql://(hidden)@db.example"),
+            wanted("store.url", "postgresql://(hidden)"),
+            wanted("store.url", "postgresql://(hidden)"),
+            wanted("store.migrate_url", "postgresql://(hidden)@db.example"),
         ]
     );
     assert_eq!(RESTORES.asked.load(Ordering::SeqCst), 0);
     assert!(!place.root().join("kept").exists());
+    Ok(())
+}
+
+/// A plan and an apply name the store by the address the restore opens: `store.migrate_url` where
+/// the settings name one, which a pooler's `store.url` differs from in its host, its port and its
+/// database's name.
+///
+/// Scenario: a place whose `munus.toml` names a store on Postgres in `kept` at
+/// `postgresql://munus@pool.example:6432/pooled`, its `store.migrate_url` at
+/// `postgresql://owner@db.example:5433/ledger`; its plan, then the apply line it offers.
+///
+/// Expected behavior:
+/// - the plan's digest is the plan's of `db.example`, 5433 and `ledger`, and never of the pooler's
+///   address;
+/// - the plan's result and the apply's each name `db.example`, 5433 and `ledger`, in the schema
+///   `munus`;
+/// - the composition was given the store at both addresses, as written.
+#[test]
+fn a_plan_names_the_database_the_restore_opens_the_migration_s_where_the_settings_name_one()
+-> Result<(), Failed> {
+    static RESTORES: Restores = Restores::new();
+    let place = Place::new("restore-postgres-migrated")?;
+    let (url, migrate) = (
+        "postgresql://munus@pool.example:6432/pooled",
+        "postgresql://owner@db.example:5433/ledger",
+    );
+    migrating(&place, url, Some(migrate))?;
+
+    let plan = planned(&place, &RESTORES)?;
+    let digest = plan["result"]["restore"]["digest"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let line = [
+        "restore",
+        "--config",
+        "munus.toml",
+        "--from",
+        "kept.copy",
+        "--apply",
+    ];
+    let mut applying = line.to_vec();
+    applying.push(&digest);
+    let applied = answered(&place, &RESTORES, &applying)?;
+    let given = named(&RESTORES)?;
+
+    assert_eq!(digest, digest_of(&place, "db.example", 5433, "ledger")?);
+    assert_ne!(digest, digest_of(&place, "pool.example", 6432, "pooled")?);
+    let place_of = |said: &Value| {
+        let restore = &said["result"]["restore"];
+        json!([
+            restore["host"],
+            restore["port"],
+            restore["database"],
+            restore["schema"]
+        ])
+    };
+    let wanted = json!(["db.example", 5433, "ledger", "munus"]);
+    assert_eq!(
+        (place_of(&plan), place_of(&applied)),
+        (wanted.clone(), wanted),
+        "{applied}"
+    );
+    let at = Some((
+        url.to_owned(),
+        migrate.to_owned(),
+        "munus".to_owned(),
+        place.root().join("kept"),
+    ));
+    assert_eq!(given, vec![at.clone(), at]);
     Ok(())
 }
