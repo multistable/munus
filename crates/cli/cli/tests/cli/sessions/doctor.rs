@@ -266,7 +266,8 @@ fn a_seat_in_a_message_is_written_as_a_json_text() -> Result<(), Failed> {
 /// names no seat.
 ///
 /// Expected behavior:
-/// - `doors` fails, saying `hold-4` and no count, `acts` `registrant`, and no `seat`.
+/// - `doors` fails, saying `hold-4` and no count, `acts` `registrant`, its `registration`
+///   `hold-4`, and no `seat`.
 #[test]
 fn a_door_of_no_seat_is_named_by_its_registration() -> Result<(), Failed> {
     let output = doctor(&["--data", "data", "--space", "ranged"], &[])?;
@@ -277,7 +278,39 @@ fn a_door_of_no_seat_is_named_by_its_registration() -> Result<(), Failed> {
         "The door of hold-4 has stopped answering."
     );
     assert_eq!(doors["acts"], "registrant");
+    assert_eq!(doors["registration"], "hold-4");
     assert!(doors.get("seat").is_none(), "{doors}");
+    Ok(())
+}
+
+/// A failed door names its registration beside the seat that registration names, and no check
+/// that is the operator's names one.
+///
+/// Scenario: `munus doctor --data data --space worn --owner boss`, two doors unreached, the first
+/// of `hold-3` at `review/cases`, and five other checks failed, each the operator's move.
+///
+/// Expected behavior:
+/// - `doors` is the registrant's move, its `registration` `hold-3` and its `seat`
+///   `review/cases`, its message as it was, naming the seat and not the registration;
+/// - no other check has a `registration`.
+#[test]
+fn a_failed_door_names_its_registration_beside_its_seat() -> Result<(), Failed> {
+    let output = doctor(
+        &["--data", "data", "--space", "worn", "--owner", "boss"],
+        &[],
+    )?;
+
+    let doors = check(&output, "doors");
+    assert_eq!(doors["acts"], "registrant");
+    assert_eq!(doors["registration"], "hold-3");
+    assert_eq!(doors["seat"], "review/cases");
+    assert_eq!(
+        doors["message"],
+        "The door of \"review/cases\" has stopped answering, one of 2 that have."
+    );
+    for id in ["version", "waiting", "courier", "set_aside", "log"] {
+        assert!(check(&output, id).get("registration").is_none(), "{id}");
+    }
     Ok(())
 }
 
