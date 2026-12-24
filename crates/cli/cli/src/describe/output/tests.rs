@@ -5,7 +5,7 @@
 use serde_json::{Map, Value};
 use wire::{OutputPlace, Reason};
 
-use super::{entry, names, registered};
+use super::{entry_in, named, registered, walk};
 
 /// Returns the names that `schema` gives a text, as a key or as a member, walked here on its own:
 /// each object's keys and each constant, with its own description or, for a key whose value is a
@@ -99,14 +99,15 @@ fn every_name_a_schema_of_the_tree_gives_a_text_answers_as_itself() {
                 .filter(|key| !registered(key)),
         );
     }
-    let names = names(&tree).unwrap();
+    let met = walk(&tree).unwrap();
+    let names = named(met.clone());
 
     for name in &expected {
         assert!(
             names.contains(name),
             "`{name}` is not among the walk's names"
         );
-        let (entry, _) = entry(&tree, name).unwrap().unwrap();
+        let (entry, _) = entry_in(&met, name).unwrap().unwrap();
         assert_eq!(entry.name(), name);
         assert!(!entry.places().is_empty(), "`{name}`");
     }
@@ -180,8 +181,9 @@ fn each_place_s_pointer_names_it_in_every_leaf_it_lists() {
         Value::Object(command.leaf().result.clone())
     };
 
-    for name in names(&tree).unwrap() {
-        let (entry, _) = entry(&tree, &name).unwrap().unwrap();
+    let met = walk(&tree).unwrap();
+    for name in named(met.clone()) {
+        let (entry, _) = entry_in(&met, &name).unwrap().unwrap();
         for place in entry.places() {
             let (placed, key) = match place {
                 OutputPlace::Key(placed) => (placed, true),

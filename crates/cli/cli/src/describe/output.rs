@@ -49,20 +49,29 @@ struct Met {
 /// Returns each name an output holds that the walk can answer, once each, in the order it first
 /// stands: the output's schema, the leaves' results in the tree's order, then the registry's.
 pub(super) fn names(tree: &Tree) -> Result<Vec<String>, Error> {
+    Ok(named(walk(tree)?))
+}
+
+/// Returns each name of `met` that has a text at one place at least, once each, in order.
+fn named(met: Vec<Met>) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
-    for met in walk(tree)? {
-        if met.meaning.is_some() && !names.contains(&met.name) {
-            names.push(met.name);
+    for one in met {
+        if one.meaning.is_some() && !names.contains(&one.name) {
+            names.push(one.name);
         }
     }
-    Ok(names)
+    names
 }
 
 /// Returns the entry of `name`, with the names its next actions describe: each member of a list
 /// a key of the name takes, and the key that holds a member's list, each once and answerable; or
 /// none where no place of the name has a text.
 pub(super) fn entry(tree: &Tree, name: &str) -> Result<Option<(OutputEntry, Vec<String>)>, Error> {
-    let met = walk(tree)?;
+    entry_in(&walk(tree)?, name)
+}
+
+/// Returns the entry of `name` among the places of `met`, as [`entry`] does.
+fn entry_in(met: &[Met], name: &str) -> Result<Option<(OutputEntry, Vec<String>)>, Error> {
     let answers = |other: &str| (met.iter()).any(|one| one.name == other && one.meaning.is_some());
     let mut kept: Vec<(Met, Vec<Path>)> = Vec::new();
     let mut next: Vec<String> = Vec::new();
