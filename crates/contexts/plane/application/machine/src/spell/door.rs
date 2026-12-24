@@ -73,10 +73,13 @@ pub fn read_carded(bytes: &[u8]) -> Result<(Card, Option<String>), Unread> {
     Spelling::get(card).map(|card| (card, None))
 }
 
-/// Returns the key a door's hands are written under.
+/// What the key of every door's hands begins with.
+pub const HANDS: &str = "hands ";
+
+/// Returns the key a door's hands are written under: its registration after [`HANDS`].
 #[must_use]
 pub fn hands_key(registration: &Id) -> Id {
-    Id(format!("hands {}", registration.0))
+    Id(format!("{HANDS}{}", registration.0))
 }
 
 /// Returns the key the last hand ended at a door's key is written under.

@@ -214,6 +214,11 @@ impl Logs for Log {
             }
         }
     }
+
+    /// Returns how many lines told it has dropped since it was made, for want of room.
+    fn dropped(&self) -> u64 {
+        self.state().queue.lost()
+    }
 }
 
 impl Drop for Log {

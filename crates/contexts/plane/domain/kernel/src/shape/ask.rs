@@ -261,6 +261,10 @@ questions! {
     /// hands, as the store's read by due time finds them (§8.2, step 8).
     RunOut, run_out: crate::shape::ledger::Time
         => alloc::vec::Vec<(crate::shape::ledger::Id, crate::shape::hand::Hands)>;
+    /// Every door of the space, by its registration, with what the plane keeps of its hands, in
+    /// no order: the doors an operator's read of the space's health looks over, one that reads
+    /// `unreached` among them (§8.4, rule 8).
+    Doors, doors: () => alloc::vec::Vec<(crate::shape::ledger::Id, crate::shape::hand::Hands)>;
     /// Whether a registration's runtime is live, where its engine can say; none where it
     /// cannot (§12, seam).
     Live, live: crate::shape::ledger::Id => Option<bool>;

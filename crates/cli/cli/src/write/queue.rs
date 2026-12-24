@@ -38,6 +38,8 @@ pub struct Queue {
     told: VecDeque<(u64, String)>,
     /// How many lines were dropped since the last line held.
     dropped: u64,
+    /// How many lines were dropped since the queue was made, which no count given takes back.
+    lost: u64,
     /// `server.stopped`'s line, once told and until it is given.
     stopped: Option<String>,
     /// Whether `server.ready` or `server.stopped` was told: only then is anything given.
@@ -60,8 +62,15 @@ impl Queue {
             true
         } else {
             self.dropped = self.dropped.saturating_add(1);
+            self.lost = self.lost.saturating_add(1);
             false
         }
+    }
+
+    /// Returns how many lines told were dropped since the queue was made, however many counts it
+    /// has given since.
+    pub const fn lost(&self) -> u64 {
+        self.lost
     }
 
     /// Whether the log has opened, so that its writer is given what is held.
@@ -193,6 +202,35 @@ mod tests {
             Next::Stopped("stopped\n".to_owned()),
         ]);
         assert_eq!(rest, tail);
+    }
+
+    /// The lines dropped since the queue was made stay counted once their counts are given, and
+    /// a line held counts none.
+    ///
+    /// Scenario: a queue told `HELD` lines and two more, opened; everything it holds is given;
+    /// then, once there is room, a line more is told.
+    ///
+    /// Expected behavior:
+    /// - two lines are lost before and after the queue gives their count, and after a line more
+    ///   is held.
+    #[test]
+    fn the_lines_lost_since_the_queue_was_made_stay_counted_once_given() {
+        let mut queue = Queue::default();
+        for number in 1..=HELD + 2 {
+            queue.told(line(number));
+        }
+        queue.ready(
+            "ready
+"
+            .to_owned(),
+        );
+        let before = queue.lost();
+        let given = given(&mut queue);
+        let after = queue.lost();
+        queue.told(line(0));
+
+        assert!(given.contains(&Next::Dropped(2)));
+        assert_eq!((before, after, queue.lost()), (2, 2, 2));
     }
 
     /// The count of lines dropped after the last held is given once nothing is held, before

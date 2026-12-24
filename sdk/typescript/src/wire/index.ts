@@ -11,6 +11,7 @@ export type * as called from "./called.ts";
 export type * as description from "./description.ts";
 export type * as entry from "./entry.ts";
 export type * as field from "./field.ts";
+export type * as health from "./health.ts";
 export type * as output from "./output.ts";
 export type * as problem from "./problem.ts";
 export type * as read from "./read.ts";

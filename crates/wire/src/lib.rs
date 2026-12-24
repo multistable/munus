@@ -63,12 +63,12 @@ mod expect;
 mod ledger;
 mod line;
 mod open;
+mod operator;
 mod output;
 mod pairing;
 mod read;
 mod reason;
 mod refusal;
-mod restore;
 mod retry;
 mod text;
 
@@ -91,10 +91,13 @@ pub use ledger::{
 };
 pub use line::NextAction;
 pub use open::{Open, Unknown};
+pub use operator::{
+    Health, HealthAside, HealthCourier, HealthDoor, HealthDoors, RestoreHead, RestorePlace,
+    RestorePlan, SHOWN, UNTRUSTED,
+};
 pub use output::{Outcome, Output};
 pub use reason::{Answers, Reason};
 pub use refusal::Refusal;
-pub use restore::{RestoreHead, RestorePlace, RestorePlan};
 pub use retry::Retry;
 pub use text::{Name, Natural, Path, Section, Text};
 
@@ -343,6 +346,18 @@ pub const BELL_SCHEMA: &str = include_str!("../schemas/bell.v1.json");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
 pub const RUNG_SCHEMA: &str = include_str!("../schemas/rung.v1.json");
+
+/// The committed JSON Schema of a space's health, version 1, as its file holds it: what a server
+/// answers its operator's read of a space's health.
+///
+/// # Examples
+///
+/// ```
+/// let schema: serde_json::Value = serde_json::from_str(munus_wire::HEALTH_SCHEMA)?;
+/// assert_eq!(schema["title"], "Health");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+pub const HEALTH_SCHEMA: &str = include_str!("../schemas/health.v1.json");
 
 /// The committed JSON Schema of a wake's call, version 1, as its file holds it: what munus calls
 /// a door with over HTTP to wake what runs there, outside what the specification's conformance

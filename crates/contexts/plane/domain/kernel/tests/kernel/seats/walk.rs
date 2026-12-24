@@ -339,6 +339,7 @@ impl Walk {
             | Question::Capped(_)
             | Question::Owed(_)
             | Question::RunOut(_)
+            | Question::Doors(())
             | Question::Live(_)
             | Question::Nearest(_)
             | Question::Condition(_)

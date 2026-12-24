@@ -280,6 +280,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         (&machine, courier, &seam, held.as_ref()),
         (&space, &repeats, &door),
     );
+    let dropping = Arc::clone(&log);
     let landed = Telling::started(
         &runtime,
         (&machine, present),
@@ -302,7 +303,8 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         None => None,
     };
     let server = Server::new(listener, machine, identity, mode, clock)
-        .telling(move |failed| loops::told(&telling, &space, Event::CallFailed, failed));
+        .telling(move |failed| loops::told(&telling, &space, Event::CallFailed, failed))
+        .stating(wire::Text::new(crate::RELEASE)?, move || dropping.dropped());
     Ok(Box::new(Listening {
         runtime,
         server,

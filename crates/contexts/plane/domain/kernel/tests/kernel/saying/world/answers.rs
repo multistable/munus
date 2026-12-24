@@ -228,6 +228,10 @@ impl World {
             Question::RunOut(at) => {
                 known.put::<kind::RunOut>(*at, munus_kernel::ledger::state::run_out(state, *at));
             }
+            Question::Doors(()) => {
+                let doors = (state.hands.iter()).map(|(id, hands)| (id.clone(), hands.clone()));
+                known.put::<kind::Doors>((), doors.collect());
+            }
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
             Question::Worked(key) => {
                 known.put::<kind::Worked>(key.clone(), state.worked.get(key).copied());

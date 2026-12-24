@@ -99,6 +99,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Hands(id) => self.hands(asking, id, known).await?,
             Question::Keyed(key) => self.keyed(asking, key, known).await?,
             Question::RunOut(at) => self.run_out(asking, *at, known).await?,
+            Question::Doors(()) => self.doors(asking, known).await?,
             Question::Under(region) => self.within(asking, Within::Under, region, known).await?,
             Question::Capped(region) => self.within(asking, Within::Capped, region, known).await?,
             Question::Owed(region) => self.within(asking, Within::Owed, region, known).await?,
