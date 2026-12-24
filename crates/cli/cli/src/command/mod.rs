@@ -320,7 +320,8 @@ impl Tree {
     ///
     /// ```
     /// let tree = munus_cli::tree()?;
-    /// let again = munus_cli::Tree::new(tree.commands().to_vec()).describing(tree.settings().to_vec());
+    /// let again = munus_cli::Tree::new(tree.commands().to_vec())
+    ///     .describing(tree.settings().to_vec());
     /// assert_eq!(again.commands().len(), 26);
     /// assert_eq!(again.settings(), tree.settings());
     /// # Ok::<(), munus_cli::Error>(())
