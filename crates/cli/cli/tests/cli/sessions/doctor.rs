@@ -554,3 +554,24 @@ fn the_time_doctor_declares_holds_its_three_calls() -> Result<(), Failed> {
     assert!(declared >= 3 * (10 + 10), "{declared}");
     Ok(())
 }
+
+/// A server that refuses the ready call for a reason of its own, as a development server reached
+/// by another name refuses `foreign_host`, is the command's refusal, relayed with its own fix, and
+/// never a server to start.
+///
+/// Scenario: `munus doctor --data data --space renamed`, whose ready call the server refuses
+/// `foreign_host`.
+///
+/// Expected behavior:
+/// - it refuses `foreign_host`, with that reason's fix;
+/// - its output holds no result, so no check and no `munus serve` to follow.
+#[test]
+fn a_ready_call_refused_is_the_command_s_refusal() -> Result<(), Failed> {
+    let output = doctor(&["--data", "data", "--space", "renamed"], &[])?;
+
+    assert_eq!(output["ok"], false, "{output}");
+    assert_eq!(output["error"]["reason"], "foreign_host");
+    assert_eq!(output["fix"], wire::Refusal::foreign_host().fix());
+    assert!(output.get("result").is_none(), "{output}");
+    Ok(())
+}

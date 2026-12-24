@@ -41,11 +41,13 @@ const TEMPLATE: &str = "munus doctor [--owner <owner>] [--data <data>] [--port <
 
 /// The reasons that only a running server relays, or a profile's credential gives, which no line
 /// that `cli::run` runs in the census's one world can provoke: a server gone between the two
-/// calls, or that the client cannot trust with the token; the health call's refusals other than
-/// the credential's; and a credential none names or the command could not get.
-const UNPROVOKED: [Reason; 8] = [
+/// calls, or that the client cannot trust with the token; the ready call's refusals and its
+/// answer that the call was not let in; the health call's refusals other than the credential's;
+/// and a credential none names or the command could not get.
+const UNPROVOKED: [Reason; 9] = [
     Reason::NotRunning,
     Reason::ServerUntrusted,
+    Reason::Unauthenticated,
     Reason::Unavailable,
     Reason::Busy,
     Reason::UnknownSpace,
@@ -201,9 +203,10 @@ struct Target {
 ///
 /// # Errors
 ///
-/// The refusals of [`Reached::by`] but `token_unreadable`, which is a check; `server_untrusted`
-/// where the client will not call the server with the token, as every leaf that reaches a server
-/// refuses; and the health call's refusals but the credential's, relayed.
+/// The refusals of [`Reached::by`] but `token_unreadable`, which is a check; the ready call's
+/// every failure but no answer at all and `unavailable`, relayed as every leaf relays it, so
+/// `server_untrusted` where the client will not call the server with the token and a server's
+/// refusal with its own fix; and the health call's refusals but the credential's, relayed.
 fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<NextAction>), Stopped> {
     let mut found = Found::default();
     if let Err(unread) = Profile::read(&|name| world.variable(name)) {
@@ -229,11 +232,12 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
         Ok(()) => false,
         Err(Unanswered::Refused { refusal, .. }) if is(&refusal, Reason::Unavailable) => true,
         Err(Unanswered::Fault(_)) => return Err(Stopped::Fault(Error::Plane)),
-        Err(untrusted @ Unanswered::Untrusted { .. }) => {
-            let stopped = called(&target.server, Err::<(), _>(untrusted)).err();
-            return Err(stopped.unwrap_or(Stopped::Fault(Error::Plane)));
-        }
-        Err(_) => {
+        Err(
+            relayed @ (Unanswered::Refused { .. }
+            | Unanswered::Unauthenticated { .. }
+            | Unanswered::Untrusted { .. }),
+        ) => return Err(relay(&target.server, relayed)),
+        Err(Unanswered::Unreached | Unanswered::Unsure) => {
             found.push(Id::Server, unanswered(&target, args)?);
             let credential = match target.data {
                 Some(_) => folder(target.credential.as_ref()),
@@ -276,10 +280,7 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
             found.push(Id::Store, store());
             found.stopped_at(Id::Store, release, State::waiting_on(Id::Store));
         }
-        Err(other) => {
-            let stopped = called(&target.server, Err::<(), _>(other)).err();
-            return Err(stopped.unwrap_or(Stopped::Fault(Error::Plane)));
-        }
+        Err(other) => return Err(relay(&target.server, other)),
     }
     Ok(found.written()?)
 }
@@ -298,6 +299,13 @@ const fn aimed<'a>(
         principal,
         space,
     }
+}
+
+/// Returns what stops the leaf where a call to `server` came back `unanswered`, as every leaf
+/// relays it ([`called`]).
+fn relay(server: &str, unanswered: Unanswered) -> Stopped {
+    let stopped = called(server, Err::<(), _>(unanswered)).err();
+    stopped.unwrap_or(Stopped::Fault(Error::Plane))
 }
 
 /// Returns the server `args` name in `world`, as [`Reached::by`] finds it, but where the folder

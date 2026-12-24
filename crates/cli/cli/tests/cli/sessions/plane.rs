@@ -344,12 +344,19 @@ pub struct Shared(pub Arc<Answering>);
 
 impl Plane for Shared {
     /// Answers that the server is ready, but of the spaces `unready`, whose store does not
-    /// answer, and `unanchored`, whose anchor does not.
+    /// answer, and `unanchored`, whose anchor does not; and refuses the space `renamed`
+    /// `foreign_host`, as a development server reached by another name does.
     fn ready(&self, call: &Call<'_>) -> Result<(), Unanswered> {
         let space = call.space.as_str();
         self.0.called(&call.server.to_string(), "ready", || ())?;
         if space == "unready" || space == "unanchored" {
             return Err(unavailable());
+        }
+        if space == "renamed" {
+            return Err(Unanswered::Refused {
+                refusal: Box::new(wire::Refusal::foreign_host()),
+                kept: false,
+            });
         }
         Ok(())
     }
