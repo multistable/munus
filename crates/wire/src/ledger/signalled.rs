@@ -62,7 +62,7 @@ impl Signalled {
     /// The key of a card's answer.
     pub const CARD: &'static str = "card";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 4] = [Self::PULL, Self::CURSOR, Self::DOOR, Self::CARD];
+    pub const KEYS: &'static [&'static str] = &[Self::PULL, Self::CURSOR, Self::DOOR, Self::CARD];
 }
 
 crate::open::keyed_sum!(

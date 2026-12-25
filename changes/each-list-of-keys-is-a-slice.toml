@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-wire"]
+text = "Each `KEYS` list of `munus-wire` is a slice, where it was an array: a Rust program that names a list's length, or takes one by value, no longer compiles until it takes the keys as a slice. A list can then grow without breaking a caller."

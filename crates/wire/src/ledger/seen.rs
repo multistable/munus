@@ -80,7 +80,7 @@ impl Seen {
     /// The key of nothing there.
     pub const NOTHING: &'static str = "nothing";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 9] = [
+    pub const KEYS: &'static [&'static str] = &[
         Self::TASK,
         Self::MESSAGE,
         Self::SEAT,

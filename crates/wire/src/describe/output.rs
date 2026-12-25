@@ -105,7 +105,7 @@ impl OutputPlace {
     /// The key of a place where the name is a member.
     pub const MEMBER: &'static str = "member";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 2] = [Self::KEY, Self::MEMBER];
+    pub const KEYS: &'static [&'static str] = &[Self::KEY, Self::MEMBER];
 
     /// Returns the place this version knows, or none for one it does not.
     #[must_use]
