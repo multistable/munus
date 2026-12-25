@@ -110,11 +110,12 @@ fn a_loop_that_fails_is_started_again_after_a_pause_that_doubles() {
 /// Each failure is said with its kind and its own words, in the space it failed in.
 ///
 /// Scenario: a failure of each kind the machine gives in the space `dev`: not built, a fault, the
-/// store's error `unavailable`, and a commit's answer lost.
+/// store's error `unavailable`, a commit's answer lost, and a store put back.
 ///
 /// Expected behavior:
 /// - each is said in `dev`, asserted whole: `not_built` and `fault` with the machine's words,
-///   `store` and `unsure` with the store's.
+///   `store` and `unsure` with the store's;
+/// - the store put back is said as nothing: the server says `server.stopped` of it alone.
 #[test]
 fn each_failure_is_said_with_its_kind_and_its_own_words() {
     let failures = [
@@ -122,9 +123,10 @@ fn each_failure_is_said_with_its_kind_and_its_own_words() {
         Failed::Fault("a held value did not read back".to_owned()),
         Failed::Store(store::Error::Unavailable),
         Failed::Unsure(store::Error::Unavailable),
+        Failed::PutBack("the store reads at the era 5".to_owned()),
     ];
 
-    let saids: Vec<Said> = failures.iter().map(|failed| said("dev", failed)).collect();
+    let saids: Vec<Option<Said>> = failures.iter().map(|failed| said("dev", failed)).collect();
 
     let unavailable = store::Error::Unavailable.to_string();
     let expected = [
@@ -133,13 +135,16 @@ fn each_failure_is_said_with_its_kind_and_its_own_words() {
         (Failure::Store, unavailable.clone()),
         (Failure::Unsure, unavailable),
     ]
-    .map(|(kind, note)| Said {
-        space: "dev".to_owned(),
-        kind,
-        note,
-        repeated: 0,
+    .map(|(kind, note)| {
+        Some(Said {
+            space: "dev".to_owned(),
+            kind,
+            note,
+            repeated: 0,
+        })
     });
-    assert_eq!(saids, expected);
+    assert_eq!(saids[..4], expected);
+    assert_eq!(saids[4], None);
 }
 
 /// A store that cannot be used is said as the store's failure, its note naming the cause and the
@@ -161,7 +166,7 @@ fn a_store_that_cannot_be_used_is_said_with_its_cause_and_its_code() {
     ];
 
     let notes: Vec<Said> = (causes.iter())
-        .map(|cause| said("dev", &Failed::Store(store::Error::Unusable(*cause))))
+        .filter_map(|cause| said("dev", &Failed::Store(store::Error::Unusable(*cause))))
         .collect();
 
     let expected = [

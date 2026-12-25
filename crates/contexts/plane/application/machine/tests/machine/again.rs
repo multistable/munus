@@ -351,7 +351,7 @@ fn an_act_with_one_made_fact_held_fails_as_the_store_s_refusal_whichever_it_is()
 /// with no start between; then `ana` sends `status?` to `agent/bo`, and `bo` reads his seat.
 ///
 /// Expected behavior:
-/// - each stops as a store put back, naming both eras and saying to restart the machine;
+/// - each stops as a store put back, naming both eras and what its next start does;
 /// - the ledger reads as before.
 #[test]
 fn a_store_restored_under_another_era_stops_as_not_built() {
@@ -365,8 +365,8 @@ fn a_store_restored_under_another_era_stops_as_not_built() {
     let stopped = Failed::PutBack(
         "the store reads at the era 5, the space at the generation 1, and the anchor holds the \
          era 0 and the generation 1: the store was restored or put back under this machine, which \
-         serves it no more: restart it, and its start records a restore owed, or refuses a store \
-         at an era before the anchor's"
+         serves it no more: its next start records the restore owed, or refuses a store at an era \
+         before the anchor's"
             .to_owned(),
     );
     assert_eq!(sent, Err(stopped.clone()));

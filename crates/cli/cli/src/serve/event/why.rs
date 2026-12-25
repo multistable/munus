@@ -14,6 +14,9 @@ pub enum Why {
     Interrupted,
     /// It was asked to end, as by `SIGTERM`.
     Terminated,
+    /// It found its store or its anchor put back under it, which it serves no more, and ended
+    /// itself as `SIGTERM` ends it: started again, it checks the store against the anchor.
+    StoreMoved,
 }
 
 impl Why {
@@ -23,6 +26,7 @@ impl Why {
         match self {
             Self::Interrupted => "interrupted",
             Self::Terminated => "terminated",
+            Self::StoreMoved => "store_moved",
         }
     }
 }

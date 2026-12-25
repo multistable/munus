@@ -191,14 +191,13 @@ fn what_the_machine_has_not_built_is_answered_501_in_its_own_words_and_nothing_m
     assert_eq!(served.machine.asked().len(), 4);
 }
 
-/// A refusal the plane has not built, and a store put back under the running machine, are answered
-/// as what it has not built is, 501 `not_built` in the stop's own words, whatever the case, until a
-/// version answers each as its own.
+/// A refusal the plane has not built is answered as what it has not built is, 501 `not_built` in
+/// the stop's own words, whatever its case, until a version words its reason.
 ///
 /// Scenario: for each case of a refusal not built (no task, set or message where an act names
 /// one, or a fact no message is about; a value in another form than its field's; an act made as
-/// `owner` where only a seat may make it), and for a store put back, a server over a machine that
-/// stops every call at it. Ana posts an act and a read to each.
+/// `owner` where only a seat may make it), a server over a machine that stops every call at it.
+/// Ana posts an act and a read to each.
 ///
 /// Expected behavior:
 /// - each is answered 501, byte for byte the problem `not_built` at 501 whose one detail, `stop`,
@@ -221,7 +220,6 @@ fn a_refusal_the_plane_has_not_built_is_answered_501_not_built_in_its_own_words(
         refuses(Case::Thread),
         refuses(Case::Form),
         refuses(Case::Owner),
-        Failed::PutBack(stop.to_owned()),
     ] {
         let served = Served::start(Scripted::failing(&failed), QUICK);
 
@@ -235,6 +233,39 @@ fn a_refusal_the_plane_has_not_built_is_answered_501_not_built_in_its_own_words(
                 "{failed:?}"
             );
         }
+    }
+}
+
+/// A store put back under the running machine is answered 503 `unavailable`, exactly as
+/// registered, carrying no word of what the machine says of it.
+///
+/// Scenario: a server over a machine that finds its store put back at every call, in words that
+/// name both eras. Ana posts an act, a pull, a read and a wait.
+///
+/// Expected behavior:
+/// - each is answered 503, byte for byte the problem `unavailable` at 503, with no detail and no
+///   word of the eras.
+#[test]
+fn a_store_put_back_under_the_machine_is_answered_503_unavailable() {
+    let words = "the store reads at the era 5, and the anchor holds the era 0";
+    let served = Served::start(Scripted::failing(&Failed::PutBack(words.to_owned())), QUICK);
+
+    let answers = [
+        ("acts", ACT),
+        ("signals", PULL),
+        ("reads", READ),
+        ("waits", READ),
+    ]
+    .map(|(route, body)| served.post(route, body).send());
+
+    let problem = Problem::new(Refusal::unavailable(), 503, None).unwrap();
+    let expected = serde_json::to_string(&problem).unwrap();
+    for answer in &answers {
+        assert_eq!(
+            (answer.status, &answer.body),
+            (503, &expected),
+            "{answer:?}"
+        );
     }
 }
 
