@@ -25,7 +25,8 @@ use crate::{Error, Unanswered, World};
 ///
 /// [`Stopped::Refused`] with the plane's refusal, relayed; with `server_untrusted` where the
 /// client called no server it cannot trust with the token, which removes the act, as nothing was
-/// sent; with `not_running` where no server answered at the act's address; with `unsure`, the act's id, where no answer said whether it
+/// sent; with `not_running` where no attempt of it reached a server at the act's address, which
+/// removes the act too, as nothing of it landed; with `unsure`, the act's id, where no answer said whether it
 /// landed. [`Error::Plane`] where the call was never sent, or a start's receipt opened no hold;
 /// [`Error::Session`] where the file cannot be written.
 pub(crate) fn settled(
@@ -41,6 +42,7 @@ pub(crate) fn settled(
             | Err(Unanswered::Refused { kept: false, .. }
                 | Unanswered::Unauthenticated { kept: false }
                 | Unanswered::Untrusted { .. }
+                | Unanswered::Unreached
                 | Unanswered::Fault(_))
     );
     if decided {

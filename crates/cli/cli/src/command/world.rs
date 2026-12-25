@@ -62,7 +62,7 @@ pub enum Unanswered {
         kept: bool,
     },
     /// No attempt of the call reached the server: no server answers at its address. Nothing of
-    /// the act landed, but no answer said so, so its retry is kept.
+    /// the act landed, so its retry is given up.
     Unreached,
     /// No answer said whether the act was recorded: it may or may not have landed, and its retry
     /// is kept.
