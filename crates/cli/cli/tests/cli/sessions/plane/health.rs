@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a test world's plane answers a read of a space's health, by the space's name, and the
-//! refusal of a server whose store does not answer.
+//! What a test world's plane answers a read of a space's health, by the space's name, the
+//! refusal of a server whose store does not answer, and that of a development server reached by
+//! another name.
 
-use munus_cli::Unanswered;
+use munus_cli::{Call, Unanswered};
 use serde_json::Value;
 
 /// What a test world's plane answers a read of a space's health, at the time 1,800,000,000: one
@@ -59,6 +60,22 @@ pub fn health_of(space: &str) -> Value {
         fields.extend(changes);
     }
     health
+}
+
+/// Refuses a call in the space `renamed` `foreign_host`, as a development server reached by
+/// another name than `127.0.0.1` or `localhost` does, before any route; any other it lets by.
+///
+/// # Errors
+///
+/// `foreign_host`, for a call in the space `renamed`.
+pub fn renamed(call: &Call<'_>) -> Result<(), Unanswered> {
+    if call.space.as_str() == "renamed" {
+        return Err(Unanswered::Refused {
+            refusal: Box::new(wire::Refusal::foreign_host()),
+            kept: false,
+        });
+    }
+    Ok(())
 }
 
 /// Returns the refusal `unavailable`, as a server whose store does not answer refuses.

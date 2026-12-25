@@ -48,13 +48,15 @@ pub(crate) const WORLDLY: [Reason; 6] = [
 
 /// The reasons that only a running server relays about any act, which no line that `cli::run`
 /// runs can provoke: among them a credential it did not take, a development server's token or a
-/// served munus's credential got again; and beside them the client's own `server_untrusted`, for
+/// served munus's credential got again, and a call a development server takes from no host but
+/// `127.0.0.1` or `localhost`; and beside them the client's own `server_untrusted`, for
 /// a server it cannot trust with the token, which the census's plane, answering before any client
 /// runs, never reaches. The session's tests give it against the real client.
-pub(crate) const RELAYED: [Reason; 8] = [
+pub(crate) const RELAYED: [Reason; 9] = [
     Reason::IdConflict,
     Reason::NotHolder,
     Reason::Superseded,
+    Reason::ForeignHost,
     Reason::Unauthenticated,
     Reason::UnknownSpace,
     Reason::NotBuilt,

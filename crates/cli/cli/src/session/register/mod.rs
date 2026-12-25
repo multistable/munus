@@ -48,15 +48,17 @@ const TEMPLATE: &str = "munus register [--data <data>] [--server <server>] [--ke
 
 /// The reasons that only a running server relays, a lost answer gives, a worktree's name or a
 /// profile's credential gives, which no line that `cli::run` runs in the census's one world, which
-/// holds a credential, can provoke: the plane's refusals of the take, an answer lost, a key at
+/// holds a credential, can provoke: the plane's refusals of the take, a development server's of a
+/// call that names another host than `127.0.0.1` or `localhost`, an answer lost, a key at
 /// which no session can be kept, a credential none names, the command could not get or the server
 /// did not take, and a server the client cannot trust with the token.
-pub(crate) const UNPROVOKED: [Reason; 13] = [
+pub(crate) const UNPROVOKED: [Reason; 14] = [
     Reason::NotHolder,
     Reason::BuiltIn,
     Reason::NotEligible,
     Reason::Undeclared,
     Reason::Superseded,
+    Reason::ForeignHost,
     Reason::Unauthenticated,
     Reason::Unsure,
     Reason::KeyUnusable,
