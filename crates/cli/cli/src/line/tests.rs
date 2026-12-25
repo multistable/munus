@@ -213,6 +213,44 @@ fn the_root_and_its_help_are_the_tree_and_a_leaf_s_help_is_its_description() {
     );
 }
 
+/// `--version` on a line of flags alone is read as `describe version`, once however often it is
+/// given, and a flag near it is offered it; a leaf takes no such flag.
+///
+/// Scenario: the program's tree; the lines `--version`, `--version --human`, `--version --version`
+/// and `--version --help`; `describe version`; `--versoin`, near it; `--version=1`; and
+/// `describe --version`.
+///
+/// Expected behavior:
+/// - each of the first four calls `describe` with the key `version` alone, as `describe version`
+///   does;
+/// - `--version --human` asks for the readable form;
+/// - `--versoin` is refused `unknown_option`, its one next action `munus --version`;
+/// - `--version=1` and `describe --version` are each refused `unknown_option`.
+#[test]
+fn the_flag_of_the_version_is_read_as_describe_version() {
+    let tree = tree().unwrap();
+    let version = ("describe".to_owned(), json!({ "key": "version" }));
+    for line in [
+        "--version",
+        "--version --human",
+        "--version --version",
+        "--version --help",
+        "describe version",
+    ] {
+        assert_eq!(call(&tree, line), version, "{line}");
+    }
+    let human = read(&tree, &words("--version --human")).unwrap().form();
+    assert_eq!(human, Some(Form::Human));
+    let (_, reason, _, next) = refused(&tree, "--versoin");
+    assert_eq!(
+        (reason.as_str(), next),
+        ("unknown_option", vec!["munus --version".to_owned()])
+    );
+    for line in ["--version=1", "describe --version"] {
+        assert_eq!(refused(&tree, line).1, "unknown_option", "{line}");
+    }
+}
+
 /// A line that names no leaf is offered the help of each near path, or the listing when none
 /// is near.
 ///

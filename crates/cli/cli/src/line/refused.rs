@@ -11,7 +11,7 @@
 use wire::{NextAction, Refusal, Text};
 
 use super::options::declared;
-use super::{HELP, HUMAN, Reading};
+use super::{HELP, HUMAN, Reading, VERSION};
 use crate::bound::{cut, past, too_long};
 use crate::{Command, Error, Tree, describe, nearest, shell};
 
@@ -102,6 +102,9 @@ pub(super) fn unknown_option<'t>(
 ) -> Result<Reading<'t>, Error> {
     let options = command.map_or_else(Vec::new, |command| declared(command.leaf()));
     let mut candidates = vec![HELP, HUMAN];
+    if command.is_none() {
+        candidates.push(VERSION);
+    }
     candidates.extend(options.iter().map(|option| option.flag.as_str()));
     let near = if too_long(flag) {
         Vec::new()

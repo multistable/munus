@@ -30,20 +30,7 @@ pub(super) fn lookup(tree: &Tree, args: Map<String, Value>, key: Option<Kind>, n
     });
     let mut others = Vec::new();
     for (kind, _) in named.iter().filter(|(kind, _)| Some(*kind) != chosen) {
-        others.push(NextAction::new(
-            Text::new(&shell::line([PATH, kind.key(), name]))?,
-            Text::new(&match kind {
-                Kind::Output => "Describe where an output holds the same name".to_owned(),
-                Kind::Leaf
-                | Kind::Tree
-                | Kind::Word
-                | Kind::Reason
-                | Kind::Code
-                | Kind::Event
-                | Kind::Setting
-                | Kind::Skill => format!("Describe the {} of the same name", kind.key()),
-            })?,
-        ));
+        others.push(same_name(*kind, name)?);
     }
     let Some((_, (description, mut next_actions))) =
         named.into_iter().find(|(kind, _)| Some(*kind) == chosen)
@@ -60,6 +47,43 @@ pub(super) fn lookup(tree: &Tree, args: Map<String, Value>, key: Option<Kind>, n
     };
     next_actions.extend(others);
     success(args, &description, next_actions)
+}
+
+/// Answers `describe version`: the program's own version, as its host states it to the world the
+/// tree's leaves run in, offering each other thing its key names; refused `unknown_name` in a world
+/// whose host states none.
+pub(super) fn version(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let mut others = Vec::new();
+    for kind in Kind::ANSWERED {
+        if described(tree, kind, Description::VERSION)?.is_some() {
+            others.push(same_name(kind, Description::VERSION)?);
+        }
+    }
+    let Some(release) = tree.world().release() else {
+        others.push(listing()?);
+        let unnamed = Refusal::unknown_name(&Text::new(Description::VERSION)?);
+        return Ok(refusal(args, unnamed, others));
+    };
+    success(args, &Description::Version(Text::new(release)?), others)
+}
+
+/// Returns the next action that describes what else `name` names, of `kind`.
+fn same_name(kind: Kind, name: &str) -> Result<NextAction, Error> {
+    Ok(NextAction::new(
+        Text::new(&shell::line([PATH, kind.key(), name]))?,
+        Text::new(&match kind {
+            Kind::Output => "Describe where an output holds the same name".to_owned(),
+            Kind::Leaf
+            | Kind::Tree
+            | Kind::Word
+            | Kind::Reason
+            | Kind::Code
+            | Kind::Event
+            | Kind::Setting
+            | Kind::Skill
+            | Kind::Version => format!("Describe the {} of the same name", kind.key()),
+        })?,
+    ))
 }
 
 /// Returns the description of what `name` names of `kind`, with the commands
@@ -134,7 +158,7 @@ fn described(
         Kind::Output => return output_described(tree, name),
         Kind::Setting => return setting_described(tree, name),
         Kind::Skill => return Ok(skill_described(tree, name)),
-        Kind::Tree => return Ok(None),
+        Kind::Tree | Kind::Version => return Ok(None),
     };
     Ok(Some((description, next_actions)))
 }

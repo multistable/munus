@@ -52,7 +52,7 @@ pub use error::{
     Ahead, AheadOf, Behind, Database, Error, Uncharted, Uncopied, Unkept, Unlimited, Unrestored,
     Unstarted,
 };
-pub use line::{HELP, HUMAN, Read, read};
+pub use line::{HELP, HUMAN, Read, VERSION, read};
 pub use profile::Unread;
 pub use profile::form::{Colour, Form, NO_COLOR, OUTPUT, Settings, Stream};
 pub use session::front;

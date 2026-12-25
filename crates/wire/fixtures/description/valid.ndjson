@@ -15,4 +15,5 @@
 {"output":{"name":"space","places":[{"key":{"reason":"unknown_space","meaning":"The space, as it was named."}},{"key":{"reason":"a_later_reason","meaning":"The space."}},{"a_later_place":{"at":"/x"}}]}}
 {"skill":{"name":"operating-munus","description":"Operate a munus server as the space's owner.","text":"---\nname: operating-munus\ndescription: Operate a munus server as the space's owner.\n---\n\n# Operating munus\n"}}
 {"tree":{"leaves":[{"path":"describe","description":"Describes a command, or a name that a reader meets."}],"skills":[{"name":"operating-munus","description":"Operate a munus server as the space's owner."}]}}
+{"version":"0.1.0"}
 {"a_later_kind":{"anything":[1,"two",null]}}

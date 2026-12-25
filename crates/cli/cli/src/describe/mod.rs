@@ -7,7 +7,8 @@
 //! more than one thing, the next actions give the literal command for each
 //! other one, and a first word that is the key of a description (`leaf`,
 //! `tree`, `word`, `reason`, `code`, `event`, `setting`, `output`, `skill`) says which is meant:
-//! `describe word grant`. A name that names nothing is refused
+//! `describe word grant`. The key `version` takes no name: it gives the program's own version,
+//! as `munus --version` does. A name that names nothing is refused
 //! `unknown_name`, with the names near it as next actions, or, where none is
 //! near, the listing of the tree, `munus describe`. A name holds at most
 //! [`ARGUMENT`](crate::bound::ARGUMENT) characters, which its declaration
@@ -23,7 +24,7 @@ pub(crate) mod told;
 use std::num::NonZeroU32;
 
 use kind::Kind;
-use lookup::{listing, lookup, nearest_names};
+use lookup::{listing, lookup, nearest_names, version};
 use serde_json::{Map, Value, json};
 use wire::{
     Description, Effect, Leaf, NextAction, Outcome, Path, Reason, Refusal, SkillEntry, Text,
@@ -52,7 +53,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting, a name an output holds or a skill.",
+            "Describes a command, a reason, a code, a word of the specification, an event of the log, a setting, a name an output holds, a skill or the program's version.",
         )?,
         Text::new("munus describe [<key>] [<name>]")?,
         Effect::Read,
@@ -62,7 +63,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "type": "object",
         "properties": {
             "key": {
-                "description": "What the name is meant to name, when it names more than one thing; `tree` alone gives the tree.",
+                "description": "What the name is meant to name, when it names more than one thing; `tree` alone gives the tree, and `version`, which takes no name, the program's own version.",
                 "enum": Description::KEYS
             },
             "name": {
@@ -83,6 +84,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "munus describe event act.refused",
         "munus describe setting store.data",
         "munus describe output fix",
+        "munus describe version",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
@@ -114,8 +116,10 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
     }
     match (key, name.is_empty()) {
         (None, true) if words.is_empty() => Ok(args),
-        (Some(Kind::Tree), true) => Ok(args),
-        (Some(_) | None, true) => Err(Box::new(Refusal::invalid_usage(&leaf.template))),
+        (Some(Kind::Tree | Kind::Version), true) => Ok(args),
+        (Some(Kind::Version), false) | (Some(_) | None, true) => {
+            Err(Box::new(Refusal::invalid_usage(&leaf.template)))
+        }
         (Some(_) | None, false) => {
             args.insert("name".to_owned(), Value::from(name));
             Ok(args)
@@ -123,8 +127,8 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
     }
 }
 
-/// Answers `args` on `tree`. With no name it gives the tree, since `resolve`
-/// refuses a key with no name but `tree`.
+/// Answers `args` on `tree`. With no name it gives the tree, or the version where its key asks for
+/// it, since `resolve` refuses any other key with no name.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let key = args
         .get("key")
@@ -132,6 +136,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         .and_then(Kind::named);
     let name = args.get("name").and_then(Value::as_str).map(str::to_owned);
     match (key, name) {
+        (Some(Kind::Version), _) => version(tree, args),
         (_, None) => {
             let entries = tree.commands().iter().map(|command| {
                 TreeEntry::new(

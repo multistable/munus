@@ -5,13 +5,13 @@ args:
 result:
   leaf:
     path: describe
-    description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting, a name an output holds or a skill.
+    description: Describes a command, a reason, a code, a word of the specification, an event of the log, a setting, a name an output holds, a skill or the program's version.
     template: munus describe [<key>] [<name>]
     parameters:
       type: object
       properties:
         key:
-          description: What the name is meant to name, when it names more than one thing; `tree` alone gives the tree.
+          description: What the name is meant to name, when it names more than one thing; `tree` alone gives the tree, and `version`, which takes no name, the program's own version.
           enum:
             - leaf
             - tree
@@ -22,6 +22,7 @@ result:
             - setting
             - output
             - skill
+            - version
         name:
           description: A path of the tree, a reason, a code, a word, an event of the log, a setting, a name an output holds or a skill; its words may be given apart.
           type: string
@@ -105,6 +106,16 @@ result:
               required:
                 - skill
               additionalProperties: false
+            -
+              type: object
+              properties:
+                version:
+                  description: The program's own version, as its build states it.
+                  type: string
+                  minLength: 1
+              required:
+                - version
+              additionalProperties: false
         -
           type: object
           minProperties: 1
@@ -122,6 +133,7 @@ result:
                 - setting
                 - output
                 - skill
+                - version
       title: Description
       $schema: https://json-schema.org/draft/2020-12/schema
       $defs:
@@ -4021,6 +4033,7 @@ result:
       - munus describe event act.refused
       - munus describe setting store.data
       - munus describe output fix
+      - munus describe version
     effect: read
     errors:
       -
@@ -4073,4 +4086,6 @@ next:
   munus describe setting store.data
     Run an example of `describe`
   munus describe output fix
+    Run an example of `describe`
+  munus describe version
     Run an example of `describe`
