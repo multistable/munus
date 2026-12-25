@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 kind = "changed"
 breaks = false
-surfaces = ["registry.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)", "munus serve", "munus config check", "munus migrate", "munus backup", "munus restore"]
+surfaces = ["registry.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)", "munus serve", "munus config check", "munus migrate", "munus backup", "munus restore", "munus describe"]
 text = "Five sentences no longer send their reader the wrong way. `not_holder`'s fix says that a space's health and `/metrics` are read as its owner. `database_refused`'s fix says to run the command again once where `cause` says only that the store was unreachable, did not answer or was busy, and else to do what `cause` says. `unknown_route`'s fix names `health` and `/metrics` among the routes. A limit no owner sets is refused in words that say `showings` and `releases` stand at 3 and 12, and that nothing enforces the others, which `munus config check`, `munus serve`, `limit_refused` and `munus_wire::UNENFORCED` give. The chart's `replicas` says the chart mounts the volume on one pod, in place of a lock no server holds. No reason, code or answer changes."
