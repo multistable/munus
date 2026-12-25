@@ -213,11 +213,12 @@ fn what_the_machine_fails_is_answered_by_what_it_says() {
     assert!(came[1].1[0].contains("the seam tore"), "{:?}", came[1].1);
 }
 
-/// A refusal the plane has not built is answered as what it has not built is, in the stop's own
-/// words, whatever its case, and the host is told nothing of it.
+/// A check that refuses, where the act it stopped does not word it yet, is answered as what the
+/// plane has not built is, in the stop's own words, whatever its case, and the host is told
+/// nothing of it.
 ///
-/// Scenario: for each case of a refusal not built, an edge over a machine that stops every call
-/// at it, in the words `a seat is not written so`; a task read of each.
+/// Scenario: for each case of a check that refuses, worded as not built, an edge over a machine
+/// that stops every call at it, in the words `a seat is not written so`; a task read of each.
 ///
 /// Expected behavior:
 /// - each read is answered 400, carrying the stop's words, as a stop not built is;
@@ -225,12 +226,7 @@ fn what_the_machine_fails_is_answered_by_what_it_says() {
 #[test]
 fn a_refusal_the_plane_has_not_built_is_answered_as_not_built() {
     let words = "a seat is not written so";
-    let refuses = |case| {
-        Failed::Refuses(Refuses {
-            case,
-            words: words.to_owned(),
-        })
-    };
+    let refuses = |case| Failed::Refuses(Refuses::new(case, words.to_owned()));
     for failed in [
         refuses(Case::Task),
         refuses(Case::Set),

@@ -252,10 +252,10 @@ fn a_card_is_read_of_a_seat_in_no_capacity_and_never_waited_on() {
     assert_eq!(
         stopped,
         [
-            Err(Failed::Refuses(Refuses {
-                case: Case::Form,
-                words: "a seat is written `<role>/<key>`, which `bo` is not".to_owned(),
-            })),
+            Err(Failed::Refuses(Refuses::new(
+                Case::Form,
+                "a seat in `of` is written `<role>/<key>`, which `bo` is not".to_owned(),
+            ))),
             not_built("the machine reads no read from the wire that names a capacity"),
             not_built(
                 "a wait names a message, a task or a set (§1.3), and never an address's card"

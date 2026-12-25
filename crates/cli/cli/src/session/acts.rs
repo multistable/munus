@@ -154,7 +154,7 @@ fn tasked(
     options.extend(more);
     let relayed: &'static [Reason] = match path.as_bytes() {
         b"take" => &[Reason::Closed],
-        b"cancel" => &[Reason::NotCustodian, Reason::Closed],
+        b"cancel" => &[Reason::NotCustodian, Reason::NotOwed, Reason::Closed],
         _ => &[Reason::NotCustodian],
     };
     Declared {

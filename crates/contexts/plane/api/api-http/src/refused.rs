@@ -3,13 +3,15 @@
 //! refusal that its problem carries: one table, so that a problem's own status is always its
 //! line's.
 //!
-//! The plane's refusal of an act or a signal is 409. What the machine took to no answer is
-//! answered by what it says: not built 501, whatever the call, and never as though nothing changed;
+//! The plane's refusal of an act or a signal is 409, and so is a check that refuses where the act
+//! it stopped words it by a reason. What the machine took to no answer is answered by what it says:
+//! a check that refuses in a form, `malformed` 400; not built 501, whatever the call, and never as
+//! though nothing changed;
 //! a store that did not answer, or a commit whose answer was lost, 503, the one status of the code
 //! `transient`, as a wait the server holds no room for, `busy`; a fault 500.
 
 use hyper::StatusCode;
-use machine::{Check, Failed, Refuses, Unidentified};
+use machine::{Check, Failed, Refuses, Unidentified, Worded};
 use wire::{Refusal, Text};
 
 use crate::bounds::{ECHO, SAID, cut};
@@ -115,9 +117,24 @@ impl From<Failed> for Refused {
     /// Returns what the server answers a call the machine took to no answer.
     fn from(failed: Failed) -> Self {
         match failed {
-            Failed::NotBuilt(stop) | Failed::Refuses(Refuses { words: stop, .. }) => {
-                Self::NotBuilt(stop)
-            }
+            Failed::NotBuilt(stop)
+            | Failed::Refuses(Refuses {
+                words: stop,
+                worded: Worded::NotBuilt,
+                ..
+            }) => Self::NotBuilt(stop),
+            Failed::Refuses(Refuses {
+                words,
+                worded: Worded::Malformed,
+                ..
+            }) => Self::Malformed(words),
+            Failed::Refuses(Refuses {
+                worded: Worded::Refused(refusal),
+                ..
+            }) => Self::Plane {
+                refusal,
+                rule: None,
+            },
             Failed::Store(error) if error.code() == "unavailable" => Self::Unavailable,
             Failed::Store(error) if error.code() == "not_built" => {
                 Self::NotBuilt(error.to_string())

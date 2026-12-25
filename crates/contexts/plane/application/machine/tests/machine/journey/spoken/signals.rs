@@ -289,10 +289,10 @@ fn a_pull_s_at_names_the_seat_its_tasks_are_at_and_none_is_the_seat_it_is_made_a
     );
     assert_eq!(
         unwritten,
-        Err(Failed::Refuses(Refuses {
-            case: Case::Form,
-            words: "a seat is written `<role>/<key>`, which `desk` is not".to_owned(),
-        }))
+        Err(Failed::Refuses(Refuses::new(
+            Case::Form,
+            "a seat in `at` is written `<role>/<key>`, which `desk` is not".to_owned(),
+        )))
     );
     let named_w = |turns: Vec<kernel::shape::turn::Turn>| {
         turns
@@ -377,10 +377,10 @@ fn a_pull_and_a_cursor_are_made_as_an_agent_s_seat() {
         );
     }
     let unwritten = || {
-        Err(Failed::Refuses(Refuses {
-            case: Case::Form,
-            words: "a seat is written `<role>/<key>`, which `owner` is not".to_owned(),
-        }))
+        Err(Failed::Refuses(Refuses::new(
+            Case::Form,
+            "a seat in `as` is written `<role>/<key>`, which `owner` is not".to_owned(),
+        )))
     };
     assert_eq!(a_seat_named_owner, [unwritten(), unwritten()]);
     let not_holder = Heard::Refused {
