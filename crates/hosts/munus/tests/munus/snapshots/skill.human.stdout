@@ -11,7 +11,8 @@ description: >-
   install or start munus, when `munus doctor` reports a check that is not
   `ok`, when an alert `MunusWaitingPastHalf` or `MunusCourierBehind` fires,
   when a door does not answer, when the log says `bell.unanswered` or
-  `bell.refused`, or when a task was set aside.
+  `bell.refused`, when a task was set aside, or when you upgrade munus or
+  go back, put its store back from a copy, or change who a role admits.
 license: Apache-2.0
 ---
 
@@ -90,7 +91,7 @@ Run it from the top whenever you start, and again after each act.
 |---|---|---|
 | a check's `acts` | `operator` | you |
 | a check's `acts` | `registrant`, with `seat` | whoever runs the runtime registered at `seat`: tell them the check's `message` and what the log's lines say |
-| a refusal's `answers` | `caller` | whoever made the call: if you did, follow its `fix`. A refusal `not_holder` of an act you made as `owner` says your credential is not the owner's |
+| a refusal's `answers` | `caller` | whoever made the call: if you did, follow its `fix`. A refusal `not_holder` of an act you made as `owner` says your credential is not the owner's, or that only a seat may make that act, as a `send` |
 | a refusal's `answers` | `operator` | you, by a change to the installation |
 | a refusal's `answers` | `owner` | the space's owner, which is you where your credential is the owner's; for a role, its declarer may clear it too, where the `fix` says so |
 
@@ -228,4 +229,146 @@ and again.
    stayed open, by the task's own length at most. A task that has not
    ended by then is the courier's: the recipe above.
 4. **Done** when `waiting` is `ok`.
+
+## An upgrade, and the way back
+
+**Starting point:** one server serves the space, and a newer release of
+munus is to serve it in its place. Under the chart, `docs/chart.md`, "A
+store on Postgres", gives the migration and the way back instead.
+
+1. Stop the server, with `SIGTERM`: its last line is `server.stopped`,
+   `why` `terminated`.
+2. Keep a copy of the store alone, for the way back, while the server is
+   stopped (`docs/store.md`, "A store across releases"): in a data
+   directory, the file `ledger`, with `ledger-wal` and `ledger-shm` where
+   they stand, copied together; on Postgres, the store's schema, with the
+   database's own tools. Leave the anchor out of it: the file `anchor`, or
+   beside a store on Postgres the directory `store.data` names.
+3. Install the newer release as `docs/install.md`, "Install", gives it, and
+   follow its own skill from here: `munus describe skill operating-munus`,
+   printed by the newer program.
+4. On Postgres, move the store forward with the server's own settings:
+   `munus migrate --config <file> --plan`, then
+   `munus migrate --config <file>`. It speaks to `store.migrate_url`, the
+   database's own address where `store.url` goes through a pooler.
+   `moved` says what it did: `made`, `forward`, or `current` for a store at
+   this release's version, whose tables it leaves as they are. A store in
+   a data directory needs no step: the start moves it.
+5. Start the server with the same settings. An agent goes on with the turn
+   it had open. On Postgres, a start on a store at an older version is
+   refused `schema_unmigrated`, whose fix is step 4.
+6. Check it: the loop's first step. **Done** when `healthy` is `true`.
+
+**The way back**, where the newer release must not serve:
+
+1. Stop the server and leave the store as it is: a store is never moved
+   back. Once the newer release has started on the store, or run
+   `munus migrate` on it, also where `moved` said `current`, an earlier
+   release from 0.1.0-alpha.5 on that spells the store lower is refused
+   `store_ahead` on it and writes nothing (`docs/store.md`, "A store
+   across releases", gives each release's spelling). The other way is
+   forward, a release that mends the fault (`docs/chart.md`).
+2. Put the copy of step 2 back in place of the store: in a data
+   directory, its files in place of `ledger`, `ledger-wal` and
+   `ledger-shm`, removing any of the three that the copy does not hold; on
+   Postgres, the schema, with the database's own tools. Keep the anchor as
+   it stands, whatever an earlier release's own `store_ahead` fix says: so
+   the ids the plane makes are never made twice.
+3. Start the earlier release on it with the same settings. What the newer
+   release served after the copy is not in it: a task made since reads as
+   nothing. **Done** when its first line is `server.ready`; a release
+   that has `munus doctor` checks it as the loop's first step. Where the
+   earlier release refuses that anchor as ahead of it, `store_ahead`,
+   only the newer release serves the store.
+
+## Restoring with the backup
+
+**Starting point:** the store is to be put back as a copy that
+`munus backup` wrote: what it holds was lost or damaged, or a change to it
+is to be undone.
+
+Keep copies before that day (`docs/store.md`, "A copy of the store"):
+`munus backup --data <dir> --to <file>`, or on Postgres
+`munus backup --config <file> --to <file>`, with the server's own
+settings. It copies beside a running server and stops none. `--to`
+is a new path outside the data directory: it never writes over a file,
+and one already there is refused `copy_unwritten`, `why` `exists`.
+Its answer gives the copy's `sha256` and each space's head, its
+`generation` and `revision`. The copy holds the store, never the
+anchor.
+
+1. Stop every server on the store.
+2. Plan it, with the server's own settings:
+   `munus restore --data <dir> --from <file> --plan`, or on Postgres
+   `munus restore --config <file> --from <file> --plan`. It writes
+   nothing. Read `store`, its era and heads as they stand; `lost`, how
+   many entries of each space the restore loses, past the copy's head;
+   `anchor`, what it raises; `begins`, the era it begins; and on Postgres
+   `host`, `port`, `database` and `schema`, the store it replaces, since
+   nothing checks that `store.url` and `store.migrate_url` name one
+   database. Where it would lose something, its first next action is
+   `munus backup --help`: keep a copy of the store as it stands first.
+3. Apply it: the line its `next_actions` offer, with `--apply` and the
+   plan's digest in place of `--plan`. It restores only where a plan made
+   again has that digest. Where its answer holds `unknown`, it took
+   values of the anchor from the copy: take a new copy once the server has
+   started.
+4. Start the server with its own settings. Its log says `restore.recorded`
+   after `server.ready`: the start recorded the restore, and `ended` says
+   how many holds it ended. Each runtime then starts its session again
+   with `munus register`: an act under a hold the restore ended is
+   refused `not_holder`, and a read under it answers nothing. That is the
+   registrants' move: tell them.
+5. The loop's first step. **Done** when `healthy` is `true`.
+
+A server left running serves nothing the restore put back. Its first call
+or reaction to find the copy put back ends it: the call is answered
+`unavailable`, HTTP 503, `answers` `operator`; the server fails `/readyz`
+for `listen.drain` seconds, writes `server.stopped` with `why`
+`store_moved` last, and exits `1`. Whatever runs it starts it again, and
+that start records the restore; where nothing runs it, start it yourself,
+as step 4. An act it took between the plan and the apply makes the apply
+refused `restore_moved`; one that lands while the apply runs is lost, and
+`lost` does not count it.
+
+Refused, each `answers` `operator`, your move:
+
+- `restore_moved`: the store or the copy is no longer as the plan read
+  them, as after an act since the plan; nothing was restored. Plan again,
+  and apply the digest it prints.
+- `copy_unfit`, by `why`: `other_kind`, no copy `munus backup` took of this
+  kind of store; `other_release`, restore it with the release that reads
+  `holds`; `time_ahead`, set this clock right, wait, or name an older copy.
+  Nothing was written.
+- `store_unrestored`, by `why`: `locked`, a start holds the lock, so wait
+  for it; `behind`, `unreadable`, `unwritten` or `full`, as its fix says;
+  then plan again. It can come after a write, and leave the restore cut
+  short.
+
+A restore cut short, by a refusal or a kill, is finished the same way: plan
+again, and apply. Until then a start may serve the store as it stood or
+restored whole, or refuse it: one refusal is `anchor_behind`, whose fix
+says so.
+
+## Changing who a role admits
+
+**Starting point:** a role is to admit another principal, or one fewer.
+
+1. Where the server's settings name the role in `charter.roles`, they
+   alone change it: the owner's `munus rule` of it is refused `chartered`,
+   `answers` `operator`. Change the role there and start the server
+   again: its line `charter.applied` names the role, with `change`
+   `declared` or `amended`, and `munus config show --config <file>`
+   shows `charter.roles` as the settings give it.
+2. Else, in one step, state the whole role as it is to stand:
+   `munus rule agent --data <dir> --port <port> --owner owner --eligible ana --eligible bo --scope key`,
+   or with `--server https://<host>`. Its list replaces the one that
+   stood, so name every principal the role is to admit. No read says who
+   it admits now, or who is registered at its seats: ask whoever runs
+   each runtime. `--eligible any`, alone, admits every principal; `any`
+   beside a principal is refused `invalid_value`.
+3. **Done** when its answer is `ok: true`, with the act's `id`; its line
+   in the log is `act.landed` with `act` `rule` and `as` `owner`. A
+   principal it leaves out keeps the holds it has until they end, and its
+   next `munus register` is refused `not_eligible`.
 next: none
