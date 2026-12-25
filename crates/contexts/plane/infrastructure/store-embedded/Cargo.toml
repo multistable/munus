@@ -31,7 +31,7 @@ store.workspace = true
 # features are off: `cache` would bring a crate for a
 # statement cache that the store does not use, and `ffi-sqlite-wasm-rs` a
 # binding for WebAssembly.
-rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "serialize", "trace"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "serialize", "trace"] }
 
 [dev-dependencies]
 # The storage suite, which the store's tests run group by group.
