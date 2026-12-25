@@ -199,7 +199,7 @@ It checks a space as its owner, reaching the server as `munus rule` does: `--dat
 
 `version` fails where the server's release is another than this program's. Three bounds are the command's own, never settings:
 
-- `waiting` fails once the task that has waited longest has waited past half the time from its opening to its deadline: the one its sender states, or fourteen days from its opening where it states none.
+- `waiting` fails once the task that has waited longest has waited past half the time from its opening to its deadline: the one its sender states, or, where it states none, fourteen days from when the send was made, which for a planned send is when its plan was made.
 - `courier` fails once the oldest of what it owes fell due more than 60 seconds before the read.
 - `log` fails at any line dropped since the server started; the count returns to zero only when the server next starts.
 

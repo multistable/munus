@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The hand-written pages under `docs/` and the READMEs, against the program: every command one
-//! quotes is one the program reads and runs as it is written, read as `quotes` reads one. A page
-//! that `cargo xtask gen` writes ([`GENERATED`]) is not read: its source is a registry. Nor is a
-//! hub, which is no page.
+//! quotes is one the program reads, read as `quotes` reads one, each span in backticks and each
+//! line of a block fenced in backticks that begins `munus `. A page that `cargo xtask gen` writes
+//! ([`GENERATED`]) is not read: its source is a registry. Nor is a hub, which is no page. The
+//! opening line of one of the program's formats ([`OPENINGS`]) is no command on the page that
+//! shows the format, and is read as one on any other.
+//!
+//! Not read: a line that begins otherwise, as the fourteen fenced lines of `docs/a2a.md` that begin
+//! `MUNUS_KEY=`, which the tests of `examples/a2a-client` and `examples/a2a-agent` run as the page
+//! writes them, and `uvx munus describe` and `npx @munus/munus describe` of `docs/release.md`,
+//! which run the program a registry publishes; a line after a prompt, `$ `; and a block set off by
+//! its indent or fenced in `~~~`, which no page holds. And a line the program refuses for a reason
+//! other than a misreading passes: this test holds that the program reads a line, not that the
+//! line succeeds.
 
 use std::path::{Path, PathBuf};
 
@@ -13,6 +23,44 @@ use crate::sessions::{Place, census_tree};
 /// The pages under `docs/` that `cargo xtask gen` writes, from the folder: each reason's, their
 /// index, the settings' and the events'.
 const GENERATED: [&str; 4] = ["reasons", "reasons.md", "settings.md", "events.md"];
+
+/// The opening line of each of the program's formats that begins `munus ` and is no command, the
+/// page that shows the format, the file that writes it, and that file's text, in which a test
+/// finds it.
+const OPENINGS: [(&str, &str, &str, &str); 5] = [
+    (
+        "munus export",
+        "docs/store.md",
+        "crates/contexts/plane/ports/store/src/kept/export.rs",
+        include_str!("../../../../../../crates/contexts/plane/ports/store/src/kept/export.rs"),
+    ),
+    (
+        "munus anchor",
+        "docs/store.md",
+        "crates/contexts/plane/ports/store/src/kept/anchor.rs",
+        include_str!("../../../../../../crates/contexts/plane/ports/store/src/kept/anchor.rs"),
+    ),
+    (
+        "munus postgres backup",
+        "docs/store.md",
+        "crates/contexts/plane/infrastructure/store-postgres/src/operator.rs",
+        include_str!(
+            "../../../../../../crates/contexts/plane/infrastructure/store-postgres/src/operator.rs"
+        ),
+    ),
+    (
+        "munus release approval v1",
+        "docs/release.md",
+        "packaging/approval.py",
+        include_str!("../../../../../../packaging/approval.py"),
+    ),
+    (
+        "munus allowed signers v1",
+        "docs/release.md",
+        "packaging/approval.py",
+        include_str!("../../../../../../packaging/approval.py"),
+    ),
+];
 
 /// Each README of the repository, by its path from the root, and its text.
 const READMES: [(&str, &str); 30] = [
@@ -180,9 +228,10 @@ fn pages(folder: &Path) -> Result<Vec<(String, String)>, Failed> {
 ///
 /// Expected behavior:
 /// - the pages and the READMEs quote commands;
-/// - no quoted command is refused for a reason that says it was misread, and no `describe` that
-///   holds no word in angle brackets is refused `unknown_name`: each that is names its file and
-///   its line.
+/// - no quoted command but a format's opening on the page that shows it is refused for a reason
+///   that says it was misread, a line with an elision aside where a required option is left
+///   out, and no `describe` that holds no word in angle brackets is refused `unknown_name`: each
+///   that is names its file and its line.
 #[test]
 fn every_command_a_page_or_a_readme_quotes_is_read_by_the_program() {
     let program = munus_cli::tree().unwrap();
@@ -197,6 +246,12 @@ fn every_command_a_page_or_a_readme_quotes_is_read_by_the_program() {
     for (file, text) in &texts {
         for (line, quote) in quotes(text) {
             read += 1;
+            let shown = |(opening, page, _, _): &(&str, &str, &str, &str)| {
+                *opening == quote && page == file
+            };
+            if OPENINGS.iter().any(shown) {
+                continue;
+            }
             misreads.extend(
                 misread(&tree, &quote, place.root()).map(|why| format!("{file}:{line}: {why}")),
             );
@@ -205,4 +260,22 @@ fn every_command_a_page_or_a_readme_quotes_is_read_by_the_program() {
 
     assert!(read > 100, "{read}");
     assert_eq!(misreads, Vec::<String>::new());
+}
+
+/// Each opening line of [`OPENINGS`] is one that its file writes, whole.
+///
+/// Scenario: each of the five opening lines, and the text of the file named beside it.
+///
+/// Expected behavior:
+/// - each file's text holds its line as a string's start, after a quote, and ended there, by the
+///   string's end or by a line feed.
+#[test]
+fn each_format_s_opening_line_is_one_its_file_writes() {
+    for (opening, _, file, text) in OPENINGS {
+        let whole = [format!("\"{opening}\""), format!("\"{opening}\\n")];
+        assert!(
+            whole.iter().any(|written| text.contains(written.as_str())),
+            "{file} writes no `{opening}`"
+        );
+    }
 }
