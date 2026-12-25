@@ -127,9 +127,8 @@ fn one_line(_: &Tree, runs: &[Run]) -> Vec<Finding> {
 }
 
 /// Help of the same shape: `<path> --help` succeeds with the leaf's own
-/// declaration, and is the same output as `describe <path>`; of each leaf
-/// whose lines it ran, so that a part of the census describes its own leaves
-/// alone, and the whole census each leaf.
+/// declaration, and is the same output as `describe <path>`, for each leaf
+/// whose lines it ran: a part's own leaves, or in the whole census every leaf.
 fn help(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
     for command in tree.commands() {
