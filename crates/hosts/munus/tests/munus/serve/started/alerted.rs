@@ -26,6 +26,8 @@ struct Alert {
     held: String,
     /// The check of `munus doctor` its description names, as "its check `<name>`".
     check: String,
+    /// The skill its description names, as "`munus describe skill <name>`".
+    skill: String,
 }
 
 /// Returns each alert of the template `rule`, in its order.
@@ -44,11 +46,15 @@ fn alerts(rule: &str) -> Vec<Alert> {
             let check = (description.split_once("its check `"))
                 .and_then(|(_, rest)| rest.split_once('`'))
                 .map_or("", |(check, _)| check);
+            let skill = (description.split_once("`munus describe skill "))
+                .and_then(|(_, rest)| rest.split_once('`'))
+                .map_or("", |(skill, _)| skill);
             Some(Alert {
                 name: name.to_owned(),
                 expr: after("expr: "),
                 held: after("for: "),
                 check: check.to_owned(),
+                skill: skill.to_owned(),
             })
         })
         .collect()
@@ -74,16 +80,17 @@ fn holds(expr: &str, page: &str) -> bool {
 /// Each series the chart's alerts read is one the page of a served machine writes, and each bound
 /// is `munus doctor`'s own.
 ///
-/// Scenario: the template's alerts, their expressions, how long each holds and the check its
-/// description names, read beside the pages that a server in process answers the owner for the
+/// Scenario: the template's alerts, their expressions, how long each holds and the check and the
+/// skill its description names, read beside the pages that a server in process answers the owner for the
 /// health at 10,000 with a task opened at 9,000 and its deadline at 10,500, past half, and at
 /// 11,000, at its bound; and with the oldest that the courier owes due at 9,939 and at 9,940, 61
 /// and 60 seconds before the read.
 ///
 /// Expected behavior:
 /// - the alerts are `MunusWaitingPastHalf` and `MunusCourierBehind`, each held `5m`, each
-///   description naming its own check of the doctor, `waiting` and `courier`, and every `munus_`
-///   word of their expressions has its `# TYPE` line on the page;
+///   description naming its own check of the doctor, `waiting` and `courier`, and the skill
+///   `operating-munus`, one the program carries; and every `munus_` word of their expressions
+///   has its `# TYPE` line on the page;
 /// - the first is `<series> * HALF > <series>`, which holds past half and not at the bound; the
 ///   second is `<series> > BEHIND`, which holds at 61 seconds and not at 60.
 #[test]
@@ -108,22 +115,33 @@ fn the_chart_s_alerts_read_the_page_s_series_at_the_doctor_s_bounds() {
     let (past, bound) = (waited(10_500), waited(11_000));
     let (behind, within) = (owed(9_939), owed(9_940));
 
-    let said: Vec<(&str, &str, &str)> = (alerts.iter())
+    let said: Vec<(&str, &str, &str, &str)> = (alerts.iter())
         .map(|alert| {
             (
                 alert.name.as_str(),
                 alert.held.as_str(),
                 alert.check.as_str(),
+                alert.skill.as_str(),
             )
         })
         .collect();
     assert_eq!(
         said,
         [
-            ("MunusWaitingPastHalf", "5m", "waiting"),
-            ("MunusCourierBehind", "5m", "courier"),
+            ("MunusWaitingPastHalf", "5m", "waiting", "operating-munus"),
+            ("MunusCourierBehind", "5m", "courier", "operating-munus"),
         ]
     );
+    let program = cli::tree().unwrap();
+    for Alert { name, skill, .. } in &alerts {
+        assert!(
+            program
+                .skills()
+                .iter()
+                .any(|carried| carried.name() == skill),
+            "{name} names the skill {skill}, which the program does not carry"
+        );
+    }
     for Alert { name, expr, .. } in &alerts {
         for series in expr.split(' ').filter(|word| word.starts_with("munus_")) {
             let typed = format!("# TYPE {series} ");

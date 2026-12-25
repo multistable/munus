@@ -46,7 +46,8 @@ fn entry(file: &str) -> Result<SkillEntry, Error> {
 /// Returns the value of `key` in `file`'s front matter: the rest of its line, or, where that is
 /// `>-`, the lines indented below it folded into one, each joined to the next by a space. It is
 /// empty where the front matter does not give it, and where it gives it in a form this reader does
-/// not read: quoted, a block `|`, a fold other than `>-`, or a fold that a blank line breaks.
+/// not read: quoted, a block `|`, a fold other than `>-`, a fold that a blank line breaks, or a
+/// value on its line continued on a line indented below it, next or after blank lines.
 fn front(file: &str, key: &str) -> String {
     let mut lines = file.lines();
     if lines.next() != Some(FENCE) {
@@ -67,7 +68,14 @@ fn front(file: &str, key: &str) -> String {
         return String::new();
     }
     if value != ">-" {
-        return value.to_owned();
+        let continued = (below.iter())
+            .find(|line| !line.trim().is_empty())
+            .is_some_and(|line| line.starts_with(' '));
+        return if continued {
+            String::new()
+        } else {
+            value.to_owned()
+        };
     }
     let folded: Vec<&str> = (below.iter())
         .take_while(|line| line.starts_with(' '))
@@ -133,6 +141,29 @@ mod tests {
         }
     }
 
+    /// A value on its line continued on a line indented below it, next or after a blank line,
+    /// reads empty, and one the next key follows, next or after a blank line, is read.
+    ///
+    /// Scenario: a `description` on its line, then a line indented below it; the same, a blank
+    /// line between them; and the same value followed by the key `license`, next and after a
+    /// blank line.
+    ///
+    /// Expected behavior:
+    /// - each continued value reads empty;
+    /// - each value the next key follows reads as its line.
+    #[test]
+    fn a_value_continued_on_an_indented_line_reads_empty() {
+        let continued = "---\ndescription: Does a thing,\n  then another.\n---\n";
+        let spaced = "---\ndescription: Does a thing,\n\n  then another.\n---\n";
+        let ended = "---\ndescription: Does a thing.\nlicense: Apache-2.0\n---\n";
+        let apart = "---\ndescription: Does a thing.\n\nlicense: Apache-2.0\n---\n";
+
+        assert_eq!(front(continued, "description"), "");
+        assert_eq!(front(spaced, "description"), "");
+        assert_eq!(front(ended, "description"), "Does a thing.");
+        assert_eq!(front(apart, "description"), "Does a thing.");
+    }
+
     /// A fold that a blank line breaks reads empty, and one that a blank line only follows is read.
     ///
     /// Scenario: a `description` folded over a line, a blank line, then a line indented as the
@@ -152,15 +183,17 @@ mod tests {
 
     /// A skill whose front matter the reader does not read is a fault of the program.
     ///
-    /// Scenario: a file whose `description` is quoted, and one whose fold a blank line breaks.
+    /// Scenario: a file whose `description` is quoted, one whose fold a blank line breaks, and one
+    /// whose value is continued on an indented line.
     ///
     /// Expected behavior:
-    /// - neither becomes a skill: each is refused as an empty text.
+    /// - none becomes a skill: each is refused as an empty text.
     #[test]
     fn a_skill_whose_front_matter_is_not_read_is_a_fault() {
         let files = [
             "---\nname: a-skill\ndescription: \"Does a thing.\"\n---\n",
             "---\nname: a-skill\ndescription: >-\n  Does\n\n  a thing.\n---\n",
+            "---\nname: a-skill\ndescription: Does\n  a thing.\n---\n",
         ];
 
         for file in files {
