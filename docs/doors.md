@@ -105,7 +105,7 @@ munus read door hold-3
 
 `state`, `outstanding`, `wait` and `push` are §13's read of a door. The rest are munus's own: `waiting`, how many tasks wait to be handed under the registration, its hands outstanding among them and none at a key where the door said `gone`; `oldest`, how many seconds the oldest of them has been open; `attempt`, the attempt reached at the keys where a task waits, since their last reply: the highest of its hands outstanding and of those keys' last hand that ran out, and 0 where no such key has gone unanswered, as once the task that waited there is taken, though the door may still read `unreached`; and `next`, when a key's next attempt first falls due, in the store's seconds, as above. `oldest` and `next` are left out where there is none.
 
-Only the registrant reads its door, as the registration it attends its seat by. Another seat's read is refused `not_built`, saying "a reader of a door by another registration than its own", the same whether a door is there or not. The space's owner reads nothing there. The server's operator has the log.
+Only the registrant reads its door, as the registration it attends its seat by. Another seat's read answers nothing, the same whether a door is there or not, as the space's owner's does. The server's operator has the log.
 
 A door that stops answering is the runtime's to mend. `why` says where to look: `unreached` is the route to the door's URL, `timed_out` a runtime that is slow or hung, `status` the door's own error. The `task`'s seat says which key the door was rung for. `munus read hold <registration>` says whether the registration is live: one whose lease runs ends where its heartbeat stops, and what it held waits again for another.
 

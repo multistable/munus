@@ -9,7 +9,7 @@ use kernel::shape::hand::{Carries, Reply};
 use kernel::shape::ledger::{Id, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
-use munus_machine::{Admission, Failed};
+use munus_machine::Admission;
 
 use super::viewed;
 use crate::courier::doors::{at, declared, register, registered};
@@ -118,17 +118,16 @@ fn a_door_s_registrant_sees_what_waits_behind_it_after_a_hand_ran_out() {
     assert_eq!(seen, Ok(Some(due)));
 }
 
-/// Only a door's registrant reads it: another seat is answered as the kernel answers it, with its
-/// reason, whether or not a door is there, and the owner sees nothing.
+/// Only a door's registrant reads it: another seat sees nothing, whether or not a door is there,
+/// as the owner sees nothing, so that no read tells it a door exists (§8.3).
 ///
 /// Scenario: the runtime's door open at `agent/run`. Ana, at `agent/ana`, reads the runtime's door
 /// and the door of `hold-404`, which names no registration; the runtime reads ana's registration,
 /// which has no door; and the owner reads the runtime's door as `owner` (§8.3, §8.4).
 ///
 /// Expected behavior:
-/// - each of the three seats' reads stops as not built, alike, naming a reader of a door by
-///   another registration than its own;
-/// - the owner's read answers nothing.
+/// - each of the three seats' reads answers nothing, alike;
+/// - the owner's read answers the same.
 #[test]
 fn only_a_door_s_registrant_reads_it_whether_or_not_a_door_is_there() {
     let (world, registration, ana) = opened("door-unseen");
@@ -142,16 +141,10 @@ fn only_a_door_s_registrant_reads_it_whether_or_not_a_door_is_there() {
         &format!(r#"{{"as":"owner","of":{{"door":"{}"}}}}"#, registration.0),
     );
 
-    let Err(Failed::NotBuilt(stop)) = &theirs else {
-        panic!("ana read the runtime's door: {theirs:?}");
-    };
-    assert!(
-        stop.contains("a reader of a door by another registration than its own"),
-        "{stop}"
-    );
+    assert_eq!(theirs, Ok(None));
     assert_eq!(none, theirs);
     assert_eq!(doorless, theirs);
-    assert_eq!(owner, Ok(None));
+    assert_eq!(owner, theirs);
 }
 
 /// A door's attempt counts only the keys where a task waits: once the task whose hand ran out is

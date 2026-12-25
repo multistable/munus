@@ -141,6 +141,84 @@ fn a_card_needs_a_hold_to_say_it_and_an_address_to_read_it() -> Result<(), Faile
     Ok(())
 }
 
+/// A card's id that is no address `<role>/<key>` is refused before any call, in the words a
+/// send's address gets, naming the word the line gives it, `<id>`.
+///
+/// Scenario: the session `ana`; `munus read card bo`, and `munus read card agent/`, whose key is
+/// empty (§1.1, §12).
+///
+/// Expected behavior:
+/// - each is refused `invalid_value`, its option `<id>`, its value the word given, and what it
+///   expects an address `<role>/<key>` of at most 128 characters, in exit class 2;
+/// - the plane is given nothing.
+#[test]
+fn a_card_s_id_that_is_no_address_is_refused_before_any_call() -> Result<(), Failed> {
+    let place = Place::new("card-odd")?;
+    let tree = place.tree(&[])?;
+
+    let mut seen = Vec::new();
+    for id in ["bo", "agent/"] {
+        let line = ["read", "card", id].map(str::to_owned);
+        let answered = munus_cli::answer(
+            &tree,
+            &line,
+            &munus_cli::Settings::default(),
+            &munus_cli::SystemClock,
+        )?;
+        let output: Value = serde_json::from_str(&answered.output().line()?)?;
+        seen.push((
+            output["error"]["reason"].clone(),
+            output["error"]["details"].clone(),
+            answered.output().exit_class().number(),
+        ));
+    }
+
+    let expected = "an address `<role>/<key>` of at most 128 characters";
+    let refused = |id: &str| {
+        (
+            json!("invalid_value"),
+            json!({ "option": "<id>", "value": id, "expected": expected }),
+            2,
+        )
+    };
+    assert_eq!(seen, [refused("bo"), refused("agent/")]);
+    assert_eq!(place.plane.order(), Vec::<String>::new());
+    Ok(())
+}
+
+/// A card's id that the server takes as a seat is not refused by the program: the check before
+/// the call refuses only what the plane would.
+///
+/// Scenario: the session `ana`; `munus read card` of ` agent/bo`, whose role begins with a space,
+/// of `agent/a/b`, whose key holds a `/`, and of an address of 128 characters (§1.1, §12).
+///
+/// Expected behavior:
+/// - each read answers the card as the plane gave it, its `id` the word given.
+#[test]
+fn a_card_s_id_that_the_server_takes_reaches_it() -> Result<(), Failed> {
+    let place = Place::new("card-taken")?;
+    let longest = format!("agent/{}", "b".repeat(122));
+    let card: Value = serde_json::from_str(CARD)?;
+
+    let mut seen = Vec::new();
+    for id in [" agent/bo", "agent/a/b", longest.as_str()] {
+        let read = answered(&place.tree(&[])?, &["read", "card", id])?;
+        seen.push((read["result"].clone(), read["args"].clone()));
+    }
+
+    let reached = |id: &str| (card.clone(), json!({ "thing": "card", "id": id }));
+    assert_eq!(longest.chars().count(), 128);
+    assert_eq!(
+        seen,
+        [
+            reached(" agent/bo"),
+            reached("agent/a/b"),
+            reached(&longest)
+        ]
+    );
+    Ok(())
+}
+
 /// A session reads its own registration's door by the registration's id, the hold its start
 /// answered, as the server's log line `bell.unanswered` names it; a read that names none is
 /// refused.

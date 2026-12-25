@@ -70,7 +70,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, for a read in a capacity, of a set or a thing this version does not
-    /// know; a refusal not built, for a seat not written `<role>/<key>`; and whatever
+    /// know; a refusal worded `malformed`, for a seat not written `<role>/<key>`; and whatever
     /// [`Machine::read`] and [`Machine::read_as_owner`] fail with.
     pub async fn viewed(
         &self,
@@ -188,7 +188,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, for a wait in a capacity, on a set or a thing this version does not
-    /// know; a refusal not built, for a seat not written `<role>/<key>`; and whatever
+    /// know; a refusal worded `malformed`, for a seat not written `<role>/<key>`; and whatever
     /// [`Machine::wait`] and [`Machine::wait_as_owner`] fail with.
     pub async fn waited_until(
         &self,
@@ -294,7 +294,7 @@ fn uncapacitated(read: &wire::Read) -> Result<(), Failed> {
 ///
 /// # Errors
 ///
-/// Not built, for a read in a capacity or made as another form than these; a refusal not built,
+/// Not built, for a read in a capacity or made as another form than these; a refusal worded `malformed`,
 /// for a seat not written `<role>/<key>`.
 fn reading(
     space: &Space,
@@ -335,8 +335,8 @@ fn reading(
 /// # Errors
 ///
 /// Not built, for a thing this version does not know and an address's card, which the kernel reads
-/// none of: a read of one is answered before this, so what is left is a wait on one; a refusal not
-/// built, for a seat not written `<role>/<key>`.
+/// none of: a read of one is answered before this, so what is left is a wait on one; a refusal worded
+/// `malformed`, for a seat not written `<role>/<key>`.
 fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
     let id = |id: &Text| Id(id.as_str().to_owned());
     if let Thing::Task(task) = thing {

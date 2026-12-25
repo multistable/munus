@@ -96,7 +96,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, where the machine does not read the act from the wire, as
-    /// [`made`] says, writing nothing; or where the plane refused it with a code the wire's
+    /// [`made`] says, writing nothing; a fault, where the plane refused it with a code the wire's
     /// registry does not hold, once it was counted and what fell due on its way committed; and
     /// whatever [`Machine::admit`] fails with. A check that refuses, met as the act is read or as
     /// it is admitted, is worded for the act ([`Refuses::of`]), and writes nothing.
@@ -452,9 +452,10 @@ fn refused(refusal: &machine::Refusal) -> Result<Acted, Failed> {
 ///
 /// # Errors
 ///
-/// Not built, naming the code and the guard that refused, where one did, for a code the wire's
-/// registry does not hold; and a fault, where the kernel's refusal does not carry what its reason
-/// names, or the guard's name is no text.
+/// A fault, naming the code and the guard that refused, where one did, for a code the wire's
+/// registry does not hold, which no kernel of this version raises (the census of its codes holds
+/// that each is registered); and a fault, where the kernel's refusal does not carry what its
+/// reason names, or the guard's name is no text.
 pub(super) fn reason(
     what: &str,
     refusal: &machine::Refusal,
@@ -463,7 +464,7 @@ pub(super) fn reason(
     let Some((_, made)) = REASONS.iter().find(|(known, _)| *known == code) else {
         let by = (refusal.rule.as_ref())
             .map_or_else(String::new, |rule| format!(", by the guard `{}`", rule.0));
-        return Err(Failed::NotBuilt(format!(
+        return Err(Failed::Fault(format!(
             "the plane refused the {what} `{code}`, a code the wire's registry does not hold{by}"
         )));
     };

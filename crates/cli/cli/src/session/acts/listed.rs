@@ -144,13 +144,8 @@ fn checked(addresses: &[&str], option: &str) -> Result<(), Stopped> {
     if addresses.is_empty() {
         return Err(Stopped::Refused(Box::new(Refusal::empty_selection())));
     }
-    let address = |text: &&str| {
-        text.chars().count() <= ARGUMENT
-            && (text.split_once('/')).is_some_and(|(role, key)| !role.is_empty() && !key.is_empty())
-    };
-    if let Some(odd) = addresses.iter().find(|text| !address(text)) {
-        let expected = format!("an address `<role>/<key>` of at most {ARGUMENT} characters");
-        return Err(invalid(option, odd, &expected));
+    for text in addresses {
+        address(option, text)?;
     }
     let mut seen = BTreeSet::new();
     match addresses.iter().find(|address| !seen.insert(**address)) {
@@ -162,6 +157,23 @@ fn checked(addresses: &[&str], option: &str) -> Result<(), Stopped> {
             ))))
         }
     }
+}
+
+/// Checks `text`, an address given to `option`: `<role>/<key>`, split at its first `/`, neither
+/// empty, of at most [`ARGUMENT`] characters, the key holding a `/` where it is one under a prefix,
+/// the machine's own rule for a seat; the one home of that rule on the command line.
+///
+/// # Errors
+///
+/// [`Stopped::Refused`] with `invalid_value`, naming `option`, where it is not one.
+pub(crate) fn address(option: &str, text: &str) -> Result<(), Stopped> {
+    let written =
+        (text.split_once('/')).is_some_and(|(role, key)| !role.is_empty() && !key.is_empty());
+    if written && text.chars().count() <= ARGUMENT {
+        return Ok(());
+    }
+    let expected = format!("an address `<role>/<key>` of at most {ARGUMENT} characters");
+    Err(invalid(option, text, &expected))
 }
 
 /// Returns the text of the file `named`, resolved from the working directory, or of standard input
