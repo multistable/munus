@@ -62,7 +62,7 @@ pub enum Unanswered {
         kept: bool,
     },
     /// No attempt of the call reached the server: no server answers at its address. Nothing of
-    /// the act landed, so its retry is given up.
+    /// the act landed by this call, so its retry is given up, but where another run has picked it up.
     Unreached,
     /// No answer said whether the act was recorded: it may or may not have landed, and its retry
     /// is kept.
@@ -207,7 +207,8 @@ pub trait Plane: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Unanswered`], with why the act has no receipt.
+    /// [`Unanswered`], with why the act has no receipt: [`Unanswered::Unsure`] where no attempt
+    /// reached a server, never [`Unanswered::Unreached`], since an earlier attempt may have landed.
     fn again(&self, call: &Call<'_>, retry: &Retry) -> Result<Receipt, Unanswered>;
 
     /// Sends `signal`, a pull or a cursor, where `call` says, and returns what munus kept of it.

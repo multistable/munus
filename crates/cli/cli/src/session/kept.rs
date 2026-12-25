@@ -2,7 +2,8 @@
 //! An act whose answer was lost, kept in its session's file: written there before the act's first
 //! attempt, under what the act says, and removed once an answer decides it. The same line run
 //! again finds it by what it says, and `munus again` by its id; both send its literal retry,
-//! never a new act, so an act is never made twice.
+//! never a new act, so an act is never made twice. A run that picks an act up so marks it, and an
+//! act that reached no server is given up only while no other run has.
 
 use std::collections::BTreeMap;
 
@@ -22,6 +23,9 @@ pub struct Kept {
     /// For the take that starts a session, the session it begins, its hold aside, as the
     /// session's file writes it.
     pub start: Option<Value>,
+    /// Whether a run that did not make the act has picked it up, to send its retry again: from
+    /// then on the act may land by that run, whatever the one that made it met.
+    pub again: bool,
 }
 
 impl Kept {
@@ -33,10 +37,12 @@ impl Kept {
             "says": self.says,
             "retry": serde_json::to_value(&self.retry).unwrap_or(Value::Null),
             "start": self.start,
+            "again": self.again,
         })
     }
 
-    /// Returns the act that the JSON value `value` keeps, or none where it keeps none.
+    /// Returns the act that the JSON value `value` keeps, or none where it keeps none. One that says
+    /// nothing of another run, as an earlier release wrote it, was picked up by none.
     #[must_use]
     pub fn read(value: &Value) -> Option<Self> {
         let start = value.get("start").filter(|start| !start.is_null()).cloned();
@@ -45,6 +51,7 @@ impl Kept {
             says: value.get("says")?.as_str()?.to_owned(),
             retry: serde_json::from_value(value.get("retry")?.clone()).ok()?,
             start,
+            again: (value.get("again").and_then(Value::as_bool)).unwrap_or(false),
         })
     }
 }

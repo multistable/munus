@@ -26,7 +26,8 @@ use crate::{Error, Unanswered, World};
 /// [`Stopped::Refused`] with the plane's refusal, relayed; with `server_untrusted` where the
 /// client called no server it cannot trust with the token, which removes the act, as nothing was
 /// sent; with `not_running` where no attempt of it reached a server at the act's address, which
-/// removes the act too, as nothing of it landed; with `unsure`, the act's id, where no answer said whether it
+/// removes the act too, as nothing of it landed, but where another run has picked it up
+/// ([`Kept::again`]), by which it may land still; with `unsure`, the act's id, where no answer said whether it
 /// landed. [`Error::Plane`] where the call was never sent, or a start's receipt opened no hold;
 /// [`Error::Session`] where the file cannot be written.
 pub(crate) fn settled(
@@ -56,6 +57,10 @@ pub(crate) fn settled(
             let Some(mut session) = found else {
                 return Ok((Change::Keep, ()));
             };
+            let unmarked = |other: &Kept| other.id == kept.id && !other.again;
+            if matches!(&came, Err(Unanswered::Unreached)) && !session.unsure.iter().any(unmarked) {
+                return Ok((Change::Keep, ()));
+            }
             session.unsure.retain(|other| other.id != kept.id);
             if let (Some(start), Ok(_)) = (&kept.start, &came) {
                 let mut begun = Session::read(start).ok_or(Error::Session)?;
