@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["skills"]
+text = "The skill `operating-munus` gains three recipes, for an upgrade and the way back, for restoring the store from a copy `munus backup` wrote, and for changing who a role admits; its description names them, and it says that a refusal `not_holder` of an act made as `owner` can also mean that only a seat may make that act, as a `send`."
