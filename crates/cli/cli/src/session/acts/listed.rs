@@ -56,9 +56,9 @@ impl Stated {
 ///
 /// [`Stopped::Refused`] with `invalid_usage` where the line gives no address, gives words and a file
 /// both, or names what one address is owed beside a list; with `invalid_value` where the file is
-/// not one this user can read, or an address of a list is not `<role>/<key>`; with
-/// `empty_selection` where the file holds no address; and with `selection_repeats` where a list
-/// names an address twice.
+/// not one this user can read, or an address, the one or one of a list, is not `<role>/<key>`;
+/// with `empty_selection` where the file holds no address; and with `selection_repeats` where a
+/// list names an address twice.
 pub(super) fn addressed(
     world: &World,
     args: &Map<String, Value>,
@@ -83,6 +83,8 @@ pub(super) fn addressed(
         if let Some(words) = words.and_then(Value::as_array) {
             let words: Vec<&str> = words.iter().filter_map(Value::as_str).collect();
             checked(&words, "<to>")?;
+        } else if let Some(word) = words.and_then(Value::as_str) {
+            checked(&[word], "<to>")?;
         }
         return Ok(args.clone());
     };

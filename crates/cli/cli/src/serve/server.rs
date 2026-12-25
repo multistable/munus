@@ -59,8 +59,9 @@ pub trait Serving {
     /// Returns the port A2A is served on, none where the start serves none.
     fn a2a_port(&self) -> Option<u16>;
 
-    /// Serves until `SIGINT` or `SIGTERM`; then accepts no more calls, lets every call it holds
-    /// go, a wait among them, and stops; and returns which signal stopped it.
+    /// Serves until `SIGINT` or `SIGTERM`, or until it finds its store put back under it; then
+    /// accepts no more calls, lets every call it holds go, a wait among them, and stops; and
+    /// returns which signal stopped it, or that its store was found put back.
     ///
     /// # Errors
     ///

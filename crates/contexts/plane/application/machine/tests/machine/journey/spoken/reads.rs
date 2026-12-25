@@ -294,10 +294,10 @@ fn a_read_is_made_as_a_seat_and_what_the_wire_s_seen_names_no_word_for_stops() {
     assert_eq!(owner, Ok(None));
     assert_eq!(
         a_seat_named_owner,
-        Err(Failed::Refuses(Refuses {
-            case: Case::Form,
-            words: "a seat is written `<role>/<key>`, which `owner` is not".to_owned(),
-        }))
+        Err(Failed::Refuses(Refuses::new(
+            Case::Form,
+            "a seat in `as` is written `<role>/<key>`, which `owner` is not".to_owned(),
+        )))
     );
     assert_eq!(
         in_a_capacity,

@@ -322,10 +322,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                         *end = Some(Ended::Stopped(Failed::NotBuilt(what.0.to_owned())));
                     }
                     Asked::Missed(missed) => {
-                        *end = Some(Ended::Stopped(Failed::Refuses(Refuses {
-                            case: Case::from(missed.missing),
-                            words: missed.stop.0.to_owned(),
-                        })));
+                        *end = Some(Ended::Stopped(Failed::Refuses(Refuses::new(
+                            Case::from(missed.missing),
+                            missed.stop.0.to_owned(),
+                        ))));
                     }
                     Asked::Questions(questions) => asked.push((end, questions)),
                 }

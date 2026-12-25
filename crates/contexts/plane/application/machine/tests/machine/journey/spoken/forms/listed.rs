@@ -92,10 +92,10 @@ fn a_list_of_two_seats_is_read_as_a_selection_and_never_as_a_pair() {
     assert_eq!(read, expected);
     assert_eq!(
         deadline,
-        Err(Failed::Refuses(Refuses {
-            case: Case::Form,
-            words: "a seat is written `<role>/<key>`, which `deadline` is not".to_owned(),
-        }))
+        Err(Failed::Refuses(Refuses::new(
+            Case::Form,
+            "a seat in `declared` is written `<role>/<key>`, which `deadline` is not".to_owned(),
+        )))
     );
 }
 

@@ -335,7 +335,7 @@ fn hearing(space: &Space, principal: &Text, signal: &Signal) -> Result<Hearing, 
         return Ok(Hearing::Pull(Pull {
             credential,
             at: match &pull.at {
-                Some(at) => forms::seat(space, at)?,
+                Some(at) => forms::seat(space, "`at`", at)?,
                 None => seat.clone(),
             },
             seat,
@@ -429,7 +429,7 @@ fn says(card: &wire::Card) -> Result<Option<String>, Failed> {
 
 /// Returns the seat a signal is made as, written `<role>/<key>`.
 fn made_as(space: &Space, seat: &AgentSeat) -> Result<Seat, Failed> {
-    forms::seat(space, &seat.seat)
+    forms::seat(space, "`as`", &seat.seat)
 }
 
 /// Returns the wire's answer to a signal named `what` the kernel heard as `heard`, which kept no

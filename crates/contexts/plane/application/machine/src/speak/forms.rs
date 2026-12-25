@@ -150,25 +150,26 @@ fn read_words() -> String {
     names.join(", ")
 }
 
-/// Returns the seat `text` names in `space`, written `<role>/<key>`.
+/// Returns the seat `text` names in `space`, written `<role>/<key>`, which the call gives `at`.
 ///
 /// # Errors
 ///
-/// [`Failed::Refuses`] in the case of a form, where the text is not written so.
-pub(super) fn seat(space: &Space, text: &Text) -> Result<Seat, Failed> {
+/// [`Failed::Refuses`] in the case of a form, where the text is not written so, in words that say
+/// where the call gives it.
+pub(super) fn seat(space: &Space, at: &str, text: &Text) -> Result<Seat, Failed> {
     match text.as_str().split_once('/') {
         Some((role, point)) if !role.is_empty() && !point.is_empty() => Ok(Seat {
             space: space.clone(),
             role: Name(role.to_owned()),
             point: Name(point.to_owned()),
         }),
-        Some(_) | None => Err(Failed::Refuses(Refuses {
-            case: Case::Form,
-            words: format!(
-                "a seat is written `<role>/<key>`, which `{}` is not",
+        Some(_) | None => Err(Failed::Refuses(Refuses::new(
+            Case::Form,
+            format!(
+                "a seat in {at} is written `<role>/<key>`, which `{}` is not",
                 text.as_str()
             ),
-        })),
+        ))),
     }
 }
 
@@ -176,7 +177,7 @@ pub(super) fn seat(space: &Space, text: &Text) -> Result<Seat, Failed> {
 fn seat_of(said: &Said<'_>, value: &str) -> Result<Seat, Failed> {
     Text::new(value)
         .map_err(|_| said.unread())
-        .and_then(|text| seat(said.space, &text))
+        .and_then(|text| seat(said.space, "`declared`", &text))
 }
 
 /// Returns the principals `named` lists, in its order, each a text; any other value is a form the

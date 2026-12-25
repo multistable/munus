@@ -58,7 +58,7 @@ An act the plane refused has one line, `act.refused`, written as its caller is a
 {"event":"act.refused","level":"info","space":"dev","act":"send","id":"sha256:ef8a75d4faa59bdc4ca778d450fcedbe197ecbd6d80726b65f650087644aded4","code":"refused","reason":"not_holder","answers":"caller"}
 ```
 
-A call refused before it is read as an act has no line: a body that is no act, a route or a token the server does not take, or an act the program does not read, such as one made as a seat with no key; nor has an act refused for a reason the registry does not hold, which is answered `not_built`. A signal, a read and a wait have no line: each was answered to its caller.
+A call refused before it is read as an act has no line: a body that is no act, a route or a token the server does not take, or an act the program does not read, such as one made as a seat with no key, which is answered `malformed`; nor has a take, an answer, a report, a refuse, a release or a cancel of a task that does not exist, which the plane stops before it counts it, writing nothing, and answers by the reason the act owes, `not_holder` for a take, `not_custodian` for a holder's act and `not_owed` for a cancel, while an `assign`, a redrive's among them, or a send about such a task is refused `no_such_fact` and has its line; nor a take of a seat made as `owner`, which is answered `not_holder` before the plane reads it; nor an act refused for a reason the registry does not hold, which is answered `not_built`. A signal, a read and a wait have no line: each was answered to its caller.
 
 A bell that gets no reply has a line, `bell.unanswered`, and the [doors page](doors.md#when-a-door-stops-answering) says what it means and what to do.
 

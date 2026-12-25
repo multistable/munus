@@ -32,7 +32,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// card kept does not read back; and the store's error, where a call fails, its `unavailable` where the
     /// head moves under 64 reads in a row.
     pub async fn carded(&self, seat: &Text) -> Result<Option<CardSeen>, Failed> {
-        let seat = forms::seat(&self.setting.space, seat)?;
+        let seat = forms::seat(&self.setting.space, "`of`", seat)?;
         for _ in 0..AGAIN {
             match self.card_at(&seat).await {
                 Ok(card) => return Ok(card),

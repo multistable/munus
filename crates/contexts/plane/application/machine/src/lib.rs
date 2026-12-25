@@ -63,7 +63,7 @@ pub use identity::{
     Check, Development, Identified, Identifying, Identity, Presented, Unidentified,
 };
 pub use machine::{
-    Admission, BLOCK, Case, Failed, Machine, Pass, Refused, Refuses, Setting, Standing,
+    Admission, BLOCK, Case, Failed, Machine, Pass, Refused, Refuses, Setting, Standing, Worded,
 };
 pub use project::{Shown, Told};
 pub use react::Found;

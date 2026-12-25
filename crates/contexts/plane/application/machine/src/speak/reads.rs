@@ -308,7 +308,7 @@ fn reading(
     if let MadeAs::Seat(seat) = &read.made_as {
         let reader = Reader {
             credential,
-            seat: forms::seat(space, seat)?,
+            seat: forms::seat(space, "`as`", seat)?,
             capacity: None,
         };
         return Ok((acting, Reading::Seat(Read { reader, of })));
@@ -349,10 +349,10 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
         return Ok(Named::Set(id(set)));
     }
     if let Thing::Seat(seat) = thing {
-        return forms::seat(space, seat).map(Named::Seat);
+        return forms::seat(space, "`of`", seat).map(Named::Seat);
     }
     if let Thing::Head(seat) = thing {
-        return forms::seat(space, seat).map(Named::Head);
+        return forms::seat(space, "`of`", seat).map(Named::Head);
     }
     if let Thing::Hold(hold) = thing {
         return Ok(Named::Hold(id(hold)));
