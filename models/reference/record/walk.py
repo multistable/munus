@@ -230,7 +230,7 @@ class Walk:
                     dict(self.stated), dict(self.raw))
             try:
                 line, w2 = self.take(raw)
-            except Exception:                           # an input the driver does not take, or one naming no id seen
+            except (RC.Unrecordable, DM.NotOnSurface, ValueError):  # an input the driver does not take, or one naming no id seen
                 self.namer.names, self.namer.count, self.last, self.stated, self.raw = kept
                 continue
             self.pending = (w2, kept)

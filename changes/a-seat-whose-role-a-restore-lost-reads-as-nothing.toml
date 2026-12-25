@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["specification", "kit"]
+text = "The kit gains one vector, a seat whose role a restore lost, which reads as nothing as every address that does not exist does (§8.1): the reference model now reads it so, where it stopped with an error, and its walk no longer drops a restore drawn after such a seat was read, since the walk now stops on an error of the model rather than drawing again. No other vector moves, and the counts of §13's table of what is served count it; no sentence of the text changes."

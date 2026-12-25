@@ -14,9 +14,10 @@ use replay::replay::{Replayed, vector};
 use super::MachineDriver;
 
 /// The vectors that reach their restore step through the machine, in the order of their names.
-const REACHED: [&str; 7] = [
+const REACHED: [&str; 8] = [
     "test_restores__test_a_restore_keeps_no_receipt_and_no_wake_owed_for_a_send_made_after_its_backup",
     "test_restores__test_a_restore_keeps_the_count_of_refusals_made_after_the_backup",
+    "test_restores__test_a_seat_whose_role_a_restore_lost_reads_as_nothing",
     "test_restores__test_a_task_whose_served_ending_a_restore_lost_ends_again_in_the_new_generation",
     "test_what_the_text_says_plainly__test_a_restore_returns_what_was_in_hand",
     "test_what_the_text_states__test_a_restore_is_one_entry_then_the_end_of_each_hold_with_no_revision_skipped_between",

@@ -556,6 +556,8 @@ def read(w, query, reader=None):
         return out
     if "seat" in query:
         seat = query["seat"]
+        if seat[0] not in w.roles:                     # §8.1: a seat of a role not declared is an address that does not exist
+            return None
         return dict(unattended=G.unattended(w, seat), gated=G.gated(w, seat), vacant=H.vacant(w, seat))
     if "message" in query:
         m = w.messages.get(query["message"])
