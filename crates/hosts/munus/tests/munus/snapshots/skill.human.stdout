@@ -12,7 +12,8 @@ description: >-
   `ok`, when an alert `MunusWaitingPastHalf` or `MunusCourierBehind` fires,
   when a door does not answer, when the log says `bell.unanswered` or
   `bell.refused`, when a task was set aside, or when you upgrade munus or
-  go back, put its store back from a copy, or change who a role admits.
+  go back, put its store back from a copy, change who a role admits, or
+  move a guard's line that stops work that should pass.
 license: Apache-2.0
 ---
 
@@ -21,12 +22,12 @@ license: Apache-2.0
 This skill is the program's own: `munus describe skill operating-munus`
 prints it at the program's version. Follow the text that the program you
 run prints, never a copy of another release. It gives a first rule, a
-loop, and recipes by where you start; each recipe names the page that
-holds the rest, and says no more than what to run, what the answer says,
-whose move it is, and what follows. Each command's form is
-`munus describe leaf <path>`; each reason's meaning and fix is
-`munus describe reason <reason>`; each line of the log is
-`munus describe event <name>`.
+loop, recipes by where you start, and what to do when a command fails;
+each recipe names the page that holds the rest, and says no more than
+what to run, what the answer says, whose move it is, and what follows.
+Each command's form is `munus describe leaf <path>`; each reason's
+meaning and fix is `munus describe reason <reason>`; each line of the log
+is `munus describe event <name>`.
 
 The pages named here as `docs/<page>.md` are in munus's source, at the
 release you run; every step stands without them, and a reason's page has a
@@ -371,4 +372,74 @@ says so.
    in the log is `act.landed` with `act` `rule` and `as` `owner`. A
    principal it leaves out keeps the holds it has until they end, and its
    next `munus register` is refused `not_eligible`.
+
+## A line that stops work that should pass
+
+**Starting point:** an act is refused by a guard of the space, `reason`
+`burst`, `rate`, `pair`, `hops`, `cap`, `share` or `selection_cap`, exit
+class 4; or a task waits, its `position` `gated` in
+`munus read task <task>`; and the work is one that should pass.
+
+1. Read the refusal. `details.line` is the line in force, in its form, as
+   `10/1m`: `burst`, `rate`, `pair` and `selection_cap` carry it. `until`,
+   where given, is the ledger's second from which that guard would admit the
+   same act. `munus describe reason <reason>` gives the rest. Each guard
+   reads one line of `charter.limits`: `burst`, `rate`, `hops` and `share`
+   their own; `pair` the line `limit for a pair`; `cap` the line `gated`;
+   `selection_cap` the line `selections`; a task `gated`, the line
+   `unattended`, or `share`, a principal's part of it, one half by default.
+2. Whose move it is, by `answers`. `caller`, for every guard but `hops`: the
+   line is doing its work, and whoever made the call waits for `until`,
+   names fewer parties, or ends its loop, as the fix says. Move the line
+   only where the work itself needs more than it allows, as a send to a
+   whole fleet does. `owner`, for `hops`: a chain of sends deeper than the
+   line; the move is the line's, below. A task `gated` starts by itself once
+   its address has room under the cap, in the order of its opening.
+3. The owner's `rule` that a guard's fix names is made by the server's
+   settings, at its start, in `charter.limits`: a `[charter.limits]` table
+   in the file `--config` names, `MUNUS_CHARTER_LIMITS` as JSON, or the
+   chart's value `charter.limits` (`docs/install.md`, "Set the limits").
+   `munus describe leaf serve` gives each line, its form and its default.
+   Check the file before a start: `munus config check --config <file>`. A
+   name that is no line, or a value of another form, is refused
+   `settings_refused`, `answers` `operator`, and its `details.change` gives
+   the nearest names or the form the line takes.
+4. Start the server again with them: `munus serve --config <file>`, with
+   `--data <dir>` in development. Before it listens it makes each line stand
+   as the space's owner. The log names each line it changed,
+   `charter.applied` with `limit`, `value` and `change`, `declared` or
+   `amended`, and each line the store holds that the settings leave out,
+   `charter.extra`, kept at its value. A line the store already holds at
+   that value is not named. To bring a line back to its default, set it at
+   its default: a line left out keeps the store's value.
+5. While it serves, a `rule` of a line its settings set is refused
+   `limit_chartered`, `answers` `operator`: the settings are that line's one
+   writer.
+6. **Done** when the act made again is taken, or, for a task `gated`,
+   `munus read task <task>` shows its `position` no longer `gated`. No read
+   gives the lines the store holds: what shows a line as it stands is the
+   start's `charter.applied` or `charter.extra`, and the line in force that
+   the guard's next refusal carries, where it carries one.
+   `munus config show --config <file>` shows `charter.limits` as the
+   settings give it.
+
+## When it fails
+
+A command that fails prints one object with `ok: false`, and ends with the
+exit class of its `code`. Read the move by that class and `answers`;
+`munus describe reason <reason>` gives a reason's causes, fix and details.
+
+| Exit | `code` | `answers` | Your move |
+|---|---|---|---|
+| 1 | `generic` | `operator` | The installation's: a start, a command on the store, or no server where the session points, `not_running`. Change what the details name, or tell whoever runs munus; never make the call again as it is, except `internal_error`, made again once |
+| 1 | `generic` | `caller` | Mend what the fix names; `not_built` is a stop that no call clears before a later release: give it up |
+| 2 | `usage` | `caller` | Mend the line: the next actions give the nearest names, or `--help` |
+| 3 | `not_found` | `caller` | Read the id or the name again; `no_session`: run it in the session's own worktree, with the key its start set |
+| 4 | `refused` | `caller` | Mend the act or wait, as the fix says; a guard's is the recipe above |
+| 4 | `refused` | `owner` | The owner's, yours where your credential is the owner's ("Whose move it is"); `hops` is the recipe above; `not_eligible` and `undeclared` are "Changing who a role admits" |
+| 4 | `refused` | `operator` | The installation's settings: `chartered` and `limit_chartered` change by the settings and a start alone |
+| 5 | `unauthenticated` | `caller` | The credential was not taken: make no call with it again; the loop's first step names it, the check `credential` |
+| 6 | `invalid_input` | `caller` | Mend the input the details name |
+| 7 | `transient` | `caller` | Make the call again as the fix says: `unsure` by `munus again <id>`, never as a new act |
+| 7 | `transient` | `operator` | Make the same call again after a pause; where it lasts, it is the installation's: `munus doctor` refused `unavailable` again and again is "The courier falling behind" |
 next: none
