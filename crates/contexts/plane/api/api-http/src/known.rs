@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The body of a call, read strictly: into its route's shape by the wire's reader, which ignores a
-//! field it does not know, and then held to the fields the shape's published schema names, so that
-//! no part of a body is dropped unseen.
+//! field it does not know, and then by a walk that holds each object of munus's own form to the
+//! fields its published schema names.
 //!
 //! The wire's reader comes first, so that a body that is not the shape is refused in its words. The
 //! walk then compares each object of the body with the schema's: a key that is no field there is

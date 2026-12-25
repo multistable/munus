@@ -22,7 +22,7 @@ The row `wire`, which is this one crate.
 - **A reader ignores a field that it does not know, and does not write it back.** A server is stricter with the body of a request in munus's own form: it refuses such a field. A key given twice is refused in the crate's own objects; inside a free value, the last one wins.
 - **A line is written in one form, by `Output::line` and nothing else,** then one `\n`: no space between tokens, a shape's keys in its schema's order, and in a string the characters that `src/line.rs` lists escaped, so every reader sees one line and a terminal no control; a whole number of a shape has no fraction and no exponent.
 - **Five things a schema cannot see, which the reader refuses:** a key given twice; half of a surrogate pair or a number past a 64-bit float; a whole number written `5.0` or `1e1`; a line deeper than 127; a free value's whole number past its limit.
-- **Every example in `fixtures/<shape>/` is read, and written back byte for byte, or refused,** as the SDKs read the same files: `valid.ndjson`, `newer.json` and `left_out.json` with each line written back, `numbers.json`, `invalid.json` with `because` and `rust`, and `act/forms.json`, each act's form the plane reads, with examples of it and of others. Held by `tests/wire/fixtures.rs`, `shapes.rs` and `forms.rs`.
+- **Every example in `fixtures/<shape>/` is read, and written back byte for byte, or refused:** `valid.ndjson`, `newer.json` and all of `retry/`, which the SDKs read too; `left_out.json`, which this crate alone reads, as `newer.json` with each line written back; `numbers.json`, `invalid.json` with `because` and `rust`, and `act/forms.json`, each act's form the plane reads, with examples of it and of others. Held by `tests/wire/fixtures.rs`, `shapes.rs` and `forms.rs`.
 - **`wire` turns on `preserve_order` of `serde_json` for the workspace's build of tests,** as only it keeps a schema's fields in order and a value byte for byte, so no crate may lean on a JSON map's default order.
 
 ## Language
@@ -53,10 +53,10 @@ Synonyms to avoid: response and reply, for output; status, for exit class; error
 ## Commands
 
 ```sh
-cargo nextest run -p munus-wire                 # the schemas, the registry, the compatibility cases, the examples and the digests
-cargo test --doc -p munus-wire                  # every public item's example
-cargo xtask gen                           # rewrites the schemas and the registry from the types, and refuses a break
-cargo package -p munus-wire --list              # what the crate publishes
+cargo nextest run -p munus-wire     # the schemas, the registry, the compatibility cases, the examples and the digests
+cargo test --doc -p munus-wire      # every public item's example
+cargo xtask gen                     # rewrites the schemas and the registry from the types, and refuses a break
+cargo package -p munus-wire --list  # what it publishes
 ```
 
 ## Pointers

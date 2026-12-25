@@ -7,8 +7,8 @@
 //! example with `because`, a sentence that no language's library wrote, and
 //! `rust`, what this crate's parser says, without the place in the line,
 //! which only this test holds. `left_out.json`, of an act and a signal,
-//! lists lines that state what a writer leaves out, a `false` or an empty
-//! list, as `newer.json` lists its own. `numbers.json` lists lines whose free values
+//! which this crate alone reads, lists lines that state what a writer leaves
+//! out, a `false` or an empty list, as `newer.json` lists its own. `numbers.json` lists lines whose free values
 //! hold numbers with a fraction or an exponent, each with the numbers that a
 //! reader must hold, compared as numbers and not as bytes, since a number's
 //! spelling when it is written again is its library's.
