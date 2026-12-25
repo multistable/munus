@@ -186,6 +186,39 @@ fn a_card_s_id_that_is_no_address_is_refused_before_any_call() -> Result<(), Fai
     Ok(())
 }
 
+/// A card's id that the server takes as a seat is not refused by the program: the check before
+/// the call refuses only what the plane would.
+///
+/// Scenario: the session `ana`; `munus read card` of ` agent/bo`, whose role begins with a space,
+/// of `agent/a/b`, whose key holds a `/`, and of an address of 128 characters (§1.1, §12).
+///
+/// Expected behavior:
+/// - each read answers the card as the plane gave it, its `id` the word given.
+#[test]
+fn a_card_s_id_that_the_server_takes_reaches_it() -> Result<(), Failed> {
+    let place = Place::new("card-taken")?;
+    let longest = format!("agent/{}", "b".repeat(122));
+    let card: Value = serde_json::from_str(CARD)?;
+
+    let mut seen = Vec::new();
+    for id in [" agent/bo", "agent/a/b", longest.as_str()] {
+        let read = answered(&place.tree(&[])?, &["read", "card", id])?;
+        seen.push((read["result"].clone(), read["args"].clone()));
+    }
+
+    let reached = |id: &str| (card.clone(), json!({ "thing": "card", "id": id }));
+    assert_eq!(longest.chars().count(), 128);
+    assert_eq!(
+        seen,
+        [
+            reached(" agent/bo"),
+            reached("agent/a/b"),
+            reached(&longest)
+        ]
+    );
+    Ok(())
+}
+
 /// A session reads its own registration's door by the registration's id, the hold its start
 /// answered, as the server's log line `bell.unanswered` names it; a read that names none is
 /// refused.

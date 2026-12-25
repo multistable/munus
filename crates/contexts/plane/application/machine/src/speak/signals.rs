@@ -246,9 +246,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             && at != seat
         {
             return Err(Halt::Failed(Failed::NotBuilt(format!(
-                "a cursor made as `{}` of a task kept at another seat: a cursor is kept at the seat \
-                 its task is at, and made as that seat",
-                spelled(seat)
+                "a cursor made as `{}` of a task at `{}`: a cursor is kept at the seat its task is \
+                 at, and made as that seat",
+                spelled(seat),
+                spelled(at)
             ))));
         }
         let heard = self.keep_decided(writing, decided).await?;

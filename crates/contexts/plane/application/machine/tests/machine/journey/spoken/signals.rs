@@ -319,8 +319,7 @@ fn a_pull_s_at_names_the_seat_its_tasks_are_at_and_none_is_the_seat_it_is_made_a
 /// - each made as `{"seat":"owner"}` is read as the seat `owner`, and stops as a refusal worded
 ///   `malformed`, in the case of a form, saying how a seat is written in `as`;
 /// - the pull made as `agent/ana` is refused `not_holder`, by no guard;
-/// - the cursor made as `agent/ana` stops as not built, naming the seat it was made as and not the
-///   task's, and keeps nothing:
+/// - the cursor made as `agent/ana` stops as not built, naming both seats, and keeps nothing:
 ///   munus holds no position for bo's registration at `agent/bo` after it;
 /// - the cursor made as his own seat is kept, through the head's first item.
 #[test]
@@ -394,8 +393,8 @@ fn a_pull_and_a_cursor_are_made_as_an_agent_s_seat() {
     assert_eq!(
         as_ana,
         Err(Failed::NotBuilt(
-            "a cursor made as `agent/ana` of a task kept at another seat: a cursor is kept at the \
-             seat its task is at, and made as that seat"
+            "a cursor made as `agent/ana` of a task at `agent/bo`: a cursor is kept at the seat \
+             its task is at, and made as that seat"
                 .to_owned()
         ))
     );
