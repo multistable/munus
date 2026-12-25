@@ -42,7 +42,7 @@ members = [
 # `0.0.N` instead, one N for all, raised by one at every release: Cargo reads
 # each `0.0.N` as incompatible with the last, so nobody floats onto a break.
 [workspace.package]
-version = "0.1.0-alpha.9"
+version = "0.1.0-alpha.10"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -57,27 +57,27 @@ repository = "https://github.com/multistable/munus"
 # alone; Cargo refuses the workspace when the two differ. A crate that a crate
 # depends on is one line here.
 [workspace.dependencies]
-a2a = { package = "munus-a2a", path = "crates/connectors/a2a", version = "0.0.9" }
-anchor-file = { package = "munus-anchor-file", path = "crates/contexts/plane/infrastructure/anchor-file", version = "0.0.9" }
-api-a2a = { package = "munus-api-a2a", path = "crates/contexts/plane/api/api-a2a", version = "0.0.9" }
-api-http = { package = "munus-api-http", path = "crates/contexts/plane/api/api-http", version = "0.0.9" }
-cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.0.9" }
-client = { package = "munus-client", path = "crates/cli/client", version = "0.1.0-alpha.9" }
-door = { package = "munus-door", path = "crates/contexts/plane/ports/door", version = "0.0.9" }
-door-http = { package = "munus-door-http", path = "crates/contexts/plane/infrastructure/door-http", version = "0.0.9" }
-egress = { package = "munus-egress", path = "crates/utils/egress", version = "0.0.9" }
-identity = { package = "munus-identity", path = "crates/contexts/plane/ports/identity", version = "0.0.9" }
-identity-oidc = { package = "munus-identity-oidc", path = "crates/contexts/plane/infrastructure/identity-oidc", version = "0.0.9" }
-kit = { package = "munus-kit", path = "crates/cli/kit", version = "0.0.9" }
-kernel = { package = "munus-kernel", path = "crates/contexts/plane/domain/kernel", version = "0.0.9" }
-listen = { package = "munus-listen", path = "crates/utils/listen", version = "0.0.9" }
-postgres-address = { package = "munus-postgres-address", path = "crates/utils/postgres-address", version = "0.0.9" }
-machine = { package = "munus-machine", path = "crates/contexts/plane/application/machine", version = "0.0.9" }
-store = { package = "munus-store", path = "crates/contexts/plane/ports/store", version = "0.0.9" }
-store-embedded = { package = "munus-store-embedded", path = "crates/contexts/plane/infrastructure/store-embedded", version = "0.0.9" }
-store-postgres = { package = "munus-store-postgres", path = "crates/contexts/plane/infrastructure/store-postgres", version = "0.0.9" }
-store-suite = { package = "munus-store-suite", path = "crates/contexts/plane/ports/store-suite", version = "0.0.9" }
-wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0-alpha.9" }
+a2a = { package = "munus-a2a", path = "crates/connectors/a2a", version = "0.0.10" }
+anchor-file = { package = "munus-anchor-file", path = "crates/contexts/plane/infrastructure/anchor-file", version = "0.0.10" }
+api-a2a = { package = "munus-api-a2a", path = "crates/contexts/plane/api/api-a2a", version = "0.0.10" }
+api-http = { package = "munus-api-http", path = "crates/contexts/plane/api/api-http", version = "0.0.10" }
+cli = { package = "munus-cli", path = "crates/cli/cli", version = "0.0.10" }
+client = { package = "munus-client", path = "crates/cli/client", version = "0.1.0-alpha.10" }
+door = { package = "munus-door", path = "crates/contexts/plane/ports/door", version = "0.0.10" }
+door-http = { package = "munus-door-http", path = "crates/contexts/plane/infrastructure/door-http", version = "0.0.10" }
+egress = { package = "munus-egress", path = "crates/utils/egress", version = "0.0.10" }
+identity = { package = "munus-identity", path = "crates/contexts/plane/ports/identity", version = "0.0.10" }
+identity-oidc = { package = "munus-identity-oidc", path = "crates/contexts/plane/infrastructure/identity-oidc", version = "0.0.10" }
+kit = { package = "munus-kit", path = "crates/cli/kit", version = "0.0.10" }
+kernel = { package = "munus-kernel", path = "crates/contexts/plane/domain/kernel", version = "0.0.10" }
+listen = { package = "munus-listen", path = "crates/utils/listen", version = "0.0.10" }
+postgres-address = { package = "munus-postgres-address", path = "crates/utils/postgres-address", version = "0.0.10" }
+machine = { package = "munus-machine", path = "crates/contexts/plane/application/machine", version = "0.0.10" }
+store = { package = "munus-store", path = "crates/contexts/plane/ports/store", version = "0.0.10" }
+store-embedded = { package = "munus-store-embedded", path = "crates/contexts/plane/infrastructure/store-embedded", version = "0.0.10" }
+store-postgres = { package = "munus-store-postgres", path = "crates/contexts/plane/infrastructure/store-postgres", version = "0.0.10" }
+store-suite = { package = "munus-store-suite", path = "crates/contexts/plane/ports/store-suite", version = "0.0.10" }
+wire = { package = "munus-wire", path = "crates/wire", version = "0.1.0-alpha.10" }
 
 # The workspace's lints, set once. A crate inherits them with
 # `[lints] workspace = true`; `verify` denies cargo's own warnings, so that a

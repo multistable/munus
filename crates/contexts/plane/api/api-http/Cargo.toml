@@ -6,7 +6,7 @@ name = "munus-api-http"
 description = "The HTTP API of munus: the routes of its version 1 over a machine, who calls, the problem form and the bounds; a driving adapter that decides nothing."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.9"
+version = "0.0.10"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
