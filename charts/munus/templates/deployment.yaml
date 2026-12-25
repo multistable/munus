@@ -6,9 +6,7 @@ metadata:
   labels:
     {{- include "munus.labels" . | nindent 4 }}
 spec:
-  # One server holds the store's anchor, a file on a volume one node mounts:
-  # a second waits on its lock, and `Recreate` stops the first before the
-  # next starts.
+  # One server: the volume is mounted on one pod, and `Recreate` stops the first before the next starts, so that the next does not wait on the volume the first holds.
   replicas: {{ .Values.replicas }}
   strategy:
     type: Recreate

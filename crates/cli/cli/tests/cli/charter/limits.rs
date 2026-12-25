@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The lines of §6.7 a server's settings set, `charter.limits`, through `serve` and `config check`
 //! alike: a table of lines an owner sets, each in its form, passes; a name that is no such line,
-//! with the nearest names, a line nothing enforces yet and a value in another form are refused,
+//! with the nearest names, a line no owner sets yet and a value in another form are refused,
 //! naming the setting and where its value came from; a charter of roles alone keeps its digest,
 //! whether it names no limit or an empty table of them; and the chart's schema names the wire's
 //! one list of the lines an owner sets.
@@ -66,7 +66,7 @@ fn verdicts(
 /// - the two verdicts of each case are the same;
 /// - the first two pass;
 /// - the misspelt name is refused naming the nearest, `limit for a pair`;
-/// - `turns` is refused as a line nothing enforces yet;
+/// - `turns` is refused as a line no owner sets yet;
 /// - the count is refused with its line's form, a count in a window;
 /// - `open tasks` is refused listing the lines an owner sets;
 /// - the variable's value is refused from `environment`, with its line's form.
@@ -123,7 +123,7 @@ fn each_rule_of_the_limits_refuses_its_case_through_serve_and_config_check() -> 
     assert_eq!(
         said[3],
         format!(
-            "{file}Remove `turns` from `charter.limits`: it is a line that nothing enforces yet: one by the clock, or the spend on wakes."
+            "{file}Remove `turns` from `charter.limits`: it is a line that no owner sets yet: `showings` and `releases` stand at 3 and 12, and nothing enforces the others, by the clock or the spend on wakes."
         )
     );
     assert_eq!(

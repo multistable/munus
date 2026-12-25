@@ -193,7 +193,7 @@
       "answers": "caller",
       "message": "The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`.",
       "causes": "The registration at the seat was never taken, was released, or ran out, by its term or its lease. The act was made as `owner` by another principal, or by the owner where only a seat may make it, as a `send`. The hold was released or ran out before the act. The task the act would take is at neither the seat nor one it holds. Or the seat, the hold or the task was mistyped, and names another's.",
-      "fix": "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.",
+      "fix": "Read the seat the act was made as, as that seat: if it shows nothing and is yours, take it once and act again; else, or as `owner`, give up. Read a space's health or `/metrics` as its owner.",
       "details": {}
     },
     {
@@ -265,7 +265,7 @@
       "answers": "caller",
       "message": "No route of the API has this path.",
       "causes": "A word of the path is misspelt, its version `/v1/` is missing, or the route belongs to another version of `munus`.",
-      "fix": "Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads` or `waits`; or `/livez` or `/readyz`.",
+      "fix": "Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads`, `waits` or `health`; or `/metrics`, `/livez` or `/readyz`.",
       "details": {
         "path": "The path of the call, as it came."
       }
@@ -627,7 +627,7 @@
       "answers": "operator",
       "message": "The store's database refuses what the start, the migration, the backup or the restore needs of it, or holds what the store does not take.",
       "causes": "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself, or, for a restore, does not own the store's tables; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward. A store a later release wrote is refused `store_ahead`.",
-      "fix": "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
+      "fix": "Where `cause` says only that the store was unreachable, did not answer or was busy, run the command again once. Else do what `cause` says, or change what it names in the settings, or ask whoever runs the database.",
       "details": {
         "cause": "What the store found, in words: the server, its settings, the schema, the user's rights or the password."
       }
@@ -661,11 +661,11 @@
       "code": "generic",
       "answers": "operator",
       "message": "A guard's line (§6.7) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.",
-      "causes": "The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of §6.7, with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.",
+      "causes": "The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of §6.7, with the nearest names; the line is a line that no owner sets yet: `showings` and `releases` stand at 3 and 12, and nothing enforces the others, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.",
       "fix": "Change the line in `charter.limits` to a line of §6.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.",
       "details": {
         "line": "The line of `charter.limits` that could not be made to stand as the charter says.",
-        "cause": "What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code and the nearest names, or the words of a line that nothing enforces yet."
+        "cause": "What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code and the nearest names, or the words of a line that no owner sets yet: `showings` and `releases` stand at 3 and 12, and nothing enforces the others, by the clock or the spend on wakes."
       }
     },
     {

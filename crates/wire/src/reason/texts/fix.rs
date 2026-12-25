@@ -53,7 +53,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Do not send again where this seat's same message waits unattended or gated: `count` of this send's addresses hold one, `address` the first. Leave it out and send again, or wait on an earlier send's message: it lists its addresses."
         }
         Reason::NotHolder => {
-            "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up."
+            "Read the seat the act was made as, as that seat: if it shows nothing and is yours, take it once and act again; else, or as `owner`, give up. Read a space's health or `/metrics` as its owner."
         }
         Reason::Unauthenticated => {
             "Send the token from the server's `server.ready` line as `authorization: Bearer <token>`, and make the call again."
@@ -62,7 +62,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Call the server at `127.0.0.1` or `localhost`, on the port that its `server.ready` line gives."
         }
         Reason::UnknownRoute => {
-            "Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads` or `waits`; or `/livez` or `/readyz`."
+            "Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads`, `waits` or `health`; or `/metrics`, `/livez` or `/readyz`."
         }
         Reason::WrongMethod => {
             "Make the call again with the method that the answer's `Allow` header names."

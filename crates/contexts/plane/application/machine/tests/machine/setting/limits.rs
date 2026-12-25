@@ -398,7 +398,7 @@ fn a_start_s_limits_stand_are_kept_changed_and_named() {
 }
 
 /// A line that cannot stand refuses the charter at that line, the lines before it standing: a
-/// name §6.7 does not hold, with the nearest names, and a line nothing enforces yet.
+/// name §6.7 does not hold, with the nearest names, and a line no owner sets yet.
 ///
 /// Scenario: an empty space; the charter `a` setting the rate to `120/1h`, then `limit per pair`;
 /// then the charter `b` setting `turns` to `2h`.
@@ -406,7 +406,7 @@ fn a_start_s_limits_stand_are_kept_changed_and_named() {
 /// Expected behavior:
 /// - `a` is refused at `limit per pair`, `undeclared`, the nearest line `limit for a pair`;
 /// - the rate stands: the ledger holds its one entry;
-/// - `b` is refused at `turns`, a line nothing enforces yet.
+/// - `b` is refused at `turns`, a line no owner sets yet.
 #[test]
 fn a_line_that_cannot_stand_refuses_the_charter_at_it() {
     let world = World::new("limits-refused-start", Standing::defaults());
@@ -432,7 +432,7 @@ fn a_line_that_cannot_stand_refuses_the_charter_at_it() {
         Limited::Refused {
             line: text("turns"),
             cause: text(
-                "not built: `turns` is a line that nothing enforces yet: one by the clock, or the spend on wakes"
+                "not built: `turns` is a line that no owner sets yet: `showings` and `releases` stand at 3 and 12, and nothing enforces the others, by the clock or the spend on wakes"
             ),
         }
     );
@@ -440,7 +440,7 @@ fn a_line_that_cannot_stand_refuses_the_charter_at_it() {
 
 /// The wire's list of the lines an owner sets and the kernel's guards agree both ways: each line
 /// the wire lists the kernel admits at a value of the wire's form for it, and each guard the
-/// kernel holds outside the list is one the wire names as nothing enforces yet, which the kernel
+/// kernel holds outside the list is one the wire names as no owner sets yet, which the kernel
 /// refuses as no admission reads it.
 ///
 /// Scenario: for each of `wire::LINES`, the owner's limit setting it at an example of its form;

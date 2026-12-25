@@ -12,7 +12,7 @@ The registration at the seat was never taken, was released, or ran out, by its t
 
 ## What to do
 
-Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.
+Read the seat the act was made as, as that seat: if it shows nothing and is yours, take it once and act again; else, or as `owner`, give up. Read a space's health or `/metrics` as its owner.
 
 ## Details
 

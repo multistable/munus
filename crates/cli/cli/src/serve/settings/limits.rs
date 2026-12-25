@@ -2,7 +2,7 @@
 //! The lines of §6.7 the settings set, `charter.limits`: a table from a line's name to its value,
 //! held to the wire's one list of the lines an owner sets and the form of each one's value
 //! (`wire::LINES`), so that `munus config check` refuses what the start would: a name that is no
-//! such line, with the nearest names, a line that nothing enforces yet, and a value of no form,
+//! such line, with the nearest names, a line that no owner sets yet, and a value of no form,
 //! or of another form than its line's. A count may be written as an integer, and is held as its
 //! text.
 
@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(refusal(&given), None);
     }
 
-    /// A misspelt name is refused with the nearest names, a line nothing enforces yet in those
+    /// A misspelt name is refused with the nearest names, a line no owner sets yet in those
     /// words, and a value of another form than its line's with the line's form.
     ///
     /// Scenario: `limit per pair`; `turns`; `limit for a pair` at `100`, a count; `rate` at the
@@ -234,7 +234,7 @@ mod tests {
     /// Expected behavior:
     /// - none is held;
     /// - the misspelt name is refused with the nearest, `limit for a pair`;
-    /// - `turns` is refused as a line nothing enforces yet;
+    /// - `turns` is refused as a line no owner sets yet;
     /// - each value of another form is refused with its line's form, an integer being a count
     ///   alone.
     #[test]
@@ -244,7 +244,7 @@ mod tests {
                 json!({ "limit per pair": "100/24h" }),
                 "the nearest are `limit for a pair`",
             ),
-            (json!({ "turns": "2h" }), "a line that nothing enforces yet"),
+            (json!({ "turns": "2h" }), "a line that no owner sets yet"),
             (
                 json!({ "limit for a pair": "100" }),
                 "a count in a window, as `20/24h`",

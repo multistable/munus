@@ -195,7 +195,7 @@ fn each_act_that_names_a_task_alone_has_an_example_that_names_a_hold_in_its_plac
 }
 
 /// The act's published schema names each line of §6.7 that an owner sets, the wire's one list,
-/// and no line that nothing enforces yet.
+/// and no line that no owner sets yet.
 ///
 /// Scenario: the description of an act's `declared` in `ACT_SCHEMA`, and `LINES` and
 /// `UNENFORCED_LINES`.

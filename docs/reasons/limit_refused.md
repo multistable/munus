@@ -8,7 +8,7 @@ Its code is `generic`: a refusal that no other code describes. A command that me
 
 ## Causes
 
-The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of [§6.7](../spec/kernel.md#67-the-default-guards), with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.
+The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of [§6.7](../spec/kernel.md#67-the-default-guards), with the nearest names; the line is a line that no owner sets yet: `showings` and `releases` stand at 3 and 12, and nothing enforces the others, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.
 
 ## What to do
 
@@ -21,7 +21,7 @@ A refusal for this reason carries these keys in its `details`:
 | Key | What it holds |
 |---|---|
 | `line` | The line of `charter.limits` that could not be made to stand as the charter says. |
-| `cause` | What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code and the nearest names, or the words of a line that nothing enforces yet. |
+| `cause` | What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code and the nearest names, or the words of a line that no owner sets yet: `showings` and `releases` stand at 3 and 12, and nothing enforces the others, by the clock or the spend on wakes. |
 
 ## See also
 

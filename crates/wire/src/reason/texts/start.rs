@@ -44,7 +44,7 @@ pub(super) const DATABASE_REFUSED_MESSAGE: &str = "The store's database refuses 
 /// The usual causes of `database_refused`.
 pub(super) const DATABASE_REFUSED: &str = "The server was not reached in time, or refused the user or the password, or the password's file gives none; the server is older than PostgreSQL 16, or runs with `fsync`, `synchronous_commit` or `full_page_writes` set so that a commit may be answered before it is flushed; the database holds no schema of the name given, which the store never makes; the user lacks `USAGE` or `CREATE` on the schema, or a right on a table of the store's there, which the store never grants itself, or, for a restore, does not own the store's tables; the schema holds what is not the store's; or it holds the store at a version this `munus` cannot move forward. A store a later release wrote is refused `store_ahead`.";
 /// What `database_refused` asks.
-pub(super) const DATABASE_REFUSED_FIX: &str = "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.";
+pub(super) const DATABASE_REFUSED_FIX: &str = "Where `cause` says only that the store was unreachable, did not answer or was busy, run the command again once. Else do what `cause` says, or change what it names in the settings, or ask whoever runs the database.";
 /// What `settings_refused` says.
 pub(super) const SETTINGS_REFUSED_MESSAGE: &str =
     "The start's settings hold a value that its mode does not serve, or that no setting takes.";
@@ -61,7 +61,7 @@ pub(super) const CHARTER_REFUSED_FIX: &str = "Change the role in `charter.roles`
 /// What `limit_refused` says.
 pub(super) const LIMIT_REFUSED_MESSAGE: &str = "A guard's line (§6.7) that the start's `charter.limits` sets could not be made to stand as the charter says, so the server did not start.";
 /// The usual causes of `limit_refused`.
-pub(super) const LIMIT_REFUSED: &str = "The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of §6.7, with the nearest names; the line is one that nothing enforces yet, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.";
+pub(super) const LIMIT_REFUSED: &str = "The plane refused the owner's `rule` that the charter makes for the line, by the code `cause` names, as `undeclared` for a name that is no line of §6.7, with the nearest names; the line is a line that no owner sets yet: `showings` and `releases` stand at 3 and 12, and nothing enforces the others, by the clock or the spend on wakes; or the server could not make the `rule`, which `cause` says: another act under the `rule`'s id, or the store, which a start again may pass. `munus config check` refuses a name and a value that no line takes before any start.";
 /// What `limit_refused` asks.
 pub(super) const LIMIT_REFUSED_FIX: &str = "Change the line in `charter.limits` to a line of §6.7 that an owner sets, at a value in its form, or remove it, and start again; `munus config check` says which before a start.";
 /// What `anchor_unmatched` says.

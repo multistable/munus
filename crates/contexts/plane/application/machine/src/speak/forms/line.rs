@@ -15,7 +15,7 @@ use crate::machine::{Case, Failed, Refuses};
 /// Reads a `rule` that sets lines of §6.7, the owner's limit: each pair of a line's name and its
 /// value, in the order the owner gives them (§6.7). A line an owner may set, [`wire::LINES`], is
 /// read at its value, in its form, and a value in another form stops in the case of a form
-/// ([`Case::Form`]), in words that name the line; a line §6.7 names that nothing enforces yet is stopped, in
+/// ([`Case::Form`]), in words that name the line; a line §6.7 names that no owner sets yet is stopped, in
 /// [`wire::UNENFORCED`]'s words; any other name reaches the kernel as one read for no line, which
 /// it refuses `undeclared` with the nearest names.
 pub(super) fn limit(said: &Said<'_>, lines: &Value) -> Result<Stated, Failed> {
