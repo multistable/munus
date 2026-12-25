@@ -174,6 +174,49 @@ fn what_a_list_cannot_be_is_refused_before_any_call() -> Result<(), Failed> {
     Ok(())
 }
 
+/// One address not written `<role>/<key>` is refused before any call, in the words an address of a
+/// list gets, naming `<to>`: the line's own word, and never the act's field the plane would name.
+///
+/// Scenario: in a place whose session `ana` holds no open turn, `munus send ana --text status`
+/// (§1.1, §4.7).
+///
+/// Expected behavior:
+/// - the line is refused `invalid_value`, its option `<to>`, its value `ana`, and what it expects
+///   an address `<role>/<key>` of at most 128 characters, in exit class 2, a usage refusal;
+/// - the plane is given nothing.
+#[test]
+fn one_address_not_written_as_a_seat_is_refused_before_any_call() -> Result<(), Failed> {
+    let place = Place::new("one-odd")?;
+    let tree = held(&place, &[])?;
+    let line = send(&["ana"])
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+
+    let answered = munus_cli::answer(
+        &tree,
+        &line,
+        &munus_cli::Settings::default(),
+        &munus_cli::SystemClock,
+    )?;
+    let output: Value = serde_json::from_str(&answered.output().line()?)?;
+
+    assert_eq!(
+        refused(&output),
+        (
+            json!("invalid_value"),
+            json!({
+                "option": "<to>",
+                "value": "ana",
+                "expected": "an address `<role>/<key>` of at most 128 characters",
+            }),
+        )
+    );
+    assert_eq!(answered.output().exit_class().number(), 2);
+    assert_eq!(given(&place)?, Vec::<Value>::new());
+    Ok(())
+}
+
 /// A list beside an option that names what one address is owed, its task, its thread or its wake,
 /// is refused for its usage before any call, naming the option: a send to more than one address
 /// wakes no one in this version (§4.7; §8.4, rule 7).
