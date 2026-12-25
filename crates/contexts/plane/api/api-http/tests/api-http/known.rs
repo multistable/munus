@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use munus_api_http::{Clock, HeldClock};
+use serde_json::Value;
 use wire::{Open, Reason};
 
 use crate::routes::{a_seat, answering};
@@ -19,6 +20,60 @@ const ACTS: &str = "/v1/spaces/dev/acts";
 const SIGNALS: &str = "/v1/spaces/dev/signals";
 const READS: &str = "/v1/spaces/dev/reads";
 const WAITS: &str = "/v1/spaces/dev/waits?seconds=0";
+
+/// The wire's lines of an act, a signal, a read and a move of the clock as a later version writes
+/// them, each with the line this version writes back.
+const LATER: [(&str, &str); 4] = [
+    (
+        ACTS,
+        include_str!("../../../../../../wire/fixtures/act/newer.json"),
+    ),
+    (
+        SIGNALS,
+        include_str!("../../../../../../wire/fixtures/signal/newer.json"),
+    ),
+    (
+        READS,
+        include_str!("../../../../../../wire/fixtures/read/newer.json"),
+    ),
+    (
+        "/v1/clock",
+        include_str!("../../../../../../wire/fixtures/advance/newer.json"),
+    ),
+];
+
+/// A line that a later version wrote: the path it is posted to, the line, and the line this version
+/// writes back, which holds none of the fields that version added.
+struct Later {
+    path: &'static str,
+    line: String,
+    written_back: String,
+}
+
+impl Later {
+    /// Every line of [`LATER`].
+    fn all() -> Vec<Self> {
+        let read = |(path, newer)| {
+            let cases: Vec<Value> = serde_json::from_str(newer).unwrap();
+            cases.into_iter().map(move |case| Self {
+                path,
+                line: case["example"].as_str().unwrap().to_owned(),
+                written_back: case["written_back"].as_str().unwrap().to_owned(),
+            })
+        };
+        LATER.into_iter().flat_map(read).collect()
+    }
+
+    /// Whether `said` begins by naming a field that the later version added to the line.
+    fn is_named_by(&self, said: &str) -> bool {
+        let named = said.strip_prefix("unknown field `");
+        let named = named.and_then(|said| said.split_once('`'));
+        named.is_some_and(|(field, _)| {
+            let key = format!("\"{field}\":");
+            self.line.contains(&key) && !self.written_back.contains(&key)
+        })
+    }
+}
 
 /// A server over a machine that answers every call, and the clock it holds at [`HELD_AT`].
 fn served() -> (Served, Arc<HeldClock>) {
@@ -37,70 +92,25 @@ fn refused(answer: &Answer) -> (Open<Reason>, String) {
 /// Every line of the wire's that a later version wrote is refused, naming the field it added.
 ///
 /// Scenario: a server on a held clock, over a machine that answers every call. Ana posts, each to
-/// its route, the eight lines of the wire's `newer.json` of an act, a signal, a read and a move of
-/// the clock, each of which holds a field that this version does not know: two acts, a pull, a
-/// cursor, a door, a card, a read and a move.
+/// its route, every line of the wire's `newer.json` of an act, a signal, a read and a move of the
+/// clock, each of which holds a field that this version does not know.
 ///
 /// Expected behavior:
-/// - each is answered 400 `malformed`, whose `said` begins by naming the field;
+/// - each is answered 400 `malformed`, whose `said` begins by naming a field that the line holds and the
+///   line this version writes back does not;
 /// - the machine is asked nothing, and the clock is not moved.
 #[test]
 fn every_line_a_later_version_wrote_is_refused_naming_the_field_it_added() {
     let (served, clock) = served();
-    let lines = [
-        (
-            ACTS,
-            r#"{"id":"a1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",["deadline","1209600"]],"content":"A quote, please.","note":"a later field"}"#,
-            "note",
-        ),
-        (
-            ACTS,
-            r#"{"id":"a1","act":"attend","as":{"seat":"agent/bo"},"declared":[],"expires":"86400"}"#,
-            "expires",
-        ),
-        (
-            SIGNALS,
-            r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t1"],"limit":"3"}}"#,
-            "limit",
-        ),
-        (
-            SIGNALS,
-            r#"{"cursor":{"as":{"seat":"agent/bo"},"task":"t1","through":"12"}}"#,
-            "through",
-        ),
-        (
-            SIGNALS,
-            r#"{"door":{"registration":"r1","url":"http://door.example/bell","push":true}}"#,
-            "push",
-        ),
-        (
-            SIGNALS,
-            r#"{"card":{"registration":"r1","name":"Sums","price":"free","skills":[{"id":"sums","summary":"Adds.","level":3}]}}"#,
-            "price",
-        ),
-        (
-            READS,
-            r#"{"as":{"seat":"agent/bo"},"of":{"task":"t1"},"grade":"envelope"}"#,
-            "grade",
-        ),
-        (
-            "/v1/clock",
-            r#"{"to":"120","why":"a later version's"}"#,
-            "why",
-        ),
-    ];
+    for later in Later::all() {
+        let answer = served.call("POST", later.path, &later.line).send();
 
-    let answers = lines.map(|(path, body, _)| served.call("POST", path, body).send());
-
-    assert_eq!(answers.each_ref().map(|answer| answer.status), [400; 8]);
-    for ((_, body, field), answer) in lines.iter().zip(&answers) {
-        let (reason, said) = refused(answer);
-        assert_eq!(reason, Open::Known(Reason::Malformed), "{body}");
-        assert!(
-            said.starts_with(&format!("unknown field `{field}`")),
-            "{body}: {said}"
-        );
+        assert_eq!(answer.status, 400, "{}", later.line);
+        let (reason, said) = refused(&answer);
+        assert_eq!(reason, Open::Known(Reason::Malformed), "{}", later.line);
+        assert!(later.is_named_by(&said), "{}: {said}", later.line);
     }
+
     assert_eq!(served.machine.asked(), []);
     assert_eq!(clock.now(), HELD_AT);
 }

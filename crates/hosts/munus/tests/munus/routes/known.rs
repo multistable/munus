@@ -3,11 +3,20 @@
 //! the machine as a host runs it; and an act that landed, sent again with such a field and refused,
 //! is answered its first receipt once it is sent without it.
 
+use std::collections::BTreeMap;
+
 use serde_json::{Value, json};
 use wire::{Problem, Reason};
 
 use super::live::{Live, START};
 use super::served::{act, dev};
+
+/// The wire's lines of an act, a signal, a read and a move of the clock as a later version writes
+/// them, each with the line this version writes back.
+const ACTS: &str = include_str!("../../../../../wire/fixtures/act/newer.json");
+const SIGNALS: &str = include_str!("../../../../../wire/fixtures/signal/newer.json");
+const READS: &str = include_str!("../../../../../wire/fixtures/read/newer.json");
+const MOVES: &str = include_str!("../../../../../wire/fixtures/advance/newer.json");
 
 /// The answer `raw` holds: its status and its body.
 fn answered(raw: &[u8]) -> (u16, String) {
@@ -37,64 +46,40 @@ fn refused(raw: &[u8]) -> (u16, bool, String) {
 /// machine would have said of it.
 ///
 /// Scenario: a space on a held clock, where ana, bo and cy registered. Bo posts, byte for byte,
-/// the eight lines of the wire's `newer.json` of an act, a signal, a read and a move of the
-/// clock, each to its route: a send the machine would take, an attend it does not read, a pull of
-/// a task he does not hold, a cursor, a door and a card of a registration that is not his, a read
-/// of a task that does not exist, and a move to 120.
+/// every line of the wire's `newer.json` of an act, a signal, a read and a move of the clock, each
+/// to its route: among them a send the machine would take, an attend it does not read, a pull of a
+/// task he does not hold, a door and a card of a registration that is not his, and a move to 120.
 ///
 /// Expected behavior:
-/// - each is answered 400 `malformed`, whose `said` names the field the line added;
+/// - each is answered 400 `malformed`, whose `said` names a field that the line holds and the line
+///   this version writes back does not;
 /// - the clock still holds the time it started at, and cy's seat holds no task.
 #[test]
 fn every_line_a_later_version_wrote_is_refused_before_the_machine_is_asked() {
     let live = Live::new("routes-known", &["ana", "bo", "cy"]);
-    let lines = [
-        (
-            "/v1/spaces/dev/acts",
-            r#"{"id":"a1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",["deadline","1209600"]],"content":"A quote, please.","note":"a later field"}"#,
-            "note",
-        ),
-        (
-            "/v1/spaces/dev/acts",
-            r#"{"id":"a1","act":"attend","as":{"seat":"agent/bo"},"declared":[],"expires":"86400"}"#,
-            "expires",
-        ),
-        (
-            "/v1/spaces/dev/signals",
-            r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t1"],"limit":"3"}}"#,
-            "limit",
-        ),
-        (
-            "/v1/spaces/dev/signals",
-            r#"{"cursor":{"as":{"seat":"agent/bo"},"task":"t1","through":"12"}}"#,
-            "through",
-        ),
-        (
-            "/v1/spaces/dev/signals",
-            r#"{"door":{"registration":"r1","url":"http://door.example/bell","push":true}}"#,
-            "push",
-        ),
-        (
-            "/v1/spaces/dev/signals",
-            r#"{"card":{"registration":"r1","name":"Sums","price":"free","skills":[{"id":"sums","summary":"Adds.","level":3}]}}"#,
-            "price",
-        ),
-        (
-            "/v1/spaces/dev/reads",
-            r#"{"as":{"seat":"agent/bo"},"of":{"task":"t1"},"grade":"envelope"}"#,
-            "grade",
-        ),
-        (
-            "/v1/clock",
-            r#"{"to":"120","why":"a later version's"}"#,
-            "why",
-        ),
+    let posted = [
+        ("/v1/spaces/dev/acts", ACTS),
+        ("/v1/spaces/dev/signals", SIGNALS),
+        ("/v1/spaces/dev/reads", READS),
+        ("/v1/clock", MOVES),
     ];
 
-    let answers = lines.map(|(path, body, _)| refused(&live.sent(&live.post("bo", path, body))));
+    for (path, newer) in posted {
+        let cases: Vec<BTreeMap<String, String>> = serde_json::from_str(newer).unwrap();
+        for later in cases {
+            let body = &later["example"];
+            let (status, malformed, said) = refused(&live.sent(&live.post("bo", path, body)));
 
-    let expected = lines.map(|(_, _, field)| (400, true, format!("unknown field `{field}`")));
-    assert_eq!(answers, expected);
+            assert_eq!((status, malformed), (400, true), "{body}");
+            let field = said.trim_start_matches("unknown field ").replace('`', "\"");
+            let added = body.contains(&field) && !later["written_back"].contains(&field);
+            assert!(
+                said.starts_with("unknown field `") && added,
+                "{body}: {said}"
+            );
+        }
+    }
+
     assert_eq!(live.clock.now(), START);
     assert_eq!(waiting(&live, "cy"), json!([]));
 }
