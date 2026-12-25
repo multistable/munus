@@ -20,7 +20,8 @@ use wire::{
 };
 
 use super::act::{
-    Credential, Sent, Through, acted, called, calling, credential, send, settled, through,
+    Credential, Sent, Through, acted, called, calling, credential, picked_up, send, settled,
+    through,
 };
 use super::acts::{RELAYED, WORLDLY};
 use super::duty::{is, listed, pull};
@@ -207,16 +208,19 @@ fn ended_tasks(world: &World, session: &Session, credential: &Credential) -> Vec
 
 /// Settles each take of the session whose answer was lost, through `again`: a take that lands, or
 /// whose answer is lost again, is held, as the wire's words count a take whose answer was lost,
-/// and owed a pull where one of the turn named it; a take the plane refused is passed over. Only
-/// a fault of the program stops the attend here.
+/// and owed a pull where one of the turn named it; a take the plane refused is passed over, and one
+/// that another run has settled since. Only a fault of the program stops the attend here.
 fn settle_takes(world: &World, session: &Session, credential: &Credential) -> Result<(), Stopped> {
     for kept in &session.unsure {
         let Some(task) = taken_task(&kept.says) else {
             continue;
         };
         let Through { sessions, key, .. } = through(world)?;
+        let Some(kept) = picked_up(world, (&sessions, &key), &kept.id)? else {
+            continue;
+        };
         let came = send(world, credential, &Sent::Again(kept.clone()));
-        let settled = settled(world, &sessions, &key, kept, came);
+        let settled = settled(world, &sessions, &key, &kept, came);
         if !matches!(&settled, Err(Stopped::Refused(refusal)) if refusal.reason() != &wire::Open::Known(Reason::Unsure))
         {
             sessions.amend(key.text.as_str(), world.random(), |session| {

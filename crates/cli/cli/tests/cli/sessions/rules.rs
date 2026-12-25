@@ -316,33 +316,34 @@ fn an_agent_s_session_at_the_owner_s_name_is_apart_from_the_owner_s_file() -> Re
 /// A second rule, while the owner's file keeps another whose answer was lost, is sent to its own
 /// line's server, never the one the kept act names.
 ///
-/// Scenario: `munus rule desk --data data --port <a port where nothing listens>`, which keeps its
-/// act; then `munus rule agent --data data --port <the scripted server's>`, whose server answers
-/// with a receipt.
+/// Scenario: `munus rule desk --data data --port <a scripted server's, which drops every call>`,
+/// whose answer is lost, so it keeps its act; then `munus rule agent --data data --port <another
+/// scripted server's>`, whose server answers with a receipt.
 ///
 /// Expected behavior:
-/// - the first is refused `not_running`, and the owner's file keeps its act;
-/// - the second prints the receipt, and its server hears the `rule` of `agent`;
+/// - the first is refused `unsure`, and the owner's file keeps its act;
+/// - the second prints the receipt, and its server hears the `rule` of `agent`; the first server
+///   hears the `rule` of `desk` alone;
 /// - the owner's file still keeps the first act alone.
 #[test]
 fn a_rule_is_sent_to_its_own_line_s_server_whatever_the_owner_s_file_keeps() -> Result<(), Failed> {
     let place = Place::new("rule-two")?;
-    let nobody = scripted::nobody();
-    let unheard = nobody.address().port().to_string();
+    let dropping = scripted::Scripted::start(vec![scripted::Step::Drop]);
+    let lost = dropping.address().port().to_string();
     let server = scripted::Scripted::start(vec![scripted::Step::Receipt]);
     let port = server.address().port().to_string();
     let tree = tree(&place)?;
 
-    let first = answered(
-        &tree,
-        &["rule", "desk", "--data", "data", "--port", &unheard],
-    )?;
+    let first = answered(&tree, &["rule", "desk", "--data", "data", "--port", &lost])?;
     let second = answered(&tree, &["rule", "agent", "--data", "data", "--port", &port])?;
 
-    assert_eq!(first["error"]["reason"], "not_running", "{first}");
+    assert_eq!(first["error"]["reason"], "unsure", "{first}");
     assert_eq!(second["ok"], true, "{second}");
     let (_, act) = heard(&server, "munus-principal")?;
     assert_eq!(act["declared"], json!(["agent"]));
+    let (_, dropped) = heard(&dropping, "munus-principal")?;
+    assert_eq!(dropped["declared"], json!(["desk"]));
+    assert_eq!(dropping.rest().len(), 0);
     let owner = owners(&place, "owner")?.ok_or("the owner's file")?;
     assert_eq!(owner.unsure.len(), 1);
     assert!(
@@ -402,12 +403,12 @@ fn the_same_line_run_again_sends_the_kept_act_again_under_its_id() -> Result<(),
 /// An attend settles the session's own takes whose answer was lost, and never the owner's act kept
 /// apart: `again` reaches the owner's file only by `--owner`.
 ///
-/// Scenario: in a place, `munus rule desk --data data --port 1`, where no server answers, so the
+/// Scenario: in a place, `munus rule lost --data data`, whose answer the plane loses, so the
 /// owner's file keeps its act; then `munus pull task-1`, `munus take task-once`, whose answer the
 /// plane loses the first time, and `munus attend`.
 ///
 /// Expected behavior:
-/// - the rule is refused `not_running`, and the take `unsure`;
+/// - the rule and the take are each refused `unsure`;
 /// - the attend prints its receipt, the take sent again before it and the rule never;
 /// - the owner's file still keeps the rule's act, and `ana`'s session no act.
 #[test]
@@ -415,12 +416,12 @@ fn an_attend_settles_the_session_s_own_takes_never_the_owner_s_act() -> Result<(
     let place = Place::new("rule-attend")?;
     let tree = place.tree(&[])?;
 
-    let ruled = answered(&tree, &["rule", "desk", "--data", "data", "--port", "1"])?;
+    let ruled = answered(&tree, &["rule", "lost", "--data", "data"])?;
     answered(&tree, &["pull", "task-1"])?;
     let took = answered(&tree, &["take", "task-once"])?;
     let attended = answered(&tree, &["attend"])?;
 
-    assert_eq!(ruled["error"]["reason"], "not_running", "{ruled}");
+    assert_eq!(ruled["error"]["reason"], "unsure", "{ruled}");
     assert_eq!(took["error"]["reason"], "unsure", "{took}");
     assert!(attended["result"]["id"].is_string(), "{attended}");
     let order = place.plane.order();

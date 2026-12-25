@@ -73,6 +73,7 @@ pub fn kept(id: &str, to: &str) -> Result<Kept, Failed> {
         says: says("send", &args),
         retry,
         start: None,
+        again: false,
     })
 }
 

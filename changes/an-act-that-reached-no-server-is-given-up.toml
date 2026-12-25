@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus send", "munus answer", "munus report", "munus refuse", "munus release", "munus cancel", "munus take", "munus apply", "munus redrive", "munus attend", "munus pull", "munus register", "munus rule", "munus front"]
+text = "An act refused `not_running`, none of whose attempts reached a server, was still kept as unsure, so that the same line, run again once the session was registered at its server's new port, sent it again to the old address and was refused `unsure` without end; it is now given up, as `not_running`'s fix says, so that the same line is a new act, sent to the server the command reaches then; an act that another run has picked up meanwhile is kept, so that two runs at once make no act twice, and a retry that reaches no server is still `unsure`, since an earlier attempt may have landed."

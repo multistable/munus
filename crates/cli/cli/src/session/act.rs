@@ -103,8 +103,8 @@ pub(crate) fn acted(
     let sent = sessions.change(key.text.as_str(), world.random(), |found| {
         let mut session = (found.filter(|session| own(world, &key, session)))
             .ok_or_else(|| Stopped::Refused(Box::new(Refusal::no_session(&key.text))))?;
-        if let Some(kept) = session.unsure.iter().find(|kept| kept.says == says) {
-            return Ok((Change::Keep, Sent::Again(kept.clone())));
+        if let Some((change, kept)) = marked(&mut session, |kept| kept.says == says) {
+            return Ok((change, Sent::Again(kept)));
         }
         let mut act = make(&session, args, act_id(world.random())?, world)?;
         act.under = session.under(&act.made_as);
@@ -135,8 +135,8 @@ pub(crate) fn kept_first(
 ) -> Result<(Receipt, Kept), Stopped> {
     let sending = sessions.change(key.text.as_str(), world.random(), |found| {
         let mut file = opened(found)?;
-        if let Some(kept) = file.unsure.iter().find(|kept| kept.says == says) {
-            return Ok((Change::Keep, Sent::Again(kept.clone())));
+        if let Some((change, kept)) = marked(&mut file, |kept| kept.says == says) {
+            return Ok((change, Sent::Again(kept)));
         }
         let (act, kept) = make(says)?;
         file.unsure.push(kept.clone());
@@ -148,6 +148,37 @@ pub(crate) fn kept_first(
     let came = send(world, credential, &sending);
     let receipt = settled(world, sessions, key, sending.kept(), came)?;
     Ok((receipt, sending.kept().clone()))
+}
+
+/// Picks up the act under `id` in the file at `key`, to send its retry again: marks it there, under
+/// the file's lock, and returns it; none where the file keeps none under it.
+///
+/// # Errors
+///
+/// The refusals and faults of [`Sessions::change`].
+pub(crate) fn picked_up(
+    world: &World,
+    (sessions, key): (&Sessions, &Key),
+    id: &str,
+) -> Result<Option<Kept>, Stopped> {
+    sessions.change(key.text.as_str(), world.random(), |found| {
+        let picked = found.and_then(|mut file| marked(&mut file, |kept| kept.id == id));
+        Ok(picked.map_or((Change::Keep, None), |(change, kept)| (change, Some(kept))))
+    })
+}
+
+/// Marks the act of `file` that `which` finds as one another run than its maker's sends again, and
+/// returns it, with the change that writes the mark: none where the act was marked before.
+fn marked(file: &mut Session, which: impl Fn(&Kept) -> bool) -> Option<(Change, Kept)> {
+    let kept = file.unsure.iter_mut().find(|kept| which(kept))?;
+    let before = std::mem::replace(&mut kept.again, true);
+    let kept = kept.clone();
+    let change = if before {
+        Change::Keep
+    } else {
+        Change::Write(Box::new(file.clone()))
+    };
+    Some((change, kept))
 }
 
 /// Returns what is kept of `act`, made through `session`, which says `says`: its id, and its
@@ -183,6 +214,7 @@ pub(crate) fn keep(
         says,
         retry,
         start,
+        again: false,
     })
 }
 
