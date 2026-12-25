@@ -345,11 +345,7 @@ impl Pass {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failed {
     /// The kernel stopped at a check it has not built, or asked what the machine has not built,
-    /// in the words of either, and nothing was written; or the wire holds no words for the kernel's
-    /// answer to an act ([`Machine::act`]), a refusal whose code its registry does not hold, which
-    /// the plane counted after it committed what fell due on its author's own facts (§8.1, step 4).
-    /// A signal brings nothing up to date (§1.3), so where it is one ([`Machine::heard`]), refused
-    /// or not, nothing was written either.
+    /// in the words of either, and nothing was written.
     NotBuilt(String),
     /// The kernel or the machine stopped at a check that refuses: in the words of a check not built,
     /// with the case it met and how the wire words it, by a reason of the registry's where the act
@@ -361,8 +357,12 @@ pub enum Failed {
     /// generation, in words that name both. It is no refusal of the specification, and nothing
     /// was written.
     PutBack(String),
-    /// The kernel's answers did not fit together, or a held value did not read back. Nothing was
-    /// written.
+    /// The kernel's answers did not fit together, or a held value did not read back, and nothing
+    /// was written; or the wire holds no words for the kernel's answer to an act
+    /// ([`Machine::act`]), a refusal whose code its registry does not hold, which the plane counted
+    /// after it committed what fell due on its author's own facts (§8.1, step 4). A signal brings
+    /// nothing up to date (§1.3), so where it is one ([`Machine::heard`]), refused or not, nothing
+    /// was written either.
     Fault(String),
     /// The store or the anchor refused a call. The act's own entry was not written; where the
     /// refusal's count failed, what fell due on its way may have been committed before it.

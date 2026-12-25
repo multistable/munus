@@ -43,7 +43,7 @@ pub enum Case {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Worded {
     /// As a check not built, in the check's words: no reason of the registry is true of it yet,
-    /// or it was met by what no act decides yet, a read or a signal.
+    /// or it was met at a lookup by what no act decides yet, a read or a signal.
     NotBuilt,
     /// As `malformed`, whose `said` is the check's words, which say where to correct the call.
     Malformed,

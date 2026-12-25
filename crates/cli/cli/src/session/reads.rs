@@ -25,7 +25,7 @@ use wire::{
 };
 
 use super::act::{Through, called, calling, credential, through};
-use super::acts::{RELAYED, WORLDLY};
+use super::acts::{RELAYED, WORLDLY, address};
 use super::file::Session;
 use super::{Stopped, ran};
 use crate::bound::ARGUMENT;
@@ -257,10 +257,17 @@ fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
     ran("cursor", args, came, Vec::new())
 }
 
-/// Runs `read`. A task that an answer ended is followed by the read of that message, which the
-/// scope's owner is not shown; a task that the session's seat sent, by the wait on the message
-/// it copies ([`said::sent`]); and a plan that waits, by its apply ([`gated::applies`]).
+/// Runs `read`, refusing a card's id that is no address `<role>/<key>` before any call, as `send`
+/// refuses one ([`address`]). A task that an answer ended is followed by the read of that
+/// message, which the scope's owner is not shown; a task that the session's seat sent, by the
+/// wait on the message it copies ([`said::sent`]); and a plan that waits, by its apply
+/// ([`gated::applies`]).
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
+    if arg(&args, "thing") == "card"
+        && let Err(odd) = address("<id>", &arg(&args, "id"))
+    {
+        return ran("read", args, Err(odd), Vec::new());
+    }
     let reader = OnceCell::new();
     let came = answered(tree.world(), &args, |world, session, args, call| {
         let _ = reader.set(session.seat.clone());

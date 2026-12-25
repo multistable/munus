@@ -7,7 +7,7 @@ use kernel::acts::{Releasing, Stated};
 use kernel::saying::parent::Said as Turned;
 use kernel::saying::send::Addressed;
 use kernel::shape::ledger::Id;
-use munus_machine::{Case, Failed, Refuses};
+use munus_machine::{Case, Failed, Refuses, Worded};
 
 use super::{Came, expected, read};
 use crate::journey::spoken::send;
@@ -72,7 +72,7 @@ fn a_send_to_one_seat_reads_exactly_as_it_did_before_a_list_could_be_stated() {
 /// Expected behavior:
 /// - the first is read as the kernel's send to the selection of `agent/cy` then `agent/ana`;
 /// - the second as the same, under `turn: none`;
-/// - the third stops as a refusal not built, in the case of a form, `deadline` being no seat
+/// - the third stops as a refusal worded `malformed`, in the case of a form, `deadline` being no seat
 ///   written `<role>/<key>`: it is read as a list of seats, not as a deadline.
 #[test]
 fn a_list_of_two_seats_is_read_as_a_selection_and_never_as_a_pair() {
@@ -92,10 +92,12 @@ fn a_list_of_two_seats_is_read_as_a_selection_and_never_as_a_pair() {
     assert_eq!(read, expected);
     assert_eq!(
         deadline,
-        Err(Failed::Refuses(Refuses::new(
-            Case::Form,
-            "a seat in `declared` is written `<role>/<key>`, which `deadline` is not".to_owned(),
-        )))
+        Err(Failed::Refuses(Refuses {
+            case: Case::Form,
+            words: "a seat in `declared` is written `<role>/<key>`, which `deadline` is not"
+                .to_owned(),
+            worded: Worded::Malformed
+        }))
     );
 }
 
