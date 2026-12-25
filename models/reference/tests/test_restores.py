@@ -165,3 +165,24 @@ def test_an_act_a_restore_lost_made_again_under_its_id_is_a_new_act():
     w, t2 = S.send(w, "eli", ELI, RUN, "lost with the restore", id="s")
     assert p2 != p and S.read(w, {"message": p}) is None
     assert t2 != t and S.read(w, {"task": t}) is None
+
+
+def test_a_seat_whose_role_a_restore_lost_reads_as_nothing():
+    """A seat whose role a restore lost names nothing: it reads as nothing, as a task the restore lost does.
+
+    Scenario: after a backup of a space where `agent` is declared and ana holds `agent/ana`, the owner declares the
+    role `desk` and ana takes `desk/a`; the space is restored (§9, clause 4).
+
+    Expected behavior:
+    - before the restore, `desk/a` reads its counts: nothing unattended, nothing gated, and not vacant;
+    - after it, `desk/a` reads as nothing, and `agent/ana` still reads its counts, vacant now that the restore
+      ended its hold.
+    """
+    w = S.backup(space_with_a_rate_of_one())
+    w = S.rule(w, "owner", "role", "desk", scope="key", eligible="any")
+    w, _ = S.take(w, "ana", "desk", "a")
+    before = S.read(w, {"seat": ("desk", "a")})
+    w = S.restore(w)
+    assert before == {"unattended": 0, "gated": 0, "vacant": False}
+    assert S.read(w, {"seat": ("desk", "a")}) is None
+    assert S.read(w, {"seat": ANA}) == {"unattended": 0, "gated": 0, "vacant": True}
