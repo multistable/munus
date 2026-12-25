@@ -237,7 +237,7 @@ fn server(
     if deployment.pointer("/spec/replicas").and_then(Value::as_i64) != Some(1) {
         said.push((
             "The server's `Deployment` runs other than one replica, while one volume holds the store's anchor".to_owned(),
-            "Render `replicas: 1`; a second server waits on the anchor's lock.",
+            "Render `replicas: 1`; the chart mounts the volume on one pod.",
         ));
     }
     if deployment

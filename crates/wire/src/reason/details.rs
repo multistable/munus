@@ -159,7 +159,7 @@ const LIMIT_REFUSED: &[(&str, &str)] = &[
     ),
     (
         "cause",
-        "What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code and the nearest names, or the words of a line that nothing enforces yet.",
+        "What kept it from standing, in words: the plane's refusal of the owner's `rule`, by its code and the nearest names, or the words of a line that no owner sets yet: `showings` and `releases` stand at 3 and 12, and nothing enforces the others, by the clock or the spend on wakes.",
     ),
 ];
 

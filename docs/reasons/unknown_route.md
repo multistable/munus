@@ -12,7 +12,7 @@ A word of the path is misspelt, its version `/v1/` is missing, or the route belo
 
 ## What to do
 
-Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads` or `waits`; or `/livez` or `/readyz`.
+Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads`, `waits` or `health`; or `/metrics`, `/livez` or `/readyz`.
 
 ## Details
 

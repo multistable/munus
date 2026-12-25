@@ -11,8 +11,9 @@
 //! is 86,399,999,913,600 seconds. A share is a part of a whole, the whole never 0 and the part
 //! never more than it, which a pattern cannot say: [`LineForm::pattern`] holds the rest.
 //!
-//! The lines that no admission reads, those by the clock and the spend on wakes, are named apart
-//! ([`UNENFORCED_LINES`]): §6.7 names them, and nothing enforces another value of them yet.
+//! The lines that no owner sets yet are named apart ([`UNENFORCED_LINES`]): `showings` and
+//! `releases`, which stand at 3 and 12, and those by the clock and the spend on wakes, which
+//! nothing enforces. §6.7 names them, and a value of one is refused.
 
 /// The form of a line's value (§6.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,8 +122,9 @@ pub const LINE_DEFAULTS: [(&str, Option<&str>); 12] = [
     ("wakes share", Some("1/2")),
 ];
 
-/// The lines of §6.7 that no admission reads, those by the clock and the spend on wakes, which
-/// no owner sets yet: a value of one is refused, in these words, [`UNENFORCED`].
+/// The lines of §6.7 that no owner sets yet: `showings` and `releases`, which stand at 3 and 12,
+/// and those by the clock and the spend on wakes, which nothing enforces: a value of one is
+/// refused, in these words, [`UNENFORCED`].
 pub const UNENFORCED_LINES: [&str; 5] = [
     "showings",
     "releases",
@@ -132,8 +134,7 @@ pub const UNENFORCED_LINES: [&str; 5] = [
 ];
 
 /// The words a line of [`UNENFORCED_LINES`] is refused in.
-pub const UNENFORCED: &str =
-    "a line that nothing enforces yet: one by the clock, or the spend on wakes";
+pub const UNENFORCED: &str = "a line that no owner sets yet: `showings` and `releases` stand at 3 and 12, and nothing enforces the others, by the clock or the spend on wakes";
 
 /// The largest number a value writes: nine decimal digits.
 pub const LARGEST: u64 = 999_999_999;
@@ -323,7 +324,7 @@ mod tests {
         }
     }
 
-    /// The lines an owner sets and those nothing enforces are apart, each named once.
+    /// The lines an owner sets and those no owner sets yet are apart, each named once.
     ///
     /// Scenario: each line of [`UNENFORCED_LINES`] and of [`LINES`], by its name.
     ///

@@ -12,7 +12,7 @@ The server was not reached in time, or refused the user or the password, or the 
 
 ## What to do
 
-Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.
+Where `cause` says only that the store was unreachable, did not answer or was busy, run the command again once. Else do what `cause` says, or change what it names in the settings, or ask whoever runs the database.
 
 ## Details
 

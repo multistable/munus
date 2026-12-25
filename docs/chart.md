@@ -13,7 +13,7 @@ From the tree, the chart's version is `0.0.0`: the program's version has one hom
 | Value | What it says |
 |---|---|
 | `image.repository`, `image.digest` | The image, `<registry>/<path>` and `sha256:<64 hex>`. Both are required, and no value takes a tag: a tag can be pushed over, a digest cannot. |
-| `replicas` | `1`, the one value taken: a second server waits on the anchor's lock, which one volume holds. |
+| `replicas` | `1`, the one value taken: the chart mounts the volume on one pod, and `Recreate` stops the old pod before the next starts. |
 | `space`, `owner` | The one space served, and its owner, a principal an issuer's token names, `<prefix>:<sub>`. |
 | `listen.port`, `listen.drain` | The port the server and its Service listen on, and the seconds a stopped server serves on with `/readyz` failing. |
 | `a2a.publicUrl`, `.port`, `.callers`, `.root`, `.publicCards` | [A2A](a2a.md), on a port of its own: the address clients call, the port, the address `<role>/<key>` each principal acts as, the one whose card the host's root gives, and whether anyone reads a card. With no `publicUrl`, the default, none is served, no port is opened for it, and no caller, root or public card is taken. |

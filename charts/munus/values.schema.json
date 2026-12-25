@@ -25,7 +25,7 @@
       }
     },
     "replicas": {
-      "description": "One: a second server waits on the anchor's lock, which one volume holds.",
+      "description": "One: the chart mounts the volume on one pod.",
       "type": "integer",
       "const": 1
     },

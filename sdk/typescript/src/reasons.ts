@@ -270,7 +270,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   not_holder: {
     code: "refused",
     message: "The principal does not hold the seat, the hold or the task that the act needs, or may not act as `owner`.",
-    fix: "Read the seat the act was made as, as that seat. If the read shows nothing and the seat is yours, take it once, then make the act again. Otherwise, or if made as `owner`, give the act up.",
+    fix: "Read the seat the act was made as, as that seat: if it shows nothing and is yours, take it once and act again; else, or as `owner`, give up. Read a space's health or `/metrics` as its owner.",
     details: [],
     also: [],
     answers: "caller",
@@ -334,7 +334,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   unknown_route: {
     code: "not_found",
     message: "No route of the API has this path.",
-    fix: "Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads` or `waits`; or `/livez` or `/readyz`.",
+    fix: "Call a route of the API's version 1: `/v1/spaces/<space>/` then `acts`, `signals`, `reads`, `waits` or `health`; or `/metrics`, `/livez` or `/readyz`.",
     details: ["path"],
     also: [],
     answers: "caller",
@@ -606,7 +606,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   database_refused: {
     code: "generic",
     message: "The store's database refuses what the start, the migration, the backup or the restore needs of it, or holds what the store does not take.",
-    fix: "Change what `cause` names: the address, user, password or schema the settings give; else ask whoever runs the database to grant the right, make the schema or set the server.",
+    fix: "Where `cause` says only that the store was unreachable, did not answer or was busy, run the command again once. Else do what `cause` says, or change what it names in the settings, or ask whoever runs the database.",
     details: ["cause"],
     also: [],
     answers: "operator",
