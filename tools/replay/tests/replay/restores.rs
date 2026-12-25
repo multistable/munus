@@ -31,7 +31,10 @@ const EARLY: [(&str, &str, &str); 3] = [
 ];
 
 /// Returns the name of every vector of the kit that holds a restore step, in the order of their
-/// names.
+/// names. A vector is read as one only where its text could hold a restore step: where it holds
+/// the string `"restore"`, or an escape `\u`, the only way JSON writes that string otherwise; so
+/// that the search reads each of the kit's files, but parses only these, and does not grow by a
+/// parse with each vector of the kit.
 fn restoring() -> Vec<String> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors");
     let mut names: Vec<String> = std::fs::read_dir(&folder)
@@ -43,7 +46,8 @@ fn restoring() -> Vec<String> {
         })
         .filter(|path| {
             let text = std::fs::read_to_string(path).unwrap();
-            form::read(&text).is_ok_and(|read| restore_of(&read).is_some())
+            (text.contains(r#""restore""#) || text.contains(r"\u"))
+                && form::read(&text).is_ok_and(|read| restore_of(&read).is_some())
         })
         .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
         .collect();
