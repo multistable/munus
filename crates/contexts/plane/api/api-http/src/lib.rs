@@ -39,7 +39,8 @@
 //! issuer's, a token that fails a check `token_refused`, 401, naming the check, and one whose
 //! issuer's keys cannot be read `keys_unavailable`, 503. Then its route, its method, its principal,
 //! the one the seam names, and its space, but for the held clock's, which is no one's act; a
-//! principal stated wrong in development is refused `malformed` there; then its body, read within the [`Bounds`]. A
+//! principal stated wrong in development is refused `malformed` there; then its body, read within the [`Bounds`], a
+//! field of it that its route's shape does not have refused `malformed`, by its name. A
 //! call answered before its body is read has its body read off first, to twice the bound, so that
 //! its caller reads the answer and not a reset. Waits hold at most `Bounds::waits` of the
 //! connections, so that the rest stay for the calls answered at once; a wait past that share is
@@ -58,6 +59,7 @@ mod bounds;
 mod call;
 mod caller;
 mod clock;
+mod known;
 mod metrics;
 mod refused;
 mod route;

@@ -20,6 +20,7 @@ use crate::answer::Mode;
 use crate::bounds::Bounds;
 use crate::call::{Serving, Stated};
 use crate::clock::Clock;
+use crate::known::Known;
 
 /// The HTTP API of munus as one value: what its host gives it, the listener it accepts on, the
 /// machine it asks, the identity seam's adapter it lets a call in by, the mode every answer states
@@ -78,13 +79,14 @@ impl std::error::Error for Unserved {}
 impl<M> Serving<M> {
     /// Returns what every connection of a server over `machine` shares, letting a call in by
     /// `identity`, stating `mode` and reading `clock`: the bounds [`Bounds::STANDARD`], and the
-    /// waits held to their share of them.
+    /// waits held to their share of them; and the fields of a body, read from the published schemas.
     fn new(machine: Arc<M>, identity: Arc<dyn Identity>, mode: Mode, clock: Clock) -> Self {
         Self {
             machine,
             identity,
             mode,
             clock,
+            known: Known::published(),
             bounds: Bounds::STANDARD,
             waits: Held::new(Bounds::STANDARD.waits),
             told: None,

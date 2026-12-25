@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A body that holds a field the server does not know is refused, whatever its route and however
+//! deep the field, and the machine is not asked it; what is free, and a member that a later version
+//! added, is not looked into, and goes to the machine as it came.
+
+use std::sync::Arc;
+
+use munus_api_http::{Clock, HeldClock};
+use wire::{Open, Reason};
+
+use crate::routes::{a_seat, answering};
+use crate::served::{Answer, QUICK, Served};
+
+/// The time the server's clock is held at.
+const HELD_AT: u64 = 100;
+
+/// The path of each route of the space.
+const ACTS: &str = "/v1/spaces/dev/acts";
+const SIGNALS: &str = "/v1/spaces/dev/signals";
+const READS: &str = "/v1/spaces/dev/reads";
+const WAITS: &str = "/v1/spaces/dev/waits?seconds=0";
+
+/// A server over a machine that answers every call, and the clock it holds at [`HELD_AT`].
+fn served() -> (Served, Arc<HeldClock>) {
+    let clock = Arc::new(HeldClock::new(HELD_AT, || ()));
+    let on = Clock::Held(Arc::clone(&clock));
+    (Served::clocked(answering(a_seat()), QUICK, on), clock)
+}
+
+/// The reason of `answer`'s problem, and what the reader said.
+fn refused(answer: &Answer) -> (Open<Reason>, String) {
+    let problem = answer.problem();
+    let said = problem.refusal().details()["said"].as_str().unwrap();
+    (problem.refusal().reason().clone(), said.to_owned())
+}
+
+/// Every line of the wire's that a later version wrote is refused, naming the field it added.
+///
+/// Scenario: a server on a held clock, over a machine that answers every call. Ana posts, each to
+/// its route, the eight lines of the wire's `newer.json` of an act, a signal, a read and a move of
+/// the clock, each of which holds a field that this version does not know: two acts, a pull, a
+/// cursor, a door, a card, a read and a move.
+///
+/// Expected behavior:
+/// - each is answered 400 `malformed`, whose `said` begins by naming the field;
+/// - the machine is asked nothing, and the clock is not moved.
+#[test]
+fn every_line_a_later_version_wrote_is_refused_naming_the_field_it_added() {
+    let (served, clock) = served();
+    let lines = [
+        (
+            ACTS,
+            r#"{"id":"a1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",["deadline","1209600"]],"content":"A quote, please.","note":"a later field"}"#,
+            "note",
+        ),
+        (
+            ACTS,
+            r#"{"id":"a1","act":"attend","as":{"seat":"agent/bo"},"declared":[],"expires":"86400"}"#,
+            "expires",
+        ),
+        (
+            SIGNALS,
+            r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t1"],"limit":"3"}}"#,
+            "limit",
+        ),
+        (
+            SIGNALS,
+            r#"{"cursor":{"as":{"seat":"agent/bo"},"task":"t1","through":"12"}}"#,
+            "through",
+        ),
+        (
+            SIGNALS,
+            r#"{"door":{"registration":"r1","url":"http://door.example/bell","push":true}}"#,
+            "push",
+        ),
+        (
+            SIGNALS,
+            r#"{"card":{"registration":"r1","name":"Sums","price":"free","skills":[{"id":"sums","summary":"Adds.","level":3}]}}"#,
+            "price",
+        ),
+        (
+            READS,
+            r#"{"as":{"seat":"agent/bo"},"of":{"task":"t1"},"grade":"envelope"}"#,
+            "grade",
+        ),
+        (
+            "/v1/clock",
+            r#"{"to":"120","why":"a later version's"}"#,
+            "why",
+        ),
+    ];
+
+    let answers = lines.map(|(path, body, _)| served.call("POST", path, body).send());
+
+    assert_eq!(answers.each_ref().map(|answer| answer.status), [400; 8]);
+    for ((_, body, field), answer) in lines.iter().zip(&answers) {
+        let (reason, said) = refused(answer);
+        assert_eq!(reason, Open::Known(Reason::Malformed), "{body}");
+        assert!(
+            said.starts_with(&format!("unknown field `{field}`")),
+            "{body}: {said}"
+        );
+    }
+    assert_eq!(served.machine.asked(), []);
+    assert_eq!(clock.now(), HELD_AT);
+}
+
+/// A field that is not known is refused however deep it stands, on a wait too, and by its name
+/// alone, whatever its value; and a body that is not the shape is refused in the reader's words.
+///
+/// Scenario: a server over a machine that answers every call. Ana posts: an act whose `under`
+/// holds `note`; a card whose second skill holds `level`; a wait's read that holds `grade`; an act
+/// that holds `note`, a number past what a float holds; and an act that says nothing of what it is
+/// made as and holds `note` as well.
+///
+/// Expected behavior:
+/// - each is answered 400 `malformed`: the first four name the field that is not known, and the
+///   last says that `as` is missing;
+/// - the machine is asked nothing.
+#[test]
+fn a_field_not_known_is_refused_however_deep_and_whatever_its_value() {
+    let (served, _) = served();
+    let bodies = [
+        (
+            ACTS,
+            r#"{"id":"a1","act":"attend","as":{"seat":"agent/bo"},"declared":["u1"],"under":{"hold":"r1","note":"mine"}}"#,
+            "unknown field `note`",
+        ),
+        (
+            SIGNALS,
+            r#"{"card":{"registration":"r1","skills":[{"id":"sums","summary":"Adds."},{"id":"proofs","summary":"Checks.","level":3}]}}"#,
+            "unknown field `level`",
+        ),
+        (
+            WAITS,
+            r#"{"as":{"seat":"agent/bo"},"of":{"task":"t1"},"grade":"envelope"}"#,
+            "unknown field `grade`",
+        ),
+        (
+            ACTS,
+            r#"{"note":1e999,"id":"a1","act":"attend","as":{"seat":"agent/bo"},"declared":["u1"]}"#,
+            "unknown field `note`",
+        ),
+        (
+            ACTS,
+            r#"{"id":"a1","act":"attend","declared":["u1"],"note":"mine"}"#,
+            "missing field `as`",
+        ),
+    ];
+
+    for (path, body, words) in bodies {
+        let (reason, said) = refused(&served.call("POST", path, body).send());
+        assert_eq!(reason, Open::Known(Reason::Malformed), "{body}");
+        assert!(said.starts_with(words), "{body}: {said}");
+    }
+    assert_eq!(served.machine.asked(), []);
+}
+
+/// What an act declares and its content are their author's own, and a member that a later version
+/// added is the machine's to answer: neither is looked into, and each is asked of the machine as
+/// it came.
+///
+/// Scenario: a server over a machine that answers every call. Ana posts: a send whose `declared`
+/// and content hold objects of keys of her own, a skill's fields and an act's among them; an act of
+/// a word this version does not know; an act in a capacity of a key it does not know; a signal, and
+/// a read and a wait of a thing, of a key it does not know, each with an object under it; and a
+/// rule made as the owner.
+///
+/// Expected behavior:
+/// - each is answered 200;
+/// - the machine is asked each, as its body wrote it.
+#[test]
+fn what_is_free_and_what_a_later_version_added_goes_to_the_machine_as_it_came() {
+    let (served, _) = served();
+    let bodies = [
+        (
+            ACTS,
+            r#"{"id":"a1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy",{"note":{"level":1}}],"content":{"note":"mine","under":{"level":[{"x":1}]}}}"#,
+        ),
+        (
+            ACTS,
+            r#"{"id":"a2","act":"a_later_act","as":{"seat":"agent/bo"},"declared":[],"content":null}"#,
+        ),
+        (
+            ACTS,
+            r#"{"id":"a3","act":"take","as":{"seat":"agent/bo"},"capacity":{"delegation":{"from":"agent/ana"}},"declared":["lock/r"]}"#,
+        ),
+        (
+            SIGNALS,
+            r#"{"heartbeat":{"as":{"seat":"agent/bo"},"hold":"r1","incarnation":"2"}}"#,
+        ),
+        (
+            READS,
+            r#"{"as":{"seat":"agent/bo"},"of":{"budget":{"task":"t1","meter":"money"}}}"#,
+        ),
+        (
+            WAITS,
+            r#"{"as":{"seat":"agent/bo"},"of":{"budget":{"task":"t1","meter":"money"}}}"#,
+        ),
+        (
+            ACTS,
+            r#"{"id":"o1","act":"rule","as":"owner","declared":["agent"]}"#,
+        ),
+    ];
+
+    let statuses = bodies.map(|(path, body)| served.call("POST", path, body).send().status);
+
+    assert_eq!(statuses, [200; 7]);
+    let asked = served.machine.asked().into_iter().map(|asked| asked.value);
+    let came = bodies.map(|(path, body)| match path {
+        WAITS => format!("{body} for 0"),
+        _ => body.to_owned(),
+    });
+    assert_eq!(asked.collect::<Vec<_>>(), came);
+}
+
+/// A field given as `false` or as an empty list, which the wire leaves out where it writes a shape,
+/// is a field all the same, and is taken.
+///
+/// Scenario: a server over a machine that answers every call. Ana posts the wire's lines that say
+/// what a writer leaves out: a send whose `wake` is `false`; cards whose `repeat_safe`,
+/// `shared_state`, `wakeable` or `arrivals_wake` is `false`, or whose `skills`, `accepts` or
+/// `gives` is empty; and cards of one skill whose `tags` or `examples` are empty.
+///
+/// Expected behavior:
+/// - each is answered 200, and the machine is asked each.
+#[test]
+fn a_field_given_as_false_or_as_an_empty_list_is_taken() {
+    let (served, _) = served();
+    let no_wake = r#"{"id":"a1","act":"send","as":{"seat":"agent/bo"},"declared":["agent/cy"],"content":"Hello.","wake":false}"#;
+    let said = [
+        r#""repeat_safe":false"#,
+        r#""shared_state":false"#,
+        r#""wakeable":false"#,
+        r#""arrivals_wake":false"#,
+        r#""skills":[]"#,
+        r#""accepts":[]"#,
+        r#""gives":[]"#,
+        r#""skills":[{"id":"sums","summary":"Adds.","tags":[]}]"#,
+        r#""skills":[{"id":"sums","summary":"Adds.","examples":[]}]"#,
+    ];
+    let cards = said.map(|said| format!(r#"{{"card":{{"registration":"r1",{said}}}}}"#));
+
+    let sent = served.call("POST", ACTS, no_wake).send();
+    let carded = cards.map(|card| served.call("POST", SIGNALS, &card).send().status);
+
+    assert_eq!((sent.status, carded), (200, [200; 9]));
+    assert_eq!(served.machine.asked().len(), 10);
+}
