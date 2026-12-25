@@ -11,9 +11,9 @@
 //! development's over its token or the OIDC adapter over its issuers ([`identity`]); the door's
 //! adapter over HTTP that rings each bell a pass leaves, under the policy and with the token the
 //! start's settings name; and `api-http` in the start's mode, at its address and port, and beside it
-//! `api-a2a` at a port of its own where the start serves A2A ([`a2a`]), on a
-//! runtime of tokio's on several threads, until `SIGINT` or `SIGTERM`, which stops both. On the system's clock, a
-//! data directory that keeps a time ahead of it is refused ([`clock::ahead`]).
+//! `api-a2a` at a port of its own where the start serves A2A ([`a2a`]), on tokio's runtime of
+//! several threads, until `SIGINT`, `SIGTERM` or its store found put back, which stops both. On the
+//! system's clock, a data directory that keeps a time ahead of it is refused ([`clock::ahead`]).
 //!
 //! [`Composed`]'s start makes all of it and listens before it returns, so `server.ready`, which
 //! the command tree writes once it returns, says a port that is listened on. Every rule it meets
