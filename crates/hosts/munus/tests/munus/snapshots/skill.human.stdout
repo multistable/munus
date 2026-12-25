@@ -90,9 +90,9 @@ Run it from the top whenever you start, and again after each act.
 |---|---|---|
 | a check's `acts` | `operator` | you |
 | a check's `acts` | `registrant`, with `seat` | whoever runs the runtime registered at `seat`: tell them the check's `message` and what the log's lines say |
-| a refusal's `answers` | `caller` | whoever made the call: if you did, follow its `fix` |
+| a refusal's `answers` | `caller` | whoever made the call: if you did, follow its `fix`. A refusal `not_holder` of an act you made as `owner` says your credential is not the owner's |
 | a refusal's `answers` | `operator` | you, by a change to the installation |
-| a refusal's `answers` | `owner` | the space's owner, which is you where your credential is the owner's; for a role, its declarer may clear it too, where the `fix` says so. A refusal `not_holder` of an act you made as `owner` says your credential is not the owner's |
+| a refusal's `answers` | `owner` | the space's owner, which is you where your credential is the owner's; for a role, its declarer may clear it too, where the `fix` says so |
 
 Act where the move is yours; where it is another's, tell them, and go on
 with the rest of the loop.
@@ -179,4 +179,53 @@ aside at `<seat>`"; or the log has a line `act.landed` whose `act` is
    again; `not_holder`, the credential is not the owner's.
 5. **Done** when `set_aside` is `ok`; the check names the first task and how
    many are set aside.
+
+## The courier falling behind
+
+**Starting point:** the check `courier` failed, "The courier is <n> s
+behind."; or the alert `MunusCourierBehind` fired; or a task past its
+deadline has not ended; or `munus doctor` is refused `unavailable` again
+and again.
+
+1. The loop's first step. `courier` fails once the oldest of what the
+   courier owes fell due more than 60 seconds before the read. Where the
+   store is busy, `munus doctor` is itself refused `unavailable`,
+   `answers` `operator`: a refusal that lasts is the same move.
+2. The log's lines `courier.failed` say why its passes failed: with
+   `kind` `store`, the `note` says the store or the anchor could not be
+   reached, did not answer, or was busy. A line `courier.held` (level
+   `error`) says a reaction the program does not build yet stays due:
+   that move is a later release of munus
+   (`munus describe event courier.held`).
+3. **Your move**, as the check's `fix` says: the server is short of time,
+   or its store is slow: give it more processor time, or a faster store.
+4. Nothing is done again by hand: once the courier is through, it does
+   what fell due, and a task past its deadline ends `expired`. **Done**
+   when `courier` is `ok`.
+
+## A task that waits past half its deadline, or never ends
+
+**Starting point:** the check `waiting` failed, "Task <task> has waited
+<n> s at <seat>, past half its deadline."; or the alert
+`MunusWaitingPastHalf` fired; or a task does not end.
+
+1. The loop's first step. `waiting` judges one task alone: the task that
+   has waited longest at its seat, unattended. Unattended is that no turn
+   has shown it and run to its end, and that its seat has not taken it
+   on, which at an agent's seat a message or a report about it does, and
+   a take alone does not. The check fails once that task has waited past
+   half the time from its opening to its deadline, so a younger task past
+   half its own does not fail it.
+2. Where its seat has a door, the check `doors` says whether it answers:
+   a door that does not answer is that recipe's. Else tell whoever runs
+   the runtime at its seat that the task waits: a task its seat has taken
+   is no longer waiting, until it is given back. Its sender alone can
+   cancel it, from its own session, with `munus cancel <task>`.
+3. Every task ends, taken or not: as `expired` (`task.ended`'s `ending`)
+   at its deadline at the latest. The deadline is its sender's, or
+   fourteen days from its opening where the sender gave none, and a
+   question its seat asked moves it later by as long as the question
+   stayed open, by the task's own length at most. A task that has not
+   ended by then is the courier's: the recipe above.
+4. **Done** when `waiting` is `ok`.
 next: none
