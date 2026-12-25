@@ -11,7 +11,7 @@ use munus_cli::{Call, Plane, Unanswered};
 
 mod health;
 
-use health::{health_of, unavailable};
+use health::{health_of, renamed, unavailable};
 use serde_json::Value;
 use wire::{
     Act, CardKept, CursorKept, FactKind, HeadSeen, Health, MessageSeen, Natural, Position,
@@ -345,8 +345,8 @@ pub struct Shared(pub Arc<Answering>);
 impl Plane for Shared {
     /// Answers that the server is ready, but of the spaces `unready`, whose store does not
     /// answer, and `unanchored`, whose anchor does not; refuses the space `renamed`
-    /// `foreign_host`, as a development server reached by another name does; and gives the space
-    /// `silent` no whole answer, as a server that holds the port and does not answer gives.
+    /// `foreign_host` ([`renamed`]); and gives the space `silent` no whole answer, as a server
+    /// that holds the port and does not answer gives.
     fn ready(&self, call: &Call<'_>) -> Result<(), Unanswered> {
         let space = call.space.as_str();
         self.0.called(&call.server.to_string(), "ready", || ())?;
@@ -356,13 +356,7 @@ impl Plane for Shared {
         if space == "silent" {
             return Err(Unanswered::Unsure);
         }
-        if space == "renamed" {
-            return Err(Unanswered::Refused {
-                refusal: Box::new(wire::Refusal::foreign_host()),
-                kept: false,
-            });
-        }
-        Ok(())
+        renamed(call)
     }
 
     /// Answers a space's health as [`health_of`] shows it; but refuses the space `unready`
@@ -384,6 +378,7 @@ impl Plane for Shared {
     }
 
     fn act(&self, call: &Call<'_>, act: &Act) -> Result<Receipt, Unanswered> {
+        renamed(call)?;
         self.0.heard(format!("act {}", word(act)));
         self.0
             .given
@@ -440,6 +435,7 @@ impl Plane for Shared {
     }
 
     fn read(&self, call: &Call<'_>, read: &Read) -> Result<Seen, Unanswered> {
+        renamed(call)?;
         let line = serde_json::to_string(read).unwrap_or_default();
         self.0
             .called(&call.server.to_string(), &line, || match &read.of {
@@ -466,6 +462,7 @@ impl Plane for Shared {
         read: &Read,
         (_, until): (u16, Until),
     ) -> Result<Waited, Unanswered> {
+        renamed(call)?;
         let line = serde_json::to_string(read).unwrap_or_default();
         let line = if until == Until::Asked {
             format!("{line} until asked")

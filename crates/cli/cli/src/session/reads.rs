@@ -186,7 +186,7 @@ fn wait() -> Result<Command, Error> {
             (Reason::InvalidUsage, "munus wait task-1 task-2"),
             (Reason::UnknownOption, "munus wait task-1 --text ready"),
         ],
-        &[Reason::Busy, Reason::NothingToWaitOn],
+        &[Reason::Busy, Reason::Malformed, Reason::NothingToWaitOn],
         (super::again::id_word, run_wait),
     )
 }
