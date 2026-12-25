@@ -11,8 +11,9 @@
 //! is 86,399,999,913,600 seconds. A share is a part of a whole, the whole never 0 and the part
 //! never more than it, which a pattern cannot say: [`LineForm::pattern`] holds the rest.
 //!
-//! The lines that no admission reads, those by the clock and the spend on wakes, are named apart
-//! ([`UNENFORCED_LINES`]): §6.7 names them, and nothing enforces another value of them yet.
+//! The lines that no owner sets yet are named apart ([`UNENFORCED_LINES`]): `showings` and
+//! `releases`, which stand at 3 and 12, and those by the clock and the spend on wakes, which
+//! nothing enforces. §6.7 names them, and a value of one is refused.
 
 /// The form of a line's value (§6.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
