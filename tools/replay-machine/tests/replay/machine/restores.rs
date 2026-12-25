@@ -34,6 +34,10 @@ const BEFORE: [&str; 4] = [
     "act send: a gate, which the machine does not rule",
 ];
 
+/// How many vectors of the kit hold a restore step, as the search finds them: a walk recorded
+/// again changes it.
+const RESTORING: usize = 23;
+
 /// Returns the vector of the kit at `path`, with the line of its restore step, where it holds one.
 /// It is read as a vector only where its text could hold a restore step: where it holds the
 /// string `"restore"`, or an escape `\u`, the only way JSON writes that string otherwise; so that
@@ -59,7 +63,7 @@ fn restoring(path: &Path) -> Option<(form::Vector, usize, u64)> {
 /// through the machine's driver.
 ///
 /// Expected behavior:
-/// - there are such vectors;
+/// - there are [`RESTORING`] such vectors;
 /// - none fails;
 /// - the vectors that reach their restore step are those [`REACHED`] names, each stopped at a read
 ///   asked again after it or later, or passing;
@@ -106,6 +110,7 @@ fn each_vector_of_a_restore_comes_through_the_machine_to_what_it_should() {
     }
 
     assert_ne!(found, 0, "no vector of the kit holds a restore step");
+    assert_eq!(found, RESTORING);
     assert_eq!(wrong, Vec::<String>::new());
     assert_eq!(reached, REACHED);
 }
