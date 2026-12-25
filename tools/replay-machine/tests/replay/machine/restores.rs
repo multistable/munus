@@ -35,8 +35,14 @@ const BEFORE: [&str; 4] = [
 ];
 
 /// Returns the vector of the kit at `path`, with the line of its restore step, where it holds one.
+/// It is read as a vector only where its text could hold a restore step: where it holds the
+/// string `"restore"`, or an escape `\u`, the only way JSON writes that string otherwise; so that
+/// the search parses only these, and does not grow by a parse with each vector of the kit.
 fn restoring(path: &Path) -> Option<(form::Vector, usize, u64)> {
     let text = std::fs::read_to_string(path).ok()?;
+    if !text.contains(r#""restore""#) && !text.contains(r"\u") {
+        return None;
+    }
     let read = form::read(&text).ok()?;
     let (line, number) = (read.steps.iter())
         .find(|step| step.input.get("do").and_then(|done| done.as_str()) == Some("restore"))
