@@ -35,9 +35,10 @@ mod repeats;
 mod restore;
 mod seam;
 
-use std::future::poll_fn;
+use std::future::{Future, poll_fn};
 use std::io::{self, ErrorKind};
 use std::net::SocketAddrV4;
+use std::pin::pin;
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
@@ -58,7 +59,7 @@ use store::Anchor;
 use tokio::net::TcpListener;
 use tokio::runtime::Runtime;
 use tokio::signal::unix::{Signal, SignalKind, signal};
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 
 use self::clock::Hands;
 use self::kept::{Absent, Locked, Place, SystemDisk};
@@ -214,8 +215,9 @@ struct Listening<S: Kept, A: Anchor + Send + Sync + 'static> {
     port: u16,
     /// What serves A2A beside it, with the port its own listener holds, where the start does.
     edge: Option<(api_a2a::Server<Machine<S, A>>, u16)>,
-    /// The signals that stop it, `SIGINT` at once and `SIGTERM` after a drain.
-    signals: (Signal, Signal),
+    /// What stops it: `SIGINT` at once, and `SIGTERM` or the machine's word of its store put back
+    /// under it after a drain.
+    signals: (Signal, Signal, Arc<Notify>),
     /// How long a drain serves on, its readiness failing, before it accepts no more.
     drain: Duration,
     /// The failures told to the log, whose counts are written at the stop.
@@ -251,7 +253,11 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         .chartering(chartering)
         .limiting((start.charter().lines().into_iter()).map(Name).collect());
     let (charted, present) = made(&runtime, start, &machine, held.as_deref())?;
+    let moved = Arc::new(Notify::new());
+    let told = Arc::clone(&moved);
     let machine = machine.refusing(landed::refusals(Arc::clone(&log), start.space()));
+    // `notify_one`, whose permit keeps a tell made before the host waits; `notify_waiters` loses it.
+    let machine = machine.telling_put_back(move || told.notify_one());
     drop(lock);
     let (listener, port) = listened(&runtime, start.address(), bind, Unstarted::Taken)?;
     let beside = match start.a2a() {
@@ -310,7 +316,7 @@ fn listening<S: Kept, A: Anchor + Send + Sync + 'static>(
         server,
         port,
         edge,
-        signals,
+        signals: (signals.0, signals.1, moved),
         drain: start.drain(),
         repeats,
         landed,
@@ -415,7 +421,7 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
             runtime,
             server,
             edge,
-            signals: (mut interrupt, mut terminate),
+            signals: (mut interrupt, mut terminate, put_back),
             drain,
             repeats,
             landed,
@@ -423,11 +429,11 @@ impl<S: Kept, A: Anchor + Send + Sync + 'static> Serving for Listening<S, A> {
         } = *self;
         let mut why = None;
         let asked = async {
-            let stopped = stopped(&mut interrupt, &mut terminate).await;
+            let stopped = stopped(&mut interrupt, &mut terminate, &put_back).await;
             why = Some(stopped);
             match stopped {
                 Why::Interrupted => Stop::Now,
-                Why::Terminated => Stop::Draining(drain),
+                Why::Terminated | Why::StoreMoved => Stop::Draining(drain),
             }
         };
         let (stop, told) = watch::channel(None);
@@ -472,13 +478,17 @@ fn listened(
     Ok((listener, port))
 }
 
-/// Returns once `interrupt` or `terminate` is received, saying which.
-async fn stopped(interrupt: &mut Signal, terminate: &mut Signal) -> Why {
+/// Returns once `interrupt` or `terminate` is received, or the machine tells `put_back` it found
+/// its store put back, saying which: told once or many times, it is told.
+async fn stopped(interrupt: &mut Signal, terminate: &mut Signal, put_back: &Notify) -> Why {
+    let mut moved = pin!(put_back.notified());
     poll_fn(|context| {
         if interrupt.poll_recv(context).is_ready() {
             Poll::Ready(Why::Interrupted)
         } else if terminate.poll_recv(context).is_ready() {
             Poll::Ready(Why::Terminated)
+        } else if moved.as_mut().poll(context).is_ready() {
+            Poll::Ready(Why::StoreMoved)
         } else {
             Poll::Pending
         }

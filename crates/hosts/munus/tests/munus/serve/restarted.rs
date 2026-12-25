@@ -9,12 +9,15 @@
 //! store's port, which the next start records (`restored`); a start that records a restore,
 //! which says so once in its log, before its charter's lines, on either store (`recorded`); and a store with no anchor, or beside
 //! one that lacks its space, backed up and put back by `munus restore`, then served, and the
-//! same of a store on Postgres (`recovered`); and a restore beside a lock another holds, refused at once (`locked`).
+//! same of a store on Postgres (`recovered`); and a restore beside a lock another holds, refused at once (`locked`);
+//! and a store put back under a serving server, which ends itself, and is served again once
+//! started (`moved`).
 
 mod ahead;
 pub mod asked;
 mod backed;
 mod locked;
+mod moved;
 mod older;
 pub mod planned;
 mod put_back;

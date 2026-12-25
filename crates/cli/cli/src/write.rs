@@ -41,7 +41,7 @@ pub use self::log::Log;
 use crate::answer::{helped, retried};
 use crate::command::Composition;
 use crate::render::render;
-use crate::serve::{self, Event, Logs, Ready, Server};
+use crate::serve::{self, Event, Logs, Ready, Server, Why};
 use crate::session::front::{Front, Fronting};
 use crate::shell::PROGRAM;
 use crate::{
@@ -204,9 +204,10 @@ fn faulted(
 /// Answers `words` as [`run`] does, but serves a start of `serve` through `server`, its log
 /// written to `out` with its colour: `server.ready` once the server listens, with the port its
 /// listener holds, then what its start told and `issuer.unchecked` for each issuer it trusts named
-/// with no `org`, then what the server tells, then `server.stopped` after a signal. Returns
-/// `0` once it stopped and its log is written, and `1`, with no note, where the log's stream took
-/// nothing for its bound after the stop; a start that does not come to listen is answered with
+/// with no `org`, then what the server tells, then `server.stopped` after a signal or a store put
+/// back under it. Returns `0` once a signal stopped it and its log is written, `1` once it ended
+/// itself on a store put back, and `1`, with no note, where the log's stream took nothing for its
+/// bound after the stop; a start that does not come to listen is answered with
 /// its fault's refusal, as [`run`] answers a fault.
 fn served(
     tree: Result<&Tree, Error>,
@@ -243,12 +244,13 @@ fn served(
         .try_for_each(|prefix| log.event(&Event::IssuerUnchecked(prefix.to_owned())))
         .and_then(|()| log.event(&ready))
         .and_then(|()| serving.serve())
-        .and_then(|why| log.event(&Event::Stopped(why)));
+        .and_then(|why| log.event(&Event::Stopped(why)).map(|()| why));
     match stopped {
-        Ok(()) => ExitClass::Success.number(),
-        // Nobody read the log for a second: a note to standard error, which may be the same
-        // stream, could wait on it as long, so the status alone says the log was cut.
-        Err(Error::Unread) => ExitClass::Generic.number(),
+        Ok(Why::Interrupted | Why::Terminated) => ExitClass::Success.number(),
+        // It ended itself on a store put back, for whatever runs it to start it again; or nobody
+        // read the log for a second: a note to standard error, which may be the same stream,
+        // could wait on it as long, so the status alone says the log was cut.
+        Ok(Why::StoreMoved) | Err(Error::Unread) => ExitClass::Generic.number(),
         Err(fault) => {
             note(streams, &fault);
             ExitClass::Generic.number()
@@ -371,7 +373,7 @@ fn refused(
 /// answer to standard output and standard error, and returns the exit status
 /// that [`run`] gives; but serves a start of `serve` through `server`, the
 /// program's composition, writing the server's [`Log`] to standard output in
-/// its place, and returns `0` once a signal stopped it; and fronts a start of `front` through
+/// its place, and returns `0` once a signal stopped it and `1` once it ended itself; and fronts a start of `front` through
 /// `front`, the program's connector, writing its log in the same way.
 ///
 /// A word that is not UTF-8 is read with each byte it cannot spell replaced.

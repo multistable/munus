@@ -231,12 +231,10 @@ impl From<&Failed> for Refused {
     /// Returns what the edge answers a call the machine took to no answer: no word of a fault.
     fn from(failed: &Failed) -> Self {
         match failed {
-            Failed::NotBuilt(stop)
-            | Failed::PutBack(stop)
-            | Failed::Refuses(Refuses { words: stop, .. }) => {
+            Failed::NotBuilt(stop) | Failed::Refuses(Refuses { words: stop, .. }) => {
                 Self::Munus(Reason::NotBuilt, Some(stop.clone()))
             }
-            Failed::Unsure(_) => Self::Munus(Reason::Unavailable, None),
+            Failed::PutBack(_) | Failed::Unsure(_) => Self::Munus(Reason::Unavailable, None),
             Failed::Store(error) => match error.code() {
                 "unavailable" => Self::Munus(Reason::Unavailable, None),
                 "not_built" => Self::Munus(Reason::NotBuilt, Some(error.to_string())),

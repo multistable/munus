@@ -9,7 +9,7 @@ result:
         description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting, a name an output holds or a skill.
       -
         path: serve
-        description: Serves one space until `SIGINT` or `SIGTERM`, on `127.0.0.1` in development, its settings from `--config`, `MUNUS_*` and the line; `--data` keeps what it serves.
+        description: Serves one space until `SIGINT`, `SIGTERM` or a restore, on `127.0.0.1` in development, its settings from `--config`, `MUNUS_*` and the line; `--data` keeps the space.
       -
         path: config check
         description: Checks a server's settings as `munus serve` reads and checks them, with no server: passed, or refused as `serve` would refuse them.

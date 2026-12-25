@@ -191,6 +191,20 @@ impl World {
         kept
     }
 
+    /// The same world, its machine telling `tell` where a call finds the store put back under it.
+    pub fn telling_put_back(
+        mut self,
+        tell: impl Fn() + std::marker::Send + Sync + 'static,
+    ) -> Self {
+        self.machine = self.machine.telling_put_back(tell);
+        self
+    }
+
+    /// Raises the anchor as `advance` says, as a restore's apply does before it puts a copy back.
+    pub fn advanced(&self, advance: Advance) {
+        answered(self.anchor.advance(advance)).unwrap();
+    }
+
     /// Restores `kept` through the store's port under `era`, with no start after it.
     pub fn put_back(&self, mut kept: Kept, era: u64) {
         answered(self.place.open().unwrap().restore(&mut kept, Era(era))).unwrap();

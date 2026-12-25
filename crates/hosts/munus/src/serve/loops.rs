@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The server's two loops, the space's follower and the courier's loop, each kept running: a loop
-//! that fails is told to the log, `follower.failed` or `courier.failed`, and started again
+//! that fails is told to the log, `follower.failed` or `courier.failed`, but on a store put back,
+//! which the server's `server.stopped` alone says as it ends itself, and started again
 //! after a pause that doubles at each failure, to at most [`LONGEST`]; a space's pass that fails
 //! within the courier's loop is told too, and the loop goes on; and what a pass held at a reaction
 //! not built is told as `courier.held`, a line for each such reaction. Each failure is told through
@@ -266,27 +267,31 @@ pub async fn kept<R, P>(
     }
 }
 
-/// Tells `repeats` the event `event` makes of `failed` in `space`.
+/// Tells `repeats` the event `event` makes of `failed` in `space`; of a store put back, nothing.
 pub fn told(repeats: &Repeats, space: &str, event: fn(Said) -> Event, failed: &Failed) {
-    repeats.told(event, said(space, failed));
+    if let Some(said) = said(space, failed) {
+        repeats.told(event, said);
+    }
 }
 
-/// Returns `failed`, in `space`, as an event of the log says it: its kind and its own words.
-fn said(space: &str, failed: &Failed) -> Said {
+/// Returns `failed`, in `space`, as an event of the log says it: its kind and its own words; none
+/// for a store put back, of which the server, ending itself, says `server.stopped` alone.
+fn said(space: &str, failed: &Failed) -> Option<Said> {
     let (kind, note) = match failed {
-        Failed::NotBuilt(words)
-        | Failed::PutBack(words)
-        | Failed::Refuses(Refuses { words, .. }) => (Failure::NotBuilt, words.clone()),
+        Failed::PutBack(_) => return None,
+        Failed::NotBuilt(words) | Failed::Refuses(Refuses { words, .. }) => {
+            (Failure::NotBuilt, words.clone())
+        }
         Failed::Fault(words) => (Failure::Fault, words.clone()),
         Failed::Store(error) => (Failure::Store, error.to_string()),
         Failed::Unsure(error) => (Failure::Unsure, error.to_string()),
     };
-    Said {
+    Some(Said {
         space: space.to_owned(),
         kind,
         note,
         repeated: 0,
-    }
+    })
 }
 
 #[cfg(test)]

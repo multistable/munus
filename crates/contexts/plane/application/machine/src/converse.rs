@@ -21,7 +21,7 @@ use kernel::shape::parties::{Attributes, Principal};
 use kernel::shape::rules::Clause;
 use store::{Anchor, Anchored, Beside, Era, Ledger};
 
-use crate::machine::{Case, Failed, Machine, Refuses, Unreserved};
+use crate::machine::{Case, Failed, Machine, PutBackTold, Refuses, Unreserved};
 
 /// The attributes asserted for a conversation the seam asserts nothing for: a read's, a signal's
 /// and each of the plane's own steps.
@@ -135,6 +135,8 @@ pub(crate) struct Asking<'a> {
     pub(crate) recorded: BTreeMap<Id, Vec<Vec<u8>>>,
     /// The bytes it read of each turn, cursor and heartbeat it answered.
     pub(crate) stood: Stood,
+    /// What it tells where its first read finds the store or the anchor put back.
+    pub(crate) put_back: PutBackTold,
 }
 
 /// The bytes a conversation read of each turn and each signal's last value it answered, or none
@@ -167,19 +169,21 @@ impl Asking<'_> {
     ///
     /// [`Halt::Moved`] where they are not; [`Failed::PutBack`] where the first read's era is not the
     /// anchor's, or its head is behind the anchor's generation: the store was restored, or put
-    /// back, under this machine, which serves it no more. A restart's start records a restore owed
-    /// its reaction, and refuses a store at an era before its anchor's (`Machine::restored`).
+    /// back, under this machine, which serves it no more, and which tells its host so, each time
+    /// ([`PutBackTold`]). A restart's start records a restore owed its reaction, and refuses a store
+    /// at an era before its anchor's (`Machine::restored`).
     pub(crate) fn pin(&mut self, era: Era, head: Bookmark) -> Result<(), Halt> {
         let generation = self.generation;
         match self.pinned {
             None if era != self.anchored.era
                 || generation.is_some_and(|generation| behind(head, generation)) =>
             {
+                self.put_back.tell();
                 Err(Halt::Failed(Failed::PutBack(format!(
                     "the store reads at the era {}, the space at the generation {}, and the \
                      anchor holds the era {} and the generation {}: the store was restored or put \
-                     back under this machine, which serves it no more: restart it, and its start \
-                     records a restore owed, or refuses a store at an era before the anchor's",
+                     back under this machine, which serves it no more: its next start records the \
+                     restore owed, or refuses a store at an era before the anchor's",
                     era.0,
                     head.generation.0,
                     self.anchored.era.0,
@@ -287,6 +291,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             rows: BTreeMap::new(),
             recorded: BTreeMap::new(),
             stood: Stood::default(),
+            put_back: self.put_back.clone(),
         })
     }
 
