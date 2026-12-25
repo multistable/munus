@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-kind = "added"
+kind = "fixed"
 breaks = false
-surfaces = ["munus send", "munus apply", "munus answer", "munus report", "munus refuse", "munus release", "munus cancel", "munus take", "munus redrive", "munus again", "munus pull", "munus attend", "munus cursor", "munus card", "munus read", "munus wait", "munus register", "munus front", "munus rule"]
-text = "Every command that calls a server lists `foreign_host` among its errors, as `munus doctor` did alone: a development server gives it to a call that names another host than `127.0.0.1` or `localhost`, and each command relays it as it came, in exit class 2. `munus wait` lists `malformed`, which the server gives a wait on `seat` that names what it waits for with `--until`. No command answers anything it did not answer before; `munus describe <command>` says what it already gave."
+surfaces = ["munus send", "munus apply", "munus answer", "munus report", "munus refuse", "munus release", "munus cancel", "munus take", "munus redrive", "munus again", "munus pull", "munus attend", "munus cursor", "munus card", "munus read", "munus wait", "munus register", "munus front", "munus rule", "description.v1"]
+text = "`munus describe <command>` now lists `foreign_host` for every command that calls a server, as it did for `munus doctor` alone: a development server gives it to a call that names another host than `127.0.0.1` or `localhost`, and each command relays it as it came, in exit class 2. `munus describe leaf wait` now lists `malformed`, which the server gives `munus wait seat` with `--until asked`. No command answers anything it did not answer before."

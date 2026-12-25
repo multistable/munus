@@ -2,7 +2,7 @@
 //! What a server gives a leaf's call, listed by the leaf: `foreign_host`, which a development
 //! server gives a call that names another host than `127.0.0.1` or `localhost`, by every leaf that
 //! calls a server, through the list it gets its server's reasons by; and `malformed`, which the
-//! server gives a wait on `seat` that names what it waits for, by `wait`.
+//! server gives a wait on `seat` with `--until asked`, by `wait`.
 
 use munus_cli::session::Sessions;
 use munus_cli::{SystemRandom, Tree};
@@ -97,7 +97,7 @@ fn the_owner_s_leaves_list_foreign_host() -> Result<(), Failed> {
     Ok(())
 }
 
-/// `wait` lists `malformed`, which a server gives a wait on `seat` that names what it waits for.
+/// `wait` lists `malformed`, which a server gives a wait on `seat` with `--until asked`.
 ///
 /// Scenario: the program's tree; `wait`.
 ///
@@ -116,9 +116,9 @@ fn wait_lists_malformed() -> Result<(), Failed> {
 /// An act, a read and a wait at a development server reached by another name are each refused
 /// `foreign_host`, relayed as the server gave it, by a leaf that lists it.
 ///
-/// Scenario: the session `ana` in the space `renamed`, whose plane refuses every call
-/// `foreign_host`, as a development server reached by another name than `127.0.0.1` or
-/// `localhost` does; `munus send agent/bo --text status`, `munus read task task-1` and `munus
+/// Scenario: the session `ana` in the space `renamed`, whose plane refuses an act, a read, a wait
+/// and a call of readiness `foreign_host`, as a development server reached by another name than
+/// `127.0.0.1` or `localhost` does, and lets a signal and a read of health pass; `munus send agent/bo --text status`, `munus read task task-1` and `munus
 /// wait task-1 --seconds 0`.
 ///
 /// Expected behavior:
