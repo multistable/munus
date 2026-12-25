@@ -97,9 +97,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, for a signal this version does not know, a refusal whose code the
-    /// wire's registry does not hold, and what the module says stops; a refusal not built, for a
-    /// seat not written `<role>/<key>`; and whatever [`Machine::signal`] fails with.
+    /// A [`Failed`]: not built, for a signal this version does not know, and what the module says
+    /// stops; a fault, for a refusal whose code the wire's registry does not hold; a refusal
+    /// worded `malformed`, for a seat not written `<role>/<key>`; and whatever
+    /// [`Machine::signal`] fails with.
     pub async fn heard(&self, principal: &Text, signal: &Signal) -> Result<Heard, Failed> {
         let acting = Principal(Name(principal.as_str().to_owned()));
         if let (Signal::Door(door), Some(ringing)) = (signal, &self.door.0)
@@ -245,10 +246,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             && at != seat
         {
             return Err(Halt::Failed(Failed::NotBuilt(format!(
-                "a cursor made as `{}` of a task at `{}`: a cursor is kept at the seat its task is \
-                 at, and made as that seat",
-                spelled(seat),
-                spelled(at)
+                "a cursor made as `{}` of a task kept at another seat: a cursor is kept at the seat \
+                 its task is at, and made as that seat",
+                spelled(seat)
             ))));
         }
         let heard = self.keep_decided(writing, decided).await?;
@@ -326,7 +326,7 @@ enum Hearing {
 ///
 /// # Errors
 ///
-/// Not built, for a signal this version does not know; a refusal not built, for a seat not written
+/// Not built, for a signal this version does not know; a refusal worded `malformed`, for a seat not written
 /// `<role>/<key>`.
 fn hearing(space: &Space, principal: &Text, signal: &Signal) -> Result<Hearing, Failed> {
     let credential = Credential(principal.as_str().to_owned());

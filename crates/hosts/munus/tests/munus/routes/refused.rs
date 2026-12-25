@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each refusal reaches the client as its problem, of the status its line says, and as its class:
 //! the plane's, an act not built, an act on a fact that does not exist as the reason it owes, a
-//! space not served and a token not the server's.
+//! seat not written `<role>/<key>` in a read, a wait or a signal, a space not served and a token
+//! not the server's.
 
 use client::{Class, Client};
 use wire::{Open, Problem, Reason, Refusal, Text};
@@ -142,6 +143,74 @@ fn each_act_on_a_task_that_does_not_exist_reaches_the_client_as_its_reason() {
         serde_json::to_value(&landed).unwrap()["opened"],
         serde_json::json!([{ "kind": "task", "fact": "task-1" }])
     );
+}
+
+/// A seat not written `<role>/<key>` in a read, a wait or a signal is answered 400 `malformed`,
+/// its `said` naming the field the call gives it, as an act's is.
+///
+/// Scenario: a space served over HTTP where bo registered. Bo posts, byte for byte: a read of
+/// `task-1` made as `{"seat":"bo"}`; a read of the seat `bo`; a read of the card of `bo`; a wait
+/// on `task-1` made as `{"seat":"bo"}`; a pull at `desk`; and a cursor made as `{"seat":"bo"}`.
+///
+/// Expected behavior:
+/// - each is answered 400, its body the problem `malformed` whose `said` names `as`, `of` or `at`
+///   and the text given.
+#[test]
+fn a_seat_not_written_as_one_in_a_read_a_wait_or_a_signal_is_malformed() {
+    let world = World::new("routes-unwritten", &["bo"]);
+    let cases = [
+        (
+            "reads",
+            r#"{"as":{"seat":"bo"},"of":{"task":"task-1"}}"#,
+            "`as`",
+            "bo",
+        ),
+        (
+            "reads",
+            r#"{"as":{"seat":"agent/bo"},"of":{"seat":"bo"}}"#,
+            "`of`",
+            "bo",
+        ),
+        (
+            "reads",
+            r#"{"as":{"seat":"agent/bo"},"of":{"card":"bo"}}"#,
+            "`of`",
+            "bo",
+        ),
+        (
+            "waits",
+            r#"{"as":{"seat":"bo"},"of":{"task":"task-1"}}"#,
+            "`as`",
+            "bo",
+        ),
+        (
+            "signals",
+            r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"work","tasks":[],"at":"desk"}}"#,
+            "`at`",
+            "desk",
+        ),
+        (
+            "signals",
+            r#"{"cursor":{"as":{"seat":"bo"},"task":"task-1"}}"#,
+            "`as`",
+            "bo",
+        ),
+    ];
+
+    for (route, body, at, given) in cases {
+        let answer = String::from_utf8(world.sent(&world.post("bo", route, body))).unwrap();
+        let said = format!("a seat in {at} is written `<role>/<key>`, which `{given}` is not");
+        let problem = Problem::new(Refusal::malformed(&Text::new(&said).unwrap()), 400, None);
+        let expected = serde_json::to_string(&problem.unwrap()).unwrap();
+        assert!(
+            answer.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+            "{body}: {answer}"
+        );
+        assert!(
+            answer.ends_with(&format!("\r\n\r\n{expected}")),
+            "{body}: {answer}"
+        );
+    }
 }
 
 /// A client whose token is not the server's is not let in, whatever it calls.

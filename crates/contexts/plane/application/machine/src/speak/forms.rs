@@ -155,7 +155,8 @@ fn read_words() -> String {
 /// # Errors
 ///
 /// [`Failed::Refuses`] in the case of a form, where the text is not written so, in words that say
-/// where the call gives it.
+/// where the call gives it, worded `malformed` as its case alone words it ([`Refuses::of`]), for
+/// an act, a read, a wait, a signal and a card alike.
 pub(super) fn seat(space: &Space, at: &str, text: &Text) -> Result<Seat, Failed> {
     match text.as_str().split_once('/') {
         Some((role, point)) if !role.is_empty() && !point.is_empty() => Ok(Seat {
@@ -163,13 +164,16 @@ pub(super) fn seat(space: &Space, at: &str, text: &Text) -> Result<Seat, Failed>
             role: Name(role.to_owned()),
             point: Name(point.to_owned()),
         }),
-        Some(_) | None => Err(Failed::Refuses(Refuses::new(
-            Case::Form,
-            format!(
-                "a seat in {at} is written `<role>/<key>`, which `{}` is not",
-                text.as_str()
-            ),
-        ))),
+        Some(_) | None => Err(Failed::Refuses(
+            Refuses::new(
+                Case::Form,
+                format!(
+                    "a seat in {at} is written `<role>/<key>`, which `{}` is not",
+                    text.as_str()
+                ),
+            )
+            .of(None),
+        )),
     }
 }
 

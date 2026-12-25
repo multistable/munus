@@ -176,10 +176,13 @@ const ANOTHER_SEAT: &str = "a reader that reads a seat other than its own";
 /// The stop of a reader of a hold that it does not hold.
 const NOT_HOLDER: &str = "a reader that does not hold the hold it reads";
 
+/// The stop of a reader of a turn that its registration did not pull.
+const ANOTHER_TURN: &str = "a reader of a turn its registration did not pull";
+
 /// Returns whether `stop`, the words a read stopped by, say that its reader may not see what it
-/// reads, of a fact by its parties, a seat, a head or a hold it does not hold: a caller answers
-/// such a read as that of an id that names nothing, so that a stop tells nobody that the thing
-/// exists (§8.3).
+/// reads, of a fact by its parties, a seat, a head or a hold it does not hold, a door of another
+/// registration or a turn its registration did not pull: a caller answers such a read as that of
+/// an id that names nothing, so that a stop tells nobody that the thing exists (§8.3).
 #[must_use]
 pub fn unseen(stop: &str) -> bool {
     [
@@ -187,6 +190,8 @@ pub fn unseen(stop: &str) -> bool {
         NO_STAKEHOLDER,
         ANOTHER_SEAT,
         NOT_HOLDER,
+        door::ANOTHER_REGISTRATION,
+        ANOTHER_TURN,
         owner::NOT_THE_OWNER,
         owner::UNSEEN,
     ]
@@ -288,9 +293,7 @@ impl Decider for Project {
             },
             Thing::Turn(registration, incarnation, name) => {
                 if attending.registration().id != *registration {
-                    return Err(Stop::NotBuilt(NotBuilt(
-                        "a reader of a turn its registration did not pull",
-                    )));
+                    return Err(Stop::NotBuilt(NotBuilt(ANOTHER_TURN)));
                 }
                 turns::seen((registration, *incarnation, name), now, round)
             }

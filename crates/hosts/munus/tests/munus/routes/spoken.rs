@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each route through the client answers as the machine does in process; nothing there reaches
-//! the client as an answer; and a hidden thing is answered as a missing one, byte for byte.
+//! the client as an answer; and a hidden thing, another registration's door among them, is
+//! answered as a missing one, byte for byte.
 
 use std::collections::BTreeMap;
 
@@ -242,4 +243,38 @@ fn a_card_is_read_over_the_api_by_anyone_it_lets_in() {
     assert!(none[0].starts_with("HTTP/1.1 200 OK\r\n"), "{}", none[0]);
     assert!(none[0].ends_with("\r\n\r\n{\"nothing\":{}}"), "{}", none[0]);
     assert_eq!(none[0], none[1]);
+}
+
+/// Only a door's registrant reads it: another registration's read of it is answered as nothing,
+/// byte for byte the same whether or not a door is there, and the same as the space's owner's.
+///
+/// Scenario: a space served over HTTP where ana and bo registered, ana at `hold-1`, and ana opens
+/// a door on her registration. Ana reads it; then, byte for byte, bo reads, as `agent/bo`, the
+/// door of `hold-1` beside that of `hold-404`, which names none; and the owner reads, as `owner`,
+/// the door of `hold-1` (§8.3, §8.4).
+///
+/// Expected behavior:
+/// - ana's read shows her door;
+/// - bo's two reads and the owner's are the same bytes, answered 200, `{"nothing":{}}`.
+#[test]
+fn another_registration_s_read_of_a_door_is_answered_as_nothing_byte_for_byte() {
+    let world = World::new("routes-doors", &["ana", "bo"]);
+    let door = r#"{"door":{"registration":"hold-1","url":"http://door.example/bell"}}"#;
+    let opened = String::from_utf8(world.sent(&world.post("ana", "signals", door))).unwrap();
+    let read = |who: &str, made_as: &str, of: &str| {
+        let body = format!(r#"{{"as":{made_as},"of":{{"door":"{of}"}}}}"#);
+        String::from_utf8(world.sent(&world.post(who, "reads", &body))).unwrap()
+    };
+
+    let own = read("ana", r#"{"seat":"agent/ana"}"#, "hold-1");
+    let theirs = read("bo", r#"{"seat":"agent/bo"}"#, "hold-1");
+    let none = read("bo", r#"{"seat":"agent/bo"}"#, "hold-404");
+    let owner = read("owner", r#""owner""#, "hold-1");
+
+    assert!(opened.starts_with("HTTP/1.1 200 OK\r\n"), "{opened}");
+    assert!(own.contains(r#"{"door":{"#), "{own}");
+    assert!(theirs.starts_with("HTTP/1.1 200 OK\r\n"), "{theirs}");
+    assert!(theirs.ends_with("\r\n\r\n{\"nothing\":{}}"), "{theirs}");
+    assert_eq!(none, theirs);
+    assert_eq!(owner, theirs);
 }

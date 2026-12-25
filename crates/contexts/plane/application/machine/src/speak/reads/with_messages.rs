@@ -81,7 +81,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, for a read of anything but a task, made as the scope's owner, who
-    /// is shown no message, or in a capacity; a refusal not built, for a seat not written
+    /// is shown no message, or in a capacity; a refusal worded `malformed`, for a seat not written
     /// `<role>/<key>`; whatever [`Machine::viewed`] fails with, for the task and for each message;
     /// and the store's `unavailable` where the head moves 64 times in a row under the task's read or
     /// one piece's.

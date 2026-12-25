@@ -28,13 +28,13 @@ use crate::machine::{Failed, Machine};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Returns what `read`, a read of a registration's door made by `acting`, shows in the wire's
-    /// words: none where no door was opened on it, or where its reader may not see it as the
-    /// kernel says which stops those are (`kernel::project::unseen`). It writes nothing.
+    /// words: none where no door was opened on it, or where its reader may not see it, a reader by
+    /// another registration than the door's among them, as the kernel says which stops those are
+    /// (`kernel::project::unseen`). It writes nothing.
     ///
     /// # Errors
     ///
-    /// A [`Failed`]: not built, for a reader by another registration than the door's, with the
-    /// projection's reason; a fault, where a row read back is none the machine writes; and the
+    /// A [`Failed`]: a fault, where a row read back is none the machine writes; and the
     /// store's error, where a call fails, its `unavailable` where the head moves under 64 reads
     /// in a row.
     pub(super) async fn door_seen(

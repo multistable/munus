@@ -101,8 +101,8 @@ fn ended<'f>(facts: &'f [Kept], id: &Id) -> Option<&'f Ended> {
 ///
 /// # Errors
 ///
-/// A fault, where the id or the word is no text; and not built, as [`super::reason`] says, for a
-/// code the wire's registry does not hold.
+/// A fault, where the id or the word is no text, and, as [`super::reason`] says, for a code the
+/// wire's registry does not hold.
 fn spoken(kept: &Ended) -> Result<wire::Ended, Failed> {
     let word = kernel::time::gated::word(&kept.ending);
     let mut ended = wire::Ended::new(text(&kept.id.0)?, text(word)?);

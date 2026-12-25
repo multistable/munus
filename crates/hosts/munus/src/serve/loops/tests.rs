@@ -10,7 +10,7 @@ use std::pin::pin;
 use std::task::{Context, Waker};
 use std::time::Duration;
 
-use cli::serve::{Failed as Said, Failure};
+use cli::serve::{Event, Failed as Said, Failure};
 use kernel::shape::hand::{Carries, Outstanding};
 use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Space, Time};
 use kernel::shape::seats::{Door, Seat};
@@ -145,6 +145,32 @@ fn each_failure_is_said_with_its_kind_and_its_own_words() {
     });
     assert_eq!(saids[..4], expected);
     assert_eq!(saids[4], None);
+}
+
+/// A refusal whose code the wire's registry does not hold, a fault of the program alone, is said
+/// as a call that failed, at level `error`, its note the machine's words, as a caller is answered
+/// `internal_error`.
+///
+/// Scenario: in the space `dev`, the fault the machine gives for the code `withdrawn`, which the
+/// registry does not hold, of an act refused by the guard `pair`.
+///
+/// Expected behavior:
+/// - its line is `call.failed`, at level `error`, of the kind `fault`, its note the machine's
+///   words, asserted whole.
+#[test]
+fn a_code_the_registry_does_not_hold_is_said_as_a_call_that_failed_at_level_error() {
+    let words = "the plane refused the act `withdrawn`, a code the wire's registry does not hold, \
+                 by the guard `pair`";
+
+    let said = said("dev", &Failed::Fault(words.to_owned())).unwrap();
+    let line = Event::CallFailed(said).line().unwrap();
+
+    assert_eq!(
+        line,
+        format!(
+            r#"{{"event":"call.failed","level":"error","space":"dev","kind":"fault","note":"{words}"}}"#
+        )
+    );
 }
 
 /// A store that cannot be used is said as the store's failure, its note naming the cause and the

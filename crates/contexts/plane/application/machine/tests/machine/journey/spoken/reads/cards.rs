@@ -7,7 +7,7 @@ use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
 use kernel::shape::ledger::{Id, Signal as Kind};
 use kernel::shape::seats::{Card, Places, Waking};
-use munus_machine::{Case, Failed, Refuses, Speak, spell};
+use munus_machine::{Case, Failed, Refuses, Speak, Worded, spell};
 use store::Beside;
 use wire::{CardSeen, Text};
 
@@ -227,14 +227,16 @@ fn a_card_that_says_nothing_new_keeps_the_bytes_it_had() {
     assert_eq!(worded, spell::door::carded(&card, r#"{"name":"Bo"}"#));
 }
 
-/// What is no read of an address's card stops as not built, naming what it is.
+/// What is no read of an address's card stops, naming what it is: worded `malformed` where the
+/// seat is not written as one, and as not built otherwise.
 ///
 /// Scenario: a read of the card of `bo`, no seat; a read in the capacity of a hold; and a wait on
 /// the card of `agent/bo` (§1.3, §2).
 ///
 /// Expected behavior:
-/// - the first says how a seat is written, as a refusal not built in the case of a form; the
-///   second that no read names a capacity, and the third what a wait names, as not built.
+/// - the first says how a seat is written in `of`, as a refusal worded `malformed` in the case of
+///   a form; the second that no read names a capacity, and the third what a wait names, as not
+///   built.
 #[test]
 fn a_card_is_read_of_a_seat_in_no_capacity_and_never_waited_on() {
     let world = registered("cards-stops", &[("bo", "agent/bo")]);
@@ -252,10 +254,11 @@ fn a_card_is_read_of_a_seat_in_no_capacity_and_never_waited_on() {
     assert_eq!(
         stopped,
         [
-            Err(Failed::Refuses(Refuses::new(
-                Case::Form,
-                "a seat in `of` is written `<role>/<key>`, which `bo` is not".to_owned(),
-            ))),
+            Err(Failed::Refuses(Refuses {
+                case: Case::Form,
+                words: "a seat in `of` is written `<role>/<key>`, which `bo` is not".to_owned(),
+                worded: Worded::Malformed
+            })),
             not_built("the machine reads no read from the wire that names a capacity"),
             not_built(
                 "a wait names a message, a task or a set (§1.3), and never an address's card"

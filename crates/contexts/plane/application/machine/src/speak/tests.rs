@@ -346,7 +346,7 @@ fn an_undeclared_name_is_answered_with_the_declared_names_nearest_it() {
 }
 
 /// An act's and a signal's refusal find the same reason by one lookup, and one whose code the wire's
-/// registry does not hold stops, naming the code and the guard that refused, for each.
+/// registry does not hold is a fault, naming the code and the guard that refused, for each.
 ///
 /// Scenario: for each code the registry holds, the kernel's refusal of that code by the guard
 /// `pair`, carrying the values its code carries, of an act and of a signal; and a refusal of the
@@ -354,8 +354,8 @@ fn an_undeclared_name_is_answered_with_the_declared_names_nearest_it() {
 ///
 /// Expected behavior:
 /// - a registered code is the same refusal of both, of the reason it names, with the guard;
-/// - `withdrawn` stops as not built, saying whether it was an act or a signal, with the guard
-///   where one refused.
+/// - `withdrawn` is a fault, answered `internal_error`, saying whether it was an act or a signal,
+///   with the guard where one refused.
 #[test]
 fn an_act_s_and_a_signal_s_refusal_find_their_reason_by_one_lookup() {
     for (code, _) in REASONS {
@@ -377,11 +377,11 @@ fn an_act_s_and_a_signal_s_refusal_find_their_reason_by_one_lookup() {
         let by = format!("{stop}, by the guard `a guard`");
         assert_eq!(
             reason(what, &kernel_refusal("withdrawn", Some("a guard"))),
-            Err(Failed::NotBuilt(by))
+            Err(Failed::Fault(by))
         );
         assert_eq!(
             reason(what, &kernel_refusal("withdrawn", None)),
-            Err(Failed::NotBuilt(stop))
+            Err(Failed::Fault(stop))
         );
     }
 }
