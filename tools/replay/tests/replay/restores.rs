@@ -30,8 +30,15 @@ const EARLY: [(&str, &str, &str); 3] = [
     ),
 ];
 
+/// How many vectors of the kit hold a restore step, as the search finds them: a walk recorded
+/// again changes it.
+const RESTORING: usize = 23;
+
 /// Returns the name of every vector of the kit that holds a restore step, in the order of their
-/// names.
+/// names. A vector is read as one only where its text could hold a restore step: where it holds
+/// the string `"restore"`, or an escape `\u`, the only way JSON writes that string otherwise; so
+/// that the search reads each of the kit's files, but parses only these, and does not grow by a
+/// parse with each vector of the kit.
 fn restoring() -> Vec<String> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/vectors");
     let mut names: Vec<String> = std::fs::read_dir(&folder)
@@ -43,7 +50,8 @@ fn restoring() -> Vec<String> {
         })
         .filter(|path| {
             let text = std::fs::read_to_string(path).unwrap();
-            form::read(&text).is_ok_and(|read| restore_of(&read).is_some())
+            (text.contains(r#""restore""#) || text.contains(r"\u"))
+                && form::read(&text).is_ok_and(|read| restore_of(&read).is_some())
         })
         .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
         .collect();
@@ -80,7 +88,7 @@ fn replayed(name: &str) -> (Replayed, usize, u64) {
 /// the kernel's driver.
 ///
 /// Expected behavior:
-/// - there are such vectors, and each of [`EARLY`] is among them;
+/// - there are [`RESTORING`] such vectors, and each of [`EARLY`] is among them;
 /// - none fails;
 /// - each of [`EARLY`] stops as not built before its restore step, at the act it names;
 /// - every other passes, or stops as not built at a step after its restore, or at a read of its
@@ -116,6 +124,7 @@ fn each_vector_of_a_restore_reaches_its_restore_and_agrees_with_the_model_there(
         !names.is_empty(),
         "no vector of the kit holds a restore step"
     );
+    assert_eq!(names.len(), RESTORING);
     for (name, _, _) in EARLY {
         assert!(
             names.iter().any(|found| found == name),
