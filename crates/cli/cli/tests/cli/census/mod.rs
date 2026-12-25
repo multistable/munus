@@ -3,8 +3,9 @@
 //! the lines its declaration gives, through the program's outermost writer,
 //! and finds each leaf that breaks the contract for agents. Each check is a
 //! function of `checks`, `refusals` or `shell`, and each is seen to fail, on a
-//! leaf or a run made wrong for it, in `planted`. Beside it, `skills` reads each command the
-//! program's skills quote with the same reader, and holds each skill to its form.
+//! leaf or a run made wrong for it, in `planted`. Beside it, `quotes` is the reader of a command a text quotes,
+//! with which `skills` reads each the program's skills quote, and holds each skill to its form,
+//! and `pages` each the hand-written pages and the READMEs quote.
 //!
 //! What it runs, for each leaf: each example, within the limit and past it;
 //! `<path> --help`; each line the leaf states will refuse; the reader's own
@@ -18,6 +19,8 @@
 //! the host's to hold, in the tests of `munus`.
 
 mod checks;
+mod pages;
+mod quotes;
 mod refusals;
 mod shell;
 mod skills;
@@ -30,6 +33,7 @@ use serde_json::Value;
 use wire::{Output, Reason};
 
 pub use checks::{CHECKS, Check, valued};
+pub use quotes::words_of;
 
 /// A clock at which every limit has passed already.
 pub struct Passed;
@@ -91,31 +95,6 @@ pub struct Finding {
 
 /// The value of `MUNUS_OUTPUT` that the census sets, which no form is.
 pub const NOT_A_FORM: &str = "loud";
-
-/// Returns the words of `line` after the program's name, as a POSIX shell
-/// splits them: at spaces, outside single quotes, a backslash outside them
-/// taking the next character as it is. None when the line does not start with
-/// `munus`, or leaves a quote open.
-pub fn words_of(line: &str) -> Option<Vec<String>> {
-    let mut words: Vec<String> = Vec::new();
-    let mut word: Option<String> = None;
-    let mut quoted = false;
-    let mut letters = line.chars();
-    while let Some(letter) = letters.next() {
-        match (letter, quoted) {
-            ('\'', _) => {
-                quoted = !quoted;
-                word.get_or_insert_with(String::new);
-            }
-            (' ', false) => words.extend(word.take()),
-            ('\\', false) => word.get_or_insert_with(String::new).extend(letters.next()),
-            (letter, _) => word.get_or_insert_with(String::new).push(letter),
-        }
-    }
-    words.extend(word);
-    let program = words.first().map(String::as_str) == Some("munus");
-    (program && !quoted).then(|| words.into_iter().skip(1).collect())
-}
 
 /// Returns the line that `words` make, run by the outermost writer as the
 /// program runs it, past the limit, or under a setting that is not understood.
