@@ -58,6 +58,7 @@ fn keeps(place: &Place, port: &str, who: &str, act: &Act, says: &str) {
         says: says.to_owned(),
         retry,
         start: None,
+        again: false,
     });
     sessions.write(&session, &cli::SystemRandom).unwrap();
 }

@@ -348,6 +348,7 @@ fn kept_send(place: &Place, url: &str) -> String {
         says: r#"{"args":{"text":"kept","to":"agent/bo"},"leaf":"send"}"#.to_owned(),
         retry,
         start: None,
+        again: false,
     });
     sessions.write(&session, &cli::SystemRandom).unwrap();
     id.to_owned()

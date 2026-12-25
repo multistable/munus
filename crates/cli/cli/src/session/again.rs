@@ -11,7 +11,7 @@ use std::num::NonZeroU32;
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 
-use super::act::{Sent, Through, credential, send, settled, through};
+use super::act::{Sent, Through, credential, picked_up, send, settled, through};
 use super::acts::redrive;
 use super::acts::{RELAYED, WORLDLY, apply, waits};
 use super::file::{Session, Sessions, state_directory};
@@ -177,14 +177,15 @@ fn sent_again(world: &World, args: &Map<String, Value>) -> Result<(wire::Receipt
         } = through(world)?;
         (sessions, key, Some(session))
     };
-    let kept = (session.as_ref())
-        .and_then(|session| session.unsure.iter().find(|kept| kept.id == id).cloned())
-        .ok_or_else(|| match Text::new(&crate::bound::cut(id)) {
-            Ok(id) => Stopped::Refused(Box::new(Refusal::nothing_to_send_again(&id))),
-            Err(fault) => Stopped::from(fault),
-        })?;
-    let session = session.ok_or(Error::Session)?;
+    let none = || match Text::new(&crate::bound::cut(id)) {
+        Ok(id) => Stopped::Refused(Box::new(Refusal::nothing_to_send_again(&id))),
+        Err(fault) => Stopped::from(fault),
+    };
+    let session = session
+        .filter(|session| session.unsure.iter().any(|kept| kept.id == id))
+        .ok_or_else(none)?;
     let credential = credential(world, &sessions, &session)?;
+    let kept = picked_up(world, (&sessions, &key), id)?.ok_or_else(none)?;
     let came = send(world, &credential, &Sent::Again(kept.clone()));
     Ok((settled(world, &sessions, &key, &kept, came)?, kept))
 }
