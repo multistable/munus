@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The lists of keys that the crate gives, one for each sum that travels as an object of one key,
-//! held to a type that a new key leaves as it is.
+//! which its schema is written with: each held to a type that a new key leaves as it is.
 
 use std::any::TypeId;
 

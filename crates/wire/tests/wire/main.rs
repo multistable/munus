@@ -7,8 +7,7 @@
 //! from; each act's form that the plane reads has its examples; a held
 //! clock's move and answer have theirs; and the reasons a leaf gives about its
 //! session are written and read back, and read by a client written before
-//! them; and each public list of keys is a slice. Every file is read at compile
-//! time.
+//! them. Every file is read at compile time.
 
 mod bells;
 mod breaks;
@@ -18,7 +17,6 @@ mod derived;
 mod digests;
 mod fixtures;
 mod forms;
-mod keys;
 mod problems;
 mod reads;
 mod registry;
