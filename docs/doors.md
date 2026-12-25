@@ -140,7 +140,7 @@ For each call of a granted wake, munus sends a `POST` to the door's URL, the sam
 {"wake": "t1", "address": "review/c7", "attempt": "1", "counts_until": "1800000030"}
 ```
 
-- `wake` names the wake by what arrived and owed it: the task a send opened, or the message that joined a task, which `munus read message` reads with the task it is `about`. A call made again names it again.
+- `wake` names the wake by what arrived and owed it: the task a send opened, or the message that joined a task, which `munus read message <message>` reads with the task it is `about`. A call made again names it again.
 - `address` is the seat it came to: the task's, or, for a message from the task's holder, its sender's.
 - `attempt` counts the wake's calls, from 1.
 - `counts_until` is the time by which an answer counts, in the store's seconds.

@@ -167,7 +167,7 @@ fn when_the_sources_cannot_be_read_a_change_affects_every_crate() {
 
 /// Each read of the tree's crates outside their folders, by crate and path,
 /// sorted by path: a new one is added here as it is written.
-const TREE_READS: [(&str, &str); 86] = [
+const TREE_READS: [(&str, &str); 120] = [
     ("xtask", ".cargo/config.toml"),
     ("xtask", ".claude/settings.json"),
     ("xtask", ".env"),
@@ -187,12 +187,21 @@ const TREE_READS: [(&str, &str); 86] = [
     ("xtask", "Cargo.lock"),
     ("xtask", "Cargo.toml"),
     ("xtask", "GOVERNANCE.md"),
+    ("munus-cli", "README.md"),
     ("munus", "charts/munus"),
     ("xtask", "charts/munus/ci/directory-values.yaml"),
     ("munus-cli", "charts/munus/values.schema.json"),
     ("xtask", "clippy.toml"),
     ("munus-kernel", "crates/cli/cli/tests/cli/spec.rs"),
+    ("munus-cli", "crates/cli/client/README.md"),
     ("munus-cli", "crates/cli/client/tests/client/scripted.rs"),
+    ("munus-cli", "crates/cli/kit/README.md"),
+    ("munus-cli", "crates/connectors/a2a/README.md"),
+    ("munus-cli", "crates/contexts/plane/api/api-a2a/README.md"),
+    (
+        "munus-cli",
+        "crates/contexts/plane/api/api-a2a/tests/a2a-v1.0.1/README.md",
+    ),
     (
         "a2a-kit",
         "crates/contexts/plane/api/api-a2a/tests/api-a2a/bindings.rs",
@@ -233,6 +242,11 @@ const TREE_READS: [(&str, &str); 86] = [
         "a2a-kit",
         "crates/contexts/plane/api/api-a2a/tests/api-a2a/types.rs",
     ),
+    ("munus-cli", "crates/contexts/plane/api/api-http/README.md"),
+    (
+        "munus-cli",
+        "crates/contexts/plane/application/machine/README.md",
+    ),
     (
         "munus-store-embedded",
         "crates/contexts/plane/application/machine/tests/machine/spell/spelling-1.txt",
@@ -241,17 +255,69 @@ const TREE_READS: [(&str, &str); 86] = [
         "munus-store-postgres",
         "crates/contexts/plane/application/machine/tests/machine/spell/spelling-1.txt",
     ),
+    ("munus-cli", "crates/contexts/plane/domain/kernel/README.md"),
     ("munus-machine", "crates/contexts/plane/domain/kernel/src"),
     ("xtask", "crates/contexts/plane/domain/kernel/src/lib.rs"),
     (
         "replay",
         "crates/contexts/plane/domain/kernel/tests/kernel/ledger/properties.rs",
     ),
+    (
+        "munus-cli",
+        "crates/contexts/plane/infrastructure/anchor-file/README.md",
+    ),
+    (
+        "munus-cli",
+        "crates/contexts/plane/infrastructure/anchor-object/README.md",
+    ),
+    (
+        "munus-cli",
+        "crates/contexts/plane/infrastructure/door-http/README.md",
+    ),
+    (
+        "munus-cli",
+        "crates/contexts/plane/infrastructure/identity-oidc/README.md",
+    ),
+    (
+        "munus-cli",
+        "crates/contexts/plane/infrastructure/store-embedded/README.md",
+    ),
+    (
+        "munus-cli",
+        "crates/contexts/plane/infrastructure/store-postgres/README.md",
+    ),
+    (
+        "munus-cli",
+        "crates/contexts/plane/infrastructure/store-postgres/src/operator.rs",
+    ),
+    ("munus-cli", "crates/contexts/plane/ports/door/README.md"),
+    (
+        "munus-cli",
+        "crates/contexts/plane/ports/identity/README.md",
+    ),
+    (
+        "munus-cli",
+        "crates/contexts/plane/ports/store-suite/README.md",
+    ),
+    ("munus-cli", "crates/contexts/plane/ports/store/README.md"),
+    (
+        "munus-cli",
+        "crates/contexts/plane/ports/store/src/kept/anchor.rs",
+    ),
+    (
+        "munus-cli",
+        "crates/contexts/plane/ports/store/src/kept/export.rs",
+    ),
+    ("munus-cli", "crates/hosts/munus/README.md"),
     ("xtask", "crates/map.toml"),
+    ("munus-cli", "crates/utils/egress/README.md"),
     (
         "munus-client",
         "crates/utils/egress/tests/egress/private.txt",
     ),
+    ("munus-cli", "crates/utils/listen/README.md"),
+    ("munus-cli", "crates/utils/postgres-address/README.md"),
+    ("munus-cli", "crates/wire/README.md"),
     ("munus-client", "crates/wire/fixtures/problem/newer.json"),
     ("munus-client", "crates/wire/fixtures/problem/valid.ndjson"),
     ("munus-client", "crates/wire/fixtures/retry/invalid.json"),
@@ -260,6 +326,7 @@ const TREE_READS: [(&str, &str); 86] = [
     ("munus-client", "crates/wire/fixtures/retry/valid.ndjson"),
     ("munus-api-a2a", "crates/wire/tests/wire/compat.rs"),
     ("xtask", "deny.toml"),
+    ("munus-cli", "docs"),
     ("munus-wire", "docs"),
     ("munus-api-a2a", "docs/a2a"),
     ("xtask", "docs/a2a"),
@@ -272,7 +339,11 @@ const TREE_READS: [(&str, &str); 86] = [
     ("munus-kit", "docs/spec/kernel.md"),
     ("munus-wire", "docs/spec/kernel.md"),
     ("replay", "docs/spec/kernel.md"),
+    ("munus-cli", "examples/a2a-agent/README.md"),
+    ("munus-cli", "examples/a2a-client/README.md"),
     ("xtask", "known.toml"),
+    ("munus-cli", "models/reference/README.md"),
+    ("munus-cli", "packaging/approval.py"),
     ("xtask", "packaging/musl/uv.txt"),
     ("xtask", "packaging/npm/munus.js"),
     ("xtask", "packaging/package.py"),
@@ -281,6 +352,8 @@ const TREE_READS: [(&str, &str); 86] = [
     ("xtask", "packaging/wheel/build.txt"),
     ("xtask", "perch.yaml"),
     ("xtask", "rust-toolchain.toml"),
+    ("munus-cli", "sdk/python/README.md"),
+    ("munus-cli", "sdk/typescript/README.md"),
     ("xtask", "sdk/typescript/package.json"),
     ("xtask", "site/package.json"),
     ("munus", "spec/machine-passed.txt"),
