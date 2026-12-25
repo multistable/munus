@@ -229,8 +229,7 @@ fn pages(folder: &Path) -> Result<Vec<(String, String)>, Failed> {
 /// Expected behavior:
 /// - the pages and the READMEs quote commands;
 /// - no quoted command but a format's opening on the page that shows it is refused for a reason
-///   that says it was misread, a line with an elision aside where a required option is left
-///   out, and no `describe` that holds no word in angle brackets is refused `unknown_name`: each
+///   that says it was misread, and no `describe` that holds no word in angle brackets is refused `unknown_name`: each
 ///   that is names its file and its line.
 #[test]
 fn every_command_a_page_or_a_readme_quotes_is_read_by_the_program() {

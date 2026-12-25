@@ -7,21 +7,22 @@
 //! other forms the reader knows two: a redirect of what the command prints, the word `>` and the
 //! word after it, which it skips, the words after them still the command's; and a last word `&`,
 //! which it drops. Any other, as `|`, `;`, `<`, `&&` or `2>`, goes to the program as written. A
-//! synopsis's brackets, as `[--key <key>]`, are taken away, its words kept. A word wholly in angle
-//! brackets ([`angled`]), as `<dir>` or `<role>/<key>`, is given the value that the first of the
-//! leaf's examples to have one gives after the same word, as `data` after `--data`; else, after
-//! an option, the default the leaf declares for it; else the word itself, without its brackets. A
-//! word that holds angle brackets and more, as `--data=<dir>`, goes as written. An elision, `…`,
-//! is dropped where it is a word alone, and a word that holds one is given a value as a word in
-//! angle brackets is.
+//! synopsis's brackets, as `[--key <key>]`, are taken away, its words kept. A word that holds a
+//! part in angle brackets and does not begin `-` ([`placeholder`]), as `<dir>`, `<role>/<key>` or
+//! `https://<host>`, is given the value that the first of the leaf's examples to have one gives
+//! after the same word, as `data` after `--data`; else, after an option, the default the leaf
+//! declares for it; else, where the whole word is in angle brackets, the word itself without its
+//! brackets, and where it is not, the word as written. The reader holds nothing of the rest of
+//! such a word: `https://<host>` is given the example's server whatever its scheme. A word that
+//! begins `-`, as `--data=<dir>`, always goes as written. An elision, `…`, is dropped where it is a
+//! word alone, and a word that holds one is given a value as a word in angle brackets is.
 //!
 //! Each quoted line is run, as the census runs a line, in the census's own place, whose plane is
 //! the test's and which reaches no server, its `--data` a folder of a place of the test's own, so
 //! that a run keeps nothing beside the crate: a line refused for a reason that says it was misread
 //! ([`MISREAD`]), by the reader or by the leaf, is a finding, and so is a `describe` that holds no
-//! word in angle brackets and is refused `unknown_name`. A line with an elision is forgiven a
-//! refusal for a required option left out ([`LEFT_OUT`]), which the elision may stand for. A line
-//! refused for anything else, past its form, is not: the reader holds that the program reads a
+//! word in angle brackets and is refused `unknown_name`, a line with an elision as any other. A
+//! line refused for anything else, past its form, is not: the reader holds that the program reads a
 //! line, not that the line succeeds. A span that is a leaf's path alone, as `munus read`, names
 //! the leaf, and is held to be one; and so is `<path>` in a path's place, alone or with `--help`,
 //! which stands for every command.
@@ -33,10 +34,6 @@ use wire::{Open, Outcome, Reason};
 
 use super::shell::MISREAD;
 use super::{Given, run};
-
-/// The refusal of a line with an elision that the elision may stand for: a required option left
-/// out. A required word left out is refused as a wrong one is, `invalid_usage`, so is not forgiven.
-const LEFT_OUT: Reason = Reason::MissingOption;
 
 /// Returns the words of `line` after the program's name, as a POSIX shell
 /// splits them: at spaces outside quotes; a single-quoted span taken as it is;
@@ -116,6 +113,15 @@ fn angled(word: &str) -> bool {
     word.starts_with('<') && word.trim_end_matches(']').ends_with('>')
 }
 
+/// Whether `word` stands for a value: it holds a part in angle brackets, a `<` and a `>` after it,
+/// and does not begin `-`, as `<dir>` or `https://<host>`; an option never does.
+fn placeholder(word: &str) -> bool {
+    let part = word
+        .find('<')
+        .is_some_and(|opens| word.get(opens..).is_some_and(|rest| rest.contains('>')));
+    part && !word.starts_with('-')
+}
+
 /// Returns each command `text` quotes, as [`quotes`] finds them, without their lines.
 pub fn quoted(text: &str) -> Vec<String> {
     quotes(text).into_iter().map(|(_, line)| line).collect()
@@ -174,8 +180,8 @@ pub fn quotes(text: &str) -> Vec<(usize, String)> {
     lines
 }
 
-/// Returns `words` with each word wholly in angle brackets ([`angled`]) given its value from the
-/// leaf they call on `tree`, as this module's head says; or what is wrong.
+/// Returns `words` with each word that stands for a value ([`placeholder`]) given its value from
+/// the leaf they call on `tree`, as this module's head says; or what is wrong.
 pub fn filled(tree: &Tree, words: &[String]) -> Result<Vec<String>, String> {
     let leaf = (1..=words.len()).rev().find_map(|ends| {
         let path = words.get(..ends)?.join(" ");
@@ -187,11 +193,10 @@ pub fn filled(tree: &Tree, words: &[String]) -> Result<Vec<String>, String> {
         .collect();
     let mut given = Vec::new();
     for (at, word) in words.iter().enumerate() {
-        let closes = word.find('>').filter(|_| angled(word));
-        let Some(closes) = closes else {
+        if !placeholder(word) {
             given.push(word.clone());
             continue;
-        };
+        }
         let before = at.checked_sub(1).and_then(|before| words.get(before));
         let example = examples.iter().find_map(|example| {
             let after = example.iter().position(|word| Some(word) == before)? + 1;
@@ -210,7 +215,10 @@ pub fn filled(tree: &Tree, words: &[String]) -> Result<Vec<String>, String> {
                     .map_or_else(|| value.to_string(), str::to_owned)
             })
         });
-        let bare = word.get(1..closes).ok_or(format!("`{word}`"))?;
+        let bare = match word.find('>').filter(|_| angled(word)) {
+            Some(closes) => word.get(1..closes).ok_or(format!("`{word}`"))?,
+            None => word.as_str(),
+        };
         given.push(example.or(default).unwrap_or_else(|| bare.to_owned()));
     }
     Ok(given)
@@ -218,8 +226,7 @@ pub fn filled(tree: &Tree, words: &[String]) -> Result<Vec<String>, String> {
 
 /// Returns what is wrong with the command `line`, a quote of a text, run on `tree` in the
 /// census's own place: a refusal for a reason that says it was misread, or, for a `describe` that
-/// holds no word in angle brackets, `unknown_name`; with an elision, a refusal for a required
-/// option left out aside. Nothing where it is a leaf's path alone, or `<path>` in the place of a
+/// holds no word in angle brackets, `unknown_name`. Nothing where it is a leaf's path alone, or `<path>` in the place of a
 /// path, alone or with `--help`, which stands for every command. It is read as this module's head
 /// says.
 pub fn misread(tree: &Tree, line: &str, place: &Path) -> Option<String> {
@@ -232,7 +239,6 @@ pub fn misread(tree: &Tree, line: &str, place: &Path) -> Option<String> {
     {
         return None;
     }
-    let elided = words.iter().any(|word| word.contains('…'));
     let words: Vec<String> = (words.iter())
         .map(|word| word.trim_start_matches('[').trim_end_matches(']'))
         .filter(|word| *word != "…")
@@ -248,7 +254,7 @@ pub fn misread(tree: &Tree, line: &str, place: &Path) -> Option<String> {
         return None;
     }
     let named = words.first().is_some_and(|leaf| leaf == "describe")
-        && !words.iter().any(|word| angled(word));
+        && !words.iter().any(|word| placeholder(word));
     let mut words = match filled(tree, &words) {
         Ok(words) => words,
         Err(word) => return Some(format!("`{line}`: {word} is not filled")),
@@ -265,7 +271,6 @@ pub fn misread(tree: &Tree, line: &str, place: &Path) -> Option<String> {
         return None;
     };
     let reason = refusal.reason();
-    let left_out = elided && reason == &Open::Known(LEFT_OUT);
     let misread = MISREAD.iter().any(|known| reason == &Open::Known(*known))
         || (named && reason == &Open::Known(Reason::UnknownName));
     let name = serde_json::to_value(reason).ok();
@@ -274,7 +279,7 @@ pub fn misread(tree: &Tree, line: &str, place: &Path) -> Option<String> {
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default();
     let read = words.join(" ");
-    (misread && !left_out).then(|| format!("`{line}`, run as `munus {read}`, is refused `{name}`"))
+    misread.then(|| format!("`{line}`, run as `munus {read}`, is refused `{name}`"))
 }
 
 /// A span in double quotes is one word, as a shell reads it, and a backslash in it takes the
