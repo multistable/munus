@@ -9,7 +9,7 @@
 //! whose argument is a list, once for each of its values. The path is the
 //! longest run of the line's first positional words that is a leaf's path. A
 //! line with no such words asks for the tree, as `describe` does, or, with
-//! `--version`, for the program's version, as `describe version` does; and
+//! `--version`, for the program's version, as `describe --version` does; and
 //! `<path> --help` is read as `describe <path>`. A line of more than
 //! [`WORDS`](crate::bound::WORDS) words, or with a word longer than
 //! [`ARGUMENT`](crate::bound::ARGUMENT), or than its leaf's wider bound, a
@@ -37,7 +37,7 @@ pub const HELP: &str = "--help";
 /// The flag that asks for the readable form.
 pub const HUMAN: &str = "--human";
 
-/// The flag that asks for the program's own version, on a line that names no command.
+/// The flag that asks for the program's own version: `describe`'s, which a line of flags alone is read as.
 pub const VERSION: &str = "--version";
 
 /// The word after which every word is a positional one.
@@ -218,10 +218,7 @@ fn reading<'t>(tree: &'t Tree, words: &[&str]) -> Result<Reading<'t>, Error> {
             return unknown_option(None, flag);
         }
         let mut root = vec![describe::PATH];
-        if words.contains(&VERSION) {
-            root.push(wire::Description::VERSION);
-        }
-        root.extend((words.iter().copied()).filter(|word| ![HELP, VERSION].contains(word)));
+        root.extend(words.iter().copied().filter(|word| *word != HELP));
         return reading(tree, &root);
     }
     let Some((command, taken)) = leaf_at(tree, &positionals) else {

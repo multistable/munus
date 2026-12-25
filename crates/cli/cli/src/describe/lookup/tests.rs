@@ -10,7 +10,7 @@ use wire::{
 use super::Kind;
 use crate::describe::events::REGISTERED;
 use crate::describe::{command, resolve};
-use crate::{Command, Tree, World};
+use crate::{Command, Tree};
 
 /// Returns the tree of `describe`, with a leaf at each of `paths`.
 fn tree(paths: &[&str]) -> Tree {
@@ -75,13 +75,13 @@ fn answered(tree: &Tree, words: &[&str]) -> (String, Vec<String>) {
 
 /// Each kind's key is the one key its description carries on the wire.
 ///
-/// Scenario: the ten kinds of what a key names, each with a description of its kind:
+/// Scenario: the nine kinds of what a name names, each with a description of its kind:
 /// the leaf `describe`, an empty tree, the word `grant` of §12, the reason `timed_out`,
 /// the code `usage`, the event `log.dropped`, the setting `listen.port`, the name
-/// `ending`, which an output holds, the skill `a-skill`, and the version `0.1.0`.
+/// `ending`, which an output holds, and the skill `a-skill`.
 ///
 /// Expected behavior:
-/// - the kinds' keys, in order, are `Description::KEYS`;
+/// - the kinds' keys, in order, then `version`, which names no kind, are `Description::KEYS`;
 /// - each description, written as JSON, is an object whose one key is its kind's key.
 #[test]
 fn each_key_is_the_one_its_description_carries_on_the_wire() {
@@ -107,10 +107,11 @@ fn each_key_is_the_one_its_description_carries_on_the_wire() {
             Description::Output(OutputEntry::new(text("ending"), Vec::new())),
         ),
         (Kind::Skill, Description::Skill(skill("a-skill"))),
-        (Kind::Version, Description::Version(text("0.1.0"))),
     ];
-    let keys: Vec<&str> = described.iter().map(|(kind, _)| kind.key()).collect();
+    let kinds = described.iter().map(|(kind, _)| kind.key());
+    let keys: Vec<&str> = kinds.chain([Description::VERSION]).collect();
     assert_eq!(keys, Description::KEYS);
+    assert_eq!(Kind::named(Description::VERSION), None);
     for (kind, description) in described {
         let value = serde_json::to_value(description).unwrap();
         assert_eq!(
@@ -560,44 +561,4 @@ fn no_name_of_another_kind_is_a_skill_s_or_begins_with_its_key() {
             );
         }
     }
-}
-
-/// The key `version` gives the release the program's host states, and offers what else has its
-/// name; it takes no name, and names nothing where no host states a release.
-///
-/// Scenario: the program's tree in a world of the release `0.1.0`, asked for `version`; the same
-/// tree in a world of no release, asked for the same; and the words `version grant`.
-///
-/// Expected behavior:
-/// - the first is answered `version`, `0.1.0`, asserted whole, and offers
-///   `munus describe output version`, since outputs hold that name;
-/// - the second is refused `unknown_name`, and offers the same command, then the listing;
-/// - `version grant` is refused `invalid_usage`.
-#[test]
-fn the_version_is_the_one_the_program_s_host_states() {
-    let stated = crate::tree_in(World::none().releasing("0.1.0")).unwrap();
-    let unstated = crate::tree().unwrap();
-    let describe = stated.command("describe").unwrap();
-    let args = resolve(describe.leaf(), &["version"]).unwrap();
-
-    let (outcome, _) = (describe.runner())(&stated, args).unwrap();
-
-    let Outcome::Result { result, .. } = outcome else {
-        panic!("`version` is answered where a release is stated");
-    };
-    assert_eq!(result, serde_json::json!({ "version": "0.1.0" }));
-    let output = "munus describe output version".to_owned();
-    assert_eq!(
-        answered(&stated, &["version"]),
-        ("version".to_owned(), vec![output.clone()])
-    );
-    assert_eq!(
-        answered(&unstated, &["version"]),
-        (
-            "unknown_name".to_owned(),
-            vec![output, "munus describe".to_owned()]
-        )
-    );
-    let named = resolve(describe.leaf(), &["version", "grant"]).unwrap_err();
-    assert_eq!(named.reason(), &wire::Open::Known(Reason::InvalidUsage));
 }

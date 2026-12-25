@@ -31,8 +31,6 @@ pub(super) enum Kind {
     Output,
     /// A skill the program carries.
     Skill,
-    /// The program's own version, which takes no name.
-    Version,
 }
 
 impl Kind {
@@ -63,7 +61,6 @@ impl Kind {
             Self::Setting => Description::SETTING,
             Self::Output => Description::OUTPUT,
             Self::Skill => Description::SKILL,
-            Self::Version => Description::VERSION,
         }
     }
 
@@ -79,13 +76,12 @@ impl Kind {
             Self::Setting,
             Self::Output,
             Self::Skill,
-            Self::Version,
         ]
         .into_iter()
         .find(|kind| kind.key() == key)
     }
 
-    /// Returns every name of the kind on `tree`, in order: none for the version, which takes none.
+    /// Returns every name of the kind on `tree`, in order.
     ///
     /// # Errors
     ///
@@ -112,7 +108,6 @@ impl Kind {
             Self::Skill => (tree.skills().iter())
                 .map(|skill| Cow::Borrowed(skill.name()))
                 .collect(),
-            Self::Version => Vec::new(),
         })
     }
 }

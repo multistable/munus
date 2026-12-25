@@ -213,41 +213,48 @@ fn the_root_and_its_help_are_the_tree_and_a_leaf_s_help_is_its_description() {
     );
 }
 
-/// `--version` on a line of flags alone is read as `describe version`, once however often it is
-/// given, and a flag near it is offered it; a leaf takes no such flag.
+/// `--version` on a line of flags alone is read as `describe --version`, and as an option of
+/// `describe` alone; the name `version` stays one that `describe` looks up.
 ///
-/// Scenario: the program's tree; the lines `--version`, `--version --human`, `--version --version`
-/// and `--version --help`; `describe version`; `--versoin`, near it; `--version=1`; and
-/// `describe --version`.
+/// Scenario: the program's tree; the lines `--version`, `--version --human`, `--version --help` and
+/// `describe --version`; `describe version`; `--version --version`; and `--version=1`, `--versoin`
+/// and `doctor --version`.
 ///
 /// Expected behavior:
-/// - each of the first four calls `describe` with the key `version` alone, as `describe version`
-///   does;
+/// - each of the first four calls `describe` with `version` true and nothing else;
 /// - `--version --human` asks for the readable form;
-/// - `--versoin` is refused `unknown_option`, its one next action `munus --version`;
-/// - `--version=1` and `describe --version` are each refused `unknown_option`.
+/// - `describe version` calls `describe` with the name `version`;
+/// - `--version --version`, an option given twice, is refused `invalid_usage`;
+/// - each of the last three is refused `unknown_option`, as before the option was, and offers its
+///   command's help alone.
 #[test]
-fn the_flag_of_the_version_is_read_as_describe_version() {
+fn the_flag_of_the_version_is_read_as_describe_with_its_option() {
     let tree = tree().unwrap();
-    let version = ("describe".to_owned(), json!({ "key": "version" }));
+    let version = ("describe".to_owned(), json!({ "version": true }));
     for line in [
         "--version",
         "--version --human",
-        "--version --version",
         "--version --help",
-        "describe version",
+        "describe --version",
     ] {
         assert_eq!(call(&tree, line), version, "{line}");
     }
     let human = read(&tree, &words("--version --human")).unwrap().form();
     assert_eq!(human, Some(Form::Human));
-    let (_, reason, _, next) = refused(&tree, "--versoin");
-    assert_eq!(
-        (reason.as_str(), next),
-        ("unknown_option", vec!["munus --version".to_owned()])
-    );
-    for line in ["--version=1", "describe --version"] {
-        assert_eq!(refused(&tree, line).1, "unknown_option", "{line}");
+    let named = ("describe".to_owned(), json!({ "name": "version" }));
+    assert_eq!(call(&tree, "describe version"), named);
+    assert_eq!(refused(&tree, "--version --version").1, "invalid_usage");
+    for (line, help) in [
+        ("--version=1", "munus describe --help"),
+        ("--versoin", "munus describe --help"),
+        ("doctor --version", "munus doctor --help"),
+    ] {
+        let (_, reason, _, next) = refused(&tree, line);
+        assert_eq!(
+            (reason.as_str(), next),
+            ("unknown_option", vec![help.to_owned()]),
+            "{line}"
+        );
     }
 }
 
@@ -299,7 +306,7 @@ fn a_line_that_names_no_leaf_is_offered_the_help_of_each_near_path_or_the_listin
 /// - the command it is refused for is 129 characters, the bound's 128 and the mark;
 /// - the command in its details ends with `…`;
 /// - `describe` with the long word is refused `invalid_usage` for `describe`;
-/// - its details are asserted whole: the template, `munus describe [<key>] [<name>]`, and the
+/// - its details are asserted whole: the template, `munus describe [<key>] [<name>] [--version]`, and the
 ///   bound its word passed, `characters`, 128.
 #[test]
 fn a_word_past_the_bound_is_never_searched_for_and_is_cut_where_it_is_shown() {
@@ -324,7 +331,7 @@ fn a_word_past_the_bound_is_never_searched_for_and_is_cut_where_it_is_shown() {
     );
     assert_eq!(
         details,
-        json!({ "usage": "munus describe [<key>] [<name>]", "characters": "128" })
+        json!({ "usage": "munus describe [<key>] [<name>] [--version]", "characters": "128" })
     );
 }
 
@@ -403,7 +410,7 @@ fn an_empty_word_where_a_path_goes_is_called_as_the_shell_writes_it() {
 /// - `--humna` is offered `munus --human` alone;
 /// - `--bogus` is offered `munus describe --help` alone;
 /// - `describe --human=yes` is refused `invalid_usage`, its details the template,
-///   `munus describe [<key>] [<name>]`, asserted whole.
+///   `munus describe [<key>] [<name>] [--version]`, asserted whole.
 #[test]
 fn a_flag_that_the_leaf_does_not_take_is_offered_the_near_flag_or_the_leaf_s_help() {
     let tree = tree().unwrap();
@@ -431,7 +438,7 @@ fn a_flag_that_the_leaf_does_not_take_is_offered_the_near_flag_or_the_leaf_s_hel
         (reason.as_str(), details),
         (
             "invalid_usage",
-            json!({ "usage": "munus describe [<key>] [<name>]" })
+            json!({ "usage": "munus describe [<key>] [<name>] [--version]" })
         )
     );
 }
@@ -568,7 +575,7 @@ fn a_name_past_its_declared_length_is_refused_with_its_value_cut() {
 ///
 /// Expected behavior:
 /// - it is refused `invalid_usage` for `describe`;
-/// - its details are asserted whole: the template, `munus describe [<key>] [<name>]`;
+/// - its details are asserted whole: the template, `munus describe [<key>] [<name>] [--version]`;
 /// - its one next action is `munus describe --help`.
 #[test]
 fn a_leaf_that_refuses_its_words_is_answered_with_its_help() {
@@ -579,7 +586,7 @@ fn a_leaf_that_refuses_its_words_is_answered_with_its_help() {
     );
     assert_eq!(
         details,
-        json!({ "usage": "munus describe [<key>] [<name>]" })
+        json!({ "usage": "munus describe [<key>] [<name>] [--version]" })
     );
     assert_eq!(next, ["munus describe --help"]);
 }

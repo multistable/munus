@@ -5,13 +5,13 @@ args:
 result:
   leaf:
     path: describe
-    description: Describes a command, a reason, a code, a word of the specification, an event of the log, a setting, a name an output holds, a skill or the program's version.
-    template: munus describe [<key>] [<name>]
+    description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting, a name an output holds or a skill.
+    template: munus describe [<key>] [<name>] [--version]
     parameters:
       type: object
       properties:
         key:
-          description: What the name is meant to name, when it names more than one thing; `tree` alone gives the tree, and `version`, which takes no name, the program's own version.
+          description: What the name is meant to name, when it names more than one thing; `tree` alone gives the tree.
           enum:
             - leaf
             - tree
@@ -22,12 +22,14 @@ result:
             - setting
             - output
             - skill
-            - version
         name:
           description: A path of the tree, a reason, a code, a word, an event of the log, a setting, a name an output holds or a skill; its words may be given apart.
           type: string
           minLength: 1
           maxLength: 128
+        version:
+          description: Gives the program's own version, with no key and no name.
+          type: boolean
       additionalProperties: false
     result:
       description: What `describe` returns: one object whose one key names what it describes.
@@ -4033,7 +4035,7 @@ result:
       - munus describe event act.refused
       - munus describe setting store.data
       - munus describe output fix
-      - munus describe version
+      - munus describe --version
     effect: read
     errors:
       -
@@ -4087,5 +4089,5 @@ next:
     Run an example of `describe`
   munus describe output fix
     Run an example of `describe`
-  munus describe version
+  munus describe --version
     Run an example of `describe`
