@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["skills", "charts/munus"]
+text = "The skill `operating-munus` gains two recipes, for the courier falling behind and for a task that waits past half its deadline or never ends, and says that a refusal `not_holder` is the caller's; each of the chart's two alerts now ends its description by naming the skill, also where `munus doctor` is refused `unavailable`."
