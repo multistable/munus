@@ -7,9 +7,9 @@
 //! that does not answer, carries munus's reason as that `ErrorInfo`'s, under munus's own domain. The
 //! message is munus's text: what happened, then what to do.
 
-use machine::{Failed, Refuses, Unidentified};
+use machine::{Failed, Refuses, Unidentified, Worded};
 use serde_json::{Value, json};
-use wire::{Reason, Text};
+use wire::{Open, Reason, Text};
 
 use crate::facing::Declares;
 use crate::operation::Operation;
@@ -228,12 +228,29 @@ impl From<Unidentified> for Refused {
 }
 
 impl From<&Failed> for Refused {
-    /// Returns what the edge answers a call the machine took to no answer: no word of a fault.
+    /// Returns what the edge answers a call the machine took to no answer: no word of a fault; a
+    /// check that refuses as the act it stopped words it, by the plane's reason alone, `malformed`
+    /// with its words, or not built.
     fn from(failed: &Failed) -> Self {
         match failed {
-            Failed::NotBuilt(stop) | Failed::Refuses(Refuses { words: stop, .. }) => {
-                Self::Munus(Reason::NotBuilt, Some(stop.clone()))
-            }
+            Failed::NotBuilt(stop)
+            | Failed::Refuses(Refuses {
+                words: stop,
+                worded: Worded::NotBuilt,
+                ..
+            }) => Self::Munus(Reason::NotBuilt, Some(stop.clone())),
+            Failed::Refuses(Refuses {
+                words,
+                worded: Worded::Malformed,
+                ..
+            }) => Self::Munus(Reason::Malformed, Some(words.clone())),
+            Failed::Refuses(Refuses {
+                worded: Worded::Refused(refusal),
+                ..
+            }) => match refusal.reason() {
+                Open::Known(reason) => Self::Munus(*reason, None),
+                Open::Unknown(_) => Self::Munus(Reason::InternalError, None),
+            },
             Failed::PutBack(_) | Failed::Unsure(_) => Self::Munus(Reason::Unavailable, None),
             Failed::Store(error) => match error.code() {
                 "unavailable" => Self::Munus(Reason::Unavailable, None),

@@ -3,7 +3,7 @@
 //! space and its form; the plane's, carrying its reason and its rule; and what the machine took to
 //! no answer, as it says it, never saying that nothing changed of an act.
 
-use machine::{Acted, Case, Failed, Heard, Refuses};
+use machine::{Acted, Case, Failed, Heard, Refuses, Worded};
 use wire::{Open, Problem, Reason, Refusal, Text};
 
 use crate::routes::{ACT, PULL, READ, a_seat, answering};
@@ -191,28 +191,23 @@ fn what_the_machine_has_not_built_is_answered_501_in_its_own_words_and_nothing_m
     assert_eq!(served.machine.asked().len(), 4);
 }
 
-/// A refusal the plane has not built is answered as what it has not built is, 501 `not_built` in
-/// the stop's own words, whatever its case, until a version words its reason.
+/// A check that refuses, where the act it stopped does not word it yet, is answered as what the
+/// plane has not built is, 501 `not_built` in the stop's own words, whatever its case.
 ///
-/// Scenario: for each case of a refusal not built (no task, set or message where an act names
+/// Scenario: for each case of a check that refuses (no task, set or message where an act names
 /// one, or a fact no message is about; a value in another form than its field's; an act made as
-/// `owner` where only a seat may make it), a server over a machine that stops every call at it.
-/// Ana posts an act and a read to each.
+/// `owner` where only a seat may make it), worded as not built, a server over a machine that stops
+/// every call at it. Ana posts an act and a read to each.
 ///
 /// Expected behavior:
 /// - each is answered 501, byte for byte the problem `not_built` at 501 whose one detail, `stop`,
 ///   is the machine's words.
 #[test]
 fn a_refusal_the_plane_has_not_built_is_answered_501_not_built_in_its_own_words() {
-    let stop = "a seat is written `<role>/<key>`, which `ana` is not";
+    let stop = "a seat in `as` is written `<role>/<key>`, which `ana` is not";
     let problem = Problem::new(Refusal::not_built(&Text::new(stop).unwrap()), 501, None).unwrap();
     let expected = serde_json::to_string(&problem).unwrap();
-    let refuses = |case| {
-        Failed::Refuses(Refuses {
-            case,
-            words: stop.to_owned(),
-        })
-    };
+    let refuses = |case| Failed::Refuses(Refuses::new(case, stop.to_owned()));
     for failed in [
         refuses(Case::Task),
         refuses(Case::Set),
@@ -232,6 +227,72 @@ fn a_refusal_the_plane_has_not_built_is_answered_501_not_built_in_its_own_words(
                 (501, &expected),
                 "{failed:?}"
             );
+        }
+    }
+}
+
+/// A check that refuses, worded by the registry's reason for the act it stopped, is answered as the
+/// plane's refusal of that reason is, 409, with its registered message and no detail, carrying no
+/// word of the check; one worded `malformed` is answered 400 `malformed`, whose `said` is the
+/// check's words, which say where to correct the call.
+///
+/// Scenario: a server over a machine that stops ana's act at a check, worded in turn `not_holder`,
+/// `not_custodian`, `not_owed` and `no_such_fact`, each in the words "an act on a task that does
+/// not exist"; and one in the case of a form, worded `malformed`, in the words "a seat in `as` is
+/// written `<role>/<key>`, which `ana` is not". Ana posts the act to each.
+///
+/// Expected behavior:
+/// - each of the four is answered 409, byte for byte the plane's refusal of its reason, by no
+///   guard: code `refused`, the registry's message, no detail, and no word of the check;
+/// - the form is answered 400, byte for byte the problem `malformed` whose `said` is the check's
+///   words.
+#[test]
+fn a_check_that_refuses_worded_by_a_reason_is_answered_as_the_plane_s_refusal() {
+    let missed = "an act on a task that does not exist";
+    let form = "a seat in `as` is written `<role>/<key>`, which `ana` is not";
+    let worded = |case, words: &str, worded| {
+        Failed::Refuses(Refuses {
+            case,
+            words: words.to_owned(),
+            worded,
+        })
+    };
+    let reasons = [
+        Refusal::not_holder(),
+        Refusal::not_custodian(),
+        Refusal::not_owed(),
+        Refusal::no_such_fact(),
+    ];
+    let mut cases: Vec<(Failed, Problem)> = (reasons.into_iter())
+        .map(|refusal| {
+            let problem = Problem::new(refusal.clone(), 409, None).unwrap();
+            (
+                worded(Case::Task, missed, Worded::Refused(Box::new(refusal))),
+                problem,
+            )
+        })
+        .collect();
+    let said = Problem::new(Refusal::malformed(&Text::new(form).unwrap()), 400, None).unwrap();
+    cases.push((worded(Case::Form, form, Worded::Malformed), said));
+
+    for (failed, problem) in cases {
+        let served = Served::start(Scripted::failing(&failed), QUICK);
+
+        let answer = served.post("acts", ACT).send();
+
+        let refusal = problem.refusal();
+        assert_eq!(
+            (answer.status, &answer.body),
+            (problem.status(), &serde_json::to_string(&problem).unwrap()),
+            "{failed:?}"
+        );
+        if let Open::Known(reason) = refusal.reason() {
+            assert_eq!(refusal.message(), reason.message(), "{failed:?}");
+        }
+        if problem.status() == 409 {
+            assert_eq!(refusal.code(), wire::Code::Refused, "{failed:?}");
+            assert!(refusal.details().is_empty(), "{failed:?}");
+            assert!(!answer.body.contains(missed), "{failed:?}");
         }
     }
 }

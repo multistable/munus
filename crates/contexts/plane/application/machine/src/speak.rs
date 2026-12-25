@@ -98,14 +98,16 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// A [`Failed`]: not built, where the machine does not read the act from the wire, as
     /// [`made`] says, writing nothing; or where the plane refused it with a code the wire's
     /// registry does not hold, once it was counted and what fell due on its way committed; and
-    /// whatever [`Machine::admit`] fails with.
+    /// whatever [`Machine::admit`] fails with. A check that refuses, met as the act is read or as
+    /// it is admitted, is worded for the act ([`Refuses::of`]), and writes nothing.
     pub async fn act(
         &self,
         principal: &Text,
         asserted: &BTreeMap<String, String>,
         act: &Act,
     ) -> Result<Acted, Failed> {
-        let made = made(&self.setting.space, principal, act)?;
+        let made =
+            made(&self.setting.space, principal, act).map_err(|failed| stopped(failed, None))?;
         let content = match &act.content {
             Some(content) => serde_json::to_vec(content)
                 .map_err(|error| Failed::Fault(format!("an act's content: {error}")))?,
@@ -115,7 +117,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let asserted: Attributes = (asserted.iter())
             .map(|(name, value)| (Name(name.clone()), value.clone()))
             .collect();
-        let admission = (self.admit_asserted(&acting, &asserted, &made, &content)).await?;
+        let admission = (self.admit_asserted(&acting, &asserted, &made, &content))
+            .await
+            .map_err(|failed| stopped(failed, Some(&made.stated)))?;
         let late = self.late(&admission).await?;
         let ended = self.ended(&admission).await?;
         let acted = acted(act, &made, admission)?;
@@ -135,7 +139,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 /// # Errors
 ///
 /// Not built, naming what the machine reads, for an act this version does not know, one the machine does not read from the wire, a form of one it reads that it does not,
-/// an act that names a capacity or states the generation it read, and one that says a hold it is made under where none is read; a refusal not built, for a seat not written
+/// an act that names a capacity or states the generation it read, and one that says a hold it is made under where none is read; a check that refuses, for a seat not written
 /// `<role>/<key>` and a take of a seat made as the owner.
 pub fn made(space: &Space, principal: &Text, act: &Act) -> Result<Made, Failed> {
     if act.capacity.is_some() {
@@ -165,6 +169,15 @@ pub fn made(space: &Space, principal: &Text, act: &Act) -> Result<Made, Failed> 
     })
 }
 
+/// Returns `failed`, where it is a check that refuses, worded for the act it stopped, which states
+/// `stated` where it was read ([`Refuses::of`]); any other failure as it is.
+fn stopped(failed: Failed, stated: Option<&Stated>) -> Failed {
+    if let Failed::Refuses(refuses) = failed {
+        return Failed::Refuses(refuses.of(stated));
+    }
+    failed
+}
+
 /// Returns the seat an act that states `stated` is made as, from its `as`: the seat it names, but
 /// none for a registration, a take of the seat it is made as; none for the owner, but a take of a
 /// seat, which stops.
@@ -175,16 +188,16 @@ fn made_as(space: &Space, made_as: &MadeAs, stated: &Stated) -> Result<Option<Se
         None
     };
     if let MadeAs::Seat(text) = made_as {
-        let seat = forms::seat(space, text)?;
+        let seat = forms::seat(space, "`as`", text)?;
         return Ok((taken != Some(&seat)).then_some(seat));
     }
     if *made_as == MadeAs::Owner {
         return match taken {
-            Some(_) => Err(Failed::Refuses(Refuses {
-                case: Case::Owner,
-                words: "a take of a seat is made as the seat it takes, `{\"seat\":\"<role>/<key>\"}`, never as `owner`"
+            Some(_) => Err(Failed::Refuses(Refuses::new(
+                Case::Owner,
+                "a take of a seat is made as the seat it takes, `{\"seat\":\"<role>/<key>\"}`, never as `owner`"
                     .to_owned(),
-            })),
+            ))),
             None => Ok(None),
         };
     }

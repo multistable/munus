@@ -161,6 +161,7 @@ pub(super) fn send_leaf() -> Declared {
             Reason::NotCustodian,
             Reason::NoSuchFact,
             Reason::Gated,
+            Reason::Malformed,
         ],
         resolve: to,
         run: run_send,

@@ -13,7 +13,7 @@ use kernel::seats::take::Take;
 use kernel::shape::ledger::{Digest, Id};
 use kernel::shape::parties::{Author, Credential};
 use kernel::shape::seats::Seat;
-use munus_machine::{Acted, Case, Failed, Refuses, speak};
+use munus_machine::{Acted, Case, Failed, Refuses, Worded, speak};
 use serde_json::Value;
 
 use super::{act, send, spoken, who};
@@ -151,11 +151,11 @@ fn an_act_is_made_as_the_seat_or_the_owner_its_as_names_and_a_registration_as_th
     );
     assert_eq!(
         read("owner", owned),
-        Err(Failed::Refuses(Refuses {
-            case: Case::Owner,
-            words: r#"a take of a seat is made as the seat it takes, `{"seat":"<role>/<key>"}`, never as `owner`"#
+        Err(Failed::Refuses(Refuses::new(
+            Case::Owner,
+            r#"a take of a seat is made as the seat it takes, `{"seat":"<role>/<key>"}`, never as `owner`"#
                 .to_owned()
-        }))
+        )))
     );
 }
 
@@ -336,8 +336,8 @@ fn each_form_of_an_act_on_a_task_or_a_hold_is_read_as_the_kernel_states_it() {
 /// - each stops as not built, saying what the machine reads: the acts it reads, by word, or the
 ///   form of the act it reads, the form a line's value takes, or that the line is one nothing
 ///   enforces yet, or that it reads no act that names a capacity or states a generation;
-/// - the seat not written `<role>/<key>` and the line's value in another form stop as a refusal
-///   not built, in the case of a form;
+/// - the seat not written `<role>/<key>` and the line's value in another form stop in the case of
+///   a form, worded `malformed`, in words that say where the call gives them;
 /// - the ledger holds the two entries that landed before them, and nothing else.
 #[test]
 fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_words() {
@@ -351,6 +351,7 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
         Failed::Refuses(Refuses {
             case: Case::Form,
             words,
+            worded: Worded::Malformed,
         })
     };
     let stops: [(&str, Failed); 13] = [
@@ -360,10 +361,10 @@ fn an_act_the_machine_does_not_read_from_the_wire_stops_as_not_built_in_its_own_
         (r#"{"id":"u4","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana",["copies","2"]],"content":"hi"}"#, not_built(send_form.to_owned())),
         (r#"{"id":"u5","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana",["turn","u"],["deadline","90"]],"content":"hi"}"#, not_built(send_form.to_owned())),
         (r#"{"id":"u6","act":"take","as":{"seat":"agent/bo"},"declared":[["task","t1"],"agent/bo"]}"#, not_built("the machine reads a `take` that states the seat it takes, then `incarnation`, the live one a replica presents, where it states one; or the pair `task` alone, each value before the pairs and the pairs in the order of their names; it reads no other form".to_owned())),
-        (r#"{"id":"u7","act":"send","as":{"seat":"agent/bo"},"declared":["ana"],"content":"hi"}"#, form("a seat is written `<role>/<key>`, which `ana` is not".to_owned())),
+        (r#"{"id":"u7","act":"send","as":{"seat":"agent/bo"},"declared":["ana"],"content":"hi"}"#, form("a seat in `declared` is written `<role>/<key>`, which `ana` is not".to_owned())),
         (r#"{"id":"u8","act":"send","as":{"seat":"agent/bo"},"declared":["agent/ana",["deadline","90s"]],"content":"hi"}"#, not_built(send_form.to_owned())),
         (r#"{"id":"u9","act":"rule","as":"owner","declared":["agent",["scope","region"]]}"#, not_built("the machine reads a `rule` that states the role it declares, then `eligible`, which is `any` or the list of the principals it admits, `lease`, which is `none`, `match`, which is `exact` or `prefix`, and `scope`, which is `key`, each where it states one; or the pair `limit` alone, a list of pairs of a line of §6.7 and its value, a text in the line's form, in the order the owner sets them, each value before the pairs and the pairs in the order of their names; it reads no other form".to_owned())),
-        (r#"{"id":"v3","act":"rule","as":"owner","declared":[["limit",[["limit for a pair","200"]]]]}"#, form("`limit for a pair` takes a count in a window, as `20/24h`, which `200` is not".to_owned())),
+        (r#"{"id":"v3","act":"rule","as":"owner","declared":[["limit",[["limit for a pair","200"]]]]}"#, form("the line `limit for a pair` in `limit` takes a count in a window, as `20/24h`, which `200` is not".to_owned())),
         (r#"{"id":"v4","act":"rule","as":"owner","declared":[["limit",[["turns","2h"]]]]}"#, not_built("`turns` is a line that nothing enforces yet: one by the clock, or the spend on wakes".to_owned())),
         (r#"{"id":"v1","act":"send","as":{"seat":"agent/bo"},"capacity":{"seat":"lock/r"},"declared":["agent/ana"],"content":"hi"}"#, not_built("the machine reads no act from the wire that names a capacity".to_owned())),
         (r#"{"id":"v2","act":"cancel","as":{"seat":"agent/bo"},"generation":"3","declared":[["task","t1"]]}"#, not_built("the machine reads no act from the wire that states the generation it read".to_owned())),
