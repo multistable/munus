@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use wire::SkillEntry;
+use wire::{Reason, SkillEntry};
 
 use super::quotes::{filled, misread, quoted};
 use super::words_of;
@@ -130,4 +130,42 @@ fn a_quote_is_found_and_its_words_in_brackets_are_filled() {
             vec!["doctor", "--data", "data", "--port", "7117"]
         ]
     );
+}
+
+/// The operating skill's table "When it fails" holds one row for each pair of an exit class
+/// and `answers` that a reason of the registry has, and no row for a pair that none has.
+///
+/// Scenario: the program's skill `operating-munus`, the rows of its table under "When it
+/// fails", each read as its exit class and its `answers`; and every reason of the registry.
+///
+/// Expected behavior:
+/// - the rows' pairs, sorted, are the registry's pairs, each once: no pair twice, none
+///   missing and none that no reason has.
+#[test]
+fn the_table_when_it_fails_holds_each_pair_a_reason_has() {
+    let tree = munus_cli::tree().unwrap();
+    let skill = (tree.skills().iter())
+        .find(|skill| skill.name() == "operating-munus")
+        .unwrap();
+    let (_, table) = skill.text().split_once("\n## When it fails\n").unwrap();
+    let mut rows: Vec<(u8, String)> = (table.lines())
+        .take_while(|line| !line.starts_with("## "))
+        .filter_map(|line| {
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            let exit = cells.get(1)?.parse::<u8>().ok()?;
+            let answers = cells.get(3)?.trim_matches('`');
+            Some((exit, answers.to_owned()))
+        })
+        .collect();
+    let mut pairs: Vec<(u8, String)> = (Reason::ALL.iter())
+        .map(|reason| {
+            let exit = reason.code().exit_class().number();
+            (exit, reason.answers().name().to_owned())
+        })
+        .collect();
+    pairs.sort();
+    pairs.dedup();
+    rows.sort();
+
+    assert_eq!(rows, pairs);
 }
