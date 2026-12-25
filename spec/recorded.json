@@ -5788,6 +5788,13 @@
   }
  },
  {
+  "test": "tests/test_restores.py::test_a_seat_whose_role_a_restore_lost_reads_as_nothing",
+  "status": "recorded",
+  "vectors": {
+   "test_restores__test_a_seat_whose_role_a_restore_lost_reads_as_nothing": 9
+  }
+ },
+ {
   "test": "tests/test_restores.py::test_a_task_whose_served_ending_a_restore_lost_ends_again_in_the_new_generation",
   "status": "recorded",
   "vectors": {
