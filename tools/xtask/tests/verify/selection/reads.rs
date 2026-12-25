@@ -167,7 +167,7 @@ fn when_the_sources_cannot_be_read_a_change_affects_every_crate() {
 
 /// Each read of the tree's crates outside their folders, by crate and path,
 /// sorted by path: a new one is added here as it is written.
-const TREE_READS: [(&str, &str); 120] = [
+const TREE_READS: [(&str, &str); 128] = [
     ("xtask", ".cargo/config.toml"),
     ("xtask", ".claude/settings.json"),
     ("xtask", ".env"),
@@ -318,12 +318,20 @@ const TREE_READS: [(&str, &str); 120] = [
     ("munus-cli", "crates/utils/listen/README.md"),
     ("munus-cli", "crates/utils/postgres-address/README.md"),
     ("munus-cli", "crates/wire/README.md"),
+    ("munus", "crates/wire/fixtures/act/newer.json"),
+    ("munus-api-http", "crates/wire/fixtures/act/newer.json"),
+    ("munus", "crates/wire/fixtures/advance/newer.json"),
+    ("munus-api-http", "crates/wire/fixtures/advance/newer.json"),
     ("munus-client", "crates/wire/fixtures/problem/newer.json"),
     ("munus-client", "crates/wire/fixtures/problem/valid.ndjson"),
+    ("munus", "crates/wire/fixtures/read/newer.json"),
+    ("munus-api-http", "crates/wire/fixtures/read/newer.json"),
     ("munus-client", "crates/wire/fixtures/retry/invalid.json"),
     ("munus-client", "crates/wire/fixtures/retry/newer.json"),
     ("munus-client", "crates/wire/fixtures/retry/servers.json"),
     ("munus-client", "crates/wire/fixtures/retry/valid.ndjson"),
+    ("munus", "crates/wire/fixtures/signal/newer.json"),
+    ("munus-api-http", "crates/wire/fixtures/signal/newer.json"),
     ("munus-api-a2a", "crates/wire/tests/wire/compat.rs"),
     ("xtask", "deny.toml"),
     ("munus-cli", "docs"),
