@@ -4,6 +4,7 @@
 
 use machine::{Case, Failed, Refuses};
 use munus_api_a2a::{Callers, Facing, Others};
+use wire::Reason;
 
 use crate::edge::{BO, Edge, TOKEN, development, text};
 use crate::scripted::Scripted;
@@ -212,13 +213,11 @@ fn what_the_machine_fails_is_answered_by_what_it_says() {
     assert!(came[1].1[0].contains("the seam tore"), "{:?}", came[1].1);
 }
 
-/// A refusal the plane has not built, and a store put back under the running machine, are answered
-/// as what it has not built is, in the stop's own words, whatever the case, and the host is told
-/// nothing of either.
+/// A refusal the plane has not built is answered as what it has not built is, in the stop's own
+/// words, whatever its case, and the host is told nothing of it.
 ///
-/// Scenario: for each case of a refusal not built, and for a store put back, an edge over a
-/// machine that stops every call at it, in the words `a seat is not written so`; a task read of
-/// each.
+/// Scenario: for each case of a refusal not built, an edge over a machine that stops every call
+/// at it, in the words `a seat is not written so`; a task read of each.
 ///
 /// Expected behavior:
 /// - each read is answered 400, carrying the stop's words, as a stop not built is;
@@ -239,7 +238,6 @@ fn a_refusal_the_plane_has_not_built_is_answered_as_not_built() {
         refuses(Case::Thread),
         refuses(Case::Form),
         refuses(Case::Owner),
-        Failed::PutBack(words.to_owned()),
     ] {
         let said = format!("{failed:?}");
         let edge = Edge::start(Scripted::failing(failed), development());
@@ -250,4 +248,39 @@ fn a_refusal_the_plane_has_not_built_is_answered_as_not_built() {
         assert!(answer.body().contains(words), "{said}");
         assert_eq!(edge.told(), Vec::<String>::new(), "{said}");
     }
+}
+
+/// A store put back under the running machine is answered `unavailable`, exactly as registered,
+/// carrying no word of what the machine says of it, and the edge tells the host nothing of it: the
+/// machine tells its host itself.
+///
+/// Scenario: an edge over a machine that finds its store put back at every call, in words that
+/// name both eras; a task read and a card read.
+///
+/// Expected behavior:
+/// - each is answered 503, the reason `unavailable` with its registered message and fix;
+/// - no answer carries the eras' words, and the host is told nothing.
+#[test]
+fn a_store_put_back_under_the_machine_is_answered_unavailable() {
+    let words = "the store reads at the era 5, and the anchor holds the era 0";
+    let edge = Edge::start(
+        Scripted::failing(Failed::PutBack(words.to_owned())),
+        development(),
+    );
+
+    let answers = ["/tasks/task-1", "/.well-known/agent-card.json"]
+        .map(|path| edge.call("GET", &format!("{BO}{path}")).send());
+
+    let registered = format!(
+        "{} {}",
+        Reason::Unavailable.message(),
+        Reason::Unavailable.fix()
+    );
+    for answer in &answers {
+        assert_eq!(answer.status(), 503, "{answer:?}");
+        assert!(answer.body().contains("\"unavailable\""), "{answer:?}");
+        assert!(answer.body().contains(&registered), "{answer:?}");
+        assert!(!answer.body().contains(words), "{answer:?}");
+    }
+    assert_eq!(edge.told(), Vec::<String>::new());
 }

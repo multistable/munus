@@ -18,10 +18,12 @@ use wire::{ActName, Content, Digest, Reason};
 mod block;
 pub(crate) mod follower;
 mod space;
+mod told;
 
 pub use block::BLOCK;
 pub(crate) use block::{Unreserved, Writing};
 pub(crate) use space::bound;
+pub(crate) use told::PutBackTold;
 #[cfg(test)]
 mod tests;
 
@@ -70,6 +72,9 @@ pub struct Machine<S, A> {
     pub(crate) limits: Vec<Name>,
     /// What it tells each act it refuses, where it was given one ([`Machine::refusing`]).
     pub(crate) refusals: Refusals,
+    /// What it tells where it finds its store or anchor put back, where it was given one
+    /// ([`Machine::telling_put_back`]).
+    pub(crate) put_back: PutBackTold,
 }
 
 /// How the id of a `rule` that a host's charter makes begins: the wire reads no act whose id
@@ -94,6 +99,7 @@ impl<S, A> Machine<S, A> {
             charter: Vec::new(),
             limits: Vec::new(),
             refusals: Refusals(None),
+            put_back: PutBackTold(None),
         }
     }
 
@@ -134,6 +140,16 @@ impl<S, A> Machine<S, A> {
     #[must_use]
     pub fn refusing(mut self, tell: impl Fn(Refused) + Send + Sync + 'static) -> Self {
         self.refusals = Refusals(Some(Arc::new(tell)));
+        self
+    }
+
+    /// Returns the same machine, which tells `tell` each time a call finds the store or the anchor
+    /// put back under it ([`Failed::PutBack`]), as that call fails: from any call, act, read,
+    /// signal or reaction, as many times as one finds it, so `tell` returns at once, waits on
+    /// nothing and never panics, and being told twice is, to it, being told once.
+    #[must_use]
+    pub fn telling_put_back(mut self, tell: impl Fn() + Send + Sync + 'static) -> Self {
+        self.put_back = PutBackTold(Some(Arc::new(tell)));
         self
     }
 

@@ -293,7 +293,8 @@ impl<M: Speak> Serving<M> {
     }
 
     /// Returns the refusal of a call the machine took to no answer, having told the host of it where
-    /// the answer carries no word of what failed.
+    /// the answer carries no word of what failed, but a store put back, which the machine tells its
+    /// host itself.
     pub(crate) fn failed(&self, failed: &Failed) -> Refused {
         match failed {
             Failed::NotBuilt(_) | Failed::Refuses(_) | Failed::PutBack(_) => {}

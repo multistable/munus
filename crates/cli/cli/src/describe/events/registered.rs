@@ -51,10 +51,16 @@ const FAILURE: [(&str, &str); 3] = [
 /// A failure's fields, in a space.
 const FAILED: [(&str, &str); 4] = [SPACE, FAILURE[0], FAILURE[1], FAILURE[2]];
 
-/// Why a server or a front stopped.
+/// Why a front stopped.
 const WHY: (&str, &str) = (
     "why",
     "Why it stopped: `interrupted`, as by `SIGINT`, or `terminated`, as by `SIGTERM`.",
+);
+
+/// Why a server stopped.
+const STOPPED: (&str, &str) = (
+    "why",
+    "Why it stopped: `interrupted`, as by `SIGINT`; `terminated`, as by `SIGTERM`; or `store_moved`, where it found its store put back under it, by a restore beside it, and ended itself as `SIGTERM` ends it, exiting `1`.",
 );
 
 /// The act a line is of.
@@ -356,7 +362,7 @@ pub(crate) const REGISTERED: [Registered; 24] = [
         name: "server.stopped",
         level: Level::Info,
         meaning: "The server stopped, its held calls dropped.",
-        fields: &[WHY],
+        fields: &[STOPPED],
     },
     Registered {
         name: "front.ready",
