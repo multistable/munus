@@ -4,7 +4,7 @@ name = "munus-kit"
 description = "The kit: journeys of an agent fleet's use, each run through a driver under injected faults, mapped to the invariants it holds, and the scoreboard of what came."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.9"
+version = "0.0.10"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

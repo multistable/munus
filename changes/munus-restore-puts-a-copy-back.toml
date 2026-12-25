@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["munus restore", "munus describe", "munus-wire"]
-text = "`munus restore` puts back a copy that `munus backup` wrote in place of a data directory's store, planned by `--plan` and applied by `--apply <digest>`, bringing the anchor up to the copy, so that the fixes of `anchor_unmatched` and `store_unopened` name a way back where the anchor is lost or lacking the space; `munus-wire`'s `RestorePlan::store` is public, the store's one form that the plan prints and `restore_moved` carries; a store on Postgres is refused `not_built`."
+text = "`munus restore` puts back a copy that `munus backup` wrote in place of a data directory's store, planned by `--plan` and applied by `--apply <digest>`, bringing the anchor up to the copy, so that the fixes of `anchor_unmatched` and `store_unopened` name a way back where the anchor is lost or lacking the space; `munus-wire`'s `RestorePlan::store` is public, the store's one form that the plan prints and `restore_moved` carries."

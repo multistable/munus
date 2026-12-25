@@ -83,7 +83,7 @@ A pre-release is `-alpha.N`, `-beta.N` or `-rc.N`, and nothing else. No number c
 
 ## A bad release
 
-A published number is used up on all three registries. A bad release is fixed forward, by a new number. It is yanked on crates.io and PyPI and deprecated on npm, each with its reason, and the changelog marks it.
+A published number is used up on every registry. A bad release is fixed forward, by a new number. It is yanked on crates.io and PyPI and deprecated on npm, each with its reason, and the changelog marks it.
 
 ## The specification and the kit
 

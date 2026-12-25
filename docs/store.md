@@ -200,7 +200,7 @@ To go back to an earlier release after an upgrade:
 
 1. Stop the server.
 2. Leave the store as it is: the earlier release cannot read what the later one wrote, and a store is never moved back.
-3. Either start the later release again on it, or put back the copy of the store taken, with the server stopped, before the upgrade, and start the earlier release on that copy, keeping the anchor as it stands: never put back the anchor with the store. The ids the plane makes are then never made twice, since the anchor kept their counts. A release up to 0.1.0-alpha.7 says in its own `store_ahead` fix to restore the anchor with the store: keep the anchor all the same.
+3. Either start the later release again on it, or put back the copy of the store taken, with the server stopped, before the upgrade, and start the earlier release on that copy, keeping the anchor as it stands: never put back the anchor with the store. The ids the plane makes are then never made twice, since the anchor kept their counts. A release up to 0.1.0-alpha.7 says in its own `store_ahead` fix to restore the anchor with the store: keep the anchor all the same. Once a start has recorded a `munus restore`, a copy taken before that restore can no longer be put back by hand, since its era is before the anchor's: 0.1.0-alpha.9 refuses the start, as `charter_refused` or `limit_refused`, where its settings declare roles or limits, and otherwise starts on it and refuses each act as `not_built`; 0.1.0-alpha.10 refuses the start, as `era_behind`.
 
 What the later release served after the copy was taken is not in it: a task made since reads as nothing, and an act made since and made again by its author under its id is a new act. The revisions it was served at are issued again, to other entries, so a revision kept from after the copy names another entry. The incarnations given since, each the generation of a registration, are given again, since a seat's count of the holds begun at it is kept with the ledger. The earlier release cannot tell that a restore happened.
 
@@ -219,6 +219,7 @@ What each release reads and writes, and so which number in a refusal's `holds` n
 | 0.1.0-alpha.7 | 7 | 13 | 7 | yes |
 | 0.1.0-alpha.8 | 7 | 13 | 7 | yes |
 | 0.1.0-alpha.9 | 7 | 13 | 7 | yes |
+| 0.1.0-alpha.10 | 7 | 13 | 7 | yes |
 
 Each release reads every spelling and schema below its own. Whoever cuts a release adds its line here, as [the release's steps](release.md) say.
 

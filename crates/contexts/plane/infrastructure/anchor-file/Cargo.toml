@@ -6,7 +6,7 @@ name = "munus-anchor-file"
 description = "The anchor as a file: the store port's anchor in one file outside what a backup restores, written whole."
 # An internal crate: it promises no stable interface, and is numbered
 # `0.0.N` with the other internal crates, as `packaging/release.toml` says.
-version = "0.0.9"
+version = "0.0.10"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
