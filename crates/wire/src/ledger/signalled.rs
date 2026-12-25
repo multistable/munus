@@ -61,8 +61,10 @@ impl Signalled {
     pub const DOOR: &'static str = "door";
     /// The key of a card's answer.
     pub const CARD: &'static str = "card";
+    // jscpd:ignore-start: an answer's keys are a signal's, each list made of its own sum's constants
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 4] = [Self::PULL, Self::CURSOR, Self::DOOR, Self::CARD];
+    pub const KEYS: &'static [&'static str] = &[Self::PULL, Self::CURSOR, Self::DOOR, Self::CARD];
+    // jscpd:ignore-end
 }
 
 crate::open::keyed_sum!(

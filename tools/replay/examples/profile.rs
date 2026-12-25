@@ -109,11 +109,11 @@ fn rows() -> Result<Vec<Row>, String> {
             .ok_or_else(|| format!("the wire's form `{form}` names no act"))?;
         rows.push(row(act, "act", format!("act {act}")));
     }
-    for key in Signal::KEYS {
+    for &key in Signal::KEYS {
         let (kind, held) = signal(key)?;
         rows.push(row(key, kind, held));
     }
-    for key in Thing::KEYS.iter().filter(|key| Seen::KEYS.contains(*key)) {
+    for &key in Thing::KEYS.iter().filter(|key| Seen::KEYS.contains(key)) {
         rows.push(row(key, "read", format!("read {key}")));
     }
     Ok(rows)

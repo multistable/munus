@@ -174,7 +174,7 @@ impl Capacity {
     /// The key of a grant.
     pub const GRANT: &'static str = "grant";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 2] = [Self::SEAT, Self::GRANT];
+    pub const KEYS: &'static [&'static str] = &[Self::SEAT, Self::GRANT];
 }
 
 impl Serialize for Capacity {
@@ -242,7 +242,7 @@ impl JsonSchema for Capacity {
                     ),
                 ),
             ],
-            &Self::KEYS,
+            Self::KEYS,
         )
     }
 }
@@ -300,7 +300,7 @@ impl Author {
     /// The key of the scope's owner.
     pub const OWNER: &'static str = "owner";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 2] = [Self::PARTY, Self::OWNER];
+    pub const KEYS: &'static [&'static str] = &[Self::PARTY, Self::OWNER];
 }
 
 /// A principal at a seat, as it travels under `party`.
@@ -427,7 +427,7 @@ impl JsonSchema for Author {
                 (Self::PARTY, generator.subschema_for::<Party>()),
                 (Self::OWNER, generator.subschema_for::<Owner>()),
             ],
-            &Self::KEYS,
+            Self::KEYS,
         );
         json_schema!({
             "description": "Who made an entry: the text `plane`; or an object of one key, `party`, a principal, the seat it acted as and the capacity it named, or `owner`, the scope's owner by its principal.",

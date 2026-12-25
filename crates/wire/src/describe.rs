@@ -116,7 +116,7 @@ impl Description {
     /// The key of the program's own version.
     pub const VERSION: &'static str = "version";
     /// Every key that this version describes, in the order of the sum.
-    pub const KEYS: [&'static str; 10] = [
+    pub const KEYS: &'static [&'static str] = &[
         Self::LEAF,
         Self::TREE,
         Self::WORD,
@@ -412,8 +412,8 @@ impl JsonSchema for Description {
         ];
         crate::open::keyed_schema(
             "What `describe` returns: one object whose one key names what it describes.",
-            Self::KEYS.into_iter().zip(members).collect(),
-            &Self::KEYS,
+            Self::KEYS.iter().copied().zip(members).collect(),
+            Self::KEYS,
         )
     }
 }
