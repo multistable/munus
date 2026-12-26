@@ -2,7 +2,8 @@
 //! The door's clauses of time (§8.4): when a key is tried again after a hand went unanswered, and
 //! whether at all after `gone`; and a reply that comes once the time by which it counts has
 //! passed, which counts for nothing though the courier has not yet recorded the hand's run-out;
-//! and what a door's opening and its registration's end move of what waits under its region.
+//! what a door's opening and its registration's end move of what waits under its region; and what
+//! an act that puts a task back to wait moves of the door at its seat.
 
 use munus_kernel::doors::reply::Receive;
 use munus_kernel::rules::caps;
@@ -17,6 +18,7 @@ use crate::saying::acts::{AGENTS, one, send};
 use crate::saying::world::World;
 use crate::talk::{at, name, seat};
 
+mod back;
 mod waiting;
 
 /// The door of `hold-2`, which waits 30 seconds and has one hand at once.

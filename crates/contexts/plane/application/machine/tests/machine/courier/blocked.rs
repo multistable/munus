@@ -5,6 +5,8 @@
 //! space on the courier's list only at what can unblock it; and a released door leaves nothing due
 //! at a time already past.
 
+mod back;
+
 use kernel::acts::{Releasing, Stated};
 use kernel::doors::open::Open;
 use kernel::project::{Seen, Thing};

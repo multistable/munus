@@ -1774,6 +1774,20 @@
   }
  },
  {
+  "test": "tests/test_door.py::test_a_task_taken_before_its_door_opened_and_released_is_handed_at_the_door",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_task_taken_before_its_door_opened_and_released_is_handed_at_the_door": 10
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_task_taken_with_no_bell_beside_a_bell_out_at_its_key_is_handed_once_released",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_task_taken_with_no_bell_beside_a_bell_out_at_its_key_is_handed_once_released": 14
+  }
+ },
+ {
   "test": "tests/test_door.py::test_an_unanswered_key_is_tried_again_after_a_minute_doubling_to_an_hour",
   "status": "recorded",
   "vectors": {
