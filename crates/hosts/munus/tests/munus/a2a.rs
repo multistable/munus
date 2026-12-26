@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A2A served by the built program, beside the API, in `sends`, a message sent over it, and in
 //! `streams`, a task's changes streamed; and in `behind`, served in process over the machine, a
-//! stream that falls behind: a task in each state a call can bring it to, as a client of A2A reads
+//! stream that falls behind; and in `callers`, the role a caller acts under: a task in each state a call can bring it to, as a client of A2A reads
 //! it; a port that is taken, refused where a setting named it and giving way where none did; one
 //! signal that drains both ports; and production, which serves it only where its address is named.
 
@@ -15,6 +15,7 @@ use wire::{Read, Signal};
 use crate::booked::booked;
 
 mod behind;
+mod callers;
 mod deadlines;
 mod drains;
 pub mod lists;

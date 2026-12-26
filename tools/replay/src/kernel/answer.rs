@@ -83,6 +83,10 @@ fn answered(
             into.put::<kind::Overlapping>(at.clone(), overlapping(space, at));
         }
         Question::Roles(()) => into.put::<kind::Roles>((), state.roles.keys().cloned().collect()),
+        Question::Declarers(()) => {
+            let declarers = state.roles.values().map(|role| role.declarer.clone());
+            into.put::<kind::Declarers>((), declarers.collect());
+        }
         Question::Signal(key) => {
             into.put::<kind::Signal>(key.clone(), state.signals.get(key).map(|kept| kept.at));
         }

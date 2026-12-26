@@ -115,6 +115,10 @@ impl World {
             Question::Roles(()) => {
                 known.put::<kind::Roles>((), state.roles.keys().cloned().collect());
             }
+            Question::Declarers(()) => {
+                let declarers = state.roles.values().map(|role| role.declarer.clone());
+                known.put::<kind::Declarers>((), declarers.collect());
+            }
             Question::Rules(key) => {
                 let mut lines = vec![line("repeats")];
                 lines.extend(self.lines.iter().cloned());

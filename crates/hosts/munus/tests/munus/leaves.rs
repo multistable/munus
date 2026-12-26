@@ -236,14 +236,14 @@ fn every_act_leaf_runs_against_a_running_munus_and_again_lands() {
     assert_eq!(shown["result"]["session"]["unsure"], json!([]), "{shown}");
 }
 
-/// A start at a role that the charter does not declare, once the charter declares one, is refused:
-/// the plane reads the roles that stand, which are not none, so the take declares nothing.
+/// A start at a role that nobody has declared, once the space's owner has declared one, is refused:
+/// the plane reads who declared the roles that stand, so the take declares nothing.
 ///
-/// Scenario: a running munus; `munus register` as `ana`, whose take declares the role `agent` in
-/// the empty charter; then `munus register --role desk` as `bo`, and `--role agnet` as `cy`.
+/// Scenario: a running munus; `munus rule agent` as the space's owner, open to every principal;
+/// `munus register` as `ana`; then `munus register --role desk` as `bo`, and `--role agnet` as `cy`.
 ///
 /// Expected behavior:
-/// - `ana`'s start prints its seat;
+/// - the rule lands, and `ana`'s start prints its seat;
 /// - `bo`'s is refused `undeclared`, the wire's reason, with its own fix, not as not built, and
 ///   `nearest` empty: no declared name is near `desk`;
 /// - `cy`'s is refused `undeclared` too, `nearest` naming `agent`.
@@ -253,6 +253,7 @@ fn a_start_at_an_undeclared_role_in_a_declared_charter_is_refused() {
     let (_running, port) = served(&place);
     let port = port.to_string();
 
+    let ruled = leaf(&place, "setup", &rule_of(&port, &["agent"]));
     let first = leaf(
         &place,
         "ana",
@@ -267,6 +268,7 @@ fn a_start_at_an_undeclared_role_in_a_declared_charter_is_refused() {
     let other = start("bo", "desk");
     let typed = start("cy", "agnet");
 
+    assert_eq!(ruled["ok"], true, "{ruled}");
     assert_eq!(first["ok"], true, "{first}");
     for refused in [&other, &typed] {
         assert_eq!(refused["error"]["reason"], "undeclared", "{refused}");
@@ -453,16 +455,17 @@ fn fix_s_command(
 /// refused: a fix clears its refusal.
 ///
 /// Scenario: a running munus whose charter is empty; `ana` starts a session, which declares `agent`
-/// for her alone; `bo`'s start is refused `not_eligible`, and `cy`'s at `--role desk`
-/// `undeclared`. Each refusal's fix names the owner's `munus rule` line, the first it quotes: run
-/// with `<role>` filled (`agent`, then `desk`), `<principal>` as the refused start's key (`bo`, in
+/// for her alone, and `cy` at `--role desk`, which declares `desk` for its own; `bo`'s start at
+/// `agent` is refused `not_eligible`, and `cy`'s at a second new role, `--role lab`, `undeclared`.
+/// Each refusal's fix names the owner's `munus rule` line, the first it quotes: run with `<role>`
+/// filled (`agent`, then `lab`), `<principal>` as the refused start's key (`bo`, in
 /// `not_eligible`'s), `<admitted>` as those the role admits (`ana`, its declarer), `<data>` as
 /// `data` and the running munus's port; then each start again, and `ana`'s again.
 ///
 /// Expected behavior:
-/// - `bo`'s first start is refused `not_eligible` and `cy`'s `undeclared`;
+/// - `bo`'s first start is refused `not_eligible` and `cy`'s second `undeclared`;
 /// - each fix's command prints its receipt;
-/// - `bo`'s second start takes `agent/bo`, and `cy`'s `desk/cy`;
+/// - `bo`'s second start takes `agent/bo`, and `cy`'s third `lab/cy`;
 /// - `ana`'s start after the fix takes `agent/ana`: following the fix shuts out no principal the
 ///   role admitted.
 #[test]
@@ -477,11 +480,12 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
         leaf(&place, key, &words)
     };
     let first = start("ana", "agent");
+    let own = start("cy", "desk");
 
     let mut outcomes = Vec::new();
     for (key, role, reason, admitted) in [
         ("bo", "agent", "not_eligible", &["ana"][..]),
-        ("cy", "desk", "undeclared", &[]),
+        ("cy", "lab", "undeclared", &[]),
     ] {
         let refused = start(key, role);
         assert_eq!(refused["error"]["reason"], reason, "{refused}");
@@ -494,7 +498,8 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
     let declarer = start("ana", "agent");
 
     assert_eq!(first["ok"], true, "{first}");
-    for ((ruled, admitted), seat) in outcomes.iter().zip(["agent/bo", "desk/cy"]) {
+    assert_eq!(own["result"]["register"]["seat"], "desk/cy", "{own}");
+    for ((ruled, admitted), seat) in outcomes.iter().zip(["agent/bo", "lab/cy"]) {
         assert_eq!(ruled["ok"], true, "{ruled}");
         assert_eq!(admitted["result"]["register"]["seat"], seat, "{admitted}");
     }

@@ -12,8 +12,8 @@ use crate::census::words_of;
 use crate::planted::Failed;
 use crate::sessions::{Place, TOKEN, answered};
 
-/// What the ready line says of the owner's rule that lets every key take a seat of `agent`.
-const OPENED: &str = "Until the owner rules so, only the first key to start a session is admitted to `agent`: run this before a second key starts. This development server takes each caller's word, so anyone who can read its token is admitted";
+/// What the ready line says of the start of a session where the settings declare no role.
+const OWN: &str = "Start a session at this server; put your agent's own role in place of `agent`: where the space's owner has declared no role, each agent names its own";
 
 /// Returns the next actions of `server.ready` for the start that `args` give, with `token`,
 /// listening at `port`.
@@ -35,11 +35,9 @@ fn offered(args: &Value, token: &str, port: u16) -> Result<Value, Failed> {
 /// a shell reads it, then run as it stands in the place.
 ///
 /// Expected behavior:
-/// - the ready line offers, asserted whole, `munus register --data <the directory> --port 7117
-///   --space kit`, the directory in single quotes, its quote written `'\''`, described `Start a
-///   session at this server`: the port it listens at, not `0`; then `munus rule agent --data <the
-///   directory> --port 7117 --space kit --owner owner --eligible any --scope key`, described
-///   first as needed before a second key starts, then as admitting anyone who can read the token;
+/// - the ready line offers, asserted whole, `munus register --role agent --data <the directory>
+///   --port 7117 --space kit` alone, the directory in single quotes, its quote written `'\''`,
+///   described as a start in which each agent names its own role: the port it listens at, not `0`;
 /// - run as printed, it starts the session `walk`, at `agent/walk`, at `http://127.0.0.1:7117`,
 ///   in the space `kit`.
 #[test]
@@ -52,17 +50,8 @@ fn a_kept_server_s_ready_line_offers_a_start_that_runs_as_printed() -> Result<()
 
     let next = offered(&args, TOKEN, 7_117)?;
     let written = format!("'{}'", data.replace('\'', r"'\''"));
-    let command = format!("munus register --data {written} --port 7117 --space kit");
-    let rule = format!(
-        "munus rule agent --data {written} --port 7117 --space kit --owner owner --eligible any --scope key"
-    );
-    assert_eq!(
-        next,
-        json!([
-            { "command": command, "description": "Start a session at this server" },
-            { "command": rule, "description": OPENED },
-        ])
-    );
+    let command = format!("munus register --role agent --data {written} --port 7117 --space kit");
+    assert_eq!(next, json!([{ "command": command, "description": OWN }]));
     let words = words_of(&command).ok_or("a line")?;
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
     let started = answered(&place.tree(&[("MUNUS_KEY", Some("walk"))])?, &words)?;
@@ -114,7 +103,7 @@ fn a_kept_server_s_start_runs_as_printed_from_another_folder() -> Result<(), Fai
     let next = offered(&args, TOKEN, 7_117)?;
     let command = next[0]["command"].as_str().ok_or("a command")?;
     let words = words_of(command).ok_or("a line")?;
-    let named = Path::new(words.get(2).ok_or("a folder")?);
+    let named = Path::new(words.get(4).ok_or("a folder")?);
     assert!(named.is_absolute() && named.ends_with(&data), "{command}");
     let elsewhere = place.root().join("elsewhere");
     std::fs::create_dir(&elsewhere)?;
@@ -141,8 +130,8 @@ fn a_kept_server_s_start_runs_as_printed_from_another_folder() -> Result<(), Fai
 /// place; and `server.ready` for a start on the directory `-lead`, given as it is.
 ///
 /// Expected behavior:
-/// - the first offers `munus register --data <the directory> --port 7117 '--space=-s'`, which,
-///   run as printed, starts the session `walk` in the space `-s`;
+/// - the first offers `munus register --role agent --data <the directory> --port 7117
+///   '--space=-s'`, which, run as printed, starts the session `walk` in the space `-s`;
 /// - the second names the directory by a whole path, which ends with `-lead`.
 #[test]
 fn a_kept_server_s_values_that_begin_with_a_dash_run_as_printed() -> Result<(), Failed> {
@@ -154,7 +143,7 @@ fn a_kept_server_s_values_that_begin_with_a_dash_run_as_printed() -> Result<(), 
     let command = next[0]["command"].as_str().ok_or("a command")?;
     assert_eq!(
         command,
-        format!("munus register --data {data} --port 7117 '--space=-s'")
+        format!("munus register --role agent --data {data} --port 7117 '--space=-s'")
     );
     let words = words_of(command).ok_or("a line")?;
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -167,7 +156,7 @@ fn a_kept_server_s_values_that_begin_with_a_dash_run_as_printed() -> Result<(), 
     );
     let lead = offered(&json!({ "data": "-lead", "port": 0 }), TOKEN, 7_117)?;
     let lead = words_of(lead[0]["command"].as_str().ok_or("a command")?).ok_or("a line")?;
-    let named = Path::new(lead.get(2).ok_or("a folder")?);
+    let named = Path::new(lead.get(4).ok_or("a folder")?);
 
     assert!(named.is_absolute() && named.ends_with("-lead"), "{lead:?}");
     Ok(())
@@ -237,36 +226,141 @@ fn a_production_server_s_ready_line_offers_nothing_next() -> Result<(), Failed> 
     Ok(())
 }
 
-/// A kept server whose charter declares its roles offers the start alone: the owner's rule of a
-/// chartered role is refused, and the charter says who takes its seats.
+/// A kept server whose settings declare its roles offers a start at the first of them whose seats
+/// are its keys, and where they declare roles and none of that kind the help of `register`: a start
+/// takes a keyed seat.
 ///
-/// Scenario: a place of the test's own; `server.ready` for a start on its data directory whose
-/// settings, read from a file, declare `agent` in `charter.roles`, open to any principal, listening
-/// at `7117`.
+/// Scenario: a place of the test's own; `server.ready` for a start on its data directory, listening
+/// at `7117`, whose settings, read from a file, declare in `charter.roles`: `runner`, then `agent`,
+/// each keyed; `desk`, with no scope, and `runner`, keyed; `desk` alone; and no role, a limit alone.
 ///
 /// Expected behavior:
-/// - the ready line names its charter, and offers one next action, the start of a session.
+/// - each ready line names its charter;
+/// - the first offers one next action, a start at `agent`, the first in the order of their names,
+///   and the second one at `runner`, each described `Start a session at this server`;
+/// - the third offers `munus register --help` alone, described `See how a session starts at this
+///   server`, which, run as printed, shows the leaf `register`;
+/// - the last offers the start that a server with no charter does, each agent naming its own role.
 #[test]
-fn a_chartered_server_s_ready_line_offers_the_start_alone() -> Result<(), Failed> {
+fn a_chartered_server_s_ready_line_offers_a_start_at_its_first_keyed_role_or_the_help()
+-> Result<(), Failed> {
+    let role = |name: &str, scope: &str| {
+        format!(
+            "[[charter.roles]]\nname = \"{name}\"\nmatch = \"exact\"\nlease = \"none\"\nscope = \"{scope}\"\neligible = \"any\"\n"
+        )
+    };
+    let started = "Start a session at this server";
+    let cases = [
+        (
+            role("runner", "key") + &role("agent", "key"),
+            Some(("agent", started)),
+        ),
+        (
+            role("desk", "none") + &role("runner", "key"),
+            Some(("runner", started)),
+        ),
+        (role("desk", "none"), None),
+        (
+            "[charter.limits]\nrate = \"100/1h\"\n".to_owned(),
+            Some(("agent", OWN)),
+        ),
+    ];
     let place = Place::new("ready-chartered")?;
     let config = place.root().join("chartered.toml");
-    let agent = "[[charter.roles]]\nname = \"agent\"\nmatch = \"exact\"\nlease = \"none\"\nscope = \"key\"\neligible = \"any\"\n";
-    std::fs::write(&config, agent)?;
     let data = place.root().join("data").to_string_lossy().into_owned();
-    let args = json!({ "config": config.to_string_lossy(), "data": data });
-    let args: Map<String, Value> = serde_json::from_value(args)?;
     let token = Token::read(TOKEN).ok_or("a token")?;
-    let serve = Serve::read(&args, |_| Ok(token.clone()))?;
-    let ready = Event::Ready(Ready::new(&serve, 7_117, None)).value();
-    let next = ready.get("next_actions").ok_or("next actions")?;
 
-    assert!(ready.get("charter").is_some(), "{ready:?}");
-    assert_eq!(next.as_array().map(Vec::len), Some(1), "{next}");
+    for (settings, offers) in cases {
+        std::fs::write(&config, &settings)?;
+        let args = json!({ "config": config.to_string_lossy(), "data": data });
+        let args: Map<String, Value> = serde_json::from_value(args)?;
+        let serve = Serve::read(&args, |_| Ok(token.clone()))?;
+        let ready = Event::Ready(Ready::new(&serve, 7_117, None)).value();
+        let (command, description) = match offers {
+            Some((role, description)) => (
+                format!("munus register --role {role} --data {data} --port 7117 --space dev"),
+                description,
+            ),
+            None => (
+                "munus register --help".to_owned(),
+                "See how a session starts at this server",
+            ),
+        };
+
+        assert!(ready.get("charter").is_some(), "{ready:?}");
+        assert_eq!(
+            ready["next_actions"],
+            json!([{ "command": command, "description": description }]),
+            "{settings}"
+        );
+    }
+    let shown = answered(&place.tree(&[])?, &["register", "--help"])?;
+    assert_eq!(shown["result"]["leaf"]["path"], "register", "{shown}");
+    Ok(())
+}
+
+/// A development server's ready line warns that it takes each caller's word for who it is only where
+/// it does, whatever it keeps: one that takes issuers' tokens warns that it is in development alone,
+/// and no production server's warns of either, since there a call is let in by an issuer's token.
+///
+/// Scenario: a place of the test's own; `server.ready`, listening at `7117`, for a start with no
+/// option; for one on a data directory; for a development start whose settings, read from a file,
+/// have it take one issuer's tokens; and for a production start whose settings, read from a file,
+/// name one issuer: serving no A2A, then serving it at an address of `https`, then at one of plain
+/// `http`.
+///
+/// Expected behavior:
+/// - the first two warn, asserted whole, "DEVELOPMENT MODE: takes each caller's word for who it is;
+///   never expose this server";
+/// - the third warns, asserted whole, "DEVELOPMENT MODE: never expose this server";
+/// - in production the first two have no warning, and the third warns of plain HTTP alone.
+#[test]
+fn a_development_server_warns_that_it_takes_each_caller_s_word_where_it_does() -> Result<(), Failed>
+{
+    let place = Place::new("ready-warning")?;
+    let data = place.root().join("data").to_string_lossy().into_owned();
+    let config = place.root().join("production.toml");
+    let token = Token::read(TOKEN).ok_or("a token")?;
+    let warned = |args: Value| -> Result<Option<String>, Failed> {
+        let args: Map<String, Value> = serde_json::from_value(args)?;
+        let serve = Serve::read(&args, |_| Ok(token.clone()))?;
+        let a2a = serve.a2a().map(|a2a| a2a.port);
+        let ready = Event::Ready(Ready::new(&serve, 7_117, a2a)).value();
+        Ok(ready
+            .get("warning")
+            .and_then(Value::as_str)
+            .map(str::to_owned))
+    };
+    let issued = |mode: &str, a2a: &str| -> Result<Option<String>, Failed> {
+        let settings = format!(
+            "mode = {mode:?}\nowner = \"app:operator:7\"\n{a2a}[store]\nkind = \"directory\"\ndata = {data:?}\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"https://platform.example\"\njwks = \"https://platform.example/keys\"\naudience = \"munus\"\nprefix = \"app\"\n"
+        );
+        std::fs::write(&config, settings)?;
+        warned(json!({ "config": config.to_string_lossy() }))
+    };
+    let word = "DEVELOPMENT MODE: takes each caller's word for who it is; never expose this server";
+
+    assert_eq!(warned(json!({}))?.as_deref(), Some(word));
+    assert_eq!(warned(json!({ "data": data }))?.as_deref(), Some(word));
+    assert_eq!(
+        issued("development", "")?.as_deref(),
+        Some("DEVELOPMENT MODE: never expose this server")
+    );
+    assert_eq!(issued("production", "")?, None);
+    assert_eq!(
+        issued(
+            "production",
+            "[a2a]\nport = 7118\npublic_url = \"https://munus.example\"\n"
+        )?,
+        None
+    );
+    let plain = issued(
+        "production",
+        "[a2a]\nport = 7118\npublic_url = \"http://munus.example\"\n",
+    )?;
     assert!(
-        next[0]["command"]
-            .as_str()
-            .is_some_and(|line| line.starts_with("munus register ")),
-        "{next}"
+        (plain.as_deref()).is_some_and(|plain| plain.starts_with("A2A's clients call")),
+        "{plain:?}"
     );
     Ok(())
 }

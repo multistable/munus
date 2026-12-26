@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A start of the built program in memory and on a directory: its ready line names the address
 //! it listens on, which answers, and takes a body up to the wire's bound; a start at a port
-//! that is taken prints its one refusal; a start with a charter (`charter`); what a started
+//! that is taken prints its one refusal; a start with a charter (`charter`), and when
+//! a space is closed to a start at a new role (`closed`); what a started
 //! server's log says of its ledger (`landed`), and of an act its plane refused (`refused`); the
 //! operator's read of a space's health (`health`), and of its metrics (`metrics`); `munus doctor`
 //! against it (`doctor`); the page's waiting pair against the doctor's `waiting` (`judged`); and
@@ -9,6 +10,7 @@
 
 mod alerted;
 mod charter;
+mod closed;
 pub(crate) mod doctor;
 mod health;
 mod judged;
