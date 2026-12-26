@@ -182,7 +182,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         Err(refusal) => return answer::helped(PATH, Some(args), refusal),
     };
     let directory = tree.world().resolved(data);
-    // A directory a start would refuse is a fault here too, so that the writer notes what it met.
+    // What a start would refuse of the directory is an error, so that the writer notes what it is.
     let lock = prepared(&settings, &directory)?;
     let Some(given) = args.get("from").and_then(Value::as_str).map(str::to_owned) else {
         return Err(Error::Json);

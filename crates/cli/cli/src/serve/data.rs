@@ -15,13 +15,14 @@
 //!
 //! Every step of keeping a token that fails is one refusal, which names no
 //! cause: volumes fail at different steps for one reason, as one with no hard
-//! links does, and the change named is what every step needs: a directory this
-//! user can read and write, on a volume that takes writes and hard links. Only
-//! a volume that says it is full has words of its own. A start makes its draft even
-//! where a token is kept, to know its user, so a directory that it cannot
-//! write is refused then too. One that it can write and not read gives the
-//! token it keeps, and is refused where it keeps none, since a directory is
-//! opened to be flushed.
+//! links does, and it says what every step needs: a path this user can search,
+//! to a directory this user owns and can read, write and search, or to a place
+//! where this user can make one, on a volume that takes writes and hard links.
+//! Only a volume that says it is full has words of its own. A start makes its
+//! draft even where a token is kept, to know its user, so a directory that it
+//! cannot write is refused then too. One that it can write and not read gives
+//! the token it keeps, and is refused where it keeps none, since a directory
+//! is opened to be flushed.
 //!
 //! On Unix, as a database refuses a data directory it does not own or that
 //! others may enter, and a shell's keys refuse a file others could replace, a

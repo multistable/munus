@@ -157,7 +157,7 @@ fn cases() -> Vec<Case> {
                 file(&folder.join("data/token"), &format!("{KEPT}\n"), 0o600)?;
                 mode(&folder.join("data"), 0o770)
             }),
-            "the data directory lets group or others write to it, so another user could put a `token` there: make it 0700",
+            "the data directory lets group or others write to it, so another user could put a `token` there: this user must own it, and no other user be able to write to it, as with the mode 0700",
         ),
         (
             "world",
@@ -165,7 +165,7 @@ fn cases() -> Vec<Case> {
                 fs::create_dir(folder.join("data"))?;
                 mode(&folder.join("data"), 0o777)
             }),
-            "the data directory lets group or others write to it, so another user could put a `token` there: make it 0700",
+            "the data directory lets group or others write to it, so another user could put a `token` there: this user must own it, and no other user be able to write to it, as with the mode 0700",
         ),
         (
             "folder",
@@ -178,7 +178,7 @@ fn cases() -> Vec<Case> {
         (
             "file",
             Box::new(|folder| file(&folder.join("data"), "notes\n", 0o600)),
-            "the data directory's path holds something that is not a directory: move it away, so that a new directory is made there",
+            "the data directory's path holds something that is not a directory: leave it as it is, and name a directory, or a path where nothing is",
         ),
     ]
 }
@@ -249,7 +249,7 @@ fn a_link_at_data_is_held_by_what_it_names() -> Result<(), Failed> {
     );
     assert_eq!(
         err,
-        "note: `munus serve` did not start: the data directory lets group or others write to it, so another user could put a `token` there: make it 0700.\n"
+        "note: `munus serve` did not start: the data directory lets group or others write to it, so another user could put a `token` there: this user must own it, and no other user be able to write to it, as with the mode 0700.\n"
     );
     assert_eq!(state(&shared)?, before);
 
@@ -379,7 +379,7 @@ fn a_directory_its_user_can_write_and_not_read_gives_its_token_and_is_refused_wh
     );
     assert_eq!(
         err,
-        "note: `munus serve` did not start: a file could not be kept in the data directory: let this user read and write the directory and search the path to it, on a volume that takes writes and hard links.\n"
+        "note: `munus serve` did not start: a file could not be kept in the data directory: this user must be able to search its path, which must lead to a directory that this user owns and can read, write and search, or hold nothing, where this user can make one, on a volume that takes writes and hard links.\n"
     );
     assert_eq!(left?, Vec::<String>::new());
     assert_eq!(mended.0, 0, "{}", mended.2);

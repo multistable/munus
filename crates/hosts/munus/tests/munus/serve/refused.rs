@@ -3,9 +3,11 @@
 //! serving nothing: a directory whose kept time is ahead of the system's clock, started on that
 //! clock, `data_unusable`; a directory whose anchor holds the space and whose ledger is gone,
 //! `store_unopened`; and a served directory left in each state that a start refuses, then mended as
-//! its note says and served again (`mended`).
+//! its note says and served again (`mended`); and a path that holds something that is not a
+//! directory, left as it is (`named`).
 
 mod mended;
+mod named;
 
 use std::path::Path;
 
@@ -246,12 +248,12 @@ fn starts_on_a_directory_in_a_state_it_refuses_are_each_refused_data_unusable() 
         (
             "shared",
             None,
-            "the data directory lets group or others write to it, so another user could put a `token` there: make it 0700",
+            "the data directory lets group or others write to it, so another user could put a `token` there: this user must own it, and no other user be able to write to it, as with the mode 0700",
         ),
         (
             "file",
             None,
-            "the data directory's path holds something that is not a directory: move it away, so that a new directory is made there",
+            "the data directory's path holds something that is not a directory: leave it as it is, and name a directory, or a path where nothing is",
         ),
     ];
     for (name, inside, note) in cases {

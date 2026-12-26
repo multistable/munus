@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Why a data directory keeps no file that a start locks, the development token or, where calls are
-//! known by issuers' tokens, the empty lock, each with the change that clears it there.
+//! known by issuers' tokens, the empty lock, each with the change that clears it there, or with what
+//! the path and the directory must be where one change does not clear every state it stands for.
 
 use std::fmt;
 
@@ -13,12 +14,13 @@ pub(crate) const TOKEN: &str = "token";
 /// tokens.
 pub(crate) const LOCK: &str = "lock";
 
-/// Why a data directory keeps no development token, or no lock, each with the change that clears it
-/// in that directory.
+/// Why a data directory keeps no development token, or no lock.
 ///
 /// Each is refused `data_unusable`, whose fix says that the directory is kept, but a full volume,
-/// refused `volume_full`. [`Unkept::of`] says the change, naming the file that is refused. A change
-/// keeps what the directory holds of what was served.
+/// refused `volume_full`. [`Unkept::of`] says what clears it: a change to the directory's owner or
+/// to the one file that a start locks; and, for [`Unkept::NotADirectory`], [`Unkept::Failed`] and
+/// [`Unkept::Shared`], what the path and the directory must be. What it says removes or moves no
+/// file but that one, and so nothing of what was served.
 ///
 /// # Examples
 ///
@@ -28,12 +30,14 @@ pub(crate) const LOCK: &str = "lock";
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unkept {
-    /// The data directory's path holds something that is not a directory.
+    /// The data directory's path, its links followed, holds something that is not a directory: a
+    /// file, which may be a served ledger or stand where a served directory was, a pipe, a socket
+    /// or a device.
     NotADirectory,
     /// A step of keeping a file there failed, whichever it was and whatever the system said:
     /// making the directory, making, writing, flushing or linking the file, or opening or
     /// flushing the directory. Volumes fail at different steps for one reason, so no cause is
-    /// guessed, and the change names what every step needs.
+    /// guessed, and it says what the path and the directory must be for every step to pass.
     Failed,
     /// The system said, at one of those steps, that the directory's volume or this user's quota
     /// on it has no room left.
@@ -60,7 +64,7 @@ pub enum Unkept {
 
 impl Unkept {
     /// Returns what it says where the file that a start locks is `file`: what is refused, and the
-    /// change that clears it there.
+    /// change that clears it there, or what the path and the directory must be.
     ///
     /// # Examples
     ///
@@ -72,16 +76,16 @@ impl Unkept {
     pub fn of(self, file: &str) -> String {
         match self {
             Self::NotADirectory => {
-                "the data directory's path holds something that is not a directory: move it away, so that a new directory is made there".to_owned()
+                "the data directory's path holds something that is not a directory: leave it as it is, and name a directory, or a path where nothing is".to_owned()
             }
             Self::Failed => {
-                "a file could not be kept in the data directory: let this user read and write the directory and search the path to it, on a volume that takes writes and hard links".to_owned()
+                "a file could not be kept in the data directory: this user must be able to search its path, which must lead to a directory that this user owns and can read, write and search, or hold nothing, where this user can make one, on a volume that takes writes and hard links".to_owned()
             }
             Self::Full => {
-                "the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume".to_owned()
+                "the data directory's volume is full, or this user's quota on it is: free space there, or, where the store is a directory, name with `--data` a directory on another volume".to_owned()
             }
             Self::Shared => format!(
-                "the data directory lets group or others write to it, so another user could put a `{file}` there: make it 0700"
+                "the data directory lets group or others write to it, so another user could put a `{file}` there: this user must own it, and no other user be able to write to it, as with the mode 0700"
             ),
             Self::Foreign => format!(
                 "another user owns the data directory, and could put a `{file}` there: make this user its owner"

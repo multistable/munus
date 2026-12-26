@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A directory that a server served, left in each state that a start refuses: the note names the
 //! file that is refused, `token` where the identity is development's and `lock` where calls are
-//! known by issuers' tokens, and the change; and the change, made, serves the same ledger again. A
-//! restore refused for its data directory writes the same note, under its own name.
+//! known by issuers' tokens, and the change, or says what the path and the directory must be; and
+//! that, done, serves the same ledger again. A restore refused for its data directory writes the
+//! same note, under its own name.
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::{PermissionsExt as _, symlink};
@@ -28,7 +29,7 @@ const ISSUERS: [(&str, &str); 3] = [
 
 /// How a start knows its callers, and in which mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Known {
+pub(super) enum Known {
     /// By the development token its directory keeps.
     Token,
     /// By an issuer's tokens, in development.
@@ -96,14 +97,15 @@ struct State {
 /// The data directory's name in the folder of its test.
 const DATA: &str = "data";
 
-/// What the note says of a directory that keeps no file.
-const UNWRITTEN: &str = "a file could not be kept in the data directory: let this user read and write the directory and search the path to it, on a volume that takes writes and hard links";
+/// What the note says of a directory that keeps no file, whatever step of keeping one failed: what
+/// the path and the directory must be.
+const UNWRITTEN: &str = "a file could not be kept in the data directory: this user must be able to search its path, which must lead to a directory that this user owns and can read, write and search, or hold nothing, where this user can make one, on a volume that takes writes and hard links";
 
 /// The states of a directory, or of the file a start locks there, that a start refuses.
-const STATES: [State; 7] = [
+const STATES: [State; 9] = [
     State {
         name: "shared",
-        note: "the data directory lets group or others write to it, so another user could put a `<file>` there: make it 0700",
+        note: "the data directory lets group or others write to it, so another user could put a `<file>` there: this user must own it, and no other user be able to write to it, as with the mode 0700",
         left: |folder, _| mode(&folder.join(DATA), 0o770),
         mended: |folder, _| mode(&folder.join(DATA), 0o700),
     },
@@ -118,6 +120,27 @@ const STATES: [State; 7] = [
         note: UNWRITTEN,
         left: |folder, _| mode(folder, 0o600),
         mended: |folder, _| mode(folder, 0o700),
+    },
+    State {
+        name: "dangling",
+        note: UNWRITTEN,
+        left: |folder, _| {
+            fs::rename(folder.join(DATA), folder.join("away")).unwrap();
+            symlink(folder.join("gone"), folder.join(DATA)).unwrap();
+        },
+        mended: |folder, _| fs::rename(folder.join("away"), folder.join("gone")).unwrap(),
+    },
+    State {
+        name: "under-a-file",
+        note: UNWRITTEN,
+        left: |folder, _| {
+            fs::rename(folder, folder.with_extension("away")).unwrap();
+            fs::write(folder, "notes\n").unwrap();
+        },
+        mended: |folder, _| {
+            fs::remove_file(folder).unwrap();
+            fs::rename(folder.with_extension("away"), folder).unwrap();
+        },
     },
     State {
         name: "link",
@@ -163,6 +186,7 @@ const SPOILT: State = State {
 /// `known` served, and was killed.
 fn served(name: &str, known: Known) -> PathBuf {
     let folder = missing(name);
+    let _away = missing(&format!("{name}.away"));
     fs::create_dir(&folder).unwrap();
     mode(&folder, 0o700);
     let mut first = known.start(&folder.join(DATA));
@@ -176,8 +200,9 @@ fn served(name: &str, known: Known) -> PathBuf {
 ///
 /// Scenario: a directory of the test's own that the built program served, known by its development
 /// token, by an issuer's tokens in development, and by them in production; left in each of the
-/// seven states of [`STATES`], and, for the token, holding no token; started again; mended as the
-/// note says; and started once more. What varies is the state and how callers are known.
+/// nine states of [`STATES`], and, for the token, holding no token; started again; mended as the
+/// note says, or made what it says the directory must be; and started once more. What varies is
+/// the state and how callers are known.
 ///
 /// Expected behavior:
 /// - each second start prints one line, the refusal `data_unusable` of `serve`, and exits `1`, its
@@ -226,9 +251,43 @@ fn each_state_a_start_refuses_is_mended_as_its_note_says_and_the_same_ledger_is_
     }
 }
 
+/// A data directory that is missing where this user can make none is refused, its note saying what
+/// its path must be; and once this user can write there, the start makes it.
+///
+/// Scenario: a folder of the test's own of `0500`, given to the built program as `--data` with one
+/// name more, where nothing is; then the same with the folder of `0700`.
+///
+/// Expected behavior:
+/// - the first start exits `1` with the refusal `data_unusable`, and its standard error is,
+///   asserted whole, the note of a file that could not be kept;
+/// - the second serves.
+#[test]
+fn a_directory_that_this_user_cannot_make_is_refused_and_made_once_it_can() {
+    let folder = missing("munus-unmade-directory");
+    fs::create_dir(&folder).unwrap();
+    mode(&folder, 0o500);
+
+    let mut first = Known::Token.start(&folder.join(DATA));
+    let code = first.ended().and_then(|status| status.code());
+    let (printed, err) = (first.out_once(|_| false), first.err());
+    mode(&folder, 0o700);
+    let second = Known::Token.start(&folder.join(DATA));
+
+    let refusal: Value = serde_json::from_str(&printed).unwrap();
+    assert_eq!(
+        (code, &refusal["error"]["reason"]),
+        (Some(1), &"data_unusable".into())
+    );
+    assert_eq!(
+        err,
+        format!("note: `munus serve` did not start: {UNWRITTEN}.\n")
+    );
+    assert!(second.ready().is_some(), "{}", second.err());
+}
+
 /// Runs the built program with `words` as `known` sets it, and returns its exit code, its one line
 /// read as JSON, and its standard error.
-fn ran(known: Known, words: &[&str]) -> (Option<i32>, Value, String) {
+pub(super) fn ran(known: Known, words: &[&str]) -> (Option<i32>, Value, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_munus"))
         .args(words)
         .current_dir(env!("CARGO_TARGET_TMPDIR"))
@@ -248,7 +307,7 @@ fn ran(known: Known, words: &[&str]) -> (Option<i32>, Value, String) {
 ///
 /// Scenario: a directory of the test's own that the built program served, known by its development
 /// token, then by an issuer's tokens in production; copied by `munus backup`; left in each of the
-/// seven states of [`STATES`]; `munus restore --plan` of the copy there; the change of the note
+/// nine states of [`STATES`]; `munus restore --plan` of the copy there; the change of the note
 /// made; and the same line again.
 ///
 /// Expected behavior:

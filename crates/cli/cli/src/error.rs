@@ -5,7 +5,8 @@
 //! like any other. An error means the program could not make that output: a
 //! fault of the program, which no reason of the registry names, answered
 //! `internal_error`; or a state that a start of `serve` met in its port, its
-//! data directory or its store, answered with that reason ([`Error::refusal`]).
+//! data directory or its store, or that `restore` met in its data directory,
+//! answered with that reason ([`Error::refusal`]).
 //! Either way its own text is noted on standard error, and the program exits
 //! with the class `1`.
 

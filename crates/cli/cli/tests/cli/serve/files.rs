@@ -290,7 +290,7 @@ fn any_step_of_keeping_a_token_that_fails_is_one_refusal_whatever_the_error() ->
     }
     assert_eq!(
         Error::Kept(Unkept::Failed).to_string(),
-        "a file could not be kept in the data directory: let this user read and write the directory and search the path to it, on a volume that takes writes and hard links"
+        "a file could not be kept in the data directory: this user must be able to search its path, which must lead to a directory that this user owns and can read, write and search, or hold nothing, where this user can make one, on a volume that takes writes and hard links"
     );
     Ok(())
 }
@@ -325,7 +325,7 @@ fn a_full_volume_is_refused_as_full_at_whatever_step_it_says_so() -> Result<(), 
     }
     assert_eq!(
         Error::Kept(Unkept::Full).to_string(),
-        "the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume"
+        "the data directory's volume is full, or this user's quota on it is: free space there, or, where the store is a directory, name with `--data` a directory on another volume"
     );
     Ok(())
 }
@@ -394,7 +394,7 @@ fn a_start_whose_volume_is_full_is_refused_volume_full_through_the_writer() -> R
     );
     assert_eq!(
         String::from_utf8(err)?,
-        "note: `munus full` was refused: the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume.\n"
+        "note: `munus full` was refused: the data directory's volume is full, or this user's quota on it is: free space there, or, where the store is a directory, name with `--data` a directory on another volume.\n"
     );
     Ok(())
 }
