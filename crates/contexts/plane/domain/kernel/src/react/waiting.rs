@@ -34,7 +34,7 @@ use crate::shape::hand::{Hands, Outstanding, Queued};
 use crate::shape::ledger::{Id, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::parties::Principal;
-use crate::shape::seats::{Door, Hold, Holder, Seat};
+use crate::shape::seats::{Door, Hold, Holder};
 use crate::shape::task::Task;
 use crate::time::deadline;
 
@@ -297,9 +297,9 @@ impl Drain {
         Ok(rung)
     }
 
-    /// Whether what it met waits at `key`, or did.
-    fn meets(&self, key: &Seat) -> bool {
-        self.met.iter().any(|found| task::to(found) == key)
+    /// Whether what it met waits at the key of `queued`, or did.
+    fn meets(&self, queued: &Queued) -> bool {
+        (self.met.iter()).any(|found| *task::to(found) == queued.key)
     }
 
     /// The task `id` as the pass left it, else as it met it, where it did either.
@@ -379,7 +379,7 @@ fn picked(
         let room = at_once.saturating_sub(hands.outstanding.len());
         let queued = (hands.queue.iter())
             .filter(|queued| !drain.tried.contains(&queued.task))
-            .filter(|queued| stage != Stage::Own || drain.meets(&queued.key));
+            .filter(|queued| stage != Stage::Own || drain.meets(queued));
         let take = match stage {
             Stage::Room | Stage::Rejoined | Stage::Own => room,
             Stage::Rest if (drain.left.iter()).any(|(door, _)| *door == handing.registration) => {
