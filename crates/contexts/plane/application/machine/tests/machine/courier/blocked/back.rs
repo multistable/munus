@@ -245,6 +245,32 @@ fn a_task_given_back_beside_a_bell_out_at_its_key_is_rung_after_it() {
     assert_eq!(came, [(1, true), (1, true)]);
 }
 
+/// A task given back at a key whose last bell went unanswered is rung at the key's next attempt.
+///
+/// Scenario: the runtime takes ana's first task with no door open and opens its door; her second, to
+/// the same key, is rung at 10 and the bell is not answered, so that its wait ran out by 41 and the
+/// key's next attempt is at 100; the runtime gives the first back at 41, which puts it before the
+/// second in the key's order.
+///
+/// Expected behavior:
+/// - no bell at 41, and one at 100, for the first.
+#[test]
+fn a_task_given_back_after_an_unanswered_bell_is_rung_at_its_key_s_next_attempt() {
+    let (mut world, registration) = registered_world("back-again");
+    let first = sent(&mut world, key(), "first");
+    taken(&mut world, &first);
+    opened(&world, "runtime", &registration);
+    let second = sent(&mut world, key(), "second");
+    let before = [10, 41].map(|now| rung(&world, now));
+    given_back(&mut world, &first);
+
+    assert_eq!(before, [vec![second], vec![]]);
+    assert_eq!(
+        [41, 100].map(|now| rung(&world, now)),
+        [vec![], vec![first]]
+    );
+}
+
 /// A task given back at one key of a door that has no room waits in the door's queue, and is rung
 /// once the door has.
 ///
