@@ -410,7 +410,7 @@ def test_a_system_munus_is_not_built_for_is_said(munus: Path, monkeypatch: pytes
         ("exit 1", "ended with code 1 before it was ready; it wrote nothing on standard error"),
         ("kill -11 $$", "was ended by signal 11 before it was ready; it wrote nothing on standard error"),
         (
-            "echo '{\"event\":\"other\"}'; echo why >&2; exec sleep 30",
+            "echo why >&2; echo '{\"event\":\"other\"}'; exec sleep 30",
             "did not say `server.ready` on its first line; its last lines on standard error:\nwhy",
         ),
         (
