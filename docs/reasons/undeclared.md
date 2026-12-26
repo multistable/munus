@@ -12,7 +12,7 @@ A `take` or an `assign` names a seat of a role that nobody has declared, as a st
 
 ## What to do
 
-Where the owner declared no role, an agent with none starts at it. Else tell the person who runs munus: the owner declares it, `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act under `nearest`'s names.
+Where the owner declared no role, a principal with none starts at it. Else tell the person who runs munus: the owner declares it, `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act under `nearest`'s names.
 
 ## Details
 

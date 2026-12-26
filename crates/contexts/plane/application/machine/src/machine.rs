@@ -67,7 +67,8 @@ pub struct Machine<S, A> {
     /// the pass is not made again until the head moves.
     pub(crate) stalled: std::sync::Mutex<Option<Bookmark>>,
     /// The roles its host's settings declare, its charter, each of whose `rule` it refuses
-    /// `chartered`, but its host's own ([`Machine::chartering`]).
+    /// `chartered`, but its host's own ([`Machine::chartering`]); while there is one, no register
+    /// declares a role.
     pub(crate) charter: Vec<Name>,
     /// The lines of §6.7 its host's settings set, each of whose `rule` it refuses
     /// `limit_chartered`, but its host's own ([`Machine::limiting`]).
@@ -110,7 +111,7 @@ impl<S, A> Machine<S, A> {
     /// up, so that a retry is answered as it was recorded, and after the kernel's judgement, so
     /// that its refusals come first, and before the commit, so that nothing is written or
     /// counted. A `rule` under an id that begins `charter:`, which the host's own charter makes,
-    /// is not refused.
+    /// is not refused. While `roles` names one, no register declares a role.
     #[must_use]
     pub fn chartering(mut self, roles: Vec<Name>) -> Self {
         self.charter = roles;

@@ -147,7 +147,7 @@ pub const SETTINGS: [Setting; 28] = [
         production: None,
         variable: "MUNUS_OWNER",
         line: Line::Takes("owner"),
-        about: "The principal who owns the space; with `oidc`, one that an issuer's token names, `<prefix>:<sub>`.",
+        about: "The principal who owns the space; with `oidc`, one that an issuer's token names, `<prefix>:<sub>`. Where the settings declare no role, naming another can open the space: a role that the former owner declared no longer closes it, and one that the new owner declared does.",
     },
     Setting {
         path: "clock",
@@ -291,7 +291,7 @@ pub const SETTINGS: [Setting; 28] = [
         production: None,
         variable: "MUNUS_CHARTER_ROLES",
         line: Line::None,
-        about: "The roles the space's owner declares through the settings, in the file as `[[charter.roles]]` tables, or the variable as a JSON list of them, each naming all five of a role's fields: `name`; `match`; `lease`; `scope`; and `eligible`, `any` or the principals it admits. At each start, before it listens, the server reads the roles its store holds and makes, as the space's owner, the `rule` of each one here that it lacks or holds otherwise, its id carrying the charter's digest; a role the store holds and this leaves out is told to the log, and kept. A start where a role cannot be made to stand as this says is refused, and the server refuses every `rule` of a role named here that the plane would admit: these settings are its one writer while every server on the store runs them, as the chart's one server does; a server started on the store without them refuses none. With none, no role is declared at a start, and where the space's owner has declared none, a principal that has declared none may declare one by `register`.",
+        about: "The roles the space's owner declares through the settings, in the file as `[[charter.roles]]` tables, or the variable as a JSON list of them, each naming all five of a role's fields: `name`; `match`; `lease`; `scope`; and `eligible`, `any` or the principals it admits. At each start, before it listens, the server reads the roles its store holds and makes, as the space's owner, the `rule` of each one here that it lacks or holds otherwise, its id carrying the charter's digest; a role the store holds and this leaves out is told to the log, and kept. A start where a role cannot be made to stand as this says is refused, and the server refuses every `rule` of a role named here that the plane would admit: these settings are its one writer while every server on the store runs them, as the chart's one server does; a server started on the store without them refuses none. While there is one here, no start at this server declares a role. With none, no role is declared at a start, and where the space's owner has declared none, a principal that has declared none may declare one by `register`.",
     },
     Setting {
         path: "charter.limits",

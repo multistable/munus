@@ -94,7 +94,7 @@ fn the_ready_line_s_start_names_a_role_and_a_second_key_starts_at_its_own() {
 ///
 /// Expected behavior:
 /// - the first send is refused `undeclared`, its fix the registry's, which begins "Where the owner
-///   declared no role, an agent with none starts at it.";
+///   declared no role, a principal with none starts at it.";
 /// - `bo`'s start takes `coder/bo`, and the second send lands.
 #[test]
 fn a_send_at_a_role_nobody_started_at_lands_once_an_agent_starts_there() {
@@ -120,7 +120,7 @@ fn a_send_at_a_role_nobody_started_at_lands_once_an_agent_starts_there() {
     assert_eq!(refused["error"]["reason"], "undeclared", "{refused}");
     let fix = refused["fix"].as_str().unwrap_or_default();
     assert!(
-        fix.starts_with("Where the owner declared no role, an agent with none starts at it. "),
+        fix.starts_with("Where the owner declared no role, a principal with none starts at it. "),
         "{refused}"
     );
     assert_eq!(landed["ok"], true, "{landed}");

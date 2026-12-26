@@ -21,7 +21,7 @@ pub(super) const UNDECLARED_MESSAGE: &str =
 pub(super) const UNDECLARED: &str = "A `take` or an `assign` names a seat of a role that nobody has declared, as a start whose `--role` names a new role where the space's owner has declared the roles, or where the starter has declared one already; a `send`, an `ask` or an addition to an ask names a seat of such a role, as a role at which no agent has started yet, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.";
 
 /// What to do about `undeclared`.
-pub(super) const UNDECLARED_FIX: &str = "Where the owner declared no role, an agent with none starts at it. Else tell the person who runs munus: the owner declares it, `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act under `nearest`'s names.";
+pub(super) const UNDECLARED_FIX: &str = "Where the owner declared no role, a principal with none starts at it. Else tell the person who runs munus: the owner declares it, `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act under `nearest`'s names.";
 
 /// The usual causes of `no_power`.
 pub(super) const NO_POWER: &str = "Only the scope's owner, or the role's declarer, makes a `rule`, a `revoke` or an `assign` of that role, a redrive of a task addressed to it among them, and only the owner sets a rule's limits; only a witness the gate names, or the owner where it names none, approves a gated act; and a cost needs power over its meter. The principal is none of these. A `rule` made as `owner` by another principal than the space's owner is refused `not_holder` first.";
@@ -71,7 +71,7 @@ mod tests {
     ///
     /// Expected behavior:
     /// - `not_eligible`'s and `no_power`'s begin `Give the act up, and tell the person who runs
-    ///   munus`; `undeclared`'s begins with the one case an agent clears by its own start, where the
+    ///   munus`; `undeclared`'s begins with the one case a principal clears by its own start, where the
     ///   owner declared no role, and else tells the person;
     /// - each quotes `munus rule` only as what the space's owner does, after the person is told;
     /// - `undeclared`'s quotes the whole line that admits a fleet's starts, `munus rule <role>
@@ -87,7 +87,7 @@ mod tests {
     #[test]
     fn each_charter_reason_s_fix_tells_the_person_and_gives_no_agent_a_rule_to_make() {
         let gives_up = "Give the act up, and tell the person who runs munus";
-        let starts = "Where the owner declared no role, an agent with none starts at it. Else tell the person who runs munus: ";
+        let starts = "Where the owner declared no role, a principal with none starts at it. Else tell the person who runs munus: ";
         for (reason, begins) in [
             (Reason::NotEligible, gives_up),
             (Reason::Undeclared, starts),
