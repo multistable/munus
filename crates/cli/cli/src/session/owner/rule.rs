@@ -153,7 +153,7 @@ fn parameters() -> Value {
                 "enum": ["none"]
             },
             "match": {
-                "description": "How a take's seat covers the role's seats: `exact`, that seat alone; or `prefix`, that seat and every seat under its key by whole segments, so that one registration of `<role>/<key>` covers every `<role>/<key>/...`. Not stated, `exact`.",
+                "description": "How a take's seat covers the role's seats: `exact`, that seat alone; or `prefix`, that seat and every seat under its key by whole segments, so that one registration of `<role>/<key>` covers every `<role>/<key>/...`. Not stated in a role's first `rule`, `exact`; in a later one, what the role has is kept.",
                 "type": "string",
                 "enum": ["exact", "prefix"]
             },

@@ -20,6 +20,7 @@
 //! exit status as the system sees it, its streams and the readable form, are
 //! the host's to hold, in the tests of `munus`.
 
+mod arguments;
 mod checks;
 mod described;
 mod pages;

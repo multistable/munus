@@ -295,65 +295,6 @@ fn each_argument_is_a_parameter_and_says_what_it_takes() {
     assert_eq!(either, [("send".to_owned(), "to".to_owned(), 2)]);
 }
 
-/// The template of a command shows that an option which takes a list is given again for each value,
-/// and shows it of no other argument.
-///
-/// Scenario: the arguments of each of the program's leaves, beside its template.
-///
-/// Expected behavior:
-/// - two arguments take a list, `rule`'s `eligible` and `send`'s `to`;
-/// - the template of each writes the argument followed by `…`: `[--eligible <eligible>]…`, the
-///   option again for each value, and `[<to>…]`, a word for each;
-/// - no template writes `…` anywhere else.
-#[test]
-fn a_template_shows_the_repeat_of_each_list_and_of_nothing_else() {
-    let tree = munus_cli::tree().unwrap();
-    let (mut lists, mut repeats) = (Vec::new(), Vec::new());
-    for command in tree.commands() {
-        let leaf = command.leaf();
-        lists.extend(
-            (leaf.arguments.iter())
-                .filter(|argument| argument.types().contains(&"array"))
-                .map(|argument| (leaf.path.to_string(), argument.name().to_string())),
-        );
-        let template = leaf.template.as_str();
-        repeats.extend(
-            (template.split(' ').filter(|word| word.contains('…')))
-                .map(|word| (leaf.path.to_string(), word.to_owned())),
-        );
-    }
-
-    let of = |path: &str, what: &str| (path.to_owned(), what.to_owned());
-    assert_eq!(lists, [of("rule", "eligible"), of("send", "to")]);
-    assert_eq!(repeats, [of("rule", "<eligible>]…"), of("send", "[<to>…]")]);
-    let rule = tree.command("rule").unwrap().leaf().template.as_str();
-    assert!(rule.contains(" [--eligible <eligible>]… "), "{rule}");
-}
-
-/// An argument states a default where every call that takes it and does not give it means that
-/// value, and none where what is meant depends on what stands already.
-///
-/// Scenario: `send`'s `expires_in`, which a plan takes and else means an hour; and `rule`'s
-/// `eligible`, `lease`, `match` and `scope`, each of which a later `rule` leaves as the role has it.
-///
-/// Expected behavior:
-/// - `expires_in` has the default 3600;
-/// - none of the four has a default.
-#[test]
-fn a_default_is_stated_where_no_state_decides_what_is_meant() {
-    let tree = munus_cli::tree().unwrap();
-    let default = |path: &str, name: &str| {
-        let arguments = &tree.command(path).unwrap().leaf().arguments;
-        let mut named = arguments.iter().filter(|one| one.name() == name);
-        named.next().unwrap().default().cloned()
-    };
-
-    assert_eq!(default("send", "expires_in"), Some(json!(3600)));
-    for name in ["eligible", "lease", "match", "scope"] {
-        assert_eq!(default("rule", name), None, "{name}");
-    }
-}
-
 /// The example of `front` names the agent's credential by a file named for it, and never by the
 /// card's.
 ///
@@ -455,7 +396,7 @@ fn full_takes_the_place_of_no_other_refusal() {
 /// - each of the four gives the same result and exits 0;
 /// - each offers `munus serve --data data`, `munus describe register` and `munus describe skill
 ///   operating-munus`, in that order, and nothing else;
-/// - the first says that the server runs until it is stopped, and where it keeps its token;
+/// - the first says that the server runs until it is stopped, and where development keeps its token;
 /// - the first is one of the examples that `serve`'s short description shows, and the first example
 ///   of `register` reads the same directory;
 /// - the tree of `describe` alone, which holds none of the three, offers nothing.
@@ -480,7 +421,7 @@ fn the_tree_offers_three_commands() {
     }
     assert_eq!(
         first["next_actions"][0]["description"],
-        "Start a server of one space, which runs until it is stopped, and keeps its token in `data`"
+        "Start a server of one space, which runs until it is stopped, and in development keeps its token in `data`"
     );
     let serve = leaf(&tree, "describe serve").unwrap();
     let shown = serve["examples"].as_array().unwrap();

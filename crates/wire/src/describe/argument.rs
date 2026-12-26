@@ -45,7 +45,7 @@ pub struct Argument {
     #[serde(rename = "enum", default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Vec<Text>")]
     members: Option<Vec<Text>>,
-    /// The default that the argument's `parameters` declare; a variable, a file of settings or the profile may give another. Absent where they declare none.
+    /// The default that the argument's `parameters` declare; for some arguments a variable, a file of settings or the profile may give another. Absent where they declare none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Value")]
     default: Option<Value>,

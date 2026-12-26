@@ -260,7 +260,7 @@
           "description": "The closed list of what the argument takes. Absent where it has a `type`."
         },
         "default": {
-          "description": "The default that the argument's `parameters` declare; a variable, a file of settings or the profile may give another. Absent where they declare none."
+          "description": "The default that the argument's `parameters` declare; for some arguments a variable, a file of settings or the profile may give another. Absent where they declare none."
         }
       },
       "required": [
