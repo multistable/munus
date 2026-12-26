@@ -46,8 +46,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// the first step that makes anything of it (`kernel::react::Alone`), and the first that lands is
     /// the pass: its landing starts the next, so that everything due that can be decided on its own
     /// lands. A thing whose pass cannot be decided even so is passed over: it stays due, holds back
-    /// nothing after it but what waits behind it at its own key, and is said in a fault that names
-    /// it, once for each head it was tried at. Where something landed after it, the next call answers
+    /// only what waits on it, such as the next task at its key, and is said in a fault that names it,
+    /// once for each head it was tried at. Where something landed after it, the next call answers
     /// that fault, nudging the loop so that the pass after it is made at once. Where nothing landed,
     /// no pass is made again until the space's head moves or something else falls due.
     ///

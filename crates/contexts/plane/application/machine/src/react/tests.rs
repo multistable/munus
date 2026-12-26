@@ -278,8 +278,9 @@ fn no_task_past_its_deadline_is_handed_whatever_cannot_be_decided() {
     assert_eq!(handed, Vec::<usize>::new());
 }
 
-/// A due thing whose pass cannot be decided even alone stops nothing after it, is said once for
-/// each head it was tried at, by name, and is not tried again while the head and what is due stand.
+/// A due thing whose pass cannot be decided even alone holds back only what waits on it, such as the
+/// next task at its key, is said once for each head it was tried at, by name, and is not tried again
+/// while the head and what is due stand.
 ///
 /// Scenario: a door's first bell ran out; behind its task wait one whose deadline then passes, and
 /// whose end takes 9 rounds, and one more. A task whose deadline passes waits at a seat with no
