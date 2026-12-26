@@ -45,8 +45,9 @@ VARIABLE = "MUNUS_BIN"
 #: The project whose installed metadata holds the client's version.
 PROJECT = "munus-client"
 
-#: The longest the program takes to say its version, in seconds.
-SAYS = 10.0
+#: The longest the program takes to say its version, in seconds: a busy system may take many over the
+#: first run of a new file.
+SAYS = 60.0
 
 #: The longest a stop waits for the program to end by itself, in seconds: past the ten that a
 #: server gives the calls in flight.
@@ -119,7 +120,7 @@ class Served:
         how = "did not say `server.ready` on its first line"
         if not first:
             try:
-                how = f"{_ending(process.wait(SAYS))} before it was ready"
+                how = f"{_ending(process.wait(ENDS))} before it was ready"
             except subprocess.TimeoutExpired:
                 how = "closed its standard output before it was ready"
         notes.seek(0)

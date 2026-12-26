@@ -424,9 +424,7 @@ def test_a_program_that_is_never_ready_is_said_and_leaves_nothing(
     """
     program = script(f"echo '{SAYS}'", f'echo $$ > "$0.pid"\n{does}')
     if ">&-" in does:
-        # The system may take seconds over the first run of a new file, and none over its next.
-        subprocess.run([program, "--version"], capture_output=True, check=True)
-        monkeypatch.setattr("munus_client.serve.SAYS", 1.0)
+        monkeypatch.setattr("munus_client.serve.ENDS", 1.0)
 
     with pytest.raises(RuntimeError) as refused:
         serve(program)
