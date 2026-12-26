@@ -23,11 +23,13 @@ workspace = true
 # answered here, in hyper's types: tokio's `net` for the listener the host
 # gives, `sync` for the waits' share of the connections, `time` for the bounds
 # on a pass of the clock and on readiness. serde_json reads a call's body into
-# the wire's shape and writes the machine's answer.
+# the wire's shape and writes the machine's answer; serde is what the walk over
+# the body's fields is written against.
 [dependencies]
 hyper = { version = "1.12.0", default-features = false }
 listen.workspace = true
 machine.workspace = true
+serde = { version = "1.0.229", default-features = false, features = ["std"] }
 serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 tokio = { version = "1.54.1", default-features = false, features = ["net", "sync", "time"] }
 wire.workspace = true

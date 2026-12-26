@@ -1,0 +1,38 @@
+[
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"repeat_safe\":false}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\"}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"shared_state\":false}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\"}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"wakeable\":false}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\"}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"arrivals_wake\":false}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\"}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"skills\":[]}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\"}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"accepts\":[]}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\"}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"gives\":[]}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\"}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\",\"tags\":[]}]}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\"}]}}"
+  },
+  {
+    "example": "{\"card\":{\"registration\":\"r1\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\",\"examples\":[]}]}}",
+    "written_back": "{\"card\":{\"registration\":\"r1\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\"}]}}"
+  }
+]

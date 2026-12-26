@@ -8,7 +8,7 @@ Its code is `invalid_input`: the input does not have the shape the command takes
 
 ## Causes
 
-The body is not JSON, or not the route's shape: a field missing or of another type, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range.
+The body is not JSON, or not the route's shape: a field missing, of another type or not known, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range.
 
 ## What to do
 

@@ -62,6 +62,8 @@ The program's JSON is the wire. A published shape changes only in a way that an 
 - reads a member of a sum that it does not know as the sum's member for the unknown, which keeps the text it read;
 - refuses a major version of the format that it does not know.
 
+A server reads the body of a request in munus's own form strictly: it refuses a field that it does not know as `malformed`, naming the field.
+
 A shape's major version is the number in its schema's file name, as in `output.v1.json`. It rises only for a change that an older reader could not read. A reader reads the format's major and minor from `munus describe`.
 
 ## What a caller of a client owes

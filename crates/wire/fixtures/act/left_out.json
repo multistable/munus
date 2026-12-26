@@ -1,0 +1,6 @@
+[
+  {
+    "example": "{\"id\":\"a1\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/cy\"],\"content\":\"Hello.\",\"wake\":false}",
+    "written_back": "{\"id\":\"a1\",\"act\":\"send\",\"as\":{\"seat\":\"agent/bo\"},\"declared\":[\"agent/cy\"],\"content\":\"Hello.\"}"
+  }
+]
