@@ -8,20 +8,25 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import signal
+import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 import stamped
 
 from munus_client import MunusError
-from munus_client.serve import serve
+from munus_client.errors import Unreachable
+from munus_client.serve import Served, serve
 
 #: The program's version and the client's, as PyPI spells it.
 OWN, CLIENT = stamped.versions()
@@ -34,6 +39,12 @@ ONLY = f"`serve` starts only the munus of the client's own version, {OWN}"
 
 #: What a munus of the client's version prints for `--version`.
 SAYS = json.dumps({"ok": True, "command": "describe", "args": {"version": True}, "result": {"version": OWN}})
+
+#: A shell's text that says, as munus does, that it is ready, at an address where nothing listens.
+READY = """echo '{"event":"server.ready","api":"http://127.0.0.1:9","a2a":"http://127.0.0.1:9","token":"t"}'"""
+
+#: A shell's text that keeps the number of the process that runs it, and one that then runs on.
+KEEPS, RUNS_ON = 'echo $$ > "$0.pid"', "exec sleep 60"
 
 #: Starts a server in a process that installed the package in the folder it is given, says whether
 #: the server answers, and does what the test appends.
@@ -54,6 +65,29 @@ def made(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(tempfile, "tempdir", str(folder))
     monkeypatch.setenv("TMPDIR", str(folder))
     return folder
+
+
+@pytest.fixture
+def interruptible() -> Iterator[None]:
+    """Has an interrupt raise `KeyboardInterrupt` while the test runs, as a shell that runs the suite
+    in the background has it ignored."""
+    before = signal.signal(signal.SIGINT, signal.default_int_handler)
+    yield
+    signal.signal(signal.SIGINT, before)
+
+
+@pytest.fixture
+def begun(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """The number of each process that the test begins, in order, however far the process came."""
+    numbers: list[int] = []
+
+    class Kept(subprocess.Popen):  # type: ignore[type-arg]
+        def __init__(self, *arguments: Any, **settings: Any) -> None:
+            super().__init__(*arguments, **settings)
+            numbers.append(self.pid)
+
+    monkeypatch.setattr(subprocess, "Popen", Kept)
+    return numbers
 
 
 @pytest.fixture(scope="session")
@@ -82,6 +116,23 @@ def script(shell: Path, tmp_path: Path) -> Callable[..., str]:
     return write
 
 
+def kept(program: str) -> int:
+    """The number of the process that `KEEPS` kept for `program`."""
+    return int(Path(program + ".pid").read_text())
+
+
+def runs(process: int) -> bool:
+    """Whether the process `process` still runs, given five seconds to be gone."""
+    last = time.monotonic() + 5
+    while time.monotonic() < last:
+        try:
+            os.kill(process, 0)
+        except ProcessLookupError:
+            return False
+        time.sleep(0.01)
+    return True
+
+
 def installed(folder: Path, version: str | None = CLIENT) -> Path:
     """`folder` with the client's package copied in, and the metadata of an install at `version`
     where one is given."""
@@ -92,12 +143,12 @@ def installed(folder: Path, version: str | None = CLIENT) -> Path:
 
 
 def elsewhere(site: Path, code: str, **variables: str) -> subprocess.CompletedProcess[str]:
-    """`code`, run by a Python that reads none of the suite's path, in an empty folder, with
-    `variables` alone, the package in `site`."""
+    """`code`, run by a Python that reads none of the suite's path and nothing installed, in an empty
+    folder, with `variables` alone, the package in `site`."""
     empty = site.parent / "empty"
     empty.mkdir()
     return subprocess.run(
-        [sys.executable, "-I", "-B", "-c", code, str(site)],
+        [sys.executable, "-I", "-S", "-B", "-c", code, str(site)],
         cwd=empty,
         env=variables,
         capture_output=True,
@@ -300,12 +351,12 @@ OLDER = '{"ok":false,"command":"describe","error":{"code":"usage","reason":"unkn
         (f"echo '{SAYS}'; exit 1", f"ended with code 1, having printed `{SAYS}`"),
         ("""echo '{"result":{"version":1}}'""", """ended with code 0, having printed `{"result":{"version":1}}`"""),
         ("printf 'x%.0s' $(seq 300)", f"ended with code 0, having printed `{'x' * 200}`"),
-        ("sleep 30", "had not ended after 1 seconds"),
+        (RUNS_ON, "had not ended after 1 seconds"),
     ],
     ids=["another", "older", "error", "silent", "signal", "failed", "number", "long", "hangs"],
 )
 def test_a_program_that_says_no_version_of_munus_is_refused(
-    script: Callable[..., str], made: Path, monkeypatch: pytest.MonkeyPatch, says: str, how: str
+    script: Callable[..., str], made: Path, begun: list[int], monkeypatch: pytest.MonkeyPatch, says: str, how: str
 ) -> None:
     """A program that says no version of munus is refused before it serves, by how it ended and what
     it printed.
@@ -318,9 +369,9 @@ def test_a_program_that_says_no_version_of_munus_is_refused(
     Expected behavior:
     - `serve` raises `RuntimeError`, its words asserted whole, what was printed cut to a line of 200
       characters;
-    - the program was never run to serve, and no folder is made.
+    - the program was never run to serve, no folder is made, and the program runs no more.
     """
-    if says.startswith("sleep"):
+    if says == RUNS_ON:
         monkeypatch.setattr("munus_client.serve.SAYS", 1.0)
     program = script(says)
 
@@ -331,6 +382,55 @@ def test_a_program_that_says_no_version_of_munus_is_refused(
         f"`{program}` (from `program`) did not say a version of munus: run with `--version`, it {how}; {ONLY}"
     )
     assert not os.path.exists(program + ".served")
+    assert list(made.iterdir()) == []
+    assert [runs(process) for process in begun] == [False]
+
+
+def test_a_program_that_says_its_version_and_leaves_another_running_is_taken_at_its_word(
+    script: Callable[..., str]
+) -> None:
+    """A program that has said its version and ended has said it, whatever it started beside: that is
+    ended, and its version is read.
+
+    Scenario: `program` names a script that starts a process which holds its output, says the
+    client's version and ends; run to serve, it fails.
+
+    Expected behavior:
+    - `serve` raises for its not being ready, its version taken;
+    - the process it started runs no more.
+    """
+    program = script(f"sleep 60 & echo $! > \"$0.pid\"; echo '{SAYS}'", "exit 1")
+
+    with pytest.raises(RuntimeError, match="ended with code 1 before it was ready"):
+        serve(program)
+
+    assert not runs(kept(program))
+
+
+#: A shell's text that keeps its number, interrupts the process that started it, as a person's
+#: Ctrl-C does, and runs on.
+INTERRUPTS = f"{KEEPS}; sleep 1; kill -INT $PPID; {RUNS_ON}"
+
+
+@pytest.mark.usefixtures("interruptible")
+@pytest.mark.parametrize("says", [INTERRUPTS, f"echo '{SAYS}'"], ids=["version", "start"])
+def test_an_interrupt_of_a_start_leaves_nothing(script: Callable[..., str], made: Path, says: str) -> None:
+    """A test interrupted while the program is asked its version, or is waited for to be ready,
+    leaves no process and no folder.
+
+    Scenario: a program that interrupts the test as it is run with `--version`, or to serve, and
+    runs on in silence.
+
+    Expected behavior:
+    - `serve` raises `KeyboardInterrupt`;
+    - the program runs no more, and no folder is left.
+    """
+    program = script(says, INTERRUPTS)
+
+    with pytest.raises(KeyboardInterrupt):
+        serve(program)
+
+    assert not runs(kept(program))
     assert list(made.iterdir()) == []
 
 
@@ -410,40 +510,81 @@ def test_a_system_munus_is_not_built_for_is_said(munus: Path, monkeypatch: pytes
         ("exit 1", "ended with code 1 before it was ready; it wrote nothing on standard error"),
         ("kill -11 $$", "was ended by signal 11 before it was ready; it wrote nothing on standard error"),
         (
-            "echo why >&2; echo '{\"event\":\"other\"}'; exec sleep 30",
-            "did not say `server.ready` on its first line; its last lines on standard error:\nwhy",
+            f"echo '{{\"event\":\"other\"}}'; echo why >&2; {RUNS_ON}",
+            "did not say `server.ready` on its first line, which was `{\"event\":\"other\"}`; "
+            "its last lines on standard error:\nwhy",
         ),
         (
-            "echo shut >&2; exec sleep 30 >&-",
+            "echo '{\"event\":\"other\"}'; sleep 0.2; echo why >&2; exit 3",
+            "did not say `server.ready` on its first line, which was `{\"event\":\"other\"}`, and ended with code 3; "
+            "its last lines on standard error:\nwhy",
+        ),
+        (
+            f"echo '{OLDER}'; exit 5",
+            f"did not say `server.ready` on its first line, which was `{OLDER}`, and ended with code 5; "
+            "it wrote nothing on standard error",
+        ),
+        (
+            "echo; kill -9 $$",
+            "did not say `server.ready` on its first line, which was blank, and was ended by signal 9; "
+            "it wrote nothing on standard error",
+        ),
+        (
+            f"printf 'x%.0s' $(seq 300); echo; {RUNS_ON}",
+            f"did not say `server.ready` on its first line, which was `{'x' * 200}`; it wrote nothing on standard error",
+        ),
+        (
+            f"echo '{{\"event\":\"server.ready\",\"api\":\"http://127.0.0.1:9\",\"a2a\":9}}'; {RUNS_ON}",
+            "said `server.ready` and gave no text for `a2a` and `token`; it wrote nothing on standard error",
+        ),
+        (
+            RUNS_ON,
+            "had not said `server.ready` after 1 seconds, having printed nothing on standard output; "
+            "it wrote nothing on standard error",
+        ),
+        (
+            f"echo why >&2; printf half; {RUNS_ON}",
+            "had not said `server.ready` after 5 seconds, having printed `half` on standard output; "
+            "its last lines on standard error:\nwhy",
+        ),
+        (
+            f"echo shut >&2; {RUNS_ON} >&-",
             "closed its standard output before it was ready; its last lines on standard error:\nshut",
         ),
     ],
-    ids=["error", "silent", "crash", "another", "shut"],
+    ids=[
+        *("error", "silent", "crash", "another", "another, then fails", "refuses", "blank", "long", "lacks"),
+        *("mute", "half", "shut"),
+    ],
 )
 def test_a_program_that_is_never_ready_is_said_and_leaves_nothing(
-    script: Callable[..., str], tmp_path: Path, made: Path, monkeypatch: pytest.MonkeyPatch, does: str, how: str
+    script: Callable[..., str], made: Path, begun: list[int], monkeypatch: pytest.MonkeyPatch, does: str, how: str
 ) -> None:
-    """A program that is not ready is said by how it ended, with the last lines it wrote on standard
-    error, and leaves no process and no folder.
+    """A program that is not ready is said by how it ended, where it did by itself, by its first line,
+    and by the last lines it wrote on standard error, all of them read once it has ended; and it
+    leaves no process and no folder.
 
     Scenario: a program that says the client's version and, run to serve, fails with six lines on
-    standard error, fails in silence, crashes, says another event and runs on, or closes its output
-    and runs on, waited for then for a second at the longest.
+    standard error, fails in silence, or crashes; says another event, then writes why, and runs on
+    or fails; refuses its start as munus does; says a blank line and is killed, or one of 300
+    characters; says it is ready with no token; says nothing, or half a line; or closes its output.
+    One that runs on is waited for a second at the longest, and the half line five.
 
     Expected behavior:
     - `serve` raises `RuntimeError`, its words asserted whole, five lines of standard error at most;
     - its process has ended, and no folder is left.
     """
-    program = script(f"echo '{SAYS}'", f'echo $$ > "$0.pid"\n{does}')
-    if ">&-" in does:
+    program = script(f"echo '{SAYS}'", does)
+    if RUNS_ON in does:
         monkeypatch.setattr("munus_client.serve.ENDS", 1.0)
+    if "had not said" in how:
+        monkeypatch.setattr("munus_client.serve.READY", 5.0 if "half" in does else 1.0)
 
     with pytest.raises(RuntimeError) as refused:
         serve(program)
 
     assert str(refused.value) == f"`{program}` (from `program`) {how}"
-    with pytest.raises(ProcessLookupError):
-        os.kill(int(Path(program + ".pid").read_text()), 0)
+    assert [runs(process) for process in begun] == [False, False]
     assert list(made.iterdir()) == []
 
 
@@ -489,23 +630,27 @@ def test_a_held_clock_moves_only_when_a_test_moves_it(munus: Path, monkeypatch: 
     the past is refused, and moves nothing.
 
     Scenario: a server whose clock is held, in a shell that names a proxy where nothing listens; the
-    clock moved a minute on, to the same time again, then to ten seconds before.
+    clock moved a minute on, to the same time again, then to ten seconds before, and to -1, which
+    the server takes for no time.
 
     Expected behavior:
     - each of the two moves answers the time moved to, and the clock holds it after;
-    - the third raises `ValueError`, its words asserted whole, and the clock holds what it held.
+    - the others raise `ValueError`, its words asserted whole, and the clock holds what it held.
     """
     for name in ("http_proxy", "HTTP_PROXY", "all_proxy"):
         monkeypatch.setenv(name, "http://127.0.0.1:9")
     with serve(munus, held=True) as served:
         began = served.now()
         moves = [served.moved(began + 60), served.moved(began + 60), served.now()]
-        with pytest.raises(ValueError) as refused:
-            served.moved(began + 50)
+        said = []
+        for past in (began + 50, -1):
+            with pytest.raises(ValueError) as refused:
+                served.moved(past)
+            said.append(str(refused.value))
         after = served.now()
 
     assert moves == [began + 60] * 3
-    assert str(refused.value) == f"the held clock is at {began + 60} and only moves forward: `to` is {began + 50}"
+    assert said == [f"the held clock is at {began + 60} and only moves forward: `to` is {to}" for to in (began + 50, -1)]
     assert after == began + 60
 
 
@@ -524,6 +669,62 @@ def test_a_move_the_server_refuses_raises_its_refusal(munus: Path) -> None:
                 served.moved(to)  # type: ignore[arg-type]
             assert refused.value.reason == "malformed"
         assert served.now() == began
+
+
+@pytest.mark.parametrize(("ending", "how"), [("exit 4", "ended with code 4"), ("kill -9 $$", "was ended by signal 9")])
+def test_a_clock_of_a_server_that_has_ended_says_how_it_ended(
+    script: Callable[..., str], made: Path, ending: str, how: str
+) -> None:
+    """A move and a read of the clock of a server that has ended say how it ended; after a stop, that
+    it was stopped.
+
+    Scenario: a program that says it is ready and then fails, or is killed; its clock moved and
+    read, before its stop and after.
+
+    Expected behavior:
+    - `moved` and `now` each raise `RuntimeError`, the words asserted whole, before the stop and after;
+    - the stop raises nothing, and leaves no folder.
+    """
+    program = script(f"echo '{SAYS}'", f"{READY}; {ending}")
+    said = []
+
+    def asked(served: Served) -> None:
+        for call in (lambda: served.moved(2_000_000_000), served.now):
+            with pytest.raises(RuntimeError) as refused:
+                call()
+            said.append(str(refused.value))
+
+    with serve(program, held=True) as served:
+        asked(served)
+    asked(served)
+
+    ended, stopped = f"the server has ended: `{program}` {how}", "the server was stopped, and holds no clock"
+    assert said == [ended, ended, stopped, stopped]
+    assert list(made.iterdir()) == []
+
+
+def test_a_clock_whose_server_gives_no_answer_is_unreachable(
+    script: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A server that runs and does not answer a move is said to give no answer, once the move has
+    waited its longest.
+
+    Scenario: a program that says it is ready and runs on, first at an address where nothing
+    listens, then at one that takes a connection and never answers; the longest waits a second.
+
+    Expected behavior:
+    - `now` raises `Unreachable`, a `MunusError`, for each.
+    """
+    monkeypatch.setattr("munus_client.serve.MOVES", 1.0)
+    monkeypatch.setattr("munus_client.serve.ENDS", 1.0)
+    program = script(f"echo '{SAYS}'", f"{READY}; {RUNS_ON}")
+
+    with socket.create_server(("127.0.0.1", 0)) as listening, serve(program, held=True) as served:
+        with pytest.raises(Unreachable, match="the server gave no whole answer to a call of its clock: .*refused"):
+            served.now()
+        served.api = f"http://127.0.0.1:{listening.getsockname()[1]}"
+        with pytest.raises(Unreachable, match="the server gave no whole answer to a call of its clock: timed out"):
+            served.now()
 
 
 def test_a_clock_that_is_not_held_is_neither_moved_nor_read(munus: Path) -> None:
@@ -568,6 +769,229 @@ def test_a_stop_leaves_no_server_and_no_folder(munus: Path, made: Path) -> None:
     assert running == within == (True, [[]])
     assert stopped == (False, [])
     assert (answers(raised.api), list(made.iterdir())) == (False, [])
+
+
+def test_two_servers_run_at_once(munus: Path) -> None:
+    """Each server has a port and a store of its own, so two run at once.
+
+    Scenario: a server started while another serves; the owner declares a role in the second.
+
+    Expected behavior:
+    - both answer, at two addresses, and once the first is stopped the second still does.
+    """
+    with serve(munus) as second:
+        with serve(munus) as first:
+            both = (answers(first.api), answers(second.api))
+            addresses = {first.api, first.a2a, second.api, second.a2a}
+        alone = (answers(first.api), answers(second.api))
+
+    assert both == (True, True)
+    assert len(addresses) == 4
+    assert alone == (False, True)
+
+
+def test_the_server_runs_in_the_empty_folder_made_for_it(script: Callable[..., str], made: Path) -> None:
+    """The program runs in the folder made for it, never in the test's own.
+
+    Scenario: a program that keeps the name of the folder it runs in, and says it is ready.
+
+    Expected behavior:
+    - it runs in the one folder made, which holds nothing.
+    """
+    program = script(f"echo '{SAYS}'", f'pwd -P > "$0.runs"; {READY}; {RUNS_ON}')
+
+    with serve(program):
+        folders = [(os.path.realpath(folder), list(folder.iterdir())) for folder in made.iterdir()]
+
+    assert folders == [(Path(program + ".runs").read_text().strip(), [])]
+
+
+def test_a_program_that_ignores_the_stop_is_killed(
+    script: Callable[..., str], made: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A program that does not end when it is asked to is killed once the longest wait has passed,
+    counted once.
+
+    Scenario: a program that ignores `SIGTERM` and says it is ready; the longest wait two seconds.
+
+    Expected behavior:
+    - the stop takes two seconds at least, and under four;
+    - the program runs no more, and no folder is left.
+    """
+    monkeypatch.setattr("munus_client.serve.ENDS", 2.0)
+    program = script(f"echo '{SAYS}'", f"{KEEPS}; trap '' TERM; {READY}; {RUNS_ON}")
+    served = serve(program)
+
+    began = time.monotonic()
+    served.stop()
+    took = time.monotonic() - began
+
+    assert 2 <= took < 4
+    assert not runs(kept(program))
+    assert list(made.iterdir()) == []
+
+
+def test_a_stop_ends_every_process_of_the_group(script: Callable[..., str]) -> None:
+    """A stop leaves no process of the program's group, one that ignores the signal and holds no
+    output among them.
+
+    Scenario: a program that starts a process which ignores `SIGTERM` and has closed its output, and
+    then says it is ready.
+
+    Expected behavior:
+    - after the stop, that process runs no more.
+    """
+    member = "trap '' TERM; echo $$ > \"$0.pid\"; exec sleep 60"
+    starts = f"/bin/sh -c '{member.replace(chr(39), chr(39) + chr(92) + chr(39) * 2)}' \"$0\" >&- 2>&- &"
+    waits = 'while [ ! -s "$0.pid" ]; do sleep 0.01; done'
+    program = script(f"echo '{SAYS}'", f"{starts}\n{waits}\n{READY}\n{RUNS_ON}")
+
+    serve(program).stop()
+
+    assert not runs(kept(program))
+
+
+#: A program of Python's that starts a process in a session of its own, which holds its output, and
+#: keeps its number in the file it is given.
+LEAVES = """
+import subprocess, sys
+left = subprocess.Popen(["sleep", "60"], start_new_session=True)
+open(sys.argv[1], "w").write(str(left.pid))
+"""
+
+
+@pytest.mark.parametrize("ready", [True, False], ids=["ready", "never ready"])
+def test_a_process_that_left_the_group_and_holds_the_output_is_said(
+    script: Callable[..., str], tmp_path: Path, made: Path, monkeypatch: pytest.MonkeyPatch, ready: bool
+) -> None:
+    """A stop that cannot end what the program started, as a process in a session of its own, says so
+    and does not wait for it.
+
+    Scenario: a program that starts a process in a session of its own, which holds its output, and
+    then says it is ready, and is stopped; or fails.
+
+    Expected behavior:
+    - `stop`, or `serve` after its refusal, raises `RuntimeError`, the words asserted whole;
+    - the program runs no more, no folder is left, and a second stop does nothing.
+    """
+    monkeypatch.setattr("munus_client.serve.ENDS", 1.0)
+    monkeypatch.setattr("munus_client.serve.DIES", 1.0)
+    (tmp_path / "leaves.py").write_text(LEAVES)
+    leaves = f"{sys.executable} -I -S {tmp_path / 'leaves.py'} \"$0.left\""
+    program = script(f"echo '{SAYS}'", f"{KEEPS}; {leaves}; {f'{READY}; {RUNS_ON}' if ready else 'echo no; exit 1'}")
+
+    try:
+        with pytest.raises(RuntimeError) as refused:
+            served = serve(program)
+            served.stop()
+        if ready:
+            served.stop()
+    finally:
+        os.kill(int(Path(program + ".left").read_text()), signal.SIGKILL)
+
+    refusal = (
+        f"`{program}` (from `program`) did not say `server.ready` on its first line, which was `no`, and ended with "
+        "code 1; it wrote nothing on standard error\n"
+    )
+    assert str(refused.value) == ("" if ready else refusal) + (
+        f"`{program}` was stopped, and 1 seconds later a process still holds its output: `serve` ends the process group "
+        "that the program leads, and no process that left it"
+    )
+    assert not runs(kept(program))
+    assert list(made.iterdir()) == []
+
+
+def test_a_program_the_system_does_not_end_is_said_and_stopped_by_a_later_stop(
+    script: Callable[..., str], made: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stop whose signals the system refuses says that the program still runs, and a later one ends
+    it.
+
+    Scenario: a program that says it is ready; the system refuses each signal to its group, then
+    takes them.
+
+    Expected behavior:
+    - the first stop raises `RuntimeError`, its words asserted whole;
+    - after the second, the program runs no more, and no folder is left.
+    """
+    monkeypatch.setattr("munus_client.serve.ENDS", 0.5)
+    monkeypatch.setattr("munus_client.serve.DIES", 1.0)
+    program = script(f"echo '{SAYS}'", f"{KEEPS}; {READY}; {RUNS_ON}")
+    served = serve(program)
+
+    def refused_by_the_system(group: int, sent: int) -> None:
+        raise PermissionError
+
+    with monkeypatch.context() as system:
+        system.setattr(os, "killpg", refused_by_the_system)
+        with pytest.raises(RuntimeError) as refused:
+            served.stop()
+    served.stop()
+
+    assert str(refused.value) == f"`{program}` still runs 1 seconds after `serve` asked the system to kill its process group"
+    assert not runs(kept(program))
+    assert list(made.iterdir()) == []
+
+
+@pytest.mark.usefixtures("interruptible")
+def test_a_stop_that_is_interrupted_is_finished_by_the_next(
+    script: Callable[..., str], made: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A stop interrupted while it waits does not give the program up: the next one ends it.
+
+    Scenario: a program that, asked to end, interrupts the test and runs on; stopped twice, the
+    longest wait of the second a second.
+
+    Expected behavior:
+    - the first stop raises `KeyboardInterrupt`;
+    - after the second, the program runs no more, and no folder is left.
+    """
+    interrupts = "trap 'trap \"\" TERM; kill -INT $PPID' TERM"
+    program = script(f"echo '{SAYS}'", f"{KEEPS}; {interrupts}; {READY}; while :; do sleep 0.1; done")
+    served = serve(program)
+
+    with pytest.raises(KeyboardInterrupt):
+        served.stop()
+    monkeypatch.setattr("munus_client.serve.ENDS", 1.0)
+    served.stop()
+
+    assert not runs(kept(program))
+    assert list(made.iterdir()) == []
+
+
+#: Forks the process that serves; the child ends as the test appends, and the parent, once it has,
+#: says whether the server still answers and whether its folder is there.
+FORKS = """
+import os, tempfile
+child = os.fork()
+if child == 0:
+    {ending}
+ended = os.waitstatus_to_exitcode(os.waitpid(child, 0)[1])
+print(ended, urllib.request.urlopen(served.api + "/livez").status, len(os.listdir(tempfile.gettempdir())), flush=True)
+"""
+
+
+@pytest.mark.parametrize("ending", ["sys.exit(7)", "served.stop(); sys.exit(7)"], ids=["exit", "stop"])
+def test_a_forked_process_ends_nothing_of_its_parent_s(munus: Path, tmp_path: Path, made: Path, ending: str) -> None:
+    """A process forked from the one that serves leaves its parent's server alone as it ends.
+
+    Scenario: a Python starts a server and forks; the child exits normally with 7, or first stops the
+    server it was handed; the parent waits for it, and then ends.
+
+    Expected behavior:
+    - the child ended with 7, and after it the server answers and its folder is there;
+    - once the parent has ended, nothing answers and no folder is left.
+    """
+    site = tmp_path / "site"
+    site.mkdir()
+
+    ran = elsewhere(installed(site), ELSEWHERE + FORKS.format(ending=ending), MUNUS_BIN=str(munus), TMPDIR=str(made))
+
+    assert ran.returncode == 0, ran.stderr
+    first, second = ran.stdout.splitlines()
+    assert second == "7 200 1"
+    assert not answers(first.split()[0])
+    assert list(made.iterdir()) == []
 
 
 def test_a_launcher_ends_with_the_munus_it_runs(munus: Path, tmp_path: Path) -> None:
