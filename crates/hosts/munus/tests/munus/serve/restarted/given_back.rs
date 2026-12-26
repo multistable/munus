@@ -14,7 +14,9 @@ use super::missing;
 /// Scenario: the built program on a directory of the test's own, on the held clock. ana sends one
 /// task to each of bo and cy, who take them with no door open and then each open a door on this
 /// machine that answers `taken`. bo gives its task back, the program is killed and started again on
-/// the same directory, cy gives its task back, and the clock is moved to where it stands.
+/// the same directory, and cy gives its task back. The clock is then moved past a hand's wait, 30
+/// seconds, and past the next attempt a minute after: where the kill came between a hand and its
+/// bell, the hand runs out first, and its key is tried again.
 ///
 /// Expected behavior:
 /// - bo's door is rung bo's task, and cy's door cy's.
@@ -48,10 +50,11 @@ fn a_task_given_back_about_a_stop_is_rung_by_the_server_started_again() {
 
     let second = Running::start(&words);
     on(&second, "cy", "release", &tasks[1]);
-    let moved = moved(&second, 0);
+    let now = moved(&second, 0).1.unwrap();
+    let later = [31, 95].map(|after| moved(&second, now + after).0);
     let rung: Vec<Vec<String>> = (doors.iter_mut()).map(|(_, door)| door.rung(1)).collect();
 
-    assert_eq!(moved.0, 200);
+    assert_eq!(later, [200, 200]);
     assert_eq!(
         rung,
         tasks.into_iter().map(|task| vec![task]).collect::<Vec<_>>()
