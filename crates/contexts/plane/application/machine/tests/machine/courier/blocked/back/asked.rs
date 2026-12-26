@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A task given back with its holder's question open (§4.3, §5; §8.4): no bell while the question is
 //! open, whether or not a door had handed the task; once the sender replied, or the time to reply ran
-//! out, it is rung.
+//! out, it is rung. The same holds of one set aside with its question open and then sent again.
 
 use kernel::saying::send::Topic;
 use kernel::shape::ledger::Time;
@@ -26,6 +26,53 @@ fn about(world: &mut World, (who, to): (&str, &str), task: &Id, by: Option<u64>)
     });
     let came = world.act(who, Some(seat), stated);
     assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
+}
+
+/// The space `name` with the runtime's door open and a task of ana's set aside in it with its
+/// question open, to be replied to by [`BY`]: the runtime took it and gave it back twelve times, and
+/// asked her at the last. Its door had rung the task where `handed`, and else was not open yet.
+/// The space's owner then sends the task again, at 10.
+fn redriven(name: &str, handed: bool) -> (World, Id, Id) {
+    let (mut world, registration) = registered_world(name);
+    if handed {
+        opened(&world, "runtime", &registration);
+    }
+    let task = sent(&mut world, key(), "work");
+    let before = rung(&world, 0);
+    for give in 1..=12 {
+        taken(&mut world, &task);
+        if give == 12 {
+            about(&mut world, ("runtime", "ana"), &task, Some(BY));
+        }
+        given_back(&mut world, &task);
+    }
+    if !handed {
+        opened(&world, "runtime", &registration);
+    }
+    let aside = rung(&world, 5);
+    world.at(10);
+    let again = world.act("owner", None, Stated::Assign(Assigned::Task(task.clone())));
+
+    assert!(matches!(again, Ok(Admission::Landed { .. })), "{again:?}");
+    assert_eq!((before.len(), aside), (usize::from(handed), vec![]));
+    (world, registration, task)
+}
+
+/// How many bells `task` has at `now`, the door saying `taken` and the runtime completing the task,
+/// and how many follow in the day after.
+fn rung_once(world: &mut World, registration: &Id, task: &Id, now: u64) -> (usize, usize) {
+    let bells = bells(world, now);
+    for bell in &bells {
+        assert_eq!(bell.task, *task);
+        reply(world, registration, bell, Reply::Taken);
+        let report = Report {
+            task: task.clone(),
+            completion: true,
+        };
+        acts(world, KEY, Stated::Report(report));
+    }
+    let after = [now + 1, now + 3_600, now + 86_400].map(|later| rung(world, later).len());
+    (bells.len(), after.iter().sum())
 }
 
 /// A task taken before its door opened, given back with its question open, is rung at its sender's
@@ -155,4 +202,45 @@ fn a_task_a_door_had_rung_is_not_rung_while_its_question_is_open() {
     assert_eq!(first, std::slice::from_ref(&task));
     assert_eq!(open, [vec![], vec![]]);
     assert_eq!(rung(&world, 4_000), [task]);
+}
+
+/// A task set aside with its question open and then sent again is not rung while the question is
+/// open, and is rung once at its sender's reply, whether or not a door had handed it.
+///
+/// Scenario: a task is set aside with its question open and sent again at 10, in one space rung
+/// before and in another not; the courier passes at 10 and an hour on, and once ana replied at
+/// 4,000, where the door says `taken` and the runtime completes the task.
+///
+/// Expected behavior:
+/// - no bell while the question is open; one at the reply, and none in the day after.
+#[test]
+fn a_task_sent_again_with_its_question_open_is_rung_once_at_the_reply() {
+    let came = [false, true].map(|handed| {
+        let (mut world, registration, task) = redriven(&format!("again-replied-{handed}"), handed);
+        let open = [10, 3_600].map(|now| rung(&world, now).len());
+        world.at(4_000);
+        about(&mut world, ("ana", "run/k"), &task, None);
+        (open, rung_once(&mut world, &registration, &task, 4_000))
+    });
+
+    assert_eq!(came, [([0, 0], (1, 0)); 2]);
+}
+
+/// The same where no reply comes: the task is rung once as the time to reply runs out.
+///
+/// Scenario: as above, and ana never replies; the courier passes at 10, an hour on, at 4,999 and at
+/// 5,000, where the door says `taken` and the runtime completes the task.
+///
+/// Expected behavior:
+/// - no bell before 5,000; one at it, and none in the day after.
+#[test]
+fn a_task_sent_again_with_its_question_open_is_rung_once_as_its_time_runs_out() {
+    let came = [false, true].map(|handed| {
+        let (mut world, registration, task) =
+            redriven(&format!("again-unreplied-{handed}"), handed);
+        let open = [10, 3_600, BY - 1].map(|now| rung(&world, now).len());
+        (open, rung_once(&mut world, &registration, &task, BY))
+    });
+
+    assert_eq!(came, [([0, 0, 0], (1, 0)); 2]);
 }

@@ -177,7 +177,9 @@ aside at `<seat>`"; or the log has a line `act.landed` whose `act` is
    `task` is the task, `act` `assign` and `as` `owner`: the line's `id` is
    a digest of the act's, so the two do not read alike. The task
    waits at its seat again, and the door that serves the seat is rung for it
-   in its turn, whether or not a door had handed it before.
+   in its turn, whether or not a door had handed it before. A task whose
+   question is still open is rung only once its sender replies or the time
+   to reply runs out.
 4. Refused: `not_set_aside`, it is not set aside (sent again already): give
    it up; `no_such_fact`, no task by that id that you may see: read the id
    again; `not_holder`, the credential is not the owner's.

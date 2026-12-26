@@ -39,7 +39,7 @@ const SENT_AGAIN: &str =
 pub(super) fn redrive_leaf() -> Declared {
     let mut options: Map<String, Value> = std::iter::once(option(
         "task",
-        "The task set aside that it sends again, its counts started afresh. It waits at its seat again, and the door that serves the seat is rung for it in its turn, whether or not a door had handed it before.",
+        "The task set aside that it sends again, its counts started afresh. It waits at its seat again, and the door that serves the seat is rung for it in its turn, whether or not a door had handed it before. A task whose question is still open is rung only once its sender replies or the time to reply runs out.",
         ARGUMENT,
     ))
     .collect();
