@@ -93,59 +93,9 @@ result:
         name: operating-munus
         description: Operate a munus server as the space's owner: say whether a space is healthy, what is wrong and whose move it is, then act. Use when you install or start munus, when `munus doctor` reports a check that is not `ok`, when an alert `MunusWaitingPastHalf` or `MunusCourierBehind` fires, when a door does not answer, when the log says `bell.unanswered` or `bell.refused`, when a task was set aside, or when you upgrade munus or go back, put its store back from a copy, change who a role admits, or move a guard's line that stops work that should pass.
 next:
-  munus describe describe
-    Describe `describe`: its form, its options and its refusals
-  munus describe serve
-    Describe `serve`: its form, its options and its refusals
-  munus describe config check
-    Describe `config check`: its form, its options and its refusals
-  munus describe config show
-    Describe `config show`: its form, its options and its refusals
-  munus describe migrate
-    Describe `migrate`: its form, its options and its refusals
-  munus describe backup
-    Describe `backup`: its form, its options and its refusals
-  munus describe restore
-    Describe `restore`: its form, its options and its refusals
-  munus describe doctor
-    Describe `doctor`: its form, its options and its refusals
+  munus serve
+    Start a server of one space
   munus describe register
-    Describe `register`: its form, its options and its refusals
-  munus describe session
-    Describe `session`: its form, its options and its refusals
-  munus describe rule
-    Describe `rule`: its form, its options and its refusals
-  munus describe send
-    Describe `send`: its form, its options and its refusals
-  munus describe apply
-    Describe `apply`: its form, its options and its refusals
-  munus describe answer
-    Describe `answer`: its form, its options and its refusals
-  munus describe report
-    Describe `report`: its form, its options and its refusals
-  munus describe refuse
-    Describe `refuse`: its form, its options and its refusals
-  munus describe release
-    Describe `release`: its form, its options and its refusals
-  munus describe cancel
-    Describe `cancel`: its form, its options and its refusals
-  munus describe take
-    Describe `take`: its form, its options and its refusals
-  munus describe redrive
-    Describe `redrive`: its form, its options and its refusals
-  munus describe again
-    Describe `again`: its form, its options and its refusals
-  munus describe pull
-    Describe `pull`: its form, its options and its refusals
-  munus describe attend
-    Describe `attend`: its form, its options and its refusals
-  munus describe cursor
-    Describe `cursor`: its form, its options and its refusals
-  munus describe card
-    Describe `card`: its form, its options and its refusals
-  munus describe read
-    Describe `read`: its form, its options and its refusals
-  munus describe wait
-    Describe `wait`: its form, its options and its refusals
-  munus describe front
-    Describe `front`: its form, its options and its refusals
+    Describe `register`: its form, its arguments and its refusals
+  munus describe skill operating-munus
+    Read the skill an agent follows to operate a server

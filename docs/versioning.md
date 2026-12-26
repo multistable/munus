@@ -31,7 +31,7 @@ What is not on this list promises nothing.
 | `munus <path>`, one for each command | a command of the program, with its arguments and flags; `munus describe` lists the commands | stable |
 | `exit-classes` | the eight numbers a command exits with, and the code that sets each | stable |
 | `output.v1` | the one line of JSON that every command prints, `crates/wire/schemas/output.v1.json` | stable |
-| `description.v1` | what `munus describe` returns, `crates/wire/schemas/description.v1.json` | stable |
+| `description.v2` | what `munus describe` returns, `crates/wire/schemas/description.v2.json` | stable |
 | `registry.v1` | the registry of reasons and codes as data, `crates/wire/registry.v1.json` | stable |
 | `retry.v1` | an act's kept retry, which every client writes and reads, `crates/wire/schemas/retry.v1.json` | stable |
 | `health.v1` | what a server answers its operator's read of a space's health (its longest wait, a live registration's door that reads `unreached`, the oldest task or door due, the tasks set aside), `GET /v1/spaces/{space}/health`, `crates/wire/schemas/health.v1.json`; it grows by fields | stable |

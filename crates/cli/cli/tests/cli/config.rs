@@ -301,7 +301,7 @@ fn config_show_s_result_takes_what_it_shows_and_refuses_a_setting_of_another_sha
         .map(munus_cli::Command::leaf)
         .find(|leaf| leaf.path.as_str() == "config show")
         .ok_or("the leaf `config show`")?;
-    let validator = jsonschema::validator_for(&Value::Object(show.result.clone()))?;
+    let validator = jsonschema::validator_for(&serde_json::json!(show.result))?;
 
     let shown = answered(&tree, &["config", "show"])?["result"].clone();
 

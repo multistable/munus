@@ -53,7 +53,7 @@ pub(crate) fn check() -> Result<Command, Error> {
         Effect::Read,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(parameters())?;
+    leaf.declare(serde_json::from_value(parameters())?);
     leaf.result = serde_json::from_value(json!({
         "type": "object",
         "properties": {
@@ -103,7 +103,7 @@ pub(crate) fn show() -> Result<Command, Error> {
         Effect::Read,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(parameters())?;
+    leaf.declare(serde_json::from_value(parameters())?);
     leaf.result = serde_json::from_value(shown())?;
     leaf.examples.push(Text::new(&format!("munus {SHOW}"))?);
     let refusing = [

@@ -2,10 +2,12 @@
 //! The census of the command tree: it reads the whole tree, runs each leaf on
 //! the lines its declaration gives, through the program's outermost writer,
 //! and finds each leaf that breaks the contract for agents. Each check is a
-//! function of `checks`, `refusals` or `shell`, and each is seen to fail, on a
-//! leaf or a run made wrong for it, in `planted`. Beside it, `quotes` is the reader of a command a text quotes,
-//! with which `skills` reads each the program's skills quote, and holds each skill to its form,
-//! and `pages` each the hand-written pages and the READMEs quote.
+//! function of `checks`, `refusals`, `shell` or `whole`, and each is seen to
+//! fail, on a leaf or a run made wrong for it, in `planted`. Beside it,
+//! `quotes` is the reader of a command a text quotes, with which `skills` reads
+//! each the program's skills quote, and holds each skill to its form, and
+//! `pages` each the hand-written pages and the READMEs quote; and `described`
+//! holds what `describe` gives of a command, short and whole.
 //!
 //! What it runs, for each leaf: each example, within the limit and past it;
 //! `<path> --help`; each line the leaf states will refuse; the reader's own
@@ -19,11 +21,13 @@
 //! the host's to hold, in the tests of `munus`.
 
 mod checks;
+mod described;
 mod pages;
 mod quotes;
 mod refusals;
 mod shell;
 mod skills;
+mod whole;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
@@ -179,7 +183,8 @@ pub fn reader_lines(command: &Command) -> Vec<Vec<String>> {
         with(&["x".repeat(munus_cli::bound::ARGUMENT + 1)]),
         with(&vec!["x".to_owned(); munus_cli::bound::WORDS]),
     ];
-    let properties = leaf.parameters.get("properties").and_then(Value::as_object);
+    let declared = |key: &str| (leaf.parameters.as_ref()).and_then(|given| given.get(key));
+    let properties = declared("properties").and_then(Value::as_object);
     for flag in valued(leaf.template.as_str()) {
         lines.push(with(std::slice::from_ref(&flag)));
         let property = flag.trim_start_matches('-').replace('-', "_");
@@ -190,9 +195,7 @@ pub fn reader_lines(command: &Command) -> Vec<Vec<String>> {
             lines.push(with(&[format!("{flag}=x")]));
         }
     }
-    let required = leaf
-        .parameters
-        .get("required")
+    let required = declared("required")
         .and_then(Value::as_array)
         .is_some_and(|required| !required.is_empty());
     if required {

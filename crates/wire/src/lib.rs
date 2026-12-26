@@ -73,8 +73,8 @@ mod retry;
 mod text;
 
 pub use describe::{
-    CodeEntry, Description, Effect, EventEntry, Leaf, LeafError, Level, OutputEntry, OutputPlace,
-    Placed, ReasonEntry, SettingEntry, SkillEntry, Tree, TreeEntry, TreeSkill, Word,
+    Argument, CodeEntry, Description, Effect, EventEntry, Leaf, LeafError, Level, OutputEntry,
+    OutputPlace, Placed, ReasonEntry, SettingEntry, SkillEntry, Tree, TreeEntry, TreeSkill, Word,
 };
 pub use error::Error;
 pub use exit::{Code, ExitClass};
@@ -113,7 +113,7 @@ pub use text::{Name, Natural, Path, Section, Text};
 /// ```
 pub const OUTPUT_SCHEMA: &str = include_str!("../schemas/output.v1.json");
 
-/// The committed JSON Schema of what `describe` returns, version 1, as its file holds it.
+/// The committed JSON Schema of what `describe` returns, version 2, as its file holds it.
 ///
 /// It is the schema of the result of `describe`'s own leaf.
 ///
@@ -124,7 +124,7 @@ pub const OUTPUT_SCHEMA: &str = include_str!("../schemas/output.v1.json");
 /// assert_eq!(schema["title"], "Description");
 /// # Ok::<(), serde_json::Error>(())
 /// ```
-pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v1.json");
+pub const DESCRIPTION_SCHEMA: &str = include_str!("../schemas/description.v2.json");
 
 /// The committed JSON Schema of an act, version 2, as its file holds it.
 ///

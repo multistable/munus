@@ -91,7 +91,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         Effect::Destructive,
         OPERATED,
     );
-    leaf.parameters = serde_json::from_value(options())?;
+    leaf.declare(serde_json::from_value(options())?);
     leaf.result = serde_json::from_value(schema::result())?;
     for example in [
         "munus restore --data data --from kept.copy --plan",

@@ -2,8 +2,10 @@
 //! The leaf `describe`: everything a reader meets, each as the wire's
 //! description gives it.
 //!
-//! With no name it gives the tree, with each skill the program carries. A name is answered with the first thing it
-//! names, in the order `Kind::ANSWERED` declares. When the name names
+//! With no name it gives the tree, with each skill the program carries, and
+//! offers three commands to begin with. A leaf is described short, or whole
+//! with `--full`, which is refused where no leaf is described. A name is
+//! answered with the first thing it names, in the order `Kind::ANSWERED` declares. When the name names
 //! more than one thing, the next actions give the literal command for each
 //! other one, and a first word that is the key of a description (`leaf`,
 //! `tree`, `word`, `reason`, `code`, `event`, `setting`, `output`, `skill`) says which is meant:
@@ -26,6 +28,7 @@ use std::num::NonZeroU32;
 use kind::Kind;
 use lookup::{listing, lookup, nearest_names};
 use serde_json::{Map, Value, json};
+use skills::OPERATING;
 use wire::{
     Description, Effect, Leaf, NextAction, Outcome, Path, Reason, Refusal, SkillEntry, Text,
     TreeEntry,
@@ -43,7 +46,10 @@ pub(crate) const PATH: &str = "describe";
 pub const VERSION: &str = "--version";
 
 /// The form of a line that calls the leaf.
-const TEMPLATE: &str = "munus describe [<key>] [<name>] [--version]";
+const TEMPLATE: &str = "munus describe [<key>] [<name>] [--full] [--version]";
+
+/// The flag that asks for the whole description of a leaf.
+const FULL: &str = "--full";
 
 /// The longest that `describe` runs, in seconds: it reads only what the program holds.
 const TIMEOUT: NonZeroU32 = match NonZeroU32::new(5) {
@@ -69,7 +75,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let named: Vec<&str> = (Description::KEYS.iter().copied())
         .filter(|key| Kind::named(key).is_some())
         .collect();
-    leaf.parameters = serde_json::from_value(json!({
+    leaf.declare(serde_json::from_value(json!({
         "type": "object",
         "properties": {
             "key": {
@@ -82,13 +88,17 @@ pub(crate) fn command() -> Result<Command, Error> {
                 "minLength": 1,
                 "maxLength": ARGUMENT
             },
+            "full": {
+                "description": "Gives a command's whole description: also the schemas of its parameters and of its result, its time limit, every example, and each refusal's code, who can clear it and its fix.",
+                "type": "boolean"
+            },
             "version": {
                 "description": "Gives the program's own version, with no key and no name.",
                 "type": "boolean"
             }
         },
         "additionalProperties": false
-    }))?;
+    }))?);
     leaf.result = serde_json::from_str(wire::DESCRIPTION_SCHEMA)?;
     for example in [
         "munus describe",
@@ -99,6 +109,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "munus describe setting store.data",
         "munus describe output fix",
         "munus describe --version",
+        "munus describe serve --full",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
@@ -140,7 +151,8 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
 }
 
 /// Answers `args` on `tree`. With no name it gives the tree, since `resolve`
-/// refuses a key with no name but `tree`.
+/// refuses a key with no name but `tree`. `--full` with no name, or beside the path of a tree, is
+/// refused, since a leaf alone has a short description and a whole one.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     if args.contains_key("version") {
         return version(tree, args);
@@ -151,6 +163,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         .and_then(Kind::named);
     let name = args.get("name").and_then(Value::as_str).map(str::to_owned);
     match (key, name) {
+        (_, None) if args.contains_key("full") => beside(args, FULL),
         (_, None) => {
             let entries = tree.commands().iter().map(|command| {
                 TreeEntry::new(
@@ -161,7 +174,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
             let skills = tree.skills().iter().map(SkillEntry::listed).collect();
             let listed = wire::Tree::new(entries.collect()).listing(skills);
             let description = Description::Tree(listed);
-            success(args, &description, each_leaf(tree)?)
+            success(args, &description, begins(tree)?)
         }
         (Some(Kind::Tree), Some(path)) => subtree(tree, args, &path),
         (key, Some(name)) => lookup(tree, args, key, &name),
@@ -169,36 +182,54 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Answers `describe --version`: the release that the program's host states to the world the leaves
-/// of `tree` run in, or the refusal of a key or a name beside it.
+/// of `tree` run in, or the refusal of `--full`, a key or a name beside it.
 ///
 /// # Errors
 ///
 /// [`Error::Unreleased`] where the host states none, a fault of the program.
 fn version(tree: &Tree, args: Map<String, Value>) -> Ran {
+    if args.contains_key("full") {
+        return beside(args, FULL);
+    }
     if args.contains_key("key") || args.contains_key("name") {
-        let usage = Refusal::invalid_usage_with(&Text::new(TEMPLATE)?, &Text::new(VERSION)?);
-        return Ok(refusal(args, usage, vec![shell::help(PATH)?]));
+        return beside(args, VERSION);
     }
     let release = tree.world().release().ok_or(Error::Unreleased)?;
     success(args, &Description::Version(Text::new(release)?), Vec::new())
 }
 
-/// Returns, for each leaf of `tree`, the command that describes it.
-fn each_leaf(tree: &Tree) -> Result<Vec<NextAction>, Error> {
+/// Refuses `option`, which the form of a line does not take beside the rest of `args`.
+fn beside(args: Map<String, Value>, option: &str) -> Ran {
+    let usage = Refusal::invalid_usage_with(&Text::new(TEMPLATE)?, &Text::new(option)?);
+    Ok(refusal(args, usage, vec![shell::help(PATH)?]))
+}
+
+/// Returns the commands to begin with, each where `tree` holds what it names: a start of a server,
+/// how an agent registers at one, and the skill that an agent follows to operate one.
+fn begins(tree: &Tree) -> Result<Vec<NextAction>, Error> {
     let mut next_actions = Vec::new();
-    for command in tree.commands() {
-        let path = command.leaf().path.as_str();
+    if tree.command("serve").is_some() {
         next_actions.push(NextAction::new(
-            Text::new(&shell::line([PATH].into_iter().chain(path.split(' '))))?,
-            Text::new(&format!(
-                "Describe `{path}`: its form, its options and its refusals"
-            ))?,
+            Text::new(&shell::line(["serve"]))?,
+            Text::new("Start a server of one space")?,
+        ));
+    }
+    if tree.command("register").is_some() {
+        next_actions.push(NextAction::new(
+            Text::new(&shell::line([PATH, "register"]))?,
+            Text::new("Describe `register`: its form, its arguments and its refusals")?,
+        ));
+    }
+    if tree.skills().iter().any(|skill| skill.name() == OPERATING) {
+        next_actions.push(NextAction::new(
+            Text::new(&shell::line([PATH, Kind::Skill.key(), OPERATING]))?,
+            Text::new("Read the skill an agent follows to operate a server")?,
         ));
     }
     Ok(next_actions)
 }
 
-/// Answers `describe tree <path>`: the leaves at or under `path`.
+/// Answers `describe tree <path>`: the leaves at or under `path`, or the refusal of `--full`.
 fn subtree(tree: &Tree, args: Map<String, Value>, path: &str) -> Ran {
     let under = format!("{path} ");
     let entries: Vec<TreeEntry> = tree
@@ -218,6 +249,9 @@ fn subtree(tree: &Tree, args: Map<String, Value>, path: &str) -> Ran {
             Refusal::unknown_name(&Text::new(path)?),
             next_actions,
         ));
+    }
+    if args.contains_key("full") {
+        return beside(args, FULL);
     }
     success(
         args,
@@ -267,7 +301,7 @@ mod tests {
     /// - `legal hold` gives the name `legal hold`;
     /// - `word legal hold` gives the key `word` and the name `legal hold`;
     /// - `word` and the empty word are each refused with details that hold the template
-    ///   alone, `usage` as `munus describe [<key>] [<name>] [--version]`, asserted whole.
+    ///   alone, `usage` as `munus describe [<key>] [<name>] [--full] [--version]`, asserted whole.
     #[test]
     fn the_words_become_a_key_and_a_name_or_the_template_is_given_back() {
         let leaf = command().unwrap().leaf().clone();
@@ -289,7 +323,7 @@ mod tests {
         let mut template = Map::new();
         template.insert(
             "usage".to_owned(),
-            json!("munus describe [<key>] [<name>] [--version]"),
+            json!("munus describe [<key>] [<name>] [--full] [--version]"),
         );
         assert_eq!(resolved(&["word"]), Err(template.clone()));
         assert_eq!(resolved(&[""]), Err(template));
@@ -335,7 +369,7 @@ mod tests {
                 &wire::Open::Known(wire::Reason::InvalidUsage)
             );
             let details = json!({
-                "usage": "munus describe [<key>] [<name>] [--version]",
+                "usage": "munus describe [<key>] [<name>] [--full] [--version]",
                 "option": "--version"
             });
             assert_eq!(Some(refusal.details()), details.as_object());

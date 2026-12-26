@@ -58,11 +58,11 @@ pub(crate) fn command() -> Result<Command, Error> {
         Effect::Act,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(json!({
+    leaf.declare(serde_json::from_value(json!({
         "type": "object",
         "properties": {},
         "additionalProperties": false
-    }))?;
+    }))?);
     leaf.result = serde_json::from_value(either(&[wire::RECEIPT_SCHEMA, wire::SIGNALLED_SCHEMA])?)?;
     leaf.examples.push(Text::new("munus attend")?);
     let refusing = [

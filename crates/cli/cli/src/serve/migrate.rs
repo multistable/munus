@@ -71,7 +71,7 @@ pub(crate) fn command() -> Result<Command, Error> {
             }),
         );
     }
-    leaf.parameters = serde_json::from_value(options)?;
+    leaf.declare(serde_json::from_value(options)?);
     leaf.result = serde_json::from_value(result())?;
     for example in ["munus migrate", "munus migrate --plan"] {
         leaf.examples.push(Text::new(example)?);

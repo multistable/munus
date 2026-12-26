@@ -178,8 +178,9 @@ pub(super) fn refusals(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
 /// a word holds where its leaf declares no wider one.
 fn passed(tree: &Tree, run: &Run) -> Option<(&'static str, usize)> {
     let wider = |command: &munus_cli::Command| {
-        let properties = command.leaf().parameters.get("properties");
-        (properties
+        let parameters = command.leaf().parameters.as_ref();
+        (parameters
+            .and_then(|parameters| parameters.get("properties"))
             .and_then(serde_json::Value::as_object)
             .into_iter())
         .flat_map(|properties| properties.values())

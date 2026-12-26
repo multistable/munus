@@ -61,7 +61,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         Effect::Act,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(json!({
+    leaf.declare(serde_json::from_value(json!({
         "type": "object",
         "properties": {
             "task": {
@@ -72,7 +72,7 @@ pub(crate) fn command() -> Result<Command, Error> {
             }
         },
         "additionalProperties": false
-    }))?;
+    }))?);
     leaf.result = serde_json::from_str(wire::SIGNALLED_SCHEMA)?;
     for example in ["munus pull", "munus pull task-1"] {
         leaf.examples.push(Text::new(example)?);
