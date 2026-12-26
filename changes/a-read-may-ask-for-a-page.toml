@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus read", "munus wait"]
+text = "`munus read head`, `munus read seat` and `munus wait` print at most 100 items of a list. Where that cuts a list, the answer carries `more`, and `--after <more>` gives the items after it. `munus wait seat` is the exception: it carries no `more`, and where it prints 100 tasks, `munus read seat` lists all that wait. A script that does neither takes the first 100 for the whole list."

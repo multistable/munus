@@ -3,6 +3,9 @@
 //! the ending a wait prints, by a second read; and after a read of the task, by the next action it
 //! names. A task that ended otherwise, has not ended, or asks, gives none and costs no second read;
 //! and an answer that cannot be read for good costs the waiter the answer, never the ending.
+//! And the pages that a read and a wait print of a long list (`said/paged.rs`).
+
+mod paged;
 
 use serde_json::{Value, json};
 

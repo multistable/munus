@@ -15,7 +15,7 @@ use super::{Place, leaf, rule_of, served, served_with};
 use crate::serve::running::Running;
 
 /// Returns the words after `munus` of the one next action `line` offers, as a shell reads them.
-fn next(line: &Value) -> Vec<String> {
+pub(super) fn next(line: &Value) -> Vec<String> {
     let offered = line["next_actions"].as_array().cloned().unwrap_or_default();
     assert_eq!(offered.len(), 1, "one next action: {line}");
     let command = offered[0]["command"].as_str().unwrap_or_default();
@@ -38,7 +38,7 @@ fn next(line: &Value) -> Vec<String> {
 }
 
 /// Runs `words` as `who` in `place`, and returns the line it printed.
-fn ran<W: AsRef<str>>(place: &Place, who: &str, words: &[W]) -> Value {
+pub(super) fn ran<W: AsRef<str>>(place: &Place, who: &str, words: &[W]) -> Value {
     let words: Vec<&str> = words.iter().map(AsRef::as_ref).collect();
     leaf(place, who, &words)
 }
@@ -51,7 +51,7 @@ fn started(place: &Place, who: &[&str]) -> (Running, String) {
 
 /// The running munus `serving` in `place`, as [`started`] makes it: its owner declares the role
 /// `agent`, and `who` each start a session; and its port.
-fn seated(place: &Place, who: &[&str], serving: (Running, u16)) -> (Running, String) {
+pub(super) fn seated(place: &Place, who: &[&str], serving: (Running, u16)) -> (Running, String) {
     let (running, port) = serving;
     let port = port.to_string();
     let setup = leaf(place, "setup", &rule_of(&port, &["agent"]));
