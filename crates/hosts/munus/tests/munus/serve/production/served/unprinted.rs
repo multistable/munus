@@ -13,8 +13,9 @@ use crate::serve::running::Running;
 /// must be a program, and `config show` names the setting.
 ///
 /// Scenario: no server running, and a profile naming one whose `credential` is a list of one word:
-/// first a text the run makes; then that text with a `/` inside, as a path has; then the same, longer
-/// than a file's name may be. For each, `munus register`, then `munus config show`.
+/// first a text the run makes; then that text with a `/` inside, as a path has; then the same,
+/// longer than a file's name may be. For each, `munus register --role agent`, then `munus config
+/// show`.
 ///
 /// Expected behavior:
 /// - each `register` is refused `credential_unusable`, its source `credential`, saying that the
@@ -37,7 +38,7 @@ fn a_credential_written_where_its_command_goes_is_never_printed() {
     for word in &written {
         let text = format!("server = \"http://127.0.0.1:1\"\ncredential = [\"{word}\"]\n");
         std::fs::write(&profile, text).unwrap();
-        let refused = leaf(&place, "ana", &["register"], &[]);
+        let refused = leaf(&place, "ana", &["register", "--role", "agent"], &[]);
         let shown = leaf(&place, "ana", &["config", "show"], &[]);
 
         let error = &refused.line["error"];
@@ -90,6 +91,8 @@ fn a_secret_written_where_its_file_goes_is_never_printed() {
     let front = [
         "front",
         "http://127.0.0.1:1/card",
+        "--role",
+        "agent",
         "--state",
         "front.state",
         "--agent-token",

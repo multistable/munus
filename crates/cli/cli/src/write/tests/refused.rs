@@ -208,7 +208,8 @@ fn refused(came: Came, form: Form, bound: Duration) -> (Both, Receiver<u8>) {
     let writes = streams.clone();
     let _front = thread::spawn(move || {
         let tree = tree().unwrap();
-        let mut line = "front https://agents.example/card --state front.state".to_owned();
+        let mut line =
+            "front https://agents.example/card --role agent --state front.state".to_owned();
         if form == Form::Human {
             line.push_str(" --human");
         }

@@ -137,8 +137,8 @@ fn a_pull_of_new_work_reads_takes_then_pulls() -> Result<(), Failed> {
 /// Two sessions' turns never share a name: each is named by its own session's nonce, drawn at its
 /// start.
 ///
-/// Scenario: in a place, `munus register --data data` at `cy` and at `dee`, then `munus pull
-/// task-1` in each.
+/// Scenario: in a place, `munus register --role agent --data data` at `cy` and at `dee`, then
+/// `munus pull task-1` in each.
 ///
 /// Expected behavior:
 /// - each pull's turn is its own session's nonce and `-1`;
@@ -149,7 +149,7 @@ fn two_sessions_turns_never_share_a_name() -> Result<(), Failed> {
     let mut names = Vec::new();
     for key in ["cy", "dee"] {
         let tree = place.tree(&[("MUNUS_KEY", Some(key))])?;
-        answered(&tree, &["register", "--data", "data"])?;
+        answered(&tree, &["register", "--role", "agent", "--data", "data"])?;
         let line = answered(&tree, &["pull", "task-1"])?;
         let nonce = place.kept(key)?.ok_or("a session")?.nonce;
         let turn = line["result"]["pull"]["turn"]

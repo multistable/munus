@@ -40,7 +40,7 @@ pub(crate) use reads::commands as reads;
 pub(crate) use register::command as register;
 pub use register::front;
 pub(crate) use register::{
-    ROLE, UNPROVOKED as UNPROVOKED_TAKE, incarnation, reaching, registered, seated,
+    UNPROVOKED as UNPROVOKED_TAKE, incarnation, reaching, registered, seated,
 };
 pub(crate) use show::command as show;
 
@@ -107,10 +107,10 @@ pub(crate) fn ran(
 /// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
 /// saying that instant; for `plan_ended`, what [`acts::waits::after_ended`] offers of its
 /// `state`, with no read of a gated act to offer; for `server_untrusted`, its description,
-/// which says each cause's move, where the leaf's help names none; and for `server_not_plain`, a
-/// start at the key, its server a placeholder, never the one the session kept, but at an owner's
-/// file, which `rule`, `again --owner` and `redrive --owner` read and no start replaces, its
-/// description, which says to remove that file.
+/// which says each cause's move, where the leaf's help names none; and for `server_not_plain`, the
+/// help of `register`, saying what a start at the key does, but at an owner's file, which `rule`,
+/// `again --owner` and `redrive --owner` read and no start replaces, its description, which says
+/// to remove that file.
 fn following(
     path: &str,
     args: &serde_json::Map<String, serde_json::Value>,
@@ -162,9 +162,9 @@ fn following(
             ))
         }
         (wire::Open::Known(Reason::ServerNotPlain), _) => Some(NextAction::new(
-            Text::new("munus register --server <server>")?,
+            crate::shell::help("register")?.command,
             Text::new(
-                "Start the session again at its key, its server written plainly, which gives up each act kept for the old spelling and names it",
+                "Show how a session starts; start this one again at its key and role, `agent` if its start named none, with its server written plainly: that start gives up each act kept for the old spelling and names it",
             )?,
         )),
         (wire::Open::Known(Reason::PlanEnded), _) => match detail("state") {

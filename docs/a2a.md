@@ -443,7 +443,7 @@ kill -0 $AGENT_PID
 Front it at `agent/sums`. Its card asks for no credential, so the front needs no `--agent-token`; the agent's card becomes the address's, and the front's first line, waited for as the agent's was, says it is ready:
 
 ```sh
-munus front http://127.0.0.1:9999/.well-known/agent-card.json --data ./data --key sums --state sums.state > front.jsonl &
+munus front http://127.0.0.1:9999/.well-known/agent-card.json --role agent --data ./data --key sums --state sums.state > front.jsonl &
 FRONT_PID=$!
 until [ -s front.jsonl ]; do kill -0 $FRONT_PID || break; sleep 0.1; done
 cat front.jsonl
@@ -456,7 +456,7 @@ cat front.jsonl
 ana, a sender of munus, asks it a sum, waits until the agent asks back, and reads the question, which the front put to her on the task:
 
 ```sh
-MUNUS_KEY=ana munus register --data ./data
+MUNUS_KEY=ana munus register --role agent --data ./data
 MUNUS_KEY=ana munus send agent/sums --text "what is 2+2?"
 MUNUS_KEY=ana munus wait task-7 --until asked
 MUNUS_KEY=ana munus read message message-10

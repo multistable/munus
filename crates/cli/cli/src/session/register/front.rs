@@ -29,7 +29,7 @@ use crate::{Answered, Command, Error, Ran, Tree, World};
 pub(crate) const PATH: &str = "front";
 
 /// The leaf's template.
-const TEMPLATE: &str = "munus front <card> --state <state> [--agent-token <agent_token>] [--data <data>] [--server <server>] [--key <key>] [--role <role>] [--port <port>] [--space <space>] [--allow <allow>] [--at-once <at_once>]";
+const TEMPLATE: &str = "munus front <card> --role <role> --state <state> [--agent-token <agent_token>] [--data <data>] [--server <server>] [--key <key>] [--port <port>] [--space <space>] [--allow <allow>] [--at-once <at_once>]";
 
 /// How many of its tasks the front holds at the agent at once where the line says nothing.
 pub const AT_ONCE: u16 = 4;
@@ -149,40 +149,40 @@ pub(crate) fn command() -> Result<Command, Error> {
     leaf.result = serde_json::from_value(result())?;
     // jscpd:ignore-end
     leaf.examples.push(Text::new(
-        "munus front https://agents.example/.well-known/agent-card.json --data data --key translator --state translator.state --agent-token agent.token",
+        "munus front https://agents.example/.well-known/agent-card.json --role agent --data data --key translator --state translator.state --agent-token agent.token",
     )?);
     let refusing = [
         (
             Reason::AgentUnfit,
-            "munus front https://agents.example/card --data data --state s --agent-token nowhere",
+            "munus front https://agents.example/card --role agent --data data --state s --agent-token nowhere",
         ),
         (
             Reason::TokenUnreadable,
-            "munus front https://agents.example/card --data nowhere --state s --agent-token agent.token",
+            "munus front https://agents.example/card --role agent --data nowhere --state s --agent-token agent.token",
         ),
         (
             Reason::NotRunning,
-            "munus front https://agents.example/card --data data --port 1 --state s --agent-token agent.token",
+            "munus front https://agents.example/card --role agent --data data --port 1 --state s --agent-token agent.token",
         ),
         (
             Reason::NoServer,
-            "munus front https://agents.example/card --state s --agent-token agent.token",
+            "munus front https://agents.example/card --role agent --state s --agent-token agent.token",
         ),
         (
             Reason::UnknownOption,
-            "munus front https://agents.example/card --data data --state s --agent-token agent.token --host 0.0.0.0",
+            "munus front https://agents.example/card --role agent --data data --state s --agent-token agent.token --host 0.0.0.0",
         ),
         (
             Reason::MissingOption,
-            "munus front https://agents.example/card --data data --agent-token agent.token",
+            "munus front https://agents.example/card --role agent --data data --agent-token agent.token",
         ),
         (
             Reason::InvalidValue,
-            "munus front ftp://agents.example/card --data data --state s --agent-token agent.token",
+            "munus front ftp://agents.example/card --role agent --data data --state s --agent-token agent.token",
         ),
         (
             Reason::InvalidUsage,
-            "munus front https://agents.example/card https://agents.example/other --data data --state s --agent-token agent.token",
+            "munus front https://agents.example/card https://agents.example/other --role agent --data data --state s --agent-token agent.token",
         ),
     ];
     // The reasons it names unprovoked are those of `register`'s take, whose seat it takes as
@@ -232,8 +232,7 @@ fn parameters() -> Value {
                 "description": "The role whose seat at the key the front attends.",
                 "type": "string",
                 "minLength": 1,
-                "maxLength": ARGUMENT,
-                "default": session::ROLE
+                "maxLength": ARGUMENT
             },
             "allow": {
                 "description": "Ranges that are not public that a call to the agent may reach, beside the addresses the card's host resolves to at start, separated by commas, each in CIDR or one address; a call is in `http` only to an address of this machine or a private network among them, and to any other over `https` alone, NAT64's prefix among them; a cloud's metadata service is never reached.",
@@ -249,7 +248,7 @@ fn parameters() -> Value {
                 "default": AT_ONCE
             }
         },
-        "required": ["card", "state"],
+        "required": ["card", "role", "state"],
         "additionalProperties": false
     });
     if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {

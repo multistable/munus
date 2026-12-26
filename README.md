@@ -51,7 +51,7 @@ Now send a second message and kill the server before bob answers. Start it again
 
 ## Use it from anything
 
-munus is a single program, written in Rust. Agents use it from a shell or over HTTP and JSON, so it doesn't matter what they are built with. There is a typed [client for Python](sdk/python), and a [Helm chart](docs/chart.md) for Kubernetes. The HTTP interface has no reference page yet.
+munus is a single program, written in Rust. Agents use it from a shell or over HTTP and JSON, so it doesn't matter what they are built with. There are typed clients for [Python](sdk/python) and [TypeScript](sdk/typescript), and the wire's [schemas](crates/wire/schemas) for any other language. There is a [Helm chart](docs/chart.md) for Kubernetes. The HTTP interface has no reference page yet.
 
 It is made for agents to use without help. `munus describe` explains every command, and a refusal says why and what to do next. Leave `MUNUS_KEY` out and an agent is named after the git worktree it runs in, so coding agents in worktrees of different names each get their own address.
 

@@ -40,11 +40,8 @@ use crate::{Command, Error, Ran, Tree, World, act_id};
 /// The leaf's path.
 const PATH: &str = "register";
 
-/// The role whose seat a session takes where the line names none.
-pub(crate) const ROLE: &str = "agent";
-
 /// The leaf's template.
-const TEMPLATE: &str = "munus register [--data <data>] [--server <server>] [--key <key>] [--role <role>] [--incarnation <incarnation>] [--port <port>] [--space <space>]";
+const TEMPLATE: &str = "munus register --role <role> [--data <data>] [--server <server>] [--key <key>] [--incarnation <incarnation>] [--port <port>] [--space <space>]";
 
 /// The reasons that only a running server relays, a lost answer gives, a worktree's name or a
 /// profile's credential gives, which no line that `cli::run` runs in the census's one world, which
@@ -93,28 +90,35 @@ pub(crate) fn command() -> Result<Command, Error> {
     leaf.declare(serde_json::from_value(parameters())?)?;
     leaf.result = serde_json::from_value(result())?;
     for example in [
-        "munus register --data data",
-        "munus register --data data --key bo --role agent --port 7117 --space dev",
-        "munus register --data data --key cases --role review --incarnation 1",
-        "munus register --server http://127.0.0.1:7117 --key bo",
+        "munus register --role agent --data data",
+        "munus register --role agent --data data --key bo --port 7117 --space dev",
+        "munus register --role review --data data --key cases --incarnation 1",
+        "munus register --role agent --server http://127.0.0.1:7117 --key bo",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
     let refusing = [
-        (Reason::TokenUnreadable, "munus register --data nowhere"),
-        (Reason::NotRunning, "munus register --data data --port 1"),
+        (
+            Reason::TokenUnreadable,
+            "munus register --role agent --data nowhere",
+        ),
+        (
+            Reason::NotRunning,
+            "munus register --role agent --data data --port 1",
+        ),
         (
             Reason::UnknownOption,
-            "munus register --data data --host 0.0.0.0",
+            "munus register --role agent --data data --host 0.0.0.0",
         ),
-        (Reason::NoServer, "munus register"),
+        (Reason::NoServer, "munus register --role agent"),
+        (Reason::MissingOption, "munus register --data data"),
         (
             Reason::InvalidValue,
-            "munus register --data data --port 65536",
+            "munus register --role agent --data data --port 65536",
         ),
         (
             Reason::InvalidUsage,
-            "munus register --data data --server http://127.0.0.1:1",
+            "munus register --role agent --data data --server http://127.0.0.1:1",
         ),
     ];
     Command::listing_unprovoked(leaf, options_alone, run, &refusing, &UNPROVOKED)
@@ -135,8 +139,7 @@ fn parameters() -> Value {
                 "description": "The role whose seat at the key the session takes.",
                 "type": "string",
                 "minLength": 1,
-                "maxLength": ARGUMENT,
-                "default": ROLE
+                "maxLength": ARGUMENT
             },
             "incarnation": {
                 "description": "The live incarnation of the registration at the seat, which a replica presents to join it, sharing its door; not given, the take starts the registration anew, which fences every runtime of the one it replaces. A replica reads it from the registration with `munus read hold <hold>`.",
@@ -145,6 +148,7 @@ fn parameters() -> Value {
                 "maximum": u64::MAX
             }
         },
+        "required": ["role"],
         "additionalProperties": false
     });
     if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
@@ -366,7 +370,7 @@ impl Reached {
 /// ([`stranded`]).
 pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     let key = key(world, args.get("key").and_then(Value::as_str))?;
-    let role = option(args, "role", ROLE);
+    let role = option(args, "role", "");
     let found = stranded::found(world, &key)?;
     let reached = stranded::reached(Reached::by(world, args, TEMPLATE), found.as_ref(), &key)?;
     let seat = format!("{role}/{}", key.text.as_str());

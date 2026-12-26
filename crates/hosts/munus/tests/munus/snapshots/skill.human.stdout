@@ -324,9 +324,9 @@ anchor.
 4. Start the server with its own settings. Its log says `restore.recorded`
    after `server.ready`: the start recorded the restore, and `ended` says
    how many holds it ended. Each runtime then starts its session again
-   with `munus register`: an act under a hold the restore ended is
-   refused `not_holder`, and a read under it answers nothing. That is the
-   registrants' move: tell them.
+   with `munus register --role <role>`: an act under a hold the restore
+   ended is refused `not_holder`, and a read under it answers nothing.
+   That is the registrants' move: tell them.
 5. The loop's first step. **Done** when `healthy` is `true`.
 
 A server left running serves nothing the restore put back. Its first call

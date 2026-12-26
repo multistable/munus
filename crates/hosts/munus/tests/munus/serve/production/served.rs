@@ -284,7 +284,7 @@ fn every_leaf_that_speaks_to_a_plane_runs_against_a_served_munus() {
         "setup",
         &["rule", "agent", "--eligible", "any", "--scope", "key"],
     )];
-    lines.extend(["ana", "bo"].map(|key| run(key, &["register"])));
+    lines.extend(["ana", "bo"].map(|key| run(key, &["register", "--role", "agent"])));
     let tasks: Vec<String> = (0..3)
         .map(|n| {
             let sent = run("ana", &["send", "agent/bo", "--text", &format!("note {n}")]);
@@ -359,9 +359,10 @@ fn kept_send(place: &Place, url: &str) -> String {
 /// credential from `MUNUS_TOKEN` is never got again, and the command is not run.
 ///
 /// Scenario: a served munus whose owner declares `agent`, open to any principal. `ana`'s command
-/// prints a credential that expired an hour ago, then a valid one; `munus register` as `ana`, then
-/// a send. `bo`'s prints a credential for another audience on every run; `munus register` as `bo`.
-/// `munus register` as `cy`, `MUNUS_TOKEN` set to a credential for another audience.
+/// prints a credential that expired an hour ago, then a valid one; `munus register --role agent` as
+/// `ana`, then a send. `bo`'s prints a credential for another audience on every run; `munus
+/// register --role agent` as `bo`. `munus register --role agent` as `cy`, `MUNUS_TOKEN` set to a
+/// credential for another audience.
 ///
 /// Expected behavior:
 /// - `ana`'s start takes its seat, and the command ran twice; her send ran it once more;
@@ -389,12 +390,17 @@ fn a_credential_the_server_refuses_is_got_again_once() {
         &[],
     );
 
-    let started = leaf(&place, "ana", &["register"], &[]);
+    let started = leaf(&place, "ana", &["register", "--role", "agent"], &[]);
     let after = place.runs("ana");
     let sent = leaf(&place, "ana", &["send", "agent/ana", "--text", "self"], &[]);
-    let refused = leaf(&place, "bo", &["register"], &[]);
+    let refused = leaf(&place, "bo", &["register", "--role", "agent"], &[]);
     let none = leaf(&place, "bo", &["session"], &[]);
-    let variable = leaf(&place, "cy", &["register"], &[("MUNUS_TOKEN", &other)]);
+    let variable = leaf(
+        &place,
+        "cy",
+        &["register", "--role", "agent"],
+        &[("MUNUS_TOKEN", &other)],
+    );
 
     assert_eq!(ruled.line["ok"], true, "{}", ruled.line);
     assert_eq!(
@@ -427,10 +433,10 @@ fn a_credential_the_server_refuses_is_got_again_once() {
 /// A line that names no server, or gets no credential it can send, is refused before any call,
 /// each in the registry's form with its fix, and never with what the command printed.
 ///
-/// Scenario: no server running. `munus register` with no profile; with a profile naming a server
-/// and no credential; then with a credential command that exits with the status 3, one that prints
-/// nothing, and one that prints a text the run makes twice, on two lines; and with `MUNUS_TOKEN`
-/// set to that text and a word after it, a space between.
+/// Scenario: no server running. `munus register --role agent` with no profile; with a profile
+/// naming a server and no credential; then with a credential command that exits with the status 3,
+/// one that prints nothing, and one that prints a text the run makes twice, on two lines; and with
+/// `MUNUS_TOKEN` set to that text and a word after it, a space between.
 ///
 /// Expected behavior:
 /// - `no_server`, then `no_credential`, each with its fix;
@@ -442,7 +448,9 @@ fn a_line_with_no_server_or_no_credential_is_refused_with_its_fix() {
     let place = Place::made("unreached");
     let profile = place.path().join("profile/munus/profile.toml");
     let planted = format!("planted{}", std::process::id());
-    let register = |variables: &[(&str, &str)]| leaf(&place, "ana", &["register"], variables);
+    let register = |variables: &[(&str, &str)]| {
+        leaf(&place, "ana", &["register", "--role", "agent"], variables)
+    };
     let commands = [
         r#"["/bin/sh", "-c", "exit 3"]"#.to_owned(),
         r#"["/bin/sh", "-c", ":"]"#.to_owned(),
