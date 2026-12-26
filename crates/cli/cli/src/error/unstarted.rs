@@ -39,9 +39,9 @@ pub enum Unstarted {
     /// The data directory holds a store or an anchor at another version or format than this
     /// program reads, as the crate that opens it said.
     Version,
-    /// The data directory keeps a time ahead of the system's clock, by more than the lead
-    /// allowed for the clock's skew: served on that clock, its time would stand still until the
-    /// clock caught up.
+    /// The store, in the data directory or on Postgres, keeps a time ahead of the system's clock, by
+    /// more than the lead allowed for the clock's skew: served on that clock, its time would stand
+    /// still until the clock caught up.
     Ahead,
     /// The server's runtime, its threads or its store in memory could not be started.
     Unrun,
@@ -75,7 +75,7 @@ impl fmt::Display for Unstarted {
                 "the data directory holds a store or an anchor at a version that this `munus` does not read: serve it with the version that wrote it, or name another directory with `--data`"
             }
             Self::Ahead => {
-                "the data directory keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: serve it with `--clock held`, or name another directory with `--data`"
+                "the store keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: start again once the clock has caught up or is set right, or, in development with a store in a directory, serve it with `--clock held`"
             }
             Self::Unrun => {
                 "the server's runtime, its threads or its store in memory could not be started: start again"

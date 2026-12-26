@@ -257,8 +257,8 @@ impl Files for Failing {
 /// Expected behavior:
 /// - each start is refused `Unkept::Failed`, a failed write no more as a full volume than any
 ///   other;
-/// - its note, asserted whole, says that this start could not keep a token in the data directory
-///   and to name another, and no cause;
+/// - its note, asserted whole, says that a file could not be kept in the data directory, what
+///   every step needs of the directory and its volume, and no cause;
 /// - the directory is missing where it could not be made, holds the token whole where its flush
 ///   is what failed, and is empty otherwise, with no draft.
 #[test]
@@ -290,7 +290,7 @@ fn any_step_of_keeping_a_token_that_fails_is_one_refusal_whatever_the_error() ->
     }
     assert_eq!(
         Error::Kept(Unkept::Failed).to_string(),
-        "this start could not keep a token in the data directory: name another with `--data`"
+        "a file could not be kept in the data directory: let this user read and write the directory and search the path to it, on a volume that takes writes and hard links"
     );
     Ok(())
 }

@@ -182,10 +182,8 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         Err(refusal) => return answer::helped(PATH, Some(args), refusal),
     };
     let directory = tree.world().resolved(data);
-    let lock = match prepared(&settings, &directory) {
-        Ok(lock) => lock,
-        Err(error) => return refused(PATH, args, error),
-    };
+    // A directory a start would refuse is a fault here too, so that the writer notes what it met.
+    let lock = prepared(&settings, &directory)?;
     let Some(given) = args.get("from").and_then(Value::as_str).map(str::to_owned) else {
         return Err(Error::Json);
     };
@@ -368,7 +366,7 @@ fn placed<'a>(
 ///
 /// # Errors
 ///
-/// [`Error::Kept`] as [`Token::kept`] and [`locked`] give it.
+/// [`Error::Kept`] as [`Token::kept`] gives it, and [`Error::Locked`] as [`locked`] does.
 fn prepared(settings: &Settings, directory: &Path) -> Result<PathBuf, Error> {
     if settings.text("identity.kind") == Some("oidc") {
         locked(directory)?;

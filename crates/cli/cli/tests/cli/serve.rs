@@ -356,7 +356,7 @@ fn a_start_on_a_directory_keeps_its_token_with_mode_0600_and_gives_it_again() ->
 /// Expected behavior:
 /// - each start exits with the class 1;
 /// - its line is, asserted whole, the refusal `data_unusable` of `serve` with the code `generic`,
-///   who can clear it, `operator`, the directory as its `args`, its message, no details, its fix, another directory, and one
+///   who can clear it, `operator`, the directory as its `args`, its message, no details, its fix, that the directory is kept, and one
 ///   next action, `munus serve --help`;
 /// - its note, asserted whole, says that the start did not start, that the file holds no
 ///   development token, and that removing it lets the start make one;
@@ -387,14 +387,14 @@ fn a_token_file_that_holds_no_token_is_refused_and_left_as_it_is() -> Result<(),
                     "message": "The start cannot serve the data directory that `--data` names, as the directory stands.",
                     "details": {}
                 },
-                "fix": "Start again with `--data` naming another directory, or a path where nothing is, which the start makes.",
+                "fix": "Keep this directory, which may hold what was served: `munus describe data_unusable` lists the causes to mend. Or, where the store is a directory, run the command again with `--data` naming another, or a path where nothing is.",
                 "next_actions": [{ "command": "munus serve --help", "description": "Show the form and the options that `serve` takes" }]
             }),
             "{name}"
         );
         assert_eq!(
             err,
-            "note: `munus serve` did not start: the data directory's file `token` holds no development token: remove it, so that the start makes one.\n",
+            "note: `munus serve` did not start: the data directory's file `token` holds no development token: remove it, so that a new one is made there.\n",
             "{name}"
         );
         assert_eq!(

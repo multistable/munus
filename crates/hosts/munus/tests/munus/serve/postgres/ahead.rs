@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A store on Postgres that a later release wrote, put back under this build: a start and a
-//! migration are each refused `store_ahead`, before the start says it is ready.
+//! migration are each refused `store_ahead`, before the start says it is ready. And one that keeps
+//! a time ahead of the system's clock, refused `data_unusable`.
 
 use serde_json::json;
 
 use super::sql::Database;
 use super::{READS, emptied, folders, migrated, named, refused, settings};
+use crate::serve::refused::KEEPS;
 use crate::serve::running::{RULE, Running, act, dev};
 
 /// Returns the settings' folder of a store on Postgres in a schema of the test's own named by
@@ -178,6 +180,58 @@ fn a_start_refused_for_the_store_s_time_leaves_the_mark_as_it_was() {
          FROM {schema}.signal WHERE about = convert_to('spelling mark', 'UTF8'); \
          IF mark IS DISTINCT FROM '5' THEN RAISE EXCEPTION 'the mark is %', mark; END IF; END $$"
     ));
+}
+
+/// A start refused because the store on Postgres keeps a time ahead of the system's clock says that
+/// the data directory is kept, and its note the change, which serves the store again; another
+/// `--data`, which no store on Postgres takes, the fix offers a store in a directory alone.
+///
+/// Scenario: a schema of the test's own, migrated and served once, the owner's rule committed, its
+/// clock then a year ahead. `munus serve` on it; again with `--data` naming a path where nothing
+/// is; again with `--clock held`; and again once the store's time is a year back, as it is once
+/// the system's clock has caught up with it.
+///
+/// Expected behavior:
+/// - the first exits 1, refused `data_unusable`, its fix, asserted whole, that the directory is
+///   kept, and its standard error, asserted whole, that the store keeps a time ahead of the
+///   system's clock, with the change;
+/// - the second and the third exit 1, refused `settings_refused`, as the fix and the note offer
+///   both for a store in a directory alone;
+/// - the fourth serves.
+#[test]
+fn a_store_on_postgres_ahead_of_the_system_s_clock_is_refused_and_served_again_as_its_note_says() {
+    let database = Database::tests();
+    let (folder, schema) = served(&database, "ahead_time");
+    database.ask(&format!(
+        "UPDATE {schema}.clock SET latest = latest + 31536000"
+    ));
+
+    let (code, refusal, err) = refused(&folder);
+    let elsewhere = [["--data", "another"], ["--clock", "held"]].map(|named| {
+        let words = [["--config", "munus.toml"], named].concat();
+        let mut start = Running::start_in(&folder, &words);
+        let code = start.ended().and_then(|status| status.code());
+        let printed: serde_json::Value = serde_json::from_str(&start.out_once(|_| false)).unwrap();
+        (code, printed["error"]["reason"].clone())
+    });
+    database.ask(&format!(
+        "UPDATE {schema}.clock SET latest = latest - 31536000"
+    ));
+    let again = Running::start_in(&folder, &["--config", "munus.toml"]);
+
+    assert_eq!(
+        (code, &refusal["error"]["reason"]),
+        (Some(1), &json!("data_unusable")),
+        "{refusal}"
+    );
+    assert_eq!(refusal["fix"], KEEPS);
+    assert_eq!(
+        err,
+        "note: `munus serve` did not start: the store keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: start again once the clock has caught up or is set right, or, in development with a store in a directory, serve it with `--clock held`.\n"
+    );
+    let unset = (Some(1), json!("settings_refused"));
+    assert_eq!(elsewhere, [unset.clone(), unset]);
+    assert!(again.ready().is_some(), "{}", again.err());
 }
 
 /// A plan on a store a later release marked is refused `store_ahead` as the migration is, never
