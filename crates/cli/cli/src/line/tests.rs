@@ -216,37 +216,38 @@ fn the_root_and_its_help_are_the_tree_and_a_leaf_s_help_is_its_description() {
 /// `--version` on a line of flags alone is read as `describe --version`, and as an option of
 /// `describe` alone; the name `version` stays one that `describe` looks up.
 ///
-/// Scenario: the program's tree; the lines `--version`, `--version --human`, `--version --help` and
-/// `describe --version`; `describe version`; `--version --version`; and `--version=1`, `--versoin`
-/// and `doctor --version`.
+/// Scenario: the program's tree; the lines `--version`, `--version --human` and
+/// `describe --version`; `describe version`; `--version --version`; and `--versoin` and
+/// `doctor --version`.
 ///
 /// Expected behavior:
-/// - each of the first four calls `describe` with `version` true and nothing else;
+/// - each of the first three calls `describe` with `version` true and nothing else;
 /// - `--version --human` asks for the readable form;
 /// - `describe version` calls `describe` with the name `version`;
-/// - `--version --version`, an option given twice, is refused `invalid_usage`;
-/// - each of the last three is refused `unknown_option`, as before the option was, and offers its
-///   command's help alone.
+/// - `--version --version`, an option given twice, is refused `invalid_usage`, its details asserted
+///   whole, the template alone, and offers `munus describe --help` alone;
+/// - `--versoin` is refused `unknown_option`, and offers `munus --version` alone;
+/// - `doctor --version` is refused `unknown_option`, and offers `munus doctor --help` alone.
 #[test]
 fn the_flag_of_the_version_is_read_as_describe_with_its_option() {
     let tree = tree().unwrap();
     let version = ("describe".to_owned(), json!({ "version": true }));
-    for line in [
-        "--version",
-        "--version --human",
-        "--version --help",
-        "describe --version",
-    ] {
+    for line in ["--version", "--version --human", "describe --version"] {
         assert_eq!(call(&tree, line), version, "{line}");
     }
     let human = read(&tree, &words("--version --human")).unwrap().form();
     assert_eq!(human, Some(Form::Human));
     let named = ("describe".to_owned(), json!({ "name": "version" }));
     assert_eq!(call(&tree, "describe version"), named);
-    assert_eq!(refused(&tree, "--version --version").1, "invalid_usage");
+    let twice = (
+        "describe".to_owned(),
+        "invalid_usage".to_owned(),
+        json!({ "usage": "munus describe [<key>] [<name>] [--version]" }),
+        vec!["munus describe --help".to_owned()],
+    );
+    assert_eq!(refused(&tree, "--version --version"), twice);
     for (line, help) in [
-        ("--version=1", "munus describe --help"),
-        ("--versoin", "munus describe --help"),
+        ("--versoin", "munus --version"),
         ("doctor --version", "munus doctor --help"),
     ] {
         let (_, reason, _, next) = refused(&tree, line);

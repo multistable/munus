@@ -8,8 +8,8 @@
 //! option takes its value as `--name value` or `--name=value`, once; an option
 //! whose argument is a list, once for each of its values. The path is the
 //! longest run of the line's first positional words that is a leaf's path. A
-//! line with no such words asks for the tree, as `describe` does, or, with
-//! `--version`, for the program's version, as `describe --version` does; and
+//! line with no such words asks for the tree, as `describe` does, or, where
+//! `--version` is among its flags, is read as `describe` with them; and
 //! `<path> --help` is read as `describe <path>`. A line of more than
 //! [`WORDS`](crate::bound::WORDS) words, or with a word longer than
 //! [`ARGUMENT`](crate::bound::ARGUMENT), or than its leaf's wider bound, a
@@ -23,22 +23,17 @@ mod options;
 mod refused;
 
 use options::{Broken, Takes, check, declared, listed, spelt, typed, widest};
-pub(crate) use refused::help;
 use refused::{misread, unknown_command, unknown_option};
 use serde_json::{Map, Value};
 use wire::{Natural, NextAction, Refusal, Text};
 
 use crate::bound::{Passed, cut, passed};
-use crate::{Command, Error, Form, Tree, describe, shell};
-
-/// The flag that asks for a leaf's description in place of running it.
-pub const HELP: &str = "--help";
+use crate::describe::{self, VERSION};
+use crate::shell::{self, HELP};
+use crate::{Command, Error, Form, Tree};
 
 /// The flag that asks for the readable form.
 pub const HUMAN: &str = "--human";
-
-/// The flag that asks for the program's own version: `describe`'s, which a line of flags alone is read as.
-pub const VERSION: &str = "--version";
 
 /// The word after which every word is a positional one.
 const END: &str = "--";
@@ -214,11 +209,13 @@ fn reading<'t>(tree: &'t Tree, words: &[&str]) -> Result<Reading<'t>, Error> {
         .take_while(|word| *word != END)
         .filter(|word| is_flag(word));
     if positionals.is_empty() {
-        if let Some(flag) = flags.find(|word| ![HELP, HUMAN, VERSION].contains(word)) {
+        let versioned = flags.clone().any(|word| named(word).0 == VERSION);
+        let unknown = flags.find(|word| *word != HELP && *word != HUMAN);
+        if let (false, Some(flag)) = (versioned, unknown) {
             return unknown_option(None, flag);
         }
         let mut root = vec![describe::PATH];
-        root.extend(words.iter().copied().filter(|word| *word != HELP));
+        root.extend((words.iter().copied()).filter(|word| versioned || *word != HELP));
         return reading(tree, &root);
     }
     let Some((command, taken)) = leaf_at(tree, &positionals) else {

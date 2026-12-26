@@ -11,9 +11,11 @@
 use wire::{NextAction, Refusal, Text};
 
 use super::options::declared;
-use super::{HELP, HUMAN, Reading};
+use super::{HUMAN, Reading};
 use crate::bound::{cut, past, too_long};
-use crate::{Command, Error, Tree, describe, nearest, shell};
+use crate::describe::{self, VERSION};
+use crate::shell::{self, HELP, help};
+use crate::{Command, Error, Tree, nearest};
 
 /// Returns the refusal of the line that called `command`.
 pub(super) fn refused<'t>(
@@ -26,16 +28,6 @@ pub(super) fn refused<'t>(
         refusal,
         next_actions,
     })
-}
-
-/// Returns the next action that shows the form and the options of the leaf at `path`.
-pub(crate) fn help(path: &str) -> Result<NextAction, Error> {
-    Ok(NextAction::new(
-        Text::new(&shell::line(path.split(' ').chain([HELP])))?,
-        Text::new(&format!(
-            "Show the form and the options that `{path}` takes"
-        ))?,
-    ))
 }
 
 /// Returns the next action that lists every command of the tree.
@@ -102,6 +94,9 @@ pub(super) fn unknown_option<'t>(
 ) -> Result<Reading<'t>, Error> {
     let options = command.map_or_else(Vec::new, |command| declared(command.leaf()));
     let mut candidates = vec![HELP, HUMAN];
+    if command.is_none() {
+        candidates.push(VERSION);
+    }
     candidates.extend(options.iter().map(|option| option.flag.as_str()));
     let near = if too_long(flag) {
         Vec::new()

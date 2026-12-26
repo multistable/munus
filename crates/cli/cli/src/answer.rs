@@ -26,8 +26,9 @@ use wire::{NextAction, Outcome, Output, Refusal, Text};
 
 use crate::bound::{REFUSAL, echoed, too_long};
 use crate::command::Ran;
-use crate::line::{Reading, help, read};
-use crate::{Command, Error, Form, Settings, Tree, shell};
+use crate::line::{Reading, read};
+use crate::shell::{self, help};
+use crate::{Command, Error, Form, Settings, Tree};
 
 /// What waits for a leaf's run: as long as its limit, or, in a test, not at all.
 ///

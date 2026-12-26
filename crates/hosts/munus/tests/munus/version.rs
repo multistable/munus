@@ -33,28 +33,40 @@ fn the_program_says_its_own_version() {
     assert_eq!(line["next_actions"], json!([]));
 }
 
-/// `--version` prints the bytes that `describe --version` prints, in both forms.
+/// A line of flags alone that holds `--version` prints what `describe` prints with those flags.
 ///
-/// Scenario: the built program with no variable, run on `--version` and on `describe --version`,
-/// each in JSON and with `--human`.
+/// Scenario: the built program with no variable, run on nine lines of flags alone, each holding
+/// `--version`, and on `describe` followed by the same flags: `--version` alone; with `--human`,
+/// before and after it; with `--help`; twice; with a flag that `describe` does not take, before and
+/// after it; with a value; and with a closing `--`.
 ///
 /// Expected behavior:
-/// - in each form the two print the same bytes on standard output, and exit 0.
+/// - each pair prints the same bytes on standard output and on standard error, and exits the same;
+/// - the lines exit 0, but the one given twice, the two with the flag that is not taken and the one
+///   with a value, which exit 2.
 #[test]
 fn the_flag_prints_what_describe_prints_with_it() {
-    for form in [&[][..], &["--human"][..]] {
-        let line = |words: &[&str]| {
-            let words: Vec<String> = (words.iter().chain(form))
-                .map(|word| (*word).to_owned())
-                .collect();
+    for (flags, exit) in [
+        ("--version", 0),
+        ("--version --human", 0),
+        ("--human --version", 0),
+        ("--version --help", 0),
+        ("--version --version", 2),
+        ("--version --undeclared", 2),
+        ("--undeclared --version", 2),
+        ("--version=1", 2),
+        ("--version --", 0),
+    ] {
+        let line = |line: &str| {
+            let words: Vec<String> = line.split(' ').map(str::to_owned).collect();
             let printed = munus(&words, &[]).unwrap();
-            (printed.status.code(), printed.stdout)
+            (printed.status.code(), printed.stdout, printed.stderr)
         };
 
-        let flag = line(&["--version"]);
+        let root = line(flags);
 
-        assert_eq!(flag.0, Some(0), "{form:?}");
-        assert_eq!(flag, line(&["describe", "--version"]), "{form:?}");
+        assert_eq!(root.0, Some(exit), "{flags}");
+        assert_eq!(root, line(&format!("describe {flags}")), "{flags}");
     }
 }
 

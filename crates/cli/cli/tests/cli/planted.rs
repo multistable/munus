@@ -405,14 +405,18 @@ fn size_fails_a_leaf_past_a_tool_s_surface_and_a_refusal_past_its_bound() -> Res
 /// The check `keys` fails a leaf whose path begins with a key of `describe`.
 ///
 /// Scenario: the program's tree with one more leaf, made right, at the path `code`, which
-/// `describe` reads as a key.
+/// `describe` reads as a key; then with one at `version`, a key of a description that `describe`
+/// reads as a name.
 ///
 /// Expected behavior:
-/// - `keys` is among the checks that find `code`.
+/// - `keys` is among the checks that find `code`;
+/// - no check finds `version`.
 #[test]
 fn keys_fail_a_leaf_whose_path_begins_with_a_key_of_describe() -> Result<(), Failed> {
     // The key is read as a key, so the leaf's own help, its refusing line and its next actions break with it.
     assert!(failed(&with(planted("code", fine)?)?, "code").contains(&"keys"));
+    let none: [&str; 0] = [];
+    assert_eq!(failed(&with(planted("version", fine)?)?, "version"), none);
     Ok(())
 }
 

@@ -38,6 +38,10 @@ use crate::{Command, Error, Tree, shell};
 /// The leaf's path.
 pub(crate) const PATH: &str = "describe";
 
+/// The flag that asks for the program's own version, an option of `describe`: a line of flags alone
+/// that holds it is read as `describe` with those flags.
+pub const VERSION: &str = "--version";
+
 /// The form of a line that calls the leaf.
 const TEMPLATE: &str = "munus describe [<key>] [<name>] [--version]";
 
@@ -172,12 +176,8 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// [`Error::Unreleased`] where the host states none, a fault of the program.
 fn version(tree: &Tree, args: Map<String, Value>) -> Ran {
     if args.contains_key("key") || args.contains_key("name") {
-        let usage = Refusal::invalid_usage(&Text::new(TEMPLATE)?);
-        let help = NextAction::new(
-            Text::new(&shell::line([PATH, "--help"]))?,
-            Text::new("Show the form and the options that `describe` takes")?,
-        );
-        return Ok(refusal(args, usage, vec![help]));
+        let usage = Refusal::invalid_usage_with(&Text::new(TEMPLATE)?, &Text::new(VERSION)?);
+        return Ok(refusal(args, usage, vec![shell::help(PATH)?]));
     }
     let release = tree.world().release().ok_or(Error::Unreleased)?;
     success(args, &Description::Version(Text::new(release)?), Vec::new())
@@ -304,7 +304,8 @@ mod tests {
     ///
     /// Expected behavior:
     /// - the first is answered `version`, `0.1.0`, asserted whole, and offers nothing;
-    /// - the second and the third are each refused `invalid_usage`, and offer `describe`'s help;
+    /// - the second and the third are each refused `invalid_usage`, with details asserted whole, the
+    ///   template and the option `--version`, and offer `describe`'s help alone;
     /// - the last is a fault of the program, `Error::Unreleased`, which no refusal says.
     #[test]
     fn the_version_is_the_one_the_program_s_host_states_and_takes_no_word() {
@@ -333,7 +334,12 @@ mod tests {
                 refusal.reason(),
                 &wire::Open::Known(wire::Reason::InvalidUsage)
             );
-            assert_eq!(next[0].command.as_str(), "munus describe --help");
+            let details = json!({
+                "usage": "munus describe [<key>] [<name>] [--version]",
+                "option": "--version"
+            });
+            assert_eq!(Some(refusal.details()), details.as_object());
+            assert_eq!(next, [crate::shell::help("describe").unwrap()]);
         }
         let unstated = run(&crate::tree().unwrap(), alone).unwrap_err();
         assert_eq!(unstated, Error::Unreleased);
