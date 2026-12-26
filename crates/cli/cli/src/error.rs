@@ -5,7 +5,8 @@
 //! like any other. An error means the program could not make that output: a
 //! fault of the program, which no reason of the registry names, answered
 //! `internal_error`; or a state that a start of `serve` met in its port, its
-//! data directory or its store, answered with that reason ([`Error::refusal`]).
+//! data directory or its store, or that `restore` met in its data directory,
+//! answered with that reason ([`Error::refusal`]).
 //! Either way its own text is noted on standard error, and the program exits
 //! with the class `1`.
 
@@ -18,6 +19,7 @@ mod behind;
 mod charter;
 mod database;
 mod uncopied;
+mod unkept;
 mod unrestored;
 mod unstarted;
 
@@ -26,6 +28,8 @@ pub use behind::Behind;
 pub use charter::{Uncharted, Unlimited};
 pub use database::Database;
 pub use uncopied::Uncopied;
+pub use unkept::Unkept;
+pub(crate) use unkept::{LOCK, TOKEN};
 pub use unrestored::Unrestored;
 pub use unstarted::Unstarted;
 use unstarted::taken;
@@ -61,6 +65,10 @@ pub enum Error {
     /// what the directory holds: a state that stays until it is changed, refused as
     /// `data_unusable`, or `volume_full` where it has no room, and the message says the change.
     Kept(Unkept),
+    /// The empty file that a start locks where calls are known by issuers' tokens could not be
+    /// kept in the data directory, or locked there: refused as [`Error::Kept`] is, its message
+    /// naming that file.
+    Locked(Unkept),
     /// A development server did not come to listen, for what its start met: refused with the
     /// reason of its port, its data directory or its store, or a fault of the program where no
     /// change of the line clears it; the message says what it met.
@@ -108,93 +116,6 @@ pub enum Error {
     Unfronted(Box<wire::Refusal>),
 }
 
-/// Why a data directory keeps no development token, each with the change that clears it.
-///
-/// Each is refused `data_unusable`, whose fix, another directory, clears every one, but a full
-/// volume, refused `volume_full`, which another directory on the same volume would not clear;
-/// its note says the change that clears it in this one.
-///
-/// # Examples
-///
-/// ```
-/// let kept = munus_cli::Error::Kept(munus_cli::Unkept::Exposed);
-/// assert!(kept.to_string().ends_with("make it 0600, or remove it"));
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unkept {
-    /// `--data` names something that is not a directory.
-    NotADirectory,
-    /// A step of keeping a token there failed, whichever it was and whatever the system said:
-    /// making the directory, making, writing, flushing or linking the token, or opening or
-    /// flushing the directory. Volumes fail at different steps for one reason, so no cause is
-    /// guessed.
-    Failed,
-    /// The system said, at one of those steps, that the directory's volume or this user's quota
-    /// on it has no room left.
-    Full,
-    /// Group or others may write to the directory, so another user could put a token there.
-    Shared,
-    /// Another user owns the directory, and may write it whatever its mode.
-    Foreign,
-    /// The token's file is a link, which would read a token from elsewhere.
-    Link,
-    /// The token's name holds no regular file: a directory, a pipe or a device.
-    Unusual,
-    /// Another user owns the token's file, and may have written it.
-    Planted,
-    /// The token's file grants group or others access.
-    Exposed,
-    /// The token's file is there, and this user cannot read it.
-    Unreadable,
-    /// The token's file holds no development token.
-    Spoilt,
-    /// A file or a link is already at the path a token was to be written to.
-    Taken,
-}
-
-impl fmt::Display for Unkept {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::NotADirectory => {
-                "`--data` names a path that is not a directory: name a directory, or a path where nothing is, which the start makes"
-            }
-            Self::Failed => {
-                "this start could not keep a token in the data directory: name another with `--data`"
-            }
-            Self::Full => {
-                "the data directory's volume is full, or this user's quota on it is: free space there, or name with `--data` a directory on another volume"
-            }
-            Self::Shared => {
-                "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`"
-            }
-            Self::Foreign => {
-                "another user owns the data directory, and could put a token there: name with `--data` a directory this user owns"
-            }
-            Self::Link => {
-                "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there"
-            }
-            Self::Unusual => {
-                "the data directory's `token` is not a regular file: remove it, so that the start makes the token there"
-            }
-            Self::Planted => {
-                "another user owns the data directory's file `token`, and may have written it: remove it, so that the start makes the token there"
-            }
-            Self::Exposed => {
-                "the data directory's file `token` grants group or others access: make it 0600, or remove it"
-            }
-            Self::Unreadable => {
-                "this user cannot read the data directory's file `token`: make it 0600, or remove it"
-            }
-            Self::Spoilt => {
-                "the data directory's file `token` holds no development token: remove it, so that the start makes one"
-            }
-            Self::Taken => {
-                "a file or a link is already where the token was to be written: remove it, so that the start makes the token there"
-            }
-        })
-    }
-}
-
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -210,7 +131,8 @@ impl fmt::Display for Error {
             }
             Self::Write => formatter.write_str("a stream could not be written"),
             Self::Random => formatter.write_str("the system gave no random bytes"),
-            Self::Kept(why) => write!(formatter, "{why}"),
+            Self::Kept(why) => formatter.write_str(&why.of(TOKEN)),
+            Self::Locked(why) => formatter.write_str(&why.of(LOCK)),
             Self::Unstarted(why) => write!(formatter, "{why}"),
             Self::Database(why) => write!(formatter, "{why}"),
             Self::Ahead(ahead) => write!(formatter, "{ahead}"),
@@ -254,8 +176,8 @@ impl fmt::Display for Error {
 
 impl Error {
     /// Returns the refusal of a start of `serve` that met this: `port_taken` where another program
-    /// listens at its port or at A2A's, naming the port's setting; `data_unusable` where its data directory keeps no token, or keeps a
-    /// time ahead of the system's clock that it is started on; `volume_full` where the directory's
+    /// listens at its port or at A2A's, naming the port's setting; `data_unusable` where its data directory keeps no token or no lock, or its
+    /// store keeps a time ahead of the system's clock that it is started on; `volume_full` where the directory's
     /// volume has no room for its token, its store or its anchor; `store_unopened` where the store or the anchor there could not be
     /// opened, or the space made; of a backup that wrote no copy, as [`Uncopied`] says; and of a
     /// restore that put back none, as [`Unrestored`] says. None
@@ -278,23 +200,9 @@ impl Error {
         match self {
             Self::Unstarted(Unstarted::Taken) => Some(taken("listen.port")),
             Self::Unstarted(Unstarted::TakenA2a) => Some(taken("a2a.port")),
-            Self::Kept(Unkept::Full) | Self::Unstarted(Unstarted::Full) => {
-                Some(Refusal::volume_full())
-            }
-            Self::Kept(
-                Unkept::NotADirectory
-                | Unkept::Failed
-                | Unkept::Shared
-                | Unkept::Foreign
-                | Unkept::Link
-                | Unkept::Unusual
-                | Unkept::Planted
-                | Unkept::Exposed
-                | Unkept::Unreadable
-                | Unkept::Spoilt
-                | Unkept::Taken,
-            )
-            | Self::Unstarted(Unstarted::Ahead) => Some(Refusal::data_unusable()),
+            Self::Kept(why) | Self::Locked(why) => Some(why.refusal()),
+            Self::Unstarted(Unstarted::Full) => Some(Refusal::volume_full()),
+            Self::Unstarted(Unstarted::Ahead) => Some(Refusal::data_unusable()),
             Self::Unstarted(Unstarted::Unopened | Unstarted::Unmade | Unstarted::Version) => {
                 Some(Refusal::store_unopened())
             }
@@ -359,7 +267,7 @@ mod tests {
     /// one that no change of the line clears is a fault of the program.
     ///
     /// Scenario: every way a start does not come to listen, `Unstarted`'s, and every way a data
-    /// directory keeps no token, `Unkept`'s, each as the error it is; then a fault of the program,
+    /// directory keeps no token or no lock, `Unkept`'s, each as the error it is; then a fault of the program,
     /// a stream not written.
     ///
     /// Expected behavior:
@@ -369,8 +277,8 @@ mod tests {
     /// - a store or an anchor not opened, one at another version, and a space not made, are
     ///   `store_unopened`, and a volume with no room for them is `volume_full`;
     /// - a kept time ahead of the clock is `data_unusable`;
-    /// - a full volume is `volume_full`, and every other state of the directory or its token is
-    ///   `data_unusable`;
+    /// - a full volume is `volume_full`, and every other state of the directory, its token or its
+    ///   lock is `data_unusable`;
     /// - a stream not written is a fault.
     #[test]
     fn each_failure_of_a_start_is_refused_with_the_reason_of_the_move_that_clears_it() {
@@ -388,7 +296,7 @@ mod tests {
         ]
         .map(|why| refused(Error::Unstarted(why)))
         .into();
-        let kept: Vec<Option<&str>> = [
+        let ways = [
             Unkept::NotADirectory,
             Unkept::Failed,
             Unkept::Full,
@@ -401,9 +309,9 @@ mod tests {
             Unkept::Unreadable,
             Unkept::Spoilt,
             Unkept::Taken,
-        ]
-        .map(|why| refused(Error::Kept(why)))
-        .into();
+        ];
+        let kept: Vec<Option<&str>> = ways.map(|why| refused(Error::Kept(why))).into();
+        let locked: Vec<Option<&str>> = ways.map(|why| refused(Error::Locked(why))).into();
 
         assert_eq!(
             started,
@@ -438,6 +346,7 @@ mod tests {
                 unusable
             ]
         );
+        assert_eq!(locked, kept);
         assert_eq!(refused(Error::Write), None);
     }
 

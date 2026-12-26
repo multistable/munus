@@ -222,7 +222,7 @@ fn a_refusal_s_note_names_the_command_that_was_refused() -> Result<(), Failed> {
         (started, unstarted.as_str()),
         (
             1,
-            "note: `munus serve` did not start: the data directory's file `token` holds no development token: remove it, so that the start makes one.\n"
+            "note: `munus serve` did not start: the data directory's file `token` holds no development token: remove it, so that a new one is made there.\n"
         )
     );
     Ok(())

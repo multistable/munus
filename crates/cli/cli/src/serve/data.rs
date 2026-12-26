@@ -15,12 +15,14 @@
 //!
 //! Every step of keeping a token that fails is one refusal, which names no
 //! cause: volumes fail at different steps for one reason, as one with no hard
-//! links does, and the change is the same, another directory. Only a volume
-//! that says it is full has words of its own. A start makes its draft even
-//! where a token is kept, to know its user, so a directory that it cannot
-//! write is refused then too. One that it can write and not read gives the
-//! token it keeps, and is refused where it keeps none, since a directory is
-//! opened to be flushed.
+//! links does, and it says what every step needs: a path this user can search,
+//! to a directory this user owns and can read, write and search, or to a place
+//! where this user can make one, on a volume that takes writes and hard links.
+//! Only a volume that says it is full has words of its own. A start makes its
+//! draft even where a token is kept, to know its user, so a directory that it
+//! cannot write is refused then too. One that it can write and not read gives
+//! the token it keeps, and is refused where it keeps none, since a directory
+//! is opened to be flushed.
 //!
 //! On Unix, as a database refuses a data directory it does not own or that
 //! others may enter, and a shell's keys refuse a file others could replace, a
@@ -52,11 +54,11 @@ use crate::command::{SystemRandom, digits, drawn};
 use crate::{Error, Unkept};
 
 /// The file of the data directory that keeps the token.
-pub const FILE: &str = "token";
+pub const FILE: &str = crate::error::TOKEN;
 
 /// The file of the data directory that orders the starts on it where a call is known by an
 /// issuer's token, and no development token is kept: it holds nothing.
-pub const LOCK: &str = "lock";
+pub const LOCK: &str = crate::error::LOCK;
 
 /// Makes `directory` where it is missing, and the file [`LOCK`] in it, empty, with the mode `0600`,
 /// where it is missing; a start known by issuers' tokens locks that file in place of a token's,
@@ -64,11 +66,23 @@ pub const LOCK: &str = "lock";
 ///
 /// # Errors
 ///
-/// [`Error::Kept`] as [`Token::kept`] gives it: the directory is none, lets group or others write
-/// to it, or is another user's; a step failed, or the volume is full; or [`LOCK`] is a link, no
-/// regular file, another user's, open to group or others, or unreadable to this user.
-/// [`Error::Random`] when a draft's name cannot be drawn.
+/// [`Error::Locked`], for what [`Token::kept`] gives [`Error::Kept`]: the directory is none, lets
+/// group or others write to it, or is another user's; a step failed, or the volume is full; or
+/// [`LOCK`] is a link, no regular file, another user's, open to group or others, or unreadable to
+/// this user. [`Error::Random`] when a draft's name cannot be drawn.
 pub fn locked(directory: &Path) -> Result<(), Error> {
+    lock_kept(directory).map_err(|error| {
+        if let Error::Kept(why) = error {
+            Error::Locked(why)
+        } else {
+            error
+        }
+    })
+}
+
+/// Makes the directory and its lock as [`locked`] does, a refusal of either in the form the steps
+/// it shares with a token's give, [`Error::Kept`].
+fn lock_kept(directory: &Path) -> Result<(), Error> {
     let files = &SystemFiles;
     let found = prepared(files, directory)?;
     look::closed(&found).map_err(Error::Kept)?;

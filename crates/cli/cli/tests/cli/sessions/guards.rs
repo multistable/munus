@@ -157,14 +157,15 @@ fn a_leaf_answers_no_session_for_a_file_that_records_another_key() -> Result<(),
     Ok(())
 }
 
-/// Every command a reason's fix names is a leaf of the program's tree, or one promised,
-/// which is not yet a leaf.
+/// Every command a reason's fix names is a leaf of the program's tree, `describe` of a reason that
+/// the registry holds, or a leaf promised, which is not yet one.
 ///
 /// Scenario: every quoted `munus <path>` of every fix of the registry, and the list of the leaves
 /// promised, `again`.
 ///
 /// Expected behavior:
-/// - each command a fix quotes is a leaf of the tree or a promised one;
+/// - each command a fix quotes is a leaf of the tree, `describe` and a reason's name, or a promised
+///   leaf;
 /// - no promised leaf is a leaf yet: the change that adds one takes it off the list.
 #[test]
 fn each_command_a_fix_names_is_a_leaf_or_one_promised() -> Result<(), Failed> {
@@ -173,13 +174,20 @@ fn each_command_a_fix_names_is_a_leaf_or_one_promised() -> Result<(), Failed> {
         .map(|command| command.leaf().path.as_str().to_owned())
         .collect();
 
+    let described = |path: &str| {
+        (path.strip_prefix("describe "))
+            .is_some_and(|name| Reason::ALL.iter().any(|reason| reason.name() == name))
+    };
+
     let unknown: Vec<(Reason, String)> = (Reason::ALL.iter())
         .flat_map(|reason| {
             quoted(reason.fix())
                 .into_iter()
                 .map(move |path| (*reason, path))
         })
-        .filter(|(_, path)| !leaves.contains(path) && !PROMISED.contains(&path.as_str()))
+        .filter(|(_, path)| {
+            !leaves.contains(path) && !described(path) && !PROMISED.contains(&path.as_str())
+        })
         .collect();
 
     assert!(unknown.is_empty(), "{unknown:?}");
