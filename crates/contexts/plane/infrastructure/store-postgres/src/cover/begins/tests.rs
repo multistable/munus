@@ -10,7 +10,7 @@ use tokio_postgres::types::{ToSql, Type};
 
 use super::super::Value;
 use super::overlapping_begins;
-use crate::courier::tests::{Node, dropped, nodes, ran};
+use crate::courier::tests::{Node, dropped, nodes, ran, read, reads};
 use crate::ledger::reading;
 use crate::migration::written;
 use crate::scratch::{connected, made, named, quoted, runtime};
@@ -47,6 +47,20 @@ async fn waited(client: &tokio_postgres::Client, schema: &str, role: &Vec<u8>) {
     }
 }
 
+/// Returns the server's plan, run, of the read of the space `s1` by overlap of `region` and `start`.
+async fn begun(
+    client: &tokio_postgres::Client,
+    schema: &str,
+    region: &Region,
+    start: &str,
+) -> Vec<Node> {
+    let space = b"s1".to_vec();
+    let (body, found) = overlapping_begins(region, start).unwrap();
+    let mut values = vec![(&space as &(dyn ToSql + Sync), Type::BYTEA)];
+    values.extend(found.iter().map(Value::parameter));
+    nodes(&ran(client, schema, &reading(&body), &values).await)
+}
+
 /// A read by overlap and the start of an id finds the holds over a seat by a range of the key of
 /// what each fact covers, and reads none of the tasks that wait there.
 ///
@@ -77,23 +91,13 @@ fn a_read_by_overlap_and_a_start_reads_the_holds_over_a_seat_and_no_task_waiting
             role: agent,
             point: text("busy"),
         });
-        let space = b"s1".to_vec();
-        let mut plans = Vec::new();
-        for start in ["hold-", "task-"] {
-            let (body, found) = overlapping_begins(&busy, start).unwrap();
-            let mut values = vec![(&space as &(dyn ToSql + Sync), Type::BYTEA)];
-            values.extend(found.iter().map(Value::parameter));
-            plans.push(nodes(
-                &ran(&client, &schema, &reading(&body), &values).await,
-            ));
-        }
+        let holds = begun(&client, &schema, &busy, "hold-").await;
+        let tasks = begun(&client, &schema, &busy, "task-").await;
         dropped(&client, &schema).await;
 
-        let found: Vec<String> = (plans.iter())
-            .map(|plan| plan.first().map_or_default(|top| top.rows.clone()))
-            .collect();
-        assert_eq!(found, ["5", "20000"]);
-        let holds = plans.first().map_or(&[][..], Vec::as_slice);
+        let given = |plan: &[Node]| plan.first().map(|top| top.rows.clone());
+        assert_eq!(given(&holds).as_deref(), Some("5"), "{holds:?}");
+        assert_eq!(given(&tasks).as_deref(), Some("20000"), "{tasks:?}");
         let searched: Vec<(&str, &str, bool)> = (holds.iter())
             .filter(|node| node.index.starts_with("cover_seat"))
             .map(|node| {
@@ -102,21 +106,16 @@ fn a_read_by_overlap_and_a_start_reads_the_holds_over_a_seat_and_no_task_waiting
             })
             .collect();
         assert_eq!(searched, [("cover_seat_pkey", "5", true)], "{holds:?}");
-        let held_back: Vec<&Node> = (holds.iter())
-            .filter(|node| node.relation == "cover_seat" && !node.removed.is_empty())
+        let passed: Vec<&Node> = (holds.iter())
+            .filter(|node| node.relation == "cover_seat")
+            .filter(|node| node.kind.contains("Seq Scan") || !node.removed.is_empty())
             .collect();
-        assert_eq!(held_back, Vec::<&Node>::new());
-        let whole: Vec<&Node> = (holds.iter())
-            .filter(|node| node.kind.contains("Seq Scan") && node.relation == "cover_seat")
-            .collect();
-        assert_eq!(whole, Vec::<&Node>::new());
-        let facts: Vec<(&str, &str)> = (plans.iter().flatten())
-            .filter(|node| node.relation == "fact")
-            .map(|node| (node.kind.as_str(), node.index.as_str()))
-            .collect();
-        assert_eq!(
-            facts,
-            [("Index Scan", "fact_pkey"), ("Index Scan", "fact_pkey")]
-        );
+        assert_eq!(passed, Vec::<&Node>::new(), "{holds:?}");
+        for plan in [&holds, &tasks] {
+            let facts: Vec<_> = (reads(plan).into_iter())
+                .filter(|(_, relation, _)| relation == "fact")
+                .collect();
+            assert_eq!(facts, [read("Index Scan", "fact", "fact_pkey")], "{plan:?}");
+        }
     });
 }
