@@ -11,6 +11,8 @@ export interface Read {
   as: MadeAs;
   capacity?: Capacity;
   of: Thing;
+  first?: First;
+  after?: string;
 }
 
 /**
@@ -151,3 +153,8 @@ export interface ThingDoor {
   card?: never;
   gated?: never;
 }
+
+/**
+ * The most items of each list that a read asks its answer to hold: a whole number from 1 to 100.
+ */
+export type First = number;

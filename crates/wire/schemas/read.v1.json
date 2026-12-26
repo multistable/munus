@@ -12,6 +12,15 @@
     "of": {
       "$ref": "#/$defs/Thing",
       "description": "What it reads."
+    },
+    "first": {
+      "$ref": "#/$defs/First",
+      "description": "A read or a wait may give `first`, a whole number from 1 to 100. Its answer then holds at most that many items of each of these lists, each in the order it has today: `read head`'s `items`; `read seat`'s `waiting`, `held` and `sent`; a seat's wait's `waiting`; a message's wait's `seen`. One that gives no `first` is answered each list whole or, with `after`, all that `after` gives. Where the answer holds none of these lists, `first` changes nothing. A wait with `first` waits as without it, on each list whole, and cuts only what it gives. `sent` is a later version's: a seat seen has no such list in this one."
+    },
+    "after": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The `more` of an earlier answer to the same read. Each list gives the items that stand after that place now; a list that answer did not cut gives none. An item that has since joined a list at an earlier place is not given: read again with no `after` to see the whole list. A `more` marks a place, not a size: the read that gives it as `after` may give another `first`, or none. A wait on a message with `after` waits as without it, and gives its list from that place. A wait on a seat carries no `more`, so no `after` reads as one of its own. An `after` that does not read as a `more` of the same read is refused `malformed`, with `said` naming `after`. After a restore: a `more` holds no generation. It still marks a place, and the list gives what stands after it now."
     }
   },
   "required": [
@@ -252,6 +261,13 @@
           }
         }
       ]
+    },
+    "First": {
+      "type": "integer",
+      "format": "uint8",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "The most items of each list that a read asks its answer to hold: a whole number from 1 to 100."
     }
   }
 }

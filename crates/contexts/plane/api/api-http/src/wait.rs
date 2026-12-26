@@ -3,8 +3,9 @@
 //! whole number from 0 to 300, in the store's seconds, where it gives none the machine's own, 60;
 //! 0 is a length like any other, answered at once, and never taken as none. And `until`, `ended`,
 //! where it gives none, or `asked`: until what it names ends or has a question open, whoever asked
-//! it. A wait on a seat takes `seconds` alone: `until` means nothing there, and is refused, so that
-//! its caller hears of the mistake.
+//! it. A wait on a seat takes `seconds` and no `until`, which means nothing there, and is refused, so
+//! that its caller hears of the mistake. The page a wait asks for, its `first` and `after`, is in its
+//! body, as a read's is, and no parameter of its route.
 
 use wire::{Position, Until};
 
@@ -20,7 +21,7 @@ const UNTIL: &str = "until";
 /// What a wait on a seat that names `until` is refused for, in the words of a `malformed`: any
 /// `until`, `changed` among them, since a seat has no ending, question, position or messages for
 /// one to name; it is a form that does not exist, not one still to be built.
-pub(crate) const NO_UNTIL: &str = "a wait on a seat takes `seconds` alone, and no `until`: it is answered `waiting` once a task waits at the seat for a holder, or `not_ended` once its seconds pass";
+pub(crate) const NO_UNTIL: &str = "a wait on a seat takes `seconds` and no `until`: it is answered `waiting` once a task waits at the seat for a holder, or `not_ended` once its seconds pass";
 
 /// Says whether `query`, a wait's route's query, names `until`, which a wait on a seat takes none
 /// of.

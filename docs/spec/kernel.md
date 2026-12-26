@@ -962,6 +962,8 @@ No form this server reads offers a seat, so a role that a principal's `register`
 
 A wait (§1.3) is served too; the kit has no step for one, so no vector holds it.
 
+Where a read or a wait gives `first`, this server gives at most that many items in `read head`'s `items`, in `read seat`'s `waiting`, `held` and `sent`, and in a wait's `waiting` and `seen`, each in the order it has, and its answer carries `more` where `first` cut a list, but for a wait on a seat, which carries none. No read of a seat that this server answers holds `sent` yet.
+
 **Where a sentence reads two ways** (generated from the reference model):
 
 | The case | Sections | What the model does |
