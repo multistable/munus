@@ -26,6 +26,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use crate::admit::entry::named;
+use crate::ledger::keys;
 use crate::parties::acting;
 use crate::react::doors::{PUSH, Rung};
 use crate::saying::task;
@@ -97,11 +98,33 @@ fn standing(granted: &Granted, owed: &Owed, now: Time) -> Option<Standing> {
         .then_some(Standing::Call)
 }
 
-/// Returns `rung` with step 11 recorded after what it holds: for each wake owed to a task the pass
-/// meets or moves, those it moved, `placed`, `slept`, the tasks gated at a cap it met due and did
-/// not start, and `closed`, the closed tasks it met due, in the order of their grants, each on its
-/// task as the steps and the wakes before it left it, its fold ended, or its call recorded and its
-/// next set, as the module says.
+/// Returns whether `found`, which waits at its seat, is due at `now` for a wake owed to it alone: its
+/// own clock has come, and the time of its hand has not. One due though its clock has not come was
+/// brought due by its door's opening, for its hand as well.
+pub(super) fn alone(found: &Task, now: Time) -> bool {
+    keys::due(found).is_some_and(|due| due <= now)
+        && task::history(found)
+            .hands
+            .next
+            .is_none_or(|next| next > now)
+}
+
+/// Which of the wakes owed to what a pass meets it calls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Calls {
+    /// Every one.
+    Every,
+    /// Those alone that wait for a door, which no clock of theirs brings due again. The rest fall
+    /// due by their own, and are left to a pass of their own.
+    Awaited,
+}
+
+/// Returns `rung` with step 11 recorded after what it holds: for each wake, of those `calls` says,
+/// owed to a task the pass meets or moves, those it moved, `placed`, `slept`, the tasks gated at a
+/// cap it met due and did not start, and `closed`, the closed tasks it met due, in the order of
+/// their grants, each on its task as the steps and the wakes before it left it, its fold ended, or
+/// its call recorded and its next set, as the module says. What each wake rests on is asked beside
+/// what the others do, so that the rounds do not grow with the wakes.
 ///
 /// # Errors
 ///
@@ -109,6 +132,7 @@ fn standing(granted: &Granted, owed: &Owed, now: Time) -> Option<Standing> {
 pub fn called(
     mut rung: Rung,
     (placed, slept, closed): (&[(Task, usize)], &[Task], &[Task]),
+    calls: Calls,
     round: &mut Round<'_>,
 ) -> Result<Rung, Stop> {
     let now = rung.now();
@@ -125,6 +149,9 @@ pub fn called(
             continue;
         }
         for (of, granted, owing) in door::owes(&found) {
+            if calls == Calls::Awaited && owing.next.is_some() {
+                continue;
+            }
             if let Some(standing) = standing(granted, owing, now) {
                 owed.push((granted.at, task::id(&found).clone(), of.clone(), standing));
             }
@@ -133,6 +160,7 @@ pub fn called(
     }
     owed.sort_by_key(|(at, _, _, _)| *at);
     let mut held: Vec<Id> = Vec::new();
+    let mut asks = false;
     for (_, id, of, standing) in owed {
         let was = rung
             .task(&id)
@@ -158,10 +186,17 @@ pub fn called(
                     held.push(id);
                     continue;
                 }
+                Err(Stop::Ask) => {
+                    asks = true;
+                    continue;
+                }
                 Err(stop) => return Err(stop),
             },
         }
         rung.moved(found);
+    }
+    if asks {
+        return Err(Stop::Ask);
     }
     Ok(rung)
 }

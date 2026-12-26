@@ -60,7 +60,7 @@ pub fn expired(
 ///
 /// [`Stop::Ask`] where the entries under its act are not known; [`Stop::Fault`] where none of them
 /// was recorded `gated` under its author's key.
-fn admitted(waiting: &Waiting, round: &mut Round<'_>) -> Result<Bookmark, Stop> {
+pub(super) fn admitted(waiting: &Waiting, round: &mut Round<'_>) -> Result<Bookmark, Stop> {
     let key = keyed(&waiting.author, &waiting.act);
     round
         .need::<kind::Entries>(waiting.act.clone())?

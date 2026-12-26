@@ -48,7 +48,7 @@ pub fn taken_back(
         let Some(handed) = door_custody(found).and_then(|custody| custody.milestones.handed) else {
             continue;
         };
-        if handed.0.saturating_add(UNFETCHED.0) <= now.0 && !fetched(found, round)? {
+        if come(found, now) && !fetched(found, round)? {
             let taken = task::history(found).hands.taken;
             lapsed.push((taken, *place, handed, found.clone()));
         }
@@ -74,6 +74,13 @@ pub fn taken_back(
         rung.moved(custody::back(found, Changed::TakenBack, now).map_err(Stop::Fault)?);
     }
     Ok(rung)
+}
+
+/// Returns whether the line on staying unfetched of `found` has come by `now`, where a holder took
+/// it at a door.
+pub(super) fn come(found: &Task, now: Time) -> bool {
+    (door_custody(found).and_then(|custody| custody.milestones.handed))
+        .is_some_and(|handed| handed.0.saturating_add(UNFETCHED.0) <= now.0)
 }
 
 /// Returns the custody of `found` where a holder has it that took it at a door.
