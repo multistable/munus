@@ -56,15 +56,27 @@ def made(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder
 
 
+@pytest.fixture(scope="session")
+def shell(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The one program that each of `script`'s is: it runs the shell's text kept beside the name it
+    is run by, in `.says` for `--version` and in `.does` for anything else. One file for the run,
+    since a busy macOS may hold the first run of a new program for many seconds."""
+    path = tmp_path_factory.mktemp("shell") / "program"
+    path.write_text('#!/bin/sh\nif [ "$1" = --version ]; then\n. "$0.says"\nelse\n. "$0.does"\nfi\n')
+    path.chmod(0o755)
+    return path
+
+
 @pytest.fixture
-def script(tmp_path: Path) -> Callable[[str, str], str]:
+def script(shell: Path, tmp_path: Path) -> Callable[..., str]:
     """Makes a program that runs the first text for `--version`, and the second for anything else,
     and gives its path."""
 
     def write(says: str, does: str = 'touch "$0.served"') -> str:
         path = tmp_path / "program"
-        path.write_text(f'#!/bin/sh\nif [ "$1" = --version ]; then\n{says}\nexit\nfi\n{does}\n')
-        path.chmod(0o755)
+        path.symlink_to(shell)
+        for text, kept in ((says, ".says"), (does, ".does")):
+            Path(f"{path}{kept}").write_text(text + "\n")
         return str(path)
 
     return write
