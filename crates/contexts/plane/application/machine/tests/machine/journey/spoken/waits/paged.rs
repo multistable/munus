@@ -72,23 +72,41 @@ fn a_wait_on_a_seat_holds_first_of_what_waits_and_carries_no_more() {
     assert_eq!(whole.to_string(), answer.to_string());
 }
 
+/// The `more` that a read of bo's seat, made as bo, carries where its `waiting` was cut at `place`,
+/// or, where `wait`, the one that a wait on that seat would carry, were it to carry any: the sum of
+/// the call, FNV-1a of 64 bits, and the place.
+fn made_for(wait: bool, place: u64) -> String {
+    let bo = json!({ "seat": "agent/bo" });
+    let sum = (json!([wait, bo, bo]).to_string().bytes())
+        .fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
+            (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("m{sum:016x}.w{place}")
+}
+
 /// Every `after` is refused to a wait on a seat, as `malformed`, in words that name it.
 ///
-/// Scenario: ana sent bo three tasks; he waits on his seat with an `after`: a word, and the `more`
-/// of his read of the same seat, with a `first` beside it and with none.
+/// Scenario: ana sent bo three tasks; he waits on his seat with an `after`: a word; the `more` of
+/// his read of the same seat, with a `first` beside it and with none; and a text made by hand for
+/// that very wait, as the server makes the `more` of that read.
 ///
 /// Expected behavior:
-/// - each is refused in the case of a form, worded `malformed`, its words naming `after`.
+/// - the text made by hand for the read is the `more` the read carried, to the byte;
+/// - each `after` is refused in the case of a form, worded `malformed`, its words naming `after`.
 #[test]
 fn every_after_is_refused_to_a_wait_on_a_seat() {
     let world = sent("waited-after", 3);
     let page = paged(&world, "seat", &json!({ "first": 1 })).unwrap();
     let more = page["more"].as_str().unwrap_or("none").to_owned();
+    let place = more.rsplit_once(".w").unwrap().1.parse().unwrap();
+    assert_eq!(made_for(false, place), more);
 
     for page in [
         json!({ "after": "task-1" }),
         json!({ "after": more }),
         json!({ "first": 1, "after": more }),
+        json!({ "after": made_for(true, place) }),
+        json!({ "first": 1, "after": made_for(true, place) }),
     ] {
         let Err(Failed::Refuses(refuses)) = waited(&world, &page) else {
             panic!("a wait took {page}");
