@@ -17,8 +17,9 @@ started it ends nothing.
 The program leads a process group of its own, which a stop signals whole, so that a launcher that
 runs munus in that group, as npm's does, ends with the munus it runs. A process that leaves the
 group, as a munus given a session of its own does, is not signalled: where it still holds the
-program's output, the stop raises `RuntimeError`. It runs on Linux and macOS, which munus is built
-for.
+program's output, the stop raises `RuntimeError`. Where the process ignores `SIGCHLD`, the system
+keeps no program's ending, and each reads as code 0. It runs on Linux and macOS, which munus is
+built for.
 """
 
 from __future__ import annotations
@@ -63,7 +64,8 @@ READY = 60.0
 #: past the ten that a server gives the calls in flight.
 ENDS = 15.0
 
-#: The longest that what a stop killed takes to be gone, in seconds.
+#: The longest a stop waits, once it has killed what is left, for the program to be gone, in seconds,
+#: and then again for its output to close.
 DIES = 5.0
 
 #: The longest a move of the clock waits for its answer, in seconds: past the ten that the server
@@ -171,7 +173,8 @@ class Served:
         holds, once its courier has passed there. Raises `ValueError` where `to` is before the time
         it holds, which it leaves as it is; any other refusal of the server's as `Client` raises it;
         `Unreachable` where a server that runs gives no whole answer; and `RuntimeError` where the
-        server has ended, saying how, or does not hold its clock."""
+        server does not hold its clock, and, in the process that started it, once the server has
+        ended, saying how."""
         try:
             now = self._clock(to)
         except Refused:
