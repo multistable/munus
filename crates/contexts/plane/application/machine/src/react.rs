@@ -12,8 +12,8 @@
 
 mod restored;
 
-use kernel::react::React;
 use kernel::react::apart::{Apart, Part, Parts};
+use kernel::react::{Alone, React};
 use kernel::shape::ask::{Answers, Reacted};
 use kernel::shape::ledger::{Bookmark, Id};
 use store::{Anchor, Beside, Ledger, Step};
@@ -42,13 +42,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// for what it held, meets it again (`courier::run`).
     ///
     /// Where the pass over everything due meets the cap of a conversation's rounds, it is made over
-    /// one due thing at a time, in the order the kernel gives them (`react::apart`), and the first
-    /// that lands is the pass: its landing starts the next, so that everything due that can be
-    /// decided on its own lands. A thing whose pass cannot be decided even so is passed over: it
-    /// stays due, stops nothing after it, and is said in a fault that names it, once for each head
-    /// it was tried at. Where something landed after it, the next call answers that fault, nudging
-    /// the loop so that the pass after it is made at once. Where nothing landed, no pass is made
-    /// again until the space's head moves or something else falls due.
+    /// one due thing at a time, in the order the kernel gives them (`react::apart`), each as far as
+    /// the first step that makes anything of it (`kernel::react::Alone`), and the first that lands is
+    /// the pass: its landing starts the next, so that everything due that can be decided on its own
+    /// lands. A thing whose pass cannot be decided even so is passed over: it stays due, holds back
+    /// nothing after it but what waits behind it at its own key, and is said in a fault that names
+    /// it, once for each head it was tried at. Where something landed after it, the next call answers
+    /// that fault, nudging the loop so that the pass after it is made at once. Where nothing landed,
+    /// no pass is made again until the space's head moves or something else falls due.
     ///
     /// # Errors
     ///
@@ -129,7 +130,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let (mut over, mut held) = (Vec::new(), Vec::new());
         let mut landed = None;
         for part in &due {
-            match self.pass(Some(row(part))).await {
+            match self.pass(Some(part)).await {
                 Ok(pass @ Pass::Landed { .. }) => {
                     landed = Some(pass);
                     break;
@@ -192,13 +193,18 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         (self.left.lock()).unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Passes once, from the store's time, over everything due, or over the due row `alone`.
-    async fn pass(&self, alone: Option<Id>) -> Result<Pass, Halt> {
+    /// Passes once, from the store's time, over everything due, or over the due thing `alone`.
+    async fn pass(&self, alone: Option<&Part>) -> Result<Pass, Halt> {
         let writing = self.writing().await;
         let now = self.store.time().await?;
         let mut asking = (self.asking(&self.setting.owner, &UNASSERTED, now)).await?;
-        asking.alone = alone;
-        match (self.converse_over::<React>(&self.setting.space, asking)).await? {
+        asking.alone = alone.map(row);
+        let space = &self.setting.space;
+        let conversed = match alone {
+            Some(_) => self.converse_over::<Alone>(space, asking).await?,
+            None => self.converse_over::<React>(space, asking).await?,
+        };
+        match conversed {
             Conversed::Gave {
                 output,
                 mut asking,

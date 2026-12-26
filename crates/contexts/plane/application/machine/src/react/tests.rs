@@ -4,11 +4,13 @@
 //! is said once for each head; no task is handed past its deadline on the way; and the rounds of a
 //! pass do not grow with what is due, whatever its kind.
 
+mod alone;
 mod due;
 
 use kernel::shape::ledger::Id;
 
-use crate::machine::{Pass, ROUNDS};
+use crate::converse::ROUNDS;
+use crate::machine::Pass;
 use crate::tests::ready;
 use due::{DAY_ON, Due, RAN_OUT};
 
@@ -179,7 +181,7 @@ fn the_rounds_of_a_pass_do_not_grow_with_what_is_due() {
     ];
 
     let rounds = kinds.map(|(kind, made, now)| {
-        let [few, many] = [2, 20].map(|count| made(count).rounds(now));
+        let [few, many] = [2, 20].map(|count| made(count).rounds(now, None));
         (kind, few, many)
     });
 
@@ -354,22 +356,24 @@ fn a_task_held_at_a_pool_holds_back_nothing_of_a_pass_over_one_due_thing_at_a_ti
 /// and what is due stand; where something else falls due it is, and says that alone; and once the
 /// head moves it is, over everything due.
 ///
-/// Scenario: two tasks at a seat with no door, their deadlines at 50 and at 60, and a cap of 3
-/// rounds, under which neither can be ended: the courier passes at 50, at 55 and at 60. Then the
-/// cap is 16 again: the courier passes with nothing new, and once a third task was sent.
+/// Scenario: three tasks at a seat with no door, the deadlines of two at 50 and of the third at 60,
+/// and a cap of 3 rounds, under which none can be ended: the courier passes at 50, at 55 and at 60.
+/// Then the cap is 16 again: the courier passes with nothing new, and once a fourth task was sent.
 ///
 /// Expected behavior:
-/// - one fault at 50, none at 55, one at 60, after which both tasks are kept as tried;
+/// - one fault at 50, which names the first task and says that there is 1 more; none at 55; one at
+///   60, which names the third alone; after which all three tasks are kept as tried;
 /// - with nothing new, no pass is made, though the cap would now let it land;
 /// - once the task was sent, one pass lands.
 #[test]
 fn a_pass_that_met_the_cap_is_not_made_again_while_the_head_stands() {
     let mut due = Due::new(None, None);
+    let first = due.sent("none", Some(50));
     due.sent("none", Some(50));
-    due.sent("none", Some(60));
+    let third = due.sent("none", Some(60));
     due.machine.rounds = 3;
 
-    let said = [50, 55, 60].map(|now| due.passed(now).said.len());
+    let said = [50, 55, 60].map(|now| due.passed(now).said);
     let asked = due
         .machine
         .left()
@@ -381,6 +385,20 @@ fn a_pass_that_met_the_cap_is_not_made_again_while_the_head_stands() {
     due.sent("none", None);
     let moved = due.passed(60).landed.len();
 
-    assert_eq!((said, asked), ([1, 0, 1], Some(2)));
+    let words = |over: &str| {
+        vec![format!(
+            "the courier's pass of the space `work` passed over {over}, left due, and went on: even \
+             alone, the decider gave no output in 3 rounds; it is passed again once the space's \
+             head moves or more falls due"
+        )]
+    };
+    let [at_first, between, at_last] = said;
+    assert_eq!(
+        at_first,
+        words(&format!("the task `{}` and 1 more", first.0))
+    );
+    assert_eq!(between, Vec::<String>::new());
+    assert_eq!(at_last, words(&format!("the task `{}`", third.0)));
+    assert_eq!(asked, Some(3));
     assert_eq!((stands, moved), (0, 1));
 }

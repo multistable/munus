@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What has fallen due in a space, each due thing apart from the rest, in the order of §8.2, for a
 //! caller whose pass over all of it at once cannot be decided and which then passes over one at a
-//! time (`React`, answered that one alone): by the first of the steps that has a reaction to make on
+//! time ([`super::Alone`]): by the first of the steps that has a reaction to make on
 //! it, and within one step in the order of the revisions that made the facts, as the step itself
 //! orders them. It decides no reaction and reads only what orders them: the entries that made each
 //! task and admitted each gated act, all asked together, so that its rounds do not grow with what
@@ -12,6 +12,7 @@ use alloc::vec::Vec;
 use crate::admit::due::taken;
 use crate::doors::queue::made;
 use crate::react::expired::admitted;
+use crate::react::{unfetched, wakes};
 use crate::saying::joined::{self, Clock};
 use crate::saying::task;
 use crate::shape::act::Gated;
@@ -152,8 +153,9 @@ fn known<T>(found: Result<T, Stop>) -> Result<Option<T>, Stop> {
 /// Returns where the due task `found`, made at `made`, stands at `now`: at the clock of its
 /// question, where its time to reply ran out (step 3), by when it was asked; at its end at its
 /// deadline (step 4), at its start where it waits gated (step 7), or at its hand where it waits at
-/// its seat (step 10), by its making; taken back, where it was taken at a door (step 9), by its
-/// take; or, closed, at the wake it owes (step 11).
+/// its seat and more than a wake is due (step 10), by its making; taken back, where it was taken at
+/// a door and not fetched in time (step 9), by its take; or, where nothing before is due of it, at
+/// the wake it owes (step 11), by its making.
 fn stepped(found: &Task, (at, effect): (Bookmark, usize), now: Time) -> Place {
     let asked = task::history(found).pause.reply.map(|open| open.asked);
     if let (Clock::RanOut(_), Some(revision)) = (joined::clock(found, now), asked) {
@@ -172,13 +174,16 @@ fn stepped(found: &Task, (at, effect): (Bookmark, usize), now: Time) -> Place {
     }
     match task::position(found) {
         task::Position::Gated => (7, at, effect),
-        task::Position::Taken | task::Position::Working => {
+        task::Position::Taken | task::Position::Working if unfetched::come(found, now) => {
             (9, task::history(found).hands.taken.unwrap_or(at), effect)
         }
-        task::Position::Waiting | task::Position::InputRequired | task::Position::SetAside => {
-            (10, at, effect)
-        }
-        task::Position::Closed => (11, at, effect),
+        task::Position::Waiting if !wakes::alone(found, now) => (10, at, effect),
+        task::Position::Taken
+        | task::Position::Working
+        | task::Position::Waiting
+        | task::Position::InputRequired
+        | task::Position::SetAside
+        | task::Position::Closed => (11, at, effect),
     }
 }
 

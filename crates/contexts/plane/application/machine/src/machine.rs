@@ -68,8 +68,8 @@ pub struct Machine<S, A> {
     /// What its courier's last pass that met the cap of a conversation's rounds left for the next
     /// (`react.rs`).
     pub(crate) left: std::sync::Mutex<Left>,
-    /// The most rounds it gives a decider in one conversation: [`ROUNDS`], which only a test of
-    /// this crate lowers.
+    /// A bound below `converse::ROUNDS` on the rounds it gives a decider in one conversation, which
+    /// only a test of this crate sets: none, the greatest number, as a machine is made.
     pub(crate) rounds: usize,
     /// The roles its host's settings declare, its charter, each of whose `rule` it refuses
     /// `chartered`, but its host's own ([`Machine::chartering`]).
@@ -83,10 +83,6 @@ pub struct Machine<S, A> {
     /// ([`Machine::telling_put_back`]).
     pub(crate) put_back: PutBackTold,
 }
-
-/// The most rounds a decider is given in one conversation, as a machine is made
-/// (`Machine::rounds`).
-pub(crate) const ROUNDS: usize = 16;
 
 /// How the id of a `rule` that a host's charter makes begins: the wire reads no act whose id
 /// begins so, so the host's settings alone make one.
@@ -106,7 +102,7 @@ impl<S, A> Machine<S, A> {
             nudger: Nudger(None),
             follower: Follower::new(),
             left: std::sync::Mutex::new(Left::NOTHING),
-            rounds: ROUNDS,
+            rounds: usize::MAX,
             door: Ringer(None),
             charter: Vec::new(),
             limits: Vec::new(),

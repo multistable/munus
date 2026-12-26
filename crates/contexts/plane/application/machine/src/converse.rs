@@ -27,6 +27,9 @@ use crate::machine::{Case, Failed, Machine, PutBackTold, Refuses, Unreserved};
 /// and each of the plane's own steps.
 pub(crate) static UNASSERTED: Attributes = Attributes::new();
 
+/// The most rounds a decider is given in one conversation.
+pub(crate) const ROUNDS: usize = 16;
+
 /// The most times an act is decided, or a read made, again from the time, the head having moved
 /// under it. Each move is another writer's step landing first: in one process a write waits for
 /// the one before it (`Machine::writers`), so only a writer of another process, or another machine on the same store, moves the
@@ -226,9 +229,15 @@ pub(crate) enum Conversed<'a, O> {
 }
 
 impl<S, A> Machine<S, A> {
+    /// The most rounds it gives a decider in one conversation: [`ROUNDS`], or fewer where a test of
+    /// this crate says so.
+    fn most(&self) -> usize {
+        self.rounds.min(ROUNDS)
+    }
+
     /// The words of a conversation that met the cap of its rounds.
     fn capped_words(&self) -> String {
-        format!("the decider gave no output in {} rounds", self.rounds)
+        format!("the decider gave no output in {} rounds", self.most())
     }
 
     /// Whether `failed` is a conversation's that met the cap of its rounds.
@@ -334,7 +343,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<(Vec<Ended<D::Output>>, Box<Answers>), Halt> {
         let mut known = Answers::default();
         let mut ended: Vec<Option<Ended<D::Output>>> = happened.iter().map(|_| None).collect();
-        for _ in 0..self.rounds {
+        for _ in 0..self.most() {
             let mut asked = Vec::new();
             for (one, end) in happened.iter().zip(ended.iter_mut()) {
                 if end.is_some() {

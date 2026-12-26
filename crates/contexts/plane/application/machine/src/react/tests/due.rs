@@ -4,11 +4,12 @@
 //! prefix, ana at `agent/ana` to send, and doors that answer nothing or `taken`, as the test says.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use kernel::acts::rule::{Limited, Rule};
 use kernel::acts::{Made, Stated, Taking};
 use kernel::doors::open::{Describe, Open};
+use kernel::react::apart::Part;
 use kernel::saying::send::{Addressed, Send, Topic};
 use kernel::seats::declare::Declaration;
 use kernel::seats::door::{Carding, Opening, Replying};
@@ -22,7 +23,9 @@ use kernel::shape::seats::{Card, Eligible, Match, Places, Seat, Waking};
 use store::MemoryAnchor;
 use store_embedded::{Clock, Embedded, Memory};
 
-use crate::machine::{Admission, Failed, Machine, Pass, ROUNDS, Setting, Standing};
+use crate::converse::ROUNDS;
+use crate::follow::Nudge;
+use crate::machine::{Admission, Failed, Machine, Pass, Setting, Standing};
 use crate::tests::{own, ready};
 
 /// The time by which every bell rung at 0 has run out, and before its key is tried again.
@@ -41,12 +44,28 @@ impl Clock for Hands {
     }
 }
 
+/// How often the machine nudged its host, which waits for none of it.
+#[derive(Clone, Default)]
+struct Nudges(Arc<AtomicUsize>);
+
+impl Nudge for Nudges {
+    fn nudge(&self, _: &Space) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+
+    async fn nudged(&self, _: &Space, _: Time) {}
+
+    async fn nudged_any(&self, _: Time) {}
+}
+
 /// The space, its machine, and the clock its store reads.
 pub(super) struct Due {
     /// The place, which keeps the store in memory while it stands.
     _place: Memory<Hands>,
     /// The clock.
     hands: Hands,
+    /// How often its host was nudged.
+    nudges: Nudges,
     /// The machine.
     pub(super) machine: Machine<Embedded<Hands>, MemoryAnchor>,
     /// The acts made, for their ids.
@@ -130,15 +149,18 @@ impl Due {
     pub(super) fn new(term: Option<u64>, unattended: Option<u32>) -> Self {
         let hands = Hands::default();
         let place = Memory::new(&own("due"), hands.clone()).unwrap();
+        let nudges = Nudges::default();
         let machine = Machine::new(
             place.open().unwrap(),
             MemoryAnchor::default(),
             setting(unattended),
-        );
+        )
+        .nudging(nudges.clone());
         ready(machine.make()).unwrap();
         let mut due = Self {
             _place: place,
             hands,
+            nudges,
             machine,
             acts: 0,
         };
@@ -167,6 +189,11 @@ impl Due {
     /// Sets the clock to `at`.
     pub(super) fn at(&self, at: u64) {
         self.hands.0.store(at, Ordering::SeqCst);
+    }
+
+    /// How often the machine nudged its host so far.
+    pub(super) fn nudged(&self) -> usize {
+        self.nudges.0.load(Ordering::SeqCst)
     }
 
     /// Makes an act by `who`, as `seat`, which must land, and returns the id it referred to.
@@ -205,19 +232,24 @@ impl Due {
     /// The registration of `who`, its door open, which waits 30 seconds for a reply.
     pub(super) fn doored(&mut self, who: &str) -> Id {
         let registration = self.registered(who);
+        self.opened(who, &registration, 1);
+        registration
+    }
+
+    /// Opens the door of `who`'s `registration`, with `at_once` hands at once.
+    pub(super) fn opened(&self, who: &str, registration: &Id, at_once: u32) {
         let opening = Opening {
             credential: Credential(who.to_owned()),
             registration: registration.clone(),
             address: Name("http://127.0.0.1/door".to_owned()),
             carries: Carries::Bell,
             wait: None,
-            at_once: None,
+            at_once: Some(at_once),
         };
         ready(self.machine.signal::<Open>(&principal(who), &opening))
             .unwrap()
             .kept
             .unwrap();
-        registration
     }
 
     /// Says on the card of `who`'s `registration` that what runs there is woken when asked.
@@ -240,31 +272,47 @@ impl Due {
 
     /// ana's send to `agent/<to>` with `deadline`, and the task it opened.
     pub(super) fn sent(&mut self, to: &str, deadline: Option<u64>) -> Id {
-        self.sends("ana", to, |send| send.deadline = deadline.map(Time))
-            .unwrap()
+        self.sends(("ana", "ana"), to, |send| {
+            send.deadline = deadline.map(Time);
+        })
+        .unwrap()
     }
 
     /// ana's send to `agent/<to>` that asks for a wake, and the task it opened.
     pub(super) fn waking(&mut self, to: &str) -> Id {
-        self.sends("ana", to, |send| send.wake = true).unwrap()
+        self.sends(("ana", "ana"), to, |send| send.wake = true)
+            .unwrap()
     }
 
     /// `who`'s send to `agent/<to>`, and the task it opened.
     pub(super) fn sent_by(&mut self, who: &str, to: &str) -> Id {
-        self.sends(who, to, |_| {}).unwrap()
+        self.sends((who, who), to, |_| {}).unwrap()
     }
 
     /// `who`'s message to `agent/<to>` about its task `about`, asking for a wake.
     pub(super) fn said(&mut self, who: &str, to: &str, about: &Id) {
-        self.sends(who, to, |send| {
+        self.sends((who, who), to, |send| {
             send.about = Some(Topic::Task(about.clone()));
             send.wake = true;
         });
     }
 
-    /// `who`'s send to `agent/<to>`, changed by `with`, and the one fact it referred to, where it
-    /// did to one.
-    fn sends(&mut self, who: &str, to: &str, with: impl FnOnce(&mut Send)) -> Option<Id> {
+    /// `who`'s question to ana about the task `about` at `agent/<at>`, to be replied to by `by`.
+    pub(super) fn asked(&mut self, (who, at): (&str, &str), about: &Id, by: u64) {
+        self.sends((who, at), "ana", |send| {
+            send.about = Some(Topic::Task(about.clone()));
+            send.reply_by = Some(Time(by));
+        });
+    }
+
+    /// `who`'s send as `agent/<from>` to `agent/<to>`, changed by `with`, and the one fact it
+    /// referred to, where it did to one.
+    pub(super) fn sends(
+        &mut self,
+        (who, from): (&str, &str),
+        to: &str,
+        with: impl FnOnce(&mut Send),
+    ) -> Option<Id> {
         let mut send = Send {
             to: Addressed::Seat(at(to)),
             content: Digest(format!("work {}", self.acts)),
@@ -282,7 +330,7 @@ impl Due {
             plan: false,
         };
         with(&mut send);
-        self.act(who, Some(at(who)), Stated::Send(send))
+        self.act(who, Some(at(from)), Stated::Send(send))
     }
 
     /// `who`'s take of the task `id` as `agent/<who>`.
@@ -329,18 +377,42 @@ impl Due {
         panic!("no end of the passes at {now}: {:?}", passed.said);
     }
 
-    /// How many rounds the kernel's pass over everything due at `now` takes: the least cap under
-    /// which it is decided, or one past four times the machine's where none of those is enough.
-    pub(super) fn rounds(&mut self, now: u64) -> usize {
+    /// Passes over one due thing at a time until one lands nothing, and returns those that landed.
+    pub(super) fn apart(&self) -> Passed {
+        let mut passed = Passed::default();
+        while let Ok(pass @ Pass::Landed { .. }) = ready(self.machine.apart()) {
+            passed.landed.push(pass);
+        }
+        passed
+    }
+
+    /// How many rounds the kernel's pass takes at `now`, over everything due, or over `alone`: the
+    /// least cap under which it is decided, or one past the cap a machine is made with where none is.
+    pub(super) fn rounds(&mut self, now: u64, alone: Option<&Part>) -> usize {
+        self.over(now, alone).0
+    }
+
+    /// The pass at `now` over everything due, or over `alone`, made under the least cap that
+    /// decides it, beside that cap: one past the cap a machine is made with, where none does.
+    pub(super) fn over(&mut self, now: u64, alone: Option<&Part>) -> (usize, Passed) {
         self.at(now);
-        for rounds in 1..=4 * ROUNDS {
+        for rounds in 1..=ROUNDS {
             self.machine.rounds = rounds;
-            match ready(self.machine.pass(None)) {
-                Ok(_) => return rounds,
+            match ready(self.machine.pass(alone)) {
+                Ok(pass) => {
+                    let landed = vec![pass];
+                    return (
+                        rounds,
+                        Passed {
+                            landed,
+                            said: Vec::new(),
+                        },
+                    );
+                }
                 Err(crate::converse::Halt::Failed(failed)) if self.machine.capped(&failed) => {}
                 Err(halt) => panic!("the pass at {now} came to {halt:?}"),
             }
         }
-        4 * ROUNDS + 1
+        (ROUNDS + 1, Passed::default())
     }
 }

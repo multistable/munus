@@ -54,6 +54,7 @@ use alloc::vec::Vec;
 
 use crate::admit::due::Fallen;
 use crate::admit::task::Order;
+use crate::react::wakes::Calls;
 use crate::saying::task;
 use crate::seats::door;
 use crate::shape::act::Gated;
@@ -66,6 +67,37 @@ use crate::shape::task::Task;
 /// The decider of one pass of the courier over a space (§8.2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct React;
+
+/// The decider of a pass over one due thing alone, answered that one as due and no other
+/// ([`apart`]): what [`React`] makes of it, as far as the first step that makes anything. Where a
+/// step before the hands at doors did, those are the door's own turn: what the pass moved is keyed at
+/// the door (`waiting`), whose room and queue make it due at once. A task due to be handed is handed
+/// at its own key, and a door due hands one task. So the rounds a thing takes rest on the thing, and
+/// on nothing else that waits at the door it touches.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Alone;
+
+/// How far a pass goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reach {
+    /// Through every step of §8.2, over everything due.
+    Whole,
+    /// To the first step that makes something of the one thing it is over.
+    Alone,
+}
+
+impl Decider for Alone {
+    type Happened = Space;
+    type Output = Reacted;
+
+    fn reads(space: &Space, now: Time, round: &mut Round<'_>) {
+        React::reads(space, now, round);
+    }
+
+    fn checks(space: &Space, now: Time, round: &mut Round<'_>) -> Result<Reacted, Stop> {
+        passed(space, now, Reach::Alone, round)
+    }
+}
 
 impl Decider for React {
     type Happened = Space;
@@ -107,87 +139,121 @@ impl Decider for React {
     }
 
     fn checks(space: &Space, now: Time, round: &mut Round<'_>) -> Result<Reacted, Stop> {
-        let at = *round.need::<kind::Revision>(())?;
-        let due = round.need::<kind::Due>(now)?;
-        let mut held = Vec::new();
-        let mut lives = Vec::new();
-        let mut owed = Vec::new();
-        let mut closed = Vec::new();
-        let mut waiting = Vec::new();
-        for fact in due {
-            match fact {
-                Fact::Hold(Hold::Live(live)) => lives.push(live),
-                Fact::Task(found @ Task::Closed(_)) => closed.push(owing(found)?),
-                Fact::Hold(Hold::Ended(_))
-                | Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
-                | Fact::Set(Set::Closed(_))
-                | Fact::Role(_)
-                | Fact::Message(_)
-                | Fact::Offer(_)
-                | Fact::Clause(_)
-                | Fact::PlanIndex(_) => return Err(no_time()),
-                Fact::Task(found) => owed.push(found),
-                Fact::Gated(Gated::Waiting(found)) => waiting.push(found),
-                Fact::Set(Set::Open(open)) => held.push(Held {
-                    fact: open.id.clone(),
-                    words: tasks::SETS,
-                }),
-            }
-        }
-        let (capped, owed): (Vec<&Task>, Vec<&Task>) = (tasks::built(owed, now, &mut held))
-            .into_iter()
-            .partition(|found| gated::waits(found, now));
-        let fallen = holds::ended(lives, &Fallen::default(), (at, now), round, &mut held)?;
-        let fallen = expired::expired(&waiting, fallen, at, now, round)?;
-        let fallen = tasks::expired(&owed, fallen, at, now, round)?;
-        let order = Order(fallen.after(at));
-        let met = gated::met(&capped, &owed, &fallen, now, round)?;
-        let started = gated::started(space, &met, &fallen, order, now, round, &mut held)?;
-        let started = gated::slept(started, &capped);
-        let rung = doors::Rung::new(started.order, now);
-        let rung = closed::ended(rung, &owed, &fallen, round)?;
-        let rung = doors::ran_out(rung, round)?;
-        let mut placed = Vec::new();
-        for found in (owed.into_iter().chain(&started.tasks)).chain(&fallen.returned) {
-            let place = tasks::made(found, round)?;
-            let found = tasks::stepped(&fallen, task::id(found)).unwrap_or(found);
-            if !placed
-                .iter()
-                .any(|(_, was): &(_, Task)| task::id(was) == task::id(found))
-            {
-                placed.push((place, found.clone()));
-            }
-        }
-        placed.sort_by_key(|(place, _)| *place);
-        let placed: Vec<(Task, usize)> = (placed.into_iter().enumerate())
-            .map(|(at, (_, found))| (found, at))
-            .collect();
-        let rung = unfetched::taken_back(&placed, rung, round)?;
-        let rung = waiting::queued(&placed, rung, round)?;
-        let due: Vec<_> = (round.need::<kind::RunOut>(now)?.iter())
-            .map(|(registration, _)| registration.clone())
-            .collect();
-        let rung = waiting::drained(rung, (&placed, &due), round)?;
-        let rung = wakes::called(rung, (&placed, &started.slept, &closed), round)?;
-        let mut reacted = fallen.reacted();
-        reacted.due.extend(started.entries);
-        (reacted.facts).extend(started.tasks.into_iter().map(Fact::Task));
-        (reacted.facts).extend(started.slept.into_iter().map(Fact::Task));
-        reacted.heads.extend(started.served);
-        reacted.due.extend(rung.entries());
-        reacted.heads.extend(rung.heads());
-        let moved = rung.facts();
-        reacted
-            .facts
-            .retain(|fact| !moved.iter().any(|by| same(fact, by)));
-        reacted.facts.extend(moved);
-        reacted.doors = rung.doors();
-        reacted.ended = rung.ended();
-        reacted.calls = rung.calls();
-        held.extend(rung.held());
-        reacted.held = held;
-        Ok(reacted)
+        passed(space, now, Reach::Whole, round)
     }
+}
+
+/// Returns what one pass at `now` over what is answered as due makes, in §8.2's order, as far
+/// as `reach`.
+///
+/// # Errors
+///
+/// As each step's.
+fn passed(space: &Space, now: Time, reach: Reach, round: &mut Round<'_>) -> Result<Reacted, Stop> {
+    let at = *round.need::<kind::Revision>(())?;
+    let due = round.need::<kind::Due>(now)?;
+    let mut held = Vec::new();
+    let mut lives = Vec::new();
+    let mut owed = Vec::new();
+    let mut closed = Vec::new();
+    let mut waiting = Vec::new();
+    for fact in due {
+        match fact {
+            Fact::Hold(Hold::Live(live)) => lives.push(live),
+            Fact::Task(found @ Task::Closed(_)) => closed.push(owing(found)?),
+            Fact::Hold(Hold::Ended(_))
+            | Fact::Gated(Gated::Passed(_) | Gated::Ended(_))
+            | Fact::Set(Set::Closed(_))
+            | Fact::Role(_)
+            | Fact::Message(_)
+            | Fact::Offer(_)
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_) => return Err(no_time()),
+            Fact::Task(found) => owed.push(found),
+            Fact::Gated(Gated::Waiting(found)) => waiting.push(found),
+            Fact::Set(Set::Open(open)) => held.push(Held {
+                fact: open.id.clone(),
+                words: tasks::SETS,
+            }),
+        }
+    }
+    let (capped, owed): (Vec<&Task>, Vec<&Task>) = (tasks::built(owed, now, &mut held))
+        .into_iter()
+        .partition(|found| gated::waits(found, now));
+    let fallen = holds::ended(lives, &Fallen::default(), (at, now), round, &mut held)?;
+    let fallen = expired::expired(&waiting, fallen, at, now, round)?;
+    let fallen = tasks::expired(&owed, fallen, at, now, round)?;
+    let order = Order(fallen.after(at));
+    let met = gated::met(&capped, &owed, &fallen, now, round)?;
+    let started = gated::started(space, &met, &fallen, order, now, round, &mut held)?;
+    let started = gated::slept(started, &capped);
+    let rung = doors::Rung::new(started.order, now);
+    let rung = closed::ended(rung, &owed, &fallen, round)?;
+    let rung = doors::ran_out(rung, round)?;
+    let placed = placed(owed, &started.tasks, &fallen, round)?;
+    let rung = unfetched::taken_back(&placed, rung, round)?;
+    let rung = waiting::queued(&placed, rung, round)?;
+    let due: Vec<_> = (round.need::<kind::RunOut>(now)?.iter())
+        .map(|(registration, _)| registration.clone())
+        .collect();
+    let rung = match reach {
+        Reach::Alone if rung.recorded(at) => rung,
+        Reach::Alone if due.is_empty() => waiting::own(rung, &placed, round)?,
+        Reach::Alone => waiting::drained(rung, (&placed, &due), 1, round)?,
+        Reach::Whole => waiting::drained(rung, (&placed, &due), HANDS, round)?,
+    };
+    let calls = match reach {
+        Reach::Alone if rung.recorded(at) => Calls::Awaited,
+        Reach::Alone | Reach::Whole => Calls::Every,
+    };
+    let rung = wakes::called(rung, (&placed, &started.slept, &closed), calls, round)?;
+    let mut reacted = fallen.reacted();
+    reacted.due.extend(started.entries);
+    (reacted.facts).extend(started.tasks.into_iter().map(Fact::Task));
+    (reacted.facts).extend(started.slept.into_iter().map(Fact::Task));
+    reacted.heads.extend(started.served);
+    reacted.due.extend(rung.entries());
+    reacted.heads.extend(rung.heads());
+    let moved = rung.facts();
+    reacted
+        .facts
+        .retain(|fact| !moved.iter().any(|by| same(fact, by)));
+    reacted.facts.extend(moved);
+    reacted.doors = rung.doors();
+    reacted.ended = rung.ended();
+    reacted.calls = rung.calls();
+    held.extend(rung.held());
+    reacted.held = held;
+    Ok(reacted)
+}
+
+/// Returns the tasks the pass meets due, `owed`, `started` and those `fallen` returned, once each, as
+/// the steps before left it, in the order of the places that made them, each beside its own.
+///
+/// # Errors
+///
+/// As `tasks::made`.
+fn placed<'a>(
+    owed: Vec<&'a Task>,
+    started: &'a [Task],
+    fallen: &'a Fallen,
+    round: &mut Round<'_>,
+) -> Result<Vec<(Task, usize)>, Stop> {
+    let mut placed = Vec::new();
+    for found in (owed.into_iter().chain(started)).chain(&fallen.returned) {
+        let place = tasks::made(found, round)?;
+        let found = tasks::stepped(fallen, task::id(found)).unwrap_or(found);
+        if !placed
+            .iter()
+            .any(|(_, was): &(_, Task)| task::id(was) == task::id(found))
+        {
+            placed.push((place, found.clone()));
+        }
+    }
+    placed.sort_by_key(|(place, _)| *place);
+    Ok((placed.into_iter().enumerate())
+        .map(|(at, (_, found))| (found, at))
+        .collect())
 }
 
 /// Returns whether two facts are one task.

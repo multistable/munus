@@ -155,6 +155,13 @@ impl Rung {
         self.now
     }
 
+    /// Returns whether the pass, decided at the head `at`, has recorded an entry: in a step before
+    /// this rung's, or in its own.
+    #[must_use]
+    pub fn recorded(&self, at: Bookmark) -> bool {
+        self.order.0 != at
+    }
+
     /// Returns its entries, in order.
     #[must_use]
     pub fn entries(&self) -> Vec<Entry> {
