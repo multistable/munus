@@ -106,12 +106,12 @@ fn a_send_at_a_role_nobody_started_at_lands_once_an_agent_starts_there() {
         ];
         leaf(&place, key, &words)
     };
-    let send = || leaf(&place, "ana", &["send", "coder/bo", "--text", "hello"]);
+    let note = || leaf(&place, "ana", &["send", "coder/bo", "--text", "hello"]);
 
     let ana = start("ana", "planner");
-    let refused = send();
+    let refused = note();
     let bo = start("bo", "coder");
-    let sent = send();
+    let landed = note();
 
     assert_eq!(
         (seat(&ana), seat(&bo)),
@@ -123,5 +123,5 @@ fn a_send_at_a_role_nobody_started_at_lands_once_an_agent_starts_there() {
         fix.starts_with("Where the owner declared no role, an agent with none starts at it. "),
         "{refused}"
     );
-    assert_eq!(sent["ok"], true, "{sent}");
+    assert_eq!(landed["ok"], true, "{landed}");
 }
