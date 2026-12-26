@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * A test's munus: `serve` starts the program, `munus serve`, in development, on a port the system
- * chooses on this machine, in memory, in a fresh folder and with no variable, as the Python
- * client's suite starts it, and answers when it is ready. Node alone: the package's `./serve`,
- * which its main entry never imports.
+ * chooses on this machine, in memory, in a fresh folder and with no variable, and answers when it
+ * is ready. Node alone: the package's `./serve`, which its main entry never imports.
  *
  * The program is the one the caller names, else the one `MUNUS_BIN` names, which the repository's
  * stage sets to the program the workspace's tests build. The helper never chooses a port and never
