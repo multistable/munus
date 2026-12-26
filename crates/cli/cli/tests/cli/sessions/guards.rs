@@ -3,7 +3,7 @@
 //! session; every command a reason's fix names is a leaf, or one promised; and a reason of a
 //! session names no command but the one its fix may name.
 
-use munus_cli::{Ran, Tree};
+use munus_cli::{Command, Ran, Tree};
 use serde_json::{Map, Value, json};
 use wire::{Outcome, Reason, Text};
 
@@ -262,5 +262,33 @@ fn token_fails_a_leaf_that_prints_the_session_s_token() -> Result<(), Failed> {
         .collect();
     assert!(!token.is_empty(), "{findings:#?}");
     assert!(token.iter().all(|leaf| *leaf == "echoes"), "{token:?}");
+    Ok(())
+}
+
+/// A `serve` that prints its token anywhere but in the start it gives fails the check `token`.
+///
+/// Scenario: the program's leaves `describe` and `serve`, in the census's world, `serve` run by
+/// `echoes`, whose result carries the token beside the place that `serve` declares for it.
+///
+/// Expected behavior:
+/// - the check `token` finds `serve`, and no other leaf.
+#[test]
+fn token_fails_a_serve_that_prints_the_token_outside_its_start() -> Result<(), Failed> {
+    let program = munus_cli::tree()?;
+    let of = |path: &str| {
+        program
+            .command(path)
+            .ok_or("the program's tree has the leaf")
+    };
+    let (describe, serve) = (of("describe")?, of("serve")?);
+    let echoing = Command::new(serve.leaf().clone(), serve.resolver(), echoes);
+    let tree = super::census_tree_of(vec![describe.clone(), echoing])?;
+
+    let token: Vec<String> = (census(&tree).into_iter())
+        .filter(|finding| finding.check == "token")
+        .map(|finding| finding.leaf)
+        .collect();
+    assert_ne!(token, Vec::<String>::new());
+    assert!(token.iter().all(|leaf| leaf == "serve"), "{token:?}");
     Ok(())
 }

@@ -2,7 +2,8 @@
 //! Who is calling: the principal the identity seam names, and the seat it acts as, which a client
 //! of A2A, knowing no seat, cannot state. The edge grants nothing: it only says which seat a call
 //! is made as, and the machine judges whether the principal attends it. Where it attends none, the
-//! edge takes it for the caller at the first act that needs it, and declares no role.
+//! edge takes it for the caller at the first act that needs it, a take as any start's: the plane
+//! judges whether it declares the seat's role.
 
 use std::collections::BTreeMap;
 use std::time::Duration;

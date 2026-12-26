@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The client's tests run against `munus serve` itself, started in development on a port the
-system chooses on 127.0.0.1, in memory, with no variable: the program `MUNUS_BIN` names, or the one
-`cargo build -p munus` makes from this repository. Each module of tests has its server, stopped
+system chooses on 127.0.0.1, in memory, by the package's own `munus_client.serve`: the program
+`MUNUS_BIN` names, or the one `cargo build -p munus` makes from this repository, of this
+repository's version. Each module of tests has its server, stopped
 when the module ends, where the owner has declared `agent`, whose seats are keys, open to any
 principal, and `review`, whose seats match by prefix and whose holds have no lease: `server`, on
 the system's clock, or `held`, whose clock moves only when a test moves it."""
@@ -11,18 +12,20 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import tempfile
-import urllib.request
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+import stamped
 
-from munus_client import Client
+from munus_client.serve import Served
 
 #: The repository's root.
 ROOT = Path(__file__).resolve().parents[3]
+
+# The version that `Served` holds the program to.
+stamped.versions()
 
 #: The owner's rules: `agent`, whose seats are keys, and `review`, matched by prefix, no lease.
 RULES = [
@@ -55,63 +58,13 @@ def program() -> Path:
     raise RuntimeError(f"`cargo build -p munus` named no program: {built.stderr}")
 
 
-class Server:
-    """`munus serve` in development, on a port the system chooses, in memory."""
-
-    def __init__(self, path: Path, *, held: bool = False) -> None:
-        self.folder = tempfile.TemporaryDirectory()
-        clock = ["--clock", "held"] if held else []
-        self.process = subprocess.Popen(
-            [str(path), "serve", "--port", "0", *clock],
-            cwd=self.folder.name,
-            env={},
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        )
-        try:
-            assert self.process.stdout is not None
-            ready = json.loads(self.process.stdout.readline())
-            assert ready["event"] == "server.ready", ready
-        except BaseException:
-            self.stop()
-            raise
-        self.api: str = ready["api"]
-        self.a2a: str = ready["a2a"]
-        self.token: str = ready["token"]
-
-    def client(self, who: str | None, **settings: float) -> Client:
-        """A client of the server, as the principal `who`."""
-        return Client(self.api, lambda: self.token, principal=who, **settings)
-
-    def moved(self, to: int) -> int:
-        """Moves the held clock to `to`, in the store's seconds, once its courier has passed there,
-        and answers the time it holds: a time it has passed leaves it where it is."""
-        request = urllib.request.Request(
-            self.api + "/v1/clock",
-            data=json.dumps({"to": str(to)}).encode(),
-            headers={"authorization": f"Bearer {self.token}", "content-type": "application/json"},
-            method="POST",
-        )
-        with urllib.request.urlopen(request, timeout=10) as answer:
-            return int(json.loads(answer.read())["now"])
-
-    def now(self) -> int:
-        """The time the held clock holds, in the store's seconds."""
-        return self.moved(0)
+class Server(Served):
+    """The package's own `Served`, and what the suite alone reads of it."""
 
     def unattended(self, seat: str) -> str:
         """How many tasks wait unattended at the agent's seat `seat`, as its holder reads it."""
         holder = self.client(seat.removeprefix("agent/"))
         return holder.read(seat, {"seat": seat})["seat"]["unattended"]
-
-    def stop(self) -> None:
-        """Stops the server, and removes its folder."""
-        self.process.terminate()
-        self.process.wait(timeout=10)
-        for stream in (self.process.stdout, self.process.stderr):
-            if stream is not None:
-                stream.close()
-        self.folder.cleanup()
 
 
 @pytest.fixture(scope="session")

@@ -24,8 +24,8 @@ const COMMITTED: [(&str, &str); 20] = [
         include_str!("../../schemas/output.v1.json"),
     ),
     (
-        "description.v1.json",
-        include_str!("../../schemas/description.v1.json"),
+        "description.v2.json",
+        include_str!("../../schemas/description.v2.json"),
     ),
     ("act.v2.json", include_str!("../../schemas/act.v2.json")),
     ("entry.v2.json", include_str!("../../schemas/entry.v2.json")),
@@ -107,7 +107,7 @@ fn every_published_shape_has_one_committed_schema_which_the_crate_gives() {
         committed,
         [
             "output.v1.json",
-            "description.v1.json",
+            "description.v2.json",
             "act.v2.json",
             "entry.v2.json",
             "receipt.v1.json",

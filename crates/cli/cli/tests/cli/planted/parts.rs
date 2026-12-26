@@ -62,7 +62,7 @@ fn census_part(part: usize) -> Result<Vec<crate::census::Finding>, Failed> {
 /// - each part holds a leaf;
 /// - each leaf of [`ALONE`] is a leaf of the tree, and the only leaf of its part;
 /// - each part is run by one test of this file, which this file's text names once;
-/// - the census has sixteen checks.
+/// - the census has seventeen checks.
 #[test]
 fn the_census_s_parts_take_each_leaf_of_the_program_once() -> Result<(), Failed> {
     let tree = crate::sessions::census_tree()?;
@@ -93,7 +93,7 @@ fn the_census_s_parts_take_each_leaf_of_the_program_once() -> Result<(), Failed>
         let named = text.matches(&format!("census_part({part})?")).count();
         assert_eq!(named, 1, "{part}");
     }
-    assert_eq!(CHECKS.len(), 16);
+    assert_eq!(CHECKS.len(), 17);
     Ok(())
 }
 

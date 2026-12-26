@@ -39,6 +39,8 @@ pub enum Error {
     NotHashable,
     /// A number is not the status of an HTTP answer that refuses.
     NotAStatus,
+    /// A parameter of a leaf has no description.
+    NotDescribed,
 }
 
 impl fmt::Display for Error {
@@ -66,6 +68,9 @@ impl fmt::Display for Error {
             }
             Self::NotAStatus => {
                 "a number is not the status of an HTTP answer that refuses, which is from 400 to 599"
+            }
+            Self::NotDescribed => {
+                "a parameter of a leaf has no `description` that is a text, and each of a leaf's arguments carries its parameter's"
             }
         })
     }

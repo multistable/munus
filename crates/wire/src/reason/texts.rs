@@ -217,7 +217,7 @@ pub(super) const fn message(reason: Reason) -> &'static str {
 }
 
 /// The usual causes of `built_in`, kept apart so that [`causes`] stays one screen.
-const BUILT_IN: &str = "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.";
+const BUILT_IN: &str = "A `rule` named its role `owner`, whether or not the space holds one; a `register` that would declare its role, where the space's owner has declared none and its principal none, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.";
 
 /// The usual causes of `closed`, kept apart so that [`causes`] stays one screen.
 const CLOSED: &str = "The task that a `take`, a `cancel` or an `amend` names, or that a `send` may only join, was answered, refused, canceled or expired, or every copy of a message a `cancel` names has ended; the hold that a `revoke` names has ended; the gated act that an approval names has passed or ended; or the ask that an addition names has closed. Another may have ended it first, as when two sessions race for one task.";

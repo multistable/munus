@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus describe"]
+text = "`munus` alone offers three next actions, where it offered one for each command. `munus --help`, `munus describe` and `munus describe tree` give the same result and offer the same three."

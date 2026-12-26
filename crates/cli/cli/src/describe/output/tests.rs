@@ -176,7 +176,10 @@ fn schemas() -> (crate::Tree, Schemas) {
     let mut schemas = vec![(None, output.as_object().unwrap().clone())];
     schemas.extend((tree.commands().iter()).map(|command| {
         let leaf = command.leaf();
-        (Some(leaf.path.as_str().to_owned()), leaf.result.clone())
+        (
+            Some(leaf.path.as_str().to_owned()),
+            leaf.result.clone().unwrap(),
+        )
     }));
     (tree, schemas)
 }
@@ -415,7 +418,7 @@ fn each_place_s_pointer_names_it_in_every_leaf_it_lists() {
     let output: Value = serde_json::from_str(wire::OUTPUT_SCHEMA).unwrap();
     let result = |path: &str| {
         let command = tree.command(path).unwrap();
-        Value::Object(command.leaf().result.clone())
+        Value::Object(command.leaf().result.clone().unwrap())
     };
 
     let met = walk(&tree).unwrap();

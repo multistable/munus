@@ -17,6 +17,7 @@ from collections.abc import Callable
 from typing import Literal
 
 import trustme
+from taker import Taker
 
 
 #: What a relay does with each connection: `passing`, it passes the call on and the answer back;
@@ -51,21 +52,15 @@ class Relay:
         self.finished = 0
         self.lock = threading.Lock()
         self.changed = threading.Condition(self.lock)
-        self.listener = socket.create_server(("127.0.0.1", 0))
+        self.taker = Taker(self.meets)
         scheme = "https" if certificate is not None else "http"
-        self.url = f"{scheme}://127.0.0.1:{self.listener.getsockname()[1]}"
-        threading.Thread(target=self.serve, daemon=True).start()
+        self.url = f"{scheme}://127.0.0.1:{self.taker.port}"
 
-    def serve(self) -> None:
-        """Takes each connection, each on a thread of its own."""
-        while True:
-            try:
-                caller, _ = self.listener.accept()
-            except OSError:
-                return
-            with self.lock:
-                self.connections += 1
-            threading.Thread(target=self.relay, args=(caller,), daemon=True).start()
+    def meets(self, caller: socket.socket) -> None:
+        """Relays the connection `caller`, on a thread of its own."""
+        with self.lock:
+            self.connections += 1
+        threading.Thread(target=self.relay, args=(caller,), daemon=True).start()
 
     def relay(self, caller: socket.socket) -> None:
         """Ends TLS on `caller` where the relay speaks it, then passes its bytes to the server and
@@ -138,5 +133,5 @@ class Relay:
             return self.changed.wait_for(fact, within)
 
     def close(self) -> None:
-        """Takes no more connections."""
-        self.listener.close()
+        """Takes no more connections, the thread that took them ended."""
+        self.taker.close()

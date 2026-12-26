@@ -41,9 +41,7 @@ fn declared() -> Result<jsonschema::Validator, Failed> {
         .map(munus_cli::Command::leaf)
         .find(|leaf| leaf.path.as_str() == "doctor")
         .ok_or("the leaf `doctor`")?;
-    Ok(jsonschema::validator_for(&Value::Object(
-        leaf.result.clone(),
-    ))?)
+    Ok(jsonschema::validator_for(&json!(leaf.result))?)
 }
 
 /// Returns the check `id` of `output`.
@@ -617,8 +615,9 @@ fn the_time_doctor_declares_holds_its_three_calls() -> Result<(), Failed> {
     let declared = (tree.commands().iter())
         .map(munus_cli::Command::leaf)
         .find(|leaf| leaf.path.as_str() == "doctor")
-        .map(|leaf| leaf.timeout_seconds.get())
-        .ok_or("the leaf doctor")?;
+        .and_then(|leaf| leaf.timeout_seconds)
+        .ok_or("the leaf doctor, and its time limit")?
+        .get();
 
     assert!(declared >= 3 * (10 + 10), "{declared}");
     Ok(())

@@ -2,6 +2,8 @@
 //! What `describe` returns: a leaf, the tree, a word, a reason, a code, an event of the log, a
 //! server's setting, a name an output holds, a skill the program carries or the program's version.
 
+mod argument;
+mod effect;
 mod entry;
 mod event;
 mod leaf;
@@ -10,9 +12,11 @@ mod output;
 mod setting;
 mod skill;
 
+pub use argument::Argument;
+pub use effect::Effect;
 pub use entry::{CodeEntry, ReasonEntry};
 pub use event::EventEntry;
-pub use leaf::{Effect, Leaf, LeafError};
+pub use leaf::{Leaf, LeafError};
 pub use level::Level;
 pub use output::{OutputEntry, OutputPlace, Placed};
 pub use setting::SettingEntry;

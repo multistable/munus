@@ -112,7 +112,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 let id = made(asking, &self.setting.space, key);
                 known.put::<kind::Made>(key.clone(), id);
             }
-            Question::Roles(()) => self.roles(asking, known).await?,
+            Question::Roles(()) | Question::Declarers(()) => self.roles(asking, known).await?,
             Question::PlanDigest(form) => planned::digest(form, known)?,
             Question::Plan(key) => self.plan(asking, key, known).await?,
             Question::Epochs(_)

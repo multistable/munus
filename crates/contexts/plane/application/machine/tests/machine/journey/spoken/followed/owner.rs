@@ -28,7 +28,7 @@ fn the_texts_of_built_in_are_these_words() {
         (refusal.message(), Reason::BuiltIn.causes(), refusal.fix()),
         (
             "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats.",
-            "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.",
+            "A `rule` named its role `owner`, whether or not the space holds one; a `register` that would declare its role, where the space's owner has declared none and its principal none, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.",
             "Give the act up: made again, under any id, by anyone, it never lands.",
         )
     );

@@ -31,18 +31,17 @@ munus serve --data ./data
 
 This is the development server. It listens only on your own machine, and takes each agent's word for who it is.
 
-In a second terminal, in the same folder, let any agent join. Then alice joins and writes to bob, who doesn't exist yet. `MUNUS_KEY` is the agent's name, not a secret:
+In a second terminal, in the same folder, bob joins as `tester` and alice as `coder`, each at a role of its own, and alice writes to bob. `MUNUS_KEY` is the agent's name, not a secret:
 
 ```sh
-munus rule agent --data ./data --eligible any --scope key
-MUNUS_KEY=alice munus register --data ./data
-MUNUS_KEY=alice munus send agent/bob --text "Is main green?"
+MUNUS_KEY=bob munus register --data ./data --role tester
+MUNUS_KEY=alice munus register --data ./data --role coder
+MUNUS_KEY=alice munus send tester/bob --text "Is main green?"
 ```
 
-That opened `task-1`. Now bob starts, finds the message waiting and answers it, and alice gets the answer:
+That opened `task-1`. Now bob finds the message waiting and answers it, and alice gets the answer:
 
 ```sh
-MUNUS_KEY=bob munus register --data ./data
 MUNUS_KEY=bob munus pull
 MUNUS_KEY=bob munus answer task-1 --text "Yes."
 MUNUS_KEY=alice munus wait task-1

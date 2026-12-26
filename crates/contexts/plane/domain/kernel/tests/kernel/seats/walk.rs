@@ -266,6 +266,17 @@ impl Walk {
             .collect()
     }
 
+    /// The name of every role the space holds.
+    fn roles(&self) -> Vec<Name> {
+        self.state.roles.keys().cloned().collect()
+    }
+
+    /// The principal that declared each role the space holds.
+    fn declarers(&self) -> Vec<Principal> {
+        let roles = self.state.roles.values();
+        roles.map(|role| role.declarer.clone()).collect()
+    }
+
     /// Puts the answer to `question`, read from the space, into `known`.
     fn answer(&self, question: &Question, known: &mut Answers) {
         match question {
@@ -297,9 +308,8 @@ impl Walk {
             Question::Role(name) => {
                 known.put::<kind::Role>(name.clone(), self.state.roles.get(name).cloned());
             }
-            Question::Roles(()) => {
-                known.put::<kind::Roles>((), self.state.roles.keys().cloned().collect());
-            }
+            Question::Roles(()) => known.put::<kind::Roles>((), self.roles()),
+            Question::Declarers(()) => known.put::<kind::Declarers>((), self.declarers()),
             Question::Signal(key) => known.put::<kind::Signal>(key.clone(), None),
             Question::Worked(key) => known.put::<kind::Worked>(key.clone(), None),
             Question::Sourced(id) => known.put::<kind::Sourced>(id.clone(), self.sourced(id)),

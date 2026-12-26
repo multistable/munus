@@ -142,7 +142,9 @@ fn walk(tree: &Tree) -> Result<Vec<Met>, Error> {
     }
     for command in tree.commands() {
         let leaf = command.leaf();
-        Walk::new(&leaf.result, Some(&leaf.path)).map(&leaf.result, "", None, &mut met);
+        if let Some(result) = &leaf.result {
+            Walk::new(result, Some(&leaf.path)).map(result, "", None, &mut met);
+        }
     }
     for reason in Reason::ALL {
         let entry = ReasonEntry::from(*reason);

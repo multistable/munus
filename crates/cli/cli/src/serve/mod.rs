@@ -159,9 +159,10 @@ pub(crate) fn command() -> Result<Command, Error> {
         Effect::Read,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(parameters())?;
+    leaf.declare(serde_json::from_value(parameters())?)?;
     leaf.result = serde_json::from_value(start::result())?;
     for example in [
+        "munus serve --data data",
         "munus serve",
         "munus serve --port 0 --clock held --space kit --owner owner",
     ] {
@@ -247,8 +248,8 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     };
     let serve = Serve::of(&settings, |storage| match storage {
         Storage::Memory => Token::made(),
-        Storage::Directory(directory) => Token::kept(directory),
-        Storage::Postgres(postgres) => Token::kept(&postgres.data),
+        Storage::Directory(directory) => Token::kept(&tree.world().resolved(directory)),
+        Storage::Postgres(postgres) => Token::kept(&tree.world().resolved(&postgres.data)),
     })?;
     let result = json!({ "serve": serve.value() });
     Ok((Outcome::Result { args, result }, Vec::new()))
