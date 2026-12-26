@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Starts of the built program that a data directory refuses, each printing its one refusal and
 //! serving nothing: a directory whose kept time is ahead of the system's clock, started on that
-//! clock, `data_unusable`; and a directory whose anchor holds the space and whose ledger is gone,
-//! `store_unopened`.
+//! clock, `data_unusable`; a directory whose anchor holds the space and whose ledger is gone,
+//! `store_unopened`; and a served directory left in each state that a start refuses, then mended as
+//! its note says and served again (`mended`); and a path that holds something that is not a
+//! directory, left as it is (`named`).
+
+mod mended;
+mod named;
 
 use std::path::Path;
 
@@ -11,6 +16,15 @@ use kernel::shape::ledger::{Name, Space};
 use super::held::moved;
 use super::missing;
 use super::running::{RULE, Running, act, dev};
+
+/// The fix of `data_unusable`, whole: the directory is kept, since it may hold what was served.
+pub(super) const KEEPS: &str = "Keep this directory, which may hold what was served: `munus describe data_unusable` lists the causes to mend. Or, where the store is a directory, run the command again with `--data` naming another, or a path where nothing is.";
+
+/// Returns the number of the file at `path` on its volume, which a start that serves the ledger there
+/// leaves as it is.
+fn inode(path: &Path) -> u64 {
+    std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(path).unwrap())
+}
 
 /// Returns how a start of the program on `data` ended: its exit code, its one line on standard
 /// output read as JSON, and its standard error; or panics where it serves.
@@ -38,18 +52,23 @@ fn anchors_dev(data: &Path) -> bool {
 }
 
 /// A start on the system's clock of a directory whose kept time is ahead of that clock is
-/// refused, its note saying why and the change, since its time would stand still there.
+/// refused, since its time would stand still there: its fix says that the directory is kept, and
+/// its note why, and the change, which serves it again.
 ///
 /// Scenario: the built program on a directory of the test's own with `--clock held`; the owner
 /// declares `agent`, and the clock is moved a hundred thousand seconds on. The program is
-/// killed, and started again on the directory with no `--clock`, the system's.
+/// killed, and started again on the directory with no `--clock`, the system's; then with
+/// `--clock held`, as the note says.
 ///
 /// Expected behavior:
 /// - the move is answered 200;
 /// - the second start prints one line, the refusal `data_unusable` of `serve`, and exits `1`;
-/// - its standard error is, asserted whole, the one note that it did not start, since the
-///   directory keeps a time ahead of the system's clock, with the change: `--clock held`, or
-///   another directory.
+/// - its fix, asserted whole, says that this directory is kept and may hold what was served,
+///   before it names another;
+/// - its standard error is, asserted whole, the one note that it did not start, since the store
+///   keeps a time ahead of the system's clock, with the change: to start again once the clock
+///   caught up or is set right, or `--clock held` in development with a store in a directory;
+/// - the third start serves, on the same ledger.
 #[test]
 fn a_start_on_the_system_s_clock_of_a_directory_ahead_of_it_is_refused() {
     let data = missing("munus-ahead");
@@ -67,7 +86,10 @@ fn a_start_on_the_system_s_clock_of_a_directory_ahead_of_it_is_refused() {
     let on = moved(&held, now + 100_000).0;
     held.killed();
 
+    let ledger = inode(&data.join("ledger"));
+
     let (code, refusal, err) = refused(&data);
+    let again = Running::start(&words);
 
     assert_eq!(on, 200);
     assert_eq!(
@@ -81,8 +103,11 @@ fn a_start_on_the_system_s_clock_of_a_directory_ahead_of_it_is_refused() {
     assert_eq!(code, Some(1));
     assert_eq!(
         err,
-        "note: `munus serve` did not start: the data directory keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: serve it with `--clock held`, or name another directory with `--data`.\n"
+        "note: `munus serve` did not start: the store keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: start again once the clock has caught up or is set right, or, in development with a store in a directory, serve it with `--clock held`.\n"
     );
+    assert_eq!(refusal["fix"], KEEPS);
+    assert!(again.ready().is_some(), "{}", again.err());
+    assert_eq!(inode(&data.join("ledger")), ledger);
 }
 
 /// A start beside an anchor that holds the space, where the ledger is gone, is refused and
@@ -223,12 +248,12 @@ fn starts_on_a_directory_in_a_state_it_refuses_are_each_refused_data_unusable() 
         (
             "shared",
             None,
-            "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`",
+            "the data directory lets group or others write to it, so another user could put a `token` there: this user must own it, and no other user be able to write to it, as with the mode 0700",
         ),
         (
             "file",
             None,
-            "`--data` names a path that is not a directory: name a directory, or a path where nothing is, which the start makes",
+            "the data directory's path holds something that is not a directory: leave it as it is, and name a directory, or a path where nothing is",
         ),
     ];
     for (name, inside, note) in cases {

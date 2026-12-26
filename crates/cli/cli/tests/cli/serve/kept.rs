@@ -139,7 +139,7 @@ fn cases() -> Vec<Case> {
                 symlink(folder.join("elsewhere/planted"), folder.join("data/token"))?;
                 mode(&folder.join("data"), 0o755)
             }),
-            "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there",
+            "the data directory's `token` is a link, or was replaced as it was read: remove it, so that a new one is made there",
         ),
         (
             "dangling",
@@ -148,7 +148,7 @@ fn cases() -> Vec<Case> {
                 symlink(folder.join("absent"), folder.join("data/token"))?;
                 mode(&folder.join("data"), 0o700)
             }),
-            "the data directory's `token` is a link, or was replaced as it was read: remove it, so that the start makes the token there",
+            "the data directory's `token` is a link, or was replaced as it was read: remove it, so that a new one is made there",
         ),
         (
             "group",
@@ -157,7 +157,7 @@ fn cases() -> Vec<Case> {
                 file(&folder.join("data/token"), &format!("{KEPT}\n"), 0o600)?;
                 mode(&folder.join("data"), 0o770)
             }),
-            "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`",
+            "the data directory lets group or others write to it, so another user could put a `token` there: this user must own it, and no other user be able to write to it, as with the mode 0700",
         ),
         (
             "world",
@@ -165,7 +165,7 @@ fn cases() -> Vec<Case> {
                 fs::create_dir(folder.join("data"))?;
                 mode(&folder.join("data"), 0o777)
             }),
-            "the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`",
+            "the data directory lets group or others write to it, so another user could put a `token` there: this user must own it, and no other user be able to write to it, as with the mode 0700",
         ),
         (
             "folder",
@@ -173,12 +173,12 @@ fn cases() -> Vec<Case> {
                 fs::create_dir_all(folder.join("data/token"))?;
                 mode(&folder.join("data"), 0o700)
             }),
-            "the data directory's `token` is not a regular file: remove it, so that the start makes the token there",
+            "the data directory's `token` is not a regular file: remove it, so that a new one is made there",
         ),
         (
             "file",
             Box::new(|folder| file(&folder.join("data"), "notes\n", 0o600)),
-            "`--data` names a path that is not a directory: name a directory, or a path where nothing is, which the start makes",
+            "the data directory's path holds something that is not a directory: leave it as it is, and name a directory, or a path where nothing is",
         ),
     ]
 }
@@ -249,7 +249,7 @@ fn a_link_at_data_is_held_by_what_it_names() -> Result<(), Failed> {
     );
     assert_eq!(
         err,
-        "note: `munus serve` did not start: the data directory lets group or others write to it, so another user could put a token there: make it 0700, or name another with `--data`.\n"
+        "note: `munus serve` did not start: the data directory lets group or others write to it, so another user could put a `token` there: this user must own it, and no other user be able to write to it, as with the mode 0700.\n"
     );
     assert_eq!(state(&shared)?, before);
 
@@ -346,8 +346,8 @@ fn a_kept_token_its_own_user_cannot_read_is_refused_about_the_file_and_left_as_i
 ///
 /// Expected behavior:
 /// - on the empty one, the start refuses `data_unusable`, and its note, asserted whole, says
-///   that this start could not keep a token there and to name another directory; the directory
-///   is left empty;
+///   that a file could not be kept there and to let this user read it; the directory is left
+///   empty, and once this user may read it, the start makes a token there;
 /// - on the other, the start gives the kept token, and the directory holds it alone.
 #[test]
 fn a_directory_its_user_can_write_and_not_read_gives_its_token_and_is_refused_where_it_has_none()
@@ -370,6 +370,8 @@ fn a_directory_its_user_can_write_and_not_read_gives_its_token_and_is_refused_wh
     for data in [&empty, &kept] {
         mode(data, 0o700)?;
     }
+    let left = state(&empty);
+    let mended = started(&empty)?;
     let (status, line, err) = none?;
     assert_eq!(
         (status, &line["error"]["reason"]),
@@ -377,9 +379,10 @@ fn a_directory_its_user_can_write_and_not_read_gives_its_token_and_is_refused_wh
     );
     assert_eq!(
         err,
-        "note: `munus serve` did not start: this start could not keep a token in the data directory: name another with `--data`.\n"
+        "note: `munus serve` did not start: a file could not be kept in the data directory: this user must be able to search its path, which must lead to a directory that this user owns and can read, write and search, or hold nothing, where this user can make one, on a volume that takes writes and hard links.\n"
     );
-    assert_eq!(state(&empty)?, Vec::<String>::new());
+    assert_eq!(left?, Vec::<String>::new());
+    assert_eq!(mended.0, 0, "{}", mended.2);
     let (status, line, _) = one?;
     assert_eq!(
         (status, &line["result"]["serve"]["token"]),

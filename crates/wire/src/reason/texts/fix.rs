@@ -97,7 +97,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Start again naming another port in the setting that `setting` names, `listen.port`, which `--port` gives, or `a2a.port`, or `0` there for one that the system chooses, which `server.ready` then gives."
         }
         Reason::DataUnusable => {
-            "Start again with `--data` naming another directory, or a path where nothing is, which the start makes."
+            "Keep this directory, which may hold what was served: `munus describe data_unusable` lists the causes to mend. Or, where the store is a directory, run the command again with `--data` naming another, or a path where nothing is."
         }
         Reason::StoreUnopened => {
             "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
