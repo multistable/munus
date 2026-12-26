@@ -348,7 +348,7 @@ macro_rules! keyed_sum {
                     $sum::$key,
                     crate::open::described(generator.subschema_for::<$carried>(), None $(.or(Some($text)))?),
                 ),)+];
-                crate::open::keyed_schema($description, members, &$sum::KEYS)
+                crate::open::keyed_schema($description, members, $sum::KEYS)
             }
         }
     };

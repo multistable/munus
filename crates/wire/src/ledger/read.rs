@@ -176,7 +176,7 @@ impl Thing {
     /// The key of a registration's door.
     pub const DOOR: &'static str = "door";
     /// Every key that this version knows.
-    pub const KEYS: [&'static str; 9] = [
+    pub const KEYS: &'static [&'static str] = &[
         Self::TASK,
         Self::MESSAGE,
         Self::SET,

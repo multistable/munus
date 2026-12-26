@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-wire"]
+text = "Each `KEYS` list of `munus-wire` is a slice, where it was an array. A Rust program that names a list's length or uses a list as an array no longer compiles until it takes the list as a slice. One that loops over a list directly gets each key as a `&&str`, where it was a `&str`, and no longer compiles where that type matters, as in a `match` on the key or a comparison with it; `KEYS.iter().copied()` gives each key as it was. A list can then grow without breaking a caller."

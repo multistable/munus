@@ -6,8 +6,10 @@
 //! `schemas` rewrites the file. After a break both fail, and the example
 //! refuses to rewrite it, so both keep failing. A file rewritten by hand after
 //! a break is fresh, and the compatibility test cannot see the change once the
-//! file holds it. The reasons' pages, written from the registry too, are `pages`'.
+//! file holds it. The reasons' pages, written from the registry too, are `pages`',
+//! and the type of the lists of keys that the sums' schemas are written with, `keys`'.
 
+mod keys;
 mod pages;
 
 use munus_wire::{CodeEntry, Description, ReasonEntry};
