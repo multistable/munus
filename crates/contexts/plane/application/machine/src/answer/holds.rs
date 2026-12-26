@@ -48,7 +48,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
         let holder = Holder::Principal(principal.clone());
         let mut registrations = self
-            .holds(asking, By::Region(Region::Seat(seat.clone())))
+            .holds(asking, held_over(Region::Seat(seat.clone())))
             .await?
             .into_iter()
             .filter_map(live)
@@ -76,7 +76,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         known: &mut Answers,
     ) -> Result<(), Halt> {
         let holds = self
-            .holds(asking, By::Region(Region::Seat(seat.clone())))
+            .holds(asking, held_over(Region::Seat(seat.clone())))
             .await?;
         let holders = (holds.into_iter())
             .filter(|hold| live(hold.clone()).is_some_and(|live| covers(&live.region, seat)))
@@ -93,7 +93,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         region: &Region,
         known: &mut Answers,
     ) -> Result<(), Halt> {
-        let holds = self.holds(asking, By::Region(region.clone())).await?;
+        let holds = self.holds(asking, held_over(region.clone())).await?;
         known.put::<kind::Overlapping>(region.clone(), holds);
         Ok(())
     }
@@ -181,6 +181,16 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let written: Vec<&[u8]> = rows.iter().map(|row| row.written.as_slice()).collect();
         crate::spell::holds(&written)
             .map_err(|crate::spell::Unread(what)| Halt::fault(format!("a hold reads as {what}")))
+    }
+}
+
+/// The read of the holds whose regions overlap `region`, by the start of their ids: none of the
+/// tasks that wait or are gated at its seats, which the same index finds, is read, so that who
+/// reads or acts as a seat costs by the holds over it and never by what waits there.
+fn held_over(region: Region) -> By {
+    By::RegionBegins {
+        region,
+        start: HELD.to_owned(),
     }
 }
 

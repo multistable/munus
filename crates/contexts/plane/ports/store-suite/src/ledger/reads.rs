@@ -9,11 +9,13 @@ use kernel::shape::seats::{Region, Seat};
 use store::{By, Fact, Keys, Ledger};
 
 mod many;
+mod pairs;
 mod planned;
 mod selected;
 mod starts;
 
 use many::many_at_once;
+use pairs::{every_pair, every_pair_begun};
 
 use super::Clause;
 use crate::calls::{commit, found, found_at, opened, read, which};
@@ -416,22 +418,6 @@ fn covering(held: &[(String, Vec<Region>)], tag: &str) -> Vec<Fact> {
         .collect()
 }
 
-/// Holds that a read by each region of the set answers the facts of `held` one of whose regions
-/// overlaps it, as the kernel says.
-async fn every_pair<L: Ledger>(
-    store: &L,
-    s: &Space,
-    set: &[Region],
-    held: &[(String, Vec<Region>)],
-) -> Result<(), String> {
-    for asked in set {
-        let by = By::Region(asked.clone());
-        let what = which(s, &by);
-        judge::overlapping(&what, &read(store, s, by).await?, asked, held)?;
-    }
-    Ok(())
-}
-
 /// Holds that a read by region answers each fact one of whose regions overlaps it, as the
 /// kernel's `seats::region::overlaps` says, for every pair of a fixed set of the four kinds of
 /// region, and after each fact moves to another region.
@@ -449,7 +435,9 @@ async fn every_pair<L: Ledger>(
 /// the set, and one covering two; another space writes the same facts under other ids. A read
 /// by each region of the set finds exactly the facts the kernel's function says overlap it, and
 /// nothing of the other space. A second step moves each fact onto the next region, and every
-/// read is made again.
+/// read is made again; and then a read by each region and the start of an id finds, of what the
+/// region's read finds, those whose ids begin with it, in the order of their ids, and the edges
+/// `pairs::edges` holds.
 ///
 /// # Errors
 ///
@@ -493,6 +481,8 @@ where
             );
             judge::landed(&commit(&store, moved).await, at(1, 2))?;
             every_pair(&store, &a, &set, &held(&set, 1)).await?;
+            every_pair_begun(&store, &a, &set, &held(&set, 1)).await?;
+            pairs::edges(&store, (&a, era, &p)).await?;
             Ok(Ran::Held)
         }
         .await,
