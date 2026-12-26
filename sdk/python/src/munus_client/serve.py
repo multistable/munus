@@ -128,10 +128,9 @@ class Served:
         said = "\n".join(["its last lines on standard error:", *last]) if last else "it wrote nothing on standard error"
         raise RuntimeError(f"{program} {how}; {said}")
 
-    def client(self, principal: str | None = None, **settings: Any) -> Client:
-        """A client of the server as `principal`, holding its token; `settings` are `Client`'s own
-        arguments. With no principal it states none, and the server refuses each of its calls, as
-        development takes a caller to be who it says it is."""
+    def client(self, principal: str, **settings: Any) -> Client:
+        """A client of the server that holds its token and calls as `principal`, which a server in
+        development believes; `settings` are `Client`'s own arguments."""
         return Client(self.api, lambda: self.token, principal=principal, **settings)
 
     def moved(self, to: int) -> int:

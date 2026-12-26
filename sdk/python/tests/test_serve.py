@@ -436,16 +436,16 @@ def test_a_program_that_is_never_ready_is_said_and_leaves_nothing(
 
 
 def test_a_test_has_a_client_for_each_of_its_agents(munus: Path) -> None:
-    """A client of the server acts as the principal it is given, with no credential handed over; a
-    client of no principal is refused.
+    """A client of the server acts as the principal it is given, with no credential handed over, and
+    none is made without one.
 
     Scenario: a server where the owner has declared `agent`, open to any principal; ana sends bo a
-    task, which he takes and answers. A client with no principal reads ana's seat. A runtime is
+    task, which he takes and answers. A client is asked for with no principal. A runtime is
     handed the server's URL and its token, and reads ana's seat as her, over HTTP.
 
     Expected behavior:
     - ana's wait gives bo's answer;
-    - the client with no principal is refused `malformed`;
+    - the client with no principal is a `TypeError`;
     - the runtime is answered 200.
     """
     with serve(munus) as served:
@@ -457,8 +457,8 @@ def test_a_test_has_a_client_for_each_of_its_agents(munus: Path) -> None:
         bo.take("agent/bo", task)
         bo.answer("agent/bo", task, "all well")
         waited = ana.wait_task("agent/ana", task)
-        with pytest.raises(MunusError) as refused:
-            served.client().read("agent/ana", {"seat": "agent/ana"})
+        with pytest.raises(TypeError, match="principal"):
+            served.client()  # type: ignore[call-arg]
         reading = urllib.request.Request(
             served.api + "/v1/spaces/dev/reads",
             data=json.dumps({"as": {"seat": "agent/ana"}, "of": {"seat": "agent/ana"}}).encode(),
@@ -469,7 +469,6 @@ def test_a_test_has_a_client_for_each_of_its_agents(munus: Path) -> None:
 
     assert waited["answer"]["text"] == "all well"
     assert ana.deadline == 5.0
-    assert refused.value.reason == "malformed"
     assert status == 200
 
 
