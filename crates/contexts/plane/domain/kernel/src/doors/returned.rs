@@ -7,6 +7,7 @@
 use alloc::vec::Vec;
 
 use crate::saying::task;
+use crate::seats::read;
 use crate::shape::ask::{Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Fact, Id};
 use crate::shape::seats::Hold;
@@ -44,8 +45,10 @@ pub(crate) fn put_back<'t>(
 
 /// Whether the act of `verdict` ends the hold `registration`.
 pub(crate) fn ends(verdict: &Verdict, registration: &Id) -> bool {
-    (verdict.facts.iter())
-        .any(|fact| matches!(fact, Fact::Hold(Hold::Ended(ended)) if ended.id == *registration))
+    (verdict.facts.iter().filter_map(read::hold)).any(|hold| match hold {
+        Hold::Ended(ended) => ended.id == *registration,
+        Hold::Live(_) => false,
+    })
 }
 
 /// Puts `moved` among `facts`, in the place of the same task where the act moved it already.
