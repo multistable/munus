@@ -2,4 +2,4 @@
 kind = "changed"
 breaks = true
 surfaces = ["munus-wire"]
-text = "Each `KEYS` list of `munus-wire` is a slice, where it was an array: a Rust program that names a list's length, or takes one by value, no longer compiles until it takes the keys as a slice. A list can then grow without breaking a caller."
+text = "Each `KEYS` list of `munus-wire` is a slice, where it was an array. A Rust program that names a list's length, takes a list by value, or loops over a list directly, where a key is now a `&&str`, no longer compiles until it takes the list as a slice; `KEYS.iter().copied()` gives each key as it was. A list can then grow without breaking a caller."
