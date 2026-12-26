@@ -511,27 +511,27 @@ def test_a_system_munus_is_not_built_for_is_said(munus: Path, monkeypatch: pytes
         ("kill -11 $$", "was ended by signal 11 before it was ready; it wrote nothing on standard error"),
         (
             f"echo '{{\"event\":\"other\"}}'; echo why >&2; {RUNS_ON}",
-            "did not say `server.ready` on its first line, which was `{\"event\":\"other\"}`; "
+            "did not say `server.ready` as munus does on its first line, which was `{\"event\":\"other\"}`; "
             "its last lines on standard error:\nwhy",
         ),
         (
             "echo '{\"event\":\"other\"}'; sleep 0.2; echo why >&2; exit 3",
-            "did not say `server.ready` on its first line, which was `{\"event\":\"other\"}`, and ended with code 3; "
+            "did not say `server.ready` as munus does on its first line, which was `{\"event\":\"other\"}`, and ended with code 3; "
             "its last lines on standard error:\nwhy",
         ),
         (
             f"echo '{OLDER}'; exit 5",
-            f"did not say `server.ready` on its first line, which was `{OLDER}`, and ended with code 5; "
+            f"did not say `server.ready` as munus does on its first line, which was `{OLDER}`, and ended with code 5; "
             "it wrote nothing on standard error",
         ),
         (
             "echo; kill -9 $$",
-            "did not say `server.ready` on its first line, which was blank, and was ended by signal 9; "
+            "did not say `server.ready` as munus does on its first line, which was blank, and was ended by signal 9; "
             "it wrote nothing on standard error",
         ),
         (
             f"printf 'x%.0s' $(seq 300); echo; {RUNS_ON}",
-            f"did not say `server.ready` on its first line, which was `{'x' * 200}`; it wrote nothing on standard error",
+            f"did not say `server.ready` as munus does on its first line, which was `{'x' * 200}`; it wrote nothing on standard error",
         ),
         (
             f"echo '{{\"event\":\"server.ready\",\"api\":\"http://127.0.0.1:9\",\"a2a\":9}}'; {RUNS_ON}",
@@ -585,6 +585,82 @@ def test_a_program_that_is_never_ready_is_said_and_leaves_nothing(
 
     assert str(refused.value) == f"`{program}` (from `program`) {how}"
     assert [runs(process) for process in begun] == [False, False]
+    assert list(made.iterdir()) == []
+
+
+#: What munus says once it is ready, its token among it, and what an error says in its place.
+SECRET = '{"event":"server.ready","api":"http://127.0.0.1:9","token":"SECRET"'
+UNSAID = "(a line that names `server.ready`, not repeated as it may hold the token)"
+
+
+@pytest.mark.parametrize(
+    ("says", "does", "how"),
+    [
+        (
+            f"echo '{SAYS}'",
+            f"printf '%s' '{SECRET},\"a2a\":'; {RUNS_ON}",
+            f"had not said `server.ready` after 5 seconds, having printed {UNSAID} on standard output; "
+            "it wrote nothing on standard error",
+        ),
+        (
+            f"echo '{SAYS}'",
+            f"echo 'note {SECRET}}}'; exit 3",
+            f"did not say `server.ready` as munus does on its first line, which was {UNSAID}, and ended with code 3; "
+            "it wrote nothing on standard error",
+        ),
+        (
+            f"echo '{SAYS}'",
+            f"echo before >&2; echo '{SECRET}}}' >&2; exit 3",
+            f"ended with code 3 before it was ready; its last lines on standard error:\nbefore\n{UNSAID}",
+        ),
+        (
+            f"echo '{SECRET}}}'",
+            "exit 1",
+            f"did not say a version of munus: run with `--version`, it ended with code 0, having printed {UNSAID}; "
+            f"{ONLY}",
+        ),
+    ],
+    ids=["half", "text before", "standard error", "version"],
+)
+def test_a_line_that_may_hold_the_token_is_not_repeated(
+    script: Callable[..., str], monkeypatch: pytest.MonkeyPatch, says: str, does: str, how: str
+) -> None:
+    """No error repeats a line that names `server.ready`, which may hold the server's token, however
+    the program came to say it.
+
+    Scenario: a program that says half of munus's ready line and runs on; the line with text before
+    it; the line on standard error; or the line for `--version`.
+
+    Expected behavior:
+    - `serve` raises `RuntimeError`, its words asserted whole, with no token in them.
+    """
+    monkeypatch.setattr("munus_client.serve.READY", 5.0)
+    program = script(says, does)
+
+    with pytest.raises(RuntimeError) as refused:
+        serve(program)
+
+    assert "SECRET" not in str(refused.value)
+    assert str(refused.value) == f"`{program}` (from `program`) {how}"
+
+
+def test_a_program_that_removed_its_folder_is_still_said(script: Callable[..., str], made: Path) -> None:
+    """A program that is not ready is said in full where it removed the folder it ran in.
+
+    Scenario: a program that removes its folder, says another line, writes why and fails with 3.
+
+    Expected behavior:
+    - `serve` raises `RuntimeError`, its words asserted whole: the first line, the code, and why.
+    """
+    program = script(f"echo '{SAYS}'", 'rmdir "$PWD"; echo gone; echo why >&2; exit 3')
+
+    with pytest.raises(RuntimeError) as refused:
+        serve(program)
+
+    assert str(refused.value) == (
+        f"`{program}` (from `program`) did not say `server.ready` as munus does on its first line, which was `gone`, and ended with "
+        "code 3; its last lines on standard error:\nwhy"
+    )
     assert list(made.iterdir()) == []
 
 
@@ -890,7 +966,7 @@ def test_a_process_that_left_the_group_and_holds_the_output_is_said(
         os.kill(int(Path(program + ".left").read_text()), signal.SIGKILL)
 
     refusal = (
-        f"`{program}` (from `program`) did not say `server.ready` on its first line, which was `no`, and ended with "
+        f"`{program}` (from `program`) did not say `server.ready` as munus does on its first line, which was `no`, and ended with "
         "code 1; it wrote nothing on standard error\n"
     )
     assert str(refused.value) == ("" if ready else refusal) + (
@@ -992,6 +1068,50 @@ def test_a_forked_process_ends_nothing_of_its_parent_s(munus: Path, tmp_path: Pa
     assert second == "7 200 1"
     assert not answers(first.split()[0])
     assert list(made.iterdir()) == []
+
+
+def test_a_stop_takes_a_folder_that_is_gone_as_removed(munus: Path, made: Path) -> None:
+    """A stop whose folder was removed before it ends the server and raises nothing.
+
+    Scenario: a server whose folder the test removes, stopped twice; then one in a `with` block that
+    removes it and passes.
+
+    Expected behavior:
+    - neither stop raises, nor does the block's end;
+    - after each, nothing answers.
+    """
+    served = serve(munus)
+    shutil.rmtree(made)
+    served.stop()
+    served.stop()
+    made.mkdir()
+    with serve(munus) as within:
+        shutil.rmtree(made)
+
+    assert not answers(served.api)
+    assert not answers(within.api)
+
+
+def test_a_folder_that_a_stop_cannot_remove_is_said(munus: Path, made: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A folder that is still there after a stop is never passed over in silence.
+
+    Scenario: a server stopped where the system says, as its folder is removed, that a file in it is
+    not there, and leaves the folder.
+
+    Expected behavior:
+    - the stop raises `FileNotFoundError`, and nothing answers.
+    """
+    served = serve(munus)
+
+    def left(folder: str) -> None:
+        raise FileNotFoundError(folder)
+
+    with monkeypatch.context() as system:
+        system.setattr(shutil, "rmtree", left)
+        with pytest.raises(FileNotFoundError):
+            served.stop()
+
+    assert not answers(served.api)
 
 
 def test_a_launcher_ends_with_the_munus_it_runs(munus: Path, tmp_path: Path) -> None:

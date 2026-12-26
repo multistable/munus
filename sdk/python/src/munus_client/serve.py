@@ -130,7 +130,7 @@ class Served:
         """What the server says on its first line, `server.ready`. For a program that says no such
         line, raises `RuntimeError` once it has ended, by itself or stopped, and has nothing more to
         say: how it ended where it did so by itself, what its first line was, and the last lines of
-        its standard error, `notes`. A line that may hold the server's token is not repeated."""
+        its standard error, `notes`."""
         spoke = output.spoke(READY)
         ready = _object(output.line)
         named = ready.get("event") == "server.ready"
@@ -144,21 +144,20 @@ class Served:
         except RuntimeError as error:
             left = f"\n{error}"
         ended = _ending(process.returncode) if alone else ""
-        line = _line(output.line.decode(errors="replace"))
+        line = _quoted(output.line)
         if named:
             how = f"said `server.ready` and gave no text for {' and '.join(lacks)}"
         elif not spoke:
             how = f"had not said `server.ready` after {READY:.0f} seconds"
-            if _object(output.line).get("event") != "server.ready":
-                how += f", having printed {f'`{line}`' if line else 'nothing'} on standard output"
+            how += f", having printed {line or 'nothing'} on standard output"
         elif output.line:
-            how = f"did not say `server.ready` on its first line, which was {f'`{line}`' if line else 'blank'}"
+            how = f"did not say `server.ready` as munus does on its first line, which was {line or 'blank'}"
         elif alone:
             how, ended = f"{ended} before it was ready", ""
         else:
             how = "closed its standard output before it was ready"
         notes.seek(0)
-        last = notes.read().decode(errors="replace").splitlines()[-5:]
+        last = [_told(line) for line in notes.read().decode(errors="replace").splitlines()[-5:]]
         said = "\n".join(["its last lines on standard error:", *last]) if last else "it wrote nothing on standard error"
         raise RuntimeError(f"{program} {how}{f', and {ended}' if ended else ''}; {said}{left}")
 
@@ -238,7 +237,11 @@ class Served:
         self._process = None
         folder, self._folder = self._folder, None
         if folder is not None:
-            shutil.rmtree(folder)
+            try:
+                shutil.rmtree(folder)
+            except FileNotFoundError:
+                if os.path.lexists(folder):
+                    raise
         if not silent:
             raise RuntimeError(
                 f"`{self._path}` was stopped, and {DIES:.0f} seconds later a process still holds its output: `serve` ends "
@@ -279,7 +282,7 @@ def _checked(program: str | os.PathLike[str] | None) -> tuple[str, str]:
     if said is None:
         raise RuntimeError(f"`{path}` ({named}) did not say a version of munus: run with `--version`, it {how}; {only}")
     if said != own:
-        raise RuntimeError(f"`{path}` ({named}) is munus {_line(said)} and this client is {PROJECT} {version}: {only}")
+        raise RuntimeError(f"`{path}` ({named}) is munus {_line(said)[:200]} and this client is {PROJECT} {version}: {only}")
     return path, named
 
 
@@ -328,10 +331,10 @@ def _version(path: str) -> tuple[str | None, str]:
         printed.seek(0)
         notes.seek(0)
         out = printed.read()
-        line = _line((out.strip() or notes.read()).decode(errors="replace"))
+        line = _quoted(out.strip() or notes.read())
     result = _object(out).get("result")
     said = result.get("version") if isinstance(result, dict) else None
-    how = f"{_ending(process.returncode)}, having printed {f'`{line}`' if line else 'nothing'}"
+    how = f"{_ending(process.returncode)}, having printed {line or 'nothing'}"
     return said if isinstance(said, str) and process.returncode == 0 else None, how
 
 
@@ -460,5 +463,20 @@ def _ending(code: int) -> str:
 
 
 def _line(text: str) -> str:
-    """The first line of `text` that is not blank, cut to 200 characters."""
-    return next((line.strip()[:200] for line in text.splitlines() if line.strip()), "")
+    """The first line of `text` that is not blank."""
+    return next((line.strip() for line in text.splitlines() if line.strip()), "")
+
+
+def _quoted(printed: bytes) -> str:
+    """The first line of `printed` that is not blank, as an error tells it, cut to 200 characters."""
+    line = _line(printed.decode(errors="replace"))
+    told = _told(line)
+    return f"`{line[:200]}`" if line and told == line else told
+
+
+def _told(line: str) -> str:
+    """`line` as an error tells it: itself, or, where it names `server.ready`, that it is one that
+    does, as it may hold the server's token."""
+    if "server.ready" in line:
+        return "(a line that names `server.ready`, not repeated as it may hold the token)"
+    return line
