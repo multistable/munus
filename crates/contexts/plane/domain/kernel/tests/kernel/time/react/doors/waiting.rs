@@ -26,7 +26,7 @@ use crate::send::wakes::registration;
 use crate::talk::{declaration, name, principal, seat};
 
 /// The id of the `n`th task opened.
-fn numbered(n: u32) -> Id {
+pub fn numbered(n: u32) -> Id {
     Id(format!("task-{n}"))
 }
 
@@ -75,7 +75,7 @@ fn nexts(world: &World) -> Vec<Option<Time>> {
 }
 
 /// `who`'s registration of `at`.
-fn registered(world: &World, who: &str, at: &Seat) -> Id {
+pub fn registered(world: &World, who: &str, at: &Seat) -> Id {
     let holder = Holder::Principal(principal(who));
     (world.state.facts.values())
         .filter_map(as_hold)

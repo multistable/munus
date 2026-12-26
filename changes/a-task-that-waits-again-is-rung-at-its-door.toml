@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "munus-kernel", "munus-machine", "kit"]
+text = "A task that comes back to wait at its seat is rung at its door whether or not that door had handed it before: one a runtime took from its backlog before it opened its door, or took before its bell came, and then gave back; one whose question, left open across a new registration, its sender replies to; and one no door had handed that `munus redrive` sends again. Until now such a task waited for the next task at its seat, the door's next opening or its deadline. And where no door serves the seat any more, a task that a door had rung and that comes back to wait there no longer makes the courier pass the space again at every call: it is due nothing until a door opens there. A task whose question is still open is rung only once its sender replies or the time to reply runs out, as before. Two vectors join the kit."

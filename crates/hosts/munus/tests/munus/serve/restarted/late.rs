@@ -73,7 +73,7 @@ fn a_server_stopped_with_bells_out_at_eight_doors_rings_them_all_again_once_star
 }
 
 /// Registers `who` at `agent/<who>` on `running`, and opens `door` there.
-fn opened(running: &Running, who: &str, door: &Door) {
+pub(super) fn opened(running: &Running, who: &str, door: &Door) {
     let client = running.client(who);
     let receipt = client.act(&dev(), &registration(who)).unwrap();
     let opening = format!(
@@ -86,7 +86,7 @@ fn opened(running: &Running, who: &str, door: &Door) {
 }
 
 /// Ana's send to `agent/<who>` on `running`, and the task it opened.
-fn sent(running: &Running, who: &str) -> String {
+pub(super) fn sent(running: &Running, who: &str) -> String {
     let send = format!(
         r#"{{"id":"a-{who}","act":"send","as":{{"seat":"agent/ana"}},"declared":["agent/{who}"],"content":"status?"}}"#
     );
