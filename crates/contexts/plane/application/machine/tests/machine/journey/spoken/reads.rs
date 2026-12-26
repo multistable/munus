@@ -8,8 +8,9 @@ mod cards;
 pub(super) mod changes;
 mod doors;
 mod health;
-mod held;
+pub(super) mod held;
 mod metrics;
+pub(super) mod paged;
 mod sent;
 mod with_messages;
 

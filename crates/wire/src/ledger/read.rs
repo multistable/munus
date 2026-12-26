@@ -39,6 +39,12 @@ pub struct Read {
     pub capacity: Option<Capacity>,
     /// What it reads.
     pub of: Thing,
+    /// A read or a wait may give `first`, a whole number from 1 to 100. Its answer then holds at most that many items of each of these lists, each in the order it has today: `read head`'s `items`; `read seat`'s `waiting`, `held` and `sent`; a seat's wait's `waiting`; a message's wait's `seen`. One that gives no `first` is answered each list whole or, with `after`, all that `after` gives. Where the answer holds none of these lists, `first` changes nothing. A wait with `first` waits as without it, on each list whole, and cuts only what it gives. `sent` is a later version's: a seat seen has no such list in this one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first: Option<First>,
+    /// The `more` of an earlier answer to the same read. Each list gives the items that stand after that place now; a list that answer did not cut gives none. An item that has since joined a list at an earlier place is not given: read again with no `after` to see the whole list. A `more` marks a place, not a size: the read that gives it as `after` may give another `first`, or none. A wait on a message with `after` waits as without it, and gives its list from that place. A wait on a seat carries no `more`, so no `after` reads as one of its own. An `after` that does not read as a `more` of the same read is refused `malformed`, with `said` naming `after`. After a restore: a `more` holds no generation. It still marks a place, and the list gives what stands after it now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<Text>,
 }
 
 /// A read, as it travels: read here, then checked.
@@ -66,6 +72,22 @@ struct ReadLine {
     // jscpd:ignore-end
     /// What it reads.
     of: Thing,
+    /// A read or a wait may give `first`, a whole number from 1 to 100. Its answer then holds at most that many items of each of these lists, each in the order it has today: `read head`'s `items`; `read seat`'s `waiting`, `held` and `sent`; a seat's wait's `waiting`; a message's wait's `seen`. One that gives no `first` is answered each list whole or, with `after`, all that `after` gives. Where the answer holds none of these lists, `first` changes nothing. A wait with `first` waits as without it, on each list whole, and cuts only what it gives. `sent` is a later version's: a seat seen has no such list in this one.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "expect::present"
+    )]
+    #[schemars(with = "First")]
+    first: Option<Value>,
+    /// The `more` of an earlier answer to the same read. Each list gives the items that stand after that place now; a list that answer did not cut gives none. An item that has since joined a list at an earlier place is not given: read again with no `after` to see the whole list. A `more` marks a place, not a size: the read that gives it as `after` may give another `first`, or none. A wait on a message with `after` waits as without it, and gives its list from that place. A wait on a seat carries no `more`, so no `after` reads as one of its own. An `after` that does not read as a `more` of the same read is refused `malformed`, with `said` naming `after`. After a restore: a `more` holds no generation. It still marks a place, and the list gives what stands after it now.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "expect::present"
+    )]
+    #[schemars(with = "Text")]
+    after: Option<Value>,
 }
 
 expect::own_object!(Read, checked ReadLine, "a read, which is a JSON object");
@@ -84,10 +106,26 @@ impl TryFrom<ReadLine> for Read {
         let made_as = line
             .made_as
             .ok_or_else(|| format!("missing field `as`: a read is made as {FORMS}"))?;
+        let first = (line.first)
+            .map(|came| {
+                (came.as_u64().and_then(|first| u8::try_from(first).ok()))
+                    .and_then(First::new)
+                    .ok_or_else(|| format!("`first` is a whole number from 1 to 100, not {came}"))
+            })
+            .transpose()?;
+        let after = (line.after)
+            .map(|came| {
+                (came.as_str().and_then(|after| Text::new(after).ok())).ok_or_else(|| {
+                    format!("`after` is the `more` of an earlier answer, a text, not {came}")
+                })
+            })
+            .transpose()?;
         Ok(Self {
             made_as,
             capacity: line.capacity,
             of: line.of,
+            first,
+            after,
         })
     }
 }
@@ -110,7 +148,61 @@ impl Read {
             made_as,
             capacity: None,
             of,
+            first: None,
+            after: None,
         }
+    }
+
+    /// Returns the read, its answer to hold at most `first` items of each of its lists, from `after`, the `more` of an earlier answer to it.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{First, MadeAs, Read, Text, Thing};
+    ///
+    /// let read = Read::new(MadeAs::Owner, Thing::Head(Text::new("agent/bo")?)).paged(Some(First::MOST), None);
+    /// assert_eq!(serde_json::to_string(&read)?, r#"{"as":"owner","of":{"head":"agent/bo"},"first":100}"#);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn paged(mut self, first: Option<First>, after: Option<Text>) -> Self {
+        self.first = first;
+        self.after = after;
+        self
+    }
+}
+
+/// The most items of each list that a read asks its answer to hold: a whole number from 1 to 100.
+///
+/// # Examples
+///
+/// ```
+/// use munus_wire::First;
+///
+/// assert_eq!(First::new(7).map(First::get), Some(7));
+/// assert_eq!((First::new(0), First::new(101)), (None, None));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct First(#[schemars(range(min = 1, max = 100))] u8);
+
+impl First {
+    /// The most a read may ask for: 100.
+    pub const MOST: Self = Self(100);
+
+    /// Returns `most`, where it is from 1 to 100.
+    #[must_use]
+    pub const fn new(most: u8) -> Option<Self> {
+        if most >= 1 && most <= Self::MOST.0 {
+            Some(Self(most))
+        } else {
+            None
+        }
+    }
+
+    /// Returns the number.
+    #[must_use]
+    pub const fn get(self) -> u8 {
+        self.0
     }
 }
 

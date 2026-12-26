@@ -58,5 +58,30 @@
     "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"Task\":\"t1\"}}",
     "because": "What a read names is spelt as a member's name is, in lower case.",
     "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"seat\":\"agent/bo\"},\"first\":0}",
+    "because": "A page holds at least one item.",
+    "rust": "`first` is a whole number from 1 to 100, not 0"
+  },
+  {
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"seat\":\"agent/bo\"},\"first\":101}",
+    "because": "A page holds at most a hundred items of a list.",
+    "rust": "`first` is a whole number from 1 to 100, not 101"
+  },
+  {
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"seat\":\"agent/bo\"},\"first\":\"100\"}",
+    "because": "How many items a page holds is a JSON number, never a text.",
+    "rust": "`first` is a whole number from 1 to 100, not \"100\""
+  },
+  {
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"seat\":\"agent/bo\"},\"first\":null}",
+    "because": "A read's `first`, where it is present, is never null.",
+    "rust": "`first` is a whole number from 1 to 100, not null"
+  },
+  {
+    "example": "{\"as\":{\"seat\":\"agent/bo\"},\"of\":{\"seat\":\"agent/bo\"},\"after\":1}",
+    "because": "Where a page starts is a text, never a number.",
+    "rust": "`after` is the `more` of an earlier answer, a text, not 1"
   }
 ]

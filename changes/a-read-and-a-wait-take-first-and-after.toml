@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "munus-api-http"]
+text = "A read and a wait of `read.v1` may give `first`, from 1 to 100, and `after`, and what is seen of a head and of a seat, and the answer to a wait on a message, may carry `more`: a page of a long list, for a reader that asks for one. One that gives no `first` is answered as before."

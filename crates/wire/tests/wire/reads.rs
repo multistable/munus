@@ -6,6 +6,7 @@ mod doors;
 mod gated;
 mod health;
 mod messages;
+mod paged;
 mod signalled;
 
 use munus_wire::{
@@ -157,14 +158,14 @@ fn every_valid_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// task, of a seat's head, of a seat, of a message, of a set in a capacity
 /// named, of a seat made as the scope's owner, of a budget, a thing this
 /// version does not know, of a hold, of an address's card, of a gated act by
-/// its id, and of a registration's door by its id; each but the owner's made
-/// as a seat (§5, §8.3, §8.4, §12, §13).
+/// its id, of a registration's door by its id, and of a page of a seat; each but
+/// the owner's made as a seat (§5, §8.3, §8.4, §12, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the things read are, in order, a task, a head, a seat, a message, a set,
-///   a seat, the key `budget`, kept with its value, a hold, a card, a gated act
-///   and a door;
+///   a seat, the key `budget`, kept with its value, a hold, a card, a gated act,
+///   a door and a seat;
 /// - one read names a seat as its capacity, and the others none;
 /// - the sixth read is made as the owner, and each other as a seat.
 #[test]
@@ -190,7 +191,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
         things,
         [
             "task", "head", "seat", "message", "set", "seat", "budget", "hold", "card", "gated",
-            "door"
+            "door", "seat"
         ]
     );
     let capacities: Vec<bool> = reads
@@ -200,7 +201,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
     assert_eq!(
         capacities,
         [
-            false, false, false, false, true, false, false, false, false, false, false
+            false, false, false, false, true, false, false, false, false, false, false, false
         ]
     );
     let owners: Vec<bool> = reads
@@ -210,7 +211,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
     assert_eq!(
         owners,
         [
-            false, false, false, false, false, true, false, false, false, false, false
+            false, false, false, false, false, true, false, false, false, false, false, false
         ]
     );
 }
@@ -228,14 +229,15 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// seat took on, and one a question stops; a set, a thing seen this version does not know; a
 /// card that says all it may and one that says nothing; and three gated acts, a plan that waits,
 /// one whose state this version does not know, and a plan that ended at its pass; and two doors,
-/// one unreached with a hand outstanding and tasks waiting behind it, and one present with none
+/// one unreached with a hand outstanding and tasks waiting behind it, and one present with none;
+/// and a page of a seat and one of a head, each cut
 /// (§3.3, §4.5, §4.6, §5, §8.3, §8.4, §12, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - what is seen is, in order, four tasks, a seat, two heads, a hold, nothing, four
-///   messages, three tasks, the key `set`, kept with its value, two cards, three gated acts and
-///   two doors;
+///   messages, three tasks, the key `set`, kept with its value, two cards, three gated acts,
+///   two doors, a seat and a head;
 /// - the tasks' positions are `waiting`, `closed`, `closed`, the text
 ///   `a_later_position`, `closed`, `working` and `input_required`; their endings none, `completed`,
 ///   `expired`, the text `a_later_ending`, `completed`, none and none; their details none,
@@ -243,7 +245,7 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// - the seat's unattended tasks read 18446744073709551615, the tasks that wait for a holder are
 ///   `t1` and `t2`, and the one its reader's registration holds is `t3`;
 /// - the first head's words are `task`, `ending` and the text `a_later_word`,
-///   and the second head is empty;
+///   the second head is empty, and the third holds a `task`;
 /// - the hold is of `review/cases` and every seat under it, live, at incarnation 1.
 #[test]
 fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there() {
@@ -254,7 +256,7 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         [
             "task", "task", "task", "task", "seat", "head", "head", "hold", "nothing", "message",
             "message", "message", "message", "task", "task", "task", "set", "card", "card",
-            "gated", "gated", "gated", "door", "door"
+            "gated", "gated", "gated", "door", "door", "seat", "head"
         ]
     );
     let tasks: Vec<_> = seen
@@ -315,10 +317,8 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
             Some(head.items.iter().map(|item| spelt(&item.word)).collect())
         })
         .collect();
-    assert_eq!(
-        heads,
-        [vec!["task", "ending", "a_later_word"], Vec::<&str>::new()]
-    );
+    let first = vec!["task", "ending", "a_later_word"];
+    assert_eq!(heads, [first, vec![], vec!["task"]]);
     assert!(seen.iter().any(|seen| matches!(seen, Seen::Hold(hold)
         if hold.seat.as_str() == "review/cases" && hold.prefix && hold.live
             && hold.incarnation.get() == 1)));
@@ -331,17 +331,19 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
 /// with nothing seen; a message whose two copies ended, in the order its send
 /// opened them; a message that opened nothing its waiter sees; a set, a thing
 /// seen this version does not know; a task that asks; an answer this version
-/// does not know; and a message's two copies not ended, each by its id
+/// does not know; a message's two copies not ended, each by its id; and a page of
+/// a message's tasks, which was cut
 /// (§1.3, §4.1, §4.3, §4.7).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the answers are, in order, `ended`, `not_ended`, `nothing`, `ended`,
-///   `ended`, `ended`, `asked`, the text `a_later_answer` and `not_ended`, each
-///   named as it came;
-/// - they see, in order, 1, 1, 0, 2, 0, 1, 1, 1 and 2 things;
+///   `ended`, `ended`, `asked`, the text `a_later_answer`, `not_ended` and
+///   `not_ended`, each named as it came;
+/// - they see, in order, 1, 1, 0, 2, 0, 1, 1, 1, 2 and 1 things;
 /// - the set seen is kept under its key, `set`;
-/// - the last names its tasks `task-1` and `task-2`, and no other line names an id.
+/// - the last but one names its tasks `task-1` and `task-2`, the last `task-1`, and
+///   no other line names an id.
 #[test]
 fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_there() {
     let answers: Vec<Waited> = written_back(WAITED_VALID).unwrap();
@@ -357,6 +359,7 @@ fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_t
             "ended",
             "asked",
             "a_later_answer",
+            "not_ended",
             "not_ended"
         ]
     );
@@ -364,7 +367,7 @@ fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_t
     assert!(matches!(&answers[6], Waited::Asked(..)));
     assert!(matches!(&answers[7], Waited::Unknown(..)));
     let counts: Vec<usize> = answers.iter().map(|answer| answer.seen().len()).collect();
-    assert_eq!(counts, [1, 1, 0, 2, 0, 1, 1, 1, 2]);
+    assert_eq!(counts, [1, 1, 0, 2, 0, 1, 1, 1, 2, 1]);
     assert_eq!(seen_key(&answers[5].seen()[0]), "set");
     let ids: Vec<Vec<&str>> = (answers.iter())
         .map(|answer| {
@@ -380,6 +383,7 @@ fn every_valid_answer_of_a_wait_is_written_back_byte_for_byte_and_each_form_is_t
         .collect();
     let mut by_id = vec![Vec::new(); 8];
     by_id.push(vec!["task-1", "task-2"]);
+    by_id.push(vec!["task-1"]);
     assert_eq!(ids, by_id);
 }
 
@@ -420,11 +424,11 @@ fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 26, 12, 23 and 8.
+///   are its `rust`, as many for each shape as it holds: 26, 17, 23 and 8.
 #[test]
 fn every_invalid_value_of_the_read_side_is_refused_for_its_reason() {
     assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(26));
-    assert_eq!(refused::<Read>(READ_INVALID), Ok(12));
+    assert_eq!(refused::<Read>(READ_INVALID), Ok(17));
     assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(23));
     assert_eq!(refused::<Waited>(WAITED_INVALID), Ok(8));
 }

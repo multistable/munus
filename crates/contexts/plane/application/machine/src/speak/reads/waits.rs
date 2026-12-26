@@ -8,15 +8,16 @@ use kernel::shape::parties::Principal;
 use store::{Anchor, Beside, Ledger};
 use wire::{Refusal, Seen, Text, Thing, Waited};
 
+use super::page::{self, Call, List, Page};
 use super::{Reading, named, seated};
 use crate::machine::{Failed, Machine};
 use crate::speak::message::text;
 use crate::wait;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Returns what each of `sights`, which `acting` reads by a wait on `of`, is in the wire's
-    /// words, each a task: by its id too where `of` is a message, whose tasks its reader did not
-    /// name (§1.3).
+    /// Returns what each of `sights` that `page` holds, which `acting` reads by a wait on `of`, is in
+    /// the wire's words, each a task: by its id too where `of` is a message, whose tasks its reader
+    /// did not name (§1.3), and which alone the page cuts.
     ///
     /// # Errors
     ///
@@ -24,11 +25,22 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     async fn each(
         &self,
         acting: &Principal,
-        sights: &[Shown],
-        of: &Thing,
+        sights: Vec<Shown>,
+        (of, page): (&Thing, &mut Page),
     ) -> Result<Vec<Seen>, Failed> {
+        let sights = if let Thing::Message(_) = of {
+            let placed = sights.into_iter().map(|one| {
+                let Shown::Task { task, .. } = &one else {
+                    return Err(Failed::Fault(format!("a message opened {one:?}")));
+                };
+                Ok((page::count(kernel::saying::task::id(task))?, one))
+            });
+            page.cut(List::Tasks, placed.collect::<Result<_, _>>()?)
+        } else {
+            sights
+        };
         let mut each = Vec::with_capacity(sights.len());
-        for one in sights {
+        for one in &sights {
             let mut seen = (self.worded(acting, one, None).await?).ok_or_else(|| {
                 Failed::Fault("a wait saw nothing among what it names".to_owned())
             })?;
@@ -65,7 +77,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, for a wait in a capacity, on a set or a thing this version does not
-    /// know; a refusal worded `malformed`, for a seat not written `<role>/<key>`; and whatever
+    /// know; a refusal worded `malformed`, for a seat not written `<role>/<key>` and an `after` that
+    /// is no `more` of the same wait, as each is for a wait on a seat; and whatever
     /// [`Machine::wait`] and [`Machine::wait_as_owner`] fail with.
     pub async fn waited_until(
         &self,
@@ -73,6 +86,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         read: &wire::Read,
         (seconds, until): (Option<u64>, wire::Until),
     ) -> Result<Awaited, Failed> {
+        let mut page = Page::of(Call::Wait, read)?;
         let until = if until == wire::Until::Asked {
             wait::Until::Asked
         } else {
@@ -86,20 +100,26 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
         let (acting, reading, seat) = seated(&self.setting.space, principal, read, of)?;
         if let Some(seat) = seat {
-            return self.seat_waited(&acting, (&reading, &seat), seconds).await;
+            let gives = (seconds, page.first());
+            return self.seat_waited(&acting, (&reading, &seat), gives).await;
         }
         let made = match reading {
             Reading::Seat(read) => wait::Waiter::Seat(read),
             Reading::Owner(read) => wait::Waiter::Owner(read),
         };
         let waited = (self.wait_by(&acting, &made, (seconds.map(Time), until))).await?;
-        Ok(Awaited::Answered(match waited {
-            wait::Waited::Ended(seen) => Waited::Ended(self.each(&acting, &seen, &read.of).await?),
-            wait::Waited::Asked(seen) => Waited::Asked(self.each(&acting, &seen, &read.of).await?),
+        let asked = (&read.of, &mut page);
+        let answer = match waited {
+            wait::Waited::Ended(seen) => Waited::Ended(self.each(&acting, seen, asked).await?),
+            wait::Waited::Asked(seen) => Waited::Asked(self.each(&acting, seen, asked).await?),
             wait::Waited::NotEnded(seen) => {
-                Waited::NotEnded(self.each(&acting, &seen, &read.of).await?)
+                Waited::NotEnded(self.each(&acting, seen, asked).await?)
             }
             wait::Waited::Nothing => Waited::Nothing,
+        };
+        Ok(Awaited::Answered(match page.more()? {
+            Some(more) => Waited::Paged(Box::new(answer), more),
+            None => answer,
         }))
     }
 }

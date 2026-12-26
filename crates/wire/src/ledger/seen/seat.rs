@@ -33,12 +33,16 @@ pub struct SeatSeen {
     pub unattended: Natural,
     /// How many of its tasks wait at a cap.
     pub gated: Natural,
-    /// Its open tasks that the plane has, waiting for a holder to take them, by their ids: in the order of the seat's head where a read of the seat names them, and in the order of their ids where a wait on the seat does, which reads no head. What a runtime takes before it pulls new work (§4.5, §4.6).
+    /// Its open tasks that the plane has, waiting for a holder to take them, by their ids: in the order of the seat's head where a read of the seat names them, and in the order of their ids where a wait on the seat does, which reads no head; all of them, or the page of them that `first` and `after` ask for. Where `first` cuts the `waiting` of a wait on a seat, it holds the tasks that were opened first, in the order of their ids. What a runtime takes before it pulls new work (§4.5, §4.6).
     #[serde(default)]
     pub waiting: Vec<Text>,
-    /// Its open tasks in the custody of the registration the read is made as, by their ids, in the order of the seat's head: what a runtime that starts again holds still, whichever of its sessions took each, or its door, and pulls to be shown (§3.3, §4.4). A task taken while the seat is read may be in `waiting` too: whoever takes each task `waiting` passes over one it holds already, which a take answers as not built. None for a reader that does not attend the seat, and none where a wait on the seat names what waits, which reads no task held.
+    /// Its open tasks in the custody of the registration the read is made as, by their ids, in the order of the seat's head, or the page of them that the read's `first` and `after` ask for: what a runtime that starts again holds still, whichever of its sessions took each, or its door, and pulls to be shown (§3.3, §4.4). A task taken while the seat is read may be in `waiting` too: whoever takes each task `waiting` passes over one it holds already, which a take answers as not built. None for a reader that does not attend the seat, and none where a wait on the seat names what waits, which reads no task held.
     #[serde(default)]
     pub held: Vec<Text>,
+    /// Where `first` cut a list of this answer, an opaque text that marks where each list it cut stopped: read again with it as `after` for the items after it. Left out where no list was cut, and in a wait on a seat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub more: Option<Text>,
 }
 
 /// How a seat seen's fields are read.
@@ -55,6 +59,9 @@ struct SeatSeenFields {
     /// The ids of its tasks that the reader's registration holds, from a list; none where it is not given.
     #[serde(default, deserialize_with = "expect::list")]
     held: Vec<Text>,
+    /// Where each list that was cut stopped.
+    #[serde(default, deserialize_with = "expect::present")]
+    more: Option<Text>,
 }
 
 expect::own_object!(SeatSeen, fields SeatSeenFields, "a seat seen, which is a JSON object");
@@ -76,6 +83,7 @@ impl SeatSeen {
             gated,
             waiting: Vec::new(),
             held: Vec::new(),
+            more: None,
         }
     }
 

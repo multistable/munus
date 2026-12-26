@@ -31,6 +31,7 @@
 mod changes;
 mod health;
 mod metrics;
+mod page;
 mod seat;
 mod sent;
 mod task;
@@ -60,6 +61,7 @@ use super::message::{Viewed, message_seen};
 use super::planned;
 use crate::machine::{Failed, Machine};
 use crate::project::Told;
+use page::{Call, List, Page};
 use seat::Order;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -71,13 +73,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// A [`Failed`]: not built, for a read in a capacity, of a set or a thing this version does not
-    /// know; a refusal worded `malformed`, for a seat not written `<role>/<key>`; and whatever
-    /// [`Machine::read`] and [`Machine::read_as_owner`] fail with.
+    /// know; a refusal worded `malformed`, for a seat not written `<role>/<key>` and an `after` that
+    /// is no `more` of the same read; and whatever [`Machine::read`] and [`Machine::read_as_owner`] fail with.
     pub async fn viewed(
         &self,
         principal: &Text,
         read: &wire::Read,
     ) -> Result<Option<Seen>, Failed> {
+        let mut page = Page::of(Call::Read, read)?;
         if let Thing::Card(seat) = &read.of {
             uncapacitated(read)?;
             return Ok(self.carded(seat).await?.map(Seen::Card));
@@ -93,7 +96,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
         let (acting, reading, seat) = seated(&self.setting.space, principal, read, of)?;
         if let Some(seat) = seat {
-            let now = self.seat_now(&acting, &reading, &seat, Order::Head).await?;
+            let order = Order::Head(&mut page);
+            let now = self.seat_now(&acting, &reading, &seat, order).await?;
             return Ok(now.map(Seen::Seat));
         }
         if let (Thing::Door(_), Reading::Seat(read)) = (&read.of, &reading) {
@@ -103,7 +107,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => Ok(None),
             shown => {
                 let (shown, told) = shown?;
-                self.worded(&acting, &shown, told.as_ref()).await
+                let mut seen = self.worded(&acting, &shown, told.as_ref()).await?;
+                if let Some(Seen::Head(head)) = &mut seen {
+                    let items = std::mem::take(&mut head.items);
+                    head.items = page.cut(List::Items, (0..).zip(items).collect());
+                    head.more = page.more()?;
+                }
+                Ok(seen)
             }
         }
     }

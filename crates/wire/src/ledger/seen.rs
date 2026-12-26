@@ -130,8 +130,12 @@ crate::open::keyed_sum!(
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct HeadSeen {
-    /// Each thing served, in the order served.
+    /// Each thing served, in the order served, or the page of them that the read's `first` and `after` ask for.
     pub items: Vec<Served>,
+    /// Where `first` cut a list of this answer, an opaque text that marks where each list it cut stopped: read again with it as `after` for the items after it. Left out where no list was cut, and in a wait on a seat.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Text")]
+    pub more: Option<Text>,
 }
 
 /// How a head seen's fields are read.
@@ -141,6 +145,9 @@ struct HeadSeenFields {
     /// Each thing served, from a list.
     #[serde(deserialize_with = "expect::list")]
     items: Vec<Served>,
+    /// Where each list that was cut stopped.
+    #[serde(default, deserialize_with = "expect::present")]
+    more: Option<Text>,
 }
 
 expect::own_object!(HeadSeen, fields HeadSeenFields, "a head seen, which is a JSON object");
@@ -155,7 +162,7 @@ impl HeadSeen {
     /// ```
     #[must_use]
     pub const fn new(items: Vec<Served>) -> Self {
-        Self { items }
+        Self { items, more: None }
     }
 }
 

@@ -19,7 +19,7 @@ use crate::space::{World, agent, answered, declare_for, lines, register, send, t
 
 /// Returns the space of `name`, whose owner lets two hold a seat of `agent`, where bo and ana each
 /// hold theirs, and ana sent bo `count` tasks, `task-1` the first.
-fn sent(name: &str, count: usize) -> World {
+pub(in crate::journey::spoken) fn sent(name: &str, count: usize) -> World {
     let mut world = World::new(name, lines());
     let mut declared = declare_for(None);
     if let Stated::Rule(Rule::Role { declaration, .. }) = &mut declared {
