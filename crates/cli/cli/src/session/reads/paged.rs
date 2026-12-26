@@ -18,7 +18,7 @@ pub(super) const AFTER: &str = "after";
 /// Returns the schema of `--after` on a line that prints `what`.
 pub(super) fn schema(what: &str) -> Value {
     json!({
-        "description": format!("The `more` of an earlier answer to the same line: prints the items after it, {what}. Any other text is refused `malformed`."),
+        "description": format!("The `more` of an earlier answer to the same line: prints the items after it, {what}. A text that does not read as one is refused `malformed`."),
         "type": "string",
         "minLength": 1,
         "maxLength": ARGUMENT

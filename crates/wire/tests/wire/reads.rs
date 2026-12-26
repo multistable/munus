@@ -242,10 +242,10 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 ///   `a_later_position`, `closed`, `working` and `input_required`; their endings none, `completed`,
 ///   `expired`, the text `a_later_ending`, `completed`, none and none; their details none,
 ///   `attention`, none, the text `a_later_detail`, `answer`, none and none; and only the first is unattended;
-/// - the seat's unattended tasks read 18446744073709551615, the tasks that wait for a holder are
-///   `t1` and `t2`, and the one its reader's registration holds is `t3`;
-/// - the first head's words are `task`, `ending` and the text `a_later_word`,
-///   the second head is empty, and the third holds a `task`;
+/// - of one of the two seats, the unattended tasks read 18446744073709551615, the tasks that wait
+///   for a holder are `t1` and `t2`, and the one its reader's registration holds is `t3`;
+/// - of the three heads, the first's words are `task`, `ending` and the text `a_later_word`,
+///   the second is empty, and the third's one word is `task`;
 /// - the hold is of `review/cases` and every seat under it, live, at incarnation 1.
 #[test]
 fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there() {

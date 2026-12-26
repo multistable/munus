@@ -291,12 +291,12 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Runs `wait`: the wait on the task its id names, or, where the session sees no task of that id,
-/// on the message of that id, whose tasks it then waits on, printed with their counts
-/// , and at once where the line gives `--after`, which only a wait on a message
-/// carries the `more` of; then, where an answer ended the task it
-/// saw, the read of that message, a call of its own as `munus read message` makes it. An id that
-/// names neither is refused `nothing_to_wait_on`, never answered as a wait on nothing, since a
-/// send's own id, which names its act, is the one most often given.
+/// on the message of that id, whose tasks it then waits on, printed with their counts. Where the
+/// line gives `--after`, the task of that id is not tried first, since a wait on a task carries no
+/// `more`. Then, where an answer ended the task it saw, the read of that message, a call of its own
+/// as `munus read message` makes it. An id that names neither is refused `nothing_to_wait_on`,
+/// never answered as a wait on nothing, since a send's own id, which names its act, is the one most
+/// often given.
 fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
     let world = tree.world();
     let came = answered(world, &args, |world, session, args, call| {

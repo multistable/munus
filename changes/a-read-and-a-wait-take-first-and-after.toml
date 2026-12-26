@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 kind = "added"
 breaks = false
-surfaces = ["munus-wire", "munus-api-http"]
-text = "A read and a wait of `read.v1` may give `first`, from 1 to 100, and `after`, and what is seen of a head and of a seat, and the answer to a wait on a message, may carry `more`: a page of a long list, for a reader that asks for one. One that gives no `first` is answered as before."
+surfaces = ["munus-wire", "read.v1", "seen.v1", "waited.v1", "registry.v1", "munus-api-http", "munus-client (Python)", "munus-client (TypeScript)", "specification"]
+text = "A read and a wait of `read.v1` may give `first`, from 1 to 100, and `after`: a page of a long list, for a reader that asks for one. Where `first` cut a list, the answer carries `more`, which the next read gives as `after`. `HeadSeen` and `SeatSeen` of `seen.v1` gain it. `waited.v1` gains it for a message's wait. A seat's wait carries none. A read or a wait that gives neither is given each list whole, as before. The words of one refusal change: a wait on a seat that gives `until` is told that it takes `seconds` and no `until`."
