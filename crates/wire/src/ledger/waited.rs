@@ -10,7 +10,7 @@ use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
 
-use crate::{Open, Seen, Unknown, expect};
+use crate::{Open, Seen, Text, Unknown, expect};
 
 /// What a wait answers, once what it names has ended, asked where it waits for that too, a task waits at the seat it names, the task it names changed where it waits for that, or its deadline has passed (§1.3): `ended`, `asked`, `waiting`, `changed`, `not_ended` or `nothing`, with what the waiter sees.
 ///
@@ -24,9 +24,12 @@ use crate::{Open, Seen, Unknown, expect};
 /// for a holder. What is seen is the task
 /// itself, or the seat; for a message, each task it
 /// opened that the waiter sees, in the order its send opened them, since a
-/// message has no ending of its own (§4.1, §4.7). What is seen of a set is
+/// message has no ending of its own (§4.1, §4.7), or the page of them that
+/// its `first` and `after` ask for, with the `more` it is read on from where
+/// `first` cut it ([`Waited::Paged`]). What is seen of a set is
 /// a later version's: [`Seen`] has no word for it here. On the wire it is
-/// an object of two keys: `waited`, the answer's name, and `seen`. A waiter
+/// an object of two keys, `waited`, the answer's name, and `seen`, and of a
+/// third, `more`, for a page that was cut. A waiter
 /// that sees nothing of what it names, as for an id that names nothing, sees
 /// an empty list. A later version may add an answer: this one keeps one it
 /// does not know, as an [`Unknown<Waited>`], with what it saw.
@@ -66,6 +69,8 @@ pub enum Waited {
     NotEnded(Vec<Seen>),
     /// The waiter sees nothing of it: no fact has the id, or the waiter may see none; one answer for both.
     Nothing,
+    /// An answer to a wait on a message whose `seen` its `first` cut, and its `more`, which marks where: [`Waited::name`] and [`Waited::seen`] are that answer's. Only a wait that gives `first` is answered so.
+    Paged(Box<Self>, Text),
     /// An answer that this version does not know, by its name, with what it saw.
     Unknown(Unknown<Self>, Vec<Seen>),
 }
@@ -87,6 +92,7 @@ impl Waited {
             Self::Changed(_) => "changed",
             Self::NotEnded(_) => "not_ended",
             Self::Nothing => "nothing",
+            Self::Paged(answer, _) => answer.name(),
             Self::Unknown(name, _) => name.as_str(),
         }
     }
@@ -107,7 +113,30 @@ impl Waited {
             | Self::Changed(seen)
             | Self::NotEnded(seen)
             | Self::Unknown(_, seen) => seen,
+            Self::Paged(answer, _) => answer.seen(),
             Self::Nothing => &[],
+        }
+    }
+
+    /// Returns the `more` of a page that was cut; none of any other answer.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Text, Waited};
+    ///
+    /// let page = r#"{"waited":"ended","seen":[],"more":"m1"}"#;
+    /// let waited: Waited = serde_json::from_str(page)?;
+    /// assert_eq!((waited.name(), waited.more().map(Text::as_str)), ("ended", Some("m1")));
+    /// assert_eq!(serde_json::to_string(&waited)?, page);
+    /// # Ok::<(), serde_json::Error>(())
+    /// ```
+    #[must_use]
+    pub const fn more(&self) -> Option<&Text> {
+        if let Self::Paged(_, more) = self {
+            Some(more)
+        } else {
+            None
         }
     }
 }
@@ -188,9 +217,17 @@ crate::open::read_open!(WaitedName);
 struct WaitedLine {
     /// The answer: `ended`, `asked`, `waiting`, `changed`, `not_ended`, or `nothing`, where the waiter sees nothing of what it names.
     waited: Open<WaitedName>,
-    /// What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them; the seat; nothing, for `nothing`.
+    /// What the waiter sees, in order: the task; for a message, each task it opened that the waiter sees, in the order its send opened them, or the page of them that the wait's `first` and `after` ask for; the seat; nothing, for `nothing`.
     #[serde(deserialize_with = "expect::list")]
     seen: Vec<Seen>,
+    /// Where `first` cut a list of this answer, an opaque text that marks where each list it cut stopped: read again with it as `after` for the items after it. Left out where no list was cut, and in a wait on a seat.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "expect::present"
+    )]
+    #[schemars(with = "Text")]
+    more: Option<Text>,
 }
 
 expect::own_object!(Waited, checked WaitedLine, "a wait's answer, which is a JSON object");
@@ -199,7 +236,7 @@ impl TryFrom<WaitedLine> for Waited {
     type Error = String;
 
     fn try_from(line: WaitedLine) -> Result<Self, String> {
-        match line.waited {
+        let answer = match line.waited {
             Open::Known(WaitedName::Ended) => Ok(Self::Ended(line.seen)),
             Open::Known(WaitedName::Asked) => Ok(Self::Asked(line.seen)),
             Open::Known(WaitedName::Waiting) => Ok(Self::Waiting(line.seen)),
@@ -212,6 +249,10 @@ impl TryFrom<WaitedLine> for Waited {
             Open::Unknown(name) => {
                 Unknown::read(name.as_str().to_owned()).map(|name| Self::Unknown(name, line.seen))
             }
+        };
+        match line.more {
+            Some(more) => answer.map(|answer| Self::Paged(Box::new(answer), more)),
+            None => answer,
         }
     }
 }
@@ -228,9 +269,12 @@ impl JsonSchema for Waited {
 
 impl Serialize for Waited {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut map = serializer.serialize_map(Some(2))?;
+        let mut map = serializer.serialize_map(None)?;
         map.serialize_entry("waited", self.name())?;
         map.serialize_entry("seen", self.seen())?;
+        if let Some(more) = self.more() {
+            map.serialize_entry("more", more)?;
+        }
         map.end()
     }
 }

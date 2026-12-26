@@ -56,10 +56,10 @@ pub(super) fn beside(
     waited: Value,
     read: impl FnOnce(&str) -> Result<Value, Stopped>,
 ) -> Result<(Result<Value, Stopped>, Vec<NextAction>), Error> {
-    let one = waited
-        .pointer("/seen")
-        .and_then(Value::as_array)
-        .is_some_and(|seen| seen.len() == 1);
+    // The last page of many tasks may list one: the counts say how many there are.
+    let one = (waited.pointer("/seen").and_then(Value::as_array))
+        .is_some_and(|seen| seen.len() == 1)
+        && (waited.pointer("/counts/tasks")).is_none_or(|tasks| tasks == 1);
     let Some(answer) = waited
         .pointer("/seen/0/task/answer")
         .filter(|_| one)

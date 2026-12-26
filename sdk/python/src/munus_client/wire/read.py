@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Read", "MadeAs", "MadeAsSeat", "Capacity", "CapacitySeat", "CapacityGrant", "Thing", "ThingTask", "ThingMessage", "ThingSet", "ThingSeat", "ThingHead", "ThingHold", "ThingCard", "ThingGated", "ThingDoor"]
+__all__ = ["Read", "MadeAs", "MadeAsSeat", "Capacity", "CapacitySeat", "CapacityGrant", "Thing", "ThingTask", "ThingMessage", "ThingSet", "ThingSeat", "ThingHead", "ThingHold", "ThingCard", "ThingGated", "ThingDoor", "First"]
 
 # A read: what its reader reads as, the capacity it names, and the thing it reads (§8.3).
 Read = TypedDict(
@@ -15,6 +15,8 @@ Read = TypedDict(
         "as": "MadeAs",
         "capacity": NotRequired["Capacity"],
         "of": "Thing",
+        "first": NotRequired["First"],
+        "after": NotRequired[str],
     },
 )
 
@@ -112,3 +114,6 @@ ThingDoor = TypedDict(
         "door": str,
     },
 )
+
+# The most items of each list that a read asks its answer to hold: a whole number from 1 to 100.
+First: TypeAlias = int

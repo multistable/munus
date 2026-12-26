@@ -81,7 +81,7 @@ pub use exit::{Code, ExitClass};
 pub use ledger::{
     Act, ActName, ActOutcome, Advance, Advanced, AgentSeat, Answer, Author, Bell, Call, Called,
     Capacity, Card, CardKept, CardSeen, Content, Cursor, CursorKept, Detail, Digest, Door,
-    DoorKept, DoorSeen, DoorState, Ended, Ending, Entry, Fact, FactKind, Field, FieldType,
+    DoorKept, DoorSeen, DoorState, Ended, Ending, Entry, Fact, FactKind, Field, FieldType, First,
     GatedSeen, GatedState, HeadSeen, HoldSeen, Item, MadeAs, MessageSeen, NothingSeen, Plan,
     PlanSeen, Position, Problem, Pull, PullKept, Purpose, Read, Receipt, Reply, Rung, SeatSeen,
     Seen, Selection, SelectionSeen, Served, Shown, Signal, Signalled, Skill, Strength, TaskSeen,

@@ -310,7 +310,7 @@ fn a_wait_on_a_seat_that_names_until_is_refused_malformed() {
             .unwrap_or_default()
             .to_owned();
         assert!(
-            said.starts_with("a wait on a seat takes `seconds` alone, and no `until`"),
+            said.starts_with("a wait on a seat takes `seconds` and no `until`"),
             "{said}"
         );
     }

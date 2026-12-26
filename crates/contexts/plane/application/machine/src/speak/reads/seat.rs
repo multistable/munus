@@ -27,18 +27,24 @@
 //! costs by what is open at the seat, not by what it was ever served, and it names no task held. A
 //! task set aside is not within it, and so never answers the wait: no runtime can take it until a
 //! person offers it again.
+//!
+//! A read cuts each list to the page it asks for (`speak/reads/page.rs`). A wait that gives `first`
+//! is held as one that gives none, and gives that many of what waits, those opened first: its
+//! waiter takes what it is given, so that no task waits behind later ones.
 
 use kernel::admit::pull;
 use kernel::project::{self, Read, Seen as Shown, Thing as Named};
 use kernel::saying::task::{self, Position as Stands};
 use kernel::shape::ask::{Answers, Question, kind};
-use kernel::shape::ledger::{Id, Time};
+use kernel::shape::ledger::{Id, Revision, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::Seat;
+use kernel::shape::task::Task;
 use kernel::shape::turn::{Item as Word, Served};
 use store::{Anchor, Beside, Ledger};
 use wire::{Natural, Refusal, SeatSeen, Seen, Text, Waited};
 
+use super::page::{self, List, Page};
 use super::{Awaited, Reading, seen};
 use crate::converse::{AGAIN, Halt, UNASSERTED, overtaken};
 use crate::machine::follower::On;
@@ -49,7 +55,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Waits on `seat`, which `reading` reads as `acting`, for `seconds`, or the default where none
     /// are given, at most the ceiling of a wait: answered `waiting` once a task waits there for a
     /// holder, and `not_ended` once the length passes; refused `not_holder` where `acting` does
-    /// not attend it.
+    /// not attend it. Its answer names at most `first` of what waits, where one is given, those
+    /// opened first.
     ///
     /// # Errors
     ///
@@ -58,10 +65,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         &self,
         acting: &Principal,
         (reading, seat): (&Reading, &Seat),
-        seconds: Option<u64>,
+        (seconds, first): (Option<u64>, Option<usize>),
     ) -> Result<Awaited, Failed> {
         let length = seconds.map_or(DEFAULT, Time).0.min(CEILING.0);
-        let Some(found) = self.seat_now(acting, reading, seat, Order::Ids).await? else {
+        let Some(found) = (self.seat_now(acting, reading, seat, Order::Ids(first))).await? else {
             return Ok(unheld());
         };
         if !found.waiting.is_empty() || length == 0 {
@@ -72,7 +79,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let by = self.read_by(acting, reading).await?;
         let mut listening = self.follower.listen(On::Seat(seat.clone(), by), deadline);
         loop {
-            let Some(found) = self.seat_now(acting, reading, seat, Order::Ids).await? else {
+            let Some(found) = (self.seat_now(acting, reading, seat, Order::Ids(first))).await?
+            else {
                 return Ok(unheld());
             };
             let now = self.store.time().await.map_err(Failed::Store)?;
@@ -119,7 +127,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         reading: &Reading,
         seat: &Seat,
-        order: Order,
+        order: Order<'_>,
     ) -> Result<Option<SeatSeen>, Failed> {
         let (shown, told) = match self.sight(acting, reading).await {
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(None),
@@ -129,22 +137,33 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             return Err(Failed::Fault("a read of a seat showed no seat".to_owned()));
         };
         let mut under = self.waiting_under(seat).await?;
-        if order == Order::Ids {
-            under.sort();
-            under.dedup();
-            let waiting = self.still_waiting(acting, reading, under).await?;
-            let waiting = waiting.iter().map(named).collect::<Result<_, _>>()?;
-            return Ok(Some(counted.waiting(waiting)));
-        }
+        let page = match order {
+            Order::Head(page) => page,
+            Order::Ids(first) => {
+                under.sort();
+                under.dedup();
+                let mut waiting = self.still_waiting(acting, reading, under).await?;
+                if let Some(first) = first.filter(|first| waiting.len() > *first) {
+                    waiting.sort_by_key(|(_, opened)| *opened);
+                    waiting.truncate(first);
+                    waiting.sort();
+                }
+                let waiting = waiting.iter().map(|(task, _)| named(task));
+                return Ok(Some(counted.waiting(waiting.collect::<Result<_, _>>()?)));
+            }
+        };
         // What waits is read before what is held, so that a task its runtime takes while the seat is
         // read is never missed: it is in one of them, or, taken between the two, in both, which the
         // field's reader names once. The head is read after both, so that it has served each.
         let waiting = self.still_waiting(acting, reading, under).await?;
         let held = self.held_at(acting, reading, seat).await?;
         let served = self.served_to(acting, reading, seat).await?;
-        let waiting = in_order(&waiting, &served)?;
-        let held = in_order(&held, &served)?;
-        Ok(Some(counted.waiting(waiting).held(held)))
+        let waiting: Vec<Id> = waiting.into_iter().map(|(task, _)| task).collect();
+        let waiting = page.cut(List::Waiting, in_order(&waiting, &served)?);
+        let held = page.cut(List::Held, in_order(&held, &served)?);
+        let mut seen = counted.waiting(waiting).held(held);
+        seen.more = page.more()?;
+        Ok(Some(seen))
     }
 
     /// Returns what the head of `seat` was served, in order, as `reading` reads it; nothing where
@@ -164,28 +183,33 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Returns the ids of those of `tasks` whose position `reading` reads as `waiting` (§4.5, §4.6,
-    /// §8.4), in their order, one not shown left out: so it costs by what waits at the seat, not by
-    /// what was ever served.
+    /// §8.4), each with when it opened, in their order, one not shown left out: so it costs by what
+    /// waits at the seat, not by what was ever served.
     async fn still_waiting(
         &self,
         acting: &Principal,
         reading: &Reading,
         tasks: Vec<Id>,
-    ) -> Result<Vec<Id>, Failed> {
+    ) -> Result<Vec<(Id, Opened)>, Failed> {
         let mut waiting = Vec::with_capacity(tasks.len());
         for task in tasks {
-            let position = match self
+            let opened = match self
                 .sight(acting, &reading.of(Named::Task(task.clone())))
                 .await
             {
-                Ok((Shown::Task { position, .. }, _)) => Some(position),
+                Ok((
+                    Shown::Task {
+                        task,
+                        position: Stands::Waiting,
+                        ..
+                    },
+                    _,
+                )) => Some(opened(&task)),
                 Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => None,
                 Ok(_) => None,
                 Err(failed) => return Err(failed),
             };
-            if position == Some(Stands::Waiting) {
-                waiting.push(task);
-            }
+            waiting.extend(opened.map(|opened| (task, opened)));
         }
         Ok(waiting)
     }
@@ -246,23 +270,46 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 }
 
 /// The order a seat's tasks are named in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Order {
-    /// The order the seat's head was served them in, as a read of the seat names them.
-    Head,
-    /// The order of their ids, as a wait on the seat names them, which reads no head.
-    Ids,
+#[derive(Debug)]
+pub(super) enum Order<'page> {
+    /// The order the seat's head was served them in, as a read of the seat names them, each list
+    /// cut to the page.
+    Head(&'page mut Page),
+    /// The order of their ids, as a wait on the seat names them, which reads no head: at most as
+    /// many as it holds, where it holds a number, those opened first.
+    Ids(Option<usize>),
 }
 
-/// Returns the id of each of `tasks` that the head `served` was served, once, in the order served.
-fn in_order(tasks: &[Id], served: &[Served]) -> Result<Vec<Text>, Failed> {
-    let mut first = Vec::with_capacity(tasks.len());
-    for given in served.iter().filter(|given| given.word == Word::Task) {
-        if tasks.contains(&given.fact) && !first.contains(&given.fact) {
-            first.push(given.fact.clone());
+/// When a task opened: at which second of the store, at which entry of the ledger, and which of
+/// those that entry opened.
+type Opened = (Time, Option<Revision>, Option<u64>);
+
+/// Returns when `task` opened.
+fn opened(found: &Task) -> Opened {
+    let started = task::envelope(found).lifetime.started;
+    let noted = task::history(found).positions.first();
+    (
+        started,
+        noted.map(|noted| noted.at),
+        page::count(task::id(found)).ok(),
+    )
+}
+
+/// Returns the id of each of `tasks` that the head `served` was served, once, in the order served,
+/// each with its place in the head.
+fn in_order(tasks: &[Id], served: &[Served]) -> Result<Vec<(u64, Text)>, Failed> {
+    let mut first: Vec<(u64, &Id)> = Vec::with_capacity(tasks.len());
+    for (place, given) in (0..)
+        .zip(served)
+        .filter(|(_, given)| given.word == Word::Task)
+    {
+        if tasks.contains(&given.fact) && !first.iter().any(|(_, named)| **named == given.fact) {
+            first.push((place, &given.fact));
         }
     }
-    first.iter().map(named).collect()
+    (first.into_iter())
+        .map(|(place, task)| Ok((place, named(task)?)))
+        .collect()
 }
 
 /// Returns the id of a task as the wire writes it.

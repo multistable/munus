@@ -166,6 +166,47 @@ fn a_field_not_known_is_refused_however_deep_and_whatever_its_value() {
     assert_eq!(served.machine.asked(), []);
 }
 
+/// A `first` that is no whole number from 1 to 100 and an `after` that is no text are refused in
+/// the reader's words, which name the field, on a read and on a wait.
+///
+/// Scenario: a server over a machine that answers every call. Ana posts a read of her seat, and a
+/// wait on it, with a `first` of 0, 101, -1, 1.5, the text `100` and null; then with an `after` of 1,
+/// null and the empty text; then with a `first` of 1 and of 100.
+///
+/// Expected behavior:
+/// - each of the first nine is answered 400 `malformed`, whose `said` begins with the field's name;
+/// - each of the last two is asked of the machine, which is asked no other.
+#[test]
+fn a_first_that_is_no_number_from_1_to_100_and_an_after_that_is_no_text_are_refused() {
+    let (served, _) = served();
+    let body =
+        |page: &str| format!(r#"{{"as":{{"seat":"agent/bo"}},"of":{{"seat":"agent/bo"}},{page}}}"#);
+
+    for path in [READS, WAITS] {
+        for (field, value) in [
+            ("first", "0"),
+            ("first", "101"),
+            ("first", "-1"),
+            ("first", "1.5"),
+            ("first", r#""100""#),
+            ("first", "null"),
+            ("after", "1"),
+            ("after", "null"),
+            ("after", r#""""#),
+        ] {
+            let page = format!(r#""{field}":{value}"#);
+            let (reason, said) = refused(&served.call("POST", path, &body(&page)).send());
+            assert_eq!(reason, Open::Known(Reason::Malformed), "{page}");
+            assert!(said.starts_with(&format!("`{field}` is")), "{page}: {said}");
+        }
+        for first in [1, 100] {
+            let asked = served.call("POST", path, &body(&format!(r#""first":{first}"#)));
+            assert_eq!(asked.send().status, 200);
+        }
+    }
+    assert_eq!(served.machine.asked().len(), 4);
+}
+
 /// What an act declares and its content are their author's own, and a member that a later version
 /// added is the machine's to answer: neither is looked into, and each is asked of the machine as
 /// it came.

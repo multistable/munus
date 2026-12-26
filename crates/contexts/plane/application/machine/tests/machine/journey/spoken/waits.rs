@@ -6,6 +6,7 @@
 //! the two answers compared.
 
 mod changed;
+mod paged;
 mod seat;
 
 use std::pin::pin;

@@ -42,7 +42,7 @@ pub use entry::{Entry, Fact};
 pub use field::{Field, FieldType, Strength};
 pub use party::{Author, Capacity, MadeAs};
 pub use problem::Problem;
-pub use read::{Read, Thing};
+pub use read::{First, Read, Thing};
 pub use receipt::{Ended, Receipt, Wake};
 pub use seen::{
     CardSeen, DoorSeen, DoorState, GatedSeen, GatedState, HeadSeen, HoldSeen, NothingSeen, Plan,

@@ -18,6 +18,7 @@ import type { Json } from "../json.ts";
 export interface Waited {
   waited: OpenWaitedName;
   seen: Seen[];
+  more?: string;
 }
 
 /**
@@ -166,6 +167,7 @@ export interface SeatSeen {
   gated: string;
   waiting?: string[];
   held?: string[];
+  more?: string;
 }
 
 export interface SeenHead {
@@ -186,6 +188,7 @@ export interface SeenHead {
  */
 export interface HeadSeen {
   items: Served[];
+  more?: string;
 }
 
 /**

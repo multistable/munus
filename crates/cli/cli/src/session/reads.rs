@@ -7,12 +7,14 @@
 //! seat or, with `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names
 //! has ended, or, for `seat`, until a task waits at the session's seat, or its seconds have passed,
 //! then a read of the answer that ended it (`reads/said.rs`); a wait on a message leads with the
-//! counts of what it lists (`reads/counts.rs`).
+//! counts of what it names (`reads/counts.rs`). A read of the seat or its head, and a wait, print a
+//! page of each list (`reads/paged.rs`).
 //! Each is the same answer when run again, so its literal retry is the line.
 
 mod card;
 mod counts;
 mod gated;
+mod paged;
 mod said;
 
 use std::cell::OnceCell;
@@ -130,12 +132,13 @@ fn read() -> Result<Command, Error> {
     let properties = json!({
         "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, a hold its principal holds, whose incarnation a replica presents to join it, an address's card, what it says it is for, a gated act of the seat's own, a plan among them, and what it holds, or the door of the session's own registration, what waits behind it and when it is next tried.", "enum": ["task", "message", "seat", "head", "hold", "card", "gated", "door"] },
         "id": text("The task's id, for a read of a task; the message's, the hold's or the gated act's, for a read of one, as the plane names it; the address, `<role>/<key>`, for a read of its card; the registration's id, for a read of its door: the `hold` that `munus register` answers, and the `registration` that the server's log line `bell.unanswered` names."),
-        "as": { "description": "`owner`, for a read made as the scope's owner.", "enum": ["owner"] }
+        "as": { "description": "`owner`, for a read made as the scope's owner.", "enum": ["owner"] },
+        "after": paged::schema("for a read of the seat or its head, each of whose lists is printed at most 100 items at a time")
     });
     declared(
         ("read", Effect::Read),
         "Reads a task, a message and what it says, the seat, its head, a hold it holds, an address's card, a gated act or its door; `--as owner` reads as the scope's owner.",
-        "munus read <thing> [<id>] [--as <as>]",
+        "munus read <thing> [<id>] [--as <as>] [--after <after>]",
         (properties, &["thing"]),
         (serde_json::from_str(wire::SEEN_SCHEMA)?, READS),
         &[
@@ -155,7 +158,7 @@ fn read() -> Result<Command, Error> {
             (Reason::InvalidValue, "munus read seat --as agent"),
             (Reason::UnknownOption, "munus read seat --text ready"),
         ],
-        &[],
+        &[Reason::Malformed],
         (thing_words, run_read),
     )
 }
@@ -165,12 +168,13 @@ fn wait() -> Result<Command, Error> {
     let properties = json!({
         "id": text("What is waited on, by its id: a task, or a message that opened tasks, whose tasks are waited on, as a send's receipt names either in `opened`; or `seat`, the session's seat, waited on until a task waits there for a holder, answered `waiting`."),
         "seconds": { "description": "How long the server holds the wait.", "type": "integer", "minimum": 0, "maximum": LONGEST, "default": WAIT },
-        "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question open on it, whoever asked it, answered `asked`. A wait on `seat` takes none, and is refused one.", "enum": ["ended", "asked"], "default": "ended" }
+        "until": { "description": "What it waits for: `ended`, the task's end, or `asked`, its end or a question open on it, whoever asked it, answered `asked`. A wait on `seat` takes none, and is refused one.", "enum": ["ended", "asked"], "default": "ended" },
+        "after": paged::schema("for a wait on a message, whose tasks are printed at most 100 at a time")
     });
     declared(
         ("wait", Effect::Read),
         "Waits until a task, or each a message opened, ends, or asks with `--until asked`, or one waits at `seat`, or 60 seconds pass; one answered task prints its answer.",
-        "munus wait <id> [--seconds <seconds>] [--until <until>]",
+        "munus wait <id> [--seconds <seconds>] [--until <until>] [--after <after>]",
         (properties, &["id"]),
         (waited()?, WAITS),
         &[
@@ -260,8 +264,9 @@ fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// Runs `read`, refusing a card's id that is no address `<role>/<key>` before any call, as `send`
 /// refuses one ([`address`]). A task that an answer ended is followed by the read of that
 /// message, which the scope's owner is not shown; a task that the session's seat sent, by the
-/// wait on the message it copies ([`said::sent`]); and a plan that waits, by its apply
-/// ([`gated::applies`]).
+/// wait on the message it copies ([`said::sent`]); a plan that waits, by its apply
+/// ([`gated::applies`]); and a page that was cut, by the next, whoever reads it
+/// ([`paged::read_on`]).
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
     if arg(&args, "thing") == "card"
         && let Err(odd) = address("<id>", &arg(&args, "id"))
@@ -273,23 +278,25 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
         let _ = reader.set(session.seat.clone());
         seen(world, session, args, call)
     });
-    let next = match &came {
-        Ok(seen) if arg(&args, "as") != MadeAs::OWNER => {
-            let mut next = said::following(seen.pointer("/task/answer"))?;
+    let mut next = Vec::new();
+    if let Ok(seen) = &came {
+        if arg(&args, "as") != MadeAs::OWNER {
+            next.extend(said::following(seen.pointer("/task/answer"))?);
             next.extend(said::sent(seen.get("task"), reader.get())?);
             next.extend(gated::applies(seen.get("gated"))?);
-            next
         }
-        Ok(_) | Err(_) => Vec::new(),
-    };
+        next.extend(paged::read_on(&args, seen)?);
+    }
     ran("read", args, came, next)
 }
 
 /// Runs `wait`: the wait on the task its id names, or, where the session sees no task of that id,
-/// on the message of that id, whose tasks it then waits on, printed with their counts; then, where an answer ended the task it
-/// saw, the read of that message, a call of its own as `munus read message` makes it. An id that
-/// names neither is refused `nothing_to_wait_on`, never answered as a wait on nothing, since a
-/// send's own id, which names its act, is the one most often given.
+/// on the message of that id, whose tasks it then waits on, printed with their counts. Where the
+/// line gives `--after`, the task of that id is not tried first, since a wait on a task carries no
+/// `more`. Then, where an answer ended the task it saw, the read of that message, a call of its own
+/// as `munus read message` makes it. An id that names neither is refused `nothing_to_wait_on`,
+/// never answered as a wait on nothing, since a send's own id, which names its act, is the one most
+/// often given.
 fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
     let world = tree.world();
     let came = answered(world, &args, |world, session, args, call| {
@@ -298,36 +305,38 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
             .unwrap_or(WAIT);
         let until = Until::named(&arg(args, "until")).unwrap_or_default();
         let id = arg(args, "id");
-        if id == "seat" {
-            let of = Map::from_iter([("thing".to_owned(), Value::from("seat"))]);
-            return valued(
-                world
-                    .plane()
-                    .wait(call, &made(session, &of)?, (seconds, until)),
-            );
-        }
-        let on = |thing: &str| {
-            let of = naming(thing, &id);
-            valued(
-                world
-                    .plane()
-                    .wait(call, &made(session, &of)?, (seconds, until)),
-            )
+        let on = |thing: &str, page: Page, seconds: u16| {
+            let read = made(session, &naming(thing, &id))?;
+            let read = match page {
+                Page::Asked => paged::asking(read, args)?,
+                Page::Whole => read,
+            };
+            valued(world.plane().wait(call, &read, (seconds, until)))
         };
-        let waited = on("task")?;
-        if nothing(&waited) {
-            // A message that opened no task the session sees, such as an answer, has nothing to
-            // wait on: it is refused as an id that names nothing.
-            let waited = on("message")?;
-            let none = (waited.get("seen").and_then(Value::as_array)).is_some_and(Vec::is_empty);
-            Ok(if none {
-                json!({ "waited": "nothing", "seen": [] })
-            } else {
-                counts::counted(waited)
-            })
-        } else {
-            Ok(waited)
+        if id == "seat" {
+            return on("seat", Page::Asked, seconds);
         }
+        if !args.contains_key(paged::AFTER) {
+            let waited = on("task", Page::Asked, seconds)?;
+            if !nothing(&waited) {
+                return Ok(waited);
+            }
+        }
+        let page = on("message", Page::Asked, seconds)?;
+        // Its counts are of every task the message opened: of the page where it holds them all.
+        let whole = if page.get("more").is_some() || args.contains_key(paged::AFTER) {
+            Some(on("message", Page::Whole, 0)?)
+        } else {
+            None
+        };
+        // A message that opened no task the session sees, such as an answer, has nothing to wait
+        // on: it is refused as an id that names nothing.
+        let every = (whole.as_ref().unwrap_or(&page).get("seen")).and_then(Value::as_array);
+        if every.is_some_and(Vec::is_empty) {
+            return Ok(json!({ "waited": "nothing", "seen": [] }));
+        }
+        let every = every.cloned().unwrap_or_default();
+        Ok(counts::counted(page, &every))
     });
     let (came, next) = match came {
         Ok(waited) if nothing(&waited) => {
@@ -335,9 +344,14 @@ fn run_wait(tree: &Tree, args: Map<String, Value>) -> Ran {
             let refused = Stopped::Refused(Box::new(Refusal::nothing_to_wait_on(&id)));
             (Err(refused), Vec::new())
         }
-        Ok(waited) => said::beside(waited, |answer| {
-            answered(world, &naming("message", answer), seen)
-        })?,
+        Ok(waited) => {
+            let after = paged::wait_on(&args, &waited)?;
+            let (came, mut next) = said::beside(waited, |answer| {
+                answered(world, &naming("message", answer), seen)
+            })?;
+            next.extend(after);
+            (came, next)
+        }
         Err(stopped) => (Err(stopped), Vec::new()),
     };
     ran("wait", args, came, next)
@@ -362,6 +376,14 @@ fn nothing(waited: &Value) -> bool {
     waited.get("waited").and_then(Value::as_str) == Some("nothing")
 }
 
+/// How much of a list a wait asks for.
+enum Page {
+    /// The page the line asks for.
+    Asked,
+    /// Every item.
+    Whole,
+}
+
 /// Returns the arguments of a read of the `thing` at `id`.
 fn naming(thing: &str, id: &str) -> Map<String, Value> {
     Map::from_iter([
@@ -377,7 +399,13 @@ fn seen(
     args: &Map<String, Value>,
     call: &Call<'_>,
 ) -> Result<Value, crate::Unanswered> {
-    valued(world.plane().read(call, &made(session, args)?))
+    let read = made(session, args)?;
+    let read = match arg(args, "thing").as_str() {
+        "seat" | "head" => paged::asking(read, args)?,
+        _ if args.contains_key(paged::AFTER) => paged::asking(read, args)?,
+        _ => read,
+    };
+    valued(world.plane().read(call, &read))
 }
 
 /// Returns the read that `args` name, made as the session's seat, or as the owner where they

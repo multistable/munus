@@ -114,6 +114,7 @@ SeatSeen = TypedDict(
         "gated": str,
         "waiting": NotRequired[list[str]],
         "held": NotRequired[list[str]],
+        "more": NotRequired[str],
     },
 )
 
@@ -130,6 +131,7 @@ HeadSeen = TypedDict(
     "HeadSeen",
     {
         "items": list["Served"],
+        "more": NotRequired[str],
     },
 )
 

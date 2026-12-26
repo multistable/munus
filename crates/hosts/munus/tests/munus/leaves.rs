@@ -18,6 +18,7 @@ mod kept;
 mod late;
 mod listed;
 mod opened;
+mod paged;
 mod planned;
 mod replaced;
 mod replicas;
@@ -76,6 +77,15 @@ fn served_at(place: &Place, port: u16) -> (Running, u16) {
 
 /// Starts `munus serve` as [`served_at`] does, with `more` words after its own, as `--clock held`.
 fn served_with(place: &Place, port: u16, more: &[&str]) -> (Running, u16) {
+    served_as(place, (port, more), &[])
+}
+
+/// Starts `munus serve` as [`served_with`] does, with `variables` alone in its environment.
+fn served_as(
+    place: &Place,
+    (port, more): (u16, &[&str]),
+    variables: &[(&str, &str)],
+) -> (Running, u16) {
     let data = place.path().join("data");
     let port = port.to_string();
     let words = [
@@ -89,7 +99,7 @@ fn served_with(place: &Place, port: u16, more: &[&str]) -> (Running, u16) {
         "owner",
     ];
     let words: Vec<&str> = words.iter().copied().chain(more.iter().copied()).collect();
-    let running = Running::start_in(place.path(), &words);
+    let running = Running::start_with(place.path(), &words, variables);
     let port = running.address().port();
     (running, port)
 }

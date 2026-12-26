@@ -16,6 +16,7 @@ use store::{Anchor, Beside, Ledger};
 use wire::{Natural, Open, Position, Seen, Text, Waited};
 
 use super::Awaited;
+use super::page::{Call, Page};
 use super::with_messages::{Pick, TaskWithMessages};
 use crate::machine::follower::On;
 use crate::machine::{Failed, Machine};
@@ -76,13 +77,15 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// As [`Machine::task_changes`].
+    /// As [`Machine::task_changes`]; and a refusal worded `malformed`, for any `after`: a wait on a
+    /// task gives no list to read on from.
     pub async fn changed_since(
         &self,
         principal: &Text,
         read: &wire::Read,
         (joined, seen, seconds): (usize, Position, Option<u64>),
     ) -> Result<Awaited, Failed> {
+        Page::of(Call::Wait, read)?;
         let pick = Pick::After(joined);
         let Some((found, _)) = self.task_with(principal, read, pick).await? else {
             return Ok(Awaited::Answered(Waited::Nothing));
