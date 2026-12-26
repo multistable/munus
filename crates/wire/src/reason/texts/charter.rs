@@ -73,7 +73,7 @@ mod tests {
     /// - `not_eligible`'s and `no_power`'s begin `Give the act up, and tell the person who runs
     ///   munus`; `undeclared`'s begins with the one case a principal clears by its own start, where the
     ///   owner declared no role, and else tells the person;
-    /// - each quotes `munus rule` only as what the space's owner does, after the person is told;
+    /// - one that quotes `munus rule` names the owner, and quotes it after the person is told;
     /// - `undeclared`'s quotes the whole line that admits a fleet's starts, `munus rule <role>
     ///   --data <data> --eligible any --scope key`: a role whose seats are not keyed still refuses
     ///   a start, and a line with no `--data` is refused `missing_option`;
@@ -81,8 +81,8 @@ mod tests {
     ///   principal, `munus rule <role> --data <data> --eligible <admitted> --eligible <principal>
     ///   --scope key`, the role's declarer named among them, and states `any` only after it, with
     ///   `--scope key`, without which a start is still refused, never quoting `--eligible any`;
-    /// - each names `charter.roles` before its line, where a server's settings declare roles and a
-    ///   `rule` of one is refused `chartered`;
+    /// - `not_eligible`'s and `undeclared`'s, which quote a line, name `charter.roles` before it, where
+    ///   a server's settings declare roles and a `rule` of one is refused `chartered`;
     /// - `undeclared`'s says never to act under a name that `nearest` lists.
     #[test]
     fn each_charter_reason_s_fix_tells_the_person_and_gives_no_agent_a_rule_to_make() {

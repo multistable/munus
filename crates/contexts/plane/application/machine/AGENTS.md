@@ -6,11 +6,11 @@ The crate `machine`, of the plane's `application`: it imports `kernel`, `store`,
 ## Rules
 
 - **The machine decides nothing but `chartered`:** what an entry, a fact and a fact's keys are, and the verdict it commits, are the kernel's, so that one rule has one home: the step gives each fact only the keys `kernel::ledger::keys::of` makes (`src/admit/step.rs`), which `machine::spell::fact` passes. Held by `tests/machine/journey.rs`, whose repeats are refused only while the keys the store counts by are the kernel's.
-- **Every read of one conversation is made at one head, and at a time read before it:** the first read pins the head; a read at another, an anchor's advance another writer passed, or a commit finding the head moved each decide again from the store's time, from an empty table, so that nothing rests on answers read at two heads, and no step is decided at a time older than its head; a commit refused as behind in time is such a step, since the store's time never runs back. A read may be decided at a time just before its head's last entry, where a writer lands between the two, and nothing commits on it. Held by `tests/machine/again.rs`, and the moved heads of `tests/machine/admit.rs`.
-- **The store's era is the anchor's:** a first read at another era, or at a head behind the anchor's generation, stops as not built, as does an empty space the anchor holds no generation of: no step is decided on a ledger the anchor does not vouch for. Only a start's `restored` moves the era, and each space's generation, then records its space's restore. Held by `tests/machine/again.rs` and `tests/machine/react/restored.rs`.
+- **Every read of one conversation is made at one head, and at a time read before it:** the first read pins the head; a read at another, an anchor's advance another writer passed, or a commit finding the head moved each decide again from the store's time, from an empty table, so that nothing rests on answers read at two heads, and no step is decided at a time older than its head; a commit refused as behind in time is such a step, since the store's time never runs back. A read may be decided at a time just before its head's last entry, where a writer lands between the two, and nothing commits on it. Held by `tests/machine/again.rs` and the moved heads of `admit.rs`.
+- **The store's era is the anchor's:** a first read at another era, or at a head behind the anchor's generation, stops as not built, as does an empty space the anchor holds no generation of: no step is decided on a ledger the anchor does not vouch for. Only a start's `restored` moves the era, and each space's generation, then records its space's restore. Held by `tests/machine/again.rs` and `react/restored.rs`.
 - **A question the machine has not built is left unanswered, and a round of only such stops the act as not built, naming them;** so does a fact it does not spell, a verdict that carries a budget, a pass that closes a budget, a chain in a capacity named, and a chain of two registrations of the principal that cover the seat. A stop writes nothing and makes no id. Held by `tests/machine/admit.rs`, `courier.rs` and `held.rs`.
 - **A courier's pass reads what has fallen due through the ledger, at the head it pins (`By::Due`), and commits what the kernel's `React` records as one step;** the store's list (`Courier::due`) only finds the spaces to pass, so that nothing is decided on a list read at no head. Held by `tests/machine/react.rs`.
-- **A call of the courier's loop passes each space the due list names once, by its machine, telling a space's stop or failure beside the others' passes** (`courier::pass`), so that a stop in one space holds no other back. It reads on past each space it passed. Held by `tests/machine/courier.rs`.
+- **A call of the courier's loop passes each space the due list names once, by its machine, telling a space's stop or failure beside the others' passes** (`courier::pass`), so that a stop in one space holds no other back. It reads on past each space it passed, so a stuck space never takes the others' turn. Held by `tests/machine/courier.rs`.
 - **Only `courier::run` passes,** each space once a time round, then waits on the seam for a nudge, the next due time or `follow::EVERY`, so that when to pass is the machine's. Held by `tests/machine/courier/woken.rs`.
 - **A space is as the machine makes it,** its lines and first generation (`src/machine/space.rs`), so that a host decides neither. Held by `tests/machine/setting.rs`.
 - **A machine serves one space:** an act made in another is the machine's fault, before anything is read or written, so that no act lands in a ledger it was not made for. Held by `tests/machine/admit.rs`.
@@ -22,14 +22,14 @@ The crate `machine`, of the plane's `application`: it imports `kernel`, `store`,
 - **A step rests on each turn, cursor and heartbeat its conversation read, by the bytes read,** so that one landing between an act's or a pass's reads and its commit moves the step, decided again, and no write of a turn's own calls, and no renewal, is lost. Held by `tests/machine/raced.rs` and `heartbeat.rs`.
 - **A refusal is counted under the act's author as the kernel names it (`Made::author`),** the seat a take takes where it is made as none, never under an author the machine chooses. Held by `tests/machine/admit.rs`.
 - **A retry under an act's id is a read: it writes and counts nothing,** the kernel having found the act under its key (`Made::key`), so that a client whose answer was lost, or whose send raced its own, is told the one act; `chartered`, its one refusal from settings, follows it and the kernel's (why: `src/admit.rs`). Held by `tests/machine/retry.rs` and `setting/chartered.rs`.
-- **While the settings declare a role, `Declarers` is answered with the owner too** (why: `src/answer/reads.rs`). Held by `setting/chartered.rs`.
-- **A wait is a read held open through `Project` that writes and keeps nothing** (§1.3), woken by its follower at each step, each `follow::EVERY` and a second past its length; a stranger learns nothing. Held by `tests/machine/journey/wait.rs`.
+- **While the settings declare a role, `Declarers` names the owner too** (`src/answer/reads.rs`). Held by `tests/machine/setting/chartered.rs`.
+- **A wait is a read held open through `Project` that writes and keeps nothing** (§1.3), woken by its follower at each step, each `follow::EVERY` and a second past its length, so it is never early nor an interval late; a stranger learns nothing. Held by `tests/machine/journey/wait.rs`.
 - **A message's content goes only to a reader shown it at the grade of content; a log is told ids and declared roles,** so no stranger reads it. Held by `tests/machine/showing/content.rs`, `journey/told.rs`, `journey/spoken/refused/told.rs`.
 - **Only `src/speak.rs` and its folder speak the wire,** so no adapter names a kernel type. Held by `tests/machine/journey/spoken.rs`.
 - **The machine answers an act only once the store answers its commit,** which a store does only once the step is durable (§8.1, step 6); a commit whose answer is lost is answered unsure.
-- **An entry and a fact are written in a numbered spelling of the machine's own that names every field and every case of the kernel's type, with no `..`,** so that a field the kernel gains stops the build until the spelling says what becomes of it. Held by the build and by `tests/machine/spell.rs`.
+- **An entry and a fact are written in a numbered spelling that names every field and every case of the kernel's type, with no `..`,** so that a field the kernel gains stops the build until the spelling says what becomes of it, and is never dropped in silence. Held by the build and by `tests/machine/spell.rs`.
 - **One value has one spelling, which never changes under its number,** so that the bytes a store holds read back the same in every build. Held by `tests/machine/spell.rs` against each `spell/spelling-<n>.txt`.
-- **A fact of a kind the machine does not spell is refused by its kind,** so that whoever spells one stops as not built and writes nothing. Held by `tests/machine/spell.rs`.
+- **A fact of a kind the machine does not spell is refused by its kind,** so that the act stops as not built. Held by `tests/machine/spell.rs`.
 
 ## Language
 
@@ -51,8 +51,8 @@ Reads from below: entry, fact, id, keys, verdict, reacted, heard, question, head
 ## Commands
 
 ```sh
-cargo nextest run -p munus-machine  # the crate's tests
-cargo clippy -p munus-machine --all-targets -- -D warnings  # the lints
+cargo nextest run -p munus-machine
+cargo clippy -p munus-machine --all-targets -- -D warnings
 ```
 
 ## Pointers

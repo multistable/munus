@@ -7,9 +7,12 @@ use munus_kernel::admit::Admit;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ask::{Answers, kind};
 use munus_kernel::shape::ledger::{Fact, Id};
-use munus_kernel::shape::seats::Region;
+use munus_kernel::shape::parties::Chain;
+use munus_kernel::shape::seats::{Hold, Region, Role};
 
-use crate::talk::{at, converse, kinds, made, name, principal, scope, seat, world};
+use crate::talk::{
+    agent, at, converse, kinds, made, name, principal, refusal, registration, scope, seat, world,
+};
 
 /// `who`'s register at `<role>/<who>`, a role that does not stand.
 fn register(who: &str, role: &str) -> Made {
@@ -131,4 +134,55 @@ fn a_register_asks_the_roles_names_only_where_it_declares_none() {
     assert_eq!(declares[3], "Owner Declarers");
     assert_eq!(missed[3..], ["Owner Declarers", "Roles"]);
     assert!(!declares.contains(&"Roles".to_owned()), "{declares:?}");
+}
+
+/// A take made as a seat is no register: it declares no role, where its principal's register would.
+///
+/// Scenario: ana declared `planner`, the one role that stands, and it admits cy, who attends
+/// `planner/cy` and has declared none. cy takes `lock/cy`, a seat of a role that does not stand, as
+/// `planner/cy`; and registers there, a take made as no seat (§3.2; §8.1, step 4).
+///
+/// Expected behavior:
+/// - the take made as `planner/cy` is refused `undeclared`, with no fact;
+/// - the register lands, and declares `lock`.
+#[test]
+fn a_take_made_as_a_seat_declares_no_role_where_its_principal_s_register_would() {
+    let own = seat("planner", "cy");
+    let mut world = standing("cy", "lock", "owner", &["ana"]);
+    let live = registration("cy", &own, 1);
+    world.put::<kind::Role>(
+        name("planner"),
+        Some(Role {
+            name: name("planner"),
+            declarer: principal("ana"),
+            ..agent()
+        }),
+    );
+    world.put::<kind::Entry>(
+        (principal("cy"), Some(own.clone()), Id("t1".to_owned())),
+        None,
+    );
+    world.put::<kind::Holders>(own.clone(), vec![Hold::Live(live.clone())]);
+    world.put::<kind::Chain>(
+        (principal("cy"), own.clone(), None),
+        Some(Chain {
+            registration: live,
+            binding: None,
+        }),
+    );
+    let register = register("cy", "lock");
+    let as_a_seat = Made {
+        seat: Some(own),
+        ..register.clone()
+    };
+
+    let refused = converse::<Admit>(&as_a_seat, &world).0.unwrap();
+    let landed = converse::<Admit>(&register, &world).0.unwrap();
+
+    assert_eq!(refusal(&refused), Some(("undeclared", None)));
+    assert!(refused.facts.is_empty(), "{:?}", refused.facts);
+    assert!(
+        matches!(landed.facts.first(), Some(Fact::Role(role)) if role.name == name("lock")),
+        "{landed:?}"
+    );
 }
