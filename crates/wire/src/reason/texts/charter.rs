@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The texts of the plane's reasons about what the charter holds: a role that does not admit the
-//! principal (`not_eligible`), a role it does not declare (`undeclared`), and a principal with no
+//! principal (`not_eligible`), a role nobody has declared (`undeclared`), and a principal with no
 //! power to make the act (`no_power`); and a `rule` of a role the server's settings declare
-//! (`chartered`). Each fix gives the act up and tells the person who runs munus what the charter
-//! needs: an agent never declares a role, and never makes an act again under a name the plane
-//! lists as nearest.
+//! (`chartered`). Each fix tells the person who runs munus what the charter needs, and all but
+//! `undeclared`'s first give the act up: where the owner has declared no role, an agent's own start
+//! declares it. No fix has an agent make a `rule`, or an act again under a name the plane lists as
+//! nearest.
 
 /// The usual causes of `not_eligible`.
-pub(super) const NOT_ELIGIBLE: &str = "The role's eligibility leaves the principal out. The first start in an empty charter declares its role for its own principal alone, so a second session's start at that role is refused until the space's owner opens the role to every principal, or offers the principal a seat; a role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).";
+pub(super) const NOT_ELIGIBLE: &str = "The role's eligibility leaves the principal out. A role that a principal's own start declared admits that principal alone, so another's start at it is refused until that principal or the space's owner admits it; where the owner has declared no role, a principal that has declared none starts at a role of its own. A role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).";
 
 /// What to do about `not_eligible`.
 pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.";
@@ -17,10 +18,10 @@ pub(super) const UNDECLARED_MESSAGE: &str =
     "The act names a role, or a seat of one, that the space does not declare.";
 
 /// The usual causes of `undeclared`.
-pub(super) const UNDECLARED: &str = "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.";
+pub(super) const UNDECLARED: &str = "A `take` or an `assign` names a seat of a role that nobody has declared, as a start whose `--role` names a new role where the space's owner has declared the roles, or where the starter has declared one already; a `send`, an `ask` or an addition to an ask names a seat of such a role, as a role at which no agent has started yet, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.";
 
 /// What to do about `undeclared`.
-pub(super) const UNDECLARED_FIX: &str = "Give the act up, and tell the person who runs munus the role (on sends, `address`'s); the space's owner declares it: `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.";
+pub(super) const UNDECLARED_FIX: &str = "Where the owner declared no role, an agent with none starts at it. Else tell the person who runs munus: the owner declares it, `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act under `nearest`'s names.";
 
 /// The usual causes of `no_power`.
 pub(super) const NO_POWER: &str = "Only the scope's owner, or the role's declarer, makes a `rule`, a `revoke` or an `assign` of that role, a redrive of a task addressed to it among them, and only the owner sets a rule's limits; only a witness the gate names, or the owner where it names none, approves a gated act; and a cost needs power over its meter. The principal is none of these. A `rule` made as `owner` by another principal than the space's owner is refused `not_holder` first.";
@@ -62,14 +63,16 @@ pub(super) const SUPERSEDED_FIX: &str = "Give the act up and stop: a newer start
 mod tests {
     use crate::Reason;
 
-    /// The fix of each reason about the charter gives the act up and tells the person who runs
-    /// munus, and never has an agent declare a role or make the act again under a listed name: an
-    /// agent never declares a role, and a name `nearest` lists is a guess.
+    /// The fix of each reason about the charter tells the person who runs munus what the space's
+    /// owner does, and never has an agent make a `rule` or make the act again under a listed name: a
+    /// name `nearest` lists is a guess.
     ///
     /// Scenario: the fixes of `not_eligible`, `undeclared` and `no_power`.
     ///
     /// Expected behavior:
-    /// - each begins `Give the act up, and tell the person who runs munus`;
+    /// - `not_eligible`'s and `no_power`'s begin `Give the act up, and tell the person who runs
+    ///   munus`; `undeclared`'s begins with the one case an agent clears by its own start, where the
+    ///   owner declared no role, and else tells the person;
     /// - each quotes `munus rule` only as what the space's owner does, after the person is told;
     /// - `undeclared`'s quotes the whole line that admits a fleet's starts, `munus rule <role>
     ///   --data <data> --eligible any --scope key`: a role whose seats are not keyed still refuses
@@ -80,19 +83,22 @@ mod tests {
     ///   `--scope key`, without which a start is still refused, never quoting `--eligible any`;
     /// - each names `charter.roles` before its line, where a server's settings declare roles and a
     ///   `rule` of one is refused `chartered`;
-    /// - `undeclared`'s says never to act again under a name that `nearest` lists.
+    /// - `undeclared`'s says never to act under a name that `nearest` lists.
     #[test]
-    fn each_charter_reason_s_fix_gives_the_act_up_and_tells_the_person() {
-        for reason in [Reason::NotEligible, Reason::Undeclared, Reason::NoPower] {
+    fn each_charter_reason_s_fix_tells_the_person_and_gives_no_agent_a_rule_to_make() {
+        let gives_up = "Give the act up, and tell the person who runs munus";
+        let starts = "Where the owner declared no role, an agent with none starts at it. Else tell the person who runs munus: ";
+        for (reason, begins) in [
+            (Reason::NotEligible, gives_up),
+            (Reason::Undeclared, starts),
+            (Reason::NoPower, gives_up),
+        ] {
             let fix = reason.fix();
-            assert!(
-                fix.starts_with("Give the act up, and tell the person who runs munus"),
-                "{reason:?}: {fix}"
-            );
+            assert!(fix.starts_with(begins), "{reason:?}: {fix}");
             let told = fix.find("tell the person").unwrap_or(usize::MAX);
             let declared = fix.find("munus rule").unwrap_or(usize::MAX);
             assert!(
-                declared == usize::MAX || (told < declared && fix.contains("the space's owner")),
+                declared == usize::MAX || (told < declared && fix.contains("owner")),
                 "{reason:?}: {fix}"
             );
         }
@@ -123,7 +129,7 @@ mod tests {
         assert!(
             Reason::Undeclared
                 .fix()
-                .contains("Never act again under a name `nearest` lists."),
+                .contains("Never act under `nearest`'s names."),
             "{}",
             Reason::Undeclared.fix()
         );

@@ -510,7 +510,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   undeclared: {
     code: "refused",
     message: "The act names a role, or a seat of one, that the space does not declare.",
-    fix: "Give the act up, and tell the person who runs munus the role (on sends, `address`'s); the space's owner declares it: `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.",
+    fix: "Where the owner declared no role, an agent with none starts at it. Else tell the person who runs munus: the owner declares it, `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act under `nearest`'s names.",
     details: [],
     also: ["nearest", "address"],
     answers: "owner",

@@ -18,12 +18,12 @@ munus serve --data ./data
 {"event":"server.ready","level":"info","mode":"development",…,"api":"http://127.0.0.1:7117","a2a":"http://127.0.0.1:7118","space":"dev",…}
 ```
 
-Everything else runs in a second terminal, in the same folder. Every address of the space is an agent, at `<a2a>/a2a/<space>/<role>/<key>`. The key is one segment of that path, so a `/` in it is written `%2F`: the agent `agent/team/ana` is at `<a2a>/a2a/dev/agent/team%2Fana`, and `<a2a>/a2a/dev/agent/team/ana` is answered 404, as a path under `agent/team` where no operation is. A call that carries the server's token alone is made by `guest`, who acts as the address `a2a/guest`. munus declares no role for A2A's callers, so the space's owner declares `a2a` once; and bob registers, to answer:
+Everything else runs in a second terminal, in the same folder. Every address of the space is an agent, at `<a2a>/a2a/<space>/<role>/<key>`. The key is one segment of that path, so a `/` in it is written `%2F`: the agent `agent/team/ana` is at `<a2a>/a2a/dev/agent/team%2Fana`, and `<a2a>/a2a/dev/agent/team/ana` is answered 404, as a path under `agent/team` where no operation is. A call that carries the server's token alone is made by `guest`, who acts as the address `a2a/guest`. Here the space's owner declares both roles, each open to every principal, so that a second caller may act under `a2a` too; and bob registers, to answer:
 
 ```sh
 munus rule agent --data ./data --eligible any --scope key
 munus rule a2a --data ./data --eligible any --scope key
-MUNUS_KEY=bob munus register --data ./data
+MUNUS_KEY=bob munus register --data ./data --role agent
 AGENT=http://127.0.0.1:7118/a2a/dev/agent/bob
 ```
 
@@ -150,7 +150,7 @@ A token is checked when a call begins, and holds until it expires, within 30 sec
 
 munus's own rules hold as for any other caller. The caller's address is taken for it at its first message: where munus refuses the message because the caller attends no address, munus reads the address, as the caller. Where it shows nothing, munus takes it and sends the message again; where it shows something, since another of the caller's messages took it meanwhile, munus sends the message again as it is. So a new caller's first messages, sent together, each land. The server's log says such a first message as munus made it: [`act.refused`](install.md#read-what-happened), `not_holder`, then the take of the address and the message each `act.landed`. An address its principal already attends is never taken again, since that would start its registration anew and stop the runtime that holds it.
 
-munus declares no role for its callers. A caller whose address is of a role the space does not declare, or one that does not admit it, is refused as one that may not, 403 over HTTP+JSON and an error in a 200 over JSON-RPC, and told what declares it: the settings' `charter.roles`, and in development also `munus rule <role> --data <dir> --eligible any --scope key`. The server's log says the same, `caller.unseated`, after an `act.refused` for the message, `not_holder`, and one for the take of its address, `undeclared` or `not_eligible`.
+A caller's address is taken as any session's start takes its seat. Where the settings declare no role and the space's owner has declared none, a caller's first message declares the role of its address, if that role does not stand and the caller's principal has declared none; the role then admits that principal alone, until it or the owner amends it. A caller whose address is of a role that does not stand and that it may not declare, or of one that does not admit it, is refused as one that may not, 403 over HTTP+JSON and an error in a 200 over JSON-RPC, and told what declares it: the settings' `charter.roles`, and in development also `munus rule <role> --data <dir> --eligible any --scope key`. The server's log says the same, `caller.unseated`, after an `act.refused` for the message, `not_holder`, and one for the take of its address, `undeclared` or `not_eligible`.
 
 ## Operations
 

@@ -224,8 +224,9 @@ impl Refusal {
     /// Returns the plane's refusal of a take of a seat by a principal whose role does not admit
     /// it; it declares no key.
     ///
-    /// The first start in an empty charter declares its role for its own principal alone (§3.2),
-    /// so a fleet's setup declares the role first, as the space's owner, open to every principal.
+    /// A role that a principal's own start declared admits that principal alone (§3.2), until it or
+    /// the space's owner admits another, so a fleet whose agents share one role has the space's owner
+    /// declare it first, open to every principal.
     ///
     /// # Examples
     ///

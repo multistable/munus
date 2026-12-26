@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A take beyond a free place (§3.3, §8.1): a take of a hold its taker already has, a full place
-//! and who holds it, a role that matches by prefix, the first register in an empty charter, and
+//! and who holds it, a role that matches by prefix, the first register where no role stands, and
 //! what a renewal and a new start serve at a seat of no upper end.
+
+mod declaring;
 
 use munus_kernel::acts::{Made, Stated, Taking};
 use munus_kernel::admit::Admit;
@@ -17,7 +19,7 @@ use munus_kernel::shape::seats::{
 
 use crate::bind::{bind, binding_world, team};
 use crate::take::{agent_with, take, taking};
-use crate::talk::{agent, converse, name, principal, registration, seat, space};
+use crate::talk::{agent, converse, name, principal, registration, scope, seat, space};
 
 /// ana's take of `agent/ana` presenting `incarnation`.
 pub fn presenting(incarnation: Option<Generation>) -> Made {
@@ -184,30 +186,33 @@ fn a_take_of_a_role_that_matches_by_prefix_holds_the_prefix_and_meets_a_seat_und
     );
 }
 
-/// The first register in an empty charter declares its role, and a take of a role not declared
-/// otherwise is refused `undeclared` with the nearest names, or first `not_holder` where it is made
-/// as a seat its taker does not attend.
+/// The first register in a space that holds no role declares its role, and a take of a role not
+/// declared otherwise is refused `undeclared` with the nearest names, or first `not_holder` where it
+/// is made as a seat its taker does not attend.
 ///
-/// Scenario: ana takes `agent/ana` where the space declares no role at all; where it declares
-/// `agents` alone; and, as `agent/ana`, where it declares none (§3.2, the paragraph on the first
-/// register; §8.1).
+/// Scenario: ana takes `agent/ana` where the space holds no role at all; where its owner declared
+/// `agents` alone; and, as `agent/ana`, where it holds none (§3.2, the paragraph on a register that
+/// declares its role; §8.1).
 ///
 /// Expected behavior:
 /// - the first is admitted: it declares `agent` as an agent, its declarer ana, with the defaults,
 ///   states the pair `declared` and `agent`, and begins ana's registration of `agent/ana`;
 /// - the second is refused `undeclared`, its nearest names `agents`;
-/// - the third, made as a seat, is no register, and is refused `not_holder`: in an empty charter its
+/// - the third, made as a seat, is no register, and is refused `not_holder`: where no role stands its
 ///   taker attends no seat, and the seat comes before the role is looked up.
 #[test]
 fn the_first_register_declares_its_role_and_another_take_of_no_role_is_undeclared() {
     let empty = || {
         let mut world = taking(None, Vec::new(), 0);
         world.put::<kind::Roles>((), Vec::new());
+        world.put::<kind::Declarers>((), Vec::new());
+        world.put::<kind::Owner>(scope(), Some(principal("owner")));
         world.put::<kind::Chain>((principal("ana"), seat("agent", "ana"), None), None);
         world
     };
     let mut near = empty();
     near.put::<kind::Roles>((), vec![name("agents")]);
+    near.put::<kind::Declarers>((), vec![principal("owner")]);
     let mut as_seat = take();
     as_seat.seat = Some(seat("agent", "ana"));
 

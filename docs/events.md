@@ -28,7 +28,7 @@ Level `info`. The server listens: where a client calls it and how it was started
 | `token` | The development credential a session presents, in development alone: the one value of the log that is a credential. |
 | `issuers` | The issuers whose tokens it takes, with `oidc`, their addresses as `munus config show` gives them. |
 | `charter` | The digest of the charter its settings declare, where they declare one. |
-| `next_actions` | In development, the commands that may follow, each written to run as it is: where a directory keeps the token, the start of a session at this server and, where no charter declares its roles, the owner's rule that admits a second key; where nothing keeps it, `munus serve --help`, which shows how to start a server that keeps it. Absent in production. |
+| `next_actions` | In development, the commands that may follow, each written to run as it is: where a directory keeps the token, the start of a session at this server, at the first of the roles its settings declare whose seats are its keys, in the order of their names, or at `agent`, for an agent to put its own role in its place, where they declare none, and `munus register --help` where they declare roles and none of that kind; where nothing keeps it, `munus serve --help`, which shows how to start a server that keeps it. Absent in production. |
 
 ## `restore.recorded`
 

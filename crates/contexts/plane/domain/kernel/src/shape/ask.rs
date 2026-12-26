@@ -157,9 +157,11 @@ questions! {
     Members, members: crate::shape::rules::Scope => alloc::vec::Vec<crate::shape::seats::Seat>;
     /// A role's declaration (§3.2).
     Role, role: crate::shape::ledger::Name => Option<crate::shape::seats::Role>;
-    /// The name of every role the space declares: whether its charter is empty, and what a
-    /// role's name that missed is near (§3.2, §8.1).
+    /// The name of every role the space holds: what a role's name that missed is near (§8.1).
     Roles, roles: () => alloc::vec::Vec<crate::shape::ledger::Name>;
+    /// The principal that declared each role the space holds, one for each role: whether the
+    /// space's owner has declared one, or a principal that registers (§3.2).
+    Declarers, declarers: () => alloc::vec::Vec<crate::shape::parties::Principal>;
     /// A grant, by its id, where an act names one as its capacity (§2).
     Grant, grant: crate::shape::ledger::Id => Option<crate::shape::rules::Grant>;
     /// The clauses that may match an act in a scope, for the kernel to match (§8.1, step 5).
