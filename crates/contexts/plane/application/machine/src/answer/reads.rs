@@ -210,22 +210,28 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
-    /// Answers the name of every role the space declares, each once: the facts whose keys start
-    /// as a role's do, read as roles (§3.2, §8.1). An empty list says the charter is empty, where
-    /// a first take declares its own role.
+    /// Answers the name of every role the space holds, each once, and from the same read the
+    /// principal that declared each: the facts whose keys start as a role's do, read as roles
+    /// (§3.2, §8.1). While its host's settings declare a role, the space's owner is among the
+    /// principals that declared one, whoever declared that role first (§13): a register then
+    /// declares none.
     pub(super) async fn roles(
         &self,
         asking: &mut Asking<'_>,
         known: &mut Answers,
     ) -> Result<(), Halt> {
-        let names = (self
+        let (names, mut declarers): (Vec<Name>, Vec<Principal>) = (self
             .facts(asking, By::Begins(spell::ROLES.to_owned()))
             .await?)
             .into_iter()
             .filter_map(as_role)
-            .map(|role| role.name)
-            .collect();
+            .map(|role| (role.name, role.declarer))
+            .unzip();
+        if !self.charter.is_empty() {
+            declarers.push(self.setting.owner.clone());
+        }
         known.put::<kind::Roles>((), names);
+        known.put::<kind::Declarers>((), declarers);
         Ok(())
     }
 
@@ -370,6 +376,7 @@ fn read_by(question: &Question) -> Option<ById> {
         | Question::Due(_)
         | Question::Made(_)
         | Question::Roles(())
+        | Question::Declarers(())
         | Question::Epochs(_)
         | Question::Authorization(_)
         | Question::Members(_)

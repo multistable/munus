@@ -430,12 +430,13 @@ def take(w, principal, name, region, **kw):
     w = w.clone()
     if kw.get("as_seat"):
         attends(w, principal, kw["as_seat"])
-    first = not w.roles and name not in w.roles and not kw.get("as_seat")
-    if first:                                         # §3.2: the first `register` declares its role, in the same step
+    declarers = {role["declared_by"] for role in w.roles.values()}
+    own = name not in w.roles and not kw.get("as_seat") and not declarers & {"owner", principal}
+    if own:                                           # §3.2: a `register` declares a role of its own, in the same step
         declare(w, name, principal, quiet=True, scope="key")
     apply_due(w, {("principal", principal), ("place", name, region)})
     bid = commit_take(w, judge_take(w, principal, name, region, **kw))
-    if first:
+    if own:
         w.entries[-1]["declared"].append(["declared", name])
     return w, bid
 

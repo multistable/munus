@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One declaration (§3.2): a role as its `rule` states it, and the defaults where it states
-//! none, and the role a first register declares. Every role is declared or amended here, by a
-//! `rule` or by the first register in an empty charter, and none under the name of the scope's
+//! none, and the role a register declares. Every role is declared or amended here, by a `rule` or
+//! by a register that declares a role of its principal's own, and none under the name of the scope's
 //! built-in role, `owner` (§6.1).
 
 use alloc::vec::Vec;
@@ -112,14 +112,13 @@ pub fn role(name: Name, declaration: &Declaration, declarer: Principal) -> Resul
     })
 }
 
-/// Returns the role `name` that a principal's first `register` declares, by `declarer`, in a
-/// space with an empty charter: an agent, with the defaults of §3.2 (§3.2, the last paragraph
-/// but one).
+/// Returns the role `name` that a principal's `register` declares, by `declarer`, its principal, as
+/// its own: an agent, with the defaults of §3.2 (§3.2, the last paragraph).
 ///
 /// # Errors
 ///
 /// As [`declarable`], for `name`.
-pub fn first_register(name: Name, declarer: Principal) -> Result<Role, Refused> {
+pub fn by_register(name: Name, declarer: Principal) -> Result<Role, Refused> {
     let agent = Declaration {
         keys: Some(true),
         ..Declaration::default()
