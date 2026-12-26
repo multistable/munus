@@ -664,6 +664,26 @@ def test_a_program_that_removed_its_folder_is_still_said(script: Callable[..., s
     assert list(made.iterdir()) == []
 
 
+def test_a_program_whose_folder_cannot_be_removed_is_still_said(script: Callable[..., str], made: Path) -> None:
+    """A program that is not ready is said in full where its folder cannot be removed, and so is that.
+
+    Scenario: a program that puts a file where its folder was, writes why and fails with 3.
+
+    Expected behavior:
+    - `serve` raises `RuntimeError`, which gives the code, why, and the system's error for the folder.
+    """
+    program = script(f"echo '{SAYS}'", 'rmdir "$PWD"; echo file > "$PWD"; echo why >&2; exit 3')
+
+    with pytest.raises(RuntimeError) as refused:
+        serve(program)
+
+    [left] = made.iterdir()
+    said, why, unremoved = str(refused.value).split("\n")
+    assert said == f"`{program}` (from `program`) ended with code 3 before it was ready; its last lines on standard error:"
+    assert why == "why"
+    assert unremoved.endswith(f"Not a directory: '{left}'")
+
+
 def test_a_test_has_a_client_for_each_of_its_agents(munus: Path) -> None:
     """A client of the server acts as the principal it is given, with no credential handed over, and
     none is made without one.

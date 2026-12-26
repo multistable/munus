@@ -85,7 +85,8 @@ def serve(program: str | os.PathLike[str] | None = None, *, held: bool = False) 
     `munus` on the path. Where `held`, its clock moves only when `Served.moved` moves it.
 
     Raises `RuntimeError` where no program is found, where it is not a munus of the client's own
-    version, or where it is not ready, having stopped its process group and removed its folder.
+    version, or where it is not ready, having stopped its process group and removed its folder; it
+    says what of the two it could not do.
     """
     return Served(program, held=held)
 
@@ -143,7 +144,7 @@ class Served:
         left = ""
         try:
             self.stop()
-        except RuntimeError as error:
+        except (RuntimeError, OSError) as error:
             left = f"\n{error}"
         ended = _ending(process.returncode) if alone else ""
         line = _quoted(output.line)
