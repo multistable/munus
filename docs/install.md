@@ -26,6 +26,8 @@ It serves one space, `dev` unless `--space` names another, on `127.0.0.1` alone,
 
 `<dir>` keeps what it serves, in an embedded SQLite store, and its credential, in a file only its user can read; it is made when it is missing, and a later start with the same `<dir>` serves what it kept. Without `--data`, it keeps nothing. `--clock held` gives it a clock that only a call moves, for tests. Each of these is a setting, which a TOML file that `--config` names and a `MUNUS_*` variable can also give: [settings](settings.md) lists them, and `munus config check` and `munus config show` check them and show where each came from, with no server.
 
+On a development server with `--clock held`, for tests, the clock starts at the system's time and stands still until a call moves it: `POST /v1/clock`, with the server's `token` as the call's bearer token and the body `{"to":"<seconds>"}`, the time to move to in whole seconds since 1970. It answers `{"now":"<seconds>","held":"<waits>"}` once the courier has passed at that time: `now` is the time the clock holds, and `held` how many waits the server holds open. The clock only moves forward: a time that is not after the one it holds moves nothing, and is answered 200 with the time it holds. Without `--clock held` the path is no route, answered 404. In Python, `munus_client.serve` starts such a server for a test and moves its clock.
+
 ## Read what happened
 
 The log says each act once the ledger holds it, and each task once it ended, so "what happened" is answered from the log alone. Here a session asked another one a question, and the other took the task and answered it 90 seconds after it was sent:

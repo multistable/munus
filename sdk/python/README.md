@@ -17,4 +17,35 @@ waited["answer"]["text"]
 
 A runtime that opens no door waits on its own seat until a task waits there for a holder, `client.wait_seat("agent/bob", seconds=300)`, answered `waiting` with the seat and its `waiting` tasks, or `not_ended` where none came, and waits again. A runtime that starts again first reads its seat, `client.read("agent/bob", {"seat": "agent/bob"})["seat"]`, whose `held` names the open tasks its registration still holds, and pulls those to be shown them again; one taken while the seat was read may be in its `waiting` too, and is not taken again. A replica that joins a live registration leaves `held` alone: those tasks are the others'. Each act a client makes as a seat it registered says which start it is made under, so once a newer start at the seat has replaced it, munus refuses each, raising `Superseded`: a runtime that reads it stops, and leaves its tasks to the newer one. Having asked a question on a task it holds, it waits for the reply the same way, `client.wait_changed("agent/bob", task, joined=1, position="input_required")`, answered `changed` once a message joins the task past those it saw, or the task moves.
 
+## Test against munus
+
+`munus_client.serve` starts the program itself for a test, in development and in memory, on a port the system picks. This file runs as it is, with pytest:
+
+```python
+from munus_client.serve import serve
+
+
+def test_bo_answers_ana():
+    with serve(held=True) as served:
+        served.client("owner").rule("agent", eligible="any", scope="key")
+        ana, bo = served.client("ana"), served.client("bo")
+        ana.register("agent/ana")
+        bo.register("agent/bo")
+
+        task = ana.send("agent/ana", "agent/bo", "status?")["opened"][0]["fact"]
+        served.moved(served.now() + 60)
+        bo.take("agent/bo", task)
+        bo.answer("agent/bo", task, "all well")
+
+        assert ana.wait_task("agent/ana", task)["answer"]["text"] == "all well"
+```
+
+The program is the one `serve(program)` names, else the one the variable `MUNUS_BIN` names, else `munus` on the path. `serve` starts only the munus of the client's own version, and raises `RuntimeError` for any other program, saying why. It gives the program one variable of the shell's, `PATH`, so the server reads none of the shell's `MUNUS_` variables. It runs on Linux and macOS, which munus is built for.
+
+- `served.client(principal)` is a `Client` that holds the server's token, and takes `Client`'s other arguments. A runtime that is handed a URL and a token is given `served.api` and `served.token`.
+- With `held=True` the server's clock stands still: `served.moved(to)` moves it forward to `to`, in seconds, and answers the time it holds, and `served.now()` reads it. A move to the past raises `ValueError` and moves nothing. Without `held=True` both raise `RuntimeError`.
+- The server ends at the end of the `with` block, at `served.stop()`, or at a normal exit of the process that started it, and the empty folder it ran in is removed. A process that a signal kills leaves it running.
+
+## Its version
+
 Its version is the program's, as PyPI spells it: the client of munus 1.2.0-beta.1 is `munus-client` 1.2.0b1.

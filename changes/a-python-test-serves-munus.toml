@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client (Python)"]
+text = "`munus_client.serve` starts `munus serve` for a test, in development and in memory, on a port the system picks: the program its `program` argument names, or `MUNUS_BIN`, or `munus` on the path, refused unless it is of the client's own version. `serve(held=True)` holds its clock, which `moved` moves forward and `now` reads; `client` makes a client of any principal, holding the server's token; and `stop`, the end of a `with` block or a normal exit of the process ends the server and removes its folder. It runs on Linux and macOS."
