@@ -4,6 +4,8 @@
 
 use std::fmt;
 
+use wire::Refusal;
+
 /// The name of the data directory's file that keeps the development token.
 pub(crate) const TOKEN: &str = "token";
 
@@ -105,6 +107,25 @@ impl Unkept {
             Self::Taken => format!(
                 "a file or a link is already where the `{file}` was to be written: remove it, so that a new one is made there"
             ),
+        }
+    }
+
+    /// Returns its refusal: `volume_full` for a volume or a quota with no room, and
+    /// `data_unusable` for every other state.
+    pub(super) fn refusal(self) -> Refusal {
+        match self {
+            Self::Full => Refusal::volume_full(),
+            Self::NotADirectory
+            | Self::Failed
+            | Self::Shared
+            | Self::Foreign
+            | Self::Link
+            | Self::Unusual
+            | Self::Planted
+            | Self::Exposed
+            | Self::Unreadable
+            | Self::Spoilt
+            | Self::Taken => Refusal::data_unusable(),
         }
     }
 }

@@ -193,36 +193,9 @@ impl Error {
         match self {
             Self::Unstarted(Unstarted::Taken) => Some(taken("listen.port")),
             Self::Unstarted(Unstarted::TakenA2a) => Some(taken("a2a.port")),
-            Self::Kept(Unkept::Full)
-            | Self::Locked(Unkept::Full)
-            | Self::Unstarted(Unstarted::Full) => Some(Refusal::volume_full()),
-            Self::Kept(
-                Unkept::NotADirectory
-                | Unkept::Failed
-                | Unkept::Shared
-                | Unkept::Foreign
-                | Unkept::Link
-                | Unkept::Unusual
-                | Unkept::Planted
-                | Unkept::Exposed
-                | Unkept::Unreadable
-                | Unkept::Spoilt
-                | Unkept::Taken,
-            )
-            | Self::Locked(
-                Unkept::NotADirectory
-                | Unkept::Failed
-                | Unkept::Shared
-                | Unkept::Foreign
-                | Unkept::Link
-                | Unkept::Unusual
-                | Unkept::Planted
-                | Unkept::Exposed
-                | Unkept::Unreadable
-                | Unkept::Spoilt
-                | Unkept::Taken,
-            )
-            | Self::Unstarted(Unstarted::Ahead) => Some(Refusal::data_unusable()),
+            Self::Kept(why) | Self::Locked(why) => Some(why.refusal()),
+            Self::Unstarted(Unstarted::Full) => Some(Refusal::volume_full()),
+            Self::Unstarted(Unstarted::Ahead) => Some(Refusal::data_unusable()),
             Self::Unstarted(Unstarted::Unopened | Unstarted::Unmade | Unstarted::Version) => {
                 Some(Refusal::store_unopened())
             }
