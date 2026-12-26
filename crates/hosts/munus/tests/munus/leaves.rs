@@ -149,8 +149,8 @@ fn opened(receipt: &Value) -> String {
 /// A session's start in an empty charter takes its seat, which declares its role: the plane reads
 /// the roles that stand, none, before the first take.
 ///
-/// Scenario: a running munus whose space `dev` declares no role; `munus register --data data
-/// --port <its port>` as `ana`, then `munus session`.
+/// Scenario: a running munus whose space `dev` declares no role; `munus register --role agent
+/// --data data --port <its port>` as `ana`, then `munus session`.
 ///
 /// Expected behavior:
 /// - the start prints the seat `agent/ana` and the hold its take began;
@@ -163,7 +163,15 @@ fn a_start_in_an_empty_charter_takes_its_seat() {
     let started = leaf(
         &place,
         "ana",
-        &["register", "--data", "data", "--port", &port.to_string()],
+        &[
+            "register",
+            "--role",
+            "agent",
+            "--data",
+            "data",
+            "--port",
+            &port.to_string(),
+        ],
     );
     let shown = leaf(&place, "ana", &["session"]);
 
@@ -200,7 +208,9 @@ fn every_act_leaf_runs_against_a_running_munus_and_again_lands() {
         lines.push(leaf(
             &place,
             key,
-            &["register", "--data", "data", "--port", &port],
+            &[
+                "register", "--role", "agent", "--data", "data", "--port", &port,
+            ],
         ));
     }
     let tasks: Vec<String> = (0..4)
@@ -242,7 +252,8 @@ fn every_act_leaf_runs_against_a_running_munus_and_again_lands() {
 /// the plane reads who declared the roles that stand, so the take declares nothing.
 ///
 /// Scenario: a running munus; `munus rule agent` as the space's owner, open to every principal;
-/// `munus register` as `ana`; then `munus register --role desk` as `bo`, and `--role agnet` as `cy`.
+/// `munus register --role agent` as `ana`; then `munus register --role desk` as `bo`, and `--role
+/// agnet` as `cy`.
 ///
 /// Expected behavior:
 /// - the rule lands, and `ana`'s start prints its seat;
@@ -259,7 +270,9 @@ fn a_start_at_an_undeclared_role_in_a_declared_charter_is_refused() {
     let first = leaf(
         &place,
         "ana",
-        &["register", "--data", "data", "--port", &port],
+        &[
+            "register", "--role", "agent", "--data", "data", "--port", &port,
+        ],
     );
     let start = |key: &str, role: &str| {
         let words = [
@@ -288,7 +301,8 @@ fn a_start_at_an_undeclared_role_in_a_declared_charter_is_refused() {
 /// first take declares its role for its own principal alone, so a fleet's setup declares the role
 /// first, as the owner does with `munus rule`.
 ///
-/// Scenario: a running munus whose charter is empty; `munus register` as `ana`, then as `bo`.
+/// Scenario: a running munus whose charter is empty; `munus register --role agent` as `ana`, then
+/// as `bo`.
 ///
 /// Expected behavior:
 /// - `ana`'s start prints its seat;
@@ -302,12 +316,16 @@ fn a_second_start_in_a_charter_its_first_start_declared_is_not_eligible() {
     let first = leaf(
         &place,
         "ana",
-        &["register", "--data", "data", "--port", &port],
+        &[
+            "register", "--role", "agent", "--data", "data", "--port", &port,
+        ],
     );
     let second = leaf(
         &place,
         "bo",
-        &["register", "--data", "data", "--port", &port],
+        &[
+            "register", "--role", "agent", "--data", "data", "--port", &port,
+        ],
     );
 
     assert_eq!(first["ok"], true, "{first}");
@@ -395,7 +413,9 @@ fn a_rule_by_another_than_the_owner_is_refused() {
     let started = leaf(
         &place,
         "ana",
-        &["register", "--data", "data", "--port", &port],
+        &[
+            "register", "--role", "agent", "--data", "data", "--port", &port,
+        ],
     );
     let before = session("ana").unwrap();
 
@@ -535,7 +555,15 @@ fn a_command_rides_a_restart_inside_its_time_with_one_note() {
     let started = leaf(
         &place,
         "ana",
-        &["register", "--data", "data", "--port", &port.to_string()],
+        &[
+            "register",
+            "--role",
+            "agent",
+            "--data",
+            "data",
+            "--port",
+            &port.to_string(),
+        ],
     );
     assert_eq!(started["ok"], true, "{started}");
     drop(running);

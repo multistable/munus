@@ -22,7 +22,15 @@ impl Replica {
         let replica = Self(Place::made(name));
         let data = fleet.place.path().join("data");
         let data = data.to_str().unwrap();
-        let words = ["register", "--data", data, "--port", &fleet.port];
+        let words = [
+            "register",
+            "--role",
+            "agent",
+            "--data",
+            data,
+            "--port",
+            &fleet.port,
+        ];
         let joining = [&words[..], &["--incarnation", incarnation]].concat();
         let joined = replica.ran(&joining);
         assert_eq!(joined["register"]["hold"], fleet.hold.as_str(), "{joined}");

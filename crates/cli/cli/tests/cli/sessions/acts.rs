@@ -483,7 +483,7 @@ fn a_start_left_unsure_keeps_its_retry_and_again_begins_it() -> Result<(), Faile
 ///
 /// Scenario: `munus send agent/bo --text status` where `MUNUS_KEY` names `nobody`; where `ana`'s
 /// data directory holds no token; and, with `MUNUS_KEY` unset, in a worktree named by 26 `€`;
-/// `munus register --data data` in that worktree too.
+/// `munus register --role agent --data data` in that worktree too.
 ///
 /// Expected behavior:
 /// - the send answers `no_session` with the key `nobody`, then `token_unreadable` with the token's
@@ -512,7 +512,7 @@ fn each_act_leaf_answers_what_only_its_world_gives() -> Result<(), Failed> {
     ))?;
     let unusable = [
         answered(&within, &line)?,
-        answered(&within, &["register", "--data", "data"])?,
+        answered(&within, &["register", "--role", "agent", "--data", "data"])?,
     ];
 
     let key = "€".repeat(26);
@@ -543,9 +543,9 @@ fn each_act_leaf_answers_what_only_its_world_gives() -> Result<(), Failed> {
 /// else the server's default, as the profile's other keys are read; and a profile's `space` it
 /// cannot take refuses the start, naming the key.
 ///
-/// Scenario: in a place whose profile file says `space = "kit"`, `munus register --data data` with
-/// nothing more, then with `MUNUS_SPACE=eng`, then with that and `--space ops`; then with no
-/// profile; then with a profile whose `space` is empty.
+/// Scenario: in a place whose profile file says `space = "kit"`, `munus register --role agent
+/// --data data` with nothing more, then with `MUNUS_SPACE=eng`, then with that and `--space ops`;
+/// then with no profile; then with a profile whose `space` is empty.
 ///
 /// Expected behavior:
 /// - the starts reach `kit`, `eng`, `ops` and `dev`, each as its result says;
@@ -556,7 +556,7 @@ fn a_start_reaches_the_space_its_line_its_variable_or_its_profile_names() -> Res
     let profile = place.root().join("profile.toml");
     std::fs::write(&profile, "space = \"kit\"\n")?;
     let named = profile.to_string_lossy().into_owned();
-    let start = ["register", "--data", "data"];
+    let start = ["register", "--role", "agent", "--data", "data"];
     let reached = |variables: &[(&str, Option<&str>)], more: &[&str]| -> Result<Value, Failed> {
         let line = answered(&place.tree(variables)?, &[&start[..], more].concat())?;
         Ok(line["result"]["register"]["space"].clone())

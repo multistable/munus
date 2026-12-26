@@ -29,7 +29,9 @@ fn an_answer_that_came_too_late_is_told_how_its_task_had_ended() {
         leaf(
             &place,
             key,
-            &["register", "--data", "data", "--port", &port],
+            &[
+                "register", "--role", "agent", "--data", "data", "--port", &port,
+            ],
         );
     }
     let task = opened(&leaf(

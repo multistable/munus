@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus register", "munus front", "skills"]
+text = "`munus register` is refused without `--role`; it took `agent` before. `munus front` is refused without it too, and took `agent` as well. Each is refused `missing_option`, its details naming `--role`, before it reads its server or calls it, and offers its own `--help`, whose form shows `--role <role>`. A script that named no role adds `--role agent`, and starts at the seat it started at before. Where an earlier program lost the answer of a start that named no role, `munus again <id>` sends that start again, since its own line is now refused; `munus session` lists its id. A session that an earlier release kept for a server whose host is not plain is refused `server_not_plain` as before, and offers `munus register --help` where it offered `munus register --server <server>`, a form with no role."

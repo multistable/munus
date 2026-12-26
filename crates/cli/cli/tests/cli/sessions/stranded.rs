@@ -75,13 +75,13 @@ fn refusals(tree: &Tree, lines: &[Vec<&str>]) -> Result<Vec<(Value, u8)>, Failed
 /// Scenario: a scripted server on `127.0.0.1:<port>`, which would answer a receipt; the session
 /// `ana`, as an earlier release kept it for `http://127.1:<port>`, the same address written short,
 /// keeping one send to `agent/bo` for that spelling. Through the client of munus, `munus session`,
-/// `munus send agent/bo --text status`, `munus again` of the kept act, `munus register` naming no
-/// server, and `munus register --server http://127.1:<port>`; then, through the test's plane,
-/// `munus register --data data`, then `munus session`.
+/// `munus send agent/bo --text status`, `munus again` of the kept act, `munus register --role
+/// agent` naming no server, and `munus register --role agent --server http://127.1:<port>`; then,
+/// through the test's plane, `munus register --role agent --data data`, then `munus session`.
 ///
 /// Expected behavior:
 /// - each of the first four is refused `server_not_plain`, exit class 2, its details the key `ana`
-///   and the server `http://127.1:<port>`, and offers `munus register --server <server>`;
+///   and the server `http://127.1:<port>`, and offers `munus register --help`;
 /// - the start naming that server is refused `invalid_setting` for `--server`, exit class 2, as at
 ///   any key: the server it names is what is wrong;
 /// - the file is as the earlier release wrote it, and the scripted server took no connection;
@@ -100,14 +100,20 @@ fn a_session_kept_for_a_host_not_plain_is_refused_until_a_start_gives_up_its_act
         vec!["session"],
         vec!["send", "agent/bo", "--text", "status"],
         vec!["again", KEPT[0].0],
-        vec!["register"],
+        vec!["register", "--role", "agent"],
     ];
 
     let refused = refusals(&tree, &lines)?;
-    let named = refusals(&tree, &[vec!["register", "--server", &server]])?;
+    let named = refusals(
+        &tree,
+        &[vec!["register", "--role", "agent", "--server", &server]],
+    )?;
     let after = std::fs::read_to_string(Sessions::of(&place.state()).file(KEY))?;
     let taken = scripted.taken();
-    let started = answered(&place.tree(&[])?, &["register", "--data", "data"])?;
+    let started = answered(
+        &place.tree(&[])?,
+        &["register", "--role", "agent", "--data", "data"],
+    )?;
     let begun = place.kept(KEY)?.ok_or("a session at `ana`")?;
     let shown = answered(&place.tree(&[])?, &["session"])?;
 
@@ -121,7 +127,7 @@ fn a_session_kept_for_a_host_not_plain_is_refused_until_a_start_gives_up_its_act
         );
         assert_eq!(*exit, 2, "{output}");
         let next = &output["next_actions"][0]["command"];
-        assert_eq!(next, "munus register --server <server>", "{output}");
+        assert_eq!(next, "munus register --help", "{output}");
     }
     let (output, exit) = named.first().ok_or("the start naming the server")?;
     assert_eq!(

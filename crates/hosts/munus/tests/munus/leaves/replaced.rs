@@ -18,7 +18,15 @@ use crate::serve::running::{act, dev};
 fn starts(fleet: &Fleet, elsewhere: &Place) -> Value {
     let data = fleet.place.path().join("data");
     let data = data.to_str().unwrap();
-    let words = ["register", "--data", data, "--port", &fleet.port];
+    let words = [
+        "register",
+        "--role",
+        "agent",
+        "--data",
+        data,
+        "--port",
+        &fleet.port,
+    ];
     let line = leaf(elsewhere, "bo", &words);
     assert_eq!(line["ok"], true, "{line}");
     line["result"]["register"]["hold"].clone()
@@ -118,7 +126,15 @@ fn a_start_anew_keeps_none_of_another_session_s_unsure_acts_and_takes_their_task
     let task = fleet.sent("status?");
     kept_take(&fleet.place, &fleet.port, &task);
 
-    let words = ["register", "--data", "data", "--port", &fleet.port];
+    let words = [
+        "register",
+        "--role",
+        "agent",
+        "--data",
+        "data",
+        "--port",
+        &fleet.port,
+    ];
     let started = leaf_named(&fleet.place, "bo", Some("b"), &words);
     let sessions = cli::session::Sessions::of(&fleet.place.path().join("state"));
     let unsure = sessions.read("bo").unwrap().unwrap().unsure;

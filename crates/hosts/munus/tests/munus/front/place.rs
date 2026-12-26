@@ -140,6 +140,8 @@ impl Place {
         vec![
             "front".to_owned(),
             agent.card(),
+            "--role".to_owned(),
+            "agent".to_owned(),
             "--data".to_owned(),
             "data".to_owned(),
             "--port".to_owned(),

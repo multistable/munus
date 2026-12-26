@@ -129,7 +129,7 @@ fn moves(path: &str, name: &str) -> bool {
 /// `MUNUS_SPACE=kit`, and `register`'s `port`, under `MUNUS_LISTEN_PORT=7393`.
 ///
 /// Expected behavior:
-/// - 40 arguments have a default, of which 27 may be given another, and 13, asserted whole, not;
+/// - 38 arguments have a default, of which 27 may be given another, and 11, asserted whole, not;
 /// - the sentence says that for some arguments another source may give another;
 /// - `config show` gives the space `kit`, from `environment`, where its default is `dev`;
 /// - `register` calls the port 7117, its default.
@@ -152,7 +152,7 @@ fn a_default_may_be_given_another_value_for_some_arguments_and_not_for_others() 
         .map(|(path, name, _)| format!("{path} {name}"))
         .collect();
     fixed.sort();
-    assert_eq!((stated.len(), moved.len(), fixed.len()), (40, 27, 13));
+    assert_eq!((stated.len(), moved.len(), fixed.len()), (38, 27, 11));
     assert_eq!(
         fixed,
         [
@@ -160,10 +160,8 @@ fn a_default_may_be_given_another_value_for_some_arguments_and_not_for_others() 
             "doctor port",
             "front at_once",
             "front port",
-            "front role",
             "redrive port",
             "register port",
-            "register role",
             "rule owner",
             "rule port",
             "send expires_in",
@@ -189,7 +187,10 @@ fn a_default_may_be_given_another_value_for_some_arguments_and_not_for_others() 
     assert_eq!(default("config show", "space"), Some(json!("dev")));
     let space = &shown["result"]["config"]["space"];
     assert_eq!(space, &json!({ "value": "kit", "source": "environment" }));
-    let registered = answered(&place.tree(&set[1..])?, &["register", "--data", "data"])?;
+    let registered = answered(
+        &place.tree(&set[1..])?,
+        &["register", "--role", "agent", "--data", "data"],
+    )?;
     assert_eq!(default("register", "port"), Some(json!(7117)));
     let server = &registered["result"]["register"]["server"];
     assert_eq!(server, "http://127.0.0.1:7117", "{registered}");

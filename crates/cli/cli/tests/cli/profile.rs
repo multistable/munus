@@ -305,10 +305,10 @@ fn a_credential_written_in_the_profile_is_never_shown() -> Result<(), Failed> {
 /// `register` and `rule` reach a served munus by `--server`, `MUNUS_SERVER` or the profile's
 /// `server`, never with `--data` or `--port` beside `--server`, and need a credential for it.
 ///
-/// Scenario: in a folder of its own, with a state directory and no profile, `munus register
-/// --server <url>` and `munus rule agent --server <url>` with no credential; `munus register`
-/// with `MUNUS_SERVER` and no credential; `munus register --server` beside `--port`; and `munus
-/// register --server 127.0.0.1:7117`.
+/// Scenario: in a folder of its own, with a state directory and no profile, `munus register --role
+/// agent --server <url>` and `munus rule agent --server <url>` with no credential; `munus register
+/// --role agent` with `MUNUS_SERVER` and no credential; `munus register --role agent --server`
+/// beside `--port`; and `munus register --role agent --server 127.0.0.1:7117`.
 ///
 /// Expected behavior:
 /// - the first three are refused `no_credential`, before any call;
@@ -329,7 +329,7 @@ fn register_and_rule_reach_a_served_munus_with_a_credential_alone() -> Result<()
     let lines: [Reaching<'_>; 5] = [
         (
             with(&[]),
-            vec!["register", "--server", url],
+            vec!["register", "--role", "agent", "--server", url],
             "no_credential",
         ),
         (
@@ -339,17 +339,19 @@ fn register_and_rule_reach_a_served_munus_with_a_credential_alone() -> Result<()
         ),
         (
             with(&[("MUNUS_SERVER", "http://127.0.0.1:1")]),
-            vec!["register"],
+            vec!["register", "--role", "agent"],
             "no_credential",
         ),
         (
             with(&[]),
-            vec!["register", "--server", url, "--port", "7117"],
+            vec![
+                "register", "--role", "agent", "--server", url, "--port", "7117",
+            ],
             "invalid_usage",
         ),
         (
             with(&[]),
-            vec!["register", "--server", "127.0.0.1:7117"],
+            vec!["register", "--role", "agent", "--server", "127.0.0.1:7117"],
             "invalid_setting",
         ),
     ];

@@ -15,9 +15,9 @@ use crate::sessions::{Failed, KEY, Place, answered};
 /// presenting an incarnation is, which changes neither, they say the one they did.
 ///
 /// Scenario: in a place, `munus send agent/once --text status`, whose answer the plane loses;
-/// `munus register --data data`, then `munus again <id>`; `munus register --data data --role once
-/// --incarnation 1`, whose answer it loses, and `munus send agent/bo --text status`; then `munus
-/// register --data data --role once`, whose answer it loses, and the same send.
+/// `munus register --role agent --data data`, then `munus again <id>`; `munus register --data data
+/// --role once --incarnation 1`, whose answer it loses, and `munus send agent/bo --text status`;
+/// then `munus register --data data --role once`, whose answer it loses, and the same send.
 ///
 /// Expected behavior:
 /// - the first send was made under `hold-0` at 1, and is sent again, its id the same, under
@@ -30,7 +30,7 @@ fn an_act_left_unsure_goes_on_under_its_session_s_new_start() -> Result<(), Fail
 
     let sent = answered(&tree, &["send", "agent/once", "--text", "status"])?;
     let id = (sent["error"]["details"]["id"].as_str()).ok_or("an id")?;
-    answered(&tree, &["register", "--data", "data"])?;
+    answered(&tree, &["register", "--role", "agent", "--data", "data"])?;
     let again = answered(&tree, &["again", id])?;
     let status = ["send", "agent/bo", "--text", "status"];
     let rejoin = [
@@ -79,10 +79,10 @@ fn a_start_anew_ends_what_another_session_left_unsure() -> Result<(), Failed> {
         place.tree(&[(SESSION, Some("b"))])?,
     );
 
-    answered(&a, &["register", "--data", "data"])?;
+    answered(&a, &["register", "--role", "agent", "--data", "data"])?;
     let sent = answered(&a, &["send", "agent/once", "--text", "status"])?;
     let id = (sent["error"]["details"]["id"].as_str()).ok_or("an id")?;
-    answered(&b, &["register", "--data", "data"])?;
+    answered(&b, &["register", "--role", "agent", "--data", "data"])?;
     let again = answered(&b, &["again", id])?;
 
     let kept = place.kept(KEY)?.ok_or("a session")?;

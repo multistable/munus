@@ -57,7 +57,13 @@ fn seated(place: &Place, who: &[&str], serving: (Running, u16)) -> (Running, Str
     let setup = leaf(place, "setup", &rule_of(&port, &["agent"]));
     assert_eq!(setup["ok"], true, "{setup}");
     for one in who {
-        let started = ran(place, one, &["register", "--data", "data", "--port", &port]);
+        let started = ran(
+            place,
+            one,
+            &[
+                "register", "--role", "agent", "--data", "data", "--port", &port,
+            ],
+        );
         assert_eq!(started["ok"], true, "{started}");
     }
     (running, port)

@@ -192,7 +192,7 @@ class Served:
         URL of its agent over A2A."""
         for role in ("agent", "a2a"):
             self.munus("rule", role, "--data", "./data", "--port", self.port, "--eligible", "any", "--scope", "key")
-        self.munus("register", "--data", "./data", "--port", self.port, key=key)
+        self.munus("register", "--role", "agent", "--data", "./data", "--port", self.port, key=key)
         return f"{self.a2a}/a2a/dev/agent/{key}"
 
     def client(self, *args: str) -> dict[str, object]:

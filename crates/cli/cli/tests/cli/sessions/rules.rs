@@ -358,10 +358,10 @@ fn a_rule_is_sent_to_its_own_line_s_server_whatever_the_owner_s_file_keeps() -> 
 /// byte, for the owner's `rule` and for a session's start alike: the step they share keeps a
 /// retry first and finds it by what the line says.
 ///
-/// Scenario: the client's scripted server, which drops the first call and answers the next with
-/// its receipt; `munus rule agent --data data --port <its port>` twice. Then, at the key `once`,
-/// where no session is kept, `munus register --data data` twice, on the place's plane, which loses
-/// the answer of an act naming `once` the first time it hears its id.
+/// Scenario: the client's scripted server, which drops the first call and answers the next with its
+/// receipt; `munus rule agent --data data --port <its port>` twice. Then, at the key `once`, where
+/// no session is kept, `munus register --role agent --data data` twice, on the place's plane, which
+/// loses the answer of an act naming `once` the first time it hears its id.
 ///
 /// Expected behavior:
 /// - each first run is refused `unsure`, and each second prints the receipt of the first's id;
@@ -376,7 +376,7 @@ fn the_same_line_run_again_sends_the_kept_act_again_under_its_id() -> Result<(),
     let rule = ["rule", "agent", "--data", "data", "--port", &port];
     let rules = tree(&place)?;
     let starts = place.tree(&[("MUNUS_KEY", Some("once"))])?;
-    let start = ["register", "--data", "data"];
+    let start = ["register", "--role", "agent", "--data", "data"];
 
     let lost = [answered(&rules, &rule)?, answered(&starts, &start)?];
     let again = [answered(&rules, &rule)?, answered(&starts, &start)?];
