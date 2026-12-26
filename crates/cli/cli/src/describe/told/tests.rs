@@ -9,7 +9,8 @@ use serde_json::Value;
 /// what it says.
 pub(crate) fn result(path: &str) -> Value {
     let tree = crate::tree().unwrap();
-    Value::Object(tree.command(path).unwrap().leaf().result.clone())
+    let declared = tree.command(path).unwrap().leaf().result.clone();
+    Value::Object(declared.unwrap())
 }
 
 /// Returns the constants of the closed list at `at` in the declared result of the leaf `leaf`, in

@@ -54,6 +54,7 @@ fn cases() -> Vec<Case> {
     vec![
         ("tree", words(&[]), &[]),
         ("leaf", words(&["describe", "--help"]), &[]),
+        ("leaf-whole", words(&["describe", "apply", "--full"]), &[]),
         ("word", words(&["describe", "word", "grant"]), &[]),
         ("reason", words(&["describe", "unknown_name"]), &[]),
         ("code", words(&["describe", "code", "refused"]), &[]),
@@ -145,8 +146,8 @@ fn files(output: &Output) -> [(&'static str, Vec<u8>); 3] {
 /// Every case prints what its snapshots hold, in both forms.
 ///
 /// Scenario: the built program, with no variable but those a case sets and `SNAPSHOTS` not
-/// set to `overwrite`, and a table of twenty-two cases, each a line: the tree; a leaf's help;
-/// a word; a reason; a code; an event of the log; a setting; a name an output holds; a skill; lines refused `unknown_name`, `unknown_command`,
+/// set to `overwrite`, and a table of twenty-three cases, each a line: the tree; a leaf's help;
+/// a leaf's whole description; a word; a reason; a code; an event of the log; a setting; a name an output holds; a skill; lines refused `unknown_name`, `unknown_command`,
 /// `unknown_option`, `invalid_usage` and `invalid_value`; `describe grant` under
 /// `MUNUS_OUTPUT=loud`; a name that holds the controls of a terminal; a word of 100,000
 /// characters; and `serve`'s help and four starts it refuses: an address asked for with
@@ -330,15 +331,20 @@ fn the_line_holds_no_character_at_which_a_reader_of_lines_would_end_a_line() {
     assert_eq!(rendered.matches('\n').count(), rendered.lines().count());
 }
 
-/// Help prints the same bytes as `describe`.
+/// Help prints the same bytes as `describe`, and `describe tree` gives the same result and
+/// offers the same next actions.
 ///
-/// Scenario: the built program with no variable, run on three pairs of lines: `--help` and
-/// `describe`; the empty line and `describe`; and `describe --help` and `describe describe`.
+/// Scenario: the built program with no variable, run on four pairs of lines: `--help` and
+/// `describe`; the empty line and `describe`; `describe --help` and `describe describe`; and
+/// `describe tree` and `describe`.
 ///
 /// Expected behavior:
 /// - `--help` prints on standard output the bytes that `describe` prints;
 /// - the empty line prints the bytes that `describe` prints;
-/// - `describe --help` prints the bytes that `describe describe` prints.
+/// - `describe --help` prints the bytes that `describe describe` prints;
+/// - the outputs of `describe tree` and `describe` differ in `args` alone, which are the key
+///   `tree` for the one and empty for the other;
+/// - `describe` offers three next actions.
 #[test]
 fn help_prints_the_same_bytes_as_describe() {
     let line = |words: &[&str]| munus(&and(&[], words), &[]).unwrap().stdout;
@@ -348,6 +354,14 @@ fn help_prints_the_same_bytes_as_describe() {
         line(&["describe", "--help"]),
         line(&["describe", "describe"])
     );
+    let output =
+        |words: &[&str]| -> serde_json::Value { serde_json::from_slice(&line(words)).unwrap() };
+    let (mut keyed, bare) = (output(&["describe", "tree"]), output(&["describe"]));
+    assert_eq!(keyed["args"], serde_json::json!({ "key": "tree" }));
+    assert_eq!(bare["args"], serde_json::json!({}));
+    keyed["args"] = bare["args"].clone();
+    assert_eq!(keyed, bare);
+    assert_eq!(bare["next_actions"].as_array().map(Vec::len), Some(3));
 }
 
 /// A closed pipe on a success exits 1, with a note.

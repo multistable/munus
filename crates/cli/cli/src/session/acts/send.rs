@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use wire::{Act, Leaf, Reason, Refusal};
 
 use super::super::act::acted;
-use super::super::made::{SEND, send};
+use super::super::made::{EXPIRES_IN, SEND, send};
 use super::super::receipted_then;
 use super::{Declared, listed, option, waits};
 use crate::bound::{ARGUMENT, DIRECTORY};
@@ -102,7 +102,7 @@ fn planning() -> [(String, Value); 2] {
         ),
         (
             "expires_in".to_owned(),
-            json!({ "description": "With `--plan`, how long the plan waits to be applied, in seconds from now on this machine's clock: an hour where none is given.", "type": "integer", "minimum": 1, "maximum": 9_007_199_254_740_991_u64 }),
+            json!({ "description": "With `--plan`, how long the plan waits to be applied, in seconds from now on this machine's clock: an hour where none is given.", "type": "integer", "minimum": 1, "maximum": 9_007_199_254_740_991_u64, "default": EXPIRES_IN }),
         ),
     ]
 }

@@ -80,9 +80,13 @@ fn a_wait_that_an_answer_ended_prints_what_the_answer_says() -> Result<(), Faile
             .ok_or("a leaf that reads")
     };
     let (wait, read) = (leaf("wait")?, leaf("read")?);
-    let declared = wait.timeout_seconds.get();
-    assert!(declared >= 300 + read.timeout_seconds.get(), "{declared}");
-    let schema = jsonschema::validator_for(&Value::Object(wait.result.clone()))?;
+    let limit = |leaf: &wire::Leaf| leaf.timeout_seconds.map(std::num::NonZeroU32::get);
+    let (declared, read) = (
+        limit(wait).ok_or("`wait` has a time limit")?,
+        limit(read).ok_or("`read` has a time limit")?,
+    );
+    assert!(declared >= 300 + read, "{declared}");
+    let schema = jsonschema::validator_for(&json!(wait.result))?;
     assert!(schema.is_valid(&line["result"]), "{line}");
     let unread = json!({ "waited": "ended", "seen": [answered_task()], "answer": "4" });
     assert!(!schema.is_valid(&unread), "{unread}");
@@ -348,7 +352,7 @@ fn a_wait_on_a_message_leads_with_the_counts_of_what_it_lists() -> Result<(), Fa
         .map(munus_cli::Command::leaf)
         .find(|leaf| leaf.path.as_str() == "wait")
         .ok_or("the leaf `wait`")?;
-    let schema = jsonschema::validator_for(&Value::Object(wait.result.clone()))?;
+    let schema = jsonschema::validator_for(&json!(wait.result))?;
     assert!(schema.is_valid(result), "{line}");
     let mut miscounted = result.clone();
     miscounted["counts"]["tasks"] = json!("4");
@@ -386,7 +390,7 @@ fn a_wait_until_asked_prints_that_its_task_asks() -> Result<(), Failed> {
         .map(munus_cli::Command::leaf)
         .find(|leaf| leaf.path.as_str() == "wait")
         .ok_or("the leaf that waits")?;
-    let schema = jsonschema::validator_for(&Value::Object(wait.result.clone()))?;
+    let schema = jsonschema::validator_for(&json!(wait.result))?;
     assert!(schema.is_valid(&line["result"]), "{line}");
     let calls: Vec<(String, Value)> = (heard(&server)?.into_iter())
         .map(|(route, body)| (route, json!([body["as"], body["of"]])))

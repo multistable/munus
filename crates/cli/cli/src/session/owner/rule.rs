@@ -37,7 +37,7 @@ pub(crate) const PATH: &str = "rule";
 const OWNED: &str = "owner";
 
 /// The leaf's template.
-const TEMPLATE: &str = "munus rule <role> [--data <data>] [--server <server>] [--eligible <eligible>] [--lease <lease>] [--match <match>] [--scope <scope>] [--owner <owner>] [--port <port>] [--space <space>]";
+const TEMPLATE: &str = "munus rule <role> [--data <data>] [--server <server>] [--eligible <eligible>]… [--lease <lease>] [--match <match>] [--scope <scope>] [--owner <owner>] [--port <port>] [--space <space>]";
 
 /// The reasons that only a running server relays, a lost answer or a profile's credential gives,
 /// which no line that `cli::run` runs in the census's one world, which holds a credential, can
@@ -97,7 +97,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         Effect::Act,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(parameters())?;
+    leaf.declare(serde_json::from_value(parameters())?)?;
     leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
     for example in [
         "munus rule agent --data data --eligible any --scope key",
@@ -153,7 +153,7 @@ fn parameters() -> Value {
                 "enum": ["none"]
             },
             "match": {
-                "description": "How a take's seat covers the role's seats: `exact`, that seat alone; or `prefix`, that seat and every seat under its key by whole segments, so that one registration of `<role>/<key>` covers every `<role>/<key>/...`. Not stated, `exact`.",
+                "description": "How a take's seat covers the role's seats: `exact`, that seat alone; or `prefix`, that seat and every seat under its key by whole segments, so that one registration of `<role>/<key>` covers every `<role>/<key>/...`. Not stated in a role's first `rule`, `exact`; in a later one, what the role has is kept.",
                 "type": "string",
                 "enum": ["exact", "prefix"]
             },

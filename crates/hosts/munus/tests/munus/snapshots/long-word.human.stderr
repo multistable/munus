@@ -6,7 +6,7 @@ error:
   answers: caller
   message: The command was called in a form that it does not take.
   details:
-    usage: munus describe [<key>] [<name>] [--version]
+    usage: munus describe [<key>] [<name>] [--full] [--version]
     characters: 128
 fix: Call the command as its template shows (`--help`). With `option`: leave it out, or send to each address alone. With `words` or `characters`: use fewer, shorter words; give a long list in a file with `send --to-file`.
 next:

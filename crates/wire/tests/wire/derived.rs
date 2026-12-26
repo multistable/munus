@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 /// The published shapes, each by its name and the major version of its committed file, `schemas/<name>.v<major>.json`: 1, but for a shape that a decided break raised.
 pub const NAMES: [(&str, u32); 20] = [
     ("output", 1),
-    ("description", 1),
+    ("description", 2),
     ("act", 2),
     ("entry", 2),
     ("receipt", 1),

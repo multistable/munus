@@ -249,14 +249,15 @@ impl Command {
         &self.refusing
     }
 
-    /// Returns what the leaf declares: what `describe <path>` and `<path> --help` print.
+    /// Returns what the leaf declares: what `describe <path> --full` prints, and `describe <path>`
+    /// and `<path> --help` print short.
     ///
     /// # Examples
     ///
     /// ```
     /// let tree = munus_cli::tree()?;
     /// let describe = tree.command("describe").ok_or("the tree has `describe`")?;
-    /// assert!(describe.leaf().timeout_seconds.get() > 0);
+    /// assert!(describe.leaf().timeout_seconds.is_some());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]
