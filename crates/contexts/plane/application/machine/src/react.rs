@@ -13,16 +13,25 @@
 mod restored;
 
 use kernel::react::React;
+use kernel::react::apart::{Apart, Part, Parts};
 use kernel::shape::ask::{Answers, Reacted};
-use kernel::shape::ledger::Bookmark;
-use store::{Anchor, Beside, By, Ledger, Step};
+use kernel::shape::ledger::{Bookmark, Id};
+use store::{Anchor, Beside, Ledger, Step};
 
 use crate::admit::step::{not_built, recorded, rests};
-use crate::converse::{AGAIN, Asking, Conversed, Halt, ROUNDS, UNASSERTED, capped, overtaken};
-use crate::machine::{Failed, Machine, Pass, Writing};
+use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
+use crate::machine::{Failed, Left, Machine, Pass, Refuses, Tried, Writing};
 use crate::spell;
 
 pub use restored::Found;
+
+/// The id in the facts' table of the row by which `part` falls due.
+fn row(part: &Part) -> Id {
+    match part {
+        Part::Hold(id) | Part::Gated(id) | Part::Task(id) | Part::Set(id) => id.clone(),
+        Part::Door(registration) => spell::door::hands_key(registration),
+    }
+}
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Passes over the space once, as the courier: the kernel's `React` decides what has fallen
@@ -30,88 +39,171 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// reaction the kernel has not built is held, and named in the pass: nothing of it is written,
     /// so that it stays due as it stood, the rest of the pass lands without it, and the next pass,
     /// which the courier's loop makes at a nudge, the next due time or its interval, never at once
-    /// for what it held, meets it again (`courier::run`). A pass whose
-    /// conversation meets the cap of its rounds is a fault, which names the space and the head read
-    /// once it met it; it is not made again while the head stands, so that the same pass is never
-    /// retried for ever. Only a pass so marked reads the head first.
+    /// for what it held, meets it again (`courier::run`).
+    ///
+    /// Where the pass over everything due meets the cap of a conversation's rounds, it is made over
+    /// one due thing at a time, in the order the kernel gives them (`react::apart`), and the first
+    /// that lands is the pass: its landing starts the next, so that everything due that can be
+    /// decided on its own lands. A thing whose pass cannot be decided even so is passed over: it
+    /// stays due, stops nothing after it, and is said in a fault that names it, once for each head
+    /// it was tried at. Where something landed after it, the next call answers that fault, nudging
+    /// the loop so that the pass after it is made at once. Where nothing landed, no pass is made
+    /// again until the space's head moves or something else falls due.
     ///
     /// # Errors
     ///
     /// A [`Failed`]: not built, where the kernel stops at what it has not built and holds no fact
     /// for it, asks only what the machine has not built, or records what the step cannot hold
     /// yet; a fault, where
-    /// its answers do not fit together; the store's error, where a call fails, and its
+    /// its answers do not fit together, and where it says what it passed over; the store's error,
+    /// where a call fails, and its
     /// `unavailable` where the head moves under 64 passes in a row; and unsure, where the commit
     /// was made and not answered.
     pub async fn react(&self) -> Result<Pass, Failed> {
-        let stalled = *self.stall();
-        if let Some(at) = stalled
-            && self.space_head().await? == at
-        {
-            return Err(self.stalled(at));
+        let unsaid = self.left().unsaid.take();
+        if let Some(words) = unsaid {
+            self.nudger.nudge(&self.setting.space);
+            return Err(Failed::Fault(words));
+        }
+        if let Some(pass) = self.still().await? {
+            return Ok(pass);
         }
         for _ in 0..AGAIN {
-            let writing = self.writing().await;
-            match self.pass(&writing).await {
+            let passed = match self.pass(None).await {
+                Err(Halt::Failed(failed)) if self.capped(&failed) => self.apart().await,
                 Ok(pass) => {
-                    *self.stall() = None;
-                    return Ok(pass);
+                    *self.left() = Left::NOTHING;
+                    Ok(pass)
                 }
+                Err(halt) => Err(halt),
+            };
+            match passed {
+                Ok(pass) => return Ok(pass),
                 Err(Halt::Moved) => {}
-                Err(Halt::Failed(failed)) if capped(&failed) => {
-                    let at = self.space_head().await?;
-                    *self.stall() = Some(at);
-                    return Err(self.stalled(at));
-                }
                 Err(Halt::Failed(failed)) => return Err(failed),
             }
         }
         Err(overtaken())
     }
 
-    /// Returns the space's head, as a read of nothing finds it.
+    /// Returns the pass that made nothing, where the last one, over one due thing at a time, landed
+    /// nothing and both the head and what is due stand as it found them; none otherwise.
+    async fn still(&self) -> Result<Option<Pass>, Failed> {
+        let Some(tried) = self.left().tried.clone() else {
+            return Ok(None);
+        };
+        match self.parts().await {
+            Ok((at, due)) => Ok((at == tried.at && due == tried.due).then(|| tried.pass())),
+            Err(Halt::Moved) => Ok(None),
+            Err(Halt::Failed(failed)) => Err(failed),
+        }
+    }
+
+    /// Returns what has fallen due, each thing apart, in the order of §8.2, and the head it was
+    /// read at.
+    async fn parts(&self) -> Result<(Bookmark, Vec<Part>), Halt> {
+        let now = self.store.time().await?;
+        let space = &self.setting.space;
+        match (self.converse::<Apart>(space, &self.setting.owner, &UNASSERTED, now)).await? {
+            Conversed::Gave {
+                output: Parts(due),
+                mut asking,
+                ..
+            } => Ok((self.pinned(&mut asking).await?.1, due)),
+            Conversed::Stopped(stopped) => Err(Halt::Failed(stopped)),
+        }
+    }
+
+    /// Passes over each due thing alone, in the order of §8.2, until one lands: that pass. Where
+    /// none does, what they held, or a fault that says what was passed over at this head and not
+    /// said at it before.
     ///
     /// # Errors
     ///
-    /// The store's error, where the read fails.
-    async fn space_head(&self) -> Result<Bookmark, Failed> {
-        (self
-            .store
-            .read(&self.setting.space, By::Facts(Vec::new()))
-            .await)
-            .map(|read| read.head)
-            .map_err(Failed::Store)
+    /// As [`Machine::react`]; and [`Halt::Moved`] where the head moved under one.
+    async fn apart(&self) -> Result<Pass, Halt> {
+        let (at, due) = self.parts().await?;
+        let said = (self.left().tried.take())
+            .filter(|tried| tried.at == at)
+            .map_or_default(|tried| tried.over);
+        let (mut over, mut held) = (Vec::new(), Vec::new());
+        let mut landed = None;
+        for part in &due {
+            match self.pass(Some(row(part))).await {
+                Ok(pass @ Pass::Landed { .. }) => {
+                    landed = Some(pass);
+                    break;
+                }
+                Ok(Pass::Quiet) => {}
+                Ok(Pass::Held(facts)) => held.extend(facts),
+                Err(Halt::Failed(
+                    Failed::Fault(words)
+                    | Failed::NotBuilt(words)
+                    | Failed::Refuses(Refuses { words, .. }),
+                )) => over.push((part.clone(), words)),
+                Err(halt) => return Err(halt),
+            }
+        }
+        let new = (over.iter()).filter(|(part, _)| !said.contains(part));
+        let unsaid = self.passed_over(&new.collect::<Vec<_>>());
+        if let Some(pass) = landed {
+            self.left().unsaid = unsaid;
+            return Ok(pass);
+        }
+        let over = over.into_iter().map(|(part, _)| part).collect();
+        let tried = Tried {
+            at,
+            due,
+            over,
+            held,
+        };
+        let pass = tried.pass();
+        self.left().tried = Some(tried);
+        unsaid.map_or(Ok(pass), |words| Err(Halt::fault(words)))
     }
 
-    /// Returns the fault of a pass that met the cap of its rounds at the head `at`.
-    fn stalled(&self, at: Bookmark) -> Failed {
-        Failed::Fault(format!(
-            "the courier's pass of the space `{}` gave no output in {ROUNDS} rounds, the cap, at \
-             revision {} of generation {}; it is passed again once the space's head moves",
-            self.setting.space.0.0, at.revision.0, at.generation.0
+    /// Returns what the log says of `over`, each due thing passed over beside why its pass alone
+    /// could not be decided: the first, by its kind and its id, and how many more; none where
+    /// nothing was. It names no revision, so that the same words come again at each head and are
+    /// counted, never a line for each.
+    fn passed_over(&self, over: &[&(Part, String)]) -> Option<String> {
+        let (part, words) = over.first()?;
+        let named = match part {
+            Part::Hold(id) => format!("the hold `{}`", id.0),
+            Part::Gated(id) => format!("the gated act `{}`", id.0),
+            Part::Task(id) => format!("the task `{}`", id.0),
+            Part::Set(id) => format!("the set `{}`", id.0),
+            Part::Door(id) => format!("the door of `{}`", id.0),
+        };
+        let more = match over.len().saturating_sub(1) {
+            0 => String::new(),
+            more => format!(" and {more} more"),
+        };
+        Some(format!(
+            "the courier's pass of the space `{}` passed over {named}{more}, left due, and went \
+             on: even alone, {words}; it is passed again once the space's head moves or more falls \
+             due",
+            self.setting.space.0.0
         ))
     }
 
-    /// Returns the head at which the courier's pass met the cap, locked.
-    fn stall(&self) -> std::sync::MutexGuard<'_, Option<Bookmark>> {
-        self.stalled
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    /// Returns what the last pass that met the cap left, locked.
+    fn left(&self) -> std::sync::MutexGuard<'_, Left> {
+        (self.left.lock()).unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Passes once, from the store's time.
-    async fn pass(&self, writing: &Writing<'_>) -> Result<Pass, Halt> {
+    /// Passes once, from the store's time, over everything due, or over the due row `alone`.
+    async fn pass(&self, alone: Option<Id>) -> Result<Pass, Halt> {
+        let writing = self.writing().await;
         let now = self.store.time().await?;
-        let space = self.setting.space.clone();
-        match self
-            .converse::<React>(&space, &self.setting.owner, &UNASSERTED, now)
-            .await?
-        {
+        let mut asking = (self.asking(&self.setting.owner, &UNASSERTED, now)).await?;
+        asking.alone = alone;
+        match (self.converse_over::<React>(&self.setting.space, asking)).await? {
             Conversed::Gave {
                 output,
                 mut asking,
                 known,
-            } => self.land(writing, output, &mut asking, &known).await,
+            } => self.land(&writing, output, &mut asking, &known).await,
             Conversed::Stopped(stopped) => Err(Halt::Failed(stopped)),
         }
     }

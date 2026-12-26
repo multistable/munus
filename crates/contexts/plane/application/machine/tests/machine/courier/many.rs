@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Many doors due in one pass (§8.2, step 10; §8.4): every task waiting at each is rung over the
-//! courier's successive passes, however many doors a pass touches.
+//! courier's successive passes, however many doors a pass touches; and all that is due beside a
+//! first bell, however many doors, keys, tasks and holds it is due at (`stalled`).
 
 use std::collections::BTreeSet;
 
@@ -10,6 +11,8 @@ use munus_machine::Pass;
 use super::blocked::{opened, sent};
 use super::doors::{at, declared, register, registered};
 use crate::space::{World, lines};
+
+mod stalled;
 
 /// A world with the role `agent` matched by prefix and `doors` registrations, each its own
 /// principal's at `agent/r<i>` with its door open, ana at `agent/ana`, and a task ana sent under

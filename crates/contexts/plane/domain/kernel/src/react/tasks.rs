@@ -55,7 +55,8 @@ pub fn built<'t>(owed: Vec<&'t Task>, now: Time, held: &mut Vec<Held>) -> Vec<&'
 /// time to reply has come by `now`, in the order they were asked (§8.2, step 3); and then each
 /// task's end at its deadline, where it has come, in the order of the revisions that made them
 /// (step 4), each entry taking the place after what fell due before it. A copy under a line ends at
-/// its set's deadline alone, which is no step here.
+/// its set's deadline alone, which is no step here. It names, together, the entries that made each
+/// task a hold's end returned as well, which the later steps order it by.
 ///
 /// # Errors
 ///
@@ -71,6 +72,9 @@ pub fn expired(
     let due: Vec<Task> = (owed.iter())
         .map(|found| fallen.task(task::id(found)).unwrap_or(found).clone())
         .collect();
+    for found in &fallen.returned {
+        round.read::<kind::Entries>(task::envelope(found).source.act.clone());
+    }
     let mut fallen = unanswered(due.iter(), fallen, at, now);
     let mut placed = Vec::with_capacity(owed.len());
     for found in (owed.iter()).filter(|found| task::history(found).set.is_none()) {

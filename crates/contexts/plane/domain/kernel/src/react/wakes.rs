@@ -101,7 +101,8 @@ fn standing(granted: &Granted, owed: &Owed, now: Time) -> Option<Standing> {
 /// meets or moves, those it moved, `placed`, `slept`, the tasks gated at a cap it met due and did
 /// not start, and `closed`, the closed tasks it met due, in the order of their grants, each on its
 /// task as the steps and the wakes before it left it, its fold ended, or its call recorded and its
-/// next set, as the module says.
+/// next set, as the module says. What each wake rests on is asked beside what the others do, so that
+/// the rounds do not grow with the wakes.
 ///
 /// # Errors
 ///
@@ -133,6 +134,7 @@ pub fn called(
     }
     owed.sort_by_key(|(at, _, _, _)| *at);
     let mut held: Vec<Id> = Vec::new();
+    let mut asks = false;
     for (_, id, of, standing) in owed {
         let was = rung
             .task(&id)
@@ -158,10 +160,17 @@ pub fn called(
                     held.push(id);
                     continue;
                 }
+                Err(Stop::Ask) => {
+                    asks = true;
+                    continue;
+                }
                 Err(stop) => return Err(stop),
             },
         }
         rung.moved(found);
+    }
+    if asks {
+        return Err(Stop::Ask);
     }
     Ok(rung)
 }
