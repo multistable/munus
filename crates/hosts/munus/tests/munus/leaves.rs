@@ -115,6 +115,12 @@ fn leaf_named(place: &Place, key: &str, session: Option<&str>, words: &[&str]) -
     serde_json::from_str(line.trim()).unwrap_or_else(|_| panic!("no line of JSON: {line}"))
 }
 
+/// Returns the line that starts a session of `role` at the server on `port`, whose data directory
+/// is the place's `data`.
+fn start_of<'a>(port: &'a str, role: &'a str) -> [&'a str; 7] {
+    ["register", "--role", role, "--data", "data", "--port", port]
+}
+
 /// The line of the owner's `rule` at the server on `port`: `munus rule <role> --data data --port
 /// <port> --eligible any --scope key`, with `more` words after.
 fn rule_of<'a>(port: &'a str, more: &[&'a str]) -> Vec<&'a str> {
@@ -160,19 +166,7 @@ fn a_start_in_an_empty_charter_takes_its_seat() {
     let place = Place::made("empty");
     let (_running, port) = served(&place);
 
-    let started = leaf(
-        &place,
-        "ana",
-        &[
-            "register",
-            "--role",
-            "agent",
-            "--data",
-            "data",
-            "--port",
-            &port.to_string(),
-        ],
-    );
+    let started = leaf(&place, "ana", &start_of(&port.to_string(), "agent"));
     let shown = leaf(&place, "ana", &["session"]);
 
     assert_eq!(started["ok"], true, "{started}");
@@ -205,13 +199,7 @@ fn every_act_leaf_runs_against_a_running_munus_and_again_lands() {
     let port = port.to_string();
     let mut lines = vec![leaf(&place, "setup", &rule_of(&port, &["agent"]))];
     for key in ["ana", "bo"] {
-        lines.push(leaf(
-            &place,
-            key,
-            &[
-                "register", "--role", "agent", "--data", "data", "--port", &port,
-            ],
-        ));
+        lines.push(leaf(&place, key, &start_of(&port, "agent")));
     }
     let tasks: Vec<String> = (0..4)
         .map(|n| {
@@ -267,19 +255,8 @@ fn a_start_at_an_undeclared_role_in_a_declared_charter_is_refused() {
     let port = port.to_string();
 
     let ruled = leaf(&place, "setup", &rule_of(&port, &["agent"]));
-    let first = leaf(
-        &place,
-        "ana",
-        &[
-            "register", "--role", "agent", "--data", "data", "--port", &port,
-        ],
-    );
-    let start = |key: &str, role: &str| {
-        let words = [
-            "register", "--data", "data", "--port", &port, "--role", role,
-        ];
-        leaf(&place, key, &words)
-    };
+    let first = leaf(&place, "ana", &start_of(&port, "agent"));
+    let start = |key: &str, role: &str| leaf(&place, key, &start_of(&port, role));
     let other = start("bo", "desk");
     let typed = start("cy", "agnet");
 
@@ -313,20 +290,8 @@ fn a_second_start_in_a_charter_its_first_start_declared_is_not_eligible() {
     let (_running, port) = served(&place);
     let port = port.to_string();
 
-    let first = leaf(
-        &place,
-        "ana",
-        &[
-            "register", "--role", "agent", "--data", "data", "--port", &port,
-        ],
-    );
-    let second = leaf(
-        &place,
-        "bo",
-        &[
-            "register", "--role", "agent", "--data", "data", "--port", &port,
-        ],
-    );
+    let first = leaf(&place, "ana", &start_of(&port, "agent"));
+    let second = leaf(&place, "bo", &start_of(&port, "agent"));
 
     assert_eq!(first["ok"], true, "{first}");
     assert_eq!(second["error"]["reason"], "not_eligible", "{second}");
@@ -410,13 +375,7 @@ fn a_rule_by_another_than_the_owner_is_refused() {
     let port = port.to_string();
     let session =
         |key: &str| std::fs::read(place.path().join(format!("state/sessions/{key}.json")));
-    let started = leaf(
-        &place,
-        "ana",
-        &[
-            "register", "--role", "agent", "--data", "data", "--port", &port,
-        ],
-    );
+    let started = leaf(&place, "ana", &start_of(&port, "agent"));
     let before = session("ana").unwrap();
 
     let other = leaf(
@@ -495,12 +454,7 @@ fn each_fix_s_command_as_the_registry_writes_it_admits_the_refused_start() {
     let place = Place::made("fixes");
     let (_running, port) = served(&place);
     let port = port.to_string();
-    let start = |key: &str, role: &str| {
-        let words = [
-            "register", "--data", "data", "--port", &port, "--role", role,
-        ];
-        leaf(&place, key, &words)
-    };
+    let start = |key: &str, role: &str| leaf(&place, key, &start_of(&port, role));
     let first = start("ana", "agent");
     let own = start("cy", "desk");
 
@@ -552,19 +506,7 @@ fn a_command_rides_a_restart_inside_its_time_with_one_note() {
     let place = Place::made("restart");
     let booking = booked();
     let (running, port) = served_at(&place, booking.port());
-    let started = leaf(
-        &place,
-        "ana",
-        &[
-            "register",
-            "--role",
-            "agent",
-            "--data",
-            "data",
-            "--port",
-            &port.to_string(),
-        ],
-    );
+    let started = leaf(&place, "ana", &start_of(&port.to_string(), "agent"));
     assert_eq!(started["ok"], true, "{started}");
     drop(running);
 

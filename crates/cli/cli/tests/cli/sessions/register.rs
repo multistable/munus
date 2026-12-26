@@ -16,8 +16,9 @@ use munus_cli::SystemRandom;
 fn refused_then_shown(place: &Place, line: &str) -> Result<(Value, Value), Failed> {
     let tree = place.tree(&[])?;
     let refused = answered(&tree, &line.split(' ').collect::<Vec<_>>())?;
-    let next = refused["next_actions"][0]["command"].as_str();
-    let words = words_of(next.ok_or("a next action")?).ok_or("a line a shell reads")?;
+    let next = refused.pointer("/next_actions/0/command");
+    let words = words_of(next.and_then(Value::as_str).ok_or("a next action")?)
+        .ok_or("a line a shell reads")?;
     let shown = answered(&tree, &words.iter().map(String::as_str).collect::<Vec<_>>())?;
     Ok((refused, shown))
 }
@@ -25,11 +26,14 @@ fn refused_then_shown(place: &Place, line: &str) -> Result<(Value, Value), Faile
 /// Returns what `shown`, a command's help, prints of the argument `role`: whether the template
 /// holds it as one that must be given, and its entry among the arguments.
 fn role_of(shown: &Value) -> Option<(bool, &Value)> {
-    let leaf = &shown["result"]["leaf"];
-    let template = leaf["template"].as_str()?;
+    let leaf = shown.pointer("/result/leaf")?;
+    let template = leaf.get("template")?.as_str()?;
     let given = template.contains(" --role <role> ");
-    let mut arguments = leaf["arguments"].as_array()?.iter();
-    Some((given, arguments.find(|one| one["name"] == "role")?))
+    let mut arguments = leaf.get("arguments")?.as_array()?.iter();
+    Some((
+        given,
+        arguments.find(|one| one.get("name").is_some_and(|name| name == "role"))?,
+    ))
 }
 
 /// `register` with no `--role` is refused before it reads its server or calls anything, whatever
