@@ -217,8 +217,9 @@ impl Running {
 ///
 /// Scenario: a session `ana` registered at a loopback address where nothing listens now, as once
 /// its server stopped; a scripted server started on another port, which answers each act with its
-/// receipt. Through the client of munus over HTTP: `munus send agent/bo --text hi`; `munus
-/// register --data data --port <the new port> --space dev`; the same send line; `munus session`.
+/// receipt. Through the client of munus over HTTP: `munus send agent/bo --text hi`; `munus register
+/// --role agent --data data --port <the new port> --space dev`; the same send line; `munus
+/// session`.
 ///
 /// Expected behavior:
 /// - the first send answers `not_running`, naming the old address, and the session keeps no act;
@@ -239,7 +240,7 @@ fn an_act_that_reached_no_server_is_given_up_and_the_same_line_lands_at_the_new_
     let unreached = answered(&tree, &line)?;
     let kept = place.kept(KEY)?.ok_or("ana's session")?;
     let start = [
-        "register", "--data", "data", "--port", &port, "--space", "dev",
+        "register", "--role", "agent", "--data", "data", "--port", &port, "--space", "dev",
     ];
     let started = answered(&tree, &start)?;
     let sent = answered(&tree, &line)?;
@@ -377,8 +378,8 @@ fn an_act_another_run_picked_up_is_not_given_up_and_never_made_twice() -> Result
 /// lands, though the first was refused.
 ///
 /// Scenario: a loopback address where nothing listens, and a key `fresh` at which no session is
-/// kept. `munus register --data data --port <its port> --key fresh` runs on a thread, its
-/// connection refused, and waits there; a scripted server starts at that address, which answers
+/// kept. `munus register --role agent --data data --port <its port> --key fresh` runs on a thread,
+/// its connection refused, and waits there; a scripted server starts at that address, which answers
 /// with a receipt; the same line, run again, lands. The first run ends, then the second; then
 /// `munus session --key fresh`.
 ///
@@ -393,7 +394,7 @@ fn a_start_another_run_picked_up_begins_its_session_where_it_lands() -> Result<(
     let address = nobody.address();
     let port = address.port().to_string();
     let start = [
-        "register", "--data", "data", "--port", &port, "--key", "fresh",
+        "register", "--role", "agent", "--data", "data", "--port", &port, "--key", "fresh",
     ];
 
     let first = Running::start(&place, &start)?;

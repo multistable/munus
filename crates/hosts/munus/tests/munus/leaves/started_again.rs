@@ -60,7 +60,9 @@ impl Fleet {
 
     /// Starts the session at `key`, for the first time or again, and returns its hold.
     pub(super) fn starts(&self, key: &str) -> String {
-        let words = ["register", "--data", "data", "--port", &self.port];
+        let words = [
+            "register", "--role", "agent", "--data", "data", "--port", &self.port,
+        ];
         let hold = &self.ran(key, &words)["register"]["hold"];
         hold.as_str().unwrap_or_default().to_owned()
     }
@@ -86,10 +88,10 @@ impl Fleet {
 /// next pull of new work, with what was said, beside what came since; and its answer reaches the
 /// sender.
 ///
-/// Scenario: a running munus; `ana` sends `bo` `status?`; `bo`'s session pulls, and is shown it;
-/// it dies, making no more calls; `ana` sends `and the docs?`; a new session of `bo`'s starts at
-/// the same key with `munus register`, and runs `munus pull`, twice; it answers the first task, and
-/// `ana` waits on it (§3.3, "The same principal supersedes itself").
+/// Scenario: a running munus; `ana` sends `bo` `status?`; `bo`'s session pulls, and is shown it; it
+/// dies, making no more calls; `ana` sends `and the docs?`; a new session of `bo`'s starts at the
+/// same key with `munus register --role agent`, and runs `munus pull`, twice; it answers the first
+/// task, and `ana` waits on it (§3.3, "The same principal supersedes itself").
 ///
 /// Expected behavior:
 /// - the new session's first pull shows the first task, with `status?`, then the second, with `and
@@ -121,7 +123,8 @@ fn a_session_that_starts_again_is_shown_what_the_one_before_it_was_shown() {
 ///
 /// Scenario: a running munus; `bo`'s registration opens a door on this machine, which answers each
 /// bell `taken`; `ana` sends `bo` `status?`, the door is rung, and the task leaves `waiting`; then
-/// `bo`'s session starts again with `munus register`, and runs `munus pull` (§8.4, rule 2).
+/// `bo`'s session starts again with `munus register --role agent`, and runs `munus pull` (§8.4,
+/// rule 2).
 ///
 /// Expected behavior:
 /// - the door is rung that task, and the task reads `taken`;

@@ -1022,7 +1022,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   server_untrusted: {
     code: "generic",
     message: "The command did not call the server, because it cannot trust the server with the token.",
-    fix: "By `cause`: `in_clear`, name the server `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register` again; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.",
+    fix: "By `cause`: `in_clear`, name it `https://` in `--server`, `MUNUS_SERVER` or the profile, then `munus register --role <role>`; `certificate`, add its issuer to this machine's trust, or tell whoever runs it; `handshake`, name its `https` port. Never write `http://` to pass.",
     details: ["cause"],
     also: [],
     answers: "caller",
@@ -1030,7 +1030,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   server_not_plain: {
     code: "usage",
     message: "The session at the command's key names a server whose host is not plain, in itself or in an act it keeps, so the command calls no server.",
-    fix: "Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
+    fix: "Run `munus register --role <role>` at the key, its server written plainly (outside ASCII, `xn--`); it gives up and lists acts kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.",
     details: ["key", "server"],
     also: [],
     answers: "caller",

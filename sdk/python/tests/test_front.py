@@ -42,7 +42,7 @@ def test_an_agent_of_the_official_sdk_answers_behind_munus(munus: Path) -> None:
             processes.append(agent)
             card = json.loads(agent.stdout.readline())["card"]
             front = subprocess.Popen(
-                [str(munus), "front", card, "--data", "data", "--port", port, "--key", "hello", "--state", "front.state", "--agent-token", "agent.token"],
+                [str(munus), "front", card, "--role", "agent", "--data", "data", "--port", port, "--key", "hello", "--state", "front.state", "--agent-token", "agent.token"],
                 cwd=place,
                 env={"MUNUS_STATE_DIR": str(place / "state")},
                 stdout=subprocess.PIPE,

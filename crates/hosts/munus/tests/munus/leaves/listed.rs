@@ -49,7 +49,12 @@ fn a_send_to_a_list_leads_by_its_next_actions_to_what_became_of_each_address() {
     let (_running, port) = served(&place);
     let port = port.to_string();
     let setup = leaf(&place, "setup", &rule_of(&port, &["agent"]));
-    ran(&place, &["register", "--data", "data", "--port", &port]);
+    ran(
+        &place,
+        &[
+            "register", "--role", "agent", "--data", "data", "--port", &port,
+        ],
+    );
     ran(&place, &["send", "agent/k3", "--text", "hello"]);
     let sent = ran(
         &place,
@@ -100,7 +105,12 @@ fn a_send_to_a_list_of_one_address_offers_the_wait_on_its_task() {
     let (_running, port) = served(&place);
     let port = port.to_string();
     let setup = leaf(&place, "setup", &rule_of(&port, &["agent"]));
-    ran(&place, &["register", "--data", "data", "--port", &port]);
+    ran(
+        &place,
+        &[
+            "register", "--role", "agent", "--data", "data", "--port", &port,
+        ],
+    );
     std::fs::write(place.path().join("one.txt"), "agent/k0\n").unwrap();
     let sent = ran(
         &place,

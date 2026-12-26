@@ -440,7 +440,10 @@ fn the_tree_offers_three_commands() {
     let shown = serve["examples"].as_array().unwrap();
     assert!(shown.contains(&json!("munus serve --data data")));
     let register = leaf(&tree, "describe register").unwrap();
-    assert_eq!(register["examples"][0], "munus register --data data");
+    assert_eq!(
+        register["examples"][0],
+        "munus register --role agent --data data"
+    );
     let alone = Tree::new(vec![tree.command("describe").unwrap().clone()]);
     assert_eq!(offered(&printed(&alone, "").unwrap().0), Vec::<&str>::new());
 }

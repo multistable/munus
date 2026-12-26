@@ -34,11 +34,11 @@ fn gone(id: &str) -> bool {
 /// start sends a token that a server must refuse with a 431.
 ///
 /// Scenario: no server running, and for each line a profile of its own, named by `MUNUS_PROFILE`,
-/// naming one and a `credential_wait` of 1 second. At once, `munus register` as `ana`, `bo` and
-/// `cy`, with, as `credential`: a command that sleeps 30 seconds; one that starts a sleep of 30
-/// seconds in the background, which holds its output, writes that sleep's id to a file, prints a
-/// text the run makes and ends; and `yes`. Then as `dee`, with no command and `MUNUS_TOKEN` set to
-/// 8,193 bytes; then `munus session` as `dee`.
+/// naming one and a `credential_wait` of 1 second. At once, `munus register --role agent` as `ana`,
+/// `bo` and `cy`, with, as `credential`: a command that sleeps 30 seconds; one that starts a sleep
+/// of 30 seconds in the background, which holds its output, writes that sleep's id to a file,
+/// prints a text the run makes and ends; and `yes`. Then as `dee`, with no command and
+/// `MUNUS_TOKEN` set to 8,193 bytes; then `munus session` as `dee`.
 ///
 /// Expected behavior:
 /// - the first two are refused `credential_unusable`, source `/bin/sh`, saying that it did not end
@@ -78,7 +78,14 @@ fn a_credential_command_is_bounded_in_time_and_length() {
         let running: Vec<_> = (profiles.iter())
             .map(|(key, file)| {
                 let place = &place;
-                scope.spawn(move || leaf(place, key, &["register"], &[("MUNUS_PROFILE", file)]))
+                scope.spawn(move || {
+                    leaf(
+                        place,
+                        key,
+                        &["register", "--role", "agent"],
+                        &[("MUNUS_PROFILE", file)],
+                    )
+                })
             })
             .collect();
         running.into_iter().map(|run| run.join().unwrap()).collect()
@@ -91,7 +98,7 @@ fn a_credential_command_is_bounded_in_time_and_length() {
     let long = leaf(
         &place,
         "dee",
-        &["register"],
+        &["register", "--role", "agent"],
         &[("MUNUS_TOKEN", &"a".repeat(8_193))],
     );
     let none = leaf(&place, "dee", &["session"], &[]);
