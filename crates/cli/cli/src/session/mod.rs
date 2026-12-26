@@ -164,7 +164,7 @@ fn following(
         (wire::Open::Known(Reason::ServerNotPlain), _) => Some(NextAction::new(
             crate::shell::help("register")?.command,
             Text::new(
-                "Show how a session starts: start this one again at its key and role, its server written plainly, which gives up each act kept for the old spelling and names it",
+                "Show how a session starts; start this one again at its key and role, `agent` if its start named none, with its server written plainly: that start gives up each act kept for the old spelling and names it",
             )?,
         )),
         (wire::Open::Known(Reason::PlanEnded), _) => match detail("state") {

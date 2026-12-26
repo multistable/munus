@@ -12,7 +12,7 @@ An earlier release kept the session, or an act whose answer was lost, for a serv
 
 ## What to do
 
-Run `munus register` at the key, the server written plainly (outside ASCII, as `xn--`); it gives up and lists each act kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.
+Run `munus register --role <role>` at the key, its server written plainly (outside ASCII, `xn--`); it gives up and lists acts kept for the old spelling. An owner's file has no start: remove it, giving up its act, then rerun.
 
 ## Details
 
