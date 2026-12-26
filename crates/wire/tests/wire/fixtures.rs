@@ -217,8 +217,8 @@ fn every_valid_output_is_written_back_byte_for_byte_and_both_kinds_are_there() {
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the lines hold a leaf, a tree, a word, a reason, a code, an event, a
-///   setting, a name an output holds, a skill, and a description of a kind
-///   that this version does not know.
+///   setting, a name an output holds, a skill, the program's version, and a
+///   description of a kind that this version does not know.
 #[test]
 fn every_valid_description_is_written_back_byte_for_byte_and_each_kind_is_there() {
     let descriptions: Vec<Description> = written_back(DESCRIPTION_VALID).unwrap();
@@ -234,12 +234,14 @@ fn every_valid_description_is_written_back_byte_for_byte_and_each_kind_is_there(
             Description::Setting(_) => "setting",
             Description::Output(_) => "output",
             Description::Skill(_) => "skill",
+            Description::Version(_) => "version",
             Description::Unknown(..) => "unknown",
             _ => "a kind that this test does not name",
         })
         .collect();
     for kind in [
-        "leaf", "tree", "word", "reason", "code", "event", "setting", "output", "skill", "unknown",
+        "leaf", "tree", "word", "reason", "code", "event", "setting", "output", "skill", "version",
+        "unknown",
     ] {
         assert!(kinds.contains(&kind), "no valid example of a {kind}");
     }
@@ -323,15 +325,15 @@ fn every_invalid_output_is_refused_for_its_reason() {
 
 /// Every invalid description is refused, in the words that its example states.
 ///
-/// Scenario: 45 descriptions that every language must refuse, each with
+/// Scenario: 52 descriptions that every language must refuse, each with
 /// `because`, a sentence that says why it is invalid, and `rust`, what this
 /// crate's reader says of it.
 ///
 /// Expected behavior:
-/// - each of the 45 examples has a `because` that ends with a full stop;
+/// - each of the 52 examples has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line, are
 ///   its `rust`.
 #[test]
 fn every_invalid_description_is_refused_for_its_reason() {
-    assert_eq!(refused::<Description>(DESCRIPTION_INVALID), Ok(51));
+    assert_eq!(refused::<Description>(DESCRIPTION_INVALID), Ok(52));
 }

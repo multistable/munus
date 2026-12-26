@@ -16,6 +16,7 @@ export interface DescriptionLeaf {
   setting?: never;
   output?: never;
   skill?: never;
+  version?: never;
 }
 
 /**
@@ -92,6 +93,7 @@ export interface DescriptionTree {
   setting?: never;
   output?: never;
   skill?: never;
+  version?: never;
 }
 
 /**
@@ -129,6 +131,7 @@ export interface DescriptionWord {
   setting?: never;
   output?: never;
   skill?: never;
+  version?: never;
 }
 
 /**
@@ -150,6 +153,7 @@ export interface DescriptionReason {
   setting?: never;
   output?: never;
   skill?: never;
+  version?: never;
 }
 
 /**
@@ -177,6 +181,7 @@ export interface DescriptionCode {
   setting?: never;
   output?: never;
   skill?: never;
+  version?: never;
 }
 
 /**
@@ -198,6 +203,7 @@ export interface DescriptionEvent {
   setting?: never;
   output?: never;
   skill?: never;
+  version?: never;
 }
 
 /**
@@ -233,6 +239,7 @@ export interface DescriptionSetting {
   event?: never;
   output?: never;
   skill?: never;
+  version?: never;
 }
 
 /**
@@ -260,6 +267,7 @@ export interface DescriptionOutput {
   event?: never;
   setting?: never;
   skill?: never;
+  version?: never;
 }
 
 /**
@@ -308,6 +316,7 @@ export interface DescriptionSkill {
   event?: never;
   setting?: never;
   output?: never;
+  version?: never;
 }
 
 /**
@@ -320,7 +329,20 @@ export interface SkillEntry {
   text: string;
 }
 
+export interface DescriptionVersion {
+  version: string;
+  leaf?: never;
+  tree?: never;
+  word?: never;
+  reason?: never;
+  code?: never;
+  event?: never;
+  setting?: never;
+  output?: never;
+  skill?: never;
+}
+
 /**
  * What `describe` returns: one object whose one key names what it describes.
  */
-export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | DescriptionEvent | DescriptionSetting | DescriptionOutput | DescriptionSkill | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; event?: never; setting?: never; output?: never; skill?: never; };
+export type Description = DescriptionLeaf | DescriptionTree | DescriptionWord | DescriptionReason | DescriptionCode | DescriptionEvent | DescriptionSetting | DescriptionOutput | DescriptionSkill | DescriptionVersion | { [key: string]: unknown; leaf?: never; tree?: never; word?: never; reason?: never; code?: never; event?: never; setting?: never; output?: never; skill?: never; version?: never; };

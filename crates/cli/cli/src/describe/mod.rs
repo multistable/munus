@@ -11,7 +11,8 @@
 //! `unknown_name`, with the names near it as next actions, or, where none is
 //! near, the listing of the tree, `munus describe`. A name holds at most
 //! [`ARGUMENT`](crate::bound::ARGUMENT) characters, which its declaration
-//! states, so that the reader refuses a longer one before any search.
+//! states, so that the reader refuses a longer one before any search. With `--version`, and no
+//! word, it gives the program's own version, as its host states it.
 
 pub mod events;
 mod kind;
@@ -37,6 +38,13 @@ use crate::{Command, Error, Tree, shell};
 /// The leaf's path.
 pub(crate) const PATH: &str = "describe";
 
+/// The flag that asks for the program's own version, an option of `describe`: a line of flags alone
+/// that holds it is read as `describe` with those flags.
+pub const VERSION: &str = "--version";
+
+/// The form of a line that calls the leaf.
+const TEMPLATE: &str = "munus describe [<key>] [<name>] [--version]";
+
 /// The longest that `describe` runs, in seconds: it reads only what the program holds.
 const TIMEOUT: NonZeroU32 = match NonZeroU32::new(5) {
     Some(seconds) => seconds,
@@ -54,22 +62,29 @@ pub(crate) fn command() -> Result<Command, Error> {
         Text::new(
             "Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting, a name an output holds or a skill.",
         )?,
-        Text::new("munus describe [<key>] [<name>]")?,
+        Text::new(TEMPLATE)?,
         Effect::Read,
         TIMEOUT,
     );
+    let named: Vec<&str> = (Description::KEYS.iter().copied())
+        .filter(|key| Kind::named(key).is_some())
+        .collect();
     leaf.parameters = serde_json::from_value(json!({
         "type": "object",
         "properties": {
             "key": {
                 "description": "What the name is meant to name, when it names more than one thing; `tree` alone gives the tree.",
-                "enum": Description::KEYS
+                "enum": named
             },
             "name": {
                 "description": "A path of the tree, a reason, a code, a word, an event of the log, a setting, a name an output holds or a skill; its words may be given apart.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": ARGUMENT
+            },
+            "version": {
+                "description": "Gives the program's own version, with no key and no name.",
+                "type": "boolean"
             }
         },
         "additionalProperties": false
@@ -83,6 +98,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "munus describe event act.refused",
         "munus describe setting store.data",
         "munus describe output fix",
+        "munus describe --version",
     ] {
         leaf.examples.push(Text::new(example)?);
     }
@@ -126,6 +142,9 @@ fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusa
 /// Answers `args` on `tree`. With no name it gives the tree, since `resolve`
 /// refuses a key with no name but `tree`.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
+    if args.contains_key("version") {
+        return version(tree, args);
+    }
     let key = args
         .get("key")
         .and_then(Value::as_str)
@@ -147,6 +166,21 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         (Some(Kind::Tree), Some(path)) => subtree(tree, args, &path),
         (key, Some(name)) => lookup(tree, args, key, &name),
     }
+}
+
+/// Answers `describe --version`: the release that the program's host states to the world the leaves
+/// of `tree` run in, or the refusal of a key or a name beside it.
+///
+/// # Errors
+///
+/// [`Error::Unreleased`] where the host states none, a fault of the program.
+fn version(tree: &Tree, args: Map<String, Value>) -> Ran {
+    if args.contains_key("key") || args.contains_key("name") {
+        let usage = Refusal::invalid_usage_with(&Text::new(TEMPLATE)?, &Text::new(VERSION)?);
+        return Ok(refusal(args, usage, vec![shell::help(PATH)?]));
+    }
+    let release = tree.world().release().ok_or(Error::Unreleased)?;
+    success(args, &Description::Version(Text::new(release)?), Vec::new())
 }
 
 /// Returns, for each leaf of `tree`, the command that describes it.
@@ -218,7 +252,7 @@ mod tests {
     use wire::Outcome;
 
     use super::{command, resolve};
-    use crate::Tree;
+    use crate::{Error, Tree, World};
 
     /// The words after `describe` become a key and a name, or a refusal gives the template
     /// back.
@@ -233,7 +267,7 @@ mod tests {
     /// - `legal hold` gives the name `legal hold`;
     /// - `word legal hold` gives the key `word` and the name `legal hold`;
     /// - `word` and the empty word are each refused with details that hold the template
-    ///   alone, `usage` as `munus describe [<key>] [<name>]`, asserted whole.
+    ///   alone, `usage` as `munus describe [<key>] [<name>] [--version]`, asserted whole.
     #[test]
     fn the_words_become_a_key_and_a_name_or_the_template_is_given_back() {
         let leaf = command().unwrap().leaf().clone();
@@ -253,9 +287,63 @@ mod tests {
             Ok(json!({ "key": "word", "name": "legal hold" }))
         );
         let mut template = Map::new();
-        template.insert("usage".to_owned(), json!("munus describe [<key>] [<name>]"));
+        template.insert(
+            "usage".to_owned(),
+            json!("munus describe [<key>] [<name>] [--version]"),
+        );
         assert_eq!(resolved(&["word"]), Err(template.clone()));
         assert_eq!(resolved(&[""]), Err(template));
+    }
+
+    /// The option `--version` is answered with the release that the program's host states, and
+    /// takes no word beside it.
+    ///
+    /// Scenario: the program's tree in a world of the release `0.1.0`, where `describe` is run with
+    /// `version` alone, with the key `tree` beside it, and with the name `grant` beside it; then
+    /// the same tree in a world whose host states no release, where it is run with `version` alone.
+    ///
+    /// Expected behavior:
+    /// - the first is answered `version`, `0.1.0`, asserted whole, and offers nothing;
+    /// - the second and the third are each refused `invalid_usage`, with details asserted whole, the
+    ///   template and the option `--version`, and offer `describe`'s help alone;
+    /// - the last is a fault of the program, `Error::Unreleased`, which no refusal says.
+    #[test]
+    fn the_version_is_the_one_the_program_s_host_states_and_takes_no_word() {
+        let describe = command().unwrap();
+        let run = |tree: &Tree, args: Value| {
+            let Value::Object(args) = args else {
+                panic!("the arguments are an object");
+            };
+            (describe.runner())(tree, args)
+        };
+        let stated = crate::tree_in(World::none().releasing("0.1.0")).unwrap();
+        let alone = json!({ "version": true });
+
+        let answered = run(&stated, alone.clone()).unwrap();
+
+        let result = json!({ "version": "0.1.0" });
+        let args = alone.as_object().unwrap().clone();
+        assert_eq!(answered, (Outcome::Result { args, result }, Vec::new()));
+        for (beside, given) in [("key", "tree"), ("name", "grant")] {
+            let mut args = alone.clone();
+            args[beside] = json!(given);
+            let (Outcome::Refusal { refusal, .. }, next) = run(&stated, args).unwrap() else {
+                panic!("`--version` takes no {beside}");
+            };
+            assert_eq!(
+                refusal.reason(),
+                &wire::Open::Known(wire::Reason::InvalidUsage)
+            );
+            let details = json!({
+                "usage": "munus describe [<key>] [<name>] [--version]",
+                "option": "--version"
+            });
+            assert_eq!(Some(refusal.details()), details.as_object());
+            assert_eq!(next, [crate::shell::help("describe").unwrap()]);
+        }
+        let unstated = run(&crate::tree().unwrap(), alone).unwrap_err();
+        assert_eq!(unstated, Error::Unreleased);
+        assert_eq!(unstated.refusal(), None);
     }
 
     /// A word is answered with its meaning and the section of the table of words.

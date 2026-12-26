@@ -139,7 +139,7 @@ fn following(
         (wire::Open::Known(Reason::Rate | Reason::Burst | Reason::Pair), _) => {
             match detail("until") {
                 Some(until) => Some(NextAction::new(
-                    crate::line::help(path)?.command,
+                    crate::shell::help(path)?.command,
                     Text::new(&format!(
                         "Show the form that `{path}` takes, to make the act again from {until}, in the ledger's seconds, when the guard that refused admits it"
                     ))?,

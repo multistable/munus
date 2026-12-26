@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "TreeSkill", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "DescriptionEvent", "EventEntry", "OpenLevel", "Level", "DescriptionSetting", "SettingEntry", "DescriptionOutput", "OutputEntry", "OutputPlace", "OutputPlaceKey", "Placed", "OutputPlaceMember", "DescriptionSkill", "SkillEntry", "Description"]
+__all__ = ["DescriptionLeaf", "Leaf", "OpenEffect", "Effect", "LeafError", "Code", "OpenReason", "Reason", "OpenAnswers", "Answers", "DescriptionTree", "Tree", "TreeEntry", "TreeSkill", "DescriptionWord", "Word", "DescriptionReason", "ReasonEntry", "DescriptionCode", "CodeEntry", "DescriptionEvent", "EventEntry", "OpenLevel", "Level", "DescriptionSetting", "SettingEntry", "DescriptionOutput", "OutputEntry", "OutputPlace", "OutputPlaceKey", "Placed", "OutputPlaceMember", "DescriptionSkill", "SkillEntry", "DescriptionVersion", "Description"]
 
 DescriptionLeaf = TypedDict(
     "DescriptionLeaf",
@@ -274,5 +274,12 @@ SkillEntry = TypedDict(
     },
 )
 
+DescriptionVersion = TypedDict(
+    "DescriptionVersion",
+    {
+        "version": str,
+    },
+)
+
 # What `describe` returns: one object whose one key names what it describes.
-Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode", "DescriptionEvent", "DescriptionSetting", "DescriptionOutput", "DescriptionSkill"], dict[str, Any]]
+Description: TypeAlias = Union[Union["DescriptionLeaf", "DescriptionTree", "DescriptionWord", "DescriptionReason", "DescriptionCode", "DescriptionEvent", "DescriptionSetting", "DescriptionOutput", "DescriptionSkill", "DescriptionVersion"], dict[str, Any]]
