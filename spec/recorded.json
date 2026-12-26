@@ -5877,6 +5877,13 @@
   }
  },
  {
+  "test": "tests/test_roles_of_their_own.py::test_a_take_made_as_a_seat_declares_no_role_where_its_principal_s_register_would",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_take_made_as_a_seat_declares_no_role_where_its_principal_s_register_would": 6
+  }
+ },
+ {
   "test": "tests/test_roles_of_their_own.py::test_an_owner_s_rule_that_is_a_limit_alone_makes_no_role_the_charter_s",
   "status": "recorded",
   "vectors": {

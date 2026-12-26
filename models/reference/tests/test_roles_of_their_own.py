@@ -173,3 +173,21 @@ def test_a_take_made_as_a_seat_declares_no_role(taker, answered):
     - ana's take is refused `undeclared`, and cy's `not_holder`, the seat coming before the role.
     """
     assert code(S.take, two_agents(), taker, "lock", "x", as_seat=ANA) == answered
+
+
+def test_a_take_made_as_a_seat_declares_no_role_where_its_principal_s_register_would():
+    """A take made as a seat is no register: it declares no role even where its principal has declared none.
+
+    Scenario: ana's register declared `planner`, and she amends it to admit any principal; cy, who has declared no
+    role, registers at `planner/cy`. `lock`, which does not stand, is taken at `lock/x` as `planner/cy`, by cy, who
+    attends that seat; then cy registers at `lock/cy` (§3.2; §8.1, step 4).
+
+    Expected behavior:
+    - the take made as `planner/cy` is refused `undeclared`;
+    - the register lands, and declares `lock`.
+    """
+    w = S.rule(two_agents(), "ana", "role", "planner", as_seat=ANA, eligible="any")
+    w, _ = S.take(w, "cy", "planner", "cy")
+    assert code(S.take, w, "cy", "lock", "x", as_seat=("planner", "cy")) == "undeclared"
+    w, _ = S.take(w, "cy", "lock", "cy")
+    assert w.roles["lock"]["declared_by"] == "cy"
