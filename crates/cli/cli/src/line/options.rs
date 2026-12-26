@@ -76,9 +76,7 @@ pub(super) fn declared(leaf: &Leaf) -> Vec<Declared> {
 /// Returns the most characters a word of a line of `leaf` may hold: [`ARGUMENT`], or the
 /// longest `maxLength` its parameters declare where that is more.
 pub(super) fn widest(leaf: &Leaf) -> usize {
-    leaf.parameters
-        .get("properties")
-        .and_then(Value::as_object)
+    properties(leaf)
         .into_iter()
         .flat_map(|properties| properties.values())
         .filter_map(|property| property.get("maxLength").and_then(Value::as_u64))
@@ -96,11 +94,15 @@ pub(super) fn spelt(leaf: &Leaf, property: &str) -> String {
 
 /// Returns the declaration of `property` in `leaf`'s `parameters`.
 fn schema<'l>(leaf: &'l Leaf, property: &str) -> Option<&'l Map<String, Value>> {
-    leaf.parameters
-        .get("properties")
-        .and_then(Value::as_object)
+    properties(leaf)
         .and_then(|properties| properties.get(property))
         .and_then(Value::as_object)
+}
+
+/// Returns the declaration of each property in `leaf`'s `parameters`.
+fn properties(leaf: &Leaf) -> Option<&Map<String, Value>> {
+    let parameters = leaf.parameters.as_ref()?;
+    parameters.get("properties").and_then(Value::as_object)
 }
 
 /// Returns whether `property` of `leaf` is a list, whose option is given once for each value.
@@ -164,7 +166,9 @@ pub(super) fn check(leaf: &Leaf, args: &Map<String, Value>) -> Option<Broken> {
             return Some(Broken::Value(property.clone(), expected(declared)));
         }
     }
-    let required = leaf.parameters.get("required").and_then(Value::as_array);
+    let required = (leaf.parameters.as_ref())
+        .and_then(|parameters| parameters.get("required"))
+        .and_then(Value::as_array);
     required
         .into_iter()
         .flatten()
@@ -256,7 +260,7 @@ mod tests {
             Effect::Act,
             std::num::NonZeroU32::MIN,
         );
-        leaf.parameters = serde_json::from_value(parameters).unwrap();
+        leaf.declare(serde_json::from_value(parameters).unwrap());
         leaf
     }
 

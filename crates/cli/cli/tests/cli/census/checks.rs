@@ -2,8 +2,9 @@
 //! The checks of the census, each a function of the tree and of the lines it
 //! ran, which returns every leaf that breaks its clause of the contract. The
 //! checks of next actions, of refusals and of who can clear a refusal are
-//! `refusals`', and that of next actions run in a shell whose key keeps no
-//! session `shell`'s.
+//! `refusals`', that of next actions run in a shell whose key keeps no
+//! session `shell`'s, and those of what a leaf declares against what `describe`
+//! reads `whole`'s.
 
 use munus_cli::bound::{ECHO, MARK};
 use munus_cli::{Command, Tree};
@@ -12,6 +13,7 @@ use wire::{Leaf, Open, Outcome, Output, Reason};
 
 use super::refusals::{answers, next_actions, refusals};
 use super::shell::under_another_key;
+use super::whole::{keys, whole};
 use super::{Finding, Given, Run, run, words_of};
 
 /// A check: the leaves of `tree` that break its clause, from the lines the census ran.
@@ -21,6 +23,7 @@ pub type Check = fn(&Tree, &[Run]) -> Vec<Finding>;
 pub const CHECKS: &[(&str, Check)] = &[
     ("one line", one_line),
     ("help", help),
+    ("whole", whole),
     ("exit classes", exit_classes),
     ("effect", effect),
     ("examples", examples),
@@ -127,7 +130,7 @@ fn one_line(_: &Tree, runs: &[Run]) -> Vec<Finding> {
 }
 
 /// Help of the same shape: `<path> --help` succeeds with the leaf's own
-/// declaration, and is the same output as `describe <path>`, for each leaf
+/// declaration, short, and is the same output as `describe <path>`, for each leaf
 /// whose lines it ran: a part's own leaves, or in the whole census every leaf.
 fn help(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
@@ -143,7 +146,7 @@ fn help(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
         describe.extend(leaf.path.as_str().split(' ').map(str::to_owned));
         let described = value(&run(tree, leaf.path.as_str(), describe, Given::Example));
         let help = asked.and_then(value);
-        let declared = serde_json::to_value(leaf)
+        let declared = serde_json::to_value(leaf.short())
             .ok()
             .map(|leaf| json!({ "leaf": leaf }));
         let right = help.as_ref().is_some_and(|help| {
@@ -151,7 +154,7 @@ fn help(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
         });
         if !right || help != described {
             let what = format!(
-                "`{} --help` is not the leaf's declaration, as `describe` gives it",
+                "`{} --help` is not the leaf's short description, as `describe` gives it",
                 leaf.path
             );
             findings.push(found("help", leaf.path.as_str(), what));
@@ -204,7 +207,7 @@ fn effect(tree: &Tree, _: &[Run]) -> Vec<Finding> {
 /// `--apply` with a value, and its parameters hold `plan` and `apply`, the latter a text, the digest.
 fn planned(leaf: &Leaf) -> bool {
     let template = leaf.template.as_str();
-    let properties = leaf.parameters.get("properties");
+    let properties = (leaf.parameters.as_ref()).and_then(|given| given.get("properties"));
     let property = |name: &str| properties.and_then(|properties| properties.get(name));
     options(template).iter().any(|option| option == "--plan")
         && valued(template).iter().any(|option| option == "--apply")
@@ -347,7 +350,11 @@ fn template(tree: &Tree, _: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
     for command in tree.commands() {
         let leaf = command.leaf();
-        let properties = leaf.parameters.get("properties").and_then(Value::as_object);
+        let given = leaf
+            .parameters
+            .as_ref()
+            .and_then(|given| given.get("properties"));
+        let properties = given.and_then(Value::as_object);
         let begins = leaf
             .template
             .as_str()
@@ -379,7 +386,7 @@ fn schemas(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     for command in tree.commands() {
         let leaf = command.leaf();
         for (part, schema) in [("parameters", &leaf.parameters), ("result", &leaf.result)] {
-            if jsonschema::validator_for(&Value::Object(schema.clone())).is_err() {
+            if jsonschema::validator_for(&json!(schema)).is_err() {
                 findings.push(found(
                     "schemas",
                     leaf.path.as_str(),
@@ -392,8 +399,8 @@ fn schemas(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
         let (Some(line), Some((called, args))) = (value(run), call(tree, &run.words)) else {
             continue;
         };
-        let meets = |schema: &Map<String, Value>, instance: &Value| {
-            jsonschema::validator_for(&Value::Object(schema.clone()))
+        let meets = |schema: &Option<Map<String, Value>>, instance: &Value| {
+            jsonschema::validator_for(&json!(schema))
                 .is_ok_and(|validator| validator.is_valid(instance))
         };
         let leaf = called.leaf();
@@ -457,26 +464,6 @@ fn size(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
         }
     }
     findings
-}
-
-/// The keys: no leaf's path begins with a key that `describe <key> <name>` reads as one.
-fn keys(tree: &Tree, _: &[Run]) -> Vec<Finding> {
-    let read = tree.command("describe").and_then(|describe| {
-        let options = describe.leaf().parameters.get("properties")?;
-        options.pointer("/key/enum")?.as_array()
-    });
-    tree.commands()
-        .iter()
-        .map(Command::leaf)
-        .filter(|leaf| {
-            let first = leaf.path.as_str().split(' ').next();
-            read.is_none_or(|keys| keys.iter().any(|key| key.as_str() == first))
-        })
-        .map(|leaf| {
-            let what = format!("the path `{}` begins with a key of `describe`", leaf.path);
-            found("keys", leaf.path.as_str(), what)
-        })
-        .collect()
 }
 
 /// The token: no line a leaf gives, and nothing it writes to standard error, holds the token of the

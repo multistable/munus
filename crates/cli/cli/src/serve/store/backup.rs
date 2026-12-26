@@ -67,7 +67,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         Effect::Read,
         OPERATED,
     );
-    leaf.parameters = serde_json::from_value(options())?;
+    leaf.declare(serde_json::from_value(options())?);
     leaf.result = serde_json::from_value(result())?;
     leaf.examples
         .push(Text::new("munus backup --data data --to ledger.copy")?);

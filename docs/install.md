@@ -226,7 +226,7 @@ They match the series of every munus the collector scrapes, so where several rel
 
 ## Ask the program
 
-`munus describe` lists every command, and `munus describe <name>` gives a command's form, its options, its result and each refusal with its fix, or describes a reason, a code or a word of the [specification](spec/kernel.md). Each reason a refusal names also has [its page](reasons.md). `munus describe skill operating-munus` prints the skill an agent follows to operate a server as the space's owner, and `munus describe` lists it among the skills the program carries. `munus --version` prints the program's own version. Every command answers in JSON on standard output, and in prose with `--human`.
+`munus describe` lists every command, and `munus describe <name>` gives a command's form, its arguments and the reason of each refusal, with `--full` also its result and each refusal's fix, or describes a reason, a code or a word of the [specification](spec/kernel.md). Each reason a refusal names also has [its page](reasons.md). `munus describe skill operating-munus` prints the skill an agent follows to operate a server as the space's owner, and `munus describe` lists it among the skills the program carries. `munus --version` prints the program's own version. Every command answers in JSON on standard output, and in prose with `--human`.
 
 ## Not in this release
 

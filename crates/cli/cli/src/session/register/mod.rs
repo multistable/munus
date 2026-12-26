@@ -90,7 +90,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         Effect::Act,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(parameters())?;
+    leaf.declare(serde_json::from_value(parameters())?);
     leaf.result = serde_json::from_value(result())?;
     for example in [
         "munus register --data data",

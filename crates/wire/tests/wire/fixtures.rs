@@ -325,15 +325,15 @@ fn every_invalid_output_is_refused_for_its_reason() {
 
 /// Every invalid description is refused, in the words that its example states.
 ///
-/// Scenario: 52 descriptions that every language must refuse, each with
+/// Scenario: 62 descriptions that every language must refuse, each with
 /// `because`, a sentence that says why it is invalid, and `rust`, what this
 /// crate's reader says of it.
 ///
 /// Expected behavior:
-/// - each of the 52 examples has a `because` that ends with a full stop;
+/// - each of the 62 examples has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line, are
 ///   its `rust`.
 #[test]
 fn every_invalid_description_is_refused_for_its_reason() {
-    assert_eq!(refused::<Description>(DESCRIPTION_INVALID), Ok(52));
+    assert_eq!(refused::<Description>(DESCRIPTION_INVALID), Ok(62));
 }

@@ -14,6 +14,7 @@ mod answers;
 mod effect;
 mod next_actions;
 mod parts;
+mod whole;
 
 /// What a test or a helper of it gives back when a step fails.
 pub type Failed = Box<dyn std::error::Error>;
@@ -349,7 +350,7 @@ fn schemas_fail_a_leaf_whose_result_does_not_meet_its_schema_or_has_none() -> Re
         ["schemas"]
     );
     let unschemed = changed("unschemed", fine, |leaf| {
-        leaf.result.insert("type".to_owned(), json!(7));
+        leaf.result = serde_json::from_value(json!({ "type": 7 })).unwrap_or_default();
     })?;
     assert!(failed(&unschemed, "unschemed").contains(&"schemas"));
     Ok(())

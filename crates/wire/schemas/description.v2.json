@@ -171,15 +171,22 @@
           "minLength": 1,
           "description": "The call, with each parameter written `<name>`."
         },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Argument"
+          },
+          "description": "Each argument of the leaf, as its `parameters` declare it."
+        },
         "parameters": {
           "type": "object",
           "additionalProperties": true,
-          "description": "The JSON Schema of the leaf's parameters."
+          "description": "The JSON Schema of the leaf's parameters. Absent from a short description."
         },
         "result": {
           "type": "object",
           "additionalProperties": true,
-          "description": "The JSON Schema of the leaf's result."
+          "description": "The JSON Schema of the leaf's result. Absent from a short description."
         },
         "examples": {
           "type": "array",
@@ -187,7 +194,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "Commands that run as they are written."
+          "description": "Commands that run as they are written: in a short description, at most the first two."
         },
         "effect": {
           "$ref": "#/$defs/OpenEffect",
@@ -198,27 +205,106 @@
           "items": {
             "$ref": "#/$defs/LeafError"
           },
-          "description": "The refusals the leaf can give, each with its fix."
+          "description": "The refusals the leaf can give: in a short description, each by its reason alone."
         },
         "timeout_seconds": {
           "type": "integer",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "The longest the leaf runs, in whole seconds, before it prints its output; at it, the leaf refuses with the code `transient` and gives the literal retry as a next action."
+          "description": "The longest the leaf runs, in whole seconds, before it prints its output; at it, the leaf refuses with the code `transient` and gives the literal retry as a next action. Absent from a short description."
         }
       },
       "required": [
         "path",
         "description",
         "template",
-        "parameters",
-        "result",
+        "arguments",
         "examples",
         "effect",
-        "errors",
-        "timeout_seconds"
+        "errors"
       ],
-      "description": "What a leaf of the command tree declares: what `describe <path>` and `<path> --help` print, what the census checks, and what the tools for the Model Context Protocol are generated from."
+      "description": "What a leaf of the command tree declares: what `describe <path>` and `<path> --help` print short and `describe <path> --full` whole, what the census checks, and what the tools for the Model Context Protocol are generated from."
+    },
+    "Argument": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The argument's name: its key in `args`, as `parameters` names it. The template shows how a line writes it."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether a call must give the argument."
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenArgumentType"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/OpenArgumentType"
+              }
+            }
+          ],
+          "description": "The argument's type, or a list of two where it takes either. Absent where `enum` lists what it takes."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The closed list of what the argument takes. Absent where it has a `type`."
+        },
+        "default": {
+          "description": "What the argument is where a call does not give it. Absent where it has none."
+        }
+      },
+      "required": [
+        "name",
+        "required"
+      ],
+      "description": "An argument of a leaf: its name, whether a call must give it, what it takes and its default."
+    },
+    "OpenArgumentType": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ArgumentType"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "ArgumentType": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "string",
+          "description": "A text."
+        },
+        {
+          "type": "string",
+          "const": "integer",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "const": "boolean",
+          "description": "A flag, which takes no value on a line."
+        },
+        {
+          "type": "string",
+          "const": "array",
+          "description": "A list of texts."
+        }
+      ],
+      "description": "A type of argument."
     },
     "OpenEffect": {
       "description": "A member, or the text of a member that this version does not know.",
@@ -262,7 +348,7 @@
       "properties": {
         "code": {
           "$ref": "#/$defs/Code",
-          "description": "The class of the refusal, which sets the exit class."
+          "description": "The class of the refusal, which sets the exit class. Absent from a short description."
         },
         "reason": {
           "$ref": "#/$defs/OpenReason",
@@ -270,21 +356,19 @@
         },
         "answers": {
           "$ref": "#/$defs/OpenAnswers",
-          "description": "Who can clear the refusal, as a refusal's `answers` says it; a known reason gives its own member.",
+          "description": "Who can clear the refusal, as a refusal's `answers` says it; a known reason gives its own member. Absent from a short description.",
           "default": null
         },
         "fix": {
           "type": "string",
           "minLength": 1,
-          "description": "What to do, as an instruction."
+          "description": "What to do, as an instruction. Absent from a short description."
         }
       },
       "required": [
-        "code",
-        "reason",
-        "fix"
+        "reason"
       ],
-      "description": "A refusal that a leaf can give: its code, its reason, who can clear it and its fix.",
+      "description": "A refusal that a leaf can give: its reason and, in a whole description, its code, who can clear it and its fix.",
       "allOf": [
         {
           "if": {

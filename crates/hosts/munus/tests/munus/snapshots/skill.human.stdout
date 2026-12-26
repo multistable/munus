@@ -399,7 +399,8 @@ class 4; or a task waits, its `position` `gated` in
    settings, at its start, in `charter.limits`: a `[charter.limits]` table
    in the file `--config` names, `MUNUS_CHARTER_LIMITS` as JSON, or the
    chart's value `charter.limits` (`docs/install.md`, "Set the limits").
-   `munus describe leaf serve` gives each line, its form and its default.
+   `munus describe setting charter.limits` gives each line, its form and its
+   default.
    Check the file before a start: `munus config check --config <file>`. A
    name that is no line, or a value of another form, is refused
    `settings_refused`, `answers` `operator`, and its `details.change` gives

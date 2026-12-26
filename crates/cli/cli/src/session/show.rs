@@ -40,7 +40,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         Effect::Read,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(json!({
+    leaf.declare(serde_json::from_value(json!({
         "type": "object",
         "properties": {
             "key": {
@@ -51,7 +51,7 @@ pub(crate) fn command() -> Result<Command, Error> {
             }
         },
         "additionalProperties": false
-    }))?;
+    }))?);
     leaf.result = serde_json::from_value(result())?;
     for example in ["munus session", "munus session --key bo"] {
         leaf.examples.push(Text::new(example)?);

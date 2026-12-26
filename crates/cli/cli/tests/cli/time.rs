@@ -41,7 +41,7 @@ fn a_slow_leaf_is_refused_at_its_limit_on_the_system_s_clock() {
     let tree = munus_cli::tree().unwrap();
     let mut leaf = tree.command("describe").unwrap().leaf().clone();
     leaf.path = Path::new("slow").unwrap();
-    leaf.timeout_seconds = std::num::NonZeroU32::MIN;
+    leaf.timeout_seconds = Some(std::num::NonZeroU32::MIN);
     let mut commands = tree.commands().to_vec();
     commands.push(Command::new(leaf, nothing, slow));
     let started = std::time::Instant::now();

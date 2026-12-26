@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a name names: the first thing it names in the order `Kind::ANSWERED`
 //! declares, or the one of the kind its key names; and, when it names nothing,
-//! the names near it, or the listing of the tree when none is.
+//! the names near it, or the listing of the tree when none is. A leaf is described short, or whole
+//! with `--full`, which is refused beside the name of anything else.
 
 use serde_json::{Map, Value};
 use wire::{
@@ -12,16 +13,31 @@ use wire::{
 use super::events;
 use super::kind::Kind;
 use super::output;
-use super::{PATH, refusal, success};
+use super::{FULL, PATH, beside, refusal, success};
 use crate::command::Ran;
 use crate::words::{SECTION, WORDS};
 use crate::{Command, Error, Tree, nearest, shell};
 
-/// Answers `describe [<key>] <name>`: the first thing the name names, or the one of the kind its key names.
+/// How much of a leaf its description gives.
+#[derive(Clone, Copy)]
+enum Extent {
+    /// What [`Leaf::short`](wire::Leaf::short) keeps.
+    Short,
+    /// All that the leaf declares, as `--full` asks.
+    Whole,
+}
+
+/// Answers `describe [<key>] <name>`: the first thing the name names, or the one of the kind its key
+/// names; or refuses `--full` beside a name that is answered as no leaf.
 pub(super) fn lookup(tree: &Tree, args: Map<String, Value>, key: Option<Kind>, name: &str) -> Ran {
+    let extent = if args.contains_key("full") {
+        Extent::Whole
+    } else {
+        Extent::Short
+    };
     let mut named = Vec::new();
     for kind in Kind::ANSWERED {
-        if let Some(found) = described(tree, kind, name)? {
+        if let Some(found) = described(tree, kind, name, extent)? {
             named.push((kind, found));
         }
     }
@@ -58,29 +74,26 @@ pub(super) fn lookup(tree: &Tree, args: Map<String, Value>, key: Option<Kind>, n
             others,
         ));
     };
+    match (extent, chosen) {
+        (Extent::Short, _) | (Extent::Whole, Some(Kind::Leaf)) => {}
+        (Extent::Whole, _) => return beside(args, FULL),
+    }
     next_actions.extend(others);
     success(args, &description, next_actions)
 }
 
 /// Returns the description of what `name` names of `kind`, with the commands
-/// that may follow it, or none when it names nothing of that kind.
+/// that may follow it, or none when it names nothing of that kind. `extent`
+/// says how much of a leaf it gives.
 fn described(
     tree: &Tree,
     kind: Kind,
     name: &str,
+    extent: Extent,
 ) -> Result<Option<(Description, Vec<NextAction>)>, Error> {
     let mut next_actions = Vec::new();
     let description = match kind {
-        Kind::Leaf => {
-            let Some(leaf) = tree.command(name).map(Command::leaf) else {
-                return Ok(None);
-            };
-            for example in &leaf.examples {
-                let run = format!("Run an example of `{name}`");
-                next_actions.push(NextAction::new(example.clone(), Text::new(&run)?));
-            }
-            Description::Leaf(Box::new(leaf.clone()))
-        }
+        Kind::Leaf => return leaf_described(tree, name, extent),
         Kind::Reason => {
             let Some(reason) = Reason::ALL.iter().find(|reason| reason.name() == name) else {
                 return Ok(None);
@@ -137,6 +150,37 @@ fn described(
         Kind::Tree => return Ok(None),
     };
     Ok(Some((description, next_actions)))
+}
+
+/// Returns the description of the leaf at `path`, with the commands that run each example it shows
+/// and, where it is short, the command that gives it whole; or none when the tree has no such leaf.
+fn leaf_described(
+    tree: &Tree,
+    path: &str,
+    extent: Extent,
+) -> Result<Option<(Description, Vec<NextAction>)>, Error> {
+    let Some(declared) = tree.command(path).map(Command::leaf) else {
+        return Ok(None);
+    };
+    let leaf = match extent {
+        Extent::Short => declared.short(),
+        Extent::Whole => declared.clone(),
+    };
+    let mut next_actions = Vec::new();
+    for example in &leaf.examples {
+        let run = format!("Run an example of `{path}`");
+        next_actions.push(NextAction::new(example.clone(), Text::new(&run)?));
+    }
+    if let Extent::Short = extent {
+        let words = [PATH].into_iter().chain(path.split(' ')).chain([FULL]);
+        next_actions.push(NextAction::new(
+            Text::new(&shell::line(words))?,
+            Text::new(&format!(
+                "Describe the whole of `{path}`: also its schemas, and each refusal with its fix"
+            ))?,
+        ));
+    }
+    Ok(Some((Description::Leaf(Box::new(leaf)), next_actions)))
 }
 
 /// Returns the description of the setting `name`, with the command that shows each setting's

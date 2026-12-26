@@ -330,15 +330,20 @@ fn the_line_holds_no_character_at_which_a_reader_of_lines_would_end_a_line() {
     assert_eq!(rendered.matches('\n').count(), rendered.lines().count());
 }
 
-/// Help prints the same bytes as `describe`.
+/// Help prints the same bytes as `describe`, and `describe tree` gives the same result and
+/// offers the same next actions.
 ///
-/// Scenario: the built program with no variable, run on three pairs of lines: `--help` and
-/// `describe`; the empty line and `describe`; and `describe --help` and `describe describe`.
+/// Scenario: the built program with no variable, run on four pairs of lines: `--help` and
+/// `describe`; the empty line and `describe`; `describe --help` and `describe describe`; and
+/// `describe tree` and `describe`.
 ///
 /// Expected behavior:
 /// - `--help` prints on standard output the bytes that `describe` prints;
 /// - the empty line prints the bytes that `describe` prints;
-/// - `describe --help` prints the bytes that `describe describe` prints.
+/// - `describe --help` prints the bytes that `describe describe` prints;
+/// - the outputs of `describe tree` and `describe` differ in `args` alone, which are the key
+///   `tree` for the one and empty for the other;
+/// - `describe` offers three next actions.
 #[test]
 fn help_prints_the_same_bytes_as_describe() {
     let line = |words: &[&str]| munus(&and(&[], words), &[]).unwrap().stdout;
@@ -348,6 +353,14 @@ fn help_prints_the_same_bytes_as_describe() {
         line(&["describe", "--help"]),
         line(&["describe", "describe"])
     );
+    let output =
+        |words: &[&str]| -> serde_json::Value { serde_json::from_slice(&line(words)).unwrap() };
+    let (mut keyed, bare) = (output(&["describe", "tree"]), output(&["describe"]));
+    assert_eq!(keyed["args"], serde_json::json!({ "key": "tree" }));
+    assert_eq!(bare["args"], serde_json::json!({}));
+    keyed["args"] = bare["args"].clone();
+    assert_eq!(keyed, bare);
+    assert_eq!(bare["next_actions"].as_array().map(Vec::len), Some(3));
 }
 
 /// A closed pipe on a success exits 1, with a note.

@@ -97,7 +97,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         Effect::Act,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(parameters())?;
+    leaf.declare(serde_json::from_value(parameters())?);
     leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
     for example in [
         "munus rule agent --data data --eligible any --scope key",

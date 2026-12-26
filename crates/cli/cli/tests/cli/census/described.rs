@@ -1,0 +1,404 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What `describe` gives of a command, short by default and whole with `--full`: what each form
+//! holds, what follows it, the lines that give each, and where `--full` is refused; and the three commands that the tree of the program offers.
+
+use munus_cli::Tree;
+use serde_json::{Map, Value, json};
+
+use super::{Given, run};
+use crate::sessions::Failed;
+
+/// The members of a leaf's whole description but `arguments`, in their order.
+const WHOLE: [&str; 9] = [
+    "path",
+    "description",
+    "template",
+    "parameters",
+    "result",
+    "examples",
+    "effect",
+    "errors",
+    "timeout_seconds",
+];
+
+/// Returns what `line` prints on `tree`, read as JSON, and the exit it gives.
+fn printed(tree: &Tree, line: &str) -> Result<(Value, u8), Failed> {
+    let words = line.split_whitespace().map(str::to_owned).collect();
+    let ran = run(tree, "describe", words, Given::Example);
+    Ok((serde_json::from_str(&ran.stdout)?, ran.status))
+}
+
+/// Returns the leaf that `line` describes on `tree`.
+fn leaf(tree: &Tree, line: &str) -> Result<Map<String, Value>, Failed> {
+    let (printed, exit) = printed(tree, line)?;
+    assert_eq!(exit, 0, "{line}: {printed}");
+    let leaf = printed.pointer("/result/leaf").and_then(Value::as_object);
+    Ok(leaf.ok_or("a leaf")?.clone())
+}
+
+/// Returns the path of each leaf of `tree`.
+fn paths(tree: &Tree) -> Vec<String> {
+    (tree.commands().iter())
+        .map(|command| command.leaf().path.to_string())
+        .collect()
+}
+
+/// Returns the commands that `printed` offers.
+fn offered(printed: &Value) -> Vec<&str> {
+    (printed.get("next_actions").and_then(Value::as_array))
+        .into_iter()
+        .flatten()
+        .filter_map(|next| next.get("command")?.as_str())
+        .collect()
+}
+
+/// Returns the keys of `object`, in their order.
+fn keys(object: &Map<String, Value>) -> Vec<&str> {
+    object.keys().map(String::as_str).collect()
+}
+
+/// A command is described short: how it is called, with each argument, what it does, at most two
+/// examples and the reason of each refusal, and neither schema.
+///
+/// Scenario: the program's tree, asked `describe send`.
+///
+/// Expected behavior:
+/// - the leaf's members are `path`, `description`, `template`, `arguments`, `examples`, `effect`
+///   and `errors`, in that order;
+/// - its first argument, `to`, asserted whole, takes a text or a list, and its third, `text`, is
+///   required and takes a text;
+/// - its examples are the first two that the leaf declares;
+/// - each of its errors is an object of its `reason` alone, in the order the leaf declares them.
+#[test]
+fn a_command_is_described_short() {
+    let tree = munus_cli::tree().unwrap();
+    let declared = tree.command("send").unwrap().leaf();
+
+    let short = leaf(&tree, "describe send").unwrap();
+
+    assert_eq!(
+        keys(&short),
+        [
+            "path",
+            "description",
+            "template",
+            "arguments",
+            "examples",
+            "effect",
+            "errors"
+        ]
+    );
+    let to = json!({ "name": "to", "required": false, "type": ["string", "array"] });
+    let text = json!({ "name": "text", "required": true, "type": "string" });
+    assert_eq!(short["arguments"][0], to);
+    assert_eq!(short["arguments"][2], text);
+    assert_eq!(short["examples"], json!(declared.examples[..2]));
+    let reasons: Vec<Value> = (declared.errors.iter())
+        .map(|error| json!({ "reason": error.reason() }))
+        .collect();
+    assert_eq!(short["errors"], Value::from(reasons));
+}
+
+/// `--full` keeps every member that a command's description held before it had a short form, and
+/// `arguments` is the one member more; the short form changes none of what it keeps.
+///
+/// Scenario: the program's tree, asked for each of its leaves but `describe`, `describe <path>` and
+/// `describe <path> --full`.
+///
+/// Expected behavior:
+/// - 27 leaves are asked;
+/// - the members with `--full` are `path`, `description`, `template`, `parameters`, `result`,
+///   `examples`, `effect`, `errors` and `timeout_seconds`, each as the leaf declares it, and
+///   `arguments`;
+/// - each error with `--full` holds its `code`, its `reason`, its `answers` and its `fix`, as the
+///   registry gives them;
+/// - each member of the short form but `examples` and `errors` has the value it has with `--full`.
+#[test]
+fn full_keeps_every_member_and_adds_the_arguments() {
+    let tree = munus_cli::tree().unwrap();
+    let mut asked = 0;
+    for path in paths(&tree).iter().filter(|path| *path != "describe") {
+        asked += 1;
+        let declared = serde_json::to_value(tree.command(path).unwrap().leaf()).unwrap();
+
+        let full = leaf(&tree, &format!("describe {path} --full")).unwrap();
+        let short = leaf(&tree, &format!("describe {path}")).unwrap();
+
+        let mut held = full.clone();
+        assert!(held.shift_remove("arguments").is_some(), "{path}");
+        assert_eq!(keys(&held), WHOLE, "{path}");
+        for (member, value) in &held {
+            assert_eq!(value, &declared[member], "{path}: {member}");
+        }
+        for (error, declared) in (full["errors"].as_array().unwrap().iter())
+            .zip(&tree.command(path).unwrap().leaf().errors)
+        {
+            assert_eq!(
+                error,
+                &json!(wire::LeafError::from(known(declared).unwrap()))
+            );
+            assert_eq!(
+                keys(error.as_object().unwrap()),
+                ["code", "reason", "answers", "fix"]
+            );
+        }
+        for (member, value) in &short {
+            if !matches!(member.as_str(), "examples" | "errors") {
+                assert_eq!(value, &full[member], "{path}: {member}");
+            }
+        }
+    }
+    assert_eq!(asked, 27);
+}
+
+/// Returns the registry's reason of `error`, a refusal that a leaf of the program lists.
+fn known(error: &wire::LeafError) -> Option<wire::Reason> {
+    match error.reason() {
+        wire::Open::Known(reason) => Some(*reason),
+        wire::Open::Unknown(_) => None,
+    }
+}
+
+/// `describe` describes itself as it does every command, with what its two forms give it: its
+/// option, its example and the schema of what it returns.
+///
+/// Scenario: the program's tree, asked `describe describe --full`.
+///
+/// Expected behavior:
+/// - its template is `munus describe [<key>] [<name>] [--full] [--version]`;
+/// - its options are `key`, `name`, `full` and `version`, and `full` takes no value;
+/// - its examples hold `munus describe serve --full`, after the eight it gave before;
+/// - its result is the published schema of a description, whose leaf asks for `arguments` and for
+///   none of `parameters`, `result` and `timeout_seconds`, and whose error asks for its `reason`
+///   alone.
+#[test]
+fn describe_describes_its_own_two_forms() {
+    let tree = munus_cli::tree().unwrap();
+
+    let own = leaf(&tree, "describe describe --full").unwrap();
+
+    assert_eq!(
+        own["template"],
+        "munus describe [<key>] [<name>] [--full] [--version]"
+    );
+    let properties = own["parameters"]["properties"].as_object().unwrap();
+    assert_eq!(keys(properties), ["key", "name", "full", "version"]);
+    assert_eq!(properties["full"]["type"], "boolean");
+    assert_eq!(own["examples"].as_array().unwrap().len(), 9);
+    assert_eq!(own["examples"][8], "munus describe serve --full");
+    let published: Value = serde_json::from_str(wire::DESCRIPTION_SCHEMA).unwrap();
+    assert_eq!(own["result"], published);
+    let required = |of: &str| published["$defs"][of]["required"].clone();
+    assert_eq!(
+        required("Leaf"),
+        json!([
+            "path",
+            "description",
+            "template",
+            "arguments",
+            "examples",
+            "effect",
+            "errors"
+        ])
+    );
+    assert_eq!(required("LeafError"), json!(["reason"]));
+}
+
+/// A command's help is its short description, and offers what it shows and its whole description.
+///
+/// Scenario: the program's tree, asked for each of its leaves `<path> --help`, `describe <path>`
+/// and `describe <path> --full`.
+///
+/// Expected behavior:
+/// - 28 leaves are asked, and for each the first two lines print the same output;
+/// - it offers first each example it shows, at most two, then `munus describe <path> --full`;
+/// - with `--full` it offers each example it shows, every one that the leaf declares, and never
+///   itself.
+#[test]
+fn help_is_the_short_description_and_offers_the_whole_one() {
+    let tree = munus_cli::tree().unwrap();
+    let paths = paths(&tree);
+    assert_eq!(paths.len(), 28);
+    for path in &paths {
+        let whole = format!("munus describe {path} --full");
+        let declared = &tree.command(path).unwrap().leaf().examples;
+        let shown = |printed: &Value| -> Vec<String> {
+            serde_json::from_value(printed["result"]["leaf"]["examples"].clone()).unwrap()
+        };
+
+        let (help, _) = printed(&tree, &format!("{path} --help")).unwrap();
+        let (short, _) = printed(&tree, &format!("describe {path}")).unwrap();
+        let (full, _) = printed(&tree, &format!("describe {path} --full")).unwrap();
+
+        assert_eq!(help, short, "{path}");
+        let examples = shown(&short);
+        assert_eq!(examples.len(), declared.len().min(2), "{path}");
+        let offers = offered(&short);
+        assert_eq!(offers[..examples.len()], examples, "{path}");
+        assert_eq!(offers[examples.len()], whole, "{path}");
+        assert_eq!(shown(&full).len(), declared.len(), "{path}");
+        assert_eq!(offered(&full)[..declared.len()], shown(&full), "{path}");
+        assert!(!offered(&full).contains(&whole.as_str()), "{path}");
+    }
+}
+
+/// Each argument of a command is one of its parameters, by its name, and says what it takes.
+///
+/// Scenario: the program's tree, asked `describe <path> --full` for each of its leaves.
+///
+/// Expected behavior:
+/// - each leaf's arguments are as many as the properties of its `parameters`, and are named by
+///   them, in their order: 119 in all;
+/// - each is `required` where its `parameters` require it, and holds the `default` they declare,
+///   or none;
+/// - each holds either its `enum`, where they declare one, or its `type`: the one they declare, or
+///   for `send`'s `to`, alone, a list of two.
+#[test]
+fn each_argument_is_a_parameter_and_says_what_it_takes() {
+    let tree = munus_cli::tree().unwrap();
+    let (mut count, mut either) = (0, Vec::new());
+    for path in paths(&tree) {
+        let full = leaf(&tree, &format!("describe {path} --full")).unwrap();
+        let none = Map::new();
+        let properties = full["parameters"]["properties"]
+            .as_object()
+            .unwrap_or(&none);
+        let required = |name: &str| {
+            (full["parameters"]["required"].as_array())
+                .is_some_and(|required| required.iter().any(|asked| asked == name))
+        };
+        let arguments = full["arguments"].as_array().unwrap();
+        let names: Vec<&str> = (arguments.iter())
+            .map(|argument| argument["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, keys(properties), "{path}");
+        for argument in arguments {
+            count += 1;
+            let name = argument["name"].as_str().unwrap();
+            let declared = &properties[name];
+            assert_eq!(argument["required"], required(name), "{path}: {name}");
+            assert_eq!(argument.get("default"), declared.get("default"));
+            assert_eq!(argument.get("enum"), declared.get("enum"));
+            match (argument.get("type"), declared.get("enum")) {
+                (Some(Value::Array(types)), None) => {
+                    either.push((path.clone(), name.to_owned(), types.len()));
+                }
+                (Some(one), None) => assert_eq!(Some(one), declared.get("type")),
+                (one, declared) => assert!(
+                    one.is_none() && declared.is_some(),
+                    "{path}: {name} takes {argument}"
+                ),
+            }
+        }
+    }
+    assert_eq!(count, 119);
+    assert_eq!(either, [("send".to_owned(), "to".to_owned(), 2)]);
+}
+
+/// `--full` where no command is described is refused, naming it, and never taken and ignored.
+///
+/// Scenario: the program's tree, asked with `--full` for the tree, with no word and with its key;
+/// for the leaves under a path; for a word, a reason, a setting and a name an output holds; and
+/// beside `--version`, on `describe` and on a line of flags alone, in either order.
+///
+/// Expected behavior:
+/// - each is refused `invalid_usage` and exits 2;
+/// - its details, asserted whole, are the template and the option `--full`;
+/// - it offers `munus describe --help` alone.
+#[test]
+fn full_is_refused_where_no_command_is_described() {
+    let tree = munus_cli::tree().unwrap();
+    for line in [
+        "describe --full",
+        "describe tree --full",
+        "describe tree config --full",
+        "describe grant --full",
+        "describe word grant --full",
+        "describe unknown_name --full",
+        "describe setting store.data --full",
+        "describe output fix --full",
+        "describe --version --full",
+        "describe --full --version",
+        "--version --full",
+        "--full --version",
+    ] {
+        let (printed, exit) = printed(&tree, line).unwrap();
+
+        assert_eq!(exit, 2, "{line}");
+        assert_eq!(printed["error"]["reason"], "invalid_usage", "{line}");
+        let details = json!({
+            "usage": "munus describe [<key>] [<name>] [--full] [--version]",
+            "option": "--full"
+        });
+        assert_eq!(printed["error"]["details"], details, "{line}");
+        assert_eq!(offered(&printed), ["munus describe --help"], "{line}");
+    }
+}
+
+/// A line whose fault is another's keeps that refusal when it holds `--full`, and help wins.
+///
+/// Scenario: the program's tree, asked for a name that names nothing, of any kind and of a kind;
+/// for `--full` twice; for `--full` with no `describe`, alone and with `--help`; for the help of
+/// another command; and for the help of `describe`.
+///
+/// Expected behavior:
+/// - the names are refused `unknown_name`, and `--full` twice `invalid_usage` with the template
+///   alone in its details;
+/// - `--full`, `--help --full` and `send --help --full` are refused `unknown_option`, naming it;
+/// - `describe --help --full` prints what `describe --help` prints.
+#[test]
+fn full_takes_the_place_of_no_other_refusal() {
+    let tree = munus_cli::tree().unwrap();
+    let error = |line: &str| {
+        let (printed, _) = printed(&tree, line).unwrap();
+        let error = &printed["error"];
+        (error["reason"].clone(), error["details"].clone())
+    };
+    for line in ["describe refsued --full", "describe word refsued --full"] {
+        let details = json!({ "name": "refsued" });
+        assert_eq!(error(line), (json!("unknown_name"), details), "{line}");
+    }
+    let usage = json!({ "usage": "munus describe [<key>] [<name>] [--full] [--version]" });
+    let twice = error("describe send --full --full");
+    assert_eq!(twice, (json!("invalid_usage"), usage));
+    for line in ["--full", "--help --full", "send --help --full"] {
+        let details = json!({ "option": "--full" });
+        assert_eq!(error(line), (json!("unknown_option"), details), "{line}");
+    }
+    let help = printed(&tree, "describe --help").unwrap();
+    assert_eq!(printed(&tree, "describe --help --full").unwrap(), help);
+}
+
+/// The program's tree offers three commands: a start, how to register, and the skill an agent
+/// follows.
+///
+/// Scenario: the program's tree, asked for itself in four ways: the empty line, `--help`,
+/// `describe` and `describe tree`; then a tree of `describe` alone, asked for itself.
+///
+/// Expected behavior:
+/// - each of the four gives the same result and exits 0;
+/// - each offers `munus serve`, `munus describe register` and `munus describe skill
+///   operating-munus`, in that order, and nothing else;
+/// - the tree of `describe` alone, which holds none of the three, offers nothing.
+#[test]
+fn the_tree_offers_three_commands() {
+    let tree = munus_cli::tree().unwrap();
+    let (first, _) = printed(&tree, "").unwrap();
+    for line in ["", "--help", "describe", "describe tree"] {
+        let (printed, exit) = printed(&tree, line).unwrap();
+
+        assert_eq!(exit, 0, "{line}");
+        assert_eq!(printed["result"], first["result"], "{line}");
+        assert_eq!(
+            offered(&printed),
+            [
+                "munus serve",
+                "munus describe register",
+                "munus describe skill operating-munus"
+            ],
+            "{line}"
+        );
+    }
+    let alone = Tree::new(vec![tree.command("describe").unwrap().clone()]);
+    assert_eq!(offered(&printed(&alone, "").unwrap().0), Vec::<&str>::new());
+}

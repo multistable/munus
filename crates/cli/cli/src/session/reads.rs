@@ -89,13 +89,13 @@ fn declared(
         effect,
         timeout,
     );
-    leaf.parameters = serde_json::from_value(json!({
+    leaf.declare(serde_json::from_value(json!({
         "type": "object",
         "properties": properties,
         "required": required,
         "additionalProperties": false
-    }))?;
-    leaf.result = result;
+    }))?);
+    leaf.result = Some(result);
     for example in examples {
         leaf.examples.push(Text::new(example)?);
     }

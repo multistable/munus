@@ -246,12 +246,12 @@ fn command(declared: &Declared) -> Result<Command, Error> {
         Effect::Act,
         TIMEOUT,
     );
-    leaf.parameters = serde_json::from_value(json!({
+    leaf.declare(serde_json::from_value(json!({
         "type": "object",
         "properties": declared.options,
         "required": declared.required,
         "additionalProperties": false
-    }))?;
+    }))?);
     leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
     for example in &declared.examples {
         leaf.examples.push(Text::new(example)?);

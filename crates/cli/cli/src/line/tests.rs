@@ -79,7 +79,7 @@ fn planted(path: &str, template: &str, parameters: Value) -> Command {
     let mut leaf = tree().unwrap().commands()[0].leaf().clone();
     leaf.path = Path::new(path).unwrap();
     leaf.template = Text::new(template).unwrap();
-    leaf.parameters = serde_json::from_value(parameters).unwrap();
+    leaf.declare(serde_json::from_value(parameters).unwrap());
     leaf.examples = vec![Text::new(&format!("munus {path}")).unwrap()];
     Command::new(leaf, named, unrun)
 }
@@ -242,7 +242,7 @@ fn the_flag_of_the_version_is_read_as_describe_with_its_option() {
     let twice = (
         "describe".to_owned(),
         "invalid_usage".to_owned(),
-        json!({ "usage": "munus describe [<key>] [<name>] [--version]" }),
+        json!({ "usage": "munus describe [<key>] [<name>] [--full] [--version]" }),
         vec!["munus describe --help".to_owned()],
     );
     assert_eq!(refused(&tree, "--version --version"), twice);
@@ -307,8 +307,8 @@ fn a_line_that_names_no_leaf_is_offered_the_help_of_each_near_path_or_the_listin
 /// - the command it is refused for is 129 characters, the bound's 128 and the mark;
 /// - the command in its details ends with `…`;
 /// - `describe` with the long word is refused `invalid_usage` for `describe`;
-/// - its details are asserted whole: the template, `munus describe [<key>] [<name>] [--version]`, and the
-///   bound its word passed, `characters`, 128.
+/// - its details are asserted whole: the template, `munus describe [<key>] [<name>] [--full]
+///   [--version]`, and the bound its word passed, `characters`, 128.
 #[test]
 fn a_word_past_the_bound_is_never_searched_for_and_is_cut_where_it_is_shown() {
     let tree = tree().unwrap();
@@ -332,7 +332,7 @@ fn a_word_past_the_bound_is_never_searched_for_and_is_cut_where_it_is_shown() {
     );
     assert_eq!(
         details,
-        json!({ "usage": "munus describe [<key>] [<name>] [--version]", "characters": "128" })
+        json!({ "usage": "munus describe [<key>] [<name>] [--full] [--version]", "characters": "128" })
     );
 }
 
@@ -411,7 +411,7 @@ fn an_empty_word_where_a_path_goes_is_called_as_the_shell_writes_it() {
 /// - `--humna` is offered `munus --human` alone;
 /// - `--bogus` is offered `munus describe --help` alone;
 /// - `describe --human=yes` is refused `invalid_usage`, its details the template,
-///   `munus describe [<key>] [<name>] [--version]`, asserted whole.
+///   `munus describe [<key>] [<name>] [--full] [--version]`, asserted whole.
 #[test]
 fn a_flag_that_the_leaf_does_not_take_is_offered_the_near_flag_or_the_leaf_s_help() {
     let tree = tree().unwrap();
@@ -439,7 +439,7 @@ fn a_flag_that_the_leaf_does_not_take_is_offered_the_near_flag_or_the_leaf_s_hel
         (reason.as_str(), details),
         (
             "invalid_usage",
-            json!({ "usage": "munus describe [<key>] [<name>] [--version]" })
+            json!({ "usage": "munus describe [<key>] [<name>] [--full] [--version]" })
         )
     );
 }
@@ -576,7 +576,7 @@ fn a_name_past_its_declared_length_is_refused_with_its_value_cut() {
 ///
 /// Expected behavior:
 /// - it is refused `invalid_usage` for `describe`;
-/// - its details are asserted whole: the template, `munus describe [<key>] [<name>] [--version]`;
+/// - its details are asserted whole: the template, `munus describe [<key>] [<name>] [--full] [--version]`;
 /// - its one next action is `munus describe --help`.
 #[test]
 fn a_leaf_that_refuses_its_words_is_answered_with_its_help() {
@@ -587,7 +587,7 @@ fn a_leaf_that_refuses_its_words_is_answered_with_its_help() {
     );
     assert_eq!(
         details,
-        json!({ "usage": "munus describe [<key>] [<name>] [--version]" })
+        json!({ "usage": "munus describe [<key>] [<name>] [--full] [--version]" })
     );
     assert_eq!(next, ["munus describe --help"]);
 }

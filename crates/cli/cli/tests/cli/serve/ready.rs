@@ -185,7 +185,7 @@ fn a_kept_server_s_values_that_begin_with_a_dash_run_as_printed() -> Result<(), 
 ///   that keeps its token, in the background: `munus serve --data data --port 0`; its first line
 ///   offers the `munus register` that reaches it. This server keeps its token nowhere, so no
 ///   `munus register` reaches it";
-/// - run as printed, it shows the leaf `serve`, whose options hold `--data`.
+/// - run as printed, it shows the leaf `serve`, whose template and arguments hold `--data`.
 #[test]
 fn an_unkept_server_s_ready_line_offers_the_help_that_shows_data() -> Result<(), Failed> {
     let next = offered(&json!({}), "dev_0123456789abcdef0123456789abcdef", 7_117)?;
@@ -199,8 +199,14 @@ fn an_unkept_server_s_ready_line_offers_the_help_that_shows_data() -> Result<(),
     );
     let place = Place::new("ready-unkept")?;
     let shown = answered(&place.tree(&[])?, &["serve", "--help"])?;
-    let options = &shown["result"]["leaf"]["parameters"]["properties"];
-    assert!(options.get("data").is_some(), "{shown}");
+    let leaf = &shown["result"]["leaf"];
+    let template = leaf["template"].as_str().ok_or("a template")?;
+    let arguments = leaf["arguments"].as_array().ok_or("a list of arguments")?;
+    assert!(template.contains("[--data <data>]"), "{shown}");
+    assert!(
+        arguments.iter().any(|argument| argument["name"] == "data"),
+        "{shown}"
+    );
     Ok(())
 }
 
