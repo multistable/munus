@@ -299,20 +299,24 @@ fn a_chartered_server_s_ready_line_offers_a_start_at_its_first_keyed_role_or_the
     Ok(())
 }
 
-/// A development server's ready line warns that it takes each caller's word for who it is, whatever
-/// it keeps, and no production server's does: there a call is let in by an issuer's token.
+/// A development server's ready line warns that it takes each caller's word for who it is only where
+/// it does, whatever it keeps: one that takes issuers' tokens warns that it is in development alone,
+/// and no production server's warns of either, since there a call is let in by an issuer's token.
 ///
 /// Scenario: a place of the test's own; `server.ready`, listening at `7117`, for a start with no
-/// option; for one on a data directory; and for a production start whose settings, read from a file,
+/// option; for one on a data directory; for a development start whose settings, read from a file,
+/// have it take one issuer's tokens; and for a production start whose settings, read from a file,
 /// name one issuer: serving no A2A, then serving it at an address of `https`, then at one of plain
 /// `http`.
 ///
 /// Expected behavior:
 /// - the first two warn, asserted whole, "DEVELOPMENT MODE: takes each caller's word for who it is;
 ///   never expose this server";
+/// - the third warns, asserted whole, "DEVELOPMENT MODE: never expose this server";
 /// - in production the first two have no warning, and the third warns of plain HTTP alone.
 #[test]
-fn a_development_server_alone_warns_that_it_takes_each_caller_s_word() -> Result<(), Failed> {
+fn a_development_server_warns_that_it_takes_each_caller_s_word_where_it_does() -> Result<(), Failed>
+{
     let place = Place::new("ready-warning")?;
     let data = place.root().join("data").to_string_lossy().into_owned();
     let config = place.root().join("production.toml");
@@ -327,9 +331,9 @@ fn a_development_server_alone_warns_that_it_takes_each_caller_s_word() -> Result
             .and_then(Value::as_str)
             .map(str::to_owned))
     };
-    let production = |a2a: &str| -> Result<Option<String>, Failed> {
+    let issued = |mode: &str, a2a: &str| -> Result<Option<String>, Failed> {
         let settings = format!(
-            "mode = \"production\"\nowner = \"app:operator:7\"\n{a2a}[store]\nkind = \"directory\"\ndata = {data:?}\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"https://platform.example\"\njwks = \"https://platform.example/keys\"\naudience = \"munus\"\nprefix = \"app\"\n"
+            "mode = {mode:?}\nowner = \"app:operator:7\"\n{a2a}[store]\nkind = \"directory\"\ndata = {data:?}\n[identity]\nkind = \"oidc\"\n[[identity.issuers]]\nissuer = \"https://platform.example\"\njwks = \"https://platform.example/keys\"\naudience = \"munus\"\nprefix = \"app\"\n"
         );
         std::fs::write(&config, settings)?;
         warned(json!({ "config": config.to_string_lossy() }))
@@ -338,12 +342,22 @@ fn a_development_server_alone_warns_that_it_takes_each_caller_s_word() -> Result
 
     assert_eq!(warned(json!({}))?.as_deref(), Some(word));
     assert_eq!(warned(json!({ "data": data }))?.as_deref(), Some(word));
-    assert_eq!(production("")?, None);
     assert_eq!(
-        production("[a2a]\nport = 7118\npublic_url = \"https://munus.example\"\n")?,
+        issued("development", "")?.as_deref(),
+        Some("DEVELOPMENT MODE: never expose this server")
+    );
+    assert_eq!(issued("production", "")?, None);
+    assert_eq!(
+        issued(
+            "production",
+            "[a2a]\nport = 7118\npublic_url = \"https://munus.example\"\n"
+        )?,
         None
     );
-    let plain = production("[a2a]\nport = 7118\npublic_url = \"http://munus.example\"\n")?;
+    let plain = issued(
+        "production",
+        "[a2a]\nport = 7118\npublic_url = \"http://munus.example\"\n",
+    )?;
     assert!(
         (plain.as_deref()).is_some_and(|plain| plain.starts_with("A2A's clients call")),
         "{plain:?}"

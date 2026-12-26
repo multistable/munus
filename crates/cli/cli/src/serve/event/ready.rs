@@ -13,10 +13,14 @@ use crate::serve::store::{shown, stored};
 use crate::serve::{Identity, Serve};
 use crate::shell::{line, option};
 
-/// What `server.ready` warns of, in every start in development: whoever holds its token is taken for
-/// whom it says it is, so a development server is for this machine alone.
-const WARNING: &str =
+/// What `server.ready` warns of in development where it takes each caller's word: whoever holds its
+/// token is taken for whom it says it is, so the server is for this machine alone.
+const BELIEVING: &str =
     "DEVELOPMENT MODE: takes each caller's word for who it is; never expose this server";
+
+/// What `server.ready` warns of in development where an issuer's token names each caller: no
+/// caller's word is taken, and a development server is still for this machine alone.
+const DEVELOPING: &str = "DEVELOPMENT MODE: never expose this server";
 
 /// What `server.ready` warns of in production where A2A's clients call an address of plain HTTP.
 const PLAIN: &str = "A2A's clients call `a2a.public_url` over plain HTTP: the token each call carries can be read on the way";
@@ -80,16 +84,17 @@ impl Ready {
         }
     }
 
-    /// Writes the event's fields into `value`, in their order: its warning in development, and in
-    /// production where A2A's clients call over plain HTTP; the address they call where it serves
+    /// Writes the event's fields into `value`, in their order: its warning in development, as its
+    /// identity has it, and in production where A2A's clients call over plain HTTP; the address they call where it serves
     /// A2A; and its token or its issuers as its identity has.
     pub(super) fn fields(&self, value: &mut Map<String, Value>) {
         let start = &self.start;
         value.insert("mode".to_owned(), json!(start.mode().word()));
-        let warning = match (start.mode(), start.a2a()) {
-            (Mode::Development, _) => Some(WARNING),
-            (Mode::Production, Some(a2a)) if a2a.plain() => Some(PLAIN),
-            (Mode::Production, Some(_) | None) => None,
+        let warning = match (start.mode(), start.identity(), start.a2a()) {
+            (Mode::Development, Identity::Development(_), _) => Some(BELIEVING),
+            (Mode::Development, Identity::Issuers(_), _) => Some(DEVELOPING),
+            (Mode::Production, _, Some(a2a)) if a2a.plain() => Some(PLAIN),
+            (Mode::Production, _, Some(_) | None) => None,
         };
         if let Some(warning) = warning {
             value.insert("warning".to_owned(), json!(warning));
