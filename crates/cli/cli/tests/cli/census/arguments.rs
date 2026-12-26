@@ -151,10 +151,10 @@ fn a_default_may_be_given_another_value_for_some_arguments_and_not_for_others() 
     assert_eq!(default("config show", "space"), Some(json!("dev")));
     let space = &shown["result"]["config"]["space"];
     assert_eq!(space, &json!({ "value": "kit", "source": "environment" }));
-    let started = answered(&place.tree(&set[1..])?, &["register", "--data", "data"])?;
+    let registered = answered(&place.tree(&set[1..])?, &["register", "--data", "data"])?;
     assert_eq!(default("register", "port"), Some(json!(7117)));
-    let server = &started["result"]["register"]["server"];
-    assert_eq!(server, "http://127.0.0.1:7117", "{started}");
+    let server = &registered["result"]["register"]["server"];
+    assert_eq!(server, "http://127.0.0.1:7117", "{registered}");
     Ok(())
 }
 

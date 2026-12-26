@@ -83,8 +83,8 @@ fn a_role_ruled_with_no_lease_has_none_at_first_and_later() {
     again(&place, &port, "silent", &["--lease", "none"]);
 
     let holds = ["stated", "silent"].map(|role| {
-        let started = starts(&place, &port, role, role);
-        let hold = started["result"]["register"]["hold"].as_str();
+        let registered = starts(&place, &port, role, role);
+        let hold = registered["result"]["register"]["hold"].as_str();
         (role, hold.unwrap_or_default().to_owned())
     });
     let (_, now) = moved(&running, 0);
