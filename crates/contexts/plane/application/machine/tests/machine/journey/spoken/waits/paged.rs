@@ -72,12 +72,12 @@ fn a_wait_on_a_seat_holds_first_of_what_waits_and_carries_no_more() {
     assert_eq!(whole.to_string(), answer.to_string());
 }
 
-/// The `more` that a read of bo's seat, made as bo, carries where its `waiting` was cut at `place`,
-/// or, where `wait`, the one that a wait on that seat would carry, were it to carry any: the sum of
-/// the call, FNV-1a of 64 bits, and the place.
-fn made_for(wait: bool, place: u64) -> String {
+/// The `more` that `call`, made as bo of his seat, carries where its `waiting` was cut at `place`:
+/// a `read`, or a `wait`, were it to carry any. It is the sum of the call, FNV-1a of 64 bits, and
+/// the place.
+fn made_for(call: &str, place: u64) -> String {
     let bo = json!({ "seat": "agent/bo" });
-    let sum = (json!([wait, bo, bo]).to_string().bytes())
+    let sum = (json!([call == "wait", bo, bo]).to_string().bytes())
         .fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
             (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
         });
@@ -99,14 +99,14 @@ fn every_after_is_refused_to_a_wait_on_a_seat() {
     let page = paged(&world, "seat", &json!({ "first": 1 })).unwrap();
     let more = page["more"].as_str().unwrap_or("none").to_owned();
     let place = more.rsplit_once(".w").unwrap().1.parse().unwrap();
-    assert_eq!(made_for(false, place), more);
+    assert_eq!(made_for("read", place), more);
 
     for page in [
         json!({ "after": "task-1" }),
         json!({ "after": more }),
         json!({ "first": 1, "after": more }),
-        json!({ "after": made_for(true, place) }),
-        json!({ "first": 1, "after": made_for(true, place) }),
+        json!({ "after": made_for("wait", place) }),
+        json!({ "first": 1, "after": made_for("wait", place) }),
     ] {
         let Err(Failed::Refuses(refuses)) = waited(&world, &page) else {
             panic!("a wait took {page}");
