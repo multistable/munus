@@ -6,12 +6,14 @@
 //! added, each `{"example", "written_back"}`. `invalid.json` lists each
 //! example with `because`, a sentence that no language's library wrote, and
 //! `rust`, what this crate's parser says, without the place in the line,
-//! which only this test holds. `numbers.json` lists lines whose free values
+//! which only this test holds. `left_out.json`, of an act and a signal,
+//! which this crate alone reads, lists lines that state what a writer leaves
+//! out, a `false` or an empty list, as `newer.json` lists its own. `numbers.json` lists lines whose free values
 //! hold numbers with a fraction or an exponent, each with the numbers that a
 //! reader must hold, compared as numbers and not as bytes, since a number's
 //! spelling when it is written again is its library's.
 
-use munus_wire::{Description, Outcome, Output};
+use munus_wire::{Act, Description, Outcome, Output, Signal};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -25,6 +27,9 @@ const OUTPUT_INVALID: &str = include_str!("../../fixtures/output/invalid.json");
 const DESCRIPTION_VALID: &str = include_str!("../../fixtures/description/valid.ndjson");
 const DESCRIPTION_NEWER: &str = include_str!("../../fixtures/description/newer.json");
 const DESCRIPTION_INVALID: &str = include_str!("../../fixtures/description/invalid.json");
+
+const ACT_LEFT_OUT: &str = include_str!("../../fixtures/act/left_out.json");
+const SIGNAL_LEFT_OUT: &str = include_str!("../../fixtures/signal/left_out.json");
 
 /// An example that a parser must refuse, and why.
 #[derive(Deserialize)]
@@ -145,7 +150,9 @@ pub fn newer_written_back<T: Written>(newer: &str) -> Result<usize, String> {
     } in &newer
     {
         if example == written_back {
-            return Err(format!("a newer example adds nothing: {example}"));
+            return Err(format!(
+                "an example is its own line written back: {example}"
+            ));
         }
         round_trip::<T>(example, written_back)?;
         round_trip::<T>(written_back, written_back)?;
@@ -280,6 +287,23 @@ fn every_newer_output_is_written_back_without_what_it_added() {
 #[test]
 fn every_newer_description_is_written_back_without_what_it_added() {
     assert_eq!(newer_written_back::<Description>(DESCRIPTION_NEWER), Ok(2));
+}
+
+/// Every `false` and every empty list that a writer leaves out is read, and left out when written
+/// back.
+///
+/// Scenario: an act that says it asks for no wake; and nine cards, each of which states one field
+/// as `false` or as an empty list: whether it is safe to repeat, shares state, may be woken or is
+/// woken by arrivals, its skills, what it accepts and what it gives, and one skill's tags and
+/// examples; each with the line that this version writes back.
+///
+/// Expected behavior:
+/// - each line differs from its line written back, is read, and is written back as that line,
+///   which is itself written back byte for byte: one act and nine signals.
+#[test]
+fn every_false_and_every_empty_list_that_a_writer_leaves_out_is_read() {
+    assert_eq!(newer_written_back::<Act>(ACT_LEFT_OUT), Ok(1));
+    assert_eq!(newer_written_back::<Signal>(SIGNAL_LEFT_OUT), Ok(9));
 }
 
 /// Every invalid output is refused, in the words that its example states.

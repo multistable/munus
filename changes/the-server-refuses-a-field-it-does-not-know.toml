@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus serve", "registry.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)"]
+text = "The server refuses a request that holds a field it does not know, as `malformed`; it ignored the field before. What a client builds itself passes. A caller takes out any field of its own from an act, a signal or a read that it writes, and from each skill that it gives a card; a server is upgraded before its clients. A caller whose kept act holds such a field sends it again under the same id without the field; where the act had landed, the answer is its first receipt."

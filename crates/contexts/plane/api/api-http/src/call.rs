@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One call, from its head to its answer: who calls, its route and method, its principal and its
-//! space, in that order; then its body, read within its bounds and as its route's shape; then the
-//! machine's answer, through `Speak`, written as the wire writes it.
+//! space, in that order; then its body, read within its bounds and strictly as its route's shape
+//! (`known`); then the machine's answer, through `Speak`, written as the wire writes it.
 //!
 //! The host comes first, for every call of a development server. Health answers without a token;
 //! every other call is let in by the identity seam, so that a call it refuses learns nothing more,
@@ -29,12 +29,13 @@ use hyper::http::request::Parts;
 use hyper::{Method, Request, Response};
 use listen::{Answers, Came, Cut, Held, Phase, Phases, Raced, raced};
 use machine::{Acted, Awaited, Failed, Heard, Identity, Speak, Unidentified};
-use wire::{Act, Advance, Advanced, Health, Natural, Read, Refusal, Signal, Text, Thing};
+use wire::{Advanced, Health, Natural, Read, Refusal, Text, Thing};
 
 use crate::answer::{self, Mode};
 use crate::bounds::Bounds;
 use crate::caller;
 use crate::clock::{Clock, FURTHEST, HeldClock};
+use crate::known::Known;
 use crate::refused::Refused;
 use crate::route::{self, Call, Route};
 use crate::wait;
@@ -51,6 +52,9 @@ pub(crate) struct Serving<M> {
     pub(crate) mode: Mode,
     /// The clock the store reads, held or the system's.
     pub(crate) clock: Clock,
+    /// The fields a body may hold; none where a published schema could not be read, and then no
+    /// body is taken.
+    pub(crate) known: Option<Known>,
     /// The bounds of a call.
     pub(crate) bounds: Bounds,
     /// The waits' share of the connections, a place for each wait held.
@@ -125,7 +129,7 @@ impl<M: Speak + 'static> Answers for Serving<M> {
                 }
             }
             Ok(Admitted::Clock(clock)) => match self.whole(&head, body).await? {
-                Ok(bytes) => moved(&clock, &bytes, self.bounds.pass_time, &self.waits).await,
+                Ok(bytes) => self.moved(&clock, &bytes).await,
                 Err(refused) => Err(refused),
             },
             Ok(Admitted::Call {
@@ -249,13 +253,49 @@ impl<M: Speak> Serving<M> {
         matches!(read, Ok(Ok(())))
     }
 
+    /// Moves the held clock `clock` as the move in `bytes` says, and answers the time it holds once
+    /// the courier's loop has passed at it, with how many waits the waits' share holds then, written
+    /// as the wire writes it: what a test reads to know that a wait it sent is held.
+    ///
+    /// # Errors
+    ///
+    /// `malformed`, where the body is not a move, or moves the clock past [`FURTHEST`], which it
+    /// refuses before it moves; `unavailable`, where no pass at the time it holds is reported within
+    /// the bound on a pass: the clock stays moved, and the same move sent again waits for a pass
+    /// again.
+    async fn moved(&self, clock: &HeldClock, bytes: &[u8]) -> Result<String, Refused> {
+        let to = self.known()?.advance(bytes)?.to.get();
+        if to > FURTHEST {
+            return Err(Refused::Malformed(format!(
+                "`to` is {to}, past {FURTHEST}, the last second of the year 9999, the furthest the \
+                 held clock moves to"
+            )));
+        }
+        let now = clock.moved(to);
+        tokio::time::timeout(self.bounds.pass_time, clock.passed(now))
+            .await
+            .map_err(|_| Refused::Unavailable)?;
+        let held = u64::try_from(self.waits.taken()).unwrap_or(u64::MAX);
+        let advanced = Advanced::new(Natural::from(now)).holding(Natural::from(held));
+        written(serde_json::to_string(&advanced))
+    }
+
+    /// Returns the fields a body may hold.
+    ///
+    /// # Errors
+    ///
+    /// A fault, where a published schema could not be read.
+    fn known(&self) -> Result<&Known, Refused> {
+        self.known.as_ref().ok_or(Refused::Fault)
+    }
+
     /// Returns what the machine answers `called`, whose body is `bytes`, written as the wire writes
     /// it.
     async fn called(&self, called: Called<'_>, bytes: &[u8]) -> Result<String, Refused> {
         let principal = called.principal;
         match called.call {
             Call::Act => {
-                let act: Act = shaped(serde_json::from_slice(bytes))?;
+                let act = self.known()?.act(bytes)?;
                 match self
                     .machine
                     .act(principal, called.asserted, &act)
@@ -270,7 +310,7 @@ impl<M: Speak> Serving<M> {
                 }
             }
             Call::Signal => {
-                let signal: Signal = shaped(serde_json::from_slice(bytes))?;
+                let signal = self.known()?.signal(bytes)?;
                 match (self.machine.heard(principal, &signal).await).map_err(|f| self.failed(f))? {
                     Heard::Kept(signalled) => written(serde_json::to_string(&signalled)),
                     Heard::Refused { refusal, rule } => Err(Refused::Plane {
@@ -280,12 +320,12 @@ impl<M: Speak> Serving<M> {
                 }
             }
             Call::Read => {
-                let read: Read = shaped(serde_json::from_slice(bytes))?;
+                let read = self.known()?.read(bytes)?;
                 let seen = self.machine.viewed(principal, &read).await;
                 written(serde_json::to_string(&seen.map_err(|f| self.failed(f))?))
             }
             Call::Wait => {
-                let read: Read = shaped(serde_json::from_slice(bytes))?;
+                let read = self.known()?.read(bytes)?;
                 if matches!(read.of, Thing::Seat(_)) && wait::names_until(called.query) {
                     return Err(Refused::Malformed(wait::NO_UNTIL.to_owned()));
                 }
@@ -418,38 +458,6 @@ struct Called<'a> {
     lasts: Option<Duration>,
 }
 
-/// Moves the held clock `clock` as the move in `bytes` says, and answers the time it holds once
-/// the courier's loop has passed at it, with how many waits `waits`, the waits' share, holds then,
-/// written as the wire writes it: what a test reads to know that a wait it sent is held.
-///
-/// # Errors
-///
-/// `malformed`, where the body is not a move, or moves the clock past [`FURTHEST`], which it
-/// refuses before it moves; `unavailable`, where no pass at the time it holds is reported within
-/// `within`: the clock stays moved, and the same move sent again waits for a pass again.
-async fn moved(
-    clock: &HeldClock,
-    bytes: &[u8],
-    within: Duration,
-    waits: &Held,
-) -> Result<String, Refused> {
-    let advance: Advance = shaped(serde_json::from_slice(bytes))?;
-    let to = advance.to.get();
-    if to > FURTHEST {
-        return Err(Refused::Malformed(format!(
-            "`to` is {to}, past {FURTHEST}, the last second of the year 9999, the furthest the \
-             held clock moves to"
-        )));
-    }
-    let now = clock.moved(to);
-    tokio::time::timeout(within, clock.passed(now))
-        .await
-        .map_err(|_| Refused::Unavailable)?;
-    let held = u64::try_from(waits.taken()).unwrap_or(u64::MAX);
-    let advanced = Advanced::new(Natural::from(now)).holding(Natural::from(held));
-    written(serde_json::to_string(&advanced))
-}
-
 /// Returns the principal the identity seam named, `principal`, as the wire's text.
 ///
 /// # Errors
@@ -457,15 +465,6 @@ async fn moved(
 /// A fault, where it is no text the wire holds.
 fn named(principal: &str) -> Result<Text, Refused> {
     Text::new(principal).map_err(|_| Refused::Fault)
-}
-
-/// Returns a body as the wire's reader `read` it into a shape.
-///
-/// # Errors
-///
-/// `malformed`, with what the reader said, where the body is not JSON or not the shape.
-fn shaped<T>(read: serde_json::Result<T>) -> Result<T, Refused> {
-    read.map_err(|said| Refused::Malformed(said.to_string()))
 }
 
 /// Returns a shape as the JSON library `wrote` it, as the wire writes it.
