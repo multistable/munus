@@ -5,9 +5,10 @@ an answer is lost."""
 from __future__ import annotations
 
 import socket
-from collections.abc import Callable
-import threading
 import time
+from collections.abc import Callable
+
+from taker import Taker
 
 
 class Proxy:
@@ -36,42 +37,36 @@ class Proxy:
         self.times: list[float] = []
         self.tokens: list[str] = []
         self.before: dict[int, Callable[[], object]] = {}
-        self.listener = socket.create_server(("127.0.0.1", 0))
-        self.url = f"http://127.0.0.1:{self.listener.getsockname()[1]}"
-        threading.Thread(target=self.serve, daemon=True).start()
+        self.taker = Taker(self.passes)
+        self.url = f"http://127.0.0.1:{self.taker.port}"
 
-    def serve(self) -> None:
-        """Passes each call on, as it comes."""
-        while True:
-            try:
-                caller, _ = self.listener.accept()
-            except OSError:
+    def passes(self, caller: socket.socket) -> None:
+        """Passes on the call that `caller` makes, and answers it."""
+        with caller:
+            request = self.read(caller)
+            if request is None:
                 return
-            with caller:
-                request = self.read(caller)
-                if request is None:
-                    continue
-                self.times.append(time.monotonic())
-                self.routes.append(request.split(b" ", 2)[1].decode())
-                self.bodies.append(request.split(b"\r\n\r\n", 1)[1])
-                if len(self.bodies) in self.before:
-                    self.before.pop(len(self.bodies))()
-                request = self.bearing(request)
-                if self.held > 0:
-                    self.held -= 1
-                    time.sleep(self.stall)
-                    caller.sendall(self.instead)
-                    continue
-                with socket.create_connection(self.target) as upstream:
-                    upstream.sendall(request)
-                    answer = self.read(upstream)
-                if self.passing > 0:
-                    self.passing -= 1
-                elif self.lose > 0:
-                    self.lose -= 1
-                    caller.sendall(self.instead)
-                    continue
-                caller.sendall(answer or b"")
+            self.times.append(time.monotonic())
+            self.routes.append(request.split(b" ", 2)[1].decode())
+            self.bodies.append(request.split(b"\r\n\r\n", 1)[1])
+            if len(self.bodies) in self.before:
+                self.before.pop(len(self.bodies))()
+            request = self.bearing(request)
+            if self.held > 0:
+                self.held -= 1
+                time.sleep(self.stall)
+                caller.sendall(self.instead)
+                return
+            with socket.create_connection(self.target) as upstream:
+                upstream.sendall(request)
+                answer = self.read(upstream)
+            if self.passing > 0:
+                self.passing -= 1
+            elif self.lose > 0:
+                self.lose -= 1
+                caller.sendall(self.instead)
+                return
+            caller.sendall(answer or b"")
 
     def bearing(self, request: bytes) -> bytes:
         """`request`, its bearer token kept, and put in the proxy's place where it has one."""
@@ -108,5 +103,5 @@ class Proxy:
         return head + b"\r\n\r\n" + body
 
     def close(self) -> None:
-        """Stops passing calls on."""
-        self.listener.close()
+        """Stops passing calls on, its thread ended."""
+        self.taker.close()
