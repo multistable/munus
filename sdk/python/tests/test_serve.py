@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -23,6 +24,7 @@ from typing import Any
 
 import pytest
 import stamped
+from taker import Taker
 
 from munus_client import MunusError
 from munus_client.errors import Unreachable
@@ -78,13 +80,15 @@ def interruptible() -> Iterator[None]:
 
 @pytest.fixture
 def begun(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """The number of each process that the test begins, in order, however far the process came."""
+    """The number of each process that the test begins, in order, however far the process came. Once
+    one is begun, a file beside its program says so, named by the program and that number."""
     numbers: list[int] = []
 
     class Kept(subprocess.Popen):  # type: ignore[type-arg]
         def __init__(self, *arguments: Any, **settings: Any) -> None:
             super().__init__(*arguments, **settings)
             numbers.append(self.pid)
+            Path(f"{self.args[0]}.{self.pid}").touch()
 
     monkeypatch.setattr(subprocess, "Popen", Kept)
     return numbers
@@ -408,11 +412,11 @@ def test_a_program_that_says_its_version_and_leaves_another_running_is_taken_at_
 
 
 #: A shell's text that keeps its number, interrupts the process that started it, as a person's
-#: Ctrl-C does, and runs on.
-INTERRUPTS = f"{KEEPS}; sleep 1; kill -INT $PPID; {RUNS_ON}"
+#: Ctrl-C does, a second after `begun` says that it is begun, and runs on.
+INTERRUPTS = f'{KEEPS}; while [ ! -e "$0.$$" ]; do sleep 0.01; done; sleep 1; kill -INT $PPID; {RUNS_ON}'
 
 
-@pytest.mark.usefixtures("interruptible")
+@pytest.mark.usefixtures("interruptible", "begun")
 @pytest.mark.parametrize("says", [INTERRUPTS, f"echo '{SAYS}'"], ids=["version", "start"])
 def test_an_interrupt_of_a_start_leaves_nothing(script: Callable[..., str], made: Path, says: str) -> None:
     """A test interrupted while the program is asked its version, or is waited for to be ready,
@@ -568,7 +572,8 @@ def test_a_program_that_is_never_ready_is_said_and_leaves_nothing(
     standard error, fails in silence, or crashes; says another event, then writes why, and runs on
     or fails; refuses its start as munus does; says a blank line and is killed, or one of 300
     characters; says it is ready with no token; says nothing, or half a line; or closes its output.
-    One that runs on is waited for a second at the longest, and the half line five.
+    One that runs on is waited for a second at the longest, but five where it has yet to write why,
+    or its half line.
 
     Expected behavior:
     - `serve` raises `RuntimeError`, its words asserted whole, five lines of standard error at most;
@@ -576,7 +581,7 @@ def test_a_program_that_is_never_ready_is_said_and_leaves_nothing(
     """
     program = script(f"echo '{SAYS}'", does)
     if RUNS_ON in does:
-        monkeypatch.setattr("munus_client.serve.ENDS", 1.0)
+        monkeypatch.setattr("munus_client.serve.ENDS", 5.0 if "other" in does else 1.0)
     if "had not said" in how:
         monkeypatch.setattr("munus_client.serve.READY", 5.0 if "half" in does else 1.0)
 
@@ -799,6 +804,15 @@ def test_a_clock_of_a_server_that_has_ended_says_how_it_ended(
     assert list(made.iterdir()) == []
 
 
+def told(error: BaseException | None) -> str:
+    """`error` and each error behind it, then each thread alive: what a failed assertion says."""
+    chain = []
+    while error is not None:
+        chain.append(f"{type(error).__name__}: {error}")
+        error = error.__cause__ or error.__context__
+    return "\n".join([*chain, "threads alive:", *(thread.name for thread in threading.enumerate())])
+
+
 def test_a_clock_whose_server_gives_no_answer_is_unreachable(
     script: Callable[..., str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -806,21 +820,32 @@ def test_a_clock_whose_server_gives_no_answer_is_unreachable(
     waited its longest.
 
     Scenario: a program that says it is ready and runs on, first at an address where nothing
-    listens, then at one that takes a connection and never answers; the longest waits a second.
+    listens, then at one where the test takes the call's connection and holds it, saying nothing,
+    until all is asserted; the longest waits a second.
 
     Expected behavior:
-    - `now` raises `Unreachable`, a `MunusError`, for each.
+    - `now` raises `Unreachable`, a `MunusError`, for each: refused, then timed out;
+    - the connection held is the call's own.
     """
     monkeypatch.setattr("munus_client.serve.MOVES", 1.0)
     monkeypatch.setattr("munus_client.serve.ENDS", 1.0)
     program = script(f"echo '{SAYS}'", f"{READY}; {RUNS_ON}")
+    held: list[socket.socket] = []
 
-    with socket.create_server(("127.0.0.1", 0)) as listening, serve(program, held=True) as served:
-        with pytest.raises(Unreachable, match="the server gave no whole answer to a call of its clock: .*refused"):
+    with serve(program, held=True) as served:
+        with pytest.raises(Unreachable) as refused:
             served.now()
-        served.api = f"http://127.0.0.1:{listening.getsockname()[1]}"
-        with pytest.raises(Unreachable, match="the server gave no whole answer to a call of its clock: timed out"):
-            served.now()
+        with Taker(held.append) as silent:
+            served.api = f"http://127.0.0.1:{silent.port}"
+            with pytest.raises(Unreachable) as unanswered:
+                served.now()
+
+    no_answer = "the server gave no whole answer to a call of its clock: "
+    assert str(refused.value).startswith(no_answer) and "refused" in str(refused.value), told(refused.value)
+    assert str(unanswered.value) == f"{no_answer}timed out", told(unanswered.value)
+    assert [call.recv(65536).split(b"\r\n")[0] for call in held] == [b"POST /v1/clock HTTP/1.1"], told(unanswered.value)
+    for call in held:
+        call.close()
 
 
 def test_a_clock_that_is_not_held_is_neither_moved_nor_read(munus: Path) -> None:
@@ -970,7 +995,7 @@ def test_a_process_that_left_the_group_and_holds_the_output_is_said(
     - `stop`, or `serve` after its refusal, raises `RuntimeError`, the words asserted whole;
     - the program runs no more, no folder is left, and a second stop does nothing.
     """
-    monkeypatch.setattr("munus_client.serve.ENDS", 1.0)
+    monkeypatch.setattr("munus_client.serve.ENDS", 1.0 if ready else 5.0)
     monkeypatch.setattr("munus_client.serve.DIES", 1.0)
     (tmp_path / "leaves.py").write_text(LEAVES)
     leaves = f"{sys.executable} -I -S {tmp_path / 'leaves.py'} \"$0.left\""
@@ -1010,8 +1035,6 @@ def test_a_program_the_system_does_not_end_is_said_and_stopped_by_a_later_stop(
     - the first stop raises `RuntimeError`, its words asserted whole;
     - after the second, the program runs no more, and no folder is left.
     """
-    monkeypatch.setattr("munus_client.serve.ENDS", 0.5)
-    monkeypatch.setattr("munus_client.serve.DIES", 1.0)
     program = script(f"echo '{SAYS}'", f"{KEEPS}; {READY}; {RUNS_ON}")
     served = serve(program)
 
@@ -1019,6 +1042,8 @@ def test_a_program_the_system_does_not_end_is_said_and_stopped_by_a_later_stop(
         raise PermissionError
 
     with monkeypatch.context() as system:
+        system.setattr("munus_client.serve.ENDS", 0.5)
+        system.setattr("munus_client.serve.DIES", 1.0)
         system.setattr(os, "killpg", refused_by_the_system)
         with pytest.raises(RuntimeError) as refused:
             served.stop()
