@@ -28,13 +28,22 @@ fn about(world: &mut World, (who, to): (&str, &str), task: &Id, by: Option<u64>)
     assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
 }
 
+/// Whether a door had handed a task before it was set aside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Door {
+    /// Its door was open from the start, and rang it.
+    Rang,
+    /// Its door opened only once it was set aside.
+    OpenedAfter,
+}
+
 /// The space `name` with the runtime's door open and a task of ana's set aside in it with its
 /// question open, to be replied to by [`BY`]: the runtime took it and gave it back twelve times, and
-/// asked her at the last. Its door had rung the task where `handed`, and else was not open yet.
+/// asked her at the last. The door had rung it before or not, as `door` says.
 /// The space's owner then sends the task again, at 10.
-fn redriven(name: &str, handed: bool) -> (World, Id, Id) {
+fn redriven(name: &str, door: Door) -> (World, Id, Id) {
     let (mut world, registration) = registered_world(name);
-    if handed {
+    if door == Door::Rang {
         opened(&world, "runtime", &registration);
     }
     let task = sent(&mut world, key(), "work");
@@ -46,7 +55,7 @@ fn redriven(name: &str, handed: bool) -> (World, Id, Id) {
         }
         given_back(&mut world, &task);
     }
-    if !handed {
+    if door == Door::OpenedAfter {
         opened(&world, "runtime", &registration);
     }
     let aside = rung(&world, 5);
@@ -54,7 +63,10 @@ fn redriven(name: &str, handed: bool) -> (World, Id, Id) {
     let again = world.act("owner", None, Stated::Assign(Assigned::Task(task.clone())));
 
     assert!(matches!(again, Ok(Admission::Landed { .. })), "{again:?}");
-    assert_eq!((before.len(), aside), (usize::from(handed), vec![]));
+    assert_eq!(
+        (before.len(), aside),
+        (usize::from(door == Door::Rang), vec![])
+    );
     (world, registration, task)
 }
 
@@ -215,8 +227,8 @@ fn a_task_a_door_had_rung_is_not_rung_while_its_question_is_open() {
 /// - no bell while the question is open; one at the reply, and none in the day after.
 #[test]
 fn a_task_sent_again_with_its_question_open_is_rung_once_at_the_reply() {
-    let came = [false, true].map(|handed| {
-        let (mut world, registration, task) = redriven(&format!("again-replied-{handed}"), handed);
+    let came = [Door::OpenedAfter, Door::Rang].map(|door| {
+        let (mut world, registration, task) = redriven(&format!("again-replied-{door:?}"), door);
         let open = [10, 3_600].map(|now| rung(&world, now).len());
         world.at(4_000);
         about(&mut world, ("ana", "run/k"), &task, None);
@@ -235,9 +247,8 @@ fn a_task_sent_again_with_its_question_open_is_rung_once_at_the_reply() {
 /// - no bell before 5,000; one at it, and none in the day after.
 #[test]
 fn a_task_sent_again_with_its_question_open_is_rung_once_as_its_time_runs_out() {
-    let came = [false, true].map(|handed| {
-        let (mut world, registration, task) =
-            redriven(&format!("again-unreplied-{handed}"), handed);
+    let came = [Door::OpenedAfter, Door::Rang].map(|door| {
+        let (mut world, registration, task) = redriven(&format!("again-unreplied-{door:?}"), door);
         let open = [10, 3_600, BY - 1].map(|now| rung(&world, now).len());
         (open, rung_once(&mut world, &registration, &task, BY))
     });
