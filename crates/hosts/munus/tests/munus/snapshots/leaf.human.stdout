@@ -10,6 +10,7 @@ result:
     arguments:
       -
         name: key
+        description: What the name is meant to name, when it names more than one thing; `tree` alone gives the tree.
         required: false
         enum:
           - leaf
@@ -23,14 +24,17 @@ result:
           - skill
       -
         name: name
+        description: A path of the tree, a reason, a code, a word, an event of the log, a setting, a name an output holds or a skill; its words may be given apart.
         required: false
         type: string
       -
         name: full
+        description: Gives a command's whole description: also the schemas of its parameters and of its result, its time limit, every example, and each refusal's code, who can clear it and its fix.
         required: false
         type: boolean
       -
         name: version
+        description: Gives the program's own version, with no key and no name.
         required: false
         type: boolean
     examples:
@@ -58,4 +62,4 @@ next:
   munus describe describe
     Run an example of `describe`
   munus describe describe --full
-    Describe the whole of `describe`: also its schemas, and each refusal with its fix
+    Describe the whole of `describe`: also its schemas, every example, each refusal with its fix, and its time limit

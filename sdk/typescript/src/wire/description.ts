@@ -38,10 +38,12 @@ export interface Leaf {
 }
 
 /**
- * An argument of a leaf: its name, whether a call must give it, what it takes and its default.
+ * An argument of a leaf: its name, what it means, whether a call must give it, what it takes and
+ * its default.
  */
 export interface Argument {
   name: string;
+  description: string;
   required: boolean;
   type?: OpenArgumentType | OpenArgumentType[];
   enum?: string[];

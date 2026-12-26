@@ -98,7 +98,7 @@ pub(crate) fn command() -> Result<Command, Error> {
             }
         },
         "additionalProperties": false
-    }))?);
+    }))?)?;
     leaf.result = serde_json::from_str(wire::DESCRIPTION_SCHEMA)?;
     for example in [
         "munus describe",
@@ -205,14 +205,14 @@ fn beside(args: Map<String, Value>, option: &str) -> Ran {
 }
 
 /// Returns the commands to begin with, each where `tree` holds what it names: a start of a server
-/// that in development keeps its token, how an agent registers at it, and the skill that an agent follows to
+/// that keeps its development token, how an agent registers at it, and the skill that an agent follows to
 /// operate one.
 fn begins(tree: &Tree) -> Result<Vec<NextAction>, Error> {
     let mut next_actions = Vec::new();
     if tree.command("serve").is_some() {
         next_actions.push(NextAction::new(
             Text::new(&shell::line(["serve", "--data", "data"]))?,
-            Text::new("Start a server of one space, which runs until it is stopped, and in development keeps its token in `data`")?,
+            Text::new("Start a server of one space, which runs until it is stopped, and keeps its development token, where it has one, in `data`")?,
         ));
     }
     if tree.command("register").is_some() {

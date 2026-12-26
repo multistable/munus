@@ -2,9 +2,47 @@
 //! What a leaf says of its arguments: how its template shows one that takes a list, which has a
 //! default, whether another source gives another, and what `rule` says of one left out.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::sessions::{Failed, Place, answered};
+
+/// Each argument of each command carries its description: the words of its parameters, in the
+/// short description and in the whole one.
+///
+/// Scenario: the program's tree, asked `describe <path>` and `describe <path> --full` for each of
+/// its leaves.
+///
+/// Expected behavior:
+/// - the 28 leaves give 119 arguments, and the two forms give each the same;
+/// - the `description` of each is the one that its `parameters` declare for it;
+/// - none is empty, and none is its command's own.
+#[test]
+fn each_argument_carries_the_description_that_its_parameters_declare() -> Result<(), Failed> {
+    let tree = munus_cli::tree()?;
+    let (mut leaves, mut count) = (0, 0);
+    for command in tree.commands() {
+        let path = command.leaf().path.to_string();
+        let described = |more: &[&str]| -> Result<Value, Failed> {
+            let words: Vec<&str> = (["describe"].into_iter().chain(path.split(' ')))
+                .chain(more.iter().copied())
+                .collect();
+            Ok(answered(&tree, &words)?["result"]["leaf"].take())
+        };
+        let (short, full) = (described(&[])?, described(&["--full"])?);
+        assert_eq!(short["arguments"], full["arguments"], "{path}");
+        leaves += 1;
+        for argument in short["arguments"].as_array().ok_or("a list")? {
+            count += 1;
+            let name = argument["name"].as_str().ok_or("a name")?;
+            let said = argument["description"].as_str().unwrap_or_default();
+            assert!(!said.trim().is_empty(), "{path}: {name} has no description");
+            assert_eq!(said, full["parameters"]["properties"][name]["description"]);
+            assert_ne!(said, short["description"], "{path}: {name}");
+        }
+    }
+    assert_eq!((leaves, count), (28, 119));
+    Ok(())
+}
 
 /// The template of a command shows that an option which takes a list is given again for each value,
 /// and shows it of no other argument.

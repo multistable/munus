@@ -176,7 +176,7 @@ fn leaf_described(
         next_actions.push(NextAction::new(
             Text::new(&shell::line(words))?,
             Text::new(&format!(
-                "Describe the whole of `{path}`: also its schemas, and each refusal with its fix"
+                "Describe the whole of `{path}`: also its schemas, every example, each refusal with its fix, and its time limit"
             ))?,
         ));
     }

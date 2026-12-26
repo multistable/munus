@@ -74,12 +74,26 @@ fn unrun(_: &Tree, _: Map<String, Value>) -> Ran {
     Err(crate::Error::Ended)
 }
 
-/// Returns a leaf at `path` of `template`, whose `parameters` are `parameters`.
+/// Returns `parameters` with a description of each parameter that has none, as a leaf's have.
+pub(super) fn described(mut parameters: Value) -> Map<String, Value> {
+    let properties = parameters
+        .get_mut("properties")
+        .and_then(Value::as_object_mut);
+    for (name, schema) in properties.into_iter().flatten() {
+        if let Some(schema) = schema.as_object_mut() {
+            let says = json!(format!("What `{name}` is."));
+            schema.entry("description").or_insert(says);
+        }
+    }
+    serde_json::from_value(parameters).unwrap()
+}
+
+/// Returns a leaf at `path` of `template`, whose `parameters` are `parameters`, described.
 fn planted(path: &str, template: &str, parameters: Value) -> Command {
     let mut leaf = tree().unwrap().commands()[0].leaf().clone();
     leaf.path = Path::new(path).unwrap();
     leaf.template = Text::new(template).unwrap();
-    leaf.declare(serde_json::from_value(parameters).unwrap());
+    leaf.declare(described(parameters)).unwrap();
     leaf.examples = vec![Text::new(&format!("munus {path}")).unwrap()];
     Command::new(leaf, named, unrun)
 }

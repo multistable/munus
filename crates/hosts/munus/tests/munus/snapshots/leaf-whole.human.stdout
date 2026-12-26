@@ -11,6 +11,7 @@ result:
     arguments:
       -
         name: plan
+        description: The plan's digest, `sha256:` and 64 lower-case hexadecimal digits, as the read of its gated act offers it.
         required: true
         type: string
     parameters:

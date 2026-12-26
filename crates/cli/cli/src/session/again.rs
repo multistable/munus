@@ -85,7 +85,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         },
         "required": ["id"],
         "additionalProperties": false
-    }))?);
+    }))?)?;
     leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
     leaf.examples
         .push(Text::new(&format!("munus again {KEPT}"))?);

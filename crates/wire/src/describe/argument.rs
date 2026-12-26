@@ -9,9 +9,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::expect::{self, Kind, Plain};
-use crate::{Open, Text};
+use crate::{Error, Open, Text};
 
-/// An argument of a leaf: its name, whether a call must give it, what it takes and its default.
+/// An argument of a leaf: its name, what it means, whether a call must give it, what it takes and its default.
 ///
 /// It is made from the leaf's `parameters` alone ([`Leaf::declare`](crate::Leaf::declare)), so the
 /// two never say different things. What it takes is a type, or a list of two where it takes either;
@@ -22,9 +22,10 @@ use crate::{Open, Text};
 /// ```
 /// use munus_wire::Argument;
 ///
-/// let line = r#"{"name":"clock","required":false,"enum":["system","held"],"default":"system"}"#;
+/// let line = r#"{"name":"clock","description":"What the server takes its time from.","required":false,"enum":["system","held"],"default":"system"}"#;
 /// let clock: Argument = serde_json::from_str(line)?;
 /// assert_eq!((clock.name(), clock.required()), ("clock", false));
+/// assert_eq!(clock.description(), "What the server takes its time from.");
 /// assert_eq!(clock.members().len(), 2);
 /// assert!(clock.types().is_empty());
 /// assert_eq!(clock.default().and_then(|value| value.as_str()), Some("system"));
@@ -35,6 +36,8 @@ use crate::{Open, Text};
 pub struct Argument {
     /// The argument's name: its key in `args`, as `parameters` names it. The template shows how a line writes it.
     name: Text,
+    /// What the argument means, word for word as `parameters` describes it.
+    description: Text,
     /// Whether a call must give the argument.
     required: bool,
     /// The argument's type, or a list of two where it takes either. Absent where `enum` lists what it takes.
@@ -57,6 +60,8 @@ pub struct Argument {
 struct ArgumentFields {
     /// The argument's name.
     name: Text,
+    /// What it means.
+    description: Text,
     /// Whether a call must give it.
     #[serde(deserialize_with = "expect::truth")]
     required: bool,
@@ -166,17 +171,24 @@ impl Argument {
     /// Returns each argument that `parameters`, the JSON Schema of a leaf's parameters, declares,
     /// in their order: a closed list where it declares one, and otherwise its type, or that of
     /// each form it may take.
-    pub(super) fn declared(parameters: &Map<String, Value>) -> Vec<Self> {
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotDescribed`] when a parameter has no text as its `description`, and
+    /// [`Error::EmptyText`] when that, or its name, holds no character.
+    pub(super) fn declared(parameters: &Map<String, Value>) -> Result<Vec<Self>, Error> {
         let required = |name: &str| {
             (parameters.get("required").and_then(Value::as_array))
                 .is_some_and(|required| required.iter().any(|asked| asked == name))
         };
         let properties = parameters.get("properties").and_then(Value::as_object);
         (properties.into_iter().flatten())
-            .filter_map(|(name, schema)| {
+            .map(|(name, schema)| {
+                let described = schema.get("description").and_then(Value::as_str);
                 let members: Option<Vec<Text>> = read(schema.get("enum"));
-                Some(Self {
-                    name: Text::new(name).ok()?,
+                Ok(Self {
+                    name: Text::new(name)?,
+                    description: Text::new(described.ok_or(Error::NotDescribed)?)?,
                     required: required(name),
                     types: members.is_none().then(|| types(schema)).flatten(),
                     members,
@@ -192,6 +204,12 @@ impl Argument {
         self.name.as_str()
     }
 
+    /// Returns what the argument means, word for word as the leaf's `parameters` describe it.
+    #[must_use]
+    pub fn description(&self) -> &str {
+        self.description.as_str()
+    }
+
     /// Returns whether a call must give the argument.
     #[must_use]
     pub const fn required(&self) -> bool {
@@ -204,7 +222,7 @@ impl Argument {
     /// # Examples
     ///
     /// ```
-    /// let line = r#"{"name":"to","required":false,"type":["string","array"]}"#;
+    /// let line = r#"{"name":"to","description":"Who the message is to.","required":false,"type":["string","array"]}"#;
     /// let to: munus_wire::Argument = serde_json::from_str(line)?;
     /// assert_eq!(to.types(), ["string", "array"]);
     /// # Ok::<(), serde_json::Error>(())
@@ -257,13 +275,15 @@ mod tests {
     use serde_json::{Map, Value, json};
 
     use super::Argument;
+    use crate::Error;
 
-    /// Returns the arguments that `properties` declare, `asked` of them required, as JSON.
-    fn declared(properties: Value, asked: &[&str]) -> Value {
+    /// Returns the arguments that `properties` declare, `asked` of them required, as JSON, or why
+    /// they declare none.
+    fn declared(properties: Value, asked: &[&str]) -> Result<Value, Error> {
         let mut parameters = Map::new();
         parameters.insert("properties".to_owned(), properties);
         parameters.insert("required".to_owned(), json!(asked));
-        json!(Argument::declared(&parameters))
+        Argument::declared(&parameters).map(|made| json!(made))
     }
 
     /// Each argument is made from what the parameters declare of it, and says what it takes in one
@@ -271,47 +291,68 @@ mod tests {
     ///
     /// Scenario: parameters that declare a required text; a whole number with a default; a flag; a
     /// list; one of a closed list, of a type and with a default; a text or a list; and one that
-    /// declares neither a type nor a list.
+    /// declares neither a type nor a list; each with a description.
     ///
     /// Expected behavior:
-    /// - the arguments, in the parameters' order, are asserted whole: each holds its name, whether
-    ///   it is required, and its `type` or its `enum`, never both, with its `default` where it has
-    ///   one;
+    /// - the arguments, in the parameters' order, are asserted whole: each holds its name, its
+    ///   description, whether it is required, and its `type` or its `enum`, never both, with its
+    ///   `default` where it has one;
     /// - the text or list has a list of the two types;
-    /// - the last holds its name and whether it is required alone.
+    /// - the last holds its name, its description and whether it is required alone.
     #[test]
     fn each_argument_is_made_from_what_the_parameters_declare() {
         let made = declared(
             json!({
-                "text": { "type": "string", "minLength": 1 },
-                "port": { "type": "integer", "default": 7117 },
-                "plan": { "type": "boolean" },
-                "eligible": { "type": "array", "items": { "type": "string" } },
-                "clock": { "type": "string", "enum": ["system", "held"], "default": "system" },
-                "to": { "anyOf": [{ "type": "string" }, { "type": "array" }] },
+                "text": { "description": "What it says.", "type": "string", "minLength": 1 },
+                "port": { "description": "The port.", "type": "integer", "default": 7117 },
+                "plan": { "description": "Plans it.", "type": "boolean" },
+                "eligible": { "description": "Who may.", "type": "array", "items": { "type": "string" } },
+                "clock": { "description": "Its time.", "type": "string", "enum": ["system", "held"], "default": "system" },
+                "to": { "description": "Who to.", "anyOf": [{ "type": "string" }, { "type": "array" }] },
                 "odd": { "description": "Declares nothing of what it takes." }
             }),
             &["text"],
-        );
+        )
+        .unwrap();
 
         assert_eq!(
             made,
             json!([
-                { "name": "text", "required": true, "type": "string" },
-                { "name": "port", "required": false, "type": "integer", "default": 7117 },
-                { "name": "plan", "required": false, "type": "boolean" },
-                { "name": "eligible", "required": false, "type": "array" },
+                { "name": "text", "description": "What it says.", "required": true, "type": "string" },
+                { "name": "port", "description": "The port.", "required": false, "type": "integer", "default": 7117 },
+                { "name": "plan", "description": "Plans it.", "required": false, "type": "boolean" },
+                { "name": "eligible", "description": "Who may.", "required": false, "type": "array" },
                 {
                     "name": "clock",
+                    "description": "Its time.",
                     "required": false,
                     "enum": ["system", "held"],
                     "default": "system"
                 },
-                { "name": "to", "required": false, "type": ["string", "array"] },
-                { "name": "odd", "required": false }
+                { "name": "to", "description": "Who to.", "required": false, "type": ["string", "array"] },
+                { "name": "odd", "description": "Declares nothing of what it takes.", "required": false }
             ])
         );
-        assert_eq!(json!(Argument::declared(&Map::new())), json!([]));
+        assert_eq!(Argument::declared(&Map::new()), Ok(Vec::new()));
+    }
+
+    /// A parameter that says nothing of itself makes no argument, and is said.
+    ///
+    /// Scenario: parameters of one text, `name`: with no description, with a number for one, and
+    /// with an empty one; and of a text with no name.
+    ///
+    /// Expected behavior:
+    /// - the first two are refused `NotDescribed`, and the other two `EmptyText`.
+    #[test]
+    fn a_parameter_with_no_description_makes_no_argument() {
+        let refused = |properties: Value| declared(properties, &[]).unwrap_err();
+        let none = refused(json!({ "name": { "type": "string" } }));
+        let number = refused(json!({ "name": { "description": 7, "type": "string" } }));
+        let empty = refused(json!({ "name": { "description": "", "type": "string" } }));
+        let unnamed = refused(json!({ "": { "description": "A name.", "type": "string" } }));
+
+        assert_eq!([none, number], [Error::NotDescribed; 2]);
+        assert_eq!([empty, unnamed], [Error::EmptyText; 2]);
     }
 
     /// A type that a later version adds is kept as it came, alone or in a list.
@@ -325,11 +366,11 @@ mod tests {
     fn a_later_type_is_kept_as_it_came() {
         for (line, types) in [
             (
-                r#"{"name":"share","required":true,"type":"number"}"#,
+                r#"{"name":"share","description":"How much.","required":true,"type":"number"}"#,
                 vec!["number"],
             ),
             (
-                r#"{"name":"share","required":true,"type":["string","number"]}"#,
+                r#"{"name":"share","description":"How much.","required":true,"type":["string","number"]}"#,
                 vec!["string", "number"],
             ),
         ] {

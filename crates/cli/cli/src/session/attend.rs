@@ -62,7 +62,7 @@ pub(crate) fn command() -> Result<Command, Error> {
         "type": "object",
         "properties": {},
         "additionalProperties": false
-    }))?);
+    }))?)?;
     leaf.result = serde_json::from_value(either(&[wire::RECEIPT_SCHEMA, wire::SIGNALLED_SCHEMA])?)?;
     leaf.examples.push(Text::new("munus attend")?);
     let refusing = [

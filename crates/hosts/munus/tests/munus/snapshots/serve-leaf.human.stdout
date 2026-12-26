@@ -10,10 +10,12 @@ result:
     arguments:
       -
         name: config
+        description: A TOML file of settings, read strictly: each setting it gives is over its default and its mode's, and under `MUNUS_*` and the line.
         required: false
         type: string
       -
         name: mode
+        description: `development`, on this machine alone, or `production`, which listens where `listen.address` says and knows a call's principal by an issuer's token alone.
         required: false
         enum:
           - development
@@ -21,15 +23,18 @@ result:
         default: development
       -
         name: data
+        description: A directory that keeps the token and what is served, made when it is missing; with none, nothing is kept.
         required: false
         type: string
       -
         name: port
+        description: The port listened on, on `127.0.0.1` in development; `0` lets the system choose one.
         required: false
         type: integer
         default: 7117
       -
         name: clock
+        description: The system's clock, or `held`: one that only a call moves, which development alone allows.
         required: false
         enum:
           - system
@@ -37,11 +42,13 @@ result:
         default: system
       -
         name: space
+        description: The one space served.
         required: false
         type: string
         default: dev
       -
         name: owner
+        description: The principal who owns the space.
         required: false
         type: string
         default: owner
@@ -92,6 +99,6 @@ next:
   munus serve
     Run an example of `serve`
   munus describe serve --full
-    Describe the whole of `serve`: also its schemas, and each refusal with its fix
+    Describe the whole of `serve`: also its schemas, every example, each refusal with its fix, and its time limit
   munus describe output serve
     Describe where an output holds the same name

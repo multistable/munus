@@ -61,7 +61,11 @@ fn effect_fails_a_destructive_leaf_whose_parameters_do_not_hold_its_plan_form() 
     let options = "[--plan] [--apply <apply>]";
     let flipped = changed("flipped", fine, |leaf| {
         destructive(leaf, "flipped", options);
-        set(leaf, "apply", Some(json!({ "type": "boolean" })));
+        set(
+            leaf,
+            "apply",
+            Some(json!({ "description": "Applies.", "type": "boolean" })),
+        );
     })?;
     assert_eq!(failed(&flipped, "flipped"), ["effect"]);
     let unplanned = changed("unplanned", fine, |leaf| {
@@ -113,14 +117,19 @@ fn destructive(leaf: &mut Leaf, path: &str, options: &str) {
     let words = options.split_whitespace();
     for name in words.filter_map(|word| word.trim_matches(['[', ']']).strip_prefix("--")) {
         let kind = if name == "apply" { "string" } else { "boolean" };
-        set(leaf, name, Some(json!({ "type": kind })));
+        set(
+            leaf,
+            name,
+            Some(json!({ "description": "An option.", "type": kind })),
+        );
     }
     if let Ok(template) = Text::new(&format!("munus {path} [<name>] {options}")) {
         leaf.template = template;
     }
 }
 
-/// Sets the property `name` of `leaf`'s parameters to `property`, or takes it away for none.
+/// Sets the property `name` of `leaf`'s parameters to `property`, or takes it away for none. A leaf that
+/// refuses them is left with no argument, which the check `whole` finds.
 fn set(leaf: &mut Leaf, name: &str, property: Option<Value>) {
     let mut parameters = leaf.parameters.clone().unwrap_or_default();
     if let Some(Value::Object(properties)) = parameters.get_mut("properties") {
@@ -129,5 +138,7 @@ fn set(leaf: &mut Leaf, name: &str, property: Option<Value>) {
             None => properties.remove(name),
         };
     }
-    leaf.declare(parameters);
+    if leaf.declare(parameters).is_err() {
+        leaf.arguments.clear();
+    }
 }

@@ -65,8 +65,8 @@ fn keys(object: &Map<String, Value>) -> Vec<&str> {
 /// Expected behavior:
 /// - the leaf's members are `path`, `description`, `template`, `arguments`, `examples`, `effect`
 ///   and `errors`, in that order;
-/// - its first argument, `to`, asserted whole, takes a text or a list, and its third, `text`, is
-///   required and takes a text;
+/// - its first argument, `to`, takes a text or a list, and its third, `text`, is required and
+///   takes a text: each is asserted whole, with its description after its name;
 /// - its examples are the first two that the leaf declares;
 /// - each of its errors is an object of its `reason` alone, in the order the leaf declares them.
 #[test]
@@ -88,10 +88,15 @@ fn a_command_is_described_short() {
             "errors"
         ]
     );
-    let to = json!({ "name": "to", "required": false, "type": ["string", "array"] });
-    let text = json!({ "name": "text", "required": true, "type": "string" });
+    let said =
+        |name: &str| &declared.parameters.as_ref().unwrap()["properties"][name]["description"];
+    let to = json!({ "name": "to", "description": said("to"), "required": false, "type": ["string", "array"] });
+    let text =
+        json!({ "name": "text", "description": said("text"), "required": true, "type": "string" });
     assert_eq!(short["arguments"][0], to);
     assert_eq!(short["arguments"][2], text);
+    let members = ["name", "description", "required", "type"];
+    assert_eq!(keys(short["arguments"][0].as_object().unwrap()), members);
     assert_eq!(short["examples"], json!(declared.examples[..2]));
     let reasons: Vec<Value> = (declared.errors.iter())
         .map(|error| json!({ "reason": error.reason() }))
@@ -211,7 +216,8 @@ fn describe_describes_its_own_two_forms() {
 ///
 /// Expected behavior:
 /// - 28 leaves are asked, and for each the first two lines print the same output;
-/// - it offers first each example it shows, at most two, then `munus describe <path> --full`;
+/// - it offers first each example it shows, at most two, then `munus describe <path> --full`, which
+///   says each thing that the whole description holds and the short one does not;
 /// - with `--full` it offers each example it shows, every one that the leaf declares, and never
 ///   itself.
 #[test]
@@ -236,6 +242,12 @@ fn help_is_the_short_description_and_offers_the_whole_one() {
         let offers = offered(&short);
         assert_eq!(offers[..examples.len()], examples, "{path}");
         assert_eq!(offers[examples.len()], whole, "{path}");
+        assert_eq!(
+            short["next_actions"][examples.len()]["description"],
+            format!(
+                "Describe the whole of `{path}`: also its schemas, every example, each refusal with its fix, and its time limit"
+            ),
+        );
         assert_eq!(shown(&full).len(), declared.len(), "{path}");
         assert_eq!(offered(&full)[..declared.len()], shown(&full), "{path}");
         assert!(!offered(&full).contains(&whole.as_str()), "{path}");
@@ -396,7 +408,8 @@ fn full_takes_the_place_of_no_other_refusal() {
 /// - each of the four gives the same result and exits 0;
 /// - each offers `munus serve --data data`, `munus describe register` and `munus describe skill
 ///   operating-munus`, in that order, and nothing else;
-/// - the first says that the server runs until it is stopped, and where development keeps its token;
+/// - the first says that the server runs until it is stopped, and where it keeps its development
+///   token where it has one;
 /// - the first is one of the examples that `serve`'s short description shows, and the first example
 ///   of `register` reads the same directory;
 /// - the tree of `describe` alone, which holds none of the three, offers nothing.
@@ -421,7 +434,7 @@ fn the_tree_offers_three_commands() {
     }
     assert_eq!(
         first["next_actions"][0]["description"],
-        "Start a server of one space, which runs until it is stopped, and in development keeps its token in `data`"
+        "Start a server of one space, which runs until it is stopped, and keeps its development token, where it has one, in `data`"
     );
     let serve = leaf(&tree, "describe serve").unwrap();
     let shown = serve["examples"].as_array().unwrap();

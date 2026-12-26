@@ -251,7 +251,7 @@ fn command(declared: &Declared) -> Result<Command, Error> {
         "properties": declared.options,
         "required": declared.required,
         "additionalProperties": false
-    }))?);
+    }))?)?;
     leaf.result = serde_json::from_str(wire::RECEIPT_SCHEMA)?;
     for example in &declared.examples {
         leaf.examples.push(Text::new(example)?);

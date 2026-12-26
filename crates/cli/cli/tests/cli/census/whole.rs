@@ -43,8 +43,7 @@ fn unstated(leaf: &Leaf) -> Option<&'static str> {
         return Some("the leaf declares no time limit");
     }
     let mut again = leaf.clone();
-    again.declare(parameters.clone());
-    if again.arguments != leaf.arguments {
+    if again.declare(parameters.clone()).is_err() || again.arguments != leaf.arguments {
         return Some("the leaf's arguments are not those its parameters declare");
     }
     let says = |argument: &Argument| argument.types().is_empty() == argument.members().is_empty();

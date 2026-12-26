@@ -94,7 +94,7 @@ fn declared(
         "properties": properties,
         "required": required,
         "additionalProperties": false
-    }))?);
+    }))?)?;
     leaf.result = Some(result);
     for example in examples {
         leaf.examples.push(Text::new(example)?);

@@ -248,9 +248,10 @@ mod tests {
     use serde_json::{Map, Value, json};
     use wire::{Effect, Leaf, Path, Text};
 
+    use super::super::tests::described;
     use super::{Broken, Declared, Takes, check, declared, listed, spelt, typed};
 
-    /// Returns a leaf of `template`, whose `parameters` are `parameters`.
+    /// Returns a leaf of `template`, whose `parameters` are `parameters`, described.
     fn leaf(template: &str, parameters: Value) -> Leaf {
         let text = |text: &str| Text::new(text).unwrap();
         let mut leaf = Leaf::new(
@@ -260,7 +261,7 @@ mod tests {
             Effect::Act,
             std::num::NonZeroU32::MIN,
         );
-        leaf.declare(serde_json::from_value(parameters).unwrap());
+        leaf.declare(described(parameters)).unwrap();
         leaf
     }
 

@@ -30,7 +30,7 @@ fn whole_fails_a_leaf_that_leaves_out_a_part_of_its_declaration() -> Result<(), 
         {
             *name = json!({ "description": "A name.", "maxLength": 128 });
         }
-        leaf.declare(parameters);
+        leaf.declare(parameters).unwrap();
     };
 
     let limit = found(|leaf| leaf.timeout_seconds = None)?;

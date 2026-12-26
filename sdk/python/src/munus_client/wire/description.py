@@ -34,11 +34,13 @@ Leaf = TypedDict(
     },
 )
 
-# An argument of a leaf: its name, whether a call must give it, what it takes and its default.
+# An argument of a leaf: its name, what it means, whether a call must give it, what it takes and its
+# default.
 Argument = TypedDict(
     "Argument",
     {
         "name": str,
+        "description": str,
         "required": bool,
         "type": NotRequired[Union["OpenArgumentType", list["OpenArgumentType"]]],
         "enum": NotRequired[list[str]],
