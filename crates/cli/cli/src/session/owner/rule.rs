@@ -37,7 +37,7 @@ pub(crate) const PATH: &str = "rule";
 const OWNED: &str = "owner";
 
 /// The leaf's template.
-const TEMPLATE: &str = "munus rule <role> [--data <data>] [--server <server>] [--eligible <eligible>] [--lease <lease>] [--match <match>] [--scope <scope>] [--owner <owner>] [--port <port>] [--space <space>]";
+const TEMPLATE: &str = "munus rule <role> [--data <data>] [--server <server>] [--eligible <eligible>]… [--lease <lease>] [--match <match>] [--scope <scope>] [--owner <owner>] [--port <port>] [--space <space>]";
 
 /// The reasons that only a running server relays, a lost answer or a profile's credential gives,
 /// which no line that `cli::run` runs in the census's one world, which holds a credential, can

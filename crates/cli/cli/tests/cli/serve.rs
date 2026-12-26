@@ -51,23 +51,47 @@ fn fresh(name: &str) -> Result<PathBuf, Failed> {
 
 /// The census runs every line of `serve` and finds nothing.
 ///
-/// Scenario: the census of the leaf `serve` of the program's tree alone, which finds of it what
-/// the whole census does, through the outermost writer, `cli::run`: its two examples within their limit and past it, the first
-/// under a value of `MUNUS_OUTPUT` that is not understood, its help, the four lines it
-/// states will refuse (`--host 0.0.0.0`, `--port 65536`, `--space` given twice, `--data
-/// /dev/null`) and the reader's own refusals made from its declaration.
+/// Scenario: in the census's world, whose directory is the test's own, since an example keeps its
+/// token in `data`: the census of the leaf `serve` of the program's tree alone, which finds of it
+/// what the whole census does, through the outermost writer, `cli::run`: its three examples within
+/// their limit and past it, the first under a value of `MUNUS_OUTPUT` that is not understood, its
+/// help, the five lines it states will refuse (`--host 0.0.0.0`, `--port 65536`, `--space` given
+/// twice, `--data /dev/null`, `--mode production`) and the reader's own refusals made from its
+/// declaration.
 ///
 /// Expected behavior:
 /// - the census ran at least twelve lines of `serve`;
 /// - it finds nothing of `serve`.
 #[test]
 fn the_census_runs_every_line_of_serve_and_finds_nothing() -> Result<(), Failed> {
-    let tree = munus_cli::tree()?;
+    let tree = crate::sessions::census_tree()?;
     let serve = |path: &str| path == "serve";
     let ran = runs_of(&tree, serve).len();
     let found = census_of(&tree, serve);
     assert!(ran >= 12, "{ran}");
     assert_eq!(found, Vec::new());
+    Ok(())
+}
+
+/// A start reads a relative `--data` from its world's working directory, as every other leaf does.
+///
+/// Scenario: `munus serve --data data` in a world whose working directory is a place of the test's
+/// own, whose `data` keeps a token.
+///
+/// Expected behavior:
+/// - the start gives the token that the place keeps;
+/// - it names its directory as the line does, `data`.
+#[test]
+fn a_relative_directory_is_read_from_the_world_s() -> Result<(), Failed> {
+    let place = crate::sessions::Place::new("relative")?;
+    let words = ["serve", "--data", "data"].map(str::to_owned);
+    let tree = place.tree(&[])?;
+    let answered = munus_cli::answer(&tree, &words, &Settings::default(), &SystemClock)?;
+
+    let start = serde_json::to_value(answered.output())?;
+    let start = &start["result"]["serve"];
+    assert_eq!(start["token"], crate::sessions::TOKEN);
+    assert_eq!(start["data"], "data");
     Ok(())
 }
 

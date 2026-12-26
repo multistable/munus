@@ -204,14 +204,15 @@ fn beside(args: Map<String, Value>, option: &str) -> Ran {
     Ok(refusal(args, usage, vec![shell::help(PATH)?]))
 }
 
-/// Returns the commands to begin with, each where `tree` holds what it names: a start of a server,
-/// how an agent registers at one, and the skill that an agent follows to operate one.
+/// Returns the commands to begin with, each where `tree` holds what it names: a start of a server
+/// that keeps its token, how an agent registers at it, and the skill that an agent follows to
+/// operate one.
 fn begins(tree: &Tree) -> Result<Vec<NextAction>, Error> {
     let mut next_actions = Vec::new();
     if tree.command("serve").is_some() {
         next_actions.push(NextAction::new(
-            Text::new(&shell::line(["serve"]))?,
-            Text::new("Start a server of one space")?,
+            Text::new(&shell::line(["serve", "--data", "data"]))?,
+            Text::new("Start a server of one space, which runs until it is stopped, and keeps its token in `data`")?,
         ));
     }
     if tree.command("register").is_some() {

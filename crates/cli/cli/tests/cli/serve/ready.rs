@@ -185,7 +185,8 @@ fn a_kept_server_s_values_that_begin_with_a_dash_run_as_printed() -> Result<(), 
 ///   that keeps its token, in the background: `munus serve --data data --port 0`; its first line
 ///   offers the `munus register` that reaches it. This server keeps its token nowhere, so no
 ///   `munus register` reaches it";
-/// - run as printed, it shows the leaf `serve`, whose template and arguments hold `--data`.
+/// - run as printed, it shows the leaf `serve`, whose template, arguments and examples hold
+///   `--data`.
 #[test]
 fn an_unkept_server_s_ready_line_offers_the_help_that_shows_data() -> Result<(), Failed> {
     let next = offered(&json!({}), "dev_0123456789abcdef0123456789abcdef", 7_117)?;
@@ -205,6 +206,13 @@ fn an_unkept_server_s_ready_line_offers_the_help_that_shows_data() -> Result<(),
     assert!(template.contains("[--data <data>]"), "{shown}");
     assert!(
         arguments.iter().any(|argument| argument["name"] == "data"),
+        "{shown}"
+    );
+    let examples = leaf["examples"].as_array().ok_or("a list of examples")?;
+    assert!(
+        examples
+            .iter()
+            .any(|line| line == "munus serve --data data"),
         "{shown}"
     );
     Ok(())

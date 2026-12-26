@@ -54,8 +54,14 @@ pub struct Leaf {
     /// Each argument of the leaf, as its `parameters` declare it.
     pub arguments: Vec<Argument>,
     /// The JSON Schema of the leaf's parameters. Absent from a short description.
+    ///
+    /// Give them by [`Leaf::declare`], which makes `arguments` of them; a plain write leaves
+    /// `arguments` as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Map<String, Value>")]
+    #[schemars(
+        with = "Map<String, Value>",
+        description = "The JSON Schema of the leaf's parameters. Absent from a short description."
+    )]
     pub parameters: Option<Map<String, Value>>,
     /// The JSON Schema of the leaf's result. Absent from a short description.
     #[serde(default, skip_serializing_if = "Option::is_none")]

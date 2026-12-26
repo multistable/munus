@@ -54,6 +54,7 @@ fn cases() -> Vec<Case> {
     vec![
         ("tree", words(&[]), &[]),
         ("leaf", words(&["describe", "--help"]), &[]),
+        ("leaf-whole", words(&["describe", "apply", "--full"]), &[]),
         ("word", words(&["describe", "word", "grant"]), &[]),
         ("reason", words(&["describe", "unknown_name"]), &[]),
         ("code", words(&["describe", "code", "refused"]), &[]),
@@ -145,8 +146,8 @@ fn files(output: &Output) -> [(&'static str, Vec<u8>); 3] {
 /// Every case prints what its snapshots hold, in both forms.
 ///
 /// Scenario: the built program, with no variable but those a case sets and `SNAPSHOTS` not
-/// set to `overwrite`, and a table of twenty-two cases, each a line: the tree; a leaf's help;
-/// a word; a reason; a code; an event of the log; a setting; a name an output holds; a skill; lines refused `unknown_name`, `unknown_command`,
+/// set to `overwrite`, and a table of twenty-three cases, each a line: the tree; a leaf's help;
+/// a leaf's whole description; a word; a reason; a code; an event of the log; a setting; a name an output holds; a skill; lines refused `unknown_name`, `unknown_command`,
 /// `unknown_option`, `invalid_usage` and `invalid_value`; `describe grant` under
 /// `MUNUS_OUTPUT=loud`; a name that holds the controls of a terminal; a word of 100,000
 /// characters; and `serve`'s help and four starts it refuses: an address asked for with

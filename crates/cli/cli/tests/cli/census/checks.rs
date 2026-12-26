@@ -467,11 +467,21 @@ fn size(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
 }
 
 /// The token: no line a leaf gives, and nothing it writes to standard error, holds the token of the
-/// world it runs in, which a leaf reads at each call and never prints.
+/// world it runs in, which a leaf reads at each call and never prints; but the start that `serve`
+/// gives, whose declaration states the token it keeps, once and there alone.
 fn token(_: &Tree, runs: &[Run]) -> Vec<Finding> {
     runs.iter()
         .filter(|run| {
-            run.stdout.contains(crate::sessions::TOKEN)
+            let start = run
+                .output
+                .as_ref()
+                .and_then(|output| match output.outcome() {
+                    Outcome::Result { result, .. } => result.pointer("/serve/token"),
+                    Outcome::Refusal { .. } => None,
+                });
+            let stated =
+                run.leaf == "serve" && start.is_some_and(|token| token == crate::sessions::TOKEN);
+            run.stdout.matches(crate::sessions::TOKEN).count() > usize::from(stated)
                 || run.stderr.contains(crate::sessions::TOKEN)
         })
         .map(|run| {

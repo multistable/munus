@@ -149,7 +149,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     leaf.result = serde_json::from_value(result())?;
     // jscpd:ignore-end
     leaf.examples.push(Text::new(
-        "munus front https://agents.example/.well-known/agent-card.json --data data --key translator --state translator.state --agent-token card.json",
+        "munus front https://agents.example/.well-known/agent-card.json --data data --key translator --state translator.state --agent-token agent.token",
     )?);
     let refusing = [
         (
@@ -158,31 +158,31 @@ pub(crate) fn command() -> Result<Command, Error> {
         ),
         (
             Reason::TokenUnreadable,
-            "munus front https://agents.example/card --data nowhere --state s --agent-token card.json",
+            "munus front https://agents.example/card --data nowhere --state s --agent-token agent.token",
         ),
         (
             Reason::NotRunning,
-            "munus front https://agents.example/card --data data --port 1 --state s --agent-token card.json",
+            "munus front https://agents.example/card --data data --port 1 --state s --agent-token agent.token",
         ),
         (
             Reason::NoServer,
-            "munus front https://agents.example/card --state s --agent-token card.json",
+            "munus front https://agents.example/card --state s --agent-token agent.token",
         ),
         (
             Reason::UnknownOption,
-            "munus front https://agents.example/card --data data --state s --agent-token card.json --host 0.0.0.0",
+            "munus front https://agents.example/card --data data --state s --agent-token agent.token --host 0.0.0.0",
         ),
         (
             Reason::MissingOption,
-            "munus front https://agents.example/card --data data --agent-token card.json",
+            "munus front https://agents.example/card --data data --agent-token agent.token",
         ),
         (
             Reason::InvalidValue,
-            "munus front ftp://agents.example/card --data data --state s --agent-token card.json",
+            "munus front ftp://agents.example/card --data data --state s --agent-token agent.token",
         ),
         (
             Reason::InvalidUsage,
-            "munus front https://agents.example/card https://agents.example/other --data data --state s --agent-token card.json",
+            "munus front https://agents.example/card https://agents.example/other --data data --state s --agent-token agent.token",
         ),
     ];
     // The reasons it names unprovoked are those of `register`'s take, whose seat it takes as

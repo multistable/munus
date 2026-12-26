@@ -46,8 +46,8 @@ result:
         type: string
         default: owner
     examples:
+      - munus serve --data data
       - munus serve
-      - munus serve --port 0 --clock held --space kit --owner owner
     effect: read
     errors:
       -
@@ -87,9 +87,9 @@ result:
       -
         reason: invalid_setting
 next:
-  munus serve
+  munus serve --data data
     Run an example of `serve`
-  munus serve --port 0 --clock held --space kit --owner owner
+  munus serve
     Run an example of `serve`
   munus describe serve --full
     Describe the whole of `serve`: also its schemas, and each refusal with its fix

@@ -295,6 +295,82 @@ fn each_argument_is_a_parameter_and_says_what_it_takes() {
     assert_eq!(either, [("send".to_owned(), "to".to_owned(), 2)]);
 }
 
+/// The template of a command shows that an option which takes a list is given again for each value,
+/// and shows it of no other argument.
+///
+/// Scenario: the arguments of each of the program's leaves, beside its template.
+///
+/// Expected behavior:
+/// - two arguments take a list, `rule`'s `eligible` and `send`'s `to`;
+/// - the template of each writes the argument followed by `…`: `[--eligible <eligible>]…`, the
+///   option again for each value, and `[<to>…]`, a word for each;
+/// - no template writes `…` anywhere else.
+#[test]
+fn a_template_shows_the_repeat_of_each_list_and_of_nothing_else() {
+    let tree = munus_cli::tree().unwrap();
+    let (mut lists, mut repeats) = (Vec::new(), Vec::new());
+    for command in tree.commands() {
+        let leaf = command.leaf();
+        lists.extend(
+            (leaf.arguments.iter())
+                .filter(|argument| argument.types().contains(&"array"))
+                .map(|argument| (leaf.path.to_string(), argument.name().to_string())),
+        );
+        let template = leaf.template.as_str();
+        repeats.extend(
+            (template.split(' ').filter(|word| word.contains('…')))
+                .map(|word| (leaf.path.to_string(), word.to_owned())),
+        );
+    }
+
+    let of = |path: &str, what: &str| (path.to_owned(), what.to_owned());
+    assert_eq!(lists, [of("rule", "eligible"), of("send", "to")]);
+    assert_eq!(repeats, [of("rule", "<eligible>]…"), of("send", "[<to>…]")]);
+    let rule = tree.command("rule").unwrap().leaf().template.as_str();
+    assert!(rule.contains(" [--eligible <eligible>]… "), "{rule}");
+}
+
+/// An argument states a default where every call that takes it and does not give it means that
+/// value, and none where what is meant depends on what stands already.
+///
+/// Scenario: `send`'s `expires_in`, which a plan takes and else means an hour; and `rule`'s
+/// `eligible`, `lease`, `match` and `scope`, each of which a later `rule` leaves as the role has it.
+///
+/// Expected behavior:
+/// - `expires_in` has the default 3600;
+/// - none of the four has a default.
+#[test]
+fn a_default_is_stated_where_no_state_decides_what_is_meant() {
+    let tree = munus_cli::tree().unwrap();
+    let default = |path: &str, name: &str| {
+        let arguments = &tree.command(path).unwrap().leaf().arguments;
+        let mut named = arguments.iter().filter(|one| one.name() == name);
+        named.next().unwrap().default().cloned()
+    };
+
+    assert_eq!(default("send", "expires_in"), Some(json!(3600)));
+    for name in ["eligible", "lease", "match", "scope"] {
+        assert_eq!(default("rule", name), None, "{name}");
+    }
+}
+
+/// The example of `front` names the agent's credential by a file named for it, and never by the
+/// card's.
+///
+/// Scenario: the one example that `front` declares.
+///
+/// Expected behavior:
+/// - it gives `--agent-token agent.token`.
+#[test]
+fn the_front_s_example_names_the_credential_s_file_for_what_it_holds() {
+    let tree = munus_cli::tree().unwrap();
+    let examples = &tree.command("front").unwrap().leaf().examples;
+
+    assert_eq!(examples.len(), 1);
+    let example = examples[0].as_str();
+    assert!(example.ends_with(" --agent-token agent.token"), "{example}");
+}
+
 /// `--full` where no command is described is refused, naming it, and never taken and ignored.
 ///
 /// Scenario: the program's tree, asked with `--full` for the tree, with no word and with its key;
@@ -369,16 +445,19 @@ fn full_takes_the_place_of_no_other_refusal() {
     assert_eq!(printed(&tree, "describe --help --full").unwrap(), help);
 }
 
-/// The program's tree offers three commands: a start, how to register, and the skill an agent
-/// follows.
+/// The program's tree offers three commands: a start that keeps its token, how to register at it,
+/// and the skill an agent follows.
 ///
 /// Scenario: the program's tree, asked for itself in four ways: the empty line, `--help`,
 /// `describe` and `describe tree`; then a tree of `describe` alone, asked for itself.
 ///
 /// Expected behavior:
 /// - each of the four gives the same result and exits 0;
-/// - each offers `munus serve`, `munus describe register` and `munus describe skill
+/// - each offers `munus serve --data data`, `munus describe register` and `munus describe skill
 ///   operating-munus`, in that order, and nothing else;
+/// - the first says that the server runs until it is stopped, and where it keeps its token;
+/// - the first is one of the examples that `serve`'s short description shows, and the first example
+///   of `register` reads the same directory;
 /// - the tree of `describe` alone, which holds none of the three, offers nothing.
 #[test]
 fn the_tree_offers_three_commands() {
@@ -392,13 +471,22 @@ fn the_tree_offers_three_commands() {
         assert_eq!(
             offered(&printed),
             [
-                "munus serve",
+                "munus serve --data data",
                 "munus describe register",
                 "munus describe skill operating-munus"
             ],
             "{line}"
         );
     }
+    assert_eq!(
+        first["next_actions"][0]["description"],
+        "Start a server of one space, which runs until it is stopped, and keeps its token in `data`"
+    );
+    let serve = leaf(&tree, "describe serve").unwrap();
+    let shown = serve["examples"].as_array().unwrap();
+    assert!(shown.contains(&json!("munus serve --data data")));
+    let register = leaf(&tree, "describe register").unwrap();
+    assert_eq!(register["examples"][0], "munus register --data data");
     let alone = Tree::new(vec![tree.command("describe").unwrap().clone()]);
     assert_eq!(offered(&printed(&alone, "").unwrap().0), Vec::<&str>::new());
 }
