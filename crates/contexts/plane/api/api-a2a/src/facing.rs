@@ -24,11 +24,12 @@ pub struct Facing {
     pub root: Option<Text>,
     /// The issuers of the tokens a call may carry, which a card names; none where none is named.
     pub issuers: Vec<Issuer>,
-    /// What declares the role a caller acts under, as a caller refused for want of one is told.
+    /// What declares the role a caller acts under, as a caller refused its seat is told.
     pub declares: Declares,
 }
 
-/// What declares the role a caller acts under: the edge declares none.
+/// What a caller refused its seat is told declares the role: where the plane lets a start declare
+/// one, the caller's own take did, and it is refused nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Declares {
     /// The settings' `charter.roles` alone, as in production.

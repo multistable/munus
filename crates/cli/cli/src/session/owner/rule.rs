@@ -3,8 +3,8 @@
 //! session starts, so that every session's start takes a seat of it. It is made as `owner`, called
 //! as the space's owner, `--owner` (`owner`, as `munus serve` names it by default), at the server
 //! whose `--data` it names, or at a served munus by its URL with the profile's credential, whose
-//! principal must be the space's owner, as `register` finds one. An agent never declares a role: its fixes say
-//! to tell the person who runs munus.
+//! principal must be the space's owner, as `register` finds one. No fix has an agent make
+//! one: it says to tell the person who runs munus.
 //!
 //! The act's retry is kept before its first attempt, as every act's is ([`super::super::act`]): in
 //! a file of the owner's own, at its principal among the owners' files of the state directory,

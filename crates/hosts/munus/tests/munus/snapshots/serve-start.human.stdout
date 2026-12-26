@@ -1,7 +1,7 @@
 server.ready
   level: info
   mode: development
-  warning: DEVELOPMENT MODE: never expose this server
+  warning: DEVELOPMENT MODE: takes each caller's word for who it is; never expose this server
   api: http://127.0.0.1:PORT
   a2a: http://127.0.0.1:PORT
   space: kit
@@ -12,10 +12,8 @@ server.ready
   identity: stated by the caller: development
   token: dev_0123456789abcdef0123456789abcdef
   next:
-    munus register --data FOLDER/kept --port PORT --space kit
-      Start a session at this server
-    munus rule agent --data FOLDER/kept --port PORT --space kit --owner owner --eligible any --scope key
-      Until the owner rules so, only the first key to start a session is admitted to `agent`: run this before a second key starts. This development server takes each caller's word, so anyone who can read its token is admitted
+    munus register --role agent --data FOLDER/kept --port PORT --space kit
+      Start a session at this server; put your agent's own role in place of `agent`: where the space's owner has declared no role, each agent names its own
 server.stopped
   level: info
   why: terminated

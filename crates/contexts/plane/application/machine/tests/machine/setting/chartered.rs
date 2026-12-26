@@ -3,11 +3,13 @@
 //! settings declare, which the plane would admit, refused before anything is written or counted,
 //! for each such role and whoever may make it, the owner or the role's declarer as its seat; after
 //! a retry under its id is answered as it was recorded, and after the plane's own refusals; and
-//! never a `rule` of another role, or one the host's own charter makes.
+//! never a `rule` of another role, or one the host's own charter makes. And what else the settings'
+//! roles do: while there is one, a register declares no role.
 
-use kernel::acts::Stated;
 use kernel::acts::rule::Rule;
+use kernel::acts::{Stated, Taking};
 use kernel::seats::declare::Declaration;
+use kernel::seats::take::Take;
 use kernel::shape::ledger::Name;
 use kernel::shape::seats::{Eligible, Seat};
 use munus_machine::speak::{Admits, Charted, Said};
@@ -151,6 +153,42 @@ fn a_stranger_s_rule_of_a_chartered_role_is_refused_by_the_plane() {
         other => panic!("not refused by the plane: {other:?}"),
     });
     assert_eq!(codes, [Some(name("not_holder")), Some(name("not_holder"))]);
+}
+
+/// A register at a role that does not stand is refused `undeclared` through a machine whose
+/// settings declare a role, whoever declared it first, and declares its role through one whose
+/// settings declare none.
+///
+/// Scenario: ana's first take of `agent/ana` declares `agent`, ana its declarer; then bo's take of
+/// `desk/bo`, through a machine whose settings declare `agent` and `runner`, and under another id
+/// through one, on the same store, whose settings declare no role.
+///
+/// Expected behavior:
+/// - the first is refused by the plane `undeclared`;
+/// - the second lands.
+#[test]
+fn a_register_declares_no_role_where_the_settings_declare_one() {
+    let mut world = World::new("chartered-closed", Vec::new());
+    let taken = world.act("ana", None, register("ana"));
+    let seat = Seat {
+        role: name("desk"),
+        ..agent("bo")
+    };
+    let desk = Stated::Take(Taking::Seat(Take {
+        seat,
+        incarnation: None,
+    }));
+
+    let closed = admitted(&chartering(&world), "bo", None, ("b1", desk.clone()));
+    let open = admitted(&world.restarted(), "bo", None, ("b2", desk));
+
+    assert!(matches!(taken, Ok(Admission::Landed { .. })), "{taken:?}");
+    let Ok(Admission::Refused { verdict, .. }) = closed else {
+        panic!("not refused by the plane: {closed:?}");
+    };
+    let code = verdict.act.err().map(|refusal| refusal.code);
+    assert_eq!(code, Some(name("undeclared")));
+    assert!(matches!(open, Ok(Admission::Landed { .. })), "{open:?}");
 }
 
 /// The host's own charter makes its roles stand through the machine that refuses their `rule`s

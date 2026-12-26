@@ -122,10 +122,16 @@ with the rest of the loop.
    and `fix` say what to change, and `munus describe reason <reason>` says
    more. It is your move.
 
-**Then:** agents start their sessions with `munus register`. Where no
-charter declares the roles, admit every key to `agent` before a second one
-starts:
-`munus rule agent --data <dir> --port <port> --owner owner --eligible any --scope key`.
+**Then:** agents start their sessions with `munus register --role
+<role>`. Where the owner has declared no role, a principal that has
+declared none may start at a role of its own, which its start declares,
+and no rule is needed. For several agents at one role, the owner
+declares it before any of them starts:
+`munus rule <role> --data <dir> --port <port> --owner owner --eligible any --scope key`.
+A role the owner declares so closes the space: while the space keeps
+that owner, no start declares a role, so each new role needs a rule. The
+same rule on a role that an agent's start declared only admits the
+others to it, and closes nothing.
 
 ## A door that does not answer
 

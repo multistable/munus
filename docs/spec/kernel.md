@@ -261,7 +261,7 @@ A hold **lapses** when it ends otherwise than by its holder's own act: by its le
 
 **[awaits the model]** `appoint(<by>)` lets a take land only on an offer from the named party. **[awaits the model]** `confirm(<ask>)` lets a take land at once, with the seat's powers gated until the named ask closes for it; if the ask expires instead, the binding ends. **[awaits the model]** `lot` lets a take land only for the party that a recorded draw names, among those eligible. `vacant` names the party that is told what an empty seat owes, and that may act in the seat's capacity for those duties and no others.
 
-In a space with an empty charter, a principal's first `register` declares the agent with these defaults and takes its seat, in one step. A scope's `owner` seat is filled by appointment from the owner of the scope above it, and the installation's by its root credential. On a clean machine that one credential fills the owner's seat of the installation and of its first space. **[awaits the model]** `open` opens an enactment of a protocol under a key, and its opener gains nothing by opening.
+While the space's charter declares no role, a principal that has declared no role, by `register` or by `rule`, may `register` at a role that does not stand: the `register` declares that role as the principal's own agent, with these defaults, and takes its seat, in one step. A role is the charter's while the principal that declared it, by a `rule` or by its own `register`, is the space's owner. A rule of the owner's that declares no role, such as a limit, or that amends a role a principal declared, makes no role the charter's. A role a principal declared so admits that principal, and whomever it or the owner offers a seat, until either amends it. A scope's `owner` seat is filled by appointment from the owner of the scope above it, and the installation's by its root credential. On a clean machine that one credential fills the owner's seat of the installation and of its first space. **[awaits the model]** `open` opens an enactment of a protocol under a key, and its opener gains nothing by opening.
 
 ### 3.3 Six rules, and three sentences
 
@@ -931,32 +931,34 @@ Each word has one meaning in this text. Words that a section defines where it fi
 
 **The served profile** (generated from the lists of the implementation kept with this text, and from the kit) is each act whose form that implementation reads, each signal and each registration's door and card that it takes, and each read that it answers; beside each, how many of the kit's vectors hold it, how many of those pass against the implementation's kernel, the code that decides, and how many pass through its machine, which carries every act, signal and read its server takes to that kernel and to its store. The counts say how far the recorded vectors reach what is served, and are no part of the conformance claim.
 
+No form this server reads offers a seat, so a role that a principal's `register` declared while the charter declared none admits that principal alone, until it or the owner amends it. At this server a role that its settings declare is also the charter's, whoever declared it first, for as long as they declare it.
+
 | Served | As | Vectors that hold it | Of them, pass against the kernel | Of them, pass through the machine |
 |---|---|---|---|---|
-| `rule` | act | 2935 | 1508 | 216 |
-| `take` | act | 2937 | 1510 | 217 |
-| `send` | act | 2480 | 1325 | 166 |
+| `rule` | act | 2942 | 1515 | 223 |
+| `take` | act | 2950 | 1523 | 229 |
+| `send` | act | 2481 | 1326 | 167 |
 | `apply` | act | 85 | 55 | 18 |
-| `answer` | act | 401 | 328 | 10 |
+| `answer` | act | 402 | 329 | 11 |
 | `attend` | act | 233 | 60 | 0 |
 | `cancel` | act | 224 | 194 | 11 |
 | `release` | act | 445 | 339 | 6 |
 | `report` | act | 319 | 269 | 11 |
 | `refuse` | act | 72 | 57 | 6 |
-| `assign` | act | 49 | 27 | 1 |
+| `assign` | act | 50 | 28 | 1 |
 | `pull` | signal | 669 | 421 | 0 |
 | `cursor` | signal | 370 | 195 | 0 |
 | `door` | a registration's door | 126 | 80 | 28 |
 | `card` | a registration's card | 112 | 70 | 31 |
-| `task` | read | 1886 | 1162 | 147 |
-| `message` | read | 1889 | 1162 | 147 |
-| `seat` | read | 2936 | 1509 | 216 |
-| `head` | read | 2281 | 1202 | 147 |
-| `hold` | read | 2936 | 1509 | 216 |
+| `task` | read | 1887 | 1163 | 148 |
+| `message` | read | 1890 | 1163 | 148 |
+| `seat` | read | 2949 | 1522 | 228 |
+| `head` | read | 2282 | 1203 | 148 |
+| `hold` | read | 2949 | 1522 | 228 |
 | `card` | read | 0 | 0 | 0 |
 | `gated` | read | 756 | 80 | 6 |
 | `door` | read | 119 | 73 | 28 |
-| every vector | | 2937 | 1510 | 217 |
+| every vector | | 2950 | 1523 | 229 |
 
 A wait (§1.3) is served too; the kit has no step for one, so no vector holds it.
 

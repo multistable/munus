@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a kept development server's ready line offers, run as the built program prints it: the
-//! start of a session, then the owner's rule that lets a second key take a seat of `agent`, which
-//! the first start's role admits to no other key.
+//! A first message with no rule: what a kept development server's ready line offers, run as the
+//! built program prints it, a second agent's start at a role of its own, and what each sends the
+//! other; and what a send at a role nobody has started at is told to do, done.
 
 use serde_json::Value;
 
@@ -17,55 +17,111 @@ fn words_of(command: &str) -> Vec<&str> {
     words.collect()
 }
 
-/// A kept development server's ready line offers the start of a session, then the owner's rule
-/// that lets every key take a seat of `agent`, its owner named; run as printed, the rule lets a
-/// second key start, which it is refused before.
-///
-/// Scenario: a running munus on the data directory `data`, its space `dev` owned by `boss`, with
-/// no charter; its ready line's first next action run as printed as `walk`; then `bo`'s start,
-/// `munus register --data data --port <its port> --space dev`; then the ready line's second next
-/// action run as printed; then `bo`'s start again.
-///
-/// Expected behavior:
-/// - the ready line offers two next actions: the start, then, asserted whole, `munus rule agent
-///   --data <the directory, whole> --port <its port> --space dev --owner boss --eligible any
-///   --scope key`;
-/// - run as printed, the start takes `agent/walk`;
-/// - `bo`'s first start is refused `not_eligible`;
-/// - run as printed, the rule lands, and `bo`'s start again takes `agent/bo`.
-#[test]
-fn the_ready_line_s_rule_lets_a_second_key_start() {
-    let place = Place::made("opened");
+/// A running munus on the data directory `data` of `place`, its space `dev` owned by `boss`, with no
+/// charter; and its port.
+fn opened(place: &Place) -> (Running, String) {
     let words = [
         "--data", "data", "--port", "0", "--space", "dev", "--owner", "boss",
     ];
     let running = Running::start_in(place.path(), &words);
-    let ready = running.ready().unwrap();
     let port = running.address().port().to_string();
+    (running, port)
+}
+
+/// The seat that a start's `answer` took.
+fn seat(answer: &Value) -> &Value {
+    &answer["result"]["register"]["seat"]
+}
+
+/// A kept development server's ready line offers one start of a session, at a role it names; run as
+/// printed it starts one, and with another role in its place a second key starts too, and the two
+/// exchange a message, with no rule of the owner's.
+///
+/// Scenario: a running munus with no charter; its ready line's next action run as printed as
+/// `walk`; then the same line as `bo`, `coder` in the place of `agent`; `bo` sends `agent/walk` a
+/// question, which `walk` takes and answers.
+///
+/// Expected behavior:
+/// - the ready line offers one next action, asserted whole: `munus register --role agent --data
+///   <the directory, whole> --port <its port> --space dev`;
+/// - run as printed, the start takes `agent/walk`, and with `coder` it takes `coder/bo`;
+/// - the send, the take and the answer each land.
+#[test]
+fn the_ready_line_s_start_names_a_role_and_a_second_key_starts_at_its_own() {
+    let place = Place::made("opened");
+    let (running, port) = opened(&place);
+    let ready = running.ready().unwrap();
     let next = ready["next_actions"]
         .as_array()
         .cloned()
         .unwrap_or_default();
-    let command = |at: usize| next.get(at).and_then(|one| one["command"].as_str());
-    let data = place.path().join("data");
-    let rule = format!(
-        "munus rule agent --data {} --port {port} --space dev --owner boss --eligible any --scope key",
-        data.display()
+    let start = format!(
+        "munus register --role agent --data {} --port {port} --space dev",
+        place.path().join("data").display()
     );
-    assert_eq!(next.len(), 2, "{ready}");
-    assert_eq!(command(1), Some(rule.as_str()), "{ready}");
+    let offered: Vec<&str> = (next.iter())
+        .filter_map(|one| one["command"].as_str())
+        .collect();
+    assert_eq!(offered, [start.as_str()], "{ready}");
 
-    let started = leaf(&place, "walk", &words_of(command(0).unwrap()));
-    let bo = [
-        "register", "--data", "data", "--port", &port, "--space", "dev",
-    ];
-    let refused = leaf(&place, "bo", &bo);
-    let ruled = leaf(&place, "walk", &words_of(&rule));
-    let admitted = leaf(&place, "bo", &bo);
+    let walk = leaf(&place, "walk", &words_of(&start));
+    let own = start.replace("--role agent", "--role coder");
+    let bo = leaf(&place, "bo", &words_of(&own));
+    let sent = leaf(
+        &place,
+        "bo",
+        &["send", "agent/walk", "--text", "which file?"],
+    );
+    let task = super::opened(&sent);
+    let taken = leaf(&place, "walk", &["take", &task]);
+    let answered = leaf(&place, "walk", &["answer", &task, "--text", "this one"]);
 
-    let seat = |answer: &Value| answer["result"]["register"]["seat"].clone();
-    assert_eq!(seat(&started), "agent/walk", "{started}");
-    assert_eq!(refused["error"]["reason"], "not_eligible", "{refused}");
-    assert_eq!(ruled["ok"], true, "{ruled}");
-    assert_eq!(seat(&admitted), "agent/bo", "{admitted}");
+    assert_eq!(
+        (seat(&walk), seat(&bo)),
+        (&"agent/walk".into(), &"coder/bo".into())
+    );
+    for line in [&sent, &taken, &answered] {
+        assert_eq!(line["ok"], true, "{line}");
+    }
+}
+
+/// A send at a role at which nobody has started is refused `undeclared`, and where the space's owner
+/// has declared no role, what its fix says first clears it: an agent that has declared none starts
+/// at the role.
+///
+/// Scenario: a running munus with no charter; `ana` starts at `planner` and sends `coder/bo` a note;
+/// `bo` starts at `coder`; `ana` sends the note again.
+///
+/// Expected behavior:
+/// - the first send is refused `undeclared`, its fix the registry's, which begins "Where the owner
+///   declared no role, a principal with none starts at it.";
+/// - `bo`'s start takes `coder/bo`, and the second send lands.
+#[test]
+fn a_send_at_a_role_nobody_started_at_lands_once_an_agent_starts_there() {
+    let place = Place::made("unstarted");
+    let (_running, port) = opened(&place);
+    let start = |key: &str, role: &str| {
+        let words = [
+            "register", "--role", role, "--data", "data", "--port", &port, "--space", "dev",
+        ];
+        leaf(&place, key, &words)
+    };
+    let note = || leaf(&place, "ana", &["send", "coder/bo", "--text", "hello"]);
+
+    let ana = start("ana", "planner");
+    let refused = note();
+    let bo = start("bo", "coder");
+    let landed = note();
+
+    assert_eq!(
+        (seat(&ana), seat(&bo)),
+        (&"planner/ana".into(), &"coder/bo".into())
+    );
+    assert_eq!(refused["error"]["reason"], "undeclared", "{refused}");
+    let fix = refused["fix"].as_str().unwrap_or_default();
+    assert!(
+        fix.starts_with("Where the owner declared no role, a principal with none starts at it. "),
+        "{refused}"
+    );
+    assert_eq!(landed["ok"], true, "{landed}");
 }

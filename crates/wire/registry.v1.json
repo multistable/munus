@@ -348,7 +348,7 @@
       "code": "refused",
       "answers": "caller",
       "message": "The act would declare or amend a role named `owner`, the scope's built-in role, or take or offer one of its seats.",
-      "causes": "A `rule` named its role `owner`, whether or not the space holds one; the first registration in an empty charter, a `take` of a seat made as that seat, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.",
+      "causes": "A `rule` named its role `owner`, whether or not the space holds one; a `register` that would declare its role, where the space's owner has declared none and its principal none, was at `owner/<key>`; or a `take` or an `assign` named a seat of a role `owner` that the space already holds, as a store written by an earlier version of `munus` may. The client may have meant to act as the space's owner, which the owner does as `owner`, with no seat.",
       "fix": "Give the act up: made again, under any id, by anyone, it never lands.",
       "details": {}
     },
@@ -482,7 +482,7 @@
       "code": "refused",
       "answers": "owner",
       "message": "The role does not admit the principal that would take its seat.",
-      "causes": "The role's eligibility leaves the principal out. The first start in an empty charter declares its role for its own principal alone, so a second session's start at that role is refused until the space's owner opens the role to every principal, or offers the principal a seat; a role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).",
+      "causes": "The role's eligibility leaves the principal out. A role that a principal's own start declared admits that principal alone, so another's start at it is refused until that principal or the space's owner admits it; where the owner has declared no role, a principal that has declared none starts at a role of its own. A role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).",
       "fix": "Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.",
       "details": {}
     },
@@ -491,8 +491,8 @@
       "code": "refused",
       "answers": "owner",
       "message": "The act names a role, or a seat of one, that the space does not declare.",
-      "causes": "A `take` or an `assign` names a seat of a role the charter does not declare, as a start whose `--role` names another role than the one the space holds; a `send`, an `ask` or an addition to an ask names a seat of such a role, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.",
-      "fix": "Give the act up, and tell the person who runs munus the role (on sends, `address`'s); the space's owner declares it: `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act again under a name `nearest` lists.",
+      "causes": "A `take` or an `assign` names a seat of a role that nobody has declared, as a start whose `--role` names a new role where the space's owner has declared the roles, or where the starter has declared one already; a `send`, an `ask` or an addition to an ask names a seat of such a role, as a role at which no agent has started yet, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.",
+      "fix": "Where the owner declared no role, a principal with none starts at it. Else tell the person who runs munus: the owner declares it, `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act under `nearest`'s names.",
       "details": {},
       "also": {
         "nearest": "The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near.",

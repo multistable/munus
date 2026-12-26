@@ -13,9 +13,14 @@ use crate::serve::store::{shown, stored};
 use crate::serve::{Identity, Serve};
 use crate::shell::{line, option};
 
-/// What `server.ready` warns of, in every start in development: a development server is for this
-/// machine alone.
-const WARNING: &str = "DEVELOPMENT MODE: never expose this server";
+/// What `server.ready` warns of in development where it takes each caller's word: whoever holds its
+/// token is taken for whom it says it is, so the server is for this machine alone.
+const BELIEVING: &str =
+    "DEVELOPMENT MODE: takes each caller's word for who it is; never expose this server";
+
+/// What `server.ready` warns of in development where an issuer's token names each caller: no
+/// caller's word is taken, and a development server is still for this machine alone.
+const DEVELOPING: &str = "DEVELOPMENT MODE: never expose this server";
 
 /// What `server.ready` warns of in production where A2A's clients call an address of plain HTTP.
 const PLAIN: &str = "A2A's clients call `a2a.public_url` over plain HTTP: the token each call carries can be read on the way";
@@ -27,12 +32,21 @@ const IDENTITY: &str = "stated by the caller: development";
 /// Who a server with `oidc` takes a caller to be: the principal an issuer's token names.
 const ISSUED: &str = "named by an issuer's token: oidc";
 
-/// What the ready line's start of a session does.
+/// What the ready line's start of a session does, at a role the settings declare.
 const STARTED: &str = "Start a session at this server";
 
-/// What the ready line's rule of `agent` for every key does: when it is needed, then what it
-/// means.
-const OPENED: &str = "Until the owner rules so, only the first key to start a session is admitted to `agent`: run this before a second key starts. This development server takes each caller's word, so anyone who can read its token is admitted";
+/// The role that the ready line's start names where the settings declare none, for an agent to put
+/// its own in the place of.
+const ANY_ROLE: &str = "agent";
+
+/// What the ready line's start of a session does where the settings declare no role: what an agent
+/// changes in it, then when each names its own role, since a role may stand that the space's owner
+/// declared by a `rule`.
+const OWN: &str = "Start a session at this server; put your agent's own role in place of `agent`: where the space's owner has declared no role, each agent names its own";
+
+/// What the ready line says of `munus register --help`, where the settings declare roles and none
+/// whose seats are its keys.
+const SHOWN: &str = "See how a session starts at this server";
 
 /// What the ready line of a server that keeps its token nowhere says of `munus serve --help`: the
 /// move first, with a command that runs, then why.
@@ -70,16 +84,17 @@ impl Ready {
         }
     }
 
-    /// Writes the event's fields into `value`, in their order: its warning in development, and in
-    /// production where A2A's clients call over plain HTTP; the address they call where it serves
+    /// Writes the event's fields into `value`, in their order: its warning in development, as its
+    /// identity has it, and in production where A2A's clients call over plain HTTP; the address they call where it serves
     /// A2A; and its token or its issuers as its identity has.
     pub(super) fn fields(&self, value: &mut Map<String, Value>) {
         let start = &self.start;
         value.insert("mode".to_owned(), json!(start.mode().word()));
-        let warning = match (start.mode(), start.a2a()) {
-            (Mode::Development, _) => Some(WARNING),
-            (Mode::Production, Some(a2a)) if a2a.plain() => Some(PLAIN),
-            (Mode::Production, Some(_) | None) => None,
+        let warning = match (start.mode(), start.identity(), start.a2a()) {
+            (Mode::Development, Identity::Development(_), _) => Some(BELIEVING),
+            (Mode::Development, Identity::Issuers(_), _) => Some(DEVELOPING),
+            (Mode::Production, _, Some(a2a)) if a2a.plain() => Some(PLAIN),
+            (Mode::Production, _, Some(_) | None) => None,
         };
         if let Some(warning) = warning {
             value.insert("warning".to_owned(), json!(warning));
@@ -108,12 +123,15 @@ impl Ready {
     }
 
     /// Returns what the ready line offers next, in development: where it keeps its token in a
-    /// data directory, named whole so that each runs from any folder, the start of a session at
-    /// this server, every value that the start would otherwise take from its shell named; then,
-    /// where no charter declares its roles, the owner's rule that lets every key take a seat of
-    /// `agent`, which a second key's start needs. Where it keeps its token nowhere, the help of
-    /// `serve`, which shows `--data`, with what an agent at the command line can and cannot do.
-    /// Nothing in production, where a session's credential is its issuer's.
+    /// data directory, named whole so that it runs from any folder, the start of a session at
+    /// this server, every value that the start would otherwise take from its shell named, its role
+    /// among them: the first of the roles the settings declare whose seats are its keys, in the order
+    /// of their names; where they declare none, `agent`, for each agent to put its own in its place;
+    /// and where they declare roles and none is keyed, the help of `register`, since a start takes a
+    /// keyed seat.
+    /// Where it keeps its token nowhere, the help of `serve`, which shows `--data`, with what an
+    /// agent at the command line can and cannot do. Nothing in production, where a session's
+    /// credential is its issuer's.
     fn next(&self) -> Vec<Value> {
         let start = &self.start;
         if start.mode() != Mode::Development {
@@ -124,22 +142,20 @@ impl Ready {
         };
         let port = start.address().port().to_string();
         let data = shown(&whole(directory));
-        let at = [
+        let roles = start.charter().roles();
+        let keyed = roles.iter().find(|role| role.scope == "key");
+        let (role, description) = match (keyed, roles.is_empty()) {
+            (Some(role), _) => (role.name.as_str(), STARTED),
+            (None, true) => (ANY_ROLE, OWN),
+            (None, false) => return vec![offer(&line(["register", HELP]), SHOWN)],
+        };
+        let options = [
+            ("role", role),
             ("data", data.as_str()),
             ("port", &port),
             ("space", start.space()),
         ];
-        let mut next = vec![offer(&command(&["register"], &at), STARTED)];
-        if start.charter().is_empty() {
-            let owner = [
-                ("owner", start.owner()),
-                ("eligible", "any"),
-                ("scope", "key"),
-            ];
-            let rule = command(&["rule", "agent"], &[at.as_slice(), &owner].concat());
-            next.push(offer(&rule, OPENED));
-        }
-        next
+        vec![offer(&command(&["register"], &options), description)]
     }
 }
 

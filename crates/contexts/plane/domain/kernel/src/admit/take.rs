@@ -7,7 +7,7 @@
 //! and the checks come in the order that §8.1's table gives a take of a seat, `not_holder`,
 //! `undeclared`, `superseded`, `revoked`, `not_eligible`, `full`: the seat first again, where
 //! what fell due ended the registration by which its taker attended it. A seat of the scope's
-//! built-in role, `owner`, is refused `built_in` as `declare` refuses it (§3.2, §6.1): a first
+//! built-in role, `owner`, is refused `built_in` as `declare` refuses it (§3.2, §6.1): a
 //! register, with nothing on its way, when it would declare the role; a role that stands, in the
 //! place of `undeclared` in that order, once the place is brought up to date. A take of a hold its
 //! taker has renews it, or at an agent's seat starts it again; a take of a seat whose `places` has
@@ -15,6 +15,7 @@
 //! the owner offers, the take reads whether its seat is offered to its principal, and moves
 //! nothing of the offer; [`offer`] decides the `assign` that keeps one.
 
+mod declaring;
 pub mod offer;
 
 use alloc::vec;
@@ -46,15 +47,15 @@ pub(crate) const HOLD: &str = "hold";
 /// The words of a crossing that the model serves to a principal, and to no seat's head.
 const UNSERVED: &str = "a crossing of a registration, served to its principal and no seat";
 
-/// Names every read the take needs once its id is looked up: its role, or every role's name
-/// where it is not declared; the chain at the seat it is made as, with that seat's role; the holds
+/// Names every read the take needs once its id is looked up: its role, or, where it does not stand,
+/// what says whether the take declares it ([`declaring::reads`]); the chain at the seat it is made as, with that seat's role; the holds
 /// its place meets, with what their ends rest on; the holds begun there; whether its principal is
 /// revoked; the revision and the hold's id; and, for an agent's default eligibility, whether the
 /// seat is offered to it.
 pub fn reads(made: &Made, take: &Take, principal: &Principal, round: &mut Round<'_>) {
     let role = round.read::<kind::Role>(take.seat.role.clone());
     if let Some(None) = role {
-        round.read::<kind::Roles>(());
+        declaring::reads(made, principal, round);
     }
     due::chained(made, principal, round);
     if let Some(Some(role)) = role {
@@ -94,22 +95,21 @@ pub fn checks(
         return Ok(refusal);
     }
     let at = *round.need::<kind::Revision>(())?;
-    let first;
+    let registered;
     let mut declares = None;
     let role = if let Some(role) = round.need::<kind::Role>(take.seat.role.clone())? {
         role
     } else {
-        let roles = round.need::<kind::Roles>(())?;
-        if !roles.is_empty() || made.seat.is_some() {
-            return undeclared(made, take, principal, roles, at, now, round);
+        if !declaring::declares(made, principal, round)? {
+            return undeclared(made, take, principal, at, now, round);
         }
-        // Made as no seat in an empty charter, nothing is on its way: it is refused alone.
-        first = match declare::first_register(take.seat.role.clone(), principal.clone()) {
-            Ok(first) => first,
+        // Made as no seat at a role that does not stand, nothing is on its way: it is refused alone.
+        registered = match declare::by_register(take.seat.role.clone(), principal.clone()) {
+            Ok(registered) => registered,
             Err(refusal) => return Ok(refused(refusal.code(), None)),
         };
-        declares = Some(&first);
-        &first
+        declares = Some(&registered);
+        &registered
     };
     if role.matching == Match::Interval {
         return Err(Stop::NotBuilt(NotBuilt(
@@ -122,7 +122,7 @@ pub fn checks(
         Ok(author) => author,
         Err(refusal) => return Ok(own.carried(refusal)),
     };
-    // A first register's role was judged by its name as it was declared; a role that stands is
+    // The role a register declares was judged by its name as it was declared; one that stands is
     // judged here, once what fell due on the taker's own facts is recorded.
     if declares.is_none()
         && let Err(refusal) = declare::declarable(&role.name)
@@ -359,8 +359,8 @@ fn crossings(taken: &Live, place: &Region, occupying: &[&Hold]) -> Result<Vec<Se
 }
 
 /// Returns the verdict of a take that lands: its entry, the hold it begins or moves, what it
-/// serves, and its receipt; and, for the first register in an empty charter, the role it declares
-/// and the pair `[declared, <role>]` its entry states (§1.1, §3.2).
+/// serves, and its receipt; and, for a register that declares its role, that role and the pair
+/// `[declared, <role>]` its entry states (§1.1, §3.2).
 fn landed(
     made: &Made,
     author: Author,
@@ -396,8 +396,8 @@ fn landed(
     )
 }
 
-/// Returns the verdict of a take of a role that is not declared, made where the charter declares
-/// one or as a seat, once what fell due on the chain at the seat it is made as is recorded (step
+/// Returns the verdict of a take of a role that does not stand and that the take does not declare
+/// ([`declaring::declares`]), once what fell due on the chain at the seat it is made as is recorded (step
 /// 4): `not_holder` where that ended its taker's registration, and otherwise `undeclared` with the
 /// nearest names, since the seat comes before any lookup (§8.1, "Which refusal").
 ///
@@ -408,14 +408,16 @@ fn undeclared(
     made: &Made,
     take: &Take,
     principal: &Principal,
-    roles: &[Name],
     at: Bookmark,
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
     let fallen = chained(made, principal, at, now, round)?;
     let refusal = match attending(made, principal, &fallen, round)? {
-        Ok(_) => missed("undeclared", nearest(&take.seat.role, roles)),
+        Ok(_) => {
+            let roles = round.need::<kind::Roles>(())?;
+            missed("undeclared", nearest(&take.seat.role, roles))
+        }
         Err(refusal) => refusal,
     };
     Ok(fallen.carried(refusal))
