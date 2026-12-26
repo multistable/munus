@@ -49,10 +49,8 @@ fn came(answered: Result<Receipt, Failure>) -> Came {
 /// What a landed act comes to.
 const LANDED: Came = None;
 
-/// What an act refused with `reason` comes to.
-fn refused(reason: Reason) -> Came {
-    Some(Open::Known(reason))
-}
+/// What a start at a role that does not stand comes to in a closed space.
+const CLOSED: Came = Some(Open::Known(Reason::Undeclared));
 
 /// What `who`'s start at `<role>/<who>` comes to: a take of the seat in its own name.
 fn start(running: &Running, who: &str, role: &str) -> Came {
@@ -89,7 +87,7 @@ fn a_space_whose_settings_declare_a_role_stays_closed_when_its_owner_changes() {
         came
     });
 
-    assert_eq!(came, [(); 3].map(|()| refused(Reason::Undeclared)));
+    assert_eq!(came, [CLOSED; 3]);
 }
 
 /// A space where an agent's start declared a role is closed from the first start whose settings
@@ -134,10 +132,11 @@ fn an_agent_s_role_that_the_settings_declare_closes_the_space_and_stays_the_agen
     ];
 
     assert_eq!(own, [LANDED, LANDED]);
-    assert_eq!(starts, [refused(Reason::Undeclared), LANDED]);
+    assert_eq!(starts, [CLOSED, LANDED]);
     assert_eq!(
         ruled,
-        [Reason::Chartered, Reason::NoPower, Reason::Chartered].map(refused)
+        [Reason::Chartered, Reason::NoPower, Reason::Chartered]
+            .map(|reason| Some(Open::Known(reason)))
     );
     assert_eq!(after, [LANDED, LANDED]);
 }
@@ -168,8 +167,7 @@ fn with_no_role_in_the_settings_another_owner_s_name_opens_the_space() {
         came
     });
 
-    let closed = refused(Reason::Undeclared);
-    assert_eq!(came, [closed.clone(), closed, LANDED]);
+    assert_eq!(came, [CLOSED, CLOSED, LANDED]);
 }
 
 /// A new owner's `rule` of a role that stands closes nothing, and its `rule` of a role that does
@@ -197,7 +195,7 @@ fn a_new_owner_closes_the_space_by_a_role_that_did_not_stand_alone() {
     let closed = start(&second, "di", "tester");
 
     assert_eq!([alice, again, new], [LANDED, LANDED, LANDED]);
-    assert_eq!((open, closed), (LANDED, refused(Reason::Undeclared)));
+    assert_eq!((open, closed), (LANDED, CLOSED));
 }
 
 /// A principal that declared a role of its own and is later named the space's owner closes the
@@ -219,7 +217,7 @@ fn a_principal_named_owner_closes_the_space_by_the_role_it_declared() {
     let closed = start(&second, "di", "writer");
 
     assert_eq!(own, [LANDED, LANDED]);
-    assert_eq!(closed, refused(Reason::Undeclared));
+    assert_eq!(closed, CLOSED);
 }
 
 /// Of two servers on one store, the one whose settings declare a role refuses a start at a new
@@ -244,5 +242,5 @@ fn a_second_server_without_the_settings_roles_is_open_on_the_same_store() {
     let open = start(&without, "di", "tester");
 
     assert_eq!(own, LANDED);
-    assert_eq!((closed, open), (refused(Reason::Undeclared), LANDED));
+    assert_eq!((closed, open), (CLOSED, LANDED));
 }
