@@ -137,6 +137,10 @@ pub(crate) struct Asking<'a> {
     pub(crate) stood: Stood,
     /// What it tells where its first read finds the store or the anchor put back.
     pub(crate) put_back: PutBackTold,
+    /// The one due row a courier's pass is made over, by its id in the facts' table, where it is
+    /// made over one alone (`react.rs`); none for a pass over everything due, and for every other
+    /// conversation.
+    pub(crate) alone: Option<Id>,
 }
 
 /// The bytes a conversation read of each turn and each signal's last value it answered, or none
@@ -153,6 +157,11 @@ pub(crate) struct Stood {
 }
 
 impl Asking<'_> {
+    /// Whether the conversation meets the due row `id`: each, but where it is over one alone.
+    pub(crate) fn meets(&self, id: &Id) -> bool {
+        self.alone.as_ref().is_none_or(|alone| alone == id)
+    }
+
     /// The count of made ids of the kind `word` in `space` as the machine held it when the
     /// conversation began: the ids made, from which the next is made.
     pub(crate) fn count(&self, space: &Space, word: &Name) -> u64 {
@@ -219,6 +228,31 @@ pub(crate) enum Conversed<'a, O> {
     Stopped(Failed),
 }
 
+impl<S, A> Machine<S, A> {
+    /// The most rounds it gives a decider in one conversation: [`ROUNDS`], or fewer where a test of
+    /// this crate says so.
+    fn most(&self) -> usize {
+        self.rounds.min(ROUNDS)
+    }
+
+    /// The words of a conversation that met the cap of its rounds.
+    fn capped_words(&self) -> String {
+        format!("the decider gave no output in {} rounds", self.most())
+    }
+
+    /// Whether `failed` is a conversation's that met the cap of its rounds.
+    pub(crate) fn capped(&self, failed: &Failed) -> bool {
+        match failed {
+            Failed::Fault(words) => *words == self.capped_words(),
+            Failed::NotBuilt(_)
+            | Failed::Refuses(_)
+            | Failed::PutBack(_)
+            | Failed::Store(_)
+            | Failed::Unsure(_) => false,
+        }
+    }
+}
+
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Converses with the decider `D` over `happened`, as `acting`, for which the seam asserts
     /// `asserted`, at `now`, from an empty table and the anchor as it stands.
@@ -228,7 +262,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// [`Halt::Moved`] where a read finds the head other than the one the first pinned, so that
     /// the caller reads the time again and converses anew; else a [`Failed`] where a call of the
     /// store fails, the kernel's answers do not fit together, a read finds the space restored or
-    /// unanchored, or the decider gives no output in [`ROUNDS`] rounds.
+    /// unanchored, or the decider gives no output in the machine's rounds.
     pub(crate) async fn converse<'a, D: Decider>(
         &self,
         happened: &D::Happened,
@@ -292,6 +326,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             recorded: BTreeMap::new(),
             stood: Stood::default(),
             put_back: self.put_back.clone(),
+            alone: None,
         })
     }
 
@@ -308,7 +343,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<(Vec<Ended<D::Output>>, Box<Answers>), Halt> {
         let mut known = Answers::default();
         let mut ended: Vec<Option<Ended<D::Output>>> = happened.iter().map(|_| None).collect();
-        for _ in 0..ROUNDS {
+        for _ in 0..self.most() {
             let mut asked = Vec::new();
             for (one, end) in happened.iter().zip(ended.iter_mut()) {
                 if end.is_some() {
@@ -357,24 +392,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 }
             }
         }
-        Err(Halt::fault(capped_words()))
-    }
-}
-
-/// The words of a conversation that met the cap of [`ROUNDS`] rounds.
-fn capped_words() -> String {
-    format!("the decider gave no output in {ROUNDS} rounds")
-}
-
-/// Whether `failed` is a conversation's that met the cap of [`ROUNDS`] rounds.
-pub(crate) fn capped(failed: &Failed) -> bool {
-    match failed {
-        Failed::Fault(words) => *words == capped_words(),
-        Failed::NotBuilt(_)
-        | Failed::Refuses(_)
-        | Failed::PutBack(_)
-        | Failed::Store(_)
-        | Failed::Unsure(_) => false,
+        Err(Halt::fault(self.capped_words()))
     }
 }
 

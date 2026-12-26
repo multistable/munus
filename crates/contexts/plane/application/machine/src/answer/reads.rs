@@ -48,7 +48,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Answers the facts due by `at` (§8.2) and, from the same read, the doors whose hands ran out
-    /// by then, whose rows it finds beside them (`spell::door`): a pass reads its due list once.
+    /// by then, whose rows it finds beside them (`spell::door`): a pass reads its due list once. A
+    /// pass over one row alone is answered that row (`Asking::meets`).
     pub(super) async fn due(
         &self,
         asking: &mut Asking<'_>,
@@ -58,7 +59,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let rows = self.rows(asking, By::Due(at)).await?;
         let mut facts = Vec::with_capacity(rows.len());
         let mut doors = Vec::new();
-        for row in &rows {
+        for row in rows.iter().filter(|row| asking.meets(&row.id)) {
             match read_row(&row.written)? {
                 spell::door::Row::Fact(fact) => facts.push(*fact),
                 spell::door::Row::Hands(registration, hands) => doors.push((registration, hands)),
