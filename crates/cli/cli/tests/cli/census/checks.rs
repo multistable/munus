@@ -8,7 +8,7 @@
 use munus_cli::bound::{ECHO, MARK};
 use munus_cli::{Command, Tree};
 use serde_json::{Map, Value, json};
-use wire::{Description, Leaf, Open, Outcome, Output, Reason};
+use wire::{Leaf, Open, Outcome, Output, Reason};
 
 use super::refusals::{answers, next_actions, refusals};
 use super::shell::under_another_key;
@@ -459,24 +459,22 @@ fn size(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     findings
 }
 
-/// The keys: no leaf's path begins with a key of a description, which `describe <key> <name>` reads as a key.
+/// The keys: no leaf's path begins with a key that `describe <key> <name>` reads as one.
 fn keys(tree: &Tree, _: &[Run]) -> Vec<Finding> {
+    let read = tree.command("describe").and_then(|describe| {
+        let options = describe.leaf().parameters.get("properties")?;
+        options.pointer("/key/enum")?.as_array()
+    });
     tree.commands()
         .iter()
         .map(Command::leaf)
         .filter(|leaf| {
-            leaf.path
-                .as_str()
-                .split(' ')
-                .next()
-                .is_some_and(|first| Description::KEYS.contains(&first))
+            let first = leaf.path.as_str().split(' ').next();
+            read.is_none_or(|keys| keys.iter().any(|key| key.as_str() == first))
         })
         .map(|leaf| {
-            found(
-                "keys",
-                leaf.path.as_str(),
-                format!("the path `{}` begins with a key of `describe`", leaf.path),
-            )
+            let what = format!("the path `{}` begins with a key of `describe`", leaf.path);
+            found("keys", leaf.path.as_str(), what)
         })
         .collect()
 }

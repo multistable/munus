@@ -44,6 +44,39 @@ fn written(tree: Result<&Tree, munus_cli::Error>, words: &[&str]) -> (u8, String
     )
 }
 
+/// `--version` is a fault of the program where its host states no version.
+///
+/// Scenario: the outermost writer, `cli::run`, given `--version` on the tree of a world whose host
+/// states no version.
+///
+/// Expected behavior:
+/// - it exits 1 and prints one line, whose command is `describe`, its reason `internal_error` and
+///   its `args` the option;
+/// - its first next action is the literal retry, `munus --version`;
+/// - standard error is asserted whole, one line, which says that the program's host states no
+///   version of it.
+#[test]
+fn a_host_that_states_no_version_is_a_fault_of_the_program() -> Result<(), Failed> {
+    let (status, out, err) = written(Ok(&munus_cli::tree()?), &[munus_cli::VERSION]);
+
+    let line: Value = serde_json::from_str(out.trim_end())?;
+    assert_eq!((status, out.matches('\n').count()), (1, 1));
+    assert_eq!(
+        (&line["command"], &line["error"]["reason"], &line["args"]),
+        (
+            &json!("describe"),
+            &json!("internal_error"),
+            &json!({ "version": true })
+        )
+    );
+    assert_eq!(line["next_actions"][0]["command"], "munus --version");
+    assert_eq!(
+        err,
+        "note: `munus` stopped on a fault of its own: the program's host states no version of it.\n"
+    );
+    Ok(())
+}
+
 /// A fault of the program prints `internal_error` and exits 1.
 ///
 /// Scenario: the outermost writer, `cli::run`, given two lines: `faulty qqq`, on the program's

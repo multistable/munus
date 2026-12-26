@@ -81,7 +81,7 @@ fn answered(tree: &Tree, words: &[&str]) -> (String, Vec<String>) {
 /// `ending`, which an output holds, and the skill `a-skill`.
 ///
 /// Expected behavior:
-/// - the kinds' keys, in order, are `Description::KEYS`;
+/// - the kinds' keys, in order, then `version`, which names no kind, are `Description::KEYS`;
 /// - each description, written as JSON, is an object whose one key is its kind's key.
 #[test]
 fn each_key_is_the_one_its_description_carries_on_the_wire() {
@@ -108,8 +108,10 @@ fn each_key_is_the_one_its_description_carries_on_the_wire() {
         ),
         (Kind::Skill, Description::Skill(skill("a-skill"))),
     ];
-    let keys: Vec<&str> = described.iter().map(|(kind, _)| kind.key()).collect();
+    let kinds = described.iter().map(|(kind, _)| kind.key());
+    let keys: Vec<&str> = kinds.chain([Description::VERSION]).collect();
     assert_eq!(keys, Description::KEYS);
+    assert_eq!(Kind::named(Description::VERSION), None);
     for (kind, description) in described {
         let value = serde_json::to_value(description).unwrap();
         assert_eq!(

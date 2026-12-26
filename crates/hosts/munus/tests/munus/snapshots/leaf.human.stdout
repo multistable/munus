@@ -6,7 +6,7 @@ result:
   leaf:
     path: describe
     description: Describes a command of the tree, a reason, a code, a word of the specification, an event of the log, a server's setting, a name an output holds or a skill.
-    template: munus describe [<key>] [<name>]
+    template: munus describe [<key>] [<name>] [--version]
     parameters:
       type: object
       properties:
@@ -27,6 +27,9 @@ result:
           type: string
           minLength: 1
           maxLength: 128
+        version:
+          description: Gives the program's own version, with no key and no name.
+          type: boolean
       additionalProperties: false
     result:
       description: What `describe` returns: one object whose one key names what it describes.
@@ -105,6 +108,16 @@ result:
               required:
                 - skill
               additionalProperties: false
+            -
+              type: object
+              properties:
+                version:
+                  description: The program's own version, as its build states it.
+                  type: string
+                  minLength: 1
+              required:
+                - version
+              additionalProperties: false
         -
           type: object
           minProperties: 1
@@ -122,6 +135,7 @@ result:
                 - setting
                 - output
                 - skill
+                - version
       title: Description
       $schema: https://json-schema.org/draft/2020-12/schema
       $defs:
@@ -4021,6 +4035,7 @@ result:
       - munus describe event act.refused
       - munus describe setting store.data
       - munus describe output fix
+      - munus describe --version
     effect: read
     errors:
       -
@@ -4073,4 +4088,6 @@ next:
   munus describe setting store.data
     Run an example of `describe`
   munus describe output fix
+    Run an example of `describe`
+  munus describe --version
     Run an example of `describe`

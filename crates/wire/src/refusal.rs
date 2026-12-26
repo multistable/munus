@@ -323,7 +323,7 @@ impl Refusal {
     /// ```
     /// use munus_wire::{Natural, Refusal, Text};
     ///
-    /// let usage = Text::new("munus describe [<key>] [<name>]")?;
+    /// let usage = Text::new("munus describe [<key>] [<name>] [--version]")?;
     /// let refusal = Refusal::invalid_usage_past_characters(&usage, &Natural::from(128));
     /// assert_eq!(refusal.details()["characters"], "128");
     /// # Ok::<(), munus_wire::Error>(())

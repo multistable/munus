@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus describe", "description.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)"]
+text = "`munus --version` prints the program's own version, as `munus describe --version` does: one line of JSON whose result is `{\"version\":\"<version>\"}`, and exit 0, where the option was refused. `description.v1` gains the key `version`, which a reader of an older version keeps as one it does not know. `munus describe version` and `munus describe output version` list one more place, `describe`'s own, first. `munus-wire` gains `Description::Version` and `Description::VERSION`."

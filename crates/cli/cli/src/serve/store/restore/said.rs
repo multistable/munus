@@ -95,7 +95,7 @@ impl Said<'_> {
                 )?,
             ));
         }
-        next.push(crate::line::help(PATH)?);
+        next.push(crate::shell::help(PATH)?);
         let result = json!({ "restore": restore });
         Ok((Outcome::Result { args, result }, next))
     }

@@ -253,5 +253,10 @@
     "example": "{\"skill\":{\"name\":\"operating-munus\",\"description\":\"Operate munus.\"}}",
     "because": "A skill's entry gives no text, and its text is its file, which it always holds.",
     "rust": "missing field `text`"
+  },
+  {
+    "example": "{\"version\":{\"version\":\"0.1.0\"}}",
+    "because": "The program's version is a text, and an object that holds one is not.",
+    "rust": "expected a text, not an object"
   }
 ]

@@ -8,7 +8,16 @@
 //! of its words that holds anything but letters, digits and `_-./:,+@%` is
 //! put in single quotes, which `sh`, `bash` and `zsh` all read as they are.
 //! An option whose value is a caller's is written by [`option`], so that a value
-//! that begins with `-` is not read as an option of its own.
+//! that begins with `-` is not read as an option of its own. The next action that shows a leaf's help
+//! is made here, by [`help`], since the reader of a line and `describe`, which it calls, both offer
+//! it.
+
+use wire::{NextAction, Text};
+
+use crate::Error;
+
+/// The flag that asks for a leaf's description in place of running it.
+pub const HELP: &str = "--help";
 
 /// The program's name, the first word of every literal command.
 pub(crate) const PROGRAM: &str = "munus";
@@ -47,6 +56,16 @@ pub(crate) fn option(name: &str, value: &str) -> Vec<String> {
     } else {
         vec![format!("--{name}"), value.to_owned()]
     }
+}
+
+/// Returns the next action that shows the form and the options of the leaf at `path`.
+pub(crate) fn help(path: &str) -> Result<NextAction, Error> {
+    Ok(NextAction::new(
+        Text::new(&line(path.split(' ').chain([HELP])))?,
+        Text::new(&format!(
+            "Show the form and the options that `{path}` takes"
+        ))?,
+    ))
 }
 
 #[cfg(test)]
