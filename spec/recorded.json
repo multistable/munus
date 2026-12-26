@@ -5814,6 +5814,90 @@
   "reason": "runs with the switch `restore_advances_G` off"
  },
  {
+  "test": "tests/test_roles_of_their_own.py::test_a_principal_that_has_declared_a_role_declares_no_second_by_register[register]",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_principal_that_has_declared_a_role_declares_no_second_by_register_register_": 5
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_a_principal_that_has_declared_a_role_declares_no_second_by_register[rule]",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_principal_that_has_declared_a_role_declares_no_second_by_register_rule_": 6
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_a_role_that_a_principal_declared_admits_another_once_it_is_amended_to[ana]",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_role_that_a_principal_declared_admits_another_once_it_is_amended_to_ana_": 5
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_a_role_that_a_principal_declared_admits_another_once_it_is_amended_to[owner]",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_role_that_a_principal_declared_admits_another_once_it_is_amended_to_owner_": 5
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_a_role_that_a_principal_declared_and_the_owner_amended_is_not_the_charter_s",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_role_that_a_principal_declared_and_the_owner_amended_is_not_the_charter_s": 4
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_a_role_that_a_principal_s_register_declared_admits_whom_an_offer_names",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_role_that_a_principal_s_register_declared_admits_whom_an_offer_names": 6
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_a_role_that_a_principal_s_register_declared_refuses_another_principal",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_role_that_a_principal_s_register_declared_refuses_another_principal": 4
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_a_take_made_as_a_seat_declares_no_role[ana-undeclared]",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_take_made_as_a_seat_declares_no_role_ana-undeclared_": 3
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_a_take_made_as_a_seat_declares_no_role[cy-not_holder]",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_a_take_made_as_a_seat_declares_no_role_cy-not_holder_": 3
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_an_owner_s_rule_that_is_a_limit_alone_makes_no_role_the_charter_s",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_an_owner_s_rule_that_is_a_limit_alone_makes_no_role_the_charter_s": 3
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_each_principal_s_register_declares_a_role_of_its_own_and_they_exchange_a_message",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_each_principal_s_register_declares_a_role_of_its_own_and_they_exchange_a_message": 5
+  }
+ },
+ {
+  "test": "tests/test_roles_of_their_own.py::test_the_owner_s_own_register_makes_its_role_the_charter_s",
+  "status": "recorded",
+  "vectors": {
+   "test_roles_of_their_own__test_the_owner_s_own_register_makes_its_role_the_charter_s": 4
+  }
+ },
+ {
   "test": "tests/test_rules_held_by_one_test_each.py::test_a_cancel_of_the_root_ends_every_copy_under_detach_too",
   "status": "recorded",
   "vectors": {
