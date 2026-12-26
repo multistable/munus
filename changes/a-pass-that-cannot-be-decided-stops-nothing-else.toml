@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "munus-kernel", "munus-machine"]
+text = "A pass of the courier that cannot be decided within its rounds no longer stops every bell, retry and deadline of its space: the rounds of a pass no longer grow with the doors, the keys or the tasks that are due, and one that still cannot be decided is made over one due thing at a time, so that only what cannot be decided even alone waits, and a line `courier.failed` says so. Since 0.1.0-alpha.3 a few doors were enough to stop a space, in ordinary use: a server stopped with bells out at several doors and started later; tasks taken at several doors, or at several keys of one door, and not fetched for a day; several doors that leave a bell unanswered together. The log then said `courier.failed` with \"gave no output in 16 rounds\", and `munus doctor` said \"The courier is <n> s behind\", while `/readyz` answered 200. A space that an earlier version stopped so goes on by itself once this version is started on its store: nothing is restored and nothing is done by hand."

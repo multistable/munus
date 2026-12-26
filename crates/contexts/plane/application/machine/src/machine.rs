@@ -17,6 +17,7 @@ use wire::{ActName, Content, Digest, Reason};
 
 mod block;
 pub(crate) mod follower;
+mod left;
 mod refuses;
 mod space;
 mod told;
@@ -30,6 +31,7 @@ pub(crate) use told::PutBackTold;
 mod tests;
 
 pub(crate) use follower::Follower;
+pub(crate) use left::{Left, Tried};
 
 /// The machine: it admits an act through a store ([`Machine::admit`]) and reads as a reader
 /// ([`Machine::read`]), and decides nothing of its own. It holds no clock: its time is the
@@ -63,9 +65,12 @@ pub struct Machine<S, A> {
     pub(crate) follower: Follower,
     /// What rings its doors, where it was given one: a door's URL is held to what it admits.
     pub(crate) door: Ringer,
-    /// The head at which its courier's pass met the cap of a conversation's rounds, where it did:
-    /// the pass is not made again until the head moves.
-    pub(crate) stalled: std::sync::Mutex<Option<Bookmark>>,
+    /// What its courier's last pass that met the cap of a conversation's rounds left for the next
+    /// (`react.rs`).
+    pub(crate) left: std::sync::Mutex<Left>,
+    /// The most rounds it gives a decider in one conversation: [`ROUNDS`], which only a test of
+    /// this crate lowers.
+    pub(crate) rounds: usize,
     /// The roles its host's settings declare, its charter, each of whose `rule` it refuses
     /// `chartered`, but its host's own ([`Machine::chartering`]).
     pub(crate) charter: Vec<Name>,
@@ -78,6 +83,10 @@ pub struct Machine<S, A> {
     /// ([`Machine::telling_put_back`]).
     pub(crate) put_back: PutBackTold,
 }
+
+/// The most rounds a decider is given in one conversation, as a machine is made
+/// (`Machine::rounds`).
+pub(crate) const ROUNDS: usize = 16;
 
 /// How the id of a `rule` that a host's charter makes begins: the wire reads no act whose id
 /// begins so, so the host's settings alone make one.
@@ -96,7 +105,8 @@ impl<S, A> Machine<S, A> {
             setting,
             nudger: Nudger(None),
             follower: Follower::new(),
-            stalled: std::sync::Mutex::new(None),
+            left: std::sync::Mutex::new(Left::NOTHING),
+            rounds: ROUNDS,
             door: Ringer(None),
             charter: Vec::new(),
             limits: Vec::new(),
@@ -282,7 +292,8 @@ pub enum Admission {
 /// What the machine answers a courier's pass it took to its end (§8.2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pass {
-    /// Nothing had fallen due: nothing was written.
+    /// Nothing had fallen due, or nothing but what the last pass passed over and said, the head
+    /// and what is due standing since: nothing was written.
     Quiet,
     /// What had fallen due was held, each fact at a reaction the kernel has not built: nothing was
     /// written, and each stays due for the next pass.

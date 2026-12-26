@@ -98,7 +98,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             return Ok(());
         }
         let mut doors = Vec::new();
-        for row in self.rows(asking, By::Due(at)).await? {
+        let rows = self.rows(asking, By::Due(at)).await?;
+        for row in rows.iter().filter(|row| asking.meets(&row.id)) {
             if let Row::Hands(registration, hands) = row_of(&row.written)? {
                 doors.push((registration, hands));
             }

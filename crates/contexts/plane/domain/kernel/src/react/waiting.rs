@@ -13,7 +13,9 @@
 //! queued task: oldest first, by the place of the entry that made each, as step 10 hands what is
 //! due; never at a key that has a hand outstanding, nor past the hands a door has at once, nor
 //! where it said `gone` at the key, nor before the key's next attempt is due (rules 2, 4 and 9);
-//! at most [`HANDS`] of them, the rest left for the next pass. It reads only the tasks it may hand.
+//! nor a task whose deadline has come, which step 4 ends first, in a pass of its own where this one
+//! was not given it (`apart`); at most [`HANDS`] of them, the rest left for the next pass. It reads
+//! only the tasks it may hand.
 //! A queued task that has since left its key is dropped, however many have, in a fixed number of
 //! rounds, the next still there handed, and its key keyed again; and a door that no longer hands
 //! keeps no queue. A task several live doors serve, a pool's, and one at a door that pushes, are
@@ -34,6 +36,7 @@ use crate::shape::machine::Reaction;
 use crate::shape::parties::Principal;
 use crate::shape::seats::{Door, Hold, Holder};
 use crate::shape::task::Task;
+use crate::time::deadline;
 
 /// What step 10 reads of a door's queue: first as many of its tasks as the door has room for;
 /// then, where one of those has left its key, every task left in the queue, so that the courier
@@ -81,6 +84,7 @@ pub fn queued(
     round: &mut Round<'_>,
 ) -> Result<Rung, Stop> {
     let mut met = Vec::new();
+    let mut asks = false;
     for (found, _) in placed {
         let found = rung.task(task::id(found)).unwrap_or(found).clone();
         if task::position(&found) != task::Position::Waiting {
@@ -91,9 +95,13 @@ pub fn queued(
             Ok(Some((door, _))) => rung.touch_key(&door.registration, &seat),
             Ok(None) => {}
             Err(Stop::NotBuilt(NotBuilt(words))) => rung.hold(task::id(&found), words),
+            Err(Stop::Ask) => asks = true,
             Err(stop) => return Err(stop),
         }
         met.push(found);
+    }
+    if asks {
+        return Err(Stop::Ask);
     }
     let mut rung = rekeyed(rung, &met, round)?;
     let now = rung.now();
@@ -107,7 +115,8 @@ pub fn queued(
 
 /// Returns `rung` with the keys touched at each door keyed again (`queue::requeue`), the tasks
 /// the pass moved as it left them, and each of `met`, the tasks it met that it did not move, as
-/// they are.
+/// they are. What each door rests on is asked beside what the others do, so that the rounds do not
+/// grow with the doors: nothing is returned until all of it is known.
 ///
 /// # Errors
 ///
@@ -117,6 +126,7 @@ fn rekeyed(mut rung: Rung, met: &[Task], round: &mut Round<'_>) -> Result<Rung, 
     for registration in rung.touched() {
         rung.read_hands(&registration, round);
     }
+    let mut asks = false;
     for registration in rung.touched() {
         let keys = rung.take_keys(&registration);
         if keys.is_empty() {
@@ -130,11 +140,21 @@ fn rekeyed(mut rung: Rung, met: &[Task], round: &mut Round<'_>) -> Result<Rung, 
             }
         }
         let ended = rung.ended();
-        let requeued = requeue(&registration, (hands, &ended), &keys, &stepped, now, round)?;
+        let requeued = match requeue(&registration, (hands, &ended), &keys, &stepped, now, round) {
+            Ok(requeued) => requeued,
+            Err(Stop::Ask) => {
+                asks = true;
+                continue;
+            }
+            Err(stop) => return Err(stop),
+        };
         rung.put(&registration, requeued.hands);
         for found in requeued.moved {
             rung.moved(found);
         }
+    }
+    if asks {
+        return Err(Stop::Ask);
     }
     Ok(rung)
 }
@@ -226,8 +246,10 @@ impl Drain {
             };
             let last = rung.last(&registration, &queued.key, round)?;
             let standing = door::standing(&hands, &queued.key, last.as_ref(), rung.now());
-            let ready = (found.as_ref()).is_some_and(|found| waits_at(found, &queued.key))
-                && standing == Standing::Ready;
+            let ready = standing == Standing::Ready
+                && (found.as_ref()).is_some_and(|found| {
+                    waits_at(found, &queued.key) && deadline::come(found, rung.now()).is_none()
+                });
             match (found, ready) {
                 (Some(found), true) => {
                     hands.queue.retain(|was| was.task != queued.task);

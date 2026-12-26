@@ -36,6 +36,7 @@
 //! line not built; a task several doors serve, and one at a door that pushes; and a hand whose wait
 //! ran out at a door whose registration covers no seat with a head.
 
+pub mod apart;
 mod closed;
 mod doors;
 mod expired;
