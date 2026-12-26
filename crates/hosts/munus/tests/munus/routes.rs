@@ -8,7 +8,8 @@
 //! too; what the store or the anchor failed is answered by its own status; an act other writers
 //! overtake at every decision is answered 503 and lands once when the client sends it again, and
 //! many senders at once land every act once (`contended`); callers that never read their answers
-//! silence no one (`unread`); and waits and the held
+//! silence no one (`unread`); a body that holds a field the server does not know is refused before
+//! the machine is asked (`known`); and waits and the held
 //! clock over the machine with its follower and the courier's loop running, as a host runs them. Only a host may import the client, the
 //! server and the machine together, as the in-process driver of the journeys does.
 
@@ -16,6 +17,7 @@ mod contended;
 mod drained;
 mod failed;
 mod held;
+mod known;
 mod live;
 mod raced;
 mod refused;

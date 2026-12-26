@@ -297,7 +297,7 @@
       "code": "invalid_input",
       "answers": "caller",
       "message": "The call is not in the form that its route takes.",
-      "causes": "The body is not JSON, or not the route's shape: a field missing or of another type, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range.",
+      "causes": "The body is not JSON, or not the route's shape: a field missing, of another type or not known, or an `as` that is neither a seat nor `owner`; the header `munus-principal` is missing or not text; or a parameter lies outside its range.",
       "fix": "Correct the call where `said` points, then send it again.",
       "details": {
         "said": "What the server's reader said of the call."
