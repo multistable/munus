@@ -23,7 +23,7 @@ use serde_json::Value;
 use wire::{MadeAs, Open, Position, Read, Reason, Receipt, Seen, Signal, Text, Thing};
 
 use super::drain::eventually;
-use super::running::{RULE, Running, WITHIN, act, dev, registration};
+use super::running::{RULE, Running, START, WITHIN, act, dev, registration};
 
 mod given_back;
 mod joined;
@@ -87,11 +87,12 @@ impl Door {
         format!("http://{}/bell", self.address)
     }
 
-    /// Returns the task of each bell rung so far, once `count` have been, waiting at most
-    /// [`WITHIN`] for each; those rung by then where fewer have been.
+    /// Returns the task of each bell rung so far, once `count` have been: what must be rung, so
+    /// that each ends the wait as it comes, and a server that rings fewer is waited on for
+    /// [`START`]; those rung by then where fewer have been.
     pub(crate) fn rung(&mut self, count: usize) -> Vec<String> {
         while self.rung.len() < count {
-            let Some(bell) = self.next() else {
+            let Ok(bell) = self.bells.recv_timeout(START) else {
                 break;
             };
             self.rung
