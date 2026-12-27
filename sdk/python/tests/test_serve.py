@@ -1193,7 +1193,7 @@ def test_a_folder_that_a_stop_cannot_remove_is_said(munus: Path, made: Path, mon
     assert not answers(served.api)
 
 
-def test_a_launcher_ends_with_the_munus_it_runs(munus: Path, tmp_path: Path) -> None:
+def test_a_launcher_ends_with_the_munus_it_runs(munus: Path, script: Callable[..., str]) -> None:
     """A launcher that runs munus beside it, and passes no signal on, ends with that munus.
 
     Scenario: `program` names a script that runs munus and waits for it, as npm's launcher does.
@@ -1202,9 +1202,8 @@ def test_a_launcher_ends_with_the_munus_it_runs(munus: Path, tmp_path: Path) -> 
     - the server answers;
     - after the stop, nothing answers.
     """
-    program = tmp_path / "munus"
-    program.write_text(f'#!/bin/sh\n"{munus}" "$@"\nexit $?\n')
-    program.chmod(0o755)
+    runs_munus = f'"{munus}" "$@"\nexit $?'
+    program = script(runs_munus, runs_munus)
 
     served = serve(program)
     running = answers(served.api)
@@ -1214,7 +1213,7 @@ def test_a_launcher_ends_with_the_munus_it_runs(munus: Path, tmp_path: Path) -> 
     assert not answers(served.api)
 
 
-def test_a_log_that_the_test_never_reads_does_not_hold_the_stop(munus: Path, tmp_path: Path) -> None:
+def test_a_log_that_the_test_never_reads_does_not_hold_the_stop(munus: Path, script: Callable[..., str]) -> None:
     """A server whose log fills more than a pipe holds stops as one whose log is read: with 0.
 
     Scenario: `program` names a script that runs munus and keeps the code it ended with; the owner
@@ -1223,9 +1222,7 @@ def test_a_log_that_the_test_never_reads_does_not_hold_the_stop(munus: Path, tmp
     Expected behavior:
     - munus ended with 0, which it does only where its last lines were written.
     """
-    program = tmp_path / "munus"
-    program.write_text(f'#!/bin/sh\ntrap : TERM\n"{munus}" "$@"\ncode=$?\n[ "$1" = serve ] && echo $code > "$0.code"\nexit $code\n')
-    program.chmod(0o755)
+    program = script(f'"{munus}" "$@"', f'trap : TERM\n"{munus}" "$@"\ncode=$?\necho $code > "$0.code"\nexit $code')
 
     with serve(program) as served:
         owner = served.client("owner")
