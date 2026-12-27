@@ -141,7 +141,7 @@ class Served:
         limits: dict[str, str] | None = None,
     ) -> None:
         given = {"roles": roles, "limits": limits}
-        settings = {SETTINGS[name]: json.dumps(value) for name, value in given.items() if value is not None}
+        settings = {SETTINGS[name]: json.dumps(value, allow_nan=False) for name, value in given.items() if value is not None}
         self._path, named = _checked(program)
         self._held = held
         self._starter = os.getpid()

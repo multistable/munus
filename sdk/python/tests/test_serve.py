@@ -1357,16 +1357,30 @@ def test_a_refused_setting_says_what_its_stop_could_not_do(script: Callable[...,
     assert unremoved.endswith(f"Not a directory: '{left}'")
 
 
-def test_what_is_no_json_is_refused_before_anything_starts(munus: Path, made: Path, begun: list[int]) -> None:
-    """A role that JSON has no form for raises Python's own error, and starts no server.
+@pytest.mark.parametrize(
+    ("value", "raised", "words"),
+    [
+        ({"ana"}, TypeError, "set is not JSON serializable"),
+        (float("nan"), ValueError, "not JSON compliant"),
+        (float("inf"), ValueError, "not JSON compliant"),
+    ],
+    ids=["a set", "nan", "inf"],
+)
+def test_what_is_no_json_is_refused_before_anything_starts(
+    munus: Path, made: Path, begun: list[int], value: Any, raised: type[Exception], words: str
+) -> None:
+    """A role or a limit that JSON has no form for raises Python's own error, and starts no server.
 
-    Scenario: a role whose `eligible` is a set.
+    Scenario: a role whose `eligible` is a set, not a number, or endless; and a limit that is each.
 
     Expected behavior:
-    - `serve` raises `TypeError`; no process is begun, and no folder is made.
+    - `serve` raises `TypeError` for the set and `ValueError` for the two numbers, given as a role's
+      and as a limit's; no process is begun, and no folder is made.
     """
-    with pytest.raises(TypeError, match="set is not JSON serializable"):
-        serve(munus, roles=[{**ROLES[0], "eligible": {"ana"}}])
+    with pytest.raises(raised, match=words):
+        serve(munus, roles=[{**ROLES[0], "eligible": value}])
+    with pytest.raises(raised, match=words):
+        serve(munus, limits={"burst": value})
 
     assert begun == []
     assert list(made.iterdir()) == []
