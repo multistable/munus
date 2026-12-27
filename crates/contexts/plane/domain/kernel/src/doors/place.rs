@@ -4,6 +4,7 @@
 //! that asks records itself, as a message about a task whose deadline has passed opens another at
 //! the key where it ends that one ([`within`]).
 
+use crate::acts::{is_recorded_under, keyed};
 use crate::saying::task;
 use crate::shape::ask::{Fault, Round, Stop, kind};
 use crate::shape::ledger::{Bookmark, Entry, Id};
@@ -24,7 +25,8 @@ pub(crate) fn made(found: &Task, round: &mut Round<'_>) -> Result<(Bookmark, usi
 }
 
 /// Returns where `found` was made, as [`made`], by one of `own`, the entries of the step that asks,
-/// where the step opens it.
+/// where the step opens it: the one recorded under its source's act, by its author and its id, for
+/// another author's entry may have the same id (§9, clause 3).
 ///
 /// # Errors
 ///
@@ -34,9 +36,11 @@ pub(crate) fn within(
     found: &Task,
     round: &mut Round<'_>,
 ) -> Result<(Bookmark, usize), Stop> {
-    let act = &task::envelope(found).source.act;
-    let opened = (own.iter().filter(|entry| entry.id == *act))
-        .find_map(|entry| place(entry, task::id(found)));
+    let source = &task::envelope(found).source;
+    let opened = keyed(&source.author, &source.act).and_then(|key| {
+        (own.iter().filter(|entry| is_recorded_under(entry, &key)))
+            .find_map(|entry| place(entry, task::id(found)))
+    });
     match opened {
         Some(place) => Ok(place),
         None => made(found, round),
