@@ -219,15 +219,15 @@ pub(crate) struct Requeued {
 
 /// Returns the door of `registration`, whose hands are `hands`, with each of `keys` keyed again at
 /// `now`, the tasks waiting there as `stepped`, the tasks the step moved, leave them, and `ended`
-/// the hands the step ended, the last at each key: the task first at a key, by the order of its
-/// head, is in the door's queue where the key's next attempt is due and no hand there is
-/// outstanding, and holds no due time; holds the attempt's time where it is still to come; and
-/// holds none where a hand there is outstanding or the door said `gone`. Each behind it holds none,
-/// and no other task of the key stays in the queue. Nothing moves where the door is not open or its
-/// registration not live: what waits there falls due otherwise (`released`). Each key's reads are
-/// asked together, so that the rounds do not grow with the keys: what waits within each seat and
-/// the last hand at each key, then each crowded key's head, then the entries that made each task
-/// that joins the queue.
+/// the hands the step ended, at this door or another, the last at each key: the task first at a
+/// key, by the order of its head, is in the door's queue where the key's next attempt is due and no
+/// hand there is outstanding, and holds no due time; holds the attempt's time where it is still to
+/// come; and holds none where a hand there is outstanding or the door said `gone`. Each behind it
+/// holds none, and no other task of the key stays in the queue. Nothing moves where the door is not
+/// open or its registration not live: what waits there falls due otherwise (`released`). Each key's
+/// reads are asked together, so that the rounds do not grow with the keys: what waits within each
+/// seat and the last hand at each key, then each crowded key's head, then the entries that made
+/// each task that joins the queue.
 ///
 /// # Errors
 ///
@@ -241,7 +241,7 @@ pub(crate) fn requeue(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Requeued, Stop> {
-    let last_of = |key: &Seat| ended.iter().rev().find(|last| last.key == *key);
+    let last_of = |key: &Seat| door::last_ended(ended, registration, key);
     if !handing(registration, round)? {
         return Ok(Requeued {
             hands,

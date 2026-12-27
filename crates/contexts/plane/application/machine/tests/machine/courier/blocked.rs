@@ -20,6 +20,7 @@ use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
 use munus_machine::{Admission, Pass};
 
+use self::back::{bells, released};
 use super::doors::{at, declared, keyed, register, registered};
 use crate::space::{
     World, agent, answered, declare as exact, lines, name, principal, register as taken, send,
@@ -218,4 +219,39 @@ fn a_released_door_leaves_nothing_due_at_a_time_already_past() {
         "{released:?}"
     );
     assert_eq!(calls, [0, 0, 1, 0, 0, 0]);
+}
+
+/// A task is rung at once at the door of a new registration, though a bell for it at the door of the
+/// registration before is still to be recorded unanswered: that door's unanswered bell says nothing
+/// of when this one's next is made.
+///
+/// Scenario: the runtime's door is rung at 0 for ana's task and does not answer; the runtime ends
+/// its registration at 5 and registers again at the same seat; the first bell's wait runs out at 30.
+/// Its new door opens at 31, before the courier has passed, or at 61. The courier passes then, once
+/// the new door's bell has run out too, and at a minute after that.
+///
+/// Expected behavior:
+/// - the task is rung at the new door as it opens, as attempt 1, and a minute after its wait ran
+///   out, as attempt 2, and not between.
+#[test]
+fn an_unanswered_bell_of_an_ended_registration_holds_nothing_back_at_the_next_one_s_door() {
+    let came = [31, 61].map(|open| {
+        let (mut world, before) = registered_world(&format!("next-one-{open}"));
+        opened(&world, "runtime", &before);
+        let task = sent(&mut world, keyed(0), "work");
+        assert_eq!(rung_at(&world, 0), [task]);
+        world.at(5);
+        released(&mut world, before);
+        let next = registered(world.act("runtime", None, register("run")));
+        world.at(open);
+        opened(&world, "runtime", &next);
+        [open, open + 31, open + 89, open + 90].map(|now| {
+            (bells(&world, now).into_iter())
+                .map(|bell| (bell.door.registration == next, bell.attempt))
+                .collect::<Vec<_>>()
+        })
+    });
+
+    let rung = [vec![(true, 1)], vec![], vec![], vec![(true, 2)]];
+    assert_eq!(came, [rung.clone(), rung]);
 }

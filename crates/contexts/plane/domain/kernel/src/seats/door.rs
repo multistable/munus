@@ -254,6 +254,15 @@ pub fn reopened(mut hands: Hands, door: &Door) -> Hands {
     hands
 }
 
+/// Returns the last of `ended`, hands in the order they ended, that ended at the key `key` of
+/// `registration`'s door; none where none did. A hand ended at another registration's door says
+/// nothing of this one's key, whatever the seat: each door keeps its own attempts and its own
+/// `gone` (§8.4, rules 2 and 9).
+#[must_use]
+pub fn last_ended<'a>(ended: &'a [Ended], registration: &Id, key: &Seat) -> Option<&'a Ended> {
+    (ended.iter().rev()).find(|last| last.door.registration == *registration && last.key == *key)
+}
+
 /// Where a key of a door stands for its next hand (§8.4, rules 2, 4 and 9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Standing {
