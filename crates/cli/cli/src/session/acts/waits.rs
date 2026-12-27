@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a send offers next, by what its receipt names: the wait on its one task, the read now of
 //! its message where it stated a list (§4.7), or, for a plan, the read of the gated act it waits as
-//! (§5). An apply offers what a send to a list does. The read now of a message and the read of a
-//! gated act are made here alone, for a send, an apply, `again` of either and the read of a task
-//! its reader sent, so that their words cannot drift.
+//! (§5); and the read of the session's own seat, where nobody holds an address it is to. An apply
+//! offers what a send to a list does. The read now of a message and the read of a gated act are
+//! made here alone, for a send, an apply, `again` of either and the read of a task its reader sent,
+//! so that their words cannot drift.
 
 use serde_json::Value;
 use wire::{FactKind, NextAction, Open, Text};
 
+use super::super::file::AsSeat;
 use super::listed;
 use crate::bound::ARGUMENT;
 use crate::{Error, shell};
@@ -18,11 +20,27 @@ use crate::{Error, shell};
 /// message and the send stated a list (`stated`), the root of the list's copies, the read now of
 /// what became of each address ([`read_now`]), as long a line for a thousand addresses as for two.
 /// A message that joined a task is the root of nothing, and is offered nothing; nor is the act's
-/// own `id`, which no wait takes.
+/// own `id`, which no wait takes. After any of these, where the receipt names an address nobody
+/// holds and the send was made as the session's own seat (`made`), the read of that seat, which lists
+/// what it sent that is still open.
 pub(in crate::session) fn waits(
     receipt: &wire::Receipt,
     stated: listed::Stated,
+    made: AsSeat,
 ) -> Result<Vec<NextAction>, Error> {
+    let mut next = opened(receipt, stated)?;
+    if made == AsSeat::Own && !receipt.unheld.is_empty() {
+        let line = shell::line(["read", "seat"]);
+        next.push(NextAction::new(Text::new(&line)?, Text::new(UNHELD)?));
+    }
+    Ok(next)
+}
+
+/// Why a send whose receipt names an address nobody holds offers the read of the session's seat.
+const UNHELD: &str = "Nobody holds an address in `unheld`: read what you sent that is still open, and where each task stands";
+
+/// Returns what [`waits`] offers by what the receipt says the send opened.
+fn opened(receipt: &wire::Receipt, stated: listed::Stated) -> Result<Vec<NextAction>, Error> {
     let named = |kind| -> Vec<&str> {
         (receipt.opened.iter())
             .filter(|opened| opened.kind == Open::Known(kind))
@@ -46,20 +64,21 @@ pub(in crate::session) fn waits(
     }
 }
 
-/// Returns what `again` of the act kept as `says` offers once it is answered `receipt`: what the
-/// send or the apply offered ([`waits`]), where the act is one; nothing for any other act, whose
-/// leaf offers what it came too late to.
+/// Returns what `again` of the act kept as `says`, made as the seat `made` says, offers once
+/// it is answered `receipt`: what the send or the apply offered ([`waits`]), where the act is one;
+/// nothing for any other act, whose leaf offers what it came too late to.
 pub(in crate::session) fn again(
     receipt: &wire::Receipt,
     says: &str,
+    made: AsSeat,
 ) -> Result<Vec<NextAction>, Error> {
     let says: Value = serde_json::from_str(says).unwrap_or_default();
     match (
         says.get("leaf").and_then(Value::as_str),
         says.get("args").and_then(Value::as_object),
     ) {
-        (Some("send"), Some(args)) => waits(receipt, listed::Stated::of(args)),
-        (Some("apply"), Some(_)) => waits(receipt, listed::Stated::List),
+        (Some("send"), Some(args)) => waits(receipt, listed::Stated::of(args), made),
+        (Some("apply"), Some(_)) => waits(receipt, listed::Stated::List, made),
         _ => Ok(Vec::new()),
     }
 }

@@ -13,7 +13,8 @@
 use serde_json::{Map, Value, json};
 use wire::{Digest, Leaf, NextAction, Plan, Reason, Refusal, Text};
 
-use super::super::act::acted;
+use super::super::act::acted_as;
+use super::super::file::AsSeat;
 use super::super::made::{APPLY, apply};
 use super::super::{Stopped, receipted_then};
 use super::{Declared, listed, waits};
@@ -82,17 +83,20 @@ fn digest_of(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refu
 
 /// Runs `apply`, and answers it as [`answered`] says.
 fn run_apply(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let came = acted(tree.world(), "apply", &args, apply);
-    answered("apply", args, came)
+    let came = acted_as(tree.world(), "apply", &args, apply);
+    let made = came.as_ref().map_or(AsSeat::Another, |(_, made)| *made);
+    answered("apply", args, came.map(|(receipt, _)| receipt), made)
 }
 
 /// Returns what the leaf at `path` ran to with `args` once an apply came to `came`: where its
 /// receipt says its plan `ended`, the refusal [`ended`] makes of it; else its receipt, offering what
-/// [`waits::waits`] makes of it as of a send to a list, or what stopped it.
+/// [`waits::waits`] makes of it as of a send to a list, made as the seat `made` says, or what
+/// stopped it.
 pub(in crate::session) fn answered(
     path: &str,
     args: Map<String, Value>,
     came: Result<wire::Receipt, Stopped>,
+    made: AsSeat,
 ) -> Ran {
     if let Ok(receipt) = &came
         && let Some((refusal, next)) = ended(receipt)?
@@ -100,7 +104,7 @@ pub(in crate::session) fn answered(
         return Ok(crate::answer::followed(Some(args), refusal, next));
     }
     receipted_then(path, args, came, |receipt| {
-        waits::waits(receipt, listed::Stated::List)
+        waits::waits(receipt, listed::Stated::List, made)
     })
 }
 

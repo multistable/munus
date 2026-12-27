@@ -118,7 +118,7 @@ impl Invariant {
                 "Every open task is with the plane or with one custodian, and every task that is not open ended exactly once; where a restore loses entries, each author's brief names the last bookmark that survived, so that it can make the lost acts again under their ids."
             }
             Self::OneActPerId => {
-                "An act made again under its id is recorded once, and answered as it was the first time."
+                "An act made again under its id is recorded once, and answered with its recorded outcome and what has become of it since."
             }
             Self::ShownBeforeDone => {
                 "Only a turn that shows a task to its agent delivers it: a task that a runtime took and never showed ends or is put aside, and its sender hears of it; where a seat has several holders, each holder's turn counts for that holder alone."

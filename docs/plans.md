@@ -31,10 +31,10 @@ munus apply sha256:407c0675…
 ```
 
 ```json
-{"ok":true,"command":"apply","args":{"plan":"sha256:407c0675…"},"result":{"id":"19ce1f3b…","digest":"sha256:822a312a…","opened":[{"kind":"message","fact":"message-1"}]},"next_actions":[{"command":"munus wait message-1 --seconds 0","description":"Read now what became of each address: its task, by its id, and where it stands"}]}
+{"ok":true,"command":"apply","args":{"plan":"sha256:407c0675…"},"result":{"id":"19ce1f3b…","digest":"sha256:822a312a…","opened":[{"kind":"message","fact":"message-1"}],"unheld":["agent/k1","agent/k2","agent/k3"]},"next_actions":[{"command":"munus wait message-1 --seconds 0","description":"Read now what became of each address: its task, by its id, and where it stands"},{"command":"munus read seat","description":"Nobody holds an address in `unheld`: read what you sent that is still open, and where each task stands"}]}
 ```
 
-The apply sends what the plan holds, and is answered as the send would have been: here one message, the root of a task at each address, whose read now lists each task by its id.
+The apply sends what the plan holds, and is answered as the send would have been: here one message, the root of a task at each address, whose read now lists each task by its id; and `unheld`, since nobody has registered at any of the three. The plan's own answer says nothing of that: it opened no task.
 
 ## When the plan fails at its apply
 
@@ -60,7 +60,7 @@ The Python client raises `PlanEnded` for the same answer, its `details` the same
 | `plan_digest`, a digest of no plan the session's seat made | the server | read the plan from its own author's session |
 | `plan_ended`, a plan that no longer waits | the server | read the plan, as the refusal offers where its pass failed, then make it again; make it again at once where a rate or burst line failed it, or where the plan expired; give the apply up where it passed |
 
-An apply made again under the same id is answered as it was first. A new apply of a plan that ended is refused `plan_ended` with its `state` alone. A plan that did not pass is never applied again, so that refusal offers to make the plan again, `munus send --help`, as the receipt of a rate or burst line does; one that passed offers the apply's help.
+An apply made again under the same id is answered as it was first, but for `unheld`, which names the addresses nobody holds then. A new apply of a plan that ended is refused `plan_ended` with its `state` alone. A plan that did not pass is never applied again, so that refusal offers to make the plan again, `munus send --help`, as the receipt of a rate or burst line does; one that passed offers the apply's help.
 
 ## A plan's digest by hand
 

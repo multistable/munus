@@ -177,7 +177,7 @@ fn every_valid_entry_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// late, one of a canceled task and one of a task whose ending this version does
 /// not know; a take of a seat's; a plan's, with no outcome; two applies whose
 /// plan's pass failed; and a send's that opened several copies, naming their
-/// message alone, with no outcome (§13; §4.5; §4.7; §5).
+/// message alone, with no outcome, and the two addresses nobody holds (§13; §4.5; §4.7; §5).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
@@ -244,8 +244,8 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
 }
 
 /// Every valid receipt names one fact at most, and says, where it has one, the incarnation it
-/// began, how its task had ended where it came too late, and how its plan ended where its pass
-/// failed.
+/// began, how its task had ended where it came too late, how its plan ended where its pass
+/// failed, and the addresses nobody holds.
 ///
 /// Scenario: the receipts that every language reads as valid, as above: among them two acts that
 /// came too late, a take of a seat's, two applies whose plan's pass failed, one at a check that
@@ -259,7 +259,8 @@ fn every_valid_receipt_is_written_back_byte_for_byte_and_each_form_is_there() {
 /// - the tenth and the eleventh alone say how a plan ended: `g3` at
 ///   `selection_cap` with no details, and `g4` at `undeclared`, its details
 ///   naming the nearest role, `agent`; neither opened anything;
-/// - each names one fact at most, and the last its message, `m7`.
+/// - each names one fact at most, and the last its message, `m7`; and the last alone names
+///   addresses nobody holds, `agent/cy` then `agent/bo`.
 #[test]
 fn every_valid_receipt_names_one_fact_at_most_and_says_what_else_became_of_its_act() {
     let receipts: Vec<Receipt> = written_back(RECEIPT_VALID).unwrap();
@@ -316,6 +317,13 @@ fn every_valid_receipt_names_one_fact_at_most_and_says_what_else_became_of_its_a
     let last = receipts.last().map(|receipt| &receipt.opened[..]);
     let message = munus_wire::Fact::new(FactKind::Message, munus_wire::Text::new("m7").unwrap());
     assert_eq!(last, Some(&[message][..]));
+    let unheld = receipts.iter().flat_map(|receipt| &receipt.unheld);
+    assert!(
+        unheld
+            .map(munus_wire::Text::as_str)
+            .eq(["agent/cy", "agent/bo"])
+    );
+    assert!((receipts[..11].iter()).all(|receipt| receipt.unheld.is_empty()));
 }
 
 /// Every valid field is written back byte for byte, and each type is there.
@@ -391,12 +399,12 @@ fn every_newer_value_of_the_kernel_s_words_is_written_back_without_what_it_added
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 28, 14, 7 and 4.
+///   are its `rust`, as many for each shape as it holds: 28, 14, 8 and 4.
 #[test]
 fn every_invalid_value_of_the_kernel_s_words_is_refused_for_its_reason() {
     assert_eq!(refused::<Act>(ACT_INVALID), Ok(28));
     assert_eq!(refused::<Entry>(ENTRY_INVALID), Ok(14));
-    assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(7));
+    assert_eq!(refused::<Receipt>(RECEIPT_INVALID), Ok(8));
     assert_eq!(refused::<Field>(FIELD_INVALID), Ok(4));
 }
 

@@ -14,7 +14,7 @@ use wire::{Effect, Leaf, Path, Reason, Refusal, Text};
 use super::act::{Sent, Through, credential, picked_up, send, settled, through};
 use super::acts::redrive;
 use super::acts::{RELAYED, WORLDLY, apply, waits};
-use super::file::{Session, Sessions, state_directory};
+use super::file::{AsSeat, Session, Sessions, state_directory};
 use super::kept::Kept;
 use super::key::{KEY_LONGEST, Key, key};
 use super::{Stopped, late, receipted_then};
@@ -130,9 +130,9 @@ pub(super) fn id_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>,
 /// the read of its task where it came too late, and, for a send or an apply, what it offers by what
 /// its receipt names; or, for an apply whose plan's pass failed, the refusal its leaf answers.
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let (came, says) = match sent_again(tree.world(), &args) {
-        Ok((receipt, kept)) => (Ok(receipt), kept.says),
-        Err(stopped) => (Err(stopped), String::new()),
+    let (came, says, made) = match sent_again(tree.world(), &args) {
+        Ok((receipt, kept, made)) => (Ok(receipt), kept.says, made),
+        Err(stopped) => (Err(stopped), String::new(), AsSeat::Another),
     };
     if let Ok(receipt) = &came
         && let Some((refusal, next)) = apply::ended(receipt)?
@@ -143,7 +143,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let redriven = redriven(&says).then_some(task.as_deref()).flatten();
     receipted_then(PATH, args, came, |receipt| {
         let mut next: Vec<_> = late(receipt, task.as_deref())?.into_iter().collect();
-        next.extend(waits::again(receipt, &says)?);
+        next.extend(waits::again(receipt, &says, made)?);
         next.extend(redrive::after(redriven)?);
         Ok(next)
     })
@@ -164,8 +164,12 @@ fn redriven(says: &str) -> bool {
 }
 
 /// Sends again the act kept under the id `args` give: in the file of the space's owner that
-/// `--owner` names, where it names one, else in the session at the world's key; with what was kept.
-fn sent_again(world: &World, args: &Map<String, Value>) -> Result<(wire::Receipt, Kept), Stopped> {
+/// `--owner` names, where it names one, else in the session at the world's key; with what was kept,
+/// and whose seat it was made as ([`Session::made`]).
+fn sent_again(
+    world: &World,
+    args: &Map<String, Value>,
+) -> Result<(wire::Receipt, Kept, AsSeat), Stopped> {
     let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
     let (sessions, key, session) = if let Some(owner) = args.get("owner").and_then(Value::as_str) {
         owned(world, owner)?
@@ -187,7 +191,9 @@ fn sent_again(world: &World, args: &Map<String, Value>) -> Result<(wire::Receipt
     let credential = credential(world, &sessions, &session)?;
     let kept = picked_up(world, (&sessions, &key), id)?.ok_or_else(none)?;
     let came = send(world, &credential, &Sent::Again(kept.clone()));
-    Ok((settled(world, &sessions, &key, &kept, came)?, kept))
+    let receipt = settled(world, &sessions, &key, &kept, came)?;
+    let made = session.made(&kept);
+    Ok((receipt, kept, made))
 }
 
 /// Returns the owners' files of `world`'s state directory, the key `owner`, and the owner's file

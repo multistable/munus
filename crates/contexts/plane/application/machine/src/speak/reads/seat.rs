@@ -74,7 +74,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     ) -> Result<Awaited, Failed> {
         let length = seconds.map_or(DEFAULT, Time).0.min(CEILING.0);
         let Some(found) = (self.seat_now(acting, reading, seat, Order::Ids(first))).await? else {
-            return Ok(unheld());
+            return Ok(not_attended());
         };
         if !found.waiting.is_empty() || length == 0 {
             return Ok(answered(found));
@@ -86,7 +86,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         loop {
             let Some(found) = (self.seat_now(acting, reading, seat, Order::Ids(first))).await?
             else {
-                return Ok(unheld());
+                return Ok(not_attended());
             };
             let now = self.store.time().await.map_err(Failed::Store)?;
             if !found.waiting.is_empty() || now >= deadline {
@@ -349,7 +349,7 @@ fn answered(found: SeatSeen) -> Awaited {
 
 /// The refusal of a wait on a seat its waiter does not attend: `not_holder`, as an act made as
 /// that seat is refused.
-fn unheld() -> Awaited {
+fn not_attended() -> Awaited {
     Awaited::Refused(Box::new(Refusal::not_holder()))
 }
 

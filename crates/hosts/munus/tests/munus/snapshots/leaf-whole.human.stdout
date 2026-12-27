@@ -61,6 +61,12 @@ result:
         ended:
           $ref: #/$defs/Ended
           description: For an `apply` whose plan's pass failed, so that nothing the plan held was sent: the gated act the plan waited as, how it ended and the failed check's values (§5).
+        unheld:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          description: The addresses that no live hold covers when the send is answered and at which a task the send opened is still open, in the order the send names them; left out where there is none.
       required:
         - id
         - digest

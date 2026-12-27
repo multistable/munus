@@ -30,7 +30,7 @@ pub use shared::Shared;
 pub use twist::{Fed, Twist};
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
@@ -128,12 +128,12 @@ struct Feeding {
     /// Which page from here on to fail, unavailable, where not none.
     unfed: AtomicUsize,
     /// The next calls of the time to fail, unavailable.
-    failing: AtomicUsize,
+    failing: Arc<AtomicUsize>,
 }
 
 impl<S> Moving<S> {
     /// Returns the store wrapped, with nothing armed.
-    pub const fn new(store: S) -> Self {
+    pub fn new(store: S) -> Self {
         Self {
             store,
             armed: Mutex::new(None),
@@ -150,7 +150,7 @@ impl<S> Moving<S> {
                 short: AtomicUsize::new(0),
                 too_old: AtomicUsize::new(0),
                 unfed: AtomicUsize::new(0),
-                failing: AtomicUsize::new(0),
+                failing: Arc::default(),
             },
             times: AtomicUsize::new(0),
             refusals: AtomicUsize::new(0),

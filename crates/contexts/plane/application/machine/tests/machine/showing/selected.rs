@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A send to a selection, each act, signal and read in the wire's words: one act whose first value
 //! is the list of the seats opens a task for each in the list's order, and its receipt names their
-//! message, their root, with no outcome; each addressee's turn shows the selection's digest and how many seats it holds, and
-//! a read of the message lists the seats, which a seat outside the list cannot read; a list that
-//! names a seat twice, one past the burst counting each seat, one past the line on selections, one
-//! that asks for a wake, an empty list, a list about a fact and, as the machine reads no copies
-//! yet, one stating copies are not admitted; and a thousand seats are admitted in one act. A wait
-//! on the message names each task it opened by its id (`selected/waited.rs`), or a
-//! page of them (`selected/paged.rs`).
+//! message, their root, with no outcome, and each address that nobody holds; each addressee's turn
+//! shows the selection's digest and how many seats it holds, and a read of the message lists the
+//! seats, which a seat outside the list cannot read; a list that names a seat twice, one past the
+//! burst counting each seat, one past the line on selections, one that asks for a wake, an empty
+//! list, a list about a fact and, as the machine reads no copies yet, one stating copies are not
+//! admitted; and a thousand seats are admitted in one act. A wait on the message names each task it
+//! opened by its id (`selected/waited.rs`), or a page of them (`selected/paged.rs`).
 
 mod paged;
 mod waited;
@@ -118,8 +118,8 @@ pub(super) fn world(name: &str, count: u32, seated: &[&str]) -> World {
 ///
 /// Expected behavior:
 /// - the send to the selection opens `task-1` for cy, `task-2` for bo and `task-3` for dee, bo
-///   reading `task-2` and not `task-1`; its receipt names `message-1` and holds no `outcome`; the
-///   retry is answered the same receipt;
+///   reading `task-2` and not `task-1`; its receipt names `message-1`, holds no `outcome` and says
+///   that nobody holds cy's and dee's; the retry is answered the same receipt;
 /// - the send to one seat opens `task-4`, its receipt's outcome `admitted`.
 #[test]
 fn a_send_to_a_selection_opens_a_task_for_each_seat_in_its_order_and_carries_no_outcome() {
@@ -137,7 +137,10 @@ fn a_send_to_a_selection_opens_a_task_for_each_seat_in_its_order_and_carries_no_
     let digest = r#""digest":"sha256:"#;
     assert!(first.contains(digest), "{first}");
     let (_, opened) = first.split_once(r#"","opened""#).unwrap();
-    assert_eq!(opened, r#":[{"kind":"message","fact":"message-1"}]}"#);
+    assert_eq!(
+        opened,
+        r#":[{"kind":"message","fact":"message-1"}],"unheld":["agent/cy","agent/dee"]}"#
+    );
     assert_eq!(again, first);
     let bo = |task: &str| seen(&world, "bo", &format!(r#"{{"task":"{task}"}}"#)).is_some();
     assert_eq!((bo("task-1"), bo("task-2")), (false, true));
@@ -222,7 +225,8 @@ fn an_addressee_of_a_selection_sees_its_message_and_a_seat_outside_it_does_not()
 /// Expected behavior:
 /// - the first is refused `selection_repeats`, by no guard;
 /// - the second is refused `burst`, by the guard `burst`;
-/// - the third lands, its receipt naming `message-1`: neither refused act made a message.
+/// - the third lands, its receipt naming `message-1`, since neither refused act made a message, and
+///   the three seats, which nobody holds.
 #[test]
 fn a_selection_that_repeats_a_seat_or_passes_the_burst_is_refused_whole() {
     let world = world("selected-refused", 3, &["ana"]);
@@ -246,7 +250,9 @@ fn a_selection_that_repeats_a_seat_or_passes_the_burst_is_refused_whole() {
     assert_eq!(twice, r#"refused "selection_repeats" by no guard"#);
     assert_eq!(four, r#"refused "burst" by burst"#);
     assert!(
-        three.ends_with(r#""opened":[{"kind":"message","fact":"message-1"}]}"#),
+        three.ends_with(
+            r#""opened":[{"kind":"message","fact":"message-1"}],"unheld":["agent/bo","agent/cy","agent/dee"]}"#
+        ),
         "{three}"
     );
 }
@@ -285,7 +291,8 @@ fn a_send_to_a_selection_that_asks_for_a_wake_stops_as_not_built() {
 /// (TEST-027).
 ///
 /// Expected behavior:
-/// - the send lands, its receipt naming `message-1`, the root of its thousand copies (§4.7).
+/// - the send lands, its receipt naming `message-1`, the root of its thousand copies (§4.7), and
+///   the thousand addresses, none held, in their order.
 #[test]
 fn a_send_to_a_thousand_seats_is_admitted_in_one_act() {
     let world = world("selected-thousand", 1000, &["ana"]);
@@ -294,10 +301,14 @@ fn a_send_to_a_thousand_seats_is_admitted_in_one_act() {
 
     let came = line_of(acted(&world, "ana", &to_each("a1", &points, "")));
 
-    assert!(
-        came.ends_with(r#""opened":[{"kind":"message","fact":"message-1"}]}"#),
-        "{came}"
+    let addresses: Vec<String> = (points.iter())
+        .map(|point| format!(r#""agent/{point}""#))
+        .collect();
+    let named = format!(
+        r#""opened":[{{"kind":"message","fact":"message-1"}}],"unheld":[{}]}}"#,
+        addresses.join(",")
     );
+    assert!(came.ends_with(&named), "{came}");
 }
 
 /// A selection of one seat more than the line on selections allows, at its default, is refused

@@ -23,6 +23,7 @@ export interface Receipt {
   late?: OpenEnding;
   plan?: PlanSeen;
   ended?: Ended;
+  unheld?: string[];
 }
 
 /**
