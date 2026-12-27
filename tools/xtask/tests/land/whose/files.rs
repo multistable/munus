@@ -133,6 +133,41 @@ fn a_change_to_the_signers_among_more_files_than_github_lists_is_refused_whereve
     }
 }
 
+/// A change of Dependabot's to a held path past what GitHub lists merges through the owners' bypass, and a note says so.
+///
+/// Scenario: the machine on which the pull request merges, but Dependabot
+/// opened the pull request, which changes 3,001 files: 3,000 pages, none of
+/// them held, and in the last place a file of the tool, a held path.
+///
+/// Expected behavior:
+/// - `land` exits 0, having asked for one merge, with `--admin` at its end;
+/// - its one note says that the merge goes through the owners' bypass, and
+///   for which held path.
+#[test]
+fn a_change_of_dependabot_s_to_a_held_path_past_what_github_lists_merges_through_the_bypass() {
+    let mut paths = pages(LISTED);
+    paths.push("tools/xtask/src/stage.rs".to_owned());
+    let viewed = Viewed {
+        changed: 3_001,
+        ..Viewed::default().dependabot()
+    };
+    let fake = changing(&paths).answering(key::VIEW, viewed.printed());
+
+    let run = run(LAND, &fake);
+
+    assert_eq!(run.exit, Exit::Clean, "{:?}", run.err);
+    let merges = fake.lines(key::MERGE);
+    assert_eq!(merges.len(), 1);
+    assert!(merges[0].ends_with(" --admin"), "{}", merges[0]);
+    assert_eq!(run.err.len(), 1, "{:?}", run.err);
+    assert!(
+        run.err[0].contains("goes through the owners' bypass (`--admin`)")
+            && run.err[0].contains("it changes the held path `/tools/xtask/`"),
+        "{}",
+        run.err[0]
+    );
+}
+
 /// A head that the checkout lacks is fetched before git is asked for its files.
 ///
 /// Scenario: the machine on which the pull request merges, but the pull

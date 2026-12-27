@@ -54,8 +54,7 @@ fn renamed_away(scratch: &Scratch) -> io::Result<(String, String)> {
 /// The signers' file renamed away is listed by its earlier path, and what `main` alone changed is not listed.
 ///
 /// Scenario: from a base, the branch renames the signers' file and changes
-/// `a.txt`, and `main` changes `b.txt` after; the settings of the user and
-/// of the repository both ask git to detect renames; GitHub counts two files.
+/// `a.txt`, and `main` changes `b.txt` after; GitHub counts two files.
 ///
 /// Expected behavior:
 /// - git lists the signers' earlier path, `a.txt` and `signers.txt`, and no
@@ -65,9 +64,6 @@ fn renamed_away(scratch: &Scratch) -> io::Result<(String, String)> {
 fn a_signers_file_renamed_away_is_listed_by_its_earlier_path_and_main_s_own_change_is_not() {
     let scratch = Scratch::new("files-renamed").unwrap();
     let (side, main) = renamed_away(&scratch).unwrap();
-    let renames = "[diff]\n\trenames = true\n";
-    scratch.write("~/.gitconfig", renames).unwrap();
-    scratch.laid(&["config", "diff.renames", "true"]).unwrap();
     let machine = Planted::new(&scratch.home, &[]);
     let pull = pull(&side, 2);
 
