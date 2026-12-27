@@ -165,7 +165,9 @@ pub fn asked(verdict: &Verdict, round: &mut Round<'_>) {
     if verdict.act.is_err() || verdict.retried {
         return;
     }
-    let stepped: Vec<Task> = stepped(&verdict.facts).into_iter().cloned().collect();
+    let stepped: Vec<Task> = (verdict.facts.iter().filter_map(task::of))
+        .cloned()
+        .collect();
     let left = left(&stepped);
     for found in &left {
         round.read::<kind::Task>(task::id(found).clone());

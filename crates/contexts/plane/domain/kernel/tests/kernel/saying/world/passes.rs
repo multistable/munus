@@ -16,6 +16,9 @@ use munus_kernel::shape::ledger::{Entry, Id};
 use super::{ROUNDS, World};
 use crate::talk::space;
 
+/// The most rounds that what a door said is given.
+const SAID: usize = 8;
+
 impl World {
     /// The entries recorded under `id`, of whichever author, in the order of the ledger.
     pub fn under(&self, id: &Id) -> Vec<Entry> {
@@ -56,7 +59,7 @@ impl World {
     {
         let mut known = Answers::default();
         let mut handed = BTreeMap::new();
-        for _ in 0..ROUNDS {
+        for _ in 0..SAID {
             match decide::<D>(said, self.now, &known).expect("answers that fit") {
                 Asked::Output(done) => {
                     self.state = replied(std::mem::take(&mut self.state), &done);
@@ -71,7 +74,7 @@ impl World {
                 }
             }
         }
-        panic!("nothing decided in {ROUNDS} rounds")
+        panic!("nothing decided in {SAID} rounds")
     }
 
     /// Returns the questions of each round of one pass of the courier at the world's time, until
