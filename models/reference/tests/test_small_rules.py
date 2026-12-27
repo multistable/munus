@@ -164,6 +164,29 @@ def test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_d
     assert done and brief(w.entries[before]) == ("unanswered", t, "unanswered") and len(w.entries) > before + 1
 
 
+def test_a_cancel_of_a_task_whose_question_ran_out_ends_it_though_its_seat_has_no_door_any_more():
+    """A cancel ends a task whose question's time to reply ran out with no pass since, where the registration whose
+    door was rung for it has ended too, so that no door serves its seat.
+
+    Scenario: di's door is rung ana's task and takes it; at 5 di asks ana about it, to be answered by 95, gives it back
+    at 50, and ends the registration at 60. At 111, with no pass since, ana cancels the task.
+
+    Expected behavior:
+    - the question is recorded as unanswered first, then the cancel, and the task has ended.
+    """
+    w = S.rule(World(), "owner", "role", "agent", scope="key", eligible="any")
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b = H.take(w, "di", "agent", "di")
+    w, t = T.send(D.open_door(w, "di", b), "ana", ANA, DI, "x")
+    w = D.reply(D.react(w), b, t, "taken")
+    w, _ = T.send(H.tick(w, 5), "di", DI, ANA, "which one?", about=t, reply_by=95)
+    w = H.release(H.tick(D.release(H.tick(w, 45), "di", t), 10), "di", b)
+    before = len(w.entries)
+    w = S.cancel(H.tick(w, 51), "ana", t, as_seat=ANA)
+    assert [brief(e)[:2] for e in w.entries[before:]] == [("unanswered", t), ("cancel", t)]
+    assert not w.tasks[t]["open"]
+
+
 def test_a_courier_ends_a_task_at_its_deadline_before_a_set_whose_deadline_is_the_same_instant():
     """At one instant the deadlines of tasks come before the deadlines of sets, whichever was opened first.
 

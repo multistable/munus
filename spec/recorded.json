@@ -6886,6 +6886,13 @@
   ]
  },
  {
+  "test": "tests/test_small_rules.py::test_a_cancel_of_a_task_whose_question_ran_out_ends_it_though_its_seat_has_no_door_any_more",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_a_cancel_of_a_task_whose_question_ran_out_ends_it_though_its_seat_has_no_door_any_more": 15
+  }
+ },
+ {
   "test": "tests/test_small_rules.py::test_a_cancel_of_the_root_of_copies_with_no_line_ends_every_copy",
   "status": "recorded",
   "vectors": {
