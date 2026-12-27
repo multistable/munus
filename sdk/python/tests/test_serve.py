@@ -1575,23 +1575,23 @@ def test_a_normal_exit_finishes_a_stop_that_was_interrupted(script: Callable[...
     assert list(made.iterdir()) == []
 
 
-def test_a_munus_whose_launcher_ended_first_says_its_last_lines(munus: Path, tmp_path: Path) -> None:
+def test_a_munus_whose_launcher_ended_first_says_its_last_lines(script: Callable[..., str]) -> None:
     """A munus that ends after its launcher is given the time to end by itself, as its log says.
 
-    Scenario: `program` names a script that runs munus beside it and ends at once when it is asked to;
-    that munus serves on for a second first, as its setting `listen.drain` has it.
+    Scenario: a program that runs another beside it and ends at once when it is asked to; the other
+    says that it is ready and, asked to end, says a third of a second later that it stopped.
 
     Expected behavior:
     - the log's last line is `server.stopped`.
     """
-    program = tmp_path / "munus"
-    program.write_text(f'#!/bin/sh\n[ "$1" = serve ] || exec "{munus}" "$@"\ntrap "exit 0" TERM\nMUNUS_LISTEN_DRAIN=1 "{munus}" "$@" &\nwait\n')
-    program.chmod(0o755)
+    program = script(f"echo '{SAYS}'", "trap 'exit 0' TERM; /bin/sh \"$0.munus\" & wait")
+    stops = "sleep 0.3; echo \"{\\\"event\\\":\\\"server.stopped\\\"}\"; exit 0"
+    Path(f"{program}.munus").write_text(f"trap '{stops}' TERM\n{READY}\nwhile :; do sleep 0.01; done\n")
 
     with serve(program) as served:
         pass
 
-    assert served.log[-1]["event"] == "server.stopped"
+    assert served.log[-1] == {"event": "server.stopped"}
 
 
 def test_an_ending_is_seen_with_no_waitid(script: Callable[..., str], made: Path, monkeypatch: pytest.MonkeyPatch) -> None:
