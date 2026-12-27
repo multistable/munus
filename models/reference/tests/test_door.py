@@ -441,3 +441,34 @@ def test_a_task_taken_with_no_bell_beside_a_bell_out_at_its_key_is_handed_once_r
     assert [c["task"] for c in w.doors[b]["calls"]] == [t]           # the second is in hand
     w = D.react(D.release(w, "runtime", u))
     assert [c["task"] for c in w.doors[b]["calls"]] == [t, u] and check(w) == []
+
+
+# ---- a door opened over a task that waits, and what comes before the courier's pass (§8.2, step 10; §8.4, rule 2) ----
+@pytest.mark.parametrize("act", ["message", "deadline"])
+@pytest.mark.parametrize("given_back", [False, True])
+def test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_handed_at_once(given_back, act):
+    """A task that waits when a door opens over it is handed at the courier's next pass, though an act writes it again
+    before that pass, and whether or not it was in hand before.
+
+    Scenario: ana's task waits at `agent/run`, never taken, or taken and given back; at 10 the runtime opens its door,
+    and before the courier passes ana sends a message about the task, or gives it a later deadline.
+
+    Expected behavior:
+    - the pass at 10 hands the task, attempt 1, and a pass at 11 hands nothing more.
+    """
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b = H.take(w, "runtime", "agent", "run")
+    w, t = T.send(w, "ana", ANA, RUN, "work")
+    if given_back:
+        w = D.release(T.take_task(w, "runtime", t), "runtime", t)
+    w = D.open_door(H.tick(w, 10), "runtime", b)
+    if act == "message":
+        w, _ = T.send(w, "ana", ANA, RUN, "more about it", about=t)
+    else:
+        w = T.amend(w, "ana", t, 900000)
+    w = D.react(w)
+    assert [(c["task"], c["attempt"]) for c in w.doors[b]["calls"] if c["call"] == "hand"] == [(t, 1)]
+    w = D.react(H.tick(w, 1))
+    assert len([c for c in w.doors[b]["calls"] if c["call"] == "hand"]) == 1 and check(w) == []
