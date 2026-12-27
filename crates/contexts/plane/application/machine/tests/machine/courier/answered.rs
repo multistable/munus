@@ -3,19 +3,22 @@
 //! named, so a late reply to a hand that has ended decides nothing, though the task is handed again
 //! there; a deadline that ends a task as its hand runs out stays its end; an act that takes a
 //! task ends that task's hand alone, whatever else is outstanding at the door; and a pull takes
-//! none, so one that comes before the door's `taken` is recorded is refused.
+//! none, so one that comes before the door's `taken` is recorded is refused. A reply whose task has
+//! moved on ends its hand alone, and a `taken` refused so commits that end.
 
-use kernel::acts::{Releasing, Stated};
+use kernel::acts::{Canceling, Releasing, Stated};
 use kernel::doors::open::Open;
 use kernel::project::{Seen, Thing};
 use kernel::saying::on::Report;
 use kernel::seats::door::{Opening, Replying};
+use kernel::shape::act::Act;
+use kernel::shape::envelope::Said;
 use kernel::shape::hand::{Carries, Hands, Outstanding, Reply};
 use kernel::shape::ledger::{Id, Time};
-use kernel::shape::machine::Referred;
+use kernel::shape::machine::{Reaction, Referred};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
-use kernel::shape::task::{Ending, Reason, Task};
+use kernel::shape::task::{Canceled, Ending, Reason, Task};
 use munus_machine::Failed;
 
 use super::blocked::sent;
@@ -288,4 +291,52 @@ fn a_pull_before_the_door_s_taken_is_recorded_is_refused_and_admitted_after_it()
     assert_eq!(outstanding, []);
     assert_eq!(after_take, Ok(()));
     assert_eq!(world.ledger(), before_reply);
+}
+
+/// A reply to the hand of a task its sender canceled is committed, a `taken` refused as well, and the
+/// door is rung its next task in the same second.
+///
+/// Scenario: the runtime's door open at `agent/run`, one hand at once; ana sends two tasks to
+/// `agent/run/k0`, and the courier rings the first at 0; ana cancels it, and the door says `taken`
+/// at 3, or `refused`; the same reply comes again, and the courier passes at 3 (§1.1; §8.4, rule 2).
+///
+/// Expected behavior:
+/// - the ledger holds one entry more after the reply, the plane's `hand` that states it, and none
+///   more after the same reply again;
+/// - no hand is outstanding, the first task stays canceled, and the pass rings the second.
+#[test]
+fn a_reply_to_the_hand_of_a_canceled_task_is_committed_and_frees_its_door() {
+    for (answer, word) in [(Reply::Taken, "taken"), (Reply::Refused, "refused")] {
+        let (mut world, registration) = door_world(&format!("canceled-{word}"), 1);
+        let first = sent(&mut world, key(), "first");
+        let second = sent(&mut world, key(), "second");
+        let hand = rung(&world, 0).remove(0);
+        let cancel = Stated::Cancel(Canceling::Task(first.clone()));
+        world.act("ana", Some(at("ana")), cancel).unwrap();
+        world.at(3);
+        let before = world.ledger();
+
+        reply(&world, &registration, &hand, answer);
+        let after = world.ledger();
+        reply(&world, &registration, &hand, answer);
+        let again = world.ledger();
+        let outstanding = door(&world, &registration).outstanding;
+        let next = rung(&world, 3);
+
+        let made: Vec<_> = (after[before.len()..].iter())
+            .map(|entry| (entry.act, entry.declared.said.clone()))
+            .collect();
+        let stated = vec![Said::Name(name(word))];
+        assert_eq!(made, [(Act::Reaction(Reaction::Hand), stated)]);
+        assert_eq!(outstanding, []);
+        assert_eq!(
+            ending(&world, &first),
+            Some(Ending::Canceled(Canceled::Party))
+        );
+        assert_eq!(
+            next.iter().map(|bell| &bell.task).collect::<Vec<_>>(),
+            [&second]
+        );
+        assert_eq!(again, after);
+    }
 }
