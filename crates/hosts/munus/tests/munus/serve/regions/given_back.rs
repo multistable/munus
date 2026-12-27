@@ -24,7 +24,7 @@ fn on(running: &Running, verb: &str, task: &str) {
 
 /// Ana's second send to the key `k1`, which says something else than [`sent`]'s, and the task it
 /// opened.
-fn second(running: &Running) -> String {
+pub(super) fn second(running: &Running) -> String {
     let line = json!({"id": "a2", "act": "send", "as": {"seat": "agent/ana"},
         "declared": ["review/cases/k1"], "content": "another"});
     let ana = running.client("ana");

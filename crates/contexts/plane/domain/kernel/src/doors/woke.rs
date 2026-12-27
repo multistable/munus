@@ -79,7 +79,7 @@ impl Decider for Woken {
         let entry = named(Reaction::Wake, ok, place, (&task, &woke.of), 1);
         let kept = queue::kept(&found, now, round)?;
         let mut facts = vec![Fact::Task(found)];
-        let door = kept.map(|(registration, requeued)| {
+        let doors = kept.map(|(registration, requeued)| {
             for moved in requeued.moved {
                 put(&mut facts, moved);
             }
@@ -88,7 +88,7 @@ impl Decider for Woken {
         Ok(Replied {
             entries: vec![entry],
             facts,
-            door,
+            doors: doors.into_iter().collect(),
             ..Replied::default()
         })
     }

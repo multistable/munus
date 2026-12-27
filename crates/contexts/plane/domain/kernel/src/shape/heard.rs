@@ -75,7 +75,7 @@ pub struct Held {
 /// refusal, where the runtime's take it makes is refused, and then nothing moves; or the entries
 /// it records, in the order of their revisions (the plane's `change status` of a door reached
 /// again, then the runtime's `take` or the plane's `end`), what they make or move and serve, and
-/// what it moves of the door's hands and its key. A reply that is none, or that comes once its
+/// what it moves of the doors' hands and its key. A reply that is none, or that comes once its
 /// hand has ended, decides nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Replied {
@@ -89,8 +89,9 @@ pub struct Replied {
     pub heads: Vec<Served>,
     /// What they move of each budget, at its new numbers (§1.5).
     pub budgets: Vec<Carried>,
-    /// The door's hands at their new value, by its registration, where they move.
-    pub door: Option<(Id, Hands)>,
+    /// What they move of the hands at each door, by its registration, at its new value: the door that
+    /// replied, and, where its registration has ended, the one that serves the key now.
+    pub doors: Vec<(Id, Hands)>,
     /// The hand it ends, the last at its key, where it ends one.
     pub ended: Option<Ended>,
 }

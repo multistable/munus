@@ -12,14 +12,15 @@
 //! `end`, the task refused with the reason `declined` or `gone`, and `gone` retires the key at that
 //! door for the registration's life, which the hand ended there keeps (§8.4, rule 2). A task so
 //! ended frees its place, which wakes what is gated at its seat (`rules::room`). What waits under
-//! the door falls due again by the hand's end: the task first at each key, in the order of the
+//! the door falls due again by the hand's end, or, where the door's registration has ended, what
+//! waits under the door that serves the key now: the task first at each key, in the order of the
 //! key's head, when the door may hand it, and each behind it never until it is first there (§8.4,
 //! rule 4), so that a reply moves no task that waits behind another.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
-use super::queue::requeue;
+use super::queue::{requeue, serving};
 use crate::admit::entry::{derived, repeated};
 use crate::admit::task::{Order, ended, ends};
 use crate::saying::{copies, custody, ending, on, task};
@@ -104,7 +105,7 @@ fn decided(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Repl
     let mut order = Order(at);
     let mut replied = Replied::default();
     let hands = reached(&replying.door, hands, &hand, now, &mut order, &mut replied);
-    replied.door = Some((replying.door.clone(), hands));
+    replied.doors.push((replying.door.clone(), hands));
     let ending = match answer {
         Reply::Taken => return took(&replying.door, &hand, found, now, order, replied, round),
         Reply::Refused => Ending::Refused(Reason::Declined),
@@ -131,13 +132,17 @@ fn decided(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Repl
 /// Returns `replied` with the key of the hand it ended keyed again at its door
 /// (`queue::requeue`): the next task first there joins the door's queue, and the door's room
 /// makes the door due, so that the courier hands it, or the next the queue holds (§8.2, step 10;
-/// §8.4, rule 4). No other key moves.
+/// §8.4, rule 4). Where the registration has ended, its door hands no more, and the key is keyed
+/// again at the one door that serves it now, by that door's own hands and attempts (rule 9): the
+/// task ended may have been first there. No other key moves.
 ///
 /// # Errors
 ///
-/// As `queue::requeue`.
+/// As `queue::requeue`, and [`Stop::Ask`] where the registration, the holders of the key, or the
+/// hands of the door that serves it are not known.
 fn rekeyed(mut replied: Replied, now: Time, round: &mut Round<'_>) -> Result<Replied, Stop> {
-    let (Some((registration, hands)), Some(ended)) = (replied.door.clone(), replied.ended.clone())
+    let (Some((registration, hands)), Some(ended)) =
+        (replied.doors.last().cloned(), replied.ended.clone())
     else {
         return Ok(replied);
     };
@@ -146,11 +151,25 @@ fn rekeyed(mut replied: Replied, now: Time, round: &mut Round<'_>) -> Result<Rep
         .collect();
     let keys = [ended.key.clone()];
     let ended = [ended];
+    let (registration, hands) = match round.need::<kind::Hold>(registration.clone())? {
+        Some(Hold::Live(_)) => {
+            replied.doors.pop();
+            (registration, hands)
+        }
+        Some(Hold::Ended(_)) => match serving(&keys, round)?.as_slice() {
+            [(next, _)] => (
+                next.clone(),
+                round.need::<kind::Hands>(next.clone())?.clone(),
+            ),
+            [] | [_, _, ..] => return Ok(replied),
+        },
+        None => return Ok(replied),
+    };
     let requeued = requeue(&registration, (hands, &ended), &keys, &stepped, now, round)?;
     replied
         .facts
         .extend(requeued.moved.into_iter().map(Fact::Task));
-    replied.door = Some((registration, requeued.hands));
+    replied.doors.push((registration, requeued.hands));
     Ok(replied)
 }
 

@@ -105,7 +105,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         step.heads.clone_from(&replied.heads);
         step.values = rests(known, &asking.stood);
         step.facts
-            .extend(rows(replied.door.as_slice(), replied.ended.as_slice()));
+            .extend(rows(&replied.doors, replied.ended.as_slice()));
         self.landing(writing, asking, step).await?;
         Ok(())
     }
