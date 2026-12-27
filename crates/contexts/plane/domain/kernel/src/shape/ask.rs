@@ -245,8 +245,9 @@ questions! {
     Door, door: crate::shape::ledger::Id => Option<crate::shape::seats::Door>;
     /// A registration's card, where it gave one (§8.4, §12).
     Card, card: crate::shape::ledger::Id => Option<crate::shape::seats::Card>;
-    /// What the plane keeps of the hands at a registration's door (§8.2, §8.4): none outstanding
-    /// and reached, where it keeps nothing.
+    /// What the plane keeps of the hands at a registration's door (§8.2, §8.4), as they stand at
+    /// the door open now (`seats::door::reopened`), here and in `RunOut` and `Doors`: none
+    /// outstanding and reached, where it keeps nothing.
     Hands, hands: crate::shape::ledger::Id => crate::shape::hand::Hands;
     /// The last hand that ended at a registration's door at a key, where one did (§8.4, rules 2
     /// and 9): what the next attempt there, and whether there is one, rest on.

@@ -11,14 +11,16 @@
 //! builds its queue there once, and writes each woken task again, so that it falls due by its own
 //! clock from then on (`react::waiting`). A door opened wakes, by a second read of its region,
 //! each task there owed a wake that waits for a door, whatever its position, a closed task's
-//! included: it falls due at once, and the next pass calls its wake (rule 7).
+//! included: it falls due at once, and the next pass calls its wake (rule 7). A door opened again
+//! keeps the hands outstanding at it, and has as many at once as it says now: its hands fall due by
+//! that from the opening on (`seats::door::reopened`; rule 4).
 
 use alloc::vec::Vec;
 
 use crate::saying::task;
 use crate::seats::door::{self, Carding, Opening};
 use crate::shape::ask::{Decider, Heard, NotBuilt, Round, Stop, kind};
-use crate::shape::hand::Carries;
+use crate::shape::hand::{Carries, Hands};
 use crate::shape::ledger::{Id, Name, Signalled, Time};
 use crate::shape::machine::{Refusal, Values};
 use crate::shape::parties::Credential;
@@ -65,8 +67,11 @@ impl Decider for Open {
         }
         let card = round.need::<kind::Card>(opening.registration.clone())?;
         let door = door::door(opening, card.as_ref());
-        let wakes = wakes(&door, now, round)?;
-        Ok(heard(Ok(door::opened(door, wakes, now))))
+        let before = round.need::<kind::Hands>(opening.registration.clone())?;
+        let hands = door::reopened(before.clone(), &door);
+        let wakes = wakes(&door, &hands, now, round)?;
+        let fall = door::due(&hands).filter(|due| door::due(before) != Some(*due));
+        Ok(heard(Ok(door::opened(door, wakes, fall, now))))
     }
 }
 
@@ -86,8 +91,8 @@ impl Decider for Describe {
     }
 }
 
-/// Returns each task under the region of `door`'s registration that `door` wakes, with when it
-/// falls due there: each waiting to be handed, when the door may first hand it, and never later
+/// Returns each task under the region of `door`'s registration that `door`, whose hands are
+/// `hands`, wakes, with when it falls due there: each waiting to be handed, when the door may first hand it, and never later
 /// than it falls due by its own clock, none at a key where the door said `gone`, nor one already
 /// due as soon (§8.4, rule 2); and each, whatever its position, owed a wake that waits for a door,
 /// at once, so that its wake is called at the courier's next pass (rule 7). Each is found by one
@@ -95,16 +100,20 @@ impl Decider for Describe {
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the registration, what waits under it, its hands or the last hand at a key
-/// is not known.
-fn wakes(door: &Door, now: Time, round: &mut Round<'_>) -> Result<Vec<(Id, Time)>, Stop> {
+/// [`Stop::Ask`] where the registration, what waits under it or the last hand at a key is not
+/// known.
+fn wakes(
+    door: &Door,
+    hands: &Hands,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Vec<(Id, Time)>, Stop> {
     let registration = &door.registration;
     let live = match round.need::<kind::Hold>(registration.clone())? {
         Some(Hold::Live(live)) => live,
         Some(Hold::Ended(_)) | None => return Ok(Vec::new()),
     };
     let waiting = round.need::<kind::Under>(live.region.clone())?;
-    let hands = round.need::<kind::Hands>(registration.clone())?;
     let mut wakes = Vec::new();
     for found in waiting {
         let key = task::to(found);

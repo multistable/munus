@@ -6,6 +6,7 @@
 //! at a time already past.
 
 mod back;
+mod reopened;
 
 use kernel::acts::{Releasing, Stated};
 use kernel::doors::open::Open;
@@ -36,16 +37,27 @@ pub(super) fn registered_world(name_of: &str) -> (World, Id) {
 
 /// Opens `who`'s door on `registration`, with one hand at once and a wait of 30 seconds.
 pub(super) fn opened(world: &World, who: &str, registration: &Id) {
-    let opening = Opening {
+    opened_at(world, who, registration, 1);
+}
+
+/// Opens `who`'s door on `registration`, with `at_once` hands at once and a wait of 30 seconds.
+pub(super) fn opened_at(world: &World, who: &str, registration: &Id, at_once: u32) {
+    let opening = opening(who, registration, at_once);
+    let heard = answered(world.machine.signal::<Open>(&principal(who), &opening));
+    assert!(matches!(heard.map(|heard| heard.kept), Ok(Ok(Some(_)))));
+}
+
+/// `who`'s opening of the door on `registration`, with `at_once` hands at once and a wait of 30
+/// seconds.
+fn opening(who: &str, registration: &Id, at_once: u32) -> Opening {
+    Opening {
         credential: Credential(who.to_owned()),
         registration: registration.clone(),
         address: name("http://127.0.0.1/door"),
         carries: Carries::Bell,
         wait: None,
-        at_once: None,
-    };
-    let heard = answered(world.machine.signal::<Open>(&principal(who), &opening));
-    assert!(matches!(heard.map(|heard| heard.kept), Ok(Ok(Some(_)))));
+        at_once: Some(at_once),
+    }
 }
 
 /// The hand of `task` outstanding at the runtime's door on `registration`, as the runtime reads

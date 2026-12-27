@@ -20,9 +20,11 @@ use crate::machine::{Failed, Machine};
 use crate::spell::{self, door::Row};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Answers a registration's door, or its card, from its signal's last value.
+    /// Answers a registration's door, or its card, from its signal's last value, a door's bytes
+    /// kept as read (`Stood`): a step that rests on them is not written over a door opened since.
     pub(super) async fn door_value(
         &self,
+        asking: &mut Asking<'_>,
         signal: Signal,
         registration: &Id,
         known: &mut Answers,
@@ -42,8 +44,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Signal::Cursor
             | Signal::Pull
             | Signal::Wait => {
-                let door = kept.map(|kept| spell::door::read_door(&kept.value));
+                let door = (kept.as_ref()).map(|kept| spell::door::read_door(&kept.value));
                 known.put::<kind::Door>(registration.clone(), door.transpose().map_err(unread)?);
+                let read = kept.map(|kept| kept.value);
+                (asking.stood.values).insert((Signal::Door, registration.clone()), read);
             }
         }
         Ok(())
@@ -61,11 +65,34 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .row(asking, spell::door::hands_key(registration))
             .await?
         {
-            Some(Row::Hands(_, hands)) => hands,
+            Some(Row::Hands(_, hands)) => self.reopened(asking, registration, hands, known).await?,
             Some(Row::Fact(_) | Row::Ended(_)) | None => Hands::default(),
         };
         known.put::<kind::Hands>(registration.clone(), hands);
         Ok(())
+    }
+
+    /// Returns `hands`, as the row of `registration`'s door holds them, as they stand at the door
+    /// open now, whose value is read where a hand is outstanding and it is not known: a door opened
+    /// again moves no row, so a row says how many hands the door had at once when it was written.
+    pub(super) async fn reopened(
+        &self,
+        asking: &mut Asking<'_>,
+        registration: &Id,
+        hands: Hands,
+        known: &mut Answers,
+    ) -> Result<Hands, Halt> {
+        if hands.outstanding.is_empty() {
+            return Ok(hands);
+        }
+        if known.get::<kind::Door>(registration).is_none() {
+            self.door_value(asking, Signal::Door, registration, known)
+                .await?;
+        }
+        Ok(match known.get::<kind::Door>(registration) {
+            Some(Some(door)) => kernel::seats::door::reopened(hands, door),
+            Some(None) | None => hands,
+        })
     }
 
     /// Answers the last hand ended at a registration's door at a key, where one did.
@@ -99,8 +126,11 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
         let mut doors = Vec::new();
         let rows = self.rows(asking, By::Due(at)).await?;
-        for row in rows.iter().filter(|row| asking.meets(&row.id)) {
-            if let Row::Hands(registration, hands) = row_of(&row.written)? {
+        for row in &rows {
+            if asking.meets(&row.id)
+                && let Row::Hands(registration, hands) = row_of(&row.written)?
+            {
+                let hands = (self.reopened(asking, &registration, hands, known)).await?;
                 doors.push((registration, hands));
             }
         }
@@ -109,7 +139,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Answers every door of the space with its hands, from one read of the rows its hands are
-    /// written under (`spell::door::hands_key`).
+    /// written under (`spell::door::hands_key`), and one of the door open now for each that queues a
+    /// task: the hands of any other fall due the same, however many the door has at once.
     pub(super) async fn doors(
         &self,
         asking: &mut Asking<'_>,
@@ -120,7 +151,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .rows(asking, By::Begins(spell::door::HANDS.to_owned()))
             .await?
         {
-            if let Row::Hands(registration, hands) = row_of(&row.written)? {
+            if let Row::Hands(registration, mut hands) = row_of(&row.written)? {
+                if !hands.queue.is_empty() {
+                    hands = (self.reopened(asking, &registration, hands, known)).await?;
+                }
                 doors.push((registration, hands));
             }
         }

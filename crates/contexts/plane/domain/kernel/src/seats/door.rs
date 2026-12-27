@@ -124,12 +124,14 @@ pub const fn wakeable(card: &Card) -> bool {
 }
 
 /// Returns what the plane keeps of `door` opened at `now`, with the tasks waiting under it that it
-/// `wakes`, each with when it falls due (§8.4, rule 2).
+/// `wakes`, each with when it falls due (§8.4, rule 2), and when its hands `fall` due, where the
+/// opening moves that.
 #[must_use]
-pub fn opened(door: Door, wakes: Vec<(Id, Time)>, now: Time) -> Signalled {
+pub fn opened(door: Door, wakes: Vec<(Id, Time)>, fall: Option<Time>, now: Time) -> Signalled {
     Signalled::Door {
         door,
         wakes,
+        hands: fall,
         kept: Kept { at: now, due: None },
     }
 }
@@ -231,13 +233,25 @@ pub fn due(hands: &Hands) -> Option<Time> {
     [ran_out, queued].into_iter().flatten().min()
 }
 
-/// Returns whether a door whose hands are `hands` has room for another hand, as its hands
-/// outstanding say what the door had at once when each was made: always where none is.
+/// Returns whether a door whose hands are `hands` has room for another hand, by how many the door
+/// open now has at once, as each hand outstanding says it ([`reopened`]): always where none is.
 #[must_use]
 pub fn roomy(hands: &Hands) -> bool {
     hands.outstanding.first().is_none_or(|hand| {
         hands.outstanding.len() < usize::try_from(hand.door.at_once).unwrap_or(usize::MAX)
     })
+}
+
+/// Returns `hands` as they stand at `door`, the door open now on their registration (§8.4, rules 2
+/// and 4): each hand outstanding stays, called where and as it was, and says how many hands `door`
+/// has at once, whatever the door it was called at had. So a door's hands say its room by the door
+/// open now, and nothing else does.
+#[must_use]
+pub fn reopened(mut hands: Hands, door: &Door) -> Hands {
+    for hand in &mut hands.outstanding {
+        hand.door.at_once = door.at_once;
+    }
+    hands
 }
 
 /// Where a key of a door stands for its next hand (§8.4, rules 2, 4 and 9).

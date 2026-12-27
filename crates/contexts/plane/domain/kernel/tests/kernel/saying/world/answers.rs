@@ -275,9 +275,11 @@ impl World {
         }
     }
 
-    /// The door of the registration `id`, where it is one of the world's doors.
+    /// The door of the registration `id`: the one its registrant opened last, else a door of one
+    /// hand at once where it is one of the world's doors.
     fn door(&self, id: &Id) -> Option<munus_kernel::shape::seats::Door> {
-        self.doors
+        let stands = self
+            .doors
             .contains(id)
             .then(|| munus_kernel::shape::seats::Door {
                 registration: id.clone(),
@@ -285,6 +287,7 @@ impl World {
                 carries: munus_kernel::shape::hand::Carries::Bell,
                 wait: Time(30),
                 at_once: 1,
-            })
+            });
+        self.state.doors.get(id).cloned().or(stands)
     }
 }

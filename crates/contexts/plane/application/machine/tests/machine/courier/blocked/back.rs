@@ -42,7 +42,7 @@ fn taken(world: &mut World, task: &Id) {
 }
 
 /// The act that gives `task` back.
-fn release(task: &Id) -> Stated {
+pub(super) fn release(task: &Id) -> Stated {
     Stated::Release(Releasing::Task(task.clone()))
 }
 
@@ -52,7 +52,7 @@ fn given_back(world: &mut World, task: &Id) {
 }
 
 /// The runtime ends its `registration`, which gives back what it holds.
-fn released(world: &mut World, registration: Id) {
+pub(super) fn released(world: &mut World, registration: Id) {
     let release = Release { hold: registration };
     acts(world, "run", Stated::Release(Releasing::Hold(release)));
 }
@@ -75,7 +75,7 @@ fn pooled_world(name: &str) -> (World, Id) {
 }
 
 /// The bells the courier's passes at `now` leave, until one records nothing.
-fn bells(world: &World, now: u64) -> Vec<Outstanding> {
+pub(super) fn bells(world: &World, now: u64) -> Vec<Outstanding> {
     world.at(now);
     let mut bells = Vec::new();
     while let pass @ Pass::Landed { .. } = world.react().unwrap() {
@@ -85,7 +85,7 @@ fn bells(world: &World, now: u64) -> Vec<Outstanding> {
 }
 
 /// The tasks rung at `now`, and then at each time up to a day later, a bell unanswered each time.
-fn rung(world: &World, now: u64) -> Vec<Id> {
+pub(super) fn rung(world: &World, now: u64) -> Vec<Id> {
     (bells(world, now).into_iter())
         .map(|bell| bell.task)
         .collect()

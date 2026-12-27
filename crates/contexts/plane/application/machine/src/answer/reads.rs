@@ -59,10 +59,16 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let rows = self.rows(asking, By::Due(at)).await?;
         let mut facts = Vec::with_capacity(rows.len());
         let mut doors = Vec::new();
-        for row in rows.iter().filter(|row| asking.meets(&row.id)) {
+        for row in &rows {
+            if !asking.meets(&row.id) {
+                continue;
+            }
             match read_row(&row.written)? {
                 spell::door::Row::Fact(fact) => facts.push(*fact),
-                spell::door::Row::Hands(registration, hands) => doors.push((registration, hands)),
+                spell::door::Row::Hands(registration, hands) => {
+                    let hands = (self.reopened(asking, &registration, hands, known)).await?;
+                    doors.push((registration, hands));
+                }
                 spell::door::Row::Ended(_) => {}
             }
         }
