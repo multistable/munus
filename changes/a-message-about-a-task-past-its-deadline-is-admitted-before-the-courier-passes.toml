@@ -2,4 +2,4 @@
 kind = "fixed"
 breaks = false
 surfaces = ["munus serve", "munus-kernel", "kit"]
-text = "A message about a task whose deadline has passed is admitted when it comes before the courier has recorded the task's end, at a seat a door serves as at any other. Where the door had not been rung for the task yet, or another task waited behind it at its key, such a message was answered `internal_error` and nothing was recorded; the same message sent once the courier had passed was admitted. It now ends the task as `expired` and opens another for what it says, which waits its turn at the key as any task sent there does. Two vectors join the kit."
+text = "A message about a task whose deadline has passed is admitted when it comes before the courier has recorded the task's end, at a seat a door serves as at any other. Where the door had not been rung for the task yet, or its bell had run out and another task waited behind it at its key, such a message was answered `internal_error` and nothing was recorded; the same message sent once the courier had passed was admitted. It now ends the task as `expired` and opens another for what it says. Two vectors join the kit."
