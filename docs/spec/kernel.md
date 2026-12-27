@@ -891,6 +891,9 @@ Each word has one meaning in this text. Words that a section defines where it fi
 | `{seat}` | `unattended` | a number: its tasks whose `unattended` reads true | 2 |
 | `{seat}` | `gated` | a number: its tasks waiting at a cap | 0 |
 | `{seat}` | `vacant` | true while fewer places are held than the lower end of its `places`; never for `any` | false |
+| `{seat}` | `waiting` | its open tasks at the position `waiting` (§4.5), for a holder to take, in the order of its head | [t4] |
+| `{seat}` | `held` | its open tasks in the custody of the registration the read is made as, in the order of its head; none for a reader that holds none | [] |
+| `{seat}` | `sent` | its open tasks that it sent, in the order they were opened: each its id, the seat it is addressed to, its position (§4.5) and when it was opened | [{id: t2, to: agent/cy, position: waiting, opened_at: 0}] |
 | `{message}` | `author` | the seat it was said as | agent/ana |
 | `{message}` | `to` | the party it is to; for a selection's message, the list of its seats, in the order stated; none for a post | none |
 | `{message}` | `about` | the fact it is about, or none | none |
@@ -935,34 +938,36 @@ No form this server reads offers a seat, so a role that a principal's `register`
 
 | Served | As | Vectors that hold it | Of them, pass against the kernel | Of them, pass through the machine |
 |---|---|---|---|---|
-| `rule` | act | 2944 | 1517 | 225 |
-| `take` | act | 2952 | 1525 | 231 |
-| `send` | act | 2483 | 1328 | 169 |
+| `rule` | act | 2948 | 1521 | 229 |
+| `take` | act | 2956 | 1529 | 235 |
+| `send` | act | 2487 | 1332 | 173 |
 | `apply` | act | 85 | 55 | 18 |
-| `answer` | act | 402 | 329 | 11 |
+| `answer` | act | 404 | 331 | 13 |
 | `attend` | act | 233 | 60 | 0 |
 | `cancel` | act | 224 | 194 | 11 |
-| `release` | act | 447 | 341 | 8 |
+| `release` | act | 449 | 343 | 10 |
 | `report` | act | 319 | 269 | 11 |
 | `refuse` | act | 72 | 57 | 6 |
 | `assign` | act | 50 | 28 | 1 |
 | `pull` | signal | 669 | 421 | 0 |
 | `cursor` | signal | 370 | 195 | 0 |
-| `door` | a registration's door | 128 | 82 | 30 |
-| `card` | a registration's card | 113 | 71 | 32 |
-| `task` | read | 1889 | 1165 | 150 |
-| `message` | read | 1892 | 1165 | 150 |
-| `seat` | read | 2951 | 1524 | 230 |
-| `head` | read | 2284 | 1205 | 150 |
-| `hold` | read | 2951 | 1524 | 230 |
+| `door` | a registration's door | 130 | 84 | 32 |
+| `card` | a registration's card | 115 | 73 | 34 |
+| `task` | read | 1893 | 1169 | 154 |
+| `message` | read | 1896 | 1169 | 154 |
+| `seat` | read | 2955 | 1528 | 234 |
+| `head` | read | 2288 | 1209 | 154 |
+| `hold` | read | 2955 | 1528 | 234 |
 | `card` | read | 0 | 0 | 0 |
 | `gated` | read | 756 | 80 | 6 |
-| `door` | read | 121 | 75 | 30 |
-| every vector | | 2952 | 1525 | 231 |
+| `door` | read | 123 | 77 | 32 |
+| every vector | | 2956 | 1529 | 235 |
 
 A wait (§1.3) is served too; the kit has no step for one, so no vector holds it.
 
-Where a read or a wait gives `first`, this server gives at most that many items in `read head`'s `items`, in `read seat`'s `waiting`, `held` and `sent`, and in a wait's `waiting` and `seen`, each in the order it has, and its answer carries `more` where `first` cut a list, but for a wait on a seat, which carries none. No read of a seat that this server answers holds `sent` yet.
+Where a read or a wait gives `first`, this server gives at most that many items in `read head`'s `items`, in `read seat`'s `waiting`, `held` and `sent`, and in a wait's `waiting` and `seen`, each in the order it has, and its answer carries `more` where `first` cut a list, but for a wait on a seat, which carries none.
+
+This server does not serve `vacant`: no form it reads states `places`, and only a reader that attends the seat may read it.
 
 **Where a sentence reads two ways** (generated from the reference model):
 
