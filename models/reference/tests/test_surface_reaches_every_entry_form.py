@@ -273,13 +273,6 @@ def runs():
         return S.courier(S.tick(w, 86400))                               # taken and never fetched: taken back
     r["a_door_hands_and_is_answered"] = a_door_hands_and_is_answered
 
-    def a_door_answers_for_a_canceled_task():
-        w, b = registered()
-        w, t = S.send(w, "ana", ANA, RUN, "x")
-        w = S.cancel(S.courier(w), "ana", t, as_seat=ANA)
-        return S.reply(w, b, t, "refused")                               # its hand ends, and no task moves
-    r["a_door_answers_for_a_canceled_task"] = a_door_answers_for_a_canceled_task
-
     def a_push_unsent():
         w, b = registered(push=True)
         w, t = S.send(w, "ana", ANA, RUN, "x")
@@ -351,6 +344,13 @@ def runs():
         w = S.release(w, "s1", t, as_seat=("svc", "k"))
         return S.assign(w, "ana", t, as_seat=ANA)
     r["a_declarer_redrives_from_its_seat"] = a_declarer_redrives_from_its_seat
+
+    def a_door_answers_for_a_canceled_task():
+        w, b = registered()
+        w, t = S.send(w, "ana", ANA, RUN, "x")
+        w = S.cancel(S.courier(w), "ana", t, as_seat=ANA)
+        return S.reply(w, b, t, "refused")                               # its hand ends, and no task moves
+    r["a_door_answers_for_a_canceled_task"] = a_door_answers_for_a_canceled_task
     return r
 
 
