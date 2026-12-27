@@ -8,7 +8,7 @@
 //! decides nothing (rule 2). One that counts ends the hand with it, at its key; where the door was
 //! unreached, the plane's `change status` to `present` comes first.
 //!
-//! While the task still waits for that door ([`waits`]), `taken` is the runtime's `take` of the
+//! While the task still waits for that door (`waits`), `taken` is the runtime's `take` of the
 //! task, made as the task's seat under the door's registration; `refused` and `gone` are the
 //! plane's `end`, the task refused with the reason `declined` or `gone`. A task so ended frees its
 //! place, which wakes what is gated at its seat (`rules::room`). Where it no longer waits there, the
