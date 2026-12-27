@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """A test's munus: `serve` starts the program, `munus serve`, in development, in memory, on a port
-the system picks, and answers once it is ready; a test then gets a client for each of its agents,
-moves the clock where it is held, and stops the server.
+the system picks, with the roles and the limits it is given, and answers once it is ready; a test
+then gets a client for each of its agents, moves the clock where it is held, reads the log, and
+stops the server.
 
 The program is the one `program` names, else the one `MUNUS_BIN` names, else `munus` on the path,
 and only one of the client's own version is started: the version of the `munus-client` installed
@@ -20,6 +21,10 @@ group, as a munus given a session of its own does, is not signalled: where it st
 program's output, the stop raises `RuntimeError`. Where the process ignores `SIGCHLD`, the system
 keeps no program's ending, and each reads as code 0. It runs on Linux and macOS, which munus is
 built for.
+
+Of the log this module itself reads four fields, `event`, `api`, `a2a` and `token`, of its first
+line, `server.ready`. `Served.log` gives each line as the server wrote it, but for that `token`: the
+names and the fields are those of the page of the log's events, `docs/events.md`.
 """
 
 from __future__ import annotations
@@ -44,6 +49,7 @@ from typing import IO, Any
 
 from .client import Client, refusal
 from .errors import NotTheShape, Refused, Unreachable
+from .reasons import SettingsRefused
 from .server import address
 
 #: The variable that names the program.
@@ -72,6 +78,14 @@ DIES = 5.0
 #: waits for its courier.
 MOVES = 15.0
 
+#: The longest a first line with no end may grow, in bytes: past what munus says of a server in
+#: memory. A program that has printed more is no munus.
+LONGEST = 65_536
+
+#: The settings that `serve` gives the server, each by the name of its argument, and the variable
+#: that the server reads it from, as JSON.
+SETTINGS = {"roles": "MUNUS_CHARTER_ROLES", "limits": "MUNUS_CHARTER_LIMITS"}
+
 #: How PyPI spells a version of munus's: three numbers, then none or one of the pre-releases.
 SPELLED = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:(a|b|rc)([0-9]+))?")
 
@@ -79,16 +93,30 @@ SPELLED = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:(a|b|rc)([0-9]+))?")
 PRE_RELEASES = {"a": "alpha", "b": "beta", "rc": "rc"}
 
 
-def serve(program: str | os.PathLike[str] | None = None, *, held: bool = False) -> Served:
+def serve(
+    program: str | os.PathLike[str] | None = None,
+    *,
+    held: bool = False,
+    roles: list[dict[str, Any]] | None = None,
+    limits: dict[str, str] | None = None,
+) -> Served:
     """Starts `munus serve` in development, in memory, on a port the system picks, and answers once
     it is ready. `program` is the path of munus: the one `MUNUS_BIN` names where none is given, else
     `munus` on the path. Where `held`, its clock moves only when `Served.moved` moves it.
+
+    `roles` and `limits` are the server's settings `charter.roles` and `charter.limits`, in the forms
+    that `munus describe setting <name>` gives: a list of roles, each naming its five fields, and a
+    value for each limit's name. The server makes them stand before it is ready, and refuses an
+    owner's `rule` of one of them. Where one of the two is not as the server takes it, it raises
+    `SettingsRefused`, whose `details` hold the `change` to make; one that JSON has no form for is
+    Python's own error, before anything is started; and one larger than the system hands to a
+    program is the system's `OSError`, with no server started.
 
     Raises `RuntimeError` where no program is found, where it is not a munus of the client's own
     version, or where it is not ready, having stopped its process group and removed its folder; it
     says what of the two it could not do.
     """
-    return Served(program, held=held)
+    return Served(program, held=held, roles=roles, limits=limits)
 
 
 class Served:
@@ -105,7 +133,16 @@ class Served:
     """The credential it issued at its start, which it takes for any principal in development: for a
     runtime that is handed a URL and a token."""
 
-    def __init__(self, program: str | os.PathLike[str] | None = None, *, held: bool = False) -> None:
+    def __init__(
+        self,
+        program: str | os.PathLike[str] | None = None,
+        *,
+        held: bool = False,
+        roles: list[dict[str, Any]] | None = None,
+        limits: dict[str, str] | None = None,
+    ) -> None:
+        given = {"roles": roles, "limits": limits}
+        settings = {SETTINGS[name]: json.dumps(value, allow_nan=False) for name, value in given.items() if value is not None}
         self._path, named = _checked(program)
         self._held = held
         self._starter = os.getpid()
@@ -118,7 +155,7 @@ class Served:
             with tempfile.TemporaryFile() as notes:
                 clock = ["--clock", "held"] if held else []
                 command = [self._path, "serve", "--port", "0", *clock]
-                self._process = _begun(command, subprocess.PIPE, notes, self._folder)
+                self._process = _begun(command, subprocess.PIPE, notes, self._folder, settings)
                 assert self._process.stdout is not None
                 self._output = _Output(self._process.stdout)
                 ready = self._ready(self._process, self._output, f"`{self._path}` ({named})", notes)
@@ -133,10 +170,11 @@ class Served:
         """What the server says on its first line, `server.ready`. For a program that says no such
         line, raises `RuntimeError` once it has ended, by itself or stopped, and has nothing more to
         say: how it ended where it did so by itself, what its first line was, and the last lines of
-        its standard error, `notes`."""
+        its standard error, `notes`; or, where that line is the server's refusal of a setting,
+        `SettingsRefused`."""
         spoke = output.spoke(READY)
+        named = bool(output.lines)
         ready = _object(output.line)
-        named = ready.get("event") == "server.ready"
         lacks = [f"`{name}`" for name in ("api", "a2a", "token") if not isinstance(ready.get(name), str)]
         if named and not lacks:
             return ready
@@ -146,6 +184,9 @@ class Served:
             self.stop()
         except (RuntimeError, OSError) as error:
             left = f"\n{error}"
+        refused = ready.get("error")
+        if isinstance(refused, dict) and refused.get("reason") == SettingsRefused.reason:
+            raise _unset(refused, ready.get("fix", ""), left)
         ended = _ending(process.returncode) if alone else ""
         line = _quoted(output.line)
         if named:
@@ -169,8 +210,19 @@ class Served:
         development believes; `settings` are `Client`'s own arguments."""
         return Client(self.api, lambda: self.token, principal=principal, **settings)
 
+    @property
+    def log(self) -> list[dict[str, Any]]:
+        """The lines of the server's log read so far, in their order, each parsed anew: the first is
+        `server.ready`, without its `token`. An act may be answered before its line has come; once a stop
+        has returned, each line that the server wrote is there. What is no whole line of a JSON object,
+        as a launcher may print, is left out. In a process forked from the one that started the server,
+        it stays as it was."""
+        lines = [line for line in map(_object, list(self._output.lines if self._output else ())) if line]
+        lines[0].pop("token")
+        return lines
+
     def moved(self, to: int) -> int:
-        """Moves the held clock forward to `to`, in the store's seconds, and answers the time it
+        """Moves the held clock forward to `to`, in whole seconds since 1970, and answers the time it
         holds, once its courier has passed there. Raises `ValueError` where `to` is before the time
         it holds, which it leaves as it is; any other refusal of the server's as `Client` raises it;
         `Unreachable` where a server that runs gives no whole answer; and `RuntimeError` where the
@@ -187,7 +239,7 @@ class Served:
         return now
 
     def now(self) -> int:
-        """The time the held clock holds, in the store's seconds. Raises what `moved` does, but for
+        """The time the held clock holds, in whole seconds since 1970. Raises what `moved` does, but for
         its `ValueError`."""
         return self._clock(0)
 
@@ -344,23 +396,33 @@ def _version(path: str) -> tuple[str | None, str]:
 
 class _Output:
     """What the program prints on standard output, read as it comes by a thread of its own, so that
-    its log never waits on a full pipe: the first line is kept, and nothing after it."""
+    its log never waits on a full pipe: each whole line of a program whose first is `server.ready`,
+    and of any other the first alone, or what had come of it as it passed `LONGEST` or was cut short."""
 
     def __init__(self, output: IO[bytes]) -> None:
         #: The first line, or what has come of it.
         self.line = b""
+        #: Each line that has come whole, without its end: none where the first is no `server.ready`.
+        self.lines: list[bytes] = []
         self._spoke = threading.Event()
         self._over = threading.Event()
         threading.Thread(target=self._read, args=(output,), daemon=True).start()
 
     def _read(self, output: IO[bytes]) -> None:
+        kept, rest = True, b""
         with output:
             while came := output.read(65536):
+                if not kept:
+                    continue
+                *whole, rest = (rest + came).split(b"\n")
                 if not self._spoke.is_set():
-                    line, end, _ = came.partition(b"\n")
-                    self.line += line + end
-                    if end:
-                        self._spoke.set()
+                    self.line = whole[0] + b"\n" if whole else rest
+                    if whole or len(rest) > LONGEST:
+                        kept = bool(whole) and _object(self.line).get("event") == "server.ready"
+                if kept:
+                    self.lines += whole
+                if whole or not kept:
+                    self._spoke.set()
         self._spoke.set()
         self._over.set()
 
@@ -374,16 +436,20 @@ class _Output:
 
 
 def _begun(
-    command: list[str], output: int | IO[bytes], notes: IO[bytes], folder: str | None = None
+    command: list[str],
+    output: int | IO[bytes],
+    notes: IO[bytes],
+    folder: str | None = None,
+    settings: dict[str, str] | None = None,
 ) -> subprocess.Popen[bytes]:
     """`command`, begun in `folder`, or here where none is given, in a process group of its own, with
-    `PATH` alone of the shell's variables, its standard output written to `output`, unbuffered where
+    the variables `settings`, and `PATH` alone of the shell's, its standard output written to `output`, unbuffered where
     it is a pipe, and its standard error to `notes`."""
     return subprocess.Popen(
         command,
         bufsize=0,
         cwd=folder,
-        env={"PATH": os.environ["PATH"]} if "PATH" in os.environ else {},
+        env=({"PATH": os.environ["PATH"]} if "PATH" in os.environ else {}) | (settings or {}),
         stdin=subprocess.DEVNULL,
         stdout=output,
         stderr=notes,
@@ -456,9 +522,20 @@ def _object(text: bytes) -> dict[str, Any]:
     """The JSON object `text` is; an empty one where it is none."""
     try:
         read = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return {}
     return read if isinstance(read, dict) else {}
+
+
+def _unset(refused: dict[str, Any], fix: str, left: str) -> Refused:
+    """The refusal of a setting, `refused`, as the client raises one, with a note of the change that
+    the server asks for, and of what a stop left, `left`."""
+    raised = refusal({**refused, "title": refused.get("message", ""), "fix": fix})
+    given = " and ".join(f"`{name}` as `{variable}`" for name, variable in SETTINGS.items())
+    raised.add_note(f"`serve` gives {given}: {raised.details.get('change')}")
+    if left:
+        raised.add_note(left.strip())
+    return raised
 
 
 def _ending(code: int) -> str:
