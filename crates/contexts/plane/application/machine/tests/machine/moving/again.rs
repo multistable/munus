@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The writer that comes in again: armed to run before a read each time the reads since it last
-//! ran have given so many rows, a space written to at a steady rate.
+//! ran have given so many rows, a space written to at a steady rate; and the read of its time that
+//! fails once a commit landed.
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
-use super::Moving;
+use super::{Moving, Point};
 
 /// What runs again and again: after how many rows read each time, the writer, and the rows read
 /// since it last ran.
@@ -49,5 +50,13 @@ impl<S> Moving<S> {
         {
             *given += rows;
         }
+    }
+}
+
+impl<S> Moving<S> {
+    /// Makes the first read of its time after the next commit fail, unavailable.
+    pub fn fail_time_once_committed(&self) {
+        let failing = Arc::clone(&self.feeding.failing);
+        self.arm(Point::Commit, move || failing.store(1, Ordering::SeqCst));
     }
 }

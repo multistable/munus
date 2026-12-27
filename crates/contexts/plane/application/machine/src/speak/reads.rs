@@ -26,7 +26,8 @@
 //! there for a holder, and refused `not_holder` to a principal that does not attend the seat
 //! (`speak/reads/seat.rs`). The operator's read of a space's health is in `speak/reads/health.rs`,
 //! and what a collector of its metrics is given, the same read with the refusals the store counted,
-//! in `speak/reads/metrics.rs`.
+//! in `speak/reads/metrics.rs`; and what a send's receipt says of its addresses nobody holds, in
+//! `speak/reads/unheld.rs`.
 
 mod changes;
 mod health;
@@ -35,6 +36,7 @@ mod page;
 mod seat;
 mod sent;
 mod task;
+mod unheld;
 mod waits;
 mod with_messages;
 

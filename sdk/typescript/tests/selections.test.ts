@@ -3,7 +3,8 @@
  * A send to a list of seats against a live server in development: the list stated first in what
  * the send declares, read by the plane as one selection, which opens a task at each of its seats
  * and whose receipt names their message, the root of the copies, with no outcome (§4.7, §13); a
- * text still one seat; a list of no seat, or that names a seat twice, refused before it is sent;
+ * text still one seat; each seat nobody holds, named in the receipt; a list of no seat, or that
+ * names a seat twice, refused before it is sent;
  * and a list about a task refused by the plane. The Python client's `test_selections.py`, ported.
  */
 
@@ -13,7 +14,7 @@ import { test } from "node:test";
 import { digestOf } from "../src/digest.ts";
 import type { Value } from "../src/digest.ts";
 import { Refused, refused } from "../src/errors.ts";
-import { registered, served, unattended } from "./served.ts";
+import { named, registered, served, unattended } from "./served.ts";
 
 const server = served();
 
@@ -61,6 +62,35 @@ test("a list is stated first and opens a task at each seat, and a text is one se
     ],
   );
   assert.deepEqual([await unattended(server(), bo), await unattended(server(), cy)], ["2", "1"]);
+});
+
+/**
+ * A receipt names in `unheld` each seat of the send that nobody holds, and says nothing of one that
+ * somebody holds; the same send made again names them as they stand then.
+ *
+ * Scenario: ana and bo each register at their own seat; ana sends one message to a list of a seat
+ * nobody holds, bo's and another nobody holds; then the same send again under its id, once the
+ * first of them is registered at; then she sends bo one.
+ *
+ * Expected behavior:
+ * - the first receipt's `unheld` is the two seats nobody holds, in the list's order;
+ * - the second's is the other alone;
+ * - the last has none.
+ */
+test("a receipt names each seat nobody holds, as it stands when the send is answered", async () => {
+  const [ana, from] = await registered(server(), "ana");
+  const [, bo] = await registered(server(), "bo");
+  const [cy, dee] = [named("cy"), `agent/${named("dee")}`];
+  const to = [`agent/${cy}`, bo, dee];
+
+  const first = await ana.send(from, to, "status?");
+  await server().client(cy).register(`agent/${cy}`);
+  const again = await ana.send(from, to, "status?", { id: first.id });
+  const held = await ana.send(from, bo, "and you?");
+
+  assert.deepEqual(first.unheld, [`agent/${cy}`, dee]);
+  assert.deepEqual([again.opened, again.unheld], [first.opened, [dee]]);
+  assert.equal(held.unheld, undefined);
 });
 
 /**

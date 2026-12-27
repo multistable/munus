@@ -167,7 +167,7 @@ of<Wire.read.Read>()({"as":{"seat":"agent/bo"},"of":{"task":"t1"},"grade":"envel
 ({"id":"a14","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[{"kind":"gated_act","fact":"g1"}],"plan":{"digest":"sha256:cf828983a068fe8689526106cac36a8d43635bdd697ddd35d6a6bbac590e75d4","count":"2","selection":"sha256:169dfacf523477021bc896ac9c8ca4565a3f03fb6fca29a45e11569d59bb19be","epoch":"1","expires":"90000"}}) satisfies Wire.receipt.Receipt;
 ({"id":"a16","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[],"ended":{"gated":"g3","ending":"selection_cap","details":{}}}) satisfies Wire.receipt.Receipt;
 ({"id":"a17","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[],"ended":{"gated":"g4","ending":"undeclared","details":{"nearest":["agent"]}}}) satisfies Wire.receipt.Receipt;
-({"id":"a15","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[{"kind":"message","fact":"m7"}]}) satisfies Wire.receipt.Receipt;
+({"id":"a15","digest":"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e","opened":[{"kind":"message","fact":"m7"}],"unheld":["agent/cy","agent/bo"]}) satisfies Wire.receipt.Receipt;
 of<Wire.receipt.Receipt>()({"id":"a1","digest":"sha256:b1c41ecef74abeec8a99ea8bcf7fc999cbc2358fc31fea63e4e432c19d734f4c","outcome":"admitted","opened":[{"kind":"task","fact":"t1"}],"wake":{"decision":"granted"},"signature":"a later signature"});
 
 // retry: 4 valid and 3 newer example(s).
