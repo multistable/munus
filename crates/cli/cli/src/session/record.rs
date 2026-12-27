@@ -97,6 +97,15 @@ pub struct Session {
     pub stranded: Vec<Stranded>,
 }
 
+/// Whose seat an act of a session was made as.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AsSeat {
+    /// The session's own seat.
+    Own,
+    /// Another seat, or the space's owner.
+    Another,
+}
+
 /// How a session reaches its server, which says where each call's token comes from and whether
 /// the call states its principal.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,6 +157,16 @@ impl Session {
         let mut under = Under::new(Text::new(self.hold.as_ref()?).ok()?);
         under.incarnation = self.incarnation.map(Natural::from);
         Some(under)
+    }
+
+    /// Returns whose seat the act that `kept` keeps was made as: the session's own, or another, as
+    /// one it left unsure at a seat it has left since was.
+    #[must_use]
+    pub fn made(&self, kept: &Kept) -> AsSeat {
+        match serde_json::from_str::<Act>(kept.retry.body()).map(|act| act.made_as) {
+            Ok(MadeAs::Seat(seat)) if seat.as_str() == self.seat => AsSeat::Own,
+            Ok(_) | Err(_) => AsSeat::Another,
+        }
     }
 
     /// Returns `kept` as this session sends it again, which a start anew at its key began: an act

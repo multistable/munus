@@ -14,11 +14,20 @@ use wire::{Advance, Natural};
 use super::{Place, leaf, rule_of, served, served_with};
 use crate::serve::running::Running;
 
-/// Returns the words after `munus` of the one next action `line` offers, as a shell reads them.
+/// Returns the words after `munus` of the next action `line` offers first, as a shell reads them:
+/// the one it offers, but where it names an address nobody holds, after which it offers the read of
+/// the sender's seat.
 pub(super) fn next(line: &Value) -> Vec<String> {
     let offered = line["next_actions"].as_array().cloned().unwrap_or_default();
-    assert_eq!(offered.len(), 1, "one next action: {line}");
-    let command = offered[0]["command"].as_str().unwrap_or_default();
+    let commands: Vec<&str> = (offered.iter())
+        .filter_map(|next| next["command"].as_str())
+        .collect();
+    let [command, more @ ..] = commands.as_slice() else {
+        panic!("no next action: {line}");
+    };
+    let unheld = line["result"].get("unheld").is_some();
+    let seat = ["munus read seat"];
+    assert_eq!(more, if unheld { &seat[..] } else { &[] }, "{line}");
     let words = command.strip_prefix("munus ").unwrap_or_default();
     let read = Command::new("/bin/sh")
         .args([
@@ -88,7 +97,8 @@ fn gated(planned: &Value) -> &str {
 /// - the plan names its gated act alone, and offers its read;
 /// - the read shows the plan waiting, and offers the apply of its digest, the plan's;
 /// - the apply names one message, and offers the wait on it for no second, which lists a task at
-///   each address in the order planned;
+///   each address in the order planned, then `munus read seat`, since it names each address as one
+///   that nobody holds, which the plan's own receipt did not say;
 /// - the apply again is refused `plan_ended`, `state` `passed`.
 #[test]
 fn a_plan_leads_by_its_next_actions_to_its_read_its_apply_and_each_address() {
@@ -115,6 +125,9 @@ fn a_plan_leads_by_its_next_actions_to_its_read_its_apply_and_each_address() {
     let opened = &applied["result"]["opened"];
     assert_eq!(opened.as_array().map(Vec::len), Some(1), "{applied}");
     assert_eq!(opened[0]["kind"], "message", "{applied}");
+    let unheld = &applied["result"]["unheld"];
+    assert_eq!(unheld, &json!(["agent/k1", "agent/k2"]), "{applied}");
+    assert_eq!(planned["result"].get("unheld"), None, "{planned}");
     let to: Vec<&Value> = (waited["result"]["seen"].as_array().into_iter().flatten())
         .map(|seen| &seen["task"]["to"])
         .collect();

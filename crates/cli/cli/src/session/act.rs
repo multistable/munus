@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 use wire::{Act, Receipt, Refusal, Text};
 
 use super::Stopped;
-use super::file::{Change, Reach, Session, Sessions, state_directory};
+use super::file::{AsSeat, Change, Reach, Session, Sessions, state_directory};
 use super::kept::{Kept, says};
 use super::key::{Key, key, own};
 use crate::bound::cut;
@@ -93,6 +93,21 @@ pub(crate) fn acted(
     args: &Map<String, Value>,
     make: Make,
 ) -> Result<Receipt, Stopped> {
+    acted_as(world, path, args, make).map(|(receipt, _)| receipt)
+}
+
+/// Takes the act as [`acted`] does, and returns its receipt with whose seat it was made as
+/// ([`Session::made`]).
+///
+/// # Errors
+///
+/// As [`acted`].
+pub(crate) fn acted_as(
+    world: &World,
+    path: &str,
+    args: &Map<String, Value>,
+    make: Make,
+) -> Result<(Receipt, AsSeat), Stopped> {
     let Through {
         sessions,
         key,
@@ -116,7 +131,8 @@ pub(crate) fn acted(
         ))
     })?;
     let came = send(world, &credential, &sent);
-    settled(world, &sessions, &key, sent.kept(), came)
+    let receipt = settled(world, &sessions, &key, sent.kept(), came)?;
+    Ok((receipt, session.made(sent.kept())))
 }
 
 /// Sends the act that `make` makes of `says`, its retry kept first in the file at `key`: the one

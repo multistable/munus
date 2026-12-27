@@ -10,6 +10,7 @@ use client::Retry;
 use munus_cli::{Call, Plane, Unanswered};
 
 mod health;
+pub mod unheld;
 
 use health::{health_of, renamed, unavailable};
 use serde_json::Value;
@@ -237,6 +238,7 @@ impl Answering {
         }
         let number = self.answered.fetch_add(1, Ordering::SeqCst) + 1;
         let mut receipt = Receipt::new(act).map_err(|said| Unanswered::Fault(said.to_string()))?;
+        receipt.unheld = unheld::unheld(act);
         let hold = Text::new(&format!("hold-{number}"))
             .map_err(|said| Unanswered::Fault(said.to_string()))?;
         receipt.opened.push(wire::Fact::new(FactKind::Hold, hold));
