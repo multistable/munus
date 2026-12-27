@@ -24,3 +24,4 @@
 {"door":{"state":"present","outstanding":[],"wait":"30","push":false,"waiting":"0","attempt":"0"}}
 {"seat":{"unattended":"3","gated":"0","waiting":["t1"],"held":["t3"],"more":"m1"}}
 {"head":{"items":[{"word":"task","fact":"t1"}],"more":"m2"}}
+{"seat":{"unattended":"0","gated":"0","waiting":[],"held":[],"sent":[{"id":"t4","to":"agent/bo","position":"waiting","opened_at":"12"},{"id":"t2","to":"review/cases/case-1","position":"a_later_position","opened_at":"30"}]}}

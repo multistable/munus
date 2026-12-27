@@ -46,7 +46,7 @@ pub use read::{First, Read, Thing};
 pub use receipt::{Ended, Receipt, Wake};
 pub use seen::{
     CardSeen, DoorSeen, DoorState, GatedSeen, GatedState, HeadSeen, HoldSeen, NothingSeen, Plan,
-    PlanSeen, SeatSeen, Seen, Served, TaskSeen,
+    PlanSeen, SeatSeen, Seen, SentSeen, Served, TaskSeen,
 };
 pub use signal::{
     AgentSeat, Answer, Bell, Call, Called, Card, Cursor, Door, Pull, Purpose, Reply, Rung, Signal,

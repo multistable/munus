@@ -11,6 +11,7 @@ mod doors;
 mod health;
 pub(super) mod held;
 mod metrics;
+mod own_sent;
 pub(super) mod paged;
 mod sent;
 mod with_messages;
@@ -110,7 +111,7 @@ fn sent(place: &str) -> World {
 ///
 /// Expected behavior:
 /// - bo's seat reads one task unattended and none gated, as the kernel counts them, and
-///   `task-1` waiting for a holder;
+///   `task-1` waiting for a holder, and nothing sent;
 /// - `task-1` reads `waiting` and unattended, as the kernel's read shows it: the copy of
 ///   `message-1`, from ana's seat to bo's, opened at 0 with 14 days to its deadline.
 #[test]
@@ -125,7 +126,7 @@ fn before_its_take_a_seat_and_a_task_read_in_the_wire_s_words_as_the_kernel_s_re
     let line = |line: &str| Ok(Some(line.to_owned()));
     assert_eq!(
         bo_seat,
-        line(r#"{"seat":{"unattended":"1","gated":"0","waiting":["task-1"],"held":[]}}"#)
+        line(r#"{"seat":{"unattended":"1","gated":"0","waiting":["task-1"],"held":[],"sent":[]}}"#)
     );
     assert_eq!(
         waiting,
@@ -248,7 +249,7 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
         kernel_head.ends_with(r#"{"word":"ending","fact":"task-1"}]}}"#),
         "{kernel_head}"
     );
-    let none = r#"{"seat":{"unattended":"0","gated":"0","waiting":[],"held":[]}}"#;
+    let none = r#"{"seat":{"unattended":"0","gated":"0","waiting":[],"held":[],"sent":[]}}"#;
     assert_eq!(seats, [line(none), line(none)]);
     assert_eq!(nothing, Ok(None));
     assert_eq!(kernel_nothing, Ok(Seen::Nothing));

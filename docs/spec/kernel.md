@@ -686,7 +686,7 @@ Reactions that fall due at one instant do not all commute, so every courier make
 10. for each task that waits at its seat, in the order of the head: its ending, where every live door that serves it has said no, or else its hand, where one is due;
 11. the wakes that are owed, and the folds that have ended.
 
-Every other reaction of the closed sum is made in the step of the act or the reaction that makes its condition true, right after it: a set whose line is met closes, and applies its default, in the step of the ending or the answer that meets it; an act gated on a set passes, or ends, in the step of the close; a breach, a status and a reveal follow what caused them. A gated task starts only at the courier's step 7. A turn's hour and a place's delay end by the clock and make no entry: each is read when an act needs it. Within one kind, reactions follow the order of the revisions that made the facts. So, at one instant, an act gated on a set that expires when the set's deadline passes ends `expired`, and the set's default never applies to it; and a registration that lapses as its task's deadline passes returns the task to its seat before the task expires.
+Every other reaction of the closed sum is made in the step of the act or the reaction that makes its condition true, right after it: a set whose line is met closes, and applies its default, in the step of the ending or the answer that meets it; an act gated on a set passes, or ends, in the step of the close; a breach, a status and a reveal follow what caused them. A gated task starts only at the courier's step 7. A task that the plane has is not handed while a question stops its clock (§4.3). A turn's hour and a place's delay end by the clock and make no entry: each is read when an act needs it. Within one kind, reactions follow the order of the revisions that made the facts. So, at one instant, an act gated on a set that expires when the set's deadline passes ends `expired`, and the set's default never applies to it; and a registration that lapses as its task's deadline passes returns the task to its seat before the task expires.
 
 **[awaits the model]**
 
@@ -891,6 +891,9 @@ Each word has one meaning in this text. Words that a section defines where it fi
 | `{seat}` | `unattended` | a number: its tasks whose `unattended` reads true | 2 |
 | `{seat}` | `gated` | a number: its tasks waiting at a cap | 0 |
 | `{seat}` | `vacant` | true while fewer places are held than the lower end of its `places`; never for `any` | false |
+| `{seat}` | `waiting` | its open tasks at the position `waiting` (§4.5), for a holder to take, in the order of its head | [t4] |
+| `{seat}` | `held` | its open tasks in the custody of the registration the read is made as, in the order of its head; none for a reader that holds none | [] |
+| `{seat}` | `sent` | its open tasks that it sent, in the order they were opened: each its id, the seat it is addressed to, its position (§4.5) and when it was opened | [{id: t2, to: agent/cy, position: waiting, opened_at: 0}] |
 | `{message}` | `author` | the seat it was said as | agent/ana |
 | `{message}` | `to` | the party it is to; for a selection's message, the list of its seats, in the order stated; none for a post | none |
 | `{message}` | `about` | the fact it is about, or none | none |
@@ -935,34 +938,36 @@ No form this server reads offers a seat, so a role that a principal's `register`
 
 | Served | As | Vectors that hold it | Of them, pass against the kernel | Of them, pass through the machine |
 |---|---|---|---|---|
-| `rule` | act | 2959 | 1530 | 238 |
-| `take` | act | 2967 | 1538 | 244 |
-| `send` | act | 2498 | 1341 | 182 |
+| `rule` | act | 2962 | 1532 | 240 |
+| `take` | act | 2970 | 1540 | 246 |
+| `send` | act | 2501 | 1343 | 184 |
 | `apply` | act | 85 | 55 | 18 |
-| `answer` | act | 403 | 330 | 12 |
+| `answer` | act | 405 | 332 | 14 |
 | `attend` | act | 233 | 60 | 0 |
 | `cancel` | act | 226 | 195 | 12 |
-| `release` | act | 458 | 350 | 17 |
+| `release` | act | 461 | 352 | 19 |
 | `report` | act | 320 | 270 | 12 |
 | `refuse` | act | 73 | 58 | 7 |
 | `assign` | act | 50 | 28 | 1 |
 | `pull` | signal | 669 | 421 | 0 |
 | `cursor` | signal | 370 | 195 | 0 |
-| `door` | a registration's door | 143 | 95 | 43 |
+| `door` | a registration's door | 144 | 95 | 43 |
 | `card` | a registration's card | 116 | 73 | 34 |
-| `task` | read | 1904 | 1178 | 163 |
-| `message` | read | 1907 | 1178 | 163 |
-| `seat` | read | 2966 | 1537 | 243 |
-| `head` | read | 2299 | 1218 | 163 |
-| `hold` | read | 2966 | 1537 | 243 |
+| `task` | read | 1907 | 1180 | 165 |
+| `message` | read | 1910 | 1180 | 165 |
+| `seat` | read | 2969 | 1539 | 245 |
+| `head` | read | 2302 | 1220 | 165 |
+| `hold` | read | 2969 | 1539 | 245 |
 | `card` | read | 0 | 0 | 0 |
 | `gated` | read | 756 | 80 | 6 |
-| `door` | read | 136 | 88 | 43 |
-| every vector | | 2967 | 1538 | 244 |
+| `door` | read | 137 | 88 | 43 |
+| every vector | | 2970 | 1540 | 246 |
 
 A wait (§1.3) is served too; the kit has no step for one, so no vector holds it.
 
-Where a read or a wait gives `first`, this server gives at most that many items in `read head`'s `items`, in `read seat`'s `waiting`, `held` and `sent`, and in a wait's `waiting` and `seen`, each in the order it has, and its answer carries `more` where `first` cut a list, but for a wait on a seat, which carries none. No read of a seat that this server answers holds `sent` yet.
+Where a read or a wait gives `first`, this server gives at most that many items in `read head`'s `items`, in `read seat`'s `waiting`, `held` and `sent`, and in a wait's `waiting` and `seen`, each in the order it has, and its answer carries `more` where `first` cut a list, but for a wait on a seat, which carries none.
+
+This server does not serve `vacant`: no form it reads states `places`, and only a reader that attends the seat may read it.
 
 **Where a sentence reads two ways** (generated from the reference model):
 

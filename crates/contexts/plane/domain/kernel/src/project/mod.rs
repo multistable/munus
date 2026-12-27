@@ -14,15 +14,15 @@
 //! at the grade of its audience as well, which a send stamps as theirs alone at the grade of
 //! content ([`grade`]; §8.1, step 3), so a reader may be given what it says, which the kernel never
 //! holds. Every other grade awaits the specification's model, and any other reader stops as not
-//! built. The scope's owner, which holds no seat it attends, reads through a decider of its own
-//! ([`owner::OwnerProject`]): every task of its scope at the grade of the envelope, and the `owner`
-//! seat's head.
+//! built. The scope's owner, which holds no seat it attends, reads by a decider of its own
+//! ([`owner::OwnerProject`]): each task of its scope at the envelope, and the `owner` seat's head.
 
 mod door;
 mod gated;
 pub mod health;
 mod held;
 pub mod owner;
+pub mod seat;
 mod turns;
 mod wakes;
 

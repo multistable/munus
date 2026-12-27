@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A task given back with its holder's question open (§4.3, §5; §8.4): no bell while the question is
 //! open, whether or not a door had handed the task; once the sender replied, or the time to reply ran
-//! out, it is rung. The same holds of one set aside with its question open and then sent again.
+//! out, it is rung. The same holds of one set aside with its question open and then sent again. The
+//! question delays no ending: a door's no to an earlier bell ends the task as it comes.
 
+use kernel::project::{Seen, Thing};
 use kernel::saying::send::Topic;
+use kernel::saying::task::Position;
 use kernel::shape::ledger::Time;
 use kernel::shape::seats::{Breaks, Lease};
 
@@ -26,6 +29,20 @@ pub(super) fn about(world: &mut World, (who, to): (&str, &str), task: &Id, by: O
     });
     let came = world.act(who, Some(seat), stated);
     assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
+}
+
+/// The act `stated` by `who` as [`KEY`], which lands.
+fn lands(world: &mut World, who: &str, stated: Stated) {
+    let came = world.act(who, Some(key()), stated);
+    assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
+}
+
+/// Where `task` stands, as ana, its sender, reads it.
+fn position(world: &World, task: &Id) -> Position {
+    match world.read("ana", at("ana"), Thing::Task(task.clone())) {
+        Ok(Seen::Task { task, .. }) => kernel::saying::task::position(&task),
+        other => panic!("the task did not read: {other:?}"),
+    }
 }
 
 /// Whether a door had handed a task before it was set aside.
@@ -214,6 +231,38 @@ fn a_task_a_door_had_rung_is_not_rung_while_its_question_is_open() {
     assert_eq!(first, std::slice::from_ref(&task));
     assert_eq!(open, [vec![], vec![]]);
     assert_eq!(rung(&world, 4_000), [task]);
+}
+
+/// A question open on a task delays no ending: the task ends as its one live door says no to a bell
+/// rung before the question.
+///
+/// Scenario: each seat of `agent` takes two places; the runtime's door is rung for ana's task and has
+/// not answered when `relief` registers the same key, takes the task, asks her a question about it,
+/// gives it back and ends its registration; the runtime's door then says `refused` to its bell, and
+/// the courier passes there, and at the time to reply by.
+///
+/// Expected behavior:
+/// - the task waits on ana's reply until the door's no, and is closed by it; no bell follows.
+#[test]
+fn a_question_open_on_a_task_delays_no_ending_by_its_door_s_no() {
+    let (mut world, registration) = pooled_world("asked-refused");
+    opened(&world, "runtime", &registration);
+    let task = sent(&mut world, key(), "work");
+    let rang = bells(&world, 0);
+    let relief = registered(world.act("relief", None, register(KEY)));
+    lands(&mut world, "relief", take(&task.0));
+    about(&mut world, ("relief", "ana"), &task, Some(BY));
+    lands(&mut world, "relief", release(&task));
+    let ends = Releasing::Hold(Release { hold: relief });
+    lands(&mut world, "relief", Stated::Release(ends));
+    let asked = position(&world, &task);
+    for bell in &rang {
+        reply(&world, &registration, bell, Reply::Refused);
+    }
+
+    assert_eq!((rang.len(), asked), (1, Position::InputRequired));
+    assert_eq!(position(&world, &task), Position::Closed);
+    assert_eq!([0, BY].map(|now| rung(&world, now)), [vec![], vec![]]);
 }
 
 /// A task set aside with its question open and then sent again is not rung while the question is

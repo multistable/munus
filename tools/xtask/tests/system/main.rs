@@ -4,8 +4,8 @@
 //! held while that check runs (`licence.rs`); the script that copies CI's
 //! images, run by bash against a fake `skopeo` (`ci_images.rs`); and where
 //! `land` and `remainder` rest on what git does: a merge judged by plain git,
-//! whatever the machine's git is given, and the fetch of a commit
-//! (`plain.rs`), and on the names of the machine's environment, which plain
+//! whatever the machine's git is given, the fetch of a commit, and the files
+//! of a pull request (`plain.rs`), and on the names of the machine's environment, which plain
 //! git starts without some of; and a run to a deadline, whose watcher ends
 //! its group with the tool (`watch.rs`). These tests touch files, those of
 //! the script start bash, those of git start git, each in a folder of its own

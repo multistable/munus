@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Checks 1 to 3: which pull request `land` merges, and whose.
+//! Checks 1 to 3: which pull request `land` merges, and whose; and the files
+//! of one that changes more of them than GitHub lists, read from git for the
+//! third (`files`).
+
+mod files;
 
 use xtask::finding::Exit;
 

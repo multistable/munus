@@ -55,6 +55,16 @@
     "rust": "missing field `gated`"
   },
   {
+    "example": "{\"seat\":{\"unattended\":\"2\",\"gated\":\"0\",\"sent\":null}}",
+    "because": "What a seat sent, where it is present, is a list and never null.",
+    "rust": "expected a list, not `null`"
+  },
+  {
+    "example": "{\"seat\":{\"unattended\":\"2\",\"gated\":\"0\",\"sent\":[{\"id\":\"t1\",\"to\":\"agent/bo\",\"opened_at\":\"12\"}]}}",
+    "because": "A task a seat sent says its position.",
+    "rust": "missing field `position`"
+  },
+  {
     "example": "{\"head\":[{\"word\":\"task\",\"fact\":\"t1\"}]}",
     "because": "A head seen is an object that holds its items, never a bare list.",
     "rust": "expected a head seen, which is a JSON object, not a list"

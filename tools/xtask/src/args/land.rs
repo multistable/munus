@@ -9,7 +9,7 @@
 //! | 0 | the checkout is `main`'s commit, as GitHub has it, and git reports no other path and no tracked file it is told to pass over, so that the `land` that runs is `main`'s and never the change's | [`checkout`] |
 //! | 1 | the pull request is open, against `main`, and opened by a code owner or by Dependabot | [`whose`] |
 //! | 2 | it is no draft | [`whose`] |
-//! | 3 | it does not change the release's signers | [`whose`] |
+//! | 3 | it does not change the release's signers, among all its files, read whole by [`files`] | [`whose`] |
 //! | 4 | a record of acceptance names its head | [`record`] |
 //! | 5 | `ci-ok` passed on that commit, in a pull request's run on it, the one that started last | [`green`] |
 //! | 6 | the head is not behind `main` | [`current`] |
@@ -29,11 +29,13 @@
 //! Every fact of the pull request is GitHub's, read through `gh`, each call
 //! in [`github`], and never the checkout's: the head, the files, the commits
 //! with their parents and how far the branch is behind. git gives the
-//! objects, and judges each merge. `land` writes nothing in the tree and
-//! moves no ref. Where the pull request holds a merge and the checkout lacks
-//! its head, it fetches the head's objects into the checkout's repository,
-//! with no ref, no `FETCH_HEAD` and no maintenance, and `merge-tree` writes
-//! the objects of the tree it judges; so check 0 passes on the next run.
+//! objects, judges each merge, and lists the files of a pull request that
+//! changes more of them than GitHub lists ([`files`]). `land` writes nothing
+//! in the tree and moves no ref. Where git is asked about the head, for a
+//! merge or for those files, and the checkout lacks it, `land` fetches the
+//! head's objects into the checkout's repository, with no ref, no
+//! `FETCH_HEAD` and no maintenance, and `merge-tree` writes the objects of
+//! the tree it judges; so check 0 passes on the next run.
 //!
 //! A refusal is a finding under the id `land`, whose fix is the move, at the
 //! place in the tree where its fact lives: the line of the page that states
@@ -52,6 +54,7 @@
 
 pub mod checkout;
 pub mod current;
+pub mod files;
 pub mod github;
 pub mod green;
 pub mod merge;
@@ -199,7 +202,7 @@ fn land(
         .unwrap_or_default();
     pass(whose::author(&pull, &owners, &pages))?;
     pass(whose::draft(&pull, &pages))?;
-    let files = github.files(&pull)?;
+    let files = files::changed(&github, system, &context.root, &main, &pull)?;
     pass(whose::signers(&pull, &files))?;
     pass(record::check(&pull, &pages))?;
     pass(green::check(&github, &pull, &pages)?)?;

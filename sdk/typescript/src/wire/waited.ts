@@ -159,15 +159,27 @@ export interface SeenSeat {
 
 /**
  * What a reader sees of a seat: its open tasks that are unattended, those that wait at a cap, the
- * ids of those that wait for a holder to take them, and the ids of those its own registration holds
- * (§3.3, §4.5, §6.7; §13, the read `{seat}`).
+ * ids of those that wait for a holder to take them, the ids of those its own registration holds,
+ * and those it sent (§3.3, §4.5, §6.7; §13, the read `{seat}`).
  */
 export interface SeatSeen {
   unattended: string;
   gated: string;
   waiting?: string[];
   held?: string[];
+  sent?: SentSeen[];
   more?: string;
+}
+
+/**
+ * What a reader sees of an open task that its seat sent, in the seat's list of them: which task,
+ * who has it to do, where it stands and since when (§4.2, §4.5).
+ */
+export interface SentSeen {
+  id: string;
+  to: string;
+  position: OpenPosition;
+  opened_at: string;
 }
 
 export interface SeenHead {

@@ -121,15 +121,15 @@ fn a_read_of_a_head_is_read_on_to_its_end_each_thing_once() {
     );
 }
 
-/// A read that gives no `first` is answered each list whole, in the form it had before a page
-/// could be asked for, however long the list.
+/// A read that gives no `first` is answered each list whole, with no `more`, however long the
+/// list.
 ///
 /// Scenario: ana sent bo 300 tasks; he took the first hundred and one, and reads his seat and its
 /// head with neither `first` nor `after`.
 ///
 /// Expected behavior:
-/// - the seat reads the four members it had, each task that waits in `waiting` and each held in
-///   `held`; the head reads `items` alone, a thing for each task.
+/// - the seat reads its two counts, each task that waits in `waiting`, each held in `held`, and
+///   `sent` empty, as he sent none; the head reads `items` alone, a thing for each task.
 #[test]
 fn a_read_that_gives_no_first_is_answered_each_list_whole() {
     let mut world = sent("unpaged", 300);
@@ -141,7 +141,8 @@ fn a_read_that_gives_no_first_is_answered_each_list_whole() {
     let head = paged(&world, "head", &json!({})).unwrap();
 
     let whole = json!({
-        "unattended": "300", "gated": "0", "waiting": tasks(102, 300), "held": tasks(1, 101)
+        "unattended": "300", "gated": "0", "waiting": tasks(102, 300), "held": tasks(1, 101),
+        "sent": []
     });
     assert_eq!(seat.to_string(), whole.to_string());
     let served: Vec<Value> = (1..=300)
