@@ -177,7 +177,8 @@ impl<'a> Github<'a> {
         )
     }
 
-    /// Returns every file that `pull` changes.
+    /// Returns every file that `pull` changes, of a pull request that changes
+    /// no more than GitHub lists ([`super::files::LISTED`]).
     ///
     /// # Errors
     ///
