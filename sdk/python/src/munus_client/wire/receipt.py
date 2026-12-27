@@ -23,6 +23,7 @@ Receipt = TypedDict(
         "late": NotRequired["OpenEnding"],
         "plan": NotRequired["PlanSeen"],
         "ended": NotRequired["Ended"],
+        "unheld": NotRequired[list[str]],
     },
 )
 

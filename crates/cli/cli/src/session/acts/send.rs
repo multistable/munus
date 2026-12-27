@@ -7,7 +7,8 @@
 use serde_json::{Map, Value, json};
 use wire::{Act, Leaf, Reason, Refusal};
 
-use super::super::act::acted;
+use super::super::act::acted_as;
+use super::super::file::AsSeat;
 use super::super::made::{EXPIRES_IN, SEND, send};
 use super::super::receipted_then;
 use super::{Declared, listed, option, waits};
@@ -189,6 +190,9 @@ fn run_send(tree: &Tree, args: Map<String, Value>) -> Ran {
     let world = tree.world();
     let sent = listed::addressed(world, &args);
     let stated = (sent.as_ref()).map_or(listed::Stated::One, listed::Stated::of);
-    let came = sent.and_then(|sent| acted(world, "send", &sent, send));
-    receipted_then("send", args, came, |receipt| waits::waits(receipt, stated))
+    let came = sent.and_then(|sent| acted_as(world, "send", &sent, send));
+    let made = came.as_ref().map_or(AsSeat::Another, |(_, made)| *made);
+    receipted_then("send", args, came.map(|(receipt, _)| receipt), |receipt| {
+        waits::waits(receipt, stated, made)
+    })
 }

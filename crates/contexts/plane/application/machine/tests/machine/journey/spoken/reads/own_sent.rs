@@ -20,7 +20,7 @@ use crate::space::{
 };
 
 /// What `by` reads of its own seat with `page`, the read's `first` and `after`, where it sees it.
-fn own_seat(world: &World, by: &str, page: &Value) -> Result<Value, Failed> {
+pub(super) fn own_seat(world: &World, by: &str, page: &Value) -> Result<Value, Failed> {
     Ok(own_seat_if_seen(world, by, page)?.unwrap())
 }
 
@@ -105,6 +105,18 @@ fn a_seat_read_names_the_open_tasks_it_sent_in_the_order_they_were_opened() {
     assert_eq!(bo["sent"], json!([]));
 }
 
+/// The standing lines of [`lines`], and a cap of `unattended` tasks at a seat that nobody took.
+pub(super) fn capped(unattended: u32) -> Vec<Standing> {
+    let caps = Standing::defaults().into_iter().filter_map(|mut standing| {
+        if standing.guard == name("unattended") {
+            standing.line.bound = Bound::Count(unattended);
+            return Some(standing);
+        }
+        (standing.guard == name("gated")).then_some(standing)
+    });
+    lines().into_iter().chain(caps).collect()
+}
+
 /// Each open task a seat sent is named where it stands and when it was opened, whatever its
 /// position, and none of them again on a page that goes on for another list alone.
 ///
@@ -119,17 +131,7 @@ fn a_seat_read_names_the_open_tasks_it_sent_in_the_order_they_were_opened() {
 /// - the next names the seventh that waits, and nothing sent.
 #[test]
 fn a_task_sent_is_named_at_each_position_with_its_time_and_not_again_on_the_next_page() {
-    let caps = Standing::defaults().into_iter().filter_map(|mut standing| {
-        if standing.guard == name("unattended") {
-            standing.line.bound = Bound::Count(7);
-            return Some(standing);
-        }
-        (standing.guard == name("gated")).then_some(standing)
-    });
-    let mut world = World::new(
-        "own-sent-positions",
-        lines().into_iter().chain(caps).collect(),
-    );
+    let mut world = World::new("own-sent-positions", capped(7));
     landed(world.act("owner", None, declare()));
     for who in ["bo", "ana", "dan"] {
         landed(world.act(who, None, register(who)));

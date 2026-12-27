@@ -20,7 +20,7 @@
 //! one, and as a stop as not built otherwise, naming the code and the guard that refused, where one
 //! did. Such a stop is no promise that nothing was written. A late act's receipt says how its task
 //! had ended (`speak/late.rs`), and an apply's, where its plan's pass failed, how the plan ended
-//! (`speak/planned.rs`).
+//! (`speak/planned.rs`); a send's names its addresses that nobody holds (`speak/reads/unheld.rs`).
 //!
 //! A signal, a pull or a cursor, is heard and answered so in `speak/signals.rs`, by the same
 //! reasons (`speak::reason`); it brings nothing up to date, so its stop is such a promise. A read and a
@@ -74,7 +74,8 @@ use crate::machine::{Admission, Case, Failed, Machine, Refuses};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Acted {
     /// The act landed, or was a retry under its id of an act recorded with the same digest, which
-    /// is answered as it was recorded: its receipt.
+    /// is answered as it was recorded: its receipt, which names the addresses of a send that nobody
+    /// holds as they stand at either answer.
     Receipt(Receipt),
     /// The plane refused it (§8.1): the refusal, its reason the kernel's code, and the guard that
     /// refused, by its name in §6.7, where one did; or the host's settings did, `chartered`, a
@@ -122,13 +123,14 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .map_err(|failed| stopped(failed, Some(&made.stated)))?;
         let late = self.late(&admission).await?;
         let ended = self.ended(&admission).await?;
+        let unheld = self.unheld(&acting, &admission).await?;
         let acted = acted(act, &made, admission)?;
         if let Acted::Refused { refusal, .. } = &acted
             && let Some(refused) = landed::refused(&made, act, refusal)
         {
             self.refusals.tell(refused);
         }
-        Ok(acted.saying(late).ending(ended))
+        Ok(acted.saying(late).ending(ended).naming(unheld))
     }
 }
 

@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """A send to a list of seats against a live server in development: the list stated first in what
 the send declares, read by the plane as one selection, which opens a task at each of its seats and
-whose receipt names their message, the root of the copies, with no outcome (§4.7, §13); a text still one seat; a list of no seat, or that names a
+whose receipt names their message, the root of the copies, with no outcome (§4.7, §13); a text still one seat; each
+seat nobody holds, named in the receipt; a list of no seat, or that names a
 seat twice, refused before it is sent; and a list about a task refused by the plane."""
 
 from __future__ import annotations
@@ -59,6 +60,34 @@ def test_a_list_is_stated_first_and_opens_a_task_at_each_seat_and_a_text_is_one_
     ]
     assert [receipt.get("outcome") for receipt in receipts] == [None, None, "admitted"]
     assert (server.unattended(bo), server.unattended(cy)) == ("3", "2")
+
+
+def test_a_send_s_receipt_names_each_seat_nobody_holds_as_it_stands_when_it_is_answered(server):
+    """A receipt names in `unheld` each seat of the send that nobody holds, and says nothing of one
+    that somebody holds; the same send made again names them as they stand then.
+
+    Scenario: ana and bo each register at their own seat; ana sends one message to a list of a seat
+    nobody holds, bo's and another nobody holds; then the same send again under its id, once the
+    first of them is registered at; then she sends bo one.
+
+    Expected behavior:
+    - the first receipt's `unheld` is the two seats nobody holds, in the list's order;
+    - the second's is the other alone;
+    - the last has none.
+    """
+    ana, from_ = registered(server, "ana")
+    _, bo = registered(server, "bo")
+    cy, dee = f"cy-{uuid.uuid4().hex[:8]}", f"agent/dee-{uuid.uuid4().hex[:8]}"
+    to = [f"agent/{cy}", bo, dee]
+
+    first = ana.send(from_, to, "status?")
+    server.client(cy).register(f"agent/{cy}")
+    again = ana.send(from_, to, "status?", id=first["id"])
+    held = ana.send(from_, bo, "and you?")
+
+    assert first.get("unheld") == [f"agent/{cy}", dee]
+    assert (again["opened"], again.get("unheld")) == (first["opened"], [dee])
+    assert "unheld" not in held
 
 
 def test_a_list_of_no_seat_or_that_names_a_seat_twice_is_refused_before_it_is_sent(server):

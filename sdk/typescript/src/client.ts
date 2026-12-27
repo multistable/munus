@@ -253,6 +253,9 @@ export class Client {
    * task by its `id`. A list of no seat, or naming a seat twice, throws `Refused`,
    * `empty_selection` or `selection_repeats`, before anything is sent (`sendDeclared`).
    *
+   * Where nobody holds an address the send is to, its receipt's `unheld` names it, while a task the
+   * send opened there is still open.
+   *
    * `plan` makes the send a plan, recorded and sending nothing until its author applies it
    * (`applyRead`, `apply`): its receipt's `opened` names the gated act it waits as, which
    * `readGated` reads, and its `plan` the digest an apply names. `expires`, an instant of the

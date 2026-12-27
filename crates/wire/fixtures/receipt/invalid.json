@@ -33,5 +33,10 @@
     "example": "{\"id\":\"a16\",\"digest\":\"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e\",\"opened\":[],\"ended\":{\"gated\":\"g3\",\"ending\":\"selection_cap\"}}",
     "because": "How a plan ended at its pass carries the failed check's details, even when they are none.",
     "rust": "missing field `details`"
+  },
+  {
+    "example": "{\"id\":\"a15\",\"digest\":\"sha256:5ba8363c5d0d5f82f751bbe46334b977d22598f35ac8bb8081db89f915840b6e\",\"opened\":[{\"kind\":\"message\",\"fact\":\"m7\"}],\"unheld\":null}",
+    "because": "The addresses nobody holds, where they are given, are a list, never null.",
+    "rust": "expected a list, not `null`"
   }
 ]

@@ -493,6 +493,9 @@ class Client:
         anything is sent, as the plane refuses each; the plane refuses a list beside `about` or
         `thread`, `about_on_a_selection`.
 
+        Where nobody holds an address the send is to, its receipt's `unheld` names it, while a task
+        the send opened there is still open.
+
         `about` names a task: from one of its two seats to the other, what is sent joins the task
         while it is open, and the receipt's `opened` names the message; else it opens a new one.
         With it, `reply_by`, an instant of the ledger's time, makes a message from the task's holder

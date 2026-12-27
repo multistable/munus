@@ -72,6 +72,9 @@ pub struct Receipt {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Ended")]
     pub ended: Option<Box<Ended>>,
+    /// The addresses that no live hold covers when the send is answered and at which a task the send opened is still open, in the order the send names them; left out where there is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unheld: Vec<Text>,
 }
 
 /// How a receipt's fields are read.
@@ -103,12 +106,15 @@ struct ReceiptFields {
     /// How the plan ended, where its apply's pass failed.
     #[serde(default, deserialize_with = "expect::present")]
     ended: Option<Box<Ended>>,
+    /// The addresses nobody holds, from a list; none where it is not given.
+    #[serde(default, deserialize_with = "expect::list")]
+    unheld: Vec<Text>,
 }
 
 expect::own_object!(Receipt, fields ReceiptFields, "a receipt, which is a JSON object");
 
 impl Receipt {
-    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake, no incarnation, not late, no plan, and no plan ended.
+    /// Returns the receipt of `act`: its id and its digest, with no outcome, nothing opened, no wake, no incarnation, not late, no plan, no plan ended, and no address said to be unheld.
     ///
     /// # Errors
     ///
@@ -134,6 +140,7 @@ impl Receipt {
             late: None,
             plan: None,
             ended: None,
+            unheld: Vec::new(),
         })
     }
 }

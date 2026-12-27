@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "receipt.v1", "munus-api-http", "munus send", "munus apply", "munus again", "munus-client (Python)", "munus-client (TypeScript)"]
+text = "A send says which of its addresses nobody holds: its receipt gains `unheld`, a list of them in the order the send names them, left out where there is none. It names an address while a task the send opened there is still open, and is worked out at each answer, so a send made again under its id, and the apply of a plan, name the addresses as they stand then. Where the send was made as the session's own seat, `munus send`, `munus apply` and `munus again` then offer `munus read seat` after what they offered before, so two next actions where they offered one. An agent that stopped and never ended its registration still holds its address, and is not named. A reader written before it passes over the field."
