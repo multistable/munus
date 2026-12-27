@@ -123,6 +123,47 @@ def test_a_courier_records_the_questions_whose_time_ran_out_in_the_order_they_we
     assert [brief(e) for e in w.entries[before:]] == [("unanswered", b, "unanswered"), ("unanswered", a, "unanswered")]
 
 
+@pytest.mark.parametrize("act", ["cancel", "answer", "refuse", "complete", "take", "amend", "message"])
+def test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says(act):
+    """An act on a task whose question's time to reply ran out does to the task what it says, though the courier has not
+    passed since, and the plane records the question as unanswered in the act's own step.
+
+    Scenario: di's door is rung ana's task and takes it; at 5 di asks ana about it, to be answered by 95, and at 50 di
+    gives it back. At 111, with no pass since, ana cancels the task, gives it a later deadline or sends a message about
+    it, or di takes it, answers it, refuses it or reports it complete.
+
+    Expected behavior:
+    - the question is recorded as unanswered first, then the act;
+    - the task has ended after the cancel, the answer, the refusal and the completion; di holds it after the take; it
+      has the later deadline after the amend; and the message has joined it.
+    """
+    w = S.rule(World(), "owner", "role", "agent", scope="key", eligible="any")
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b = H.take(w, "di", "agent", "di")
+    w, t = T.send(D.open_door(w, "di", b), "ana", ANA, DI, "x")
+    w = D.reply(D.react(w), b, t, "taken")
+    w, _ = T.send(H.tick(w, 5), "di", DI, ANA, "which one?", about=t, reply_by=95)
+    w = H.tick(D.release(H.tick(w, 45), "di", t), 61)
+    before = len(w.entries)
+    if act == "message":
+        w, said = S.send(w, "ana", ANA, DI, "this one", about=t)
+        done = said in w.tasks[t]["joined"]
+    elif act == "amend":
+        w = S.amend(w, "ana", t, 2000000, as_seat=ANA)
+        done = w.tasks[t]["deadline"] == 2000000
+    elif act == "take":
+        w, _ = S.take(w, "di", t, as_seat=DI, task=True)
+        done = w.tasks[t]["custody"][-1]["outcome"] is None
+    else:
+        ends = {"cancel": lambda: S.cancel(w, "ana", t, as_seat=ANA),
+                "answer": lambda: S.answer(w, "di", t, as_seat=DI),
+                "refuse": lambda: S.refuse(w, "di", t, as_seat=DI),
+                "complete": lambda: S.report(w, "di", t, completion=True, as_seat=DI)}
+        w = ends[act]()
+        done = not w.tasks[t]["open"]
+    assert done and brief(w.entries[before]) == ("unanswered", t, "unanswered") and len(w.entries) > before + 1
+
+
 def test_a_courier_ends_a_task_at_its_deadline_before_a_set_whose_deadline_is_the_same_instant():
     """At one instant the deadlines of tasks come before the deadlines of sets, whichever was opened first.
 
