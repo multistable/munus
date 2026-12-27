@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """A test's munus, `munus_client.serve`: the program found and held to the client's own version, a
-client for each agent, the held clock, and a stop that leaves nothing. A program that is no such
+client for each agent, its roles and its limits, the held clock, its log, and a stop that leaves
+nothing. A program that is no such
 munus is a script here, which says a version and then does what the test tells it to."""
 
 from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
 import signal
 import socket
@@ -28,7 +30,8 @@ from taker import Taker
 
 from munus_client import MunusError
 from munus_client.errors import Unreachable
-from munus_client.serve import Served, serve
+from munus_client.reasons import Burst, Chartered, LimitChartered, SettingsRefused
+from munus_client.serve import Served, _Output, serve
 
 #: The program's version and the client's, as PyPI spells it.
 OWN, CLIENT = stamped.versions()
@@ -831,14 +834,16 @@ def test_a_clock_whose_server_gives_no_answer_is_unreachable(
 
     Scenario: a program that says it is ready and runs on, first at an address where nothing
     listens, then at one where the test takes the call's connection and holds it, saying nothing,
-    until all is asserted; the longest waits a second.
+    until all is asserted. The first waits a fifth of a second for the program's end; the second,
+    half a second for its answer, where an end would be waited for thirty.
 
     Expected behavior:
-    - `now` raises `Unreachable`, a `MunusError`, for each: refused, then timed out;
+    - `now` raises `Unreachable`, a `MunusError`, for each: refused, then timed out, that within ten
+      seconds, as a server that let a move time out is not waited for to end;
     - the connection held is the call's own.
     """
-    monkeypatch.setattr("munus_client.serve.MOVES", 1.0)
-    monkeypatch.setattr("munus_client.serve.ENDS", 1.0)
+    monkeypatch.setattr("munus_client.serve.MOVES", 0.5)
+    monkeypatch.setattr("munus_client.serve.ENDS", 0.2)
     program = script(f"echo '{SAYS}'", f"{READY}; {RUNS_ON}")
     held: list[socket.socket] = []
 
@@ -847,12 +852,16 @@ def test_a_clock_whose_server_gives_no_answer_is_unreachable(
             served.now()
         with Taker(held.append) as silent:
             served.api = f"http://127.0.0.1:{silent.port}"
+            monkeypatch.setattr("munus_client.serve.ENDS", 30.0)
+            began = time.monotonic()
             with pytest.raises(Unreachable) as unanswered:
                 served.now()
+            took = time.monotonic() - began
 
     no_answer = "the server gave no whole answer to a call of its clock: "
     assert str(refused.value).startswith(no_answer) and "refused" in str(refused.value), told(refused.value)
     assert str(unanswered.value) == f"{no_answer}timed out", told(unanswered.value)
+    assert took < 10
     assert [call.recv(65536).split(b"\r\n")[0] for call in held] == [b"POST /v1/clock HTTP/1.1"], told(unanswered.value)
     for call in held:
         call.close()
@@ -1245,25 +1254,391 @@ def test_a_variable_of_the_shell_s_changes_nothing_of_the_server(munus: Path, mo
     assert unrouted.value.code == 404
 
 
-def test_the_readme_s_example_runs_as_it_is(munus: Path, tmp_path: Path) -> None:
-    """The example of the README's section on testing is a test that passes as it is written.
+#: Two roles as the setting `charter.roles` takes them, each naming its five fields.
+ROLES: list[dict[str, Any]] = [
+    {"name": "agent", "match": "exact", "lease": "none", "scope": "key", "eligible": "any"},
+    {"name": "desk", "match": "exact", "lease": "none", "scope": "key", "eligible": ["bo"]},
+]
 
-    Scenario: the section's one block of Python, in a file of its own, run by pytest with `MUNUS_BIN`
-    naming munus, and the package installed.
+
+def test_the_roles_and_the_limits_a_test_gives_stand_before_its_first_call(munus: Path) -> None:
+    """A server's roles and limits are those its test gives, from the first call, and its clock is held
+    beside them.
+
+    Scenario: a server given the roles `agent`, open to any principal, and `desk`, to bo alone, and a
+    burst of two messages a minute, its clock held. With no rule of the owner's, ana and bo register
+    at `agent`; ana sends bo three messages, the clock then moves a minute on, and she sends the
+    third again. The owner makes a `rule` of `agent`, and one of the burst.
 
     Expected behavior:
-    - pytest passes its one test.
+    - ana's third message is refused by the burst, and lands a minute on;
+    - bo registers at `desk`, and ana is refused `not_eligible`;
+    - the owner's rules are refused `chartered` and `limit_chartered`;
+    - the log's lines after the first say that each role and the burst were declared.
+    """
+    with serve(munus, held=True, roles=ROLES, limits={"burst": "2/1m"}) as served:
+        ana, bo = served.client("ana"), served.client("bo")
+        ana.register("agent/ana")
+        bo.register("agent/bo")
+        bo.register("desk/bo")
+        with pytest.raises(MunusError) as kept_out:
+            ana.register("desk/ana")
+        for said in ("one", "two"):
+            ana.send("agent/ana", "agent/bo", said)
+        with pytest.raises(Burst):
+            ana.send("agent/ana", "agent/bo", "three")
+        served.moved(served.now() + 60)
+        ana.send("agent/ana", "agent/bo", "three")
+        with pytest.raises(Chartered):
+            served.client("owner").rule("agent", eligible=["ana"], scope="key")
+        with pytest.raises(LimitChartered):
+            served.client("owner").act({"act": "rule", "as": "owner", "declared": [["limit", [["burst", "9/1m"]]]]})
+
+    assert kept_out.value.reason == "not_eligible"
+    applied = [(line.get("role"), line.get("limit"), line.get("value"), line["change"]) for line in served.log[1:4]]
+    assert applied == [("agent", None, None, "declared"), ("desk", None, None, "declared"), (None, "burst", "2/1m", "declared")]
+
+
+@pytest.mark.parametrize(
+    ("settings", "setting", "change"),
+    [
+        ({"roles": [{"name": "agent"}]}, "charter.roles", "each giving each of `name`, `match`, `lease`, `scope` and `eligible` once"),
+        ({"limits": {"bursts": "2/1m"}}, "charter.limits", "in place of `bursts` in `charter.limits`; the nearest are `burst`"),
+        ({"roles": [], "limits": {"burst": "two"}}, "charter.limits", "Give `burst` of `charter.limits` a count in a window"),
+    ],
+    ids=["a role in part", "no such limit", "no such form"],
+)
+def test_a_role_or_a_limit_the_server_does_not_take_is_refused_by_name(
+    munus: Path, made: Path, begun: list[int], settings: dict[str, Any], setting: str, change: str
+) -> None:
+    """A role or a limit that the server does not take raises the server's own refusal, with the change
+    it asks for.
+
+    Scenario: a role that gives its name alone; a limit of no known name; and one whose value is in
+    another form, beside a list of no roles.
+
+    Expected behavior:
+    - `serve` raises `SettingsRefused`, whose details name the setting and the change, and whose note,
+      which a traceback prints, says the change;
+    - its process has ended, and no folder is left.
+    """
+    with pytest.raises(SettingsRefused) as refused:
+        serve(munus, **settings)
+
+    assert refused.value.details["setting"] == setting
+    assert change in refused.value.details["change"]
+    [note] = refused.value.__notes__
+    assert note.endswith(refused.value.details["change"])
+    assert [runs(process) for process in begun] == [False, False]
+    assert list(made.iterdir()) == []
+
+
+def test_a_refused_setting_says_what_its_stop_could_not_do(script: Callable[..., str], made: Path) -> None:
+    """The refusal of a setting is raised where the folder cannot be removed, and so is that said.
+
+    Scenario: a program that puts a file where its folder was, and refuses its start for a limit, as
+    munus does.
+
+    Expected behavior:
+    - `serve` raises `SettingsRefused`, with a note of the change and one of the system's error.
+    """
+    refusal = {"code": "generic", "reason": "settings_refused", "message": "No.", "details": {"change": "Give another."}}
+    line = json.dumps({"ok": False, "error": refusal, "fix": "Start again."})
+    program = script(f"echo '{SAYS}'", f'rmdir "$PWD"; echo file > "$PWD"; echo \'{line}\'; exit 1')
+
+    with pytest.raises(SettingsRefused) as refused:
+        serve(program, limits={"burst": "two"})
+
+    [left] = made.iterdir()
+    change, unremoved = refused.value.__notes__
+    assert str(refused.value) == "settings_refused: No. Start again."
+    assert change == "`serve` gives `roles` as `MUNUS_CHARTER_ROLES` and `limits` as `MUNUS_CHARTER_LIMITS`: Give another."
+    assert unremoved.endswith(f"Not a directory: '{left}'")
+
+
+def test_what_is_no_json_is_refused_before_anything_starts(munus: Path, made: Path, begun: list[int]) -> None:
+    """A role that JSON has no form for raises Python's own error, and starts no server.
+
+    Scenario: a role whose `eligible` is a set.
+
+    Expected behavior:
+    - `serve` raises `TypeError`; no process is begun, and no folder is made.
+    """
+    with pytest.raises(TypeError, match="set is not JSON serializable"):
+        serve(munus, roles=[{**ROLES[0], "eligible": {"ana"}}])
+
+    assert begun == []
+    assert list(made.iterdir()) == []
+
+
+def test_the_log_says_what_happened_and_never_the_token(munus: Path) -> None:
+    """The log's lines are given in their order, each parsed, the first of them `server.ready` with
+    every field but its token; once the server has stopped, all of them are there.
+
+    Scenario: a server where ana sends bo a task, which he takes and answers; its log read once as it
+    serves, and again after its stop.
+
+    Expected behavior:
+    - as it serves, the first line is `server.ready`, holding the server's address and no `token`;
+    - after the stop, the lines from ana's send on are the send, the take, the answer, the plane's end,
+      the task's ending and the server's stop, each revision one past the last;
+    - no line holds the token, and one a caller changed is as it was when it is read again.
+    """
+    with serve(munus, roles=ROLES) as served:
+        ana, bo = served.client("ana"), served.client("bo")
+        ana.register("agent/ana")
+        bo.register("agent/bo")
+        serving = served.log
+        task = ana.send("agent/ana", "agent/bo", "status?")["opened"][0]["fact"]
+        bo.take("agent/bo", task)
+        bo.answer("agent/bo", task, "all well")
+        ana.wait_task("agent/ana", task)
+
+    ready = serving[0]
+    assert (ready["event"], ready["api"], ready["a2a"]) == ("server.ready", served.api, served.a2a)
+    assert "token" not in ready
+    ready.clear()
+    log = served.log
+    assert log[0]["event"] == "server.ready"
+    assert served.token not in json.dumps(log)
+    [sent] = [place for place, line in enumerate(log) if line.get("act") == "send"]
+    told = [(line["event"], line.get("act", line.get("ending", line.get("why")))) for line in log[sent:]]
+    assert told == [
+        *(("act.landed", act) for act in ("send", "take", "answer", "end")),
+        ("task.ended", "completed"),
+        ("server.stopped", "terminated"),
+    ]
+    revisions = [int(line["revision"]) for line in log[sent : sent + 4]]
+    assert revisions == list(range(revisions[0], revisions[0] + 4))
+    assert {line.get("task") for line in log[sent:-1]} == {task}
+
+
+def test_a_log_s_line_that_is_no_object_or_was_cut_short_is_left_out(script: Callable[..., str]) -> None:
+    """What a program prints beside its log, and a line that its end cut short, are no lines of the log;
+    a name the client does not know is.
+
+    Scenario: a program that says it is ready, then prints a launcher's note, a number, an empty line,
+    a list 100,000 deep, an event of no known name, and half an event, and ends.
+
+    Expected behavior:
+    - the log holds `server.ready` and the event of no known name, as it was printed.
+    """
+    program = script(
+        f"echo '{SAYS}'",
+        f"""{READY}; echo 'a note'; echo 5; echo; head -c 100000 /dev/zero | tr '\\0' '['; echo; echo '{{"event":"new.name","level":"info","held":["a"]}}'; printf '{{"event":'; {KEEPS}""",
+    )
+
+    with serve(program) as served:
+        last = time.monotonic() + 5
+        while not os.path.exists(program + ".pid") and time.monotonic() < last:
+            time.sleep(0.01)
+
+    assert served.log == [
+        {"event": "server.ready", "api": "http://127.0.0.1:9", "a2a": "http://127.0.0.1:9"},
+        {"event": "new.name", "level": "info", "held": ["a"]},
+    ]
+
+
+def test_a_first_line_with_no_end_is_refused_at_its_bound(
+    script: Callable[..., str], made: Path, begun: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A program whose first line never ends is refused once more than a ready line could be has come,
+    and what follows is not kept.
+
+    Scenario: a program that prints 70,000 characters with no end of line, and runs on; the bound of a
+    first line is 65,536.
+
+    Expected behavior:
+    - `serve` raises `RuntimeError`, its words asserted whole, before the wait for a first line ends;
+    - its process has ended, and no folder is left.
+    """
+    monkeypatch.setattr("munus_client.serve.ENDS", 0.2)
+    program = script(f"echo '{SAYS}'", f"head -c 70000 /dev/zero | tr '\\0' x; {RUNS_ON}")
+
+    with pytest.raises(RuntimeError) as refused:
+        serve(program)
+
+    assert str(refused.value) == (
+        f"`{program}` (from `program`) did not say `server.ready` as munus does on its first line, which was `{'x' * 200}`; "
+        "it wrote nothing on standard error"
+    )
+    assert [runs(process) for process in begun] == [False, False]
+    assert list(made.iterdir()) == []
+
+
+@pytest.mark.parametrize("first", [b"y\n", b"y"], ids=["lines", "one line"])
+def test_nothing_is_kept_of_a_program_that_is_no_munus(first: bytes) -> None:
+    """A program that prints without end is read, so that it is never held, and not kept.
+
+    Scenario: 4 MB of what is no `server.ready`, as lines and as one line.
+
+    Expected behavior:
+    - all of it is read, and what is kept is under 200 KB.
+    """
+    reading, writing = os.pipe()
+    output = _Output(os.fdopen(reading, "rb", buffering=0))
+    with os.fdopen(writing, "wb") as program:
+        program.write(first * (4_000_000 // len(first)))
+
+    assert output.over(5)
+    assert len(output.line) + sum(map(len, output.lines)) < 200_000
+
+
+def test_a_move_of_a_server_about_to_end_says_how_it_ended(script: Callable[..., str]) -> None:
+    """A call of the clock refused a moment before the server ends says how it ended.
+
+    Scenario: a program that says it is ready at an address where nothing listens, and fails with 4
+    a third of a second later; its clock is read at once.
+
+    Expected behavior:
+    - `now` raises `RuntimeError`, its words asserted whole.
+    """
+    program = script(f"echo '{SAYS}'", f"{READY}; sleep 0.3; exit 4")
+
+    with serve(program, held=True) as served:
+        with pytest.raises(RuntimeError) as refused:
+            served.now()
+
+    assert str(refused.value) == f"the server has ended: `{program}` ended with code 4"
+
+
+def test_a_forked_process_does_not_say_that_its_parent_s_server_ended(script: Callable[..., str], tmp_path: Path) -> None:
+    """A process forked from the one that serves cannot see whether the server ended, and says at once
+    that it gave no answer.
+
+    Scenario: a Python starts a program that says it is ready, at an address where nothing listens,
+    and runs on; it forks, and the child reads the clock.
+
+    Expected behavior:
+    - the child's `now` raises `Unreachable` within five seconds, where an end would be waited for
+      fifteen.
+    """
+    program = script(f"echo '{SAYS}'", f"{READY}; {RUNS_ON}")
+    site = tmp_path / "site"
+    site.mkdir()
+
+    ran = elsewhere(installed(site), CHILD_ASKS, MUNUS_BIN=program)
+
+    assert (ran.returncode, ran.stdout) == (0, "Unreachable True\n"), ran.stderr
+
+
+#: Starts a server with its clock held and forks; the child says what a read of the clock raises.
+CHILD_ASKS = """
+import os, sys, time
+sys.path.insert(0, sys.argv[1])
+from munus_client.serve import serve
+served = serve(held=True)
+child = os.fork()
+if child == 0:
+    began = time.monotonic()
+    try:
+        served.now()
+    except Exception as error:
+        print(type(error).__name__, time.monotonic() - began < 5, flush=True)
+    os._exit(0)
+os.waitpid(child, 0)
+"""
+
+#: Starts a server and stops it, the stop interrupted; then ends normally.
+INTERRUPTED = """
+import signal, sys
+sys.path.insert(0, sys.argv[1])
+signal.signal(signal.SIGINT, signal.default_int_handler)
+from munus_client import serve as module
+served = module.serve()
+try:
+    served.stop()
+except KeyboardInterrupt:
+    print("interrupted", flush=True)
+module.ENDS = 0.2
+"""
+
+
+def test_a_normal_exit_finishes_a_stop_that_was_interrupted(script: Callable[..., str], tmp_path: Path, made: Path) -> None:
+    """A process whose stop was interrupted, and that ends normally, leaves nothing.
+
+    Scenario: a Python starts a program that, asked to end, interrupts it and runs on; it stops the
+    program once, and ends.
+
+    Expected behavior:
+    - the program runs no more, and no folder is left.
+    """
+    interrupts = "trap 'trap \"\" TERM; kill -INT $PPID' TERM"
+    program = script(f"echo '{SAYS}'", f"{KEEPS}; {interrupts}; {READY}; while :; do sleep 0.1; done")
+    site = tmp_path / "site"
+    site.mkdir()
+
+    ran = elsewhere(installed(site), INTERRUPTED, MUNUS_BIN=program, PATH=os.environ["PATH"], TMPDIR=str(made))
+
+    assert (ran.returncode, ran.stdout) == (0, "interrupted\n"), ran.stderr
+    assert not runs(kept(program))
+    assert list(made.iterdir()) == []
+
+
+def test_a_munus_whose_launcher_ended_first_says_its_last_lines(munus: Path, tmp_path: Path) -> None:
+    """A munus that ends after its launcher is given the time to end by itself, as its log says.
+
+    Scenario: `program` names a script that runs munus beside it and ends at once when it is asked to;
+    that munus serves on for a second first, as its setting `listen.drain` has it.
+
+    Expected behavior:
+    - the log's last line is `server.stopped`.
+    """
+    program = tmp_path / "munus"
+    program.write_text(f'#!/bin/sh\n[ "$1" = serve ] || exec "{munus}" "$@"\ntrap "exit 0" TERM\nMUNUS_LISTEN_DRAIN=1 "{munus}" "$@" &\nwait\n')
+    program.chmod(0o755)
+
+    with serve(program) as served:
+        pass
+
+    assert served.log[-1]["event"] == "server.stopped"
+
+
+def test_an_ending_is_seen_with_no_waitid(script: Callable[..., str], made: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A Python that has no `waitid`, as one before 3.13 on macOS, sees a program end by its queue of
+    the kernel's events.
+
+    Scenario: where the system has that queue, `waitid` is taken away; a program that says it is ready
+    is stopped, and another fails before it is ready. On a system without the queue, which always has
+    `waitid`, the two run as they are.
+
+    Expected behavior:
+    - the first runs no more; the second is said by its code; no folder is left.
+    """
+    if hasattr(select, "kqueue"):
+        monkeypatch.delattr(os, "waitid", raising=False)
+    program = script(f"echo '{SAYS}'", f'{KEEPS}; [ -e "$0.again" ] && exit 6; {READY}; {RUNS_ON}')
+
+    serve(program).stop()
+    stopped = not runs(kept(program))
+    Path(f"{program}.again").touch()
+    with pytest.raises(RuntimeError, match="ended with code 6 before it was ready"):
+        serve(program)
+
+    assert stopped
+    assert list(made.iterdir()) == []
+
+
+def test_the_readme_s_examples_run_as_they_are(munus: Path, tmp_path: Path) -> None:
+    """Each example of the README's section on testing is a test that passes as it is written.
+
+    Scenario: the section's two blocks of Python, each in a file of its own, run by pytest with
+    `MUNUS_BIN` naming munus, and the package installed.
+
+    Expected behavior:
+    - pytest passes the one test of each.
     """
     page = (PACKAGE.parents[1] / "README.md").read_text()
     section = page.split("## Test against munus\n", 1)[1].split("\n## ", 1)[0]
     blocks = [part.split("```", 1)[0] for part in section.split("```python\n")[1:]]
-    assert len(blocks) == 1
-    (tmp_path / "test_example.py").write_text(blocks[0])
+    assert len(blocks) == 2
+    for number, block in enumerate(blocks):
+        (tmp_path / f"test_example_{number}.py").write_text(block)
     site = tmp_path / "site"
     site.mkdir()
 
     ran = subprocess.run(
-        [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider", "test_example.py"],
+        [sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider"],
         cwd=tmp_path,
         env={"PATH": os.environ["PATH"], "MUNUS_BIN": str(munus), "PYTHONPATH": str(installed(site))},
         capture_output=True,
@@ -1271,4 +1646,4 @@ def test_the_readme_s_example_runs_as_it_is(munus: Path, tmp_path: Path) -> None
         timeout=60,
     )
 
-    assert "1 passed" in ran.stdout, ran.stdout + ran.stderr
+    assert "2 passed" in ran.stdout, ran.stdout + ran.stderr
