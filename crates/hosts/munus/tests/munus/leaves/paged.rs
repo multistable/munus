@@ -3,6 +3,8 @@
 //! `munus read seat`, `munus read head` and `munus wait seat` print a hundred, the lines the reads
 //! offer print the rest, and `munus pull` shows them all.
 
+use std::time::Duration;
+
 use serde_json::Value;
 use wire::{MadeAs, Natural, Read, Seen, Text, Thing};
 
@@ -14,6 +16,10 @@ use crate::serve::running::{Running, act, dev};
 const LIMITS: &str =
     r#"{"limit for a pair":"1000/24h","rate":"1000/1h","burst":"1000/1m","unattended":"1000"}"#;
 
+/// The longest a call of these tests waits, the command line's own: each act is written through to
+/// the disk, which a busy machine may hold for seconds, and there are hundreds.
+const PATIENT: Duration = Duration::from_secs(30);
+
 /// How many items the list at `pointer` of what `line` printed holds.
 fn count(line: &Value, pointer: &str) -> Option<usize> {
     (line["result"].pointer(pointer).and_then(Value::as_array)).map(Vec::len)
@@ -24,7 +30,7 @@ fn count(line: &Value, pointer: &str) -> Option<usize> {
 fn crowded(place: &Place) -> (Running, Vec<String>) {
     let serving = served_as(place, (0, &[]), &[("MUNUS_CHARTER_LIMITS", LIMITS)]);
     let (running, _) = seated(place, &["ana", "bo"], serving);
-    let ana = running.client("ana");
+    let ana = running.client("ana").deadline(PATIENT);
     let sent = (1..=101).map(|nth| {
         let line = format!(
             r#"{{"id":"s{nth}","act":"send","as":{{"seat":"agent/ana"}},"declared":["agent/bo"],"content":"task {nth}"}}"#
@@ -63,7 +69,11 @@ fn a_seat_of_101_tasks_is_printed_in_two_pages() {
     let wrong = ran(&place, "bo", &["read", "head", "--after", more]);
     let bo = Text::new("agent/bo").unwrap();
     let read = Read::new(MadeAs::Seat(bo.clone()), Thing::Seat(bo));
-    let whole = running.client("bo").read(&dev(), &read).unwrap();
+    let whole = running
+        .client("bo")
+        .deadline(PATIENT)
+        .read(&dev(), &read)
+        .unwrap();
 
     let pages = |lines: [&Value; 2], list: &str| lines.map(|line| count(line, list));
     assert_eq!(
@@ -108,7 +118,7 @@ fn a_seat_of_101_tasks_is_printed_in_two_pages() {
 fn a_pull_at_a_seat_that_holds_101_tasks_shows_them_all() {
     let place = Place::made("pulled-whole");
     let (running, tasks) = crowded(&place);
-    let bo = running.client("bo");
+    let bo = running.client("bo").deadline(PATIENT);
     for task in tasks {
         let line = format!(
             r#"{{"id":"t-{task}","act":"take","as":{{"seat":"agent/bo"}},"declared":[["task","{task}"]]}}"#
