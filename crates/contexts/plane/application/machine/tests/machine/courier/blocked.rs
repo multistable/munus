@@ -6,6 +6,7 @@
 //! at a time already past.
 
 mod back;
+mod moved;
 mod reopened;
 
 use kernel::acts::{Releasing, Stated};

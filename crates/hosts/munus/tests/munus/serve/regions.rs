@@ -6,9 +6,10 @@
 //! the former; a release of a registration that the wrong principal took, whose tasks wait again and
 //! whose seat the right one takes; a wake that a send asks for, called at such a door, which
 //! answers it `ok` (`woken`); such a door opened again with other room while its bells are out
-//! (`reopened`); one send to fifty keys under it (`selected`); and a plan of a send
-//! to a hundred and twenty keys under it, applied by its author (`planned`). Its door is the one
-//! the runtime's path on Postgres rings too (`postgres/journey.rs`).
+//! (`reopened`), and opened while messages land about the tasks that wait at it (`joined`); one send
+//! to fifty keys under it (`selected`); and a plan of a send to a hundred and twenty keys under it,
+//! applied by its author (`planned`). Its door is the one the runtime's path on Postgres rings too
+//! (`postgres/journey.rs`).
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -23,6 +24,7 @@ use wire::{MadeAs, Open, Position, Read, Reason, Receipt, Seen, Signal, Text, Th
 use super::drain::eventually;
 use super::running::{RULE, Running, WITHIN, act, dev, registration};
 
+mod joined;
 pub(super) mod planned;
 mod reopened;
 mod selected;
