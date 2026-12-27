@@ -22,7 +22,10 @@ use crate::shape::task::Task;
 /// by a search of those before it: one act may open a task at each of thousands of seats.
 pub(crate) fn stepped(facts: &[Fact]) -> Vec<&Task> {
     let written = || facts.iter().filter_map(task::of);
-    let mut last: BTreeMap<&Id, &Task> = written().map(|found| (task::id(found), found)).collect();
+    let mut last: BTreeMap<&Id, &Task> = BTreeMap::new();
+    for found in written() {
+        last.insert(task::id(found), found);
+    }
     written()
         .filter_map(|found| last.remove(task::id(found)))
         .collect()
