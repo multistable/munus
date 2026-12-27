@@ -77,7 +77,8 @@ def test_a_question_whose_time_to_reply_by_is_already_past_leaves_the_deadline_w
 
 
 def test_a_later_question_whose_time_is_already_past_leaves_the_pause_of_the_one_before_it():
-    """A pause that an earlier question began stands when a later one names a time to reply by that is already past.
+    """A hold that an earlier question began counts from when it began until the time the later question names, and
+    counts nothing where that time is before it began.
 
     Scenario: at 100 the runtime asks ana about a task whose deadline is 1,000, to be answered by 600; at 300 it asks
     again, to be answered by 200; the courier passes.
