@@ -21,6 +21,9 @@ use crate::machine::{Failed, Machine};
 
 /// The start of every hold's id: the plane makes a hold's id of its kind's word, `hold`, and its
 /// number (`answer::made`).
+///
+/// It agrees with the kernel's `admit::take::HOLD`; every store ever written holds ids that begin
+/// so.
 const HELD: &str = "hold-";
 
 /// The last time there is: what falls due by it is every fact that falls due at all.
