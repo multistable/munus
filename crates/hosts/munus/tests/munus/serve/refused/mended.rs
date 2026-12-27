@@ -263,6 +263,22 @@ fn mended<'s>(known: Known, states: impl IntoIterator<Item = &'s State>) -> Vec<
     states.collect()
 }
 
+/// Each of `states` that did not come to what it must, known by `known`: what it came to ([`came`])
+/// beside what it must ([`mended`]); none where every state is refused and served again as it must
+/// be. Only these are returned, so that a failure names the states that differ.
+fn unlike<'s>(
+    known: Known,
+    states: impl IntoIterator<Item = &'s State, IntoIter: Clone>,
+) -> Vec<[Came; 2]> {
+    let states = states.into_iter();
+    let (came, mended) = (came(known, states.clone()), mended(known, states));
+    assert_eq!(came.len(), mended.len());
+    (came.into_iter().zip(mended))
+        .filter(|(came, must)| came != must)
+        .map(<[Came; 2]>::from)
+        .collect()
+}
+
 /// Each state of a served directory that a start refuses is mended by the change its note names,
 /// and the same ledger is served again, where the start is known by its development token.
 ///
@@ -278,9 +294,9 @@ fn mended<'s>(known: Known, states: impl IntoIterator<Item = &'s State>) -> Vec<
 /// - each third start serves the same ledger, whose space its anchor holds.
 #[test]
 fn each_refused_state_is_mended_and_served_again_where_calls_are_known_by_the_token() {
-    let states = || STATES.iter().chain([&SPOILT]);
+    let states = STATES.iter().chain([&SPOILT]);
 
-    assert_eq!(came(Known::Token, states()), mended(Known::Token, states()));
+    assert_eq!(unlike(Known::Token, states), Vec::<[Came; 2]>::new());
 }
 
 /// The same where the callers are known by an issuer's tokens, in development.
@@ -292,10 +308,7 @@ fn each_refused_state_is_mended_and_served_again_where_calls_are_known_by_the_to
 /// - each third start serves the same ledger, whose space its anchor holds.
 #[test]
 fn each_refused_state_is_mended_and_served_again_where_calls_are_known_by_an_issuer() {
-    assert_eq!(
-        came(Known::Issuers, &STATES),
-        mended(Known::Issuers, &STATES)
-    );
+    assert_eq!(unlike(Known::Issuers, &STATES), Vec::<[Came; 2]>::new());
 }
 
 /// The same where the callers are known by an issuer's tokens, in production.
@@ -307,10 +320,7 @@ fn each_refused_state_is_mended_and_served_again_where_calls_are_known_by_an_iss
 /// - each third start serves the same ledger, whose space its anchor holds.
 #[test]
 fn each_refused_state_is_mended_and_served_again_in_production() {
-    assert_eq!(
-        came(Known::Production, &STATES),
-        mended(Known::Production, &STATES)
-    );
+    assert_eq!(unlike(Known::Production, &STATES), Vec::<[Came; 2]>::new());
 }
 
 /// A data directory that is missing where this user can make none is refused, its note saying what
