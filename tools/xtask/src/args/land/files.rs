@@ -14,8 +14,10 @@
 //!
 //! git is asked with no detection of renames, so a renamed file is two
 //! paths, its earlier one among them: a rename away from a path never hides
-//! that path. It compares two trees and reads neither the index nor the
-//! files of the checkout.
+//! that path. It compares two trees: neither the index's content nor a file
+//! of the checkout enters the list. It is told to ignore no submodule: else
+//! an entry of the checkout's `.gitmodules`, or a setting, could keep a
+//! changed submodule out of the list.
 //!
 //! A git that does not answer is a tool's failure, and so are two commits
 //! with no merge base, or with several, which git refuses. GitHub counts a
@@ -73,6 +75,7 @@ pub fn by_git(
         "-r",
         "--name-only",
         "--no-renames",
+        "--ignore-submodules=none",
         "-z",
         "--merge-base",
         main,

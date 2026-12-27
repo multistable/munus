@@ -18,7 +18,8 @@ use crate::{HEAD, LAND, MAIN, MERGE, Viewed, key, landable, refusal};
 const LISTED: usize = 3_000;
 
 /// The key of git's answer with the files, a part of its command line.
-const BY_GIT: &str = "diff-tree -r --name-only --no-renames -z --merge-base";
+const BY_GIT: &str =
+    "diff-tree -r --name-only --no-renames --ignore-submodules=none -z --merge-base";
 
 /// Returns `count` paths, none of them held, walked or the signers'.
 fn pages(count: usize) -> Vec<String> {
