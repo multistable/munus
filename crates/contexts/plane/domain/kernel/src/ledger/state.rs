@@ -9,6 +9,7 @@ use alloc::vec::Vec;
 
 use crate::ledger::signal::kept;
 use crate::saying::{task, turn};
+use crate::seats::door;
 use crate::shape::ask::{Heard, Reacted, Replied, Verdict};
 use crate::shape::hand::{Ended, Hands};
 use crate::shape::ledger::{
@@ -143,11 +144,16 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
                 state.cursors.insert(at, furthest);
             }
             Signalled::Door {
-                door,
+                door: open,
                 wakes,
+                hands: _,
                 kept: _,
             } => {
-                state.doors.insert(door.registration.clone(), door.clone());
+                state.doors.insert(open.registration.clone(), open.clone());
+                if let Some(hands) = state.hands.remove(&open.registration) {
+                    let hands = door::reopened(hands, open);
+                    state.hands.insert(open.registration.clone(), hands);
+                }
                 for (task, at) in wakes {
                     if state.dues.contains_key(task) {
                         state.dues.insert(task.clone(), *at);
@@ -365,7 +371,7 @@ pub fn due(state: &State, at: Time) -> Vec<Fact> {
 #[must_use]
 pub fn run_out(state: &State, at: Time) -> Vec<(Id, Hands)> {
     (state.hands.iter())
-        .filter(|(_, hands)| crate::seats::door::due(hands).is_some_and(|due| due <= at))
+        .filter(|(_, hands)| door::due(hands).is_some_and(|due| due <= at))
         .map(|(id, hands)| (id.clone(), hands.clone()))
         .collect()
 }

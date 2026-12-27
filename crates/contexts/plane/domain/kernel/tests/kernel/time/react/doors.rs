@@ -19,6 +19,7 @@ use crate::saying::world::World;
 use crate::talk::{at, name, seat};
 
 mod back;
+mod reopened;
 mod waiting;
 
 /// The door of `hold-2`, which waits 30 seconds and has one hand at once.

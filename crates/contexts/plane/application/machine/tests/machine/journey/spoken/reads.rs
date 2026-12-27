@@ -6,6 +6,7 @@
 
 mod cards;
 pub(super) mod changes;
+mod costs;
 mod doors;
 mod health;
 pub(super) mod held;

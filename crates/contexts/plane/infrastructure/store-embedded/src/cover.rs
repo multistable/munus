@@ -20,7 +20,7 @@
 use std::collections::BTreeSet;
 
 use kernel::shape::seats::Region;
-use rusqlite::{Connection, Params, Statement, params};
+use rusqlite::{Connection, Statement, ToSql, params, params_from_iter};
 use store::Error;
 use store::kept::cover::{Seek, seeks};
 
@@ -70,8 +70,14 @@ pub(crate) const ALL: [&str; 3] = [
     "SELECT fact FROM cover_interval WHERE space = ?1 AND role = ?2",
 ];
 
+/// What a search asks of a fact's id besides, where it is to begin with a text: every id that
+/// begins with the start sorts at or after it and before it followed by the byte 0xFF, which no
+/// text in UTF-8 holds. SQLite numbers `:start` after the search's own keys.
+pub(crate) const BEGINS: &str = " AND fact >= :start AND fact < :start || CAST(x'FF' AS TEXT)";
+
 /// Returns the id of each fact of `space` one of whose regions overlaps `region`, each once and
-/// in the order of the ids; none for an interval that holds no seat.
+/// in the order of the ids; none for an interval that holds no seat. Where `start` is given, those
+/// alone whose id begins with it.
 ///
 /// # Errors
 ///
@@ -80,9 +86,11 @@ pub(crate) fn overlapping(
     connection: &Connection,
     space: &str,
     region: &Region,
+    start: Option<&str>,
 ) -> Result<BTreeSet<String>, Error> {
     let mut found = Found {
         connection,
+        start,
         prepared: Vec::new(),
         ids: BTreeSet::new(),
     };
@@ -96,6 +104,8 @@ pub(crate) fn overlapping(
 struct Found<'a> {
     /// The read's connection, inside its transaction.
     connection: &'a Connection,
+    /// What the ids it finds begin with, where they are to.
+    start: Option<&'a str>,
     /// Each statement prepared for the read, by its text.
     prepared: Vec<(&'static str, Statement<'a>)>,
     /// The ids found.
@@ -161,18 +171,23 @@ impl Found<'_> {
     }
 
     /// Adds the fact ids a query finds under its keys, the query prepared once for the read.
-    fn add<P: Params>(&mut self, query: &'static str, keys: P) -> Result<(), Error> {
+    fn add(&mut self, query: &'static str, keys: &[&dyn ToSql]) -> Result<(), Error> {
         let at = if let Some(at) = self.prepared.iter().position(|(text, _)| *text == query) {
             at
         } else {
-            let statement = self.connection.prepare(query).map_err(fault)?;
+            let ranged = self.start.map(|_| format!("{query}{BEGINS}"));
+            let statement = (self.connection)
+                .prepare(ranged.as_deref().unwrap_or(query))
+                .map_err(fault)?;
             self.prepared.push((query, statement));
             self.prepared.len() - 1
         };
         let Some((_, statement)) = self.prepared.get_mut(at) else {
             return Ok(());
         };
-        let mut rows = statement.query(keys).map_err(fault)?;
+        let start = self.start.as_ref().map(|start| start as &dyn ToSql);
+        let keys = keys.iter().copied().chain(start);
+        let mut rows = statement.query(params_from_iter(keys)).map_err(fault)?;
         while let Some(row) = rows.next().map_err(fault)? {
             self.ids.insert(row.get(0).map_err(fault)?);
         }

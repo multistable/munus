@@ -14,7 +14,7 @@ use crate::heartbeat::beat;
 const BY: u64 = 5_000;
 
 /// `who`'s send of `content` to `to` about `task`, which lands, with `by` its time to reply by.
-fn about(world: &mut World, (who, to): (&str, &str), task: &Id, by: Option<u64>) {
+pub(super) fn about(world: &mut World, (who, to): (&str, &str), task: &Id, by: Option<u64>) {
     let seat = at(if who == "ana" { "ana" } else { KEY });
     let Stated::Send(sending) = send(at(to), &format!("{who} on {}", task.0)) else {
         panic!("a send");

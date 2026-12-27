@@ -42,6 +42,8 @@ use crate::shape::seats::{Hold, Holder, Live, Match, Region, Role, Seat};
 use crate::shape::turn::{Item, Served};
 
 /// The word of a hold, the kind of fact whose id the plane makes for a take.
+///
+/// The ids of the holds in every store ever written begin with it, and holds are found by it.
 pub(crate) const HOLD: &str = "hold";
 
 /// The words of a crossing that the model serves to a principal, and to no seat's head.

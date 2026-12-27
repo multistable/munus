@@ -9,12 +9,15 @@
 //! more of it; the entry's id is derived from what names the wake. An `ok` to a wake that is owed
 //! no more, answered already or its fold ended, or that names nothing the plane has, decides
 //! nothing, as a reply to a hand that has ended does (rule 2). The door that answers is not
-//! compared with the one called.
+//! compared with the one called. The entry writes the task again, so where it waits at a door it is
+//! keyed there again (`queue::kept`), and what a door's opening made due is not lost.
 
 use alloc::vec;
 
 use crate::admit::entry::named;
 use crate::admit::task::Order;
+use crate::doors::queue;
+use crate::doors::returned::put;
 use crate::saying::task;
 use crate::seats::door::Woke;
 use crate::shape::ask::{Decider, Replied, Round, Stop, kind};
@@ -74,9 +77,18 @@ impl Decider for Woken {
         let task = task::id(&found).clone();
         let place = (Order(at).next(), now);
         let entry = named(Reaction::Wake, ok, place, (&task, &woke.of), 1);
+        let kept = queue::kept(&found, now, round)?;
+        let mut facts = vec![Fact::Task(found)];
+        let door = kept.map(|(registration, requeued)| {
+            for moved in requeued.moved {
+                put(&mut facts, moved);
+            }
+            (registration, requeued.hands)
+        });
         Ok(Replied {
             entries: vec![entry],
-            facts: vec![Fact::Task(found)],
+            facts,
+            door,
             ..Replied::default()
         })
     }

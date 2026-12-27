@@ -52,7 +52,8 @@ pub struct Outstanding {
     pub task: Id,
     /// The key it names: the task's seat (§8.4, rule 1).
     pub key: Seat,
-    /// The door it was called at.
+    /// The door it was called at, with how many hands the door open now has at once
+    /// (`seats::door::reopened`).
     pub door: Door,
     /// The attempt it belongs to, counted at its key (§8.4, rule 9).
     pub attempt: u32,

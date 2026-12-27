@@ -10,7 +10,7 @@ use munus_kernel::acts::{Releasing, Stated, Taking};
 use munus_kernel::doors::open::Open;
 use munus_kernel::saying::task::{self, Position};
 use munus_kernel::seats::declare::Declaration;
-use munus_kernel::seats::door::Opening;
+use munus_kernel::seats::door::{Opening, due};
 use munus_kernel::seats::end::Release;
 use munus_kernel::seats::take::Take;
 use munus_kernel::shape::hand::Carries;
@@ -134,9 +134,9 @@ fn a_door_s_opening_wakes_the_tasks_waiting_under_its_region_and_no_other() {
     }
 }
 
-/// A registration's end moves the next hand of each task waiting under its region to when another
-/// door at its seat may hand it, and no other: it moves none that the seat's runtime has taken,
-/// none that the plane set aside, and none at a seat its region does not cover.
+/// A registration's end puts each task waiting under its region in the queue of the door left at
+/// its seat, which may hand it at once, and no other: none that the seat's runtime has taken, none
+/// that the plane set aside, and none at a seat its region does not cover.
 ///
 /// Scenario: `desk`, a role of two places, and bo and cy each register `desk/front`. ana sends
 /// four tasks: three to `desk/front`, one to `agent/cy`. cy takes the second, and the third is set
@@ -146,7 +146,10 @@ fn a_door_s_opening_wakes_the_tasks_waiting_under_its_region_and_no_other() {
 /// Expected behavior:
 /// - the four read as waiting, taken, set aside and waiting;
 /// - before the release no task is due to be handed;
-/// - after it `task-1` is due at 20, when cy's door may hand it, and the other three are not due.
+/// - after it cy's door at `desk/front` is due at 20, its queue holding `task-1` alone, and no other
+///   door is moved;
+/// - no task holds a time of its own: `task-1` falls due by its door, which knows whether its key may
+///   be rung.
 #[test]
 fn a_registration_s_end_moves_the_next_hand_of_the_tasks_waiting_under_its_region_and_no_other() {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
@@ -178,16 +181,22 @@ fn a_registration_s_end_moves_the_next_hand_of_the_tasks_waiting_under_its_regio
     let kept = registered(&world, "cy", &front);
     world
         .doors
-        .extend([gone.clone(), kept, registration(&world, "cy")]);
+        .extend([gone.clone(), kept.clone(), registration(&world, "cy")]);
 
     let before = nexts(&world);
     world.now = Time(20);
-    world.must(
+    let verdict = world.must(
         "bo",
         Some(front.clone()),
         Stated::Release(Releasing::Hold(Release { hold: gone })),
     );
     let after = nexts(&world);
+    let doors: Vec<(Id, Vec<Id>, Option<Time>)> = (verdict.doors.iter())
+        .map(|(door, hands)| {
+            let queue = hands.queue.iter().map(|queued| queued.task.clone());
+            (door.clone(), queue.collect(), due(hands))
+        })
+        .collect();
 
     assert_eq!(
         positions(&world),
@@ -199,5 +208,6 @@ fn a_registration_s_end_moves_the_next_hand_of_the_tasks_waiting_under_its_regio
         ]
     );
     assert_eq!(before, [None; 4]);
-    assert_eq!(after, [Some(Time(20)), None, None, None]);
+    assert_eq!(doors, [(kept, vec![numbered(1)], Some(Time(20)))]);
+    assert_eq!(after, [None; 4]);
 }

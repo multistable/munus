@@ -6,8 +6,10 @@
 //!
 //! A read by overlap is one statement, which sees one snapshot: the era and the head, joined to
 //! the facts every search finds, the searches joined by `UNION`, so that each fact comes once and
-//! all is of one revision, and the server plans the read once. A commit clears each fact's rows in
-//! the four tables and writes them again, a statement a table for the whole step.
+//! all is of one revision, and the server plans the read once. A read by overlap and the start
+//! of an id (`begins`) makes the same searches, each held to the ids that begin so. A commit clears
+//! each fact's rows in the four tables and writes them again, a statement a table for the whole
+//! step.
 
 use kernel::shape::seats::Region;
 use store::Error;
@@ -16,19 +18,27 @@ use tokio_postgres::types::{ToSql, Type};
 
 use crate::flight::Parameters;
 
-/// The facts found by one search: the head of every statement of a read by overlap.
+mod begins;
+
+pub(crate) use begins::overlapping_begins;
+
+/// The facts found by one search, each with what was written of it: the head of every search of a
+/// read by overlap.
 const FOUND: &str = "SELECT fact.id, fact.written FROM {s}.{table} AS covered
     JOIN {s}.fact ON fact.space = covered.space AND fact.id = covered.fact
     WHERE covered.space = $1 AND covered.role = $2";
 
-/// Holds one search as a statement: its text, and its values after the space and the role.
-pub(crate) struct Search {
-    /// The statement's text for the schema's placeholder.
-    pub(crate) text: String,
+/// Holds one search: the table it reads, its condition past the space and the role, and its values
+/// after them.
+struct Search {
+    /// The table, by its name.
+    table: &'static str,
+    /// The condition past the space and the role, its values numbered from `$3`.
+    more: &'static str,
     /// The role, in its kept form.
-    pub(crate) role: Vec<u8>,
+    role: Vec<u8>,
     /// The values after the space and the role, each with its type.
-    pub(crate) values: Vec<Value>,
+    values: Vec<Value>,
 }
 
 /// Holds a value of a search: a key, or a number.
@@ -52,10 +62,20 @@ impl Value {
     }
 }
 
-/// Returns the searches a read by `region` makes, each as its statement; none for an interval
-/// that holds no seat.
-fn searches(region: &Region) -> Result<Vec<Search>, Error> {
-    Ok(seeks(region)?.iter().flat_map(search).collect())
+/// Returns the statement of each search a read by `region` makes, for the schema's placeholder,
+/// each opening with `head`; and their values after the space, in order. None for an interval that
+/// holds no seat.
+fn searches(region: &Region, head: &str) -> Result<(Vec<String>, Vec<Value>), Error> {
+    let mut texts = Vec::new();
+    let mut values = Vec::new();
+    for search in seeks(region)?.iter().flat_map(search) {
+        let text = format!("{} {}", head.replace("{table}", search.table), search.more);
+        // `$1` is the space; each search's role and values follow those before it.
+        texts.push(renumbered(&text, values.len() + 2));
+        values.push(Value::Key(search.role));
+        values.extend(search.values);
+    }
+    Ok((texts, values))
 }
 
 /// Returns the body of the read by overlap of `region`, to follow its era and head: every search's
@@ -66,14 +86,7 @@ fn searches(region: &Region) -> Result<Vec<Search>, Error> {
 ///
 /// [`Error::TooLarge`] for an interval whose first or last point is not below 2^63.
 pub(crate) fn overlapping(region: &Region) -> Result<(String, Vec<Value>), Error> {
-    let mut texts = Vec::new();
-    let mut values = Vec::new();
-    for search in searches(region)? {
-        // `$1` is the space; each search's role and values follow those before it.
-        texts.push(renumbered(&search.text, values.len() + 2));
-        values.push(Value::Key(search.role));
-        values.extend(search.values);
-    }
+    let (mut texts, values) = searches(region, FOUND)?;
     if texts.is_empty() {
         texts.push("SELECT NULL::bytea AS id, NULL::bytea AS written WHERE false".to_owned());
     }
@@ -108,7 +121,7 @@ fn renumbered(text: &str, role: usize) -> String {
     out
 }
 
-/// Returns the statements of one search: one, or one for each kind for every seat of a role.
+/// Returns the searches of one of the port's: one, or one for each kind for every seat of a role.
 #[expect(
     clippy::too_many_lines,
     reason = "one arm for each search of the port's sum, each its table and condition, so the searches read as one list"
@@ -216,9 +229,10 @@ fn search(seek: &Seek) -> Vec<Search> {
 }
 
 /// Returns one search of the table given, by its condition past the space and the role.
-fn one(table: &str, more: &str, role: &str, values: Vec<Value>) -> Search {
+fn one(table: &'static str, more: &'static str, role: &str, values: Vec<Value>) -> Search {
     Search {
-        text: format!("{} {more}", FOUND.replace("{table}", table)),
+        table,
+        more,
         role: role.as_bytes().to_vec(),
         values,
     }

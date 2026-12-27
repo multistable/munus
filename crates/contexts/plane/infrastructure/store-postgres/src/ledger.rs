@@ -30,7 +30,7 @@ use tokio_postgres::types::{ToSql, Type};
 
 use crate::Postgres;
 use crate::commit;
-use crate::cover::{Value, overlapping};
+use crate::cover::{Value, overlapping, overlapping_begins};
 use crate::fault::{column, fault, text};
 
 mod carried;
@@ -109,6 +109,7 @@ impl Ledger for Postgres {
             ),
             By::Due(time) => (BY_DUE.to_owned(), vec![Value::Number(number(time.0)?)]),
             By::Region(region) => overlapping(region)?,
+            By::RegionBegins { region, start } => overlapping_begins(region, start)?,
             By::PartyBegins { party, start } => (
                 BY_PARTY_BEGINS.to_owned(),
                 vec![
