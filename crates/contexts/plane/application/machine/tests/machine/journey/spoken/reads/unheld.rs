@@ -9,8 +9,9 @@ use munus_machine::{Acted, Admission, Failed};
 use serde_json::{Value, json};
 
 use super::super::spoken;
-use super::held;
-use crate::space::{World, agent, answered, made, principal, send};
+use super::{held, own_sent};
+use crate::showing::landed;
+use crate::space::{World, agent, answered, declare, made, principal, register, send};
 
 /// The act `word` of `declared` as `agent/<by>` under the id `id`, as the wire writes it; a send
 /// says its own id.
@@ -204,40 +205,79 @@ fn a_send_whose_addresses_cannot_be_read_once_it_landed_is_unsure() {
     assert_eq!(again, Some(json!(["agent/cy"])));
 }
 
-/// A send to 250 addresses is answered with each that nobody holds while the space is written to
-/// elsewhere: a write makes one piece of its addresses again, where in one conversation every try
-/// of the whole would meet one, and the send, landed, would be answered as one that may not have.
+/// A send to a long list is answered with each address that nobody holds while the space is written
+/// to elsewhere, though who holds an address is one read each: a write makes a few of the addresses
+/// again, where a hundred read at one head would meet a write at every try, and the send, landed,
+/// would be answered as one that may not have.
 ///
-/// Scenario: ana sends to `agent/k0` to `agent/k249`, held by nobody. She makes the send again while
-/// another machine lands a send of ana's to bo each time the store has given 150 rows.
+/// Scenario: ana sends to 100 addresses held by nobody, then, in a space of its own, to 250. She
+/// makes each send again while another machine lands a send of ana's to bo each time the store has
+/// been read 50 times, whether or not a read gave a row.
 ///
 /// Expected behavior:
-/// - the retry names the 250, in the send's order;
+/// - each retry names all of its addresses, in the send's order;
 /// - the space was written to while they were read.
 #[test]
-fn a_send_to_250_addresses_names_them_while_the_space_is_written_to() {
-    let world = held::sent("unheld-written", 0);
-    let to: Vec<String> = (0..250).map(|n| format!("agent/k{n}")).collect();
-    let listed = line("ana", "s1", "send", &json!(to).to_string());
-    receipt(&world, "ana", &listed);
-    let head = world.ledger().len();
-    let another = world.another();
-    let count = AtomicUsize::new(0);
-    world.machine.store().arm_every(150, move || {
-        let n = count.fetch_add(1, Ordering::SeqCst);
-        let act = made(
-            "ana",
-            Some(agent("ana")),
-            &format!("elsewhere-{n}"),
-            send(agent("bo"), &format!("elsewhere {n}")),
-        );
-        let landed = answered(another.admit(&principal("ana"), &act, b"\"elsewhere\""));
-        assert!(matches!(landed, Ok(Admission::Landed { .. })), "{landed:?}");
-    });
+fn a_send_to_a_long_list_names_them_while_the_space_is_written_to_every_fifty_reads() {
+    for addresses in [100, 250] {
+        let world = held::sent(&format!("unheld-written-{addresses}"), 0);
+        let to: Vec<String> = (0..addresses).map(|n| format!("agent/k{n}")).collect();
+        let listed = line("ana", "s1", "send", &json!(to).to_string());
+        receipt(&world, "ana", &listed);
+        let head = world.ledger().len();
+        let another = world.another();
+        let count = AtomicUsize::new(0);
+        world.machine.store().arm_every_reads(50, move || {
+            let n = count.fetch_add(1, Ordering::SeqCst);
+            let act = made(
+                "ana",
+                Some(agent("ana")),
+                &format!("elsewhere-{n}"),
+                send(agent("bo"), &format!("elsewhere {n}")),
+            );
+            let came = answered(another.admit(&principal("ana"), &act, b"\"elsewhere\""));
+            assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
+        });
 
-    let named = unheld(&world, "ana", &listed);
-    world.machine.store().disarm_every();
+        let named = spoken(&world, "ana", &listed);
+        world.machine.store().disarm_every();
 
-    assert_eq!(named, Some(json!(to)));
-    assert!(world.ledger().len() > head);
+        let Ok(Acted::Receipt(named)) = named else {
+            panic!("{addresses} addresses: {named:?}");
+        };
+        let unheld: Vec<&str> = named.unheld.iter().map(wire::Text::as_str).collect();
+        assert_eq!(unheld, to);
+        assert!(world.ledger().len() > head);
+    }
+}
+
+/// An address whose task is held back, its seat at its cap of tasks nobody took, is named like any
+/// other that nobody holds: that task is open.
+///
+/// Scenario: a cap of one unattended task at a seat; nobody holds cy's, and bo holds his. Ana sends
+/// cy one task, which waits, and bo one; then, saying something else, one to the list of the two,
+/// each held back.
+///
+/// Expected behavior:
+/// - her seat's read places the list's two tasks at `gated`;
+/// - the send to the list names cy, and not bo.
+#[test]
+fn an_address_whose_task_is_held_back_at_the_cap_is_named_too() {
+    let mut world = World::new("unheld-capped", own_sent::capped(1));
+    landed(world.act("owner", None, declare()));
+    for who in ["bo", "ana"] {
+        landed(world.act(who, None, register(who)));
+    }
+    receipt(&world, "ana", &line("ana", "s1", "send", r#""agent/cy""#));
+    receipt(&world, "ana", &line("ana", "s2", "send", r#""agent/bo""#));
+
+    let list = line("ana", "s3", "send", r#"["agent/cy","agent/bo"]"#);
+    let named = unheld(&world, "ana", &list);
+    let seat = own_sent::own_seat(&world, "ana", &json!({})).unwrap();
+
+    let positions: Vec<&Value> = (seat["sent"].as_array().unwrap().iter())
+        .map(|task| &task["position"])
+        .collect();
+    assert_eq!(positions, ["waiting", "waiting", "gated", "gated"]);
+    assert_eq!(named, Some(json!(["agent/cy"])));
 }

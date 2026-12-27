@@ -6,8 +6,8 @@
 //!
 //! Nothing is kept for it. A first answer, a retry and an apply are answered alike: the tasks the
 //! send's entry names are read as they stand, and who holds each one's address, in pieces of at
-//! most a hundred tasks, each at one head, so that a send to a long list is answered in a space that
-//! is written to all the while.
+//! most ten tasks, each at one head, so that a send to a long list is answered in a space
+//! that is written to all the while.
 
 use kernel::saying::task;
 use kernel::shape::act::Act;
@@ -22,7 +22,16 @@ use super::super::Acted;
 use super::super::message::{spelled, text};
 use crate::converse::{AGAIN, Halt, UNASSERTED};
 use crate::machine::{Admission, Failed, Machine};
-use crate::project::PIECE;
+
+/// The most addresses read at one head: a send to more is read in pieces of this many, so that a
+/// head moved by a write anywhere in the space makes one piece again and not the whole.
+///
+/// It is not `project::PIECE`, a hundred, which was measured for messages read in a few bulk reads.
+/// Who holds an address is one read each, a round trip on Postgres, so a piece is as many reads in
+/// a row as it has addresses, and a few more: with a hundred, over a store that took a millisecond
+/// for a read, a space written to sixty times a second moved the head at every try of the 64, and
+/// the send, landed, was answered `unavailable`.
+const ADDRESSES: usize = 10;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Returns the addresses that the send which came to `admission`, made by `acting`, names in its
@@ -32,8 +41,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// # Errors
     ///
     /// Unsure, where the store or the anchor fails, or the head moves under one piece 64 times in
-    /// a row:
-    /// the send has landed. A fault, where a row the store holds does not read back.
+    /// a row: the send has landed. A fault, where a row the store holds does not read back.
     pub(in crate::speak) async fn unheld(
         &self,
         acting: &Principal,
@@ -56,7 +64,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         }
         let tasks: Vec<Id> = tasks.iter().map(|effect| effect.fact.clone()).collect();
         let mut unheld = Vec::new();
-        for piece in tasks.chunks(PIECE) {
+        for piece in tasks.chunks(ADDRESSES) {
             for seat in self.unheld_in_a_piece(acting, piece).await? {
                 unheld.push(text(&spelled(&seat))?);
             }
