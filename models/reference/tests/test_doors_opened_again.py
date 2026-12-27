@@ -273,3 +273,19 @@ def test_a_push_unanswered_between_two_answered_is_a_showing_though_the_door_was
     w = passed(S.reply(passed(w, 0), b, tasks[0], "taken"), 0, 30)
     w = S.reply(S.door(w, "runtime", b, push=True), b, tasks[2], "taken")
     assert [S.read(w, {"task": t})["showings"] for t in tasks] == [0, 1, 0] and check(w) == []
+
+
+def test_a_push_unanswered_between_two_answered_is_a_showing_though_the_door_was_opened_again_before_it():
+    """An opening keeps whether the door answered the push before it, on which the next push that gets no answer rests.
+
+    Scenario: a door is pushed one task at each of three keys, one at a time; it answers the first with `taken`, and the
+    runtime opens it again as it was; it does not answer the second, and answers the third with `taken`.
+
+    Expected behavior:
+    - the second task counts one showing, and the other two none.
+    """
+    w, b = fleet(push=True)
+    w, tasks = sent(w, A, B, C)
+    w = S.door(S.reply(passed(w, 0), b, tasks[0], "taken"), "runtime", b, push=True)
+    w = S.reply(passed(w, 0, 30), b, tasks[2], "taken")
+    assert [S.read(w, {"task": t})["showings"] for t in tasks] == [0, 1, 0] and check(w) == []
