@@ -5,8 +5,6 @@
 //! grant, ends, whatever becomes of its task; a door's `ok` ends it; the wakes a seat's party
 //! reads; and, over many sends, no two wakes granted within one fold at one address.
 
-use std::collections::BTreeMap;
-
 use munus_kernel::acts::{Canceling, Stated};
 use munus_kernel::doors::open::Open;
 use munus_kernel::doors::woke::Woken;
@@ -14,7 +12,7 @@ use munus_kernel::ledger::keys::{self, With};
 use munus_kernel::project::{Seen, Thing};
 use munus_kernel::seats::door::{self, Opening, Woke};
 use munus_kernel::shape::act::Act;
-use munus_kernel::shape::ask::{Answers, Asked, Replied, decide};
+use munus_kernel::shape::ask::Replied;
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::hand::Carries;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Name, Time};
@@ -82,25 +80,7 @@ fn read(world: &World) -> Seen {
 
 /// What the decider of a door's `ok` decides of `woke` at the world's time, folded into it.
 fn answered(world: &mut World, woke: &Woke) -> Replied {
-    let mut known = Answers::default();
-    let mut handed = BTreeMap::new();
-    for _ in 0..8 {
-        match decide::<Woken>(woke, world.now, &known).expect("answers that fit") {
-            Asked::Output(replied) => {
-                let state = std::mem::take(&mut world.state);
-                world.state = munus_kernel::ledger::replied(state, &replied);
-                return replied;
-            }
-            Asked::NotBuilt(what) => panic!("not built: {what:?}"),
-            Asked::Missed(missed) => panic!("missed: {missed:?}"),
-            Asked::Questions(questions) => {
-                for question in &questions {
-                    world.answer(question, &mut handed, &mut known);
-                }
-            }
-        }
-    }
-    panic!("no output in 8 rounds")
+    world.replied::<Woken>(woke)
 }
 
 /// A wake granted is recorded, then called, at the first pass; one with no answer is called again
