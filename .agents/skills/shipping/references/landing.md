@@ -162,8 +162,9 @@ rule, a thread's own line, or the line of the message's file. A finding at
 `GOVERNANCE.md` says that GitHub did not merge, and gives everything `gh`
 printed: a rule of `main` that refused, or `gh` itself failing.
 
-`land` reads the pull request from GitHub alone and writes nothing on the
-machine.
+`land` reads the pull request from GitHub, and from git the files of one
+that changes more than the 3,000 GitHub lists. In the checkout it moves no
+ref and writes no file of the tree: git's store of objects alone may grow.
 
 ## The walk
 
