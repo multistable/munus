@@ -1774,6 +1774,20 @@
   }
  },
  {
+  "test": "tests/test_door.py::test_a_task_given_back_with_its_question_open_is_handed_at_the_reply",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_task_given_back_with_its_question_open_is_handed_at_the_reply": 14
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_task_given_back_with_its_question_open_is_handed_at_the_time_to_reply",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_task_given_back_with_its_question_open_is_handed_at_the_time_to_reply": 14
+  }
+ },
+ {
   "test": "tests/test_door.py::test_a_task_taken_before_its_door_opened_and_released_is_handed_at_the_door",
   "status": "recorded",
   "vectors": {
@@ -6350,6 +6364,20 @@
   "status": "recorded",
   "vectors": {
    "test_scenarios__test_the_senders_message_about_a_copy_under_a_line_joins_it_and_a_question_pauses_it": 14
+  }
+ },
+ {
+  "test": "tests/test_seat_reads.py::test_a_seat_s_read_names_what_it_sent_that_is_open_in_the_order_opened",
+  "status": "recorded",
+  "vectors": {
+   "test_seat_reads__test_a_seat_s_read_names_what_it_sent_that_is_open_in_the_order_opened": 18
+  }
+ },
+ {
+  "test": "tests/test_seat_reads.py::test_a_seat_s_read_names_what_waits_there_and_what_its_reader_s_registration_holds",
+  "status": "recorded",
+  "vectors": {
+   "test_seat_reads__test_a_seat_s_read_names_what_waits_there_and_what_its_reader_s_registration_holds": 10
   }
  },
  {
