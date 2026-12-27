@@ -5,11 +5,11 @@
  */
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
-import { registered, served } from "./served.ts";
-
-const server = served();
+import type { Client } from "../src/client.ts";
+import type { Served } from "../src/serve.ts";
+import { registered, started } from "./served.ts";
 
 /** The lines that let one agent send another more tasks than a page of a list holds. */
 const RAISED = [
@@ -21,6 +21,34 @@ const RAISED = [
     ["unattended", "1000"],
   ],
 ];
+
+/** Sends 101 tasks from ana to bo at `server`: bo's client, his seat, and the tasks in order. */
+async function crowded(server: Served): Promise<[Client, string, string[]]> {
+  await server.client("owner").act({ act: "rule", as: "owner", declared: [RAISED] });
+  const [ana, from] = await registered(server, "ana");
+  const [bo, to] = await registered(server, "bo");
+  const sent: string[] = [];
+  for (let n = 0; n < 101; n += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- the order of the tasks is what the test reads
+    const receipt = await ana.send(from, to, `task ${n}`);
+    sent.push(receipt.opened?.[0]?.fact ?? "");
+  }
+  return [bo, to, sent];
+}
+
+/*
+ * The tasks are sent as the file loads, before its test is declared: Node counts a `before` of the
+ * file in the time of its first test. A load that fails stops the server itself, since no `after`
+ * runs then.
+ */
+const server = await started();
+after(async () => {
+  await server.stop();
+});
+const [bo, to, sent] = await crowded(server).catch(async (error: unknown) => {
+  await server.stop();
+  throw error;
+});
 
 /**
  * A read of a seat, a read of its head and a wait on it give each list whole.
@@ -35,18 +63,6 @@ const RAISED = [
  * - none carries `more`.
  */
 test("a read and a wait of a seat give every task of a long list", async () => {
-  await server()
-    .client("owner")
-    .act({ act: "rule", as: "owner", declared: [RAISED] });
-  const [ana, from] = await registered(server(), "ana");
-  const [bo, to] = await registered(server(), "bo");
-  const sent: string[] = [];
-  for (let n = 0; n < 101; n += 1) {
-    // oxlint-disable-next-line no-await-in-loop -- the order of the tasks is what the test reads
-    const receipt = await ana.send(from, to, `task ${n}`);
-    sent.push(receipt.opened?.[0]?.fact ?? "");
-  }
-
   const { seat } = await bo.read(to, { seat: to });
   const { head } = await bo.read(to, { head: to });
   const waited = await bo.wait(to, { seat: to }, { seconds: 0 });
