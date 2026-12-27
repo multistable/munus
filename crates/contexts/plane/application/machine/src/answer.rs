@@ -98,7 +98,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Card(id) => self.door_value(asking, Signal::Card, id, known).await?,
             Question::Hands(id) => self.hands(asking, id, known).await?,
             Question::Keyed(key) => self.keyed(asking, key, known).await?,
-            Question::RunOut(at) => self.run_out(asking, *at, known).await?,
             Question::Doors(()) => self.doors(asking, known).await?,
             Question::Under(region) => self.within(asking, Within::Under, region, known).await?,
             Question::Capped(region) => self.within(asking, Within::Capped, region, known).await?,
@@ -106,7 +105,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Signal(key) => self.last_value(asking, key, known).await?,
             Question::Worked(id) => self.worked(asking, id, known).await?,
             Question::Revision(()) => self.revision(asking, known).await?,
-            Question::Due(at) => self.due(asking, *at, known).await?,
+            Question::Due(at) | Question::RunOut(at) => self.due(asking, *at, known).await?,
             Question::Entries(id) => self.entries_under(asking, id, known).await?,
             Question::Made(key) => {
                 let id = made(asking, &self.setting.space, key);

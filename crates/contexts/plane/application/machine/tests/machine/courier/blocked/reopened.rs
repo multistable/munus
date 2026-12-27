@@ -43,7 +43,7 @@ fn hands(world: &World, registration: &Id) -> Hands {
 
 /// Since when the courier has something to do, as the space's owner reads its health; none where
 /// it has nothing.
-fn behind_since(world: &World) -> Option<u64> {
+pub(super) fn behind_since(world: &World) -> Option<u64> {
     let health = answered(world.machine.health(&Text::new("owner").unwrap())).unwrap();
     health.unwrap().courier.oldest_due.map(|due| due.get())
 }
@@ -220,4 +220,34 @@ fn a_task_sent_as_another_server_opens_its_door_again_is_rung_by_the_room_it_has
 
     assert_eq!(rung(&world, 5), sent);
     assert_eq!(hands(&world, &registration).outstanding.len(), 2);
+}
+
+/// A bell that runs out at a door opened again with less room leaves nothing due there while the
+/// bells still out fill the door: a pass that ends one reads the room of the door open now.
+///
+/// Scenario: a door of two hands at once is rung a task at 0 and another at 10, and a third waits
+/// for its room; at 15 the door is opened again with one hand at once, and nothing moves there
+/// until the first bell's wait of 30 seconds runs out. The courier passes at 30, is called at 31
+/// and at 35, and passes at 40.
+///
+/// Expected behavior:
+/// - no bell at 30, and no call passes the space at 31 or at 35, which reads as behind at neither;
+/// - the third task is rung at 40, once the second bell ran out.
+#[test]
+fn a_bell_that_runs_out_leaves_nothing_due_at_a_door_the_others_fill() {
+    let (mut world, registration) = door_world("ran-out", 2);
+    work(&mut world, &["run/k1"]);
+    let first = rung(&world, 0).len();
+    world.at(10);
+    work(&mut world, &["run/k2"]);
+    let second = rung(&world, 10).len();
+    let third = work(&mut world, &["run/k3"]);
+    world.at(15);
+    opened_at(&world, "runtime", &registration, 1);
+    let after = rung(&world, 30);
+    let quiet = [31, 35].map(|now| (passes_at(&world, now), behind_since(&world)));
+
+    assert_eq!((first, second, after), (1, 1, vec![]));
+    assert_eq!(quiet, [(0, None); 2]);
+    assert_eq!(rung(&world, 40), third);
 }

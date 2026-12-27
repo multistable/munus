@@ -48,14 +48,18 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Answers the facts due by `at` (§8.2) and, from the same read, the doors whose hands ran out
-    /// by then, whose rows it finds beside them (`spell::door`): a pass reads its due list once. A
-    /// pass over one row alone is answered that row (`Asking::meets`).
+    /// by then, whose rows it finds beside them (`spell::door`): a pass reads its due list once,
+    /// whichever of the two it asks first. A pass over one row alone is answered that row
+    /// (`Asking::meets`).
     pub(super) async fn due(
         &self,
         asking: &mut Asking<'_>,
         at: kernel::shape::ledger::Time,
         known: &mut Answers,
     ) -> Result<(), Halt> {
+        if known.get::<kind::Due>(&at).is_some() {
+            return Ok(());
+        }
         let rows = self.rows(asking, By::Due(at)).await?;
         let mut facts = Vec::with_capacity(rows.len());
         let mut doors = Vec::new();

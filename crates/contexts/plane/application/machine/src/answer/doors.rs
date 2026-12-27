@@ -11,7 +11,7 @@
 use kernel::saying::task;
 use kernel::shape::ask::{Answers, kind};
 use kernel::shape::hand::Hands;
-use kernel::shape::ledger::{Id, Signal, Time};
+use kernel::shape::ledger::{Id, Signal};
 use kernel::shape::seats::{Region, Seat};
 use store::{Anchor, Beside, By, Ledger};
 
@@ -110,31 +110,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Some(Row::Fact(_) | Row::Hands(..)) | None => None,
         };
         known.put::<kind::Keyed>(key.clone(), ended);
-        Ok(())
-    }
-
-    /// Answers each door at which a hand's wait has run out by `at`, with its hands, where the
-    /// read of what is due by then has not answered it already.
-    pub(super) async fn run_out(
-        &self,
-        asking: &mut Asking<'_>,
-        at: Time,
-        known: &mut Answers,
-    ) -> Result<(), Halt> {
-        if known.get::<kind::RunOut>(&at).is_some() {
-            return Ok(());
-        }
-        let mut doors = Vec::new();
-        let rows = self.rows(asking, By::Due(at)).await?;
-        for row in &rows {
-            if asking.meets(&row.id)
-                && let Row::Hands(registration, hands) = row_of(&row.written)?
-            {
-                let hands = (self.reopened(asking, &registration, hands, known)).await?;
-                doors.push((registration, hands));
-            }
-        }
-        known.put::<kind::RunOut>(at, doors);
         Ok(())
     }
 
