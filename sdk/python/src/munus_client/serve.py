@@ -172,8 +172,8 @@ class Served:
         its standard error, `notes`; or, where that line is the server's refusal of a setting,
         `SettingsRefused`."""
         spoke = output.spoke(READY)
+        named = bool(output.lines)
         ready = _object(output.line)
-        named = ready.get("event") == "server.ready"
         lacks = [f"`{name}`" for name in ("api", "a2a", "token") if not isinstance(ready.get(name), str)]
         if named and not lacks:
             return ready
@@ -396,12 +396,12 @@ def _version(path: str) -> tuple[str | None, str]:
 class _Output:
     """What the program prints on standard output, read as it comes by a thread of its own, so that
     its log never waits on a full pipe: each whole line of a program whose first is `server.ready`,
-    and of any other the first alone, or what had come of it past `LONGEST`."""
+    and of any other the first alone, or what had come of it as it passed `LONGEST` or was cut short."""
 
     def __init__(self, output: IO[bytes]) -> None:
         #: The first line, or what has come of it.
         self.line = b""
-        #: Each line that has come whole, the first among them, without its end.
+        #: Each line that has come whole, without its end: none where the first is no `server.ready`.
         self.lines: list[bytes] = []
         self._spoke = threading.Event()
         self._over = threading.Event()

@@ -1512,6 +1512,28 @@ def test_a_first_line_with_no_end_is_refused_at_its_bound(
     assert list(made.iterdir()) == []
 
 
+def test_a_ready_line_that_was_cut_short_is_refused(script: Callable[..., str], made: Path) -> None:
+    """A program that says it is ready, and closes its output before the end of that line, is not ready.
+
+    Scenario: a program that prints a whole `server.ready` but for its end of line, and ends with 0.
+
+    Expected behavior:
+    - `serve` raises `RuntimeError`, its words asserted whole, which hold no token;
+    - no folder is left.
+    """
+    program = script(f"echo '{SAYS}'", READY.replace("echo", "printf %s"))
+
+    with pytest.raises(RuntimeError) as refused:
+        serve(program)
+
+    assert str(refused.value) == (
+        f"`{program}` (from `program`) did not say `server.ready` as munus does on its first line, which was "
+        "(a line that names `server.ready`, not repeated as it may hold the token), and ended with code 0; "
+        "it wrote nothing on standard error"
+    )
+    assert list(made.iterdir()) == []
+
+
 @pytest.mark.parametrize(
     "first",
     [b"y\n", b"y", b"no server.ready\n", b'{"event":"note","of":"server.ready"}\n', b"server.ready"],
