@@ -4,7 +4,8 @@
 //! no page, and cut here.
 //!
 //! A `more` marks, for each list it cut, the place of the last item given: its place in the seat's
-//! head, or the count in its task's id, neither of which moves. It names no more than the lists it
+//! head, the count in its task's id, or, where a list is in the order its tasks were opened, when
+//! that was (`kernel::project::seat::Opened`), in three numbers. It names no more than the lists it
 //! cut, so that an answer read on from it holds none of another list. Before its places stands a
 //! sum of the call and of what it is of, so that the `more` of another read is refused, and not
 //! read as a place in this one's lists. An `after` is one of this read's where it is written, to
@@ -35,6 +36,8 @@ pub(super) enum List {
     Waiting,
     /// A seat's `held`.
     Held,
+    /// A seat's `sent`.
+    Sent,
     /// A head's `items`.
     Items,
     /// The tasks a message opened, a wait's `seen`.
@@ -47,8 +50,17 @@ impl List {
         match self {
             Self::Waiting => 'w',
             Self::Held => 'h',
+            Self::Sent => 's',
             Self::Items => 'i',
             Self::Tasks => 't',
+        }
+    }
+
+    /// Returns how many numbers a place in it is.
+    const fn numbers(self) -> usize {
+        match self {
+            Self::Sent => 3,
+            Self::Waiting | Self::Held | Self::Items | Self::Tasks => 1,
         }
     }
 
@@ -56,7 +68,7 @@ impl List {
     /// the order it marks them.
     const fn of(call: Call, of: &Thing) -> &'static [Self] {
         match (call, of) {
-            (Call::Read, Thing::Seat(_)) => &[Self::Waiting, Self::Held],
+            (Call::Read, Thing::Seat(_)) => &[Self::Waiting, Self::Held, Self::Sent],
             (Call::Read, Thing::Head(_)) => &[Self::Items],
             (Call::Wait, Thing::Message(_)) => &[Self::Tasks],
             _ => &[],
@@ -64,8 +76,9 @@ impl List {
     }
 }
 
-/// A place in a list: that of the last item a page gave of it.
-type Place = (List, u64);
+/// A place in a list: that of the last item a page gave of it, the first of its numbers counting
+/// most.
+type Place = (List, Vec<u64>);
 
 /// The page that a read asks for, and where the lists it has cut stopped.
 #[derive(Debug)]
@@ -119,22 +132,26 @@ impl Page {
 
     /// Returns those of `items`, the whole of `list` in its order, that the page holds: each with
     /// its place, which `items` rises by.
-    pub(super) fn cut<T>(&mut self, list: List, items: Vec<(u64, T)>) -> Vec<T> {
+    pub(super) fn cut<T, const N: usize>(
+        &mut self,
+        list: List,
+        items: Vec<([u64; N], T)>,
+    ) -> Vec<T> {
         let after = (self.after.as_ref()).map(|places| {
             let marked = places.iter().find(|(marked, _)| *marked == list);
-            marked.map(|(_, place)| *place)
+            marked.map(|(_, place)| place.as_slice())
         });
-        let mut left: Vec<(u64, T)> = match after {
+        let mut left: Vec<([u64; N], T)> = match after {
             None => items,
             Some(None) => Vec::new(),
             Some(Some(after)) => (items.into_iter())
-                .filter(|(place, _)| *place > after)
+                .filter(|(place, _)| place.as_slice() > after)
                 .collect(),
         };
         if let Some(first) = self.first.filter(|first| left.len() > *first) {
             left.truncate(first);
             self.cut
-                .extend(left.last().map(|(place, _)| (list, *place)));
+                .extend(left.last().map(|(place, _)| (list, place.to_vec())));
         }
         left.into_iter().map(|(_, item)| item).collect()
     }
@@ -158,7 +175,10 @@ pub(super) fn count(task: &Id) -> Result<u64, Failed> {
 /// Returns the `more` that marks `places` in the lists of the read of the sum `sum`.
 fn written(sum: u64, places: &[Place]) -> String {
     let places: Vec<String> = (places.iter())
-        .map(|(list, place)| format!(".{}{place}", list.letter()))
+        .map(|(list, place)| {
+            let place: Vec<String> = place.iter().map(u64::to_string).collect();
+            format!(".{}{}", list.letter(), place.join("-"))
+        })
         .collect();
     format!("m{sum:016x}{}", places.concat())
 }
@@ -171,7 +191,10 @@ fn places(more: &str, lists: &[List]) -> Option<Vec<Place>> {
         .map(|place| {
             let list = left.find(|list| place.starts_with(list.letter()))?;
             let place = place.strip_prefix(list.letter())?;
-            Some((*list, place.parse().ok()?))
+            let place: Vec<u64> = (place.split('-'))
+                .map(|number| number.parse().ok())
+                .collect::<Option<_>>()?;
+            (place.len() == list.numbers()).then_some((*list, place))
         })
         .collect()
 }

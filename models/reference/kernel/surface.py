@@ -518,6 +518,12 @@ DETAIL = {None: None, "answer": "answer", "report": "report", "attention": "atte
           "proceed": "proceed", "escalate": "escalate"}
 
 
+def _in_custody_of(w, t, reader):
+    """Is the task in the custody of the registration that `reader`, a hold's id, names?"""
+    c = T._custodian(t)
+    return c is not None and c["binding"] == reader
+
+
 def read(w, query, reader=None):
     """What a party may read of one thing (§13). The projection's grades await the model, so `reader` is taken and
     not yet applied. None for a thing that does not exist."""
@@ -558,7 +564,15 @@ def read(w, query, reader=None):
         seat = query["seat"]
         if seat[0] not in w.roles:                     # §8.1: a seat of a role not declared is an address that does not exist
             return None
-        return dict(unattended=G.unattended(w, seat), gated=G.gated(w, seat), vacant=H.vacant(w, seat))
+        head = list(dict.fromkeys(fact for word, fact in w.heads.get(seat, []) if word == "task"))
+        here = [w.tasks[i] for i in head if i in w.tasks and w.tasks[i]["open"] and w.tasks[i]["to"] == seat]
+        waiting = [t["id"] for t in here if _position(t) == "waiting"]
+        held = [t["id"] for t in here if reader is not None and _in_custody_of(w, t, reader)]
+        sent = [t for t in w.tasks.values() if t["open"] and t.get("sender") == seat]
+        return dict(unattended=G.unattended(w, seat), gated=G.gated(w, seat), vacant=H.vacant(w, seat),
+                    waiting=waiting, held=held,
+                    sent=[dict(id=t["id"], to=t["to"], position=_position(t), opened_at=t["opened"])
+                          for t in sorted(sent, key=lambda t: (t["opened"], int(t["id"][1:])))])
     if "message" in query:
         m = w.messages.get(query["message"])
         if m is None:                                  # §13: a post has an audience in place of a party it is to

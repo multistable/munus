@@ -279,6 +279,8 @@ def react(w):
             from .tasks import refuse_task
             w = refuse_task(w, w.doors[serving[0]]["principal"], tid, reason=_pool_reason(w, noes), via="door")
             continue                                   # a door that left: every live door has now said no
+        if t["paused"]:
+            continue                                   # with a question open it reads `input-required`, not `waiting` (§4.5)
         for bid in serving:
             d = w.doors[bid]
             if t["to"] in d.get("gone_keys", ()):

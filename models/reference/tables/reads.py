@@ -68,6 +68,11 @@ HOLDS = {
     ("seat", "unattended"): "a number: its tasks whose `unattended` reads true",
     ("seat", "gated"): "a number: its tasks waiting at a cap",
     ("seat", "vacant"): "true while fewer places are held than the lower end of its `places`; never for `any`",
+    ("seat", "waiting"): "its open tasks at the position `waiting` (§4.5), for a holder to take, in the order of its head",
+    ("seat", "held"): "its open tasks in the custody of the registration the read is made as, in the order of its head; "
+                      "none for a reader that holds none",
+    ("seat", "sent"): "its open tasks that it sent, in the order they were opened: each its id, the seat it is addressed "
+                      "to, its position (§4.5) and when it was opened",
     ("message", "author"): "the seat it was said as",
     ("message", "to"): "the party it is to; for a selection's message, the list of its seats, in the order stated; none "
                        "for a post",

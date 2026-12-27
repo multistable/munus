@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SelectionSeen", "SeenSeat", "SeatSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenGated", "GatedSeen", "OpenGatedState", "GatedState", "PlanSeen", "Plan", "MadeAs", "MadeAsSeat", "SeenDoor", "DoorSeen", "OpenDoorState", "DoorState", "SeenNothing", "NothingSeen"]
+__all__ = ["Waited", "OpenWaitedName", "WaitedName", "Seen", "SeenTask", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "SeenMessage", "MessageSeen", "SelectionSeen", "SeenSeat", "SeatSeen", "SentSeen", "SeenHead", "HeadSeen", "Served", "OpenItem", "Item", "SeenHold", "HoldSeen", "SeenCard", "CardSeen", "Skill", "SeenGated", "GatedSeen", "OpenGatedState", "GatedState", "PlanSeen", "Plan", "MadeAs", "MadeAsSeat", "SeenDoor", "DoorSeen", "OpenDoorState", "DoorState", "SeenNothing", "NothingSeen"]
 
 # What a wait answers, once what it names has ended, asked where it waits for that too, a task waits
 # at the seat it names, the task it names changed where it waits for that, or its deadline has
@@ -128,8 +128,8 @@ SeenSeat = TypedDict(
 )
 
 # What a reader sees of a seat: its open tasks that are unattended, those that wait at a cap, the
-# ids of those that wait for a holder to take them, and the ids of those its own registration holds
-# (§3.3, §4.5, §6.7; §13, the read `{seat}`).
+# ids of those that wait for a holder to take them, the ids of those its own registration holds, and
+# those it sent (§3.3, §4.5, §6.7; §13, the read `{seat}`).
 SeatSeen = TypedDict(
     "SeatSeen",
     {
@@ -137,7 +137,20 @@ SeatSeen = TypedDict(
         "gated": str,
         "waiting": NotRequired[list[str]],
         "held": NotRequired[list[str]],
+        "sent": NotRequired[list["SentSeen"]],
         "more": NotRequired[str],
+    },
+)
+
+# What a reader sees of an open task that its seat sent, in the seat's list of them: which task, who
+# has it to do, where it stands and since when (§4.2, §4.5).
+SentSeen = TypedDict(
+    "SentSeen",
+    {
+        "id": str,
+        "to": str,
+        "position": "OpenPosition",
+        "opened_at": str,
     },
 )
 

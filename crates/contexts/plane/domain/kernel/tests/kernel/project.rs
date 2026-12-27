@@ -24,6 +24,7 @@ mod health;
 mod held;
 mod owner;
 mod registrants;
+mod seat;
 mod selected;
 
 /// What ana's send of `x` to bo opened.

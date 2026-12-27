@@ -467,5 +467,6 @@ mod gated;
 mod lines;
 pub mod reads;
 mod receipt;
+pub mod seat;
 #[cfg(test)]
 mod tests;

@@ -143,6 +143,32 @@ def test_when_a_lone_door_is_left_and_it_said_no_the_courier_ends_the_task():
     assert w.tasks[t]["ending"] == "refused"
 
 
+def test_a_question_open_on_a_task_delays_no_ending_once_every_live_door_has_said_no():
+    """A task on which a question is open ends at once where the last live door that had not said no leaves.
+
+    Scenario: a pool of three doors, all handed ana's one task; the third runtime takes it, asks ana a question with
+    500 seconds to reply, and gives the task back; the first two answer their hands `refused`; the courier passes, the
+    third runtime ends its registration, and the courier passes again, the question open still.
+    The time is the same throughout.
+
+    Expected behavior:
+    - at the first pass the task is open, since the third door has not said no, and no bell rings again;
+    - at the second it has ended `refused`, with the reason `declined`;
+    - no property is broken.
+    """
+    w, (b1, b2, b3) = three_doors()
+    w, t = T.send(w, "ana", ANA, RUN, "which report?", deadline=10 ** 6)
+    w = D.reply(D.react(w), b3, t, "taken")
+    w, _ = T.send(w, "r3", RUN, ANA, "of which month?", about=t, reply_by=500)
+    w = D.release(w, "r3", t)
+    w = D.react(D.reply(D.reply(w, b1, t, "refused"), b2, t, "refused"))
+    before = (w.tasks[t]["open"], [len(w.doors[b]["calls"]) for b in (b1, b2, b3)])
+    w = D.react(S.release(w, "r3", b3, as_seat=hold_seat(w, b3)))
+
+    assert before == (True, [1, 1, 1])
+    assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("refused", "declined") and check(w) == []
+
+
 def test_a_door_that_said_gone_at_a_key_no_longer_serves_it():
     w, b1, b2 = pool()
     w, t1 = T.send(w, "ana", ANA, RUN, "first")

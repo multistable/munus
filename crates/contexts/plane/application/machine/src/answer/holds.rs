@@ -33,6 +33,11 @@ const EVER: Time = Time(9_223_372_036_854_775_807);
 /// number (`answer::made`).
 const TASKS: &str = "task-";
 
+/// Returns whether `case`, a task's as the spelling names it, is one a holder has it in hand in.
+fn in_hand(case: &str) -> bool {
+    matches!(case, "Taken" | "Working")
+}
+
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Answers the chain of holds a principal acts under as a seat, where it names no capacity:
     /// its live registration of the seat, and no binding (§2). A capacity named, or two
@@ -131,7 +136,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// order of their ids: those its end returns to their seat (§3.3, rule 5; §4.4). A task is
     /// taken under a hold that covers the seat it is owed to, a party its envelope names, so for a
     /// hold of one seat they are among the tasks that name that seat, each kept where its custody
-    /// names the hold ([`Machine::in_hand_at`]), so that none of the seat's messages, holds or ended
+    /// names the hold ([`Machine::tasks_naming`]), so that none of the seat's messages, holds or ended
     /// tasks is read. A hold of more seats than one names none of them, and no index finds a task
     /// in hand by its holder; but each has a deadline (§5), so they are among the facts that fall
     /// due at some time, of which a task in another position is not read back: what such a hold's
@@ -147,34 +152,35 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             known.put::<kind::Sourced>(id.clone(), Vec::new());
             return Ok(());
         };
-        let mut in_hand = match read::held(&hold).1 {
-            Region::Seat(seat) => self.in_hand_at(asking, seat).await?,
+        let mut found = match read::held(&hold).1 {
+            Region::Seat(seat) => self.tasks_naming(asking, seat, in_hand).await?,
             Region::Prefix { .. } | Region::Interval { .. } | Region::All { .. } => {
                 let open = self.rows(asking, By::Due(EVER)).await?;
-                let facts = tasks_in(&open, |case| case == "Taken" || case == "Working")?;
+                let facts = tasks_in(&open, in_hand)?;
                 facts.iter().filter_map(task::of).cloned().collect()
             }
         };
-        in_hand.retain(|found| task::custody(found).is_some_and(|custody| custody.source == *id));
-        in_hand.sort_by(|one, other| task::id(one).cmp(task::id(other)));
-        known.put::<kind::Sourced>(id.clone(), in_hand);
+        found.retain(|found| task::custody(found).is_some_and(|custody| custody.source == *id));
+        found.sort_by(|one, other| task::id(one).cmp(task::id(other)));
+        known.put::<kind::Sourced>(id.clone(), found);
         Ok(())
     }
 
-    /// The tasks a holder has in hand among those that name `seat`, whoever holds each: one owed to
-    /// the seat, and one it sent. The store gives back every task that names the seat, by the start
-    /// of a task's id, the ended ones too, and only those in hand are read (`tasks_in`).
-    pub(crate) async fn in_hand_at(
+    /// The tasks that name `seat`, owed to it or sent by it, in a case that `kept` keeps. The store
+    /// gives back every task that names the seat, by the start of a task's id, the ended ones too,
+    /// and only those kept are read (`tasks_in`).
+    pub(crate) async fn tasks_naming(
         &self,
         asking: &mut Asking<'_>,
         seat: &Seat,
+        kept: fn(&str) -> bool,
     ) -> Result<Vec<Task>, Halt> {
         let tasks = By::PartyBegins {
             party: Party::Seat(seat.clone()),
             start: TASKS.to_owned(),
         };
         let rows = self.rows(asking, tasks).await?;
-        let facts = tasks_in(&rows, |case| matches!(case, "Taken" | "Working"))?;
+        let facts = tasks_in(&rows, kept)?;
         Ok(facts.iter().filter_map(task::of).cloned().collect())
     }
 

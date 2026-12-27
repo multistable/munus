@@ -250,7 +250,12 @@ impl Abstraction for Space {
 
     fn seat(&self, seat: &Value) -> Result<Built<Value>, Fault> {
         let seat = spell::seat(seat, &self.folded.start.space);
-        self.seen("seat", seat.map(Thing::Seat))
+        let read = self.seen("seat", seat.clone().map(Thing::Seat))?;
+        Ok(observe::seat::named(
+            read,
+            seat.as_ref(),
+            &self.folded.state,
+        ))
     }
 
     fn message(&self, message: &Value) -> Result<Built<Value>, Fault> {
