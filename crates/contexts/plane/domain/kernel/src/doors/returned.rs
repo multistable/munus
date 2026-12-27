@@ -5,6 +5,7 @@
 //! (`ends`), and a task moved once more among its facts (`put`). What becomes of them at a door is
 //! `queue`'s.
 
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 use crate::saying::task;
@@ -17,16 +18,14 @@ use crate::shape::task::Task;
 /// Returns each task among `facts` as the step that wrote them leaves it: at the last value it is
 /// given there. An act may write one twice, first as what fell due on it leaves it and then as the
 /// act itself does (§8.1, step 4): a question's time to reply run out leaves it waiting, and the act
-/// closes it.
+/// closes it. They come in the order each was first written there. Each is found by its id, and not
+/// by a search of those before it: one act may open a task at each of thousands of seats.
 pub(crate) fn stepped(facts: &[Fact]) -> Vec<&Task> {
-    let mut stepped: Vec<&Task> = Vec::new();
-    for found in facts.iter().filter_map(task::of) {
-        match (stepped.iter_mut()).find(|was| task::id(was) == task::id(found)) {
-            Some(was) => *was = found,
-            None => stepped.push(found),
-        }
-    }
-    stepped
+    let written = || facts.iter().filter_map(task::of);
+    let mut last: BTreeMap<&Id, &Task> = written().map(|found| (task::id(found), found)).collect();
+    written()
+        .filter_map(|found| last.remove(task::id(found)))
+        .collect()
 }
 
 /// Returns the tasks of `verdict` that its act leaves waiting at their seats and did not open: each
