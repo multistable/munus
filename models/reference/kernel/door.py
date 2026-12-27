@@ -271,14 +271,16 @@ def react(w):
         return (t["opened"], tid)
     for tid in sorted(w.tasks, key=turn):
         t = w.tasks[tid]
-        if not t["open"] or _custodian(t) is not None or t.get("aside") or t.get("gated") or t["paused"]:
-            continue                                   # with a question open it reads `input-required`, not `waiting` (§4.5)
+        if not t["open"] or _custodian(t) is not None or t.get("aside") or t.get("gated"):
+            continue
         serving = _serving(w, t["to"])
         noes = t.get("noes", {})
         if noes and serving and {w.doors[b]["principal"] for b in serving} <= set(noes):   # none serving: it waits
             from .tasks import refuse_task
             w = refuse_task(w, w.doors[serving[0]]["principal"], tid, reason=_pool_reason(w, noes), via="door")
             continue                                   # a door that left: every live door has now said no
+        if t["paused"]:
+            continue                                   # with a question open it reads `input-required`, not `waiting` (§4.5)
         for bid in serving:
             d = w.doors[bid]
             if t["to"] in d.get("gone_keys", ()):
