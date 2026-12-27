@@ -106,7 +106,7 @@ An entry is §1.1's record, nothing in it renamed; only values are written as th
 
 ### Reads
 
-A read is a query and its answer. **Reads stand**: after each step the replayer asks every read the vector has stated so far, and compares each with its answer as last stated. So a difference that no answer of a step shows is caught at the step that makes it. Every answer holds the fields that §13's table of what each read returns names for its kind.
+A read is a query and its answer. **Reads stand**: after each step the replayer asks every read the vector has stated so far, and compares each with its answer as last stated. So a difference that no answer of a step shows is caught at the step that makes it. Every answer holds the fields that §13's table of what each read returns names for its kind. A vector's read of a seat is made as no registration, so its `held` is empty in every vector.
 
 | Query | §13's row |
 |---|---|
