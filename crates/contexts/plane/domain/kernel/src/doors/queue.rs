@@ -24,7 +24,7 @@
 
 use alloc::vec::Vec;
 
-use crate::doors::returned::{back, ends, gone, left, put};
+use crate::doors::returned::{back, ends, gone, left, put, stepped};
 use crate::saying::task;
 use crate::seats::door::{self, Standing};
 use crate::shape::ask::{Fault, Round, Stop, Verdict, kind};
@@ -64,9 +64,7 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
     if verdict.act.is_err() || verdict.retried {
         return Ok(verdict);
     }
-    let stepped: Vec<Task> = (verdict.facts.iter().filter_map(task::of))
-        .cloned()
-        .collect();
+    let stepped: Vec<Task> = stepped(&verdict.facts).into_iter().cloned().collect();
     asked(&verdict, round);
     let gone = gone(&stepped, round)?;
     let mut returned: Vec<Task> = back(&verdict).into_iter().cloned().collect();
@@ -167,9 +165,7 @@ pub fn asked(verdict: &Verdict, round: &mut Round<'_>) {
     if verdict.act.is_err() || verdict.retried {
         return;
     }
-    let stepped: Vec<Task> = (verdict.facts.iter().filter_map(task::of))
-        .cloned()
-        .collect();
+    let stepped: Vec<Task> = stepped(&verdict.facts).into_iter().cloned().collect();
     let left = left(&stepped);
     for found in &left {
         round.read::<kind::Task>(task::id(found).clone());
