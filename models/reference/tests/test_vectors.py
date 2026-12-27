@@ -161,16 +161,16 @@ def test_the_comparison_finds_each_kind_of_difference_where_it_is():
 
     Scenario: the committed vector of a send whose sum is more than is left, refused whole (§1.5), edited one way at a
     time by code: its refused step's outcome; that refusal's code; a send's receipt; an entry's revision; a read's
-    answer at the step that states it; a standing read, the task stated waiting, whose later statement is removed though
-    a take makes it untrue; a turn's list of fetched tasks one item longer, and a head one item shorter; a name met again
-    with another value; a second name for a value already named; and a key that the expectation lists and the answer
-    lacks. What varies is the edit; each replays through the model's surface.
+    answer at the step that states it; a standing read, the sender's seat with the task it sent waiting, whose later
+    statement is removed though a take makes it untrue; a turn's list of fetched tasks one item longer, and a head one
+    item shorter; a name met again with another value; a second name for a value already named; and a key that the
+    expectation lists and the answer lacks. What varies is the edit; each replays through the model's surface.
 
     Expected behavior:
     - each edit differs at the first step and place it makes untrue, in the words the comparison gives, whole: the
       outcome and the refusal's code at step 8, the receipt at step 5, the entry at step 1, the budget's `left` at step
-      5, the task's `position` at step 6, the turn's `fetched` at step 7, the head at step 5, and at steps 4 and 6 the
-      receipts' names, and at step 4 the seat's missing key.
+      5, the task's `position` in the sender's seat at step 6, the turn's `fetched` at step 7, the head at step 5, and
+      at steps 4 and 6 the receipts' names, and at step 4 the seat's missing key.
     """
     turn = '{"incarnation": 1, "registration": "@hold2", "turn": "work"}'
     cases = [
@@ -183,7 +183,7 @@ def test_the_comparison_finds_each_kind_of_difference_where_it_is():
         (lambda v: stated(v, 5, "budget")["answer"].update(left=9),
          'step 5 read {"budget": "@task1", "meter": "money"}.left: expected 9, got 10'),
         (lambda v: v[6]["expect"].update(reads=[]),
-         "step 6 read {\"task\": \"@task1\"}.position: expected 'waiting', got 'taken'"),
+         "step 6 read {\"seat\": \"agent/ana\"}.sent[0].position: expected 'waiting', got 'taken'"),
         (lambda v: stated(v, 7, "turn")["answer"]["fetched"].append("@task1"),
          "step 7 read %s.fetched: expected 2 items, got ['t1']" % turn),
         (lambda v: stated(v, 5, "head")["answer"].clear(),

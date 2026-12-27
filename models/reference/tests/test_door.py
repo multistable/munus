@@ -441,3 +441,56 @@ def test_a_task_taken_with_no_bell_beside_a_bell_out_at_its_key_is_handed_once_r
     assert [c["task"] for c in w.doors[b]["calls"]] == [t]           # the second is in hand
     w = D.react(D.release(w, "runtime", u))
     assert [c["task"] for c in w.doors[b]["calls"]] == [t, u] and check(w) == []
+
+
+# ---- a task given back with its question open is handed once the question ends, and not before (§4.3; §4.5) ----
+def given_back_with_a_question(**ask):
+    """The space where the runtime asked ana a question on her one task, gave the task back, and the courier passed."""
+    w, b = space()
+    w, t = T.send(w, "ana", ANA, RUN, "which report?")
+    w = T.take_task(w, "runtime", t)
+    w, _ = T.send(w, "runtime", RUN, ANA, "of which month?", about=t, **ask)
+    return D.react(D.release(w, "runtime", t)), b, t
+
+
+def test_a_task_given_back_with_its_question_open_is_handed_at_the_reply():
+    """A task given back while a question on it is open is not handed until its sender replies.
+
+    Scenario: the runtime took ana's one task, asked her a question with 500 seconds to reply, and gave the task
+    back; the courier passes at once, 400 seconds later, and after she replies.
+
+    Expected behavior:
+    - at the first two passes no bell rings, and the task reads `input-required`;
+    - at the third one bell rings, naming the task, and it reads `waiting`;
+    - no property is broken.
+    """
+    w, b, t = given_back_with_a_question(reply_by=500)
+    w = D.react(H.tick(w, 400))
+    before = [c["task"] for c in w.doors[b]["calls"]]
+    position = S.read(w, {"task": t})["position"]
+    w, _ = T.send(w, "ana", ANA, RUN, "the last one", about=t)
+    w = D.react(w)
+
+    assert (before, position) == ([], "input-required")
+    assert [c["task"] for c in w.doors[b]["calls"]] == [t]
+    assert S.read(w, {"task": t})["position"] == "waiting" and check(w) == []
+
+
+def test_a_task_given_back_with_its_question_open_is_handed_at_the_time_to_reply():
+    """A task given back while a question on it is open is handed once the time to reply runs out.
+
+    Scenario: the runtime took ana's one task, asked her a question with 500 seconds to reply, and gave the task
+    back; she says nothing, and the courier passes one second before that time and at it.
+
+    Expected behavior:
+    - at the first pass no bell rings;
+    - at the second one bell rings, naming the task;
+    - no property is broken.
+    """
+    w, b, t = given_back_with_a_question(reply_by=500)
+    w = D.react(H.tick(w, 499))
+    before = [c["task"] for c in w.doors[b]["calls"]]
+    w = D.react(H.tick(w, 1))
+
+    assert before == []
+    assert [c["task"] for c in w.doors[b]["calls"]] == [t] and check(w) == []

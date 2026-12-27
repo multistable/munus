@@ -271,8 +271,8 @@ def react(w):
         return (t["opened"], tid)
     for tid in sorted(w.tasks, key=turn):
         t = w.tasks[tid]
-        if not t["open"] or _custodian(t) is not None or t.get("aside") or t.get("gated"):
-            continue
+        if not t["open"] or _custodian(t) is not None or t.get("aside") or t.get("gated") or t["paused"]:
+            continue                                   # with a question open it reads `input-required`, not `waiting` (§4.5)
         serving = _serving(w, t["to"])
         noes = t.get("noes", {})
         if noes and serving and {w.doors[b]["principal"] for b in serving} <= set(noes):   # none serving: it waits

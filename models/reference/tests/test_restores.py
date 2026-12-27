@@ -183,6 +183,7 @@ def test_a_seat_whose_role_a_restore_lost_reads_as_nothing():
     w, _ = S.take(w, "ana", "desk", "a")
     before = S.read(w, {"seat": ("desk", "a")})
     w = S.restore(w)
-    assert before == {"unattended": 0, "gated": 0, "vacant": False}
+    assert before == {"unattended": 0, "gated": 0, "vacant": False, "waiting": [], "held": [], "sent": []}
     assert S.read(w, {"seat": ("desk", "a")}) is None
-    assert S.read(w, {"seat": ANA}) == {"unattended": 0, "gated": 0, "vacant": True}
+    assert S.read(w, {"seat": ANA}) == {"unattended": 0, "gated": 0, "vacant": True, "waiting": [], "held": [],
+                                      "sent": []}

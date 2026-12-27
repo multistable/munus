@@ -25,6 +25,7 @@ read.task read.set read.hold read.gated read.door read.grant read.message read.r
 read.turn.registration
 answer.task.parent answer.task.set answer.set.copies.* answer.set.parent answer.budget.drawn_on
 answer.door.outstanding.*.* answer.gated.after answer.message.about answer.head.*.fact answer.head.*.fact.set
+answer.seat.waiting.* answer.seat.held.* answer.seat.sent.*.id
 answer.wakes.* answer.record.task answer.turn.fetched.*
 """.split())
 
