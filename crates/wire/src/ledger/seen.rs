@@ -10,7 +10,7 @@ mod task;
 pub use card::CardSeen;
 pub use door::{DoorSeen, DoorState};
 pub use gated::{GatedSeen, GatedState, Plan, PlanSeen};
-pub use seat::SeatSeen;
+pub use seat::{SeatSeen, SentSeen};
 pub use task::TaskSeen;
 
 use schemars::JsonSchema;

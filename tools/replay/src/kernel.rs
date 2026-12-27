@@ -237,10 +237,9 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
         )
     }
     fn seat(&self, seat: &Value) -> Result<Built<Value>, Fault> {
-        self.seen(
-            "seat",
-            spell::seat(seat, &self.space.start.space).map(Thing::Seat),
-        )
+        let at = spell::seat(seat, &self.space.start.space);
+        let read = self.seen("seat", at.clone().map(Thing::Seat))?;
+        Ok(observe::seat::named(read, at.as_ref(), &self.space.state))
     }
     fn wakes(&self, wakes: &Value) -> Result<Built<Value>, Fault> {
         self.seen(

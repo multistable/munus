@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-wire", "seen.v1", "waited.v1", "munus-api-http", "munus read", "munus-client (Python)", "munus-client (TypeScript)", "specification"]
+text = "A read of a seat says which open tasks the seat sent: `SeatSeen` of `seen.v1` gains `sent`, in the order the tasks were opened, each with its `id`, the seat it is addressed to, its `position` and when it was opened. A session that starts again finds there what it asked of others. `first` cuts it as it cuts the seat's other lists. A wait on a seat leaves it out. A reader written before it reads the answer as it did."

@@ -595,7 +595,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "Its open tasks that the plane has, waiting for a holder to take them, by their ids: in the order of the seat's head where a read of the seat names them, and in the order of their ids where a wait on the seat does, which reads no head; all of them, or the page of them that `first` and `after` ask for. Where `first` cuts the `waiting` of a wait on a seat, it holds the tasks that were opened first, in the order of their ids. What a runtime takes before it pulls new work (§4.5, §4.6).",
+          "description": "Its open tasks at the position `waiting` (§4.5), for a holder to take, by their ids: in the order of the seat's head where a read of the seat names them, and in the order of their ids where a wait on the seat does, which reads no head; all of them, or the page of them that `first` and `after` ask for. Where `first` cuts the `waiting` of a wait on a seat, it holds the tasks that were opened first, in the order of their ids. What a runtime takes before it pulls new work (§4.5, §4.6).",
           "default": []
         },
         "held": {
@@ -607,6 +607,13 @@
           "description": "Its open tasks in the custody of the registration the read is made as, by their ids, in the order of the seat's head, or the page of them that the read's `first` and `after` ask for: what a runtime that starts again holds still, whichever of its sessions took each, or its door, and pulls to be shown (§3.3, §4.4). A task taken while the seat is read may be in `waiting` too: whoever takes each task `waiting` passes over one it holds already, which a take answers as not built. None for a reader that does not attend the seat, and none where a wait on the seat names what waits, which reads no task held.",
           "default": []
         },
+        "sent": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SentSeen"
+          },
+          "description": "Its open tasks that it sent, by the seat they were sent as, in the order they were opened, or the page of them that the read's `first` and `after` ask for: each with the seat it is addressed to, its position and when it was opened (§4.2, §4.5). Left out where a wait on the seat names what waits, which reads no task sent."
+        },
         "more": {
           "type": "string",
           "minLength": 1,
@@ -617,7 +624,39 @@
         "unattended",
         "gated"
       ],
-      "description": "What a reader sees of a seat: its open tasks that are unattended, those that wait at a cap, the ids of those that wait for a holder to take them, and the ids of those its own registration holds (§3.3, §4.5, §6.7; §13, the read `{seat}`)."
+      "description": "What a reader sees of a seat: its open tasks that are unattended, those that wait at a cap, the ids of those that wait for a holder to take them, the ids of those its own registration holds, and those it sent (§3.3, §4.5, §6.7; §13, the read `{seat}`)."
+    },
+    "SentSeen": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The task, by its id (§1.3)."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat it is addressed to (§4.2)."
+        },
+        "position": {
+          "$ref": "#/$defs/OpenPosition",
+          "description": "Its position (§4.5)."
+        },
+        "opened_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it was opened, in seconds of the ledger's time (§1.1, §4.2)."
+        }
+      },
+      "required": [
+        "id",
+        "to",
+        "position",
+        "opened_at"
+      ],
+      "description": "What a reader sees of an open task that its seat sent, in the seat's list of them: which task, who has it to do, where it stands and since when (§4.2, §4.5)."
     },
     "HeadSeen": {
       "type": "object",

@@ -33,7 +33,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 let Shown::Task { task, .. } = &one else {
                     return Err(Failed::Fault(format!("a message opened {one:?}")));
                 };
-                Ok((page::count(kernel::saying::task::id(task))?, one))
+                Ok(([page::count(kernel::saying::task::id(task))?], one))
             });
             page.cut(List::Tasks, placed.collect::<Result<_, _>>()?)
         } else {

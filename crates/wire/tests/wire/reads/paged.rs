@@ -22,7 +22,7 @@ fn some<T>(pages: impl Iterator<Item = Option<T>>) -> (Vec<T>, usize) {
 ///
 /// Expected behavior:
 /// - of twelve reads, one asks for a page, its `first` the most there is and its `after` `m1`;
-/// - of five seats and heads, a seat carries `m1` and a head `m2`;
+/// - of six seats and heads, a seat carries `m1` and a head `m2`;
 /// - of ten answers, one carries `m3`, and is named and sees as an answer that was not cut.
 #[test]
 fn a_page_is_asked_for_and_cut_where_its_example_says() {
@@ -43,7 +43,7 @@ fn a_page_is_asked_for_and_cut_where_its_example_says() {
     let waited = answers.iter().map(|answer| answer.more().map(Text::as_str));
 
     assert_eq!(some(asked), (vec![(First::MOST, "m1")], 11));
-    assert_eq!(some(cut), (vec!["m1", "m2"], 3));
+    assert_eq!(some(cut), (vec!["m1", "m2"], 4));
     assert_eq!(some(waited), (vec!["m3"], 9));
     let page = answers.last().unwrap();
     assert_eq!((page.name(), page.seen().len()), ("not_ended", 1));

@@ -90,6 +90,20 @@ fn ending(ending: &Ending) -> Result<&'static str, Fault> {
     }
 }
 
+/// A task's position, by the word the text gives it (§4.5).
+#[must_use]
+pub const fn position(position: Position) -> &'static str {
+    match position {
+        Position::Gated => "gated",
+        Position::Waiting => "waiting",
+        Position::Taken => "taken",
+        Position::Working => "working",
+        Position::InputRequired => "input-required",
+        Position::SetAside => "set aside",
+        Position::Closed => "closed",
+    }
+}
+
 /// A task's read (§13), from the task, its position and whether it is unattended.
 #[must_use]
 pub fn task_read(found: &Task, (position, unattended, showings): (Position, bool, u32)) -> Value {
@@ -131,15 +145,7 @@ pub fn task_read(found: &Task, (position, unattended, showings): (Position, bool
     };
     json!({
         "to": text(to),
-        "position": match position {
-            Position::Gated => "gated",
-            Position::Waiting => "waiting",
-            Position::Taken => "taken",
-            Position::Working => "working",
-            Position::InputRequired => "input-required",
-            Position::SetAside => "set aside",
-            Position::Closed => "closed",
-        },
+        "position": self::position(position),
         "generation": envelope.lifetime.generation.0,
         "custodian": custodian,
         "ending": ending,

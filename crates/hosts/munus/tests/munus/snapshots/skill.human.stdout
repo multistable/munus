@@ -232,13 +232,24 @@ and again.
    the runtime at its seat that the task waits: a task its seat has taken
    is no longer waiting, until it is given back. Its sender alone can
    cancel it, from its own session, with `munus cancel <task>`.
-3. Every task ends, taken or not: as `expired` (`task.ended`'s `ending`)
+3. Where `munus read task <task> --as owner` gives its `position` as
+   `input_required`, whoever had the task asked its sender a question, and
+   the move is the sender's: it replies, or the task's `reply_by` passes.
+   While the seat still holds the task, its door is not called for the
+   reply, unless the runtime's card says `wakeable`, and either the card
+   says `arrivals_wake` too or the reply asks for a wake: the runtime sees
+   the reply by a wait for a change on the task, at its next `munus pull`,
+   or by a read. Where the seat gave the task back, nobody is handed it
+   until then, and a runtime that starts again at the seat finds it in no
+   list of what waits or is held: its `munus read head` still names it, and
+   `munus read task <task>` shows it.
+4. Every task ends, taken or not: as `expired` (`task.ended`'s `ending`)
    at its deadline at the latest. The deadline is its sender's, or
    fourteen days from its opening where the sender gave none, and a
    question its seat asked moves it later by as long as the question
    stayed open, by the task's own length at most. A task that has not
    ended by then is the courier's: the recipe above.
-4. **Done** when `waiting` is `ok`.
+5. **Done** when `waiting` is `ok`.
 
 ## An upgrade, and the way back
 

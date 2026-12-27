@@ -110,7 +110,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 let mut seen = self.worded(&acting, &shown, told.as_ref()).await?;
                 if let Some(Seen::Head(head)) = &mut seen {
                     let items = std::mem::take(&mut head.items);
-                    head.items = page.cut(List::Items, (0..).zip(items).collect());
+                    let placed = (0..).map(|place| [place]).zip(items);
+                    head.items = page.cut(List::Items, placed.collect());
                     head.more = page.more()?;
                 }
                 Ok(seen)
