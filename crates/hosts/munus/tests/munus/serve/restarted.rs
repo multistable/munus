@@ -11,11 +11,13 @@
 //! one that lacks its space, backed up and put back by `munus restore`, then served, and the
 //! same of a store on Postgres (`recovered`); and a restore beside a lock another holds, refused at once (`locked`);
 //! a store put back under a serving server, which ends itself, and is served again once
-//! started (`moved`); and a server stopped with bells out at several doors, started late (`late`).
+//! started (`moved`); a server stopped with bells out at several doors, started late (`late`); and
+//! a task given back about a stop, rung by the server started again (`given_back`).
 
 mod ahead;
 pub mod asked;
 mod backed;
+mod given_back;
 mod late;
 mod locked;
 mod moved;

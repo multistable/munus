@@ -414,3 +414,30 @@ def test_a_taken_from_a_door_whose_registration_ended_is_refused_for_its_seat_be
     w = H.release(D.react(w), "runtime", b)
     r = refused(S.reply, H.tick(w, 60), b, t, "taken")
     assert (r.code, r.world) == ("not_holder", None)
+
+
+# ---- a task that comes back to wait at its seat is handed whether or not a door had handed it (§3.3, rule 5; §8.2, step 10) ----
+def test_a_task_taken_before_its_door_opened_and_released_is_handed_at_the_door():
+    w = World()
+    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
+    w, _ = H.take(w, "ana", "agent", "ana")
+    w, b = H.take(w, "runtime", "agent", "run")
+    w, t = T.send(w, "ana", ANA, RUN, "taken with no bell")
+    w = T.take_task(w, "runtime", t)
+    w = D.react(D.open_door(w, "runtime", b))
+    assert w.doors[b]["calls"] == []                                 # it is in hand: nothing is due
+    w = D.react(D.release(H.tick(w, 10), "runtime", t))
+    assert [(c["task"], c["attempt"]) for c in w.doors[b]["calls"]] == [(t, 1)] and check(w) == []
+
+
+def test_a_task_taken_with_no_bell_beside_a_bell_out_at_its_key_is_handed_once_released():
+    w, b = space()
+    w, t = T.send(w, "ana", ANA, RUN, "first")
+    w = D.react(w)
+    w, u = T.send(w, "ana", ANA, RUN, "second")
+    w = D.react(T.take_task(w, "runtime", u))
+    assert [c["task"] for c in w.doors[b]["calls"]] == [t]           # one bell out at a key
+    w = D.react(D.reply(w, b, t, "taken"))
+    assert [c["task"] for c in w.doors[b]["calls"]] == [t]           # the second is in hand
+    w = D.react(D.release(w, "runtime", u))
+    assert [c["task"] for c in w.doors[b]["calls"]] == [t, u] and check(w) == []
