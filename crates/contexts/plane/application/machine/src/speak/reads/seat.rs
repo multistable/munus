@@ -162,7 +162,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         // read is never missed: it is in one of them, or, taken between the two, in both, which the
         // field's reader names once. The head is read after both, so that it has served each.
         let waiting = self.still_waiting(acting, reading, under).await?;
-        let own = self.own_at(acting, reading, seat).await?;
+        let Some(own) = self.own_at(acting, reading, seat).await? else {
+            return Ok(None);
+        };
         let served = self.served_to(acting, reading, seat).await?;
         let waiting: Vec<Id> = waiting.into_iter().map(|(task, _)| task).collect();
         let waiting = page.cut(List::Waiting, in_order(&waiting, &served)?);
@@ -222,8 +224,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// Returns, among the open tasks that name `seat`, those in the custody of the registration
     /// `reading` is made as, each that a pull of its runtime may fetch there, as the kernel's pull
-    /// says (`kernel::admit::pull::held`; §3.3, §4.6); and those `seat` sent, whoever attends it. None
-    /// of either for the scope's owner, who attends no seat.
+    /// says (`kernel::admit::pull::held`; §3.3, §4.6); and those `seat` sent. Nothing for a reader that
+    /// does not attend its seat now, the scope's owner among them: one whose registration ended since
+    /// the read began sees nothing, and is told nothing the seat's next holder did (§8.3).
     ///
     /// # Errors
     ///
@@ -233,9 +236,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         reading: &Reading,
         seat: &Seat,
-    ) -> Result<Own, Failed> {
+    ) -> Result<Option<Own>, Failed> {
         let Reading::Seat(read) = reading else {
-            return Ok(Own::default());
+            return Ok(None);
         };
         for _ in 0..AGAIN {
             match self.own_at_one_head(acting, read, seat).await {
@@ -254,7 +257,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         acting: &Principal,
         read: &Read,
         seat: &Seat,
-    ) -> Result<Own, Halt> {
+    ) -> Result<Option<Own>, Halt> {
         let now = self.store.time().await?;
         let mut asking = self.asking(acting, &UNASSERTED, now).await?;
         let key = (
@@ -265,23 +268,24 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let mut known = Answers::default();
         self.answer(&mut asking, &Question::Chain(key.clone()), &mut known)
             .await?;
-        let chain = known.get::<kind::Chain>(&key).and_then(Option::as_ref);
+        let Some(chain) = known.get::<kind::Chain>(&key).and_then(Option::as_ref) else {
+            return Ok(None);
+        };
         let open = (self.tasks_naming(&mut asking, seat, |case| case != "Closed")).await?;
-        let held = (open.iter()).filter(|found| {
-            chain.is_some_and(|chain| pull::held(found, seat, acting, &chain.registration))
-        });
-        Ok(Own {
+        let held =
+            (open.iter()).filter(|found| pull::held(found, seat, acting, &chain.registration));
+        Ok(Some(Own {
             held: held.map(|found| task::id(found).clone()).collect(),
             sent: (at::sent(&open, seat).into_iter())
                 .map(sent_seen)
                 .collect::<Result<_, _>>()
                 .map_err(Halt::Failed)?,
-        })
+        }))
     }
 }
 
 /// What a read of a seat names of its reader's own (§13, the read `{seat}`).
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Own {
     /// The tasks in the custody of the registration the read is made as, in no order.
     held: Vec<Id>,

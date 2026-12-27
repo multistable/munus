@@ -3,24 +3,49 @@
 //! were opened, whatever their ids, a page at a time where the read asks for one; and a wait on a
 //! seat, which says nothing of it.
 
-use munus_machine::{Admission, Awaited, BLOCK, Case, Failed, Worded};
+use std::collections::BTreeMap;
+
+use kernel::shape::rules::Bound;
+use munus_machine::{Admission, Awaited, BLOCK, Case, Failed, Standing, Worded};
 use serde_json::{Value, json};
 
 use super::held;
-use crate::journey::spoken::who;
+use super::paged::tasks;
+use crate::journey::spoken::moved::lands;
+use crate::journey::spoken::{act, who};
+use crate::moving::Point;
 use crate::showing::landed;
-use crate::space::{World, agent, answered, made, principal, send, take};
+use crate::space::{
+    World, agent, answered, declare, lines, made, name, principal, register, send, take,
+};
 
-/// What `by` reads of its own seat with `page`, the read's `first` and `after`.
+/// What `by` reads of its own seat with `page`, the read's `first` and `after`, where it sees it.
 fn own_seat(world: &World, by: &str, page: &Value) -> Result<Value, Failed> {
+    Ok(own_seat_if_seen(world, by, page)?.unwrap())
+}
+
+/// What `by` reads of its own seat with `page`, as [`own_seat`]; none where it sees nothing there.
+fn own_seat_if_seen(world: &World, by: &str, page: &Value) -> Result<Option<Value>, Failed> {
     let seat = format!("agent/{by}");
     let mut read = json!({ "as": { "seat": seat }, "of": { "seat": seat } });
     for (key, value) in page.as_object().unwrap() {
         read[key] = value.clone();
     }
     let read = serde_json::from_value(read).unwrap();
-    let seen = answered(world.machine.viewed(&who(by), &read))?.unwrap();
-    Ok(serde_json::to_value(&seen).unwrap()["seat"].take())
+    let seen = answered(world.machine.viewed(&who(by), &read))?;
+    Ok(seen.map(|seen| serde_json::to_value(&seen).unwrap()["seat"].take()))
+}
+
+/// The act `word` of `declared` as `agent/<seat>` under the id `id`, as the wire writes it; a send
+/// says its own id.
+fn line(seat: &str, id: &str, word: &str, declared: &str) -> String {
+    let content = match word {
+        "send" => format!(r#","content":"{id}""#),
+        _ => String::new(),
+    };
+    format!(
+        r#"{{"id":"{id}","act":"{word}","as":{{"seat":"agent/{seat}"}},"declared":[{declared}]{content}}}"#
+    )
 }
 
 /// The ids of the tasks `page` names in its `sent`.
@@ -80,6 +105,90 @@ fn a_seat_read_names_the_open_tasks_it_sent_in_the_order_they_were_opened() {
     assert_eq!(bo["sent"], json!([]));
 }
 
+/// Each open task a seat sent is named where it stands and when it was opened, whatever its
+/// position, and none of them again on a page that goes on for another list alone.
+///
+/// Scenario: a cap of seven unattended tasks at a seat, which dan's seven fill at `agent/cy`; ana
+/// sends bo five tasks, at 10, 20 and so on to 50, then one to `agent/cy` at 60. Bo gives the first
+/// back twelve times, reports on the second, asks a question on the third and takes the fourth. Then
+/// he sends ana seven tasks. She reads her seat with `first` 6, and on from its `more`.
+///
+/// Expected behavior:
+/// - the first page names the six in the order sent, each with its own time and seat: `set_aside`,
+///   `working`, `input_required`, `taken`, `waiting` and `gated`; and six of the seven that wait;
+/// - the next names the seventh that waits, and nothing sent.
+#[test]
+fn a_task_sent_is_named_at_each_position_with_its_time_and_not_again_on_the_next_page() {
+    let caps = Standing::defaults().into_iter().filter_map(|mut standing| {
+        if standing.guard == name("unattended") {
+            standing.line.bound = Bound::Count(7);
+            return Some(standing);
+        }
+        (standing.guard == name("gated")).then_some(standing)
+    });
+    let mut world = World::new(
+        "own-sent-positions",
+        lines().into_iter().chain(caps).collect(),
+    );
+    landed(world.act("owner", None, declare()));
+    for who in ["bo", "ana", "dan"] {
+        landed(world.act(who, None, register(who)));
+    }
+    let sends = |by: &str, id: &str, to: &str| {
+        lands(
+            &world,
+            by,
+            &line(by, id, "send", &format!(r#""agent/{to}""#)),
+        );
+    };
+    for nth in 1..=7 {
+        sends("dan", &format!("d{nth}"), "cy");
+    }
+    for (nth, to) in (1..).zip(["bo", "bo", "bo", "bo", "bo", "cy"]) {
+        world.at(nth * 10);
+        sends("ana", &format!("a{nth}"), to);
+    }
+    let bo = |id: &str, word: &str, task: &str| {
+        lands(
+            &world,
+            "bo",
+            &line("bo", id, word, &format!(r#"["task","{task}"]"#)),
+        );
+    };
+    for nth in 1..=12 {
+        bo(&format!("t{nth}"), "take", "task-8");
+        bo(&format!("g{nth}"), "release", "task-8");
+    }
+    for task in ["task-9", "task-10", "task-11"] {
+        bo(task, "take", task);
+    }
+    bo("r1", "report", "task-9");
+    let asked = r#""agent/ana",["about",["task","task-10"]],["reply_by","5000"]"#;
+    lands(&world, "bo", &line("bo", "q1", "send", asked));
+    for nth in 1..=7 {
+        sends("bo", &format!("b{nth}"), "ana");
+    }
+
+    let page = own_seat(&world, "ana", &json!({ "first": 6 })).unwrap();
+    let after = json!({ "first": 6, "after": page["more"] });
+    let next = own_seat(&world, "ana", &after).unwrap();
+
+    let sent = json!([
+        { "id": "task-8", "to": "agent/bo", "position": "set_aside", "opened_at": "10" },
+        { "id": "task-9", "to": "agent/bo", "position": "working", "opened_at": "20" },
+        { "id": "task-10", "to": "agent/bo", "position": "input_required", "opened_at": "30" },
+        { "id": "task-11", "to": "agent/bo", "position": "taken", "opened_at": "40" },
+        { "id": "task-12", "to": "agent/bo", "position": "waiting", "opened_at": "50" },
+        { "id": "task-13", "to": "agent/cy", "position": "gated", "opened_at": "60" },
+    ]);
+    assert_eq!((&page["sent"], &page["waiting"]), (&sent, &tasks(15, 20)));
+    assert_eq!(
+        (&next["sent"], &next["waiting"]),
+        (&json!([]), &tasks(21, 21))
+    );
+    assert_eq!(next.get("more"), None);
+}
+
 /// What a seat sent is read a page at a time in the order it was opened, each task once, where
 /// that is not the order of the ids.
 ///
@@ -137,6 +246,55 @@ fn an_after_whose_place_in_sent_is_written_another_way_is_refused() {
         assert_eq!((refuses.case, refuses.worded), form, "{after}");
         assert!(refuses.words.contains("`after`"), "{after}");
     }
+}
+
+/// One whose registration ends while it reads its seat is never told what the seat's next holder
+/// sent, whenever the end comes in: it is told what the seat sent while it held it, or it sees
+/// nothing, as one whose read begins a moment later does.
+///
+/// Scenario: ana sent bo `task-1`, which is open; she reads her seat while, through another machine
+/// on the same store, she releases it, and cy takes it and sends `agent/dan` a task as that seat. The
+/// three acts are armed to come in before the first read of the store that the seat's read makes,
+/// then, in a space of its own, before the second, and so on, until the read ends before they do.
+///
+/// Expected behavior:
+/// - each read names `task-1` alone as sent, or sees nothing;
+/// - some see nothing, and some are told of `task-1` though the acts came in.
+#[test]
+fn a_reader_whose_registration_ends_as_it_reads_is_not_told_what_the_next_holder_sent() {
+    let acts = [
+        ("ana", "release", r#"["hold","hold-2"]"#),
+        ("cy", "take", r#""agent/ana""#),
+        ("cy", "send", r#""agent/dan""#),
+    ]
+    .map(|(by, word, declared)| {
+        let id = format!("{by}-{word}");
+        (who(by), act(&line("ana", &id, word, declared)))
+    });
+    let mut told = Vec::new();
+    for before in 0.. {
+        let mut world = held::sent(&format!("own-sent-raced-{before}"), 1);
+        landed(world.act("dan", None, register("dan")));
+        let (other, (came, ended)) = (world.another(), std::sync::mpsc::channel());
+        let acts = acts.clone();
+        world.machine.store().arm(Point::Read(before), move || {
+            let made =
+                acts.map(|(by, act)| answered(other.act(&by, &BTreeMap::new(), &act)).is_ok());
+            came.send(made).unwrap();
+        });
+        let seen = own_seat_if_seen(&world, "ana", &json!({})).unwrap();
+        let Ok(made) = ended.try_recv() else {
+            break;
+        };
+        assert_eq!(made, [true; 3], "{before}");
+        told.push(seen.map(|seat| seat["sent"].to_string()));
+    }
+
+    let own = r#"[{"id":"task-1","to":"agent/bo","position":"waiting","opened_at":"0"}]"#;
+    let mut ways: Vec<Option<&str>> = told.iter().map(Option::as_deref).collect();
+    ways.sort_unstable();
+    ways.dedup();
+    assert_eq!(ways, [None, Some(own)], "{told:?}");
 }
 
 /// A wait on a seat says nothing of what the seat sent: the field is left out, and not empty.

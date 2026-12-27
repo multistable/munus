@@ -47,13 +47,14 @@ pub(super) fn made(world: &World, who: &str, id: &str, act: &str, declared: &str
     assert!(spoken(world, who, &line).is_ok(), "{line}");
 }
 
-/// Returns what `who` reads waiting and held at `agent/bo`, as that seat, as the wire writes it.
+/// Returns what `who` reads waiting and held at `agent/bo`, as that seat, as the wire writes it; bo
+/// sent nothing, which the read says last.
 fn at_bo(world: &World, who: &str) -> String {
     let line = viewed(world, who, &read("bo", r#"{"seat":"agent/bo"}"#));
     let line = line.unwrap().unwrap();
     let (_, open) = line.split_once(r#""waiting":"#).unwrap();
-    let (named, _) = open.split_once(r#","sent":"#).unwrap();
-    named.to_owned()
+    let named = open.strip_suffix(r#","sent":[]}}"#);
+    named.unwrap_or_else(|| panic!("{line}")).to_owned()
 }
 
 /// A seat read names what its reader's registration holds there, in the order of the seat's head,
