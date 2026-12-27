@@ -417,7 +417,7 @@ class _Output:
                 if not self._spoke.is_set():
                     self.line = whole[0] + b"\n" if whole else rest
                     if whole or len(rest) > LONGEST:
-                        kept = b"server.ready" in self.line
+                        kept = bool(whole) and _object(self.line).get("event") == "server.ready"
                 if kept:
                     self.lines += whole
                 if whole or not kept:

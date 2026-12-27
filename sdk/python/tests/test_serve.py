@@ -1498,11 +1498,16 @@ def test_a_first_line_with_no_end_is_refused_at_its_bound(
     assert list(made.iterdir()) == []
 
 
-@pytest.mark.parametrize("first", [b"y\n", b"y"], ids=["lines", "one line"])
+@pytest.mark.parametrize(
+    "first",
+    [b"y\n", b"y", b"no server.ready\n", b'{"event":"note","of":"server.ready"}\n', b"server.ready"],
+    ids=["lines", "one line", "lines that name it", "another event that names it", "one line that names it"],
+)
 def test_nothing_is_kept_of_a_program_that_is_no_munus(first: bytes) -> None:
     """A program that prints without end is read, so that it is never held, and not kept.
 
-    Scenario: 4 MB of what is no `server.ready`, as lines and as one line.
+    Scenario: 4 MB of what is no `server.ready`, as lines and as one line; and as much whose first
+    line only names `server.ready`: in plain words, in an event of another name, and with no end.
 
     Expected behavior:
     - all of it is read, and what is kept is under 200 KB.
