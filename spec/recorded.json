@@ -6926,6 +6926,13 @@
   ]
  },
  {
+  "test": "tests/test_small_rules.py::test_a_cancel_of_a_task_whose_question_ran_out_ends_it_though_its_seat_has_no_door_any_more",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_a_cancel_of_a_task_whose_question_ran_out_ends_it_though_its_seat_has_no_door_any_more": 15
+  }
+ },
+ {
   "test": "tests/test_small_rules.py::test_a_cancel_of_the_root_of_copies_with_no_line_ends_every_copy",
   "status": "recorded",
   "vectors": {
@@ -7113,6 +7120,55 @@
   "status": "recorded",
   "vectors": {
    "test_small_rules__test_a_wake_asked_exactly_one_fold_after_a_granted_one_is_granted": 7
+  }
+ },
+ {
+  "test": "tests/test_small_rules.py::test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says[amend]",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says_amend_": 13
+  }
+ },
+ {
+  "test": "tests/test_small_rules.py::test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says_answer_": 13
+  }
+ },
+ {
+  "test": "tests/test_small_rules.py::test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says[cancel]",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says_cancel_": 13
+  }
+ },
+ {
+  "test": "tests/test_small_rules.py::test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says[complete]",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says_complete_": 13
+  }
+ },
+ {
+  "test": "tests/test_small_rules.py::test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says[message]",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says_message_": 13
+  }
+ },
+ {
+  "test": "tests/test_small_rules.py::test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says_refuse_": 13
+  }
+ },
+ {
+  "test": "tests/test_small_rules.py::test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says[take]",
+  "status": "recorded",
+  "vectors": {
+   "test_small_rules__test_an_act_on_a_task_given_back_whose_question_ran_out_with_no_pass_since_does_what_it_says_take_": 13
   }
  },
  {

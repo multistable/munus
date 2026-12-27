@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client (Python)"]
+text = "`munus_client.serve` takes the server's roles and limits, `serve(roles=[...], limits={...})`, in the forms of the settings `charter.roles` and `charter.limits`, which stand before the server is ready; one the server does not take raises `SettingsRefused`, with the change it asks for. `Served.log` gives the lines of the server's log, each parsed, the first without its `token`, and all of them once the server has stopped."
