@@ -56,6 +56,7 @@ Every form of entry the model makes is in this table (generated from the referen
 | `hand` | the plane | `unknown` | task | the plane |
 | `hand` | the plane | `unsent` | task | the plane |
 | `hand` | the plane | principal | task | the plane |
+| `hand` | the plane | reply | task | the plane |
 | `overrun` | the plane | meter | task | the plane |
 | `pass` | the plane | nothing | gated act | the plane |
 | `pass` | the plane | nothing | task | the plane |
