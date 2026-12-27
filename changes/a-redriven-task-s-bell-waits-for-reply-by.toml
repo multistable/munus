@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus redrive", "skills"]
+text = "The operating skill, the help of `munus redrive` and the page on doors say it right when a task sent again waits for a question: \"A task whose question still stops its clock is rung only once its sender replies or its `reply_by` passes.\" They said that a task whose question is still open is rung only once its sender replies or the time to reply runs out, which was not so in three states. Where the question named a time further off than its task's own length allows, and nobody replies, the bell comes at the time the task shows as `reply_by`, which is earlier than the one the question named. A second question is cut short in the same way, by the time the first one took. And a question asked once the pauses are used up stops no clock, so its task is rung at once. Only the words change: munus rings as it did."
