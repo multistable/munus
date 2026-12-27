@@ -472,3 +472,22 @@ def test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_hande
     assert [(c["task"], c["attempt"]) for c in w.doors[b]["calls"] if c["call"] == "hand"] == [(t, 1)]
     w = D.react(H.tick(w, 1))
     assert len([c for c in w.doors[b]["calls"] if c["call"] == "hand"]) == 1 and check(w) == []
+
+
+def test_an_unanswered_hand_of_an_ended_registration_holds_nothing_back_at_the_next_one_s_door():
+    """A hand that nobody answered at the door of a registration since ended holds back no task at the door of the next
+    registration of the same seat.
+
+    Scenario: ana's task is handed at 0 at the runtime's door, whose wait is 30 seconds, and nobody answers; at 5 the
+    runtime ends its registration and registers again, and at 31, with no pass between, it opens its door.
+
+    Expected behavior:
+    - the pass at 31 hands the task at the new door, attempt 1.
+    """
+    w, a = space()
+    w, t = T.send(w, "ana", ANA, RUN, "work")
+    w = H.tick(D.react(w), 5)
+    w, b = H.take(H.release(w, "runtime", a), "runtime", "agent", "run")
+    w = D.react(D.open_door(H.tick(w, 26), "runtime", b))
+    assert [(c["task"], c["attempt"]) for c in w.doors[b]["calls"] if c["call"] == "hand"] == [(t, 1)]
+    assert check(w) == []
