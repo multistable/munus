@@ -3,11 +3,13 @@
 //! wakes each task there waiting to be handed, and its registration's end moves the next hand of
 //! each, to when another door at its seat may hand it. Both find them by one read, by overlap of
 //! regions, and the read answers waiting tasks alone: none that the seat's runtime has taken, none
-//! that the plane set aside, and none at a seat the region does not cover.
+//! that the plane set aside, and none at a seat the region does not cover. And an act that takes
+//! many tasks out of waiting moves their doors in the order it writes the tasks.
 
 use munus_kernel::acts::rule::Rule;
-use munus_kernel::acts::{Releasing, Stated, Taking};
+use munus_kernel::acts::{Canceling, Releasing, Stated, Taking};
 use munus_kernel::doors::open::Open;
+use munus_kernel::saying::parent::Said as Turned;
 use munus_kernel::saying::task::{self, Position};
 use munus_kernel::seats::declare::Declaration;
 use munus_kernel::seats::door::{Opening, due};
@@ -22,6 +24,7 @@ use munus_kernel::shape::task::{Task, Waiting};
 use crate::saying::acts::{AGENTS, send};
 use crate::saying::world::World;
 use crate::saying::world::facts::as_hold;
+use crate::send::selection::selected;
 use crate::send::wakes::registration;
 use crate::talk::{declaration, name, principal, seat};
 
@@ -210,4 +213,44 @@ fn a_registration_s_end_moves_the_next_hand_of_the_tasks_waiting_under_its_regio
     assert_eq!(before, [None; 4]);
     assert_eq!(doors, [(kept, vec![numbered(1)], Some(Time(20)))]);
     assert_eq!(after, [None; 4]);
+}
+
+/// A cancel of every copy of a message keys the copies' doors again in the order it ends them.
+///
+/// Scenario: twelve agents, `s01` to `s12`, each with a door on its own seat; ana sends to the
+/// selection of the twelve, which opens `task-1` to `task-12` in that order, and cancels the
+/// message before the courier passes, so that each task waits in its own door's queue.
+///
+/// Expected behavior:
+/// - the cancel ends the twelve and moves the twelve doors, from `s01`'s to `s12`'s: not in the
+///   order of the tasks' ids, by which `task-10` comes before `task-2`;
+/// - no door's queue holds a task.
+#[test]
+fn a_cancel_of_many_copies_moves_their_doors_in_the_order_it_ends_the_tasks() {
+    let names: Vec<String> = (1..=12).map(|n| format!("s{n:02}")).collect();
+    let agents: Vec<&str> = (names.iter().map(String::as_str)).chain(["ana"]).collect();
+    let mut world = World::new(&agents, &[]);
+    let seats: Vec<Seat> = names.iter().map(|who| seat("agent", who)).collect();
+    world.doors = (names.iter().zip(&seats))
+        .map(|(who, at)| registered(&world, who, at))
+        .collect();
+    let ana = Some(seat("agent", "ana"));
+    let sent = selected(&seats, None, 0, None::<Turned>);
+    world.must("ana", ana.clone(), sent);
+    let queued = |world: &World| -> usize {
+        let queues = world.state.hands.values().map(|hands| hands.queue.len());
+        queues.sum()
+    };
+    let before = queued(&world);
+
+    let message = task::message(world.task(&numbered(1)).expect("a copy")).clone();
+    let verdict = world.must("ana", ana, Stated::Cancel(Canceling::Message(message)));
+
+    let ended: Vec<Id> = (verdict.facts.iter().filter_map(task::of))
+        .map(|found| task::id(found).clone())
+        .collect();
+    let moved: Vec<Id> = verdict.doors.iter().map(|(door, _)| door.clone()).collect();
+    assert_eq!(ended, (1..=12).map(numbered).collect::<Vec<Id>>());
+    assert_eq!(moved, world.doors);
+    assert_eq!((before, queued(&world)), (12, 0));
 }

@@ -100,6 +100,8 @@ pub struct Moving<S> {
     pages: AtomicUsize,
     /// The reads made at a head.
     reads: AtomicUsize,
+    /// The rows its reads have given.
+    rows: AtomicUsize,
     /// The reads of a seat's head, what it was ever served.
     heads: AtomicUsize,
     /// What the feed and the time answer a follower.
@@ -141,6 +143,7 @@ impl<S> Moving<S> {
             from_the_start: AtomicBool::new(false),
             pages: AtomicUsize::new(0),
             reads: AtomicUsize::new(0),
+            rows: AtomicUsize::new(0),
             heads: AtomicUsize::new(0),
             feeding: Feeding {
                 pages: AtomicUsize::new(0),
@@ -203,6 +206,11 @@ impl<S> Moving<S> {
     /// Returns how many reads at a head it has passed through.
     pub fn reads(&self) -> usize {
         self.reads.load(Ordering::SeqCst)
+    }
+
+    /// Returns how many rows its reads have given.
+    pub fn rows(&self) -> usize {
+        self.rows.load(Ordering::SeqCst)
     }
 
     /// Makes the due list read from its start whatever item it is asked after, from now on.

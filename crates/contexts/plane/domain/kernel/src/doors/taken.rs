@@ -10,6 +10,7 @@
 use alloc::vec::Vec;
 
 use super::queue::requeue;
+use super::returned::stepped;
 use crate::saying::task;
 use crate::seats::door;
 use crate::shape::act::Act;
@@ -59,9 +60,7 @@ pub fn ended(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
             .outstanding
             .retain(|outstanding| outstanding.id != hand.id);
         let last = door::ended(&hand, now, Some(Reply::Taken));
-        let stepped: Vec<Task> = (verdict.facts.iter().filter_map(task::of))
-            .cloned()
-            .collect();
+        let stepped: Vec<Task> = stepped(&verdict.facts).into_iter().cloned().collect();
         let keys = [last.key.clone()];
         let ended = [last];
         let requeued = requeue(

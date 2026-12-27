@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an act does to the tasks at their seats, as its verdict shows it (§3.3, rule 5; §8.2, step
-//! 10): those it leaves waiting (`back`), those it takes out of waiting (`left`, `gone`), the
-//! registrations it ends, whose doors serve them no more (`ends`), and a task moved once more among
-//! its facts (`put`). What becomes of them at a door is `queue`'s.
+//! 10): each task as the act leaves it (`stepped`), those it leaves waiting (`back`), those it takes
+//! out of waiting (`left`, `gone`), the registrations it ends, whose doors serve them no more
+//! (`ends`), and a task moved once more among its facts (`put`). What becomes of them at a door is
+//! `queue`'s.
 
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 use crate::saying::task;
@@ -12,6 +14,19 @@ use crate::shape::ask::{Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Fact, Id};
 use crate::shape::seats::{Hold, Seat};
 use crate::shape::task::Task;
+
+/// Returns each task among `facts` as the step that wrote them leaves it: at the last value it is
+/// given there. An act may write one twice, first as what fell due on it leaves it and then as the
+/// act itself does (§8.1, step 4): a question's time to reply run out leaves it waiting, and the act
+/// closes it. They come in the order each was first written there. Each is found by its id, and not
+/// by a search of those before it: one act may open a task at each of thousands of seats.
+pub(crate) fn stepped(facts: &[Fact]) -> Vec<&Task> {
+    let written = || facts.iter().filter_map(task::of);
+    let mut last: BTreeMap<&Id, &Task> = written().map(|found| (task::id(found), found)).collect();
+    written()
+        .filter_map(|found| last.remove(task::id(found)))
+        .collect()
+}
 
 /// Returns the tasks of `verdict` that its act leaves waiting at their seats and did not open: each
 /// the act puts back to wait, given back, its question answered once it was given back, or sent
@@ -23,7 +38,7 @@ pub(crate) fn back(verdict: &Verdict) -> Vec<&Task> {
         (verdict.facts.iter())
             .any(|fact| matches!(fact, Fact::Message(said) if said.id == *task::message(found)))
     };
-    (verdict.facts.iter().filter_map(task::of))
+    (stepped(&verdict.facts).into_iter())
         .filter(|found| task::position(found) == task::Position::Waiting)
         .filter(|found| !opened(found))
         .collect()

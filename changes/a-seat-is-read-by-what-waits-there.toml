@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "munus-machine", "munus-store", "munus-store-embedded", "munus-store-postgres", "munus-store-suite"]
+text = "A read of a seat, a wait on it, and every act made as a seat or sent to it no longer read back each task that waits there to find who holds the seat. A read of a seat and a wait on it cost by the square of what waited: on the embedded store a read of a seat where 1,000 tasks wait took 6.5 s of processor time, and takes 0.1 s, and where some 1,000 waited `munus read seat`, `munus wait seat` and `munus pull` gave up after 30 seconds as `unavailable`. What each answers is as it was, and a store needs nothing done. The store's port gains a read by overlap of regions and the start of an id, `By::RegionBegins`, which a store outside this repository that implements the port adds."

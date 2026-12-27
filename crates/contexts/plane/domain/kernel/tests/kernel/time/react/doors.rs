@@ -21,6 +21,7 @@ use crate::talk::{at, name, seat};
 mod back;
 mod expired;
 mod late;
+mod ran_out;
 mod reopened;
 mod waiting;
 

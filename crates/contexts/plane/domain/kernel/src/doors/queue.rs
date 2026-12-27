@@ -25,7 +25,7 @@
 use alloc::vec::Vec;
 
 use crate::doors::place::within;
-use crate::doors::returned::{back, ends, gone, left, put};
+use crate::doors::returned::{back, ends, gone, left, put, stepped};
 // jscpd:ignore-start: imports alone, sorted as those of `admit::send::doors`, which queues a task as it is sent
 use crate::saying::task;
 use crate::seats::door::{self, Standing};
@@ -67,9 +67,7 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
     if verdict.act.is_err() || verdict.retried {
         return Ok(verdict);
     }
-    let stepped: Vec<Task> = (verdict.facts.iter().filter_map(task::of))
-        .cloned()
-        .collect();
+    let stepped: Vec<Task> = stepped(&verdict.facts).into_iter().cloned().collect();
     asked(&verdict, round);
     let gone = gone(&stepped, round)?;
     let mut returned: Vec<Task> = back(&verdict).into_iter().cloned().collect();
