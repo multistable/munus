@@ -1488,11 +1488,11 @@ def test_a_log_s_line_that_is_no_object_or_was_cut_short_is_left_out(script: Cal
 def test_a_first_line_with_no_end_is_refused_at_its_bound(
     script: Callable[..., str], made: Path, begun: list[int], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A program whose first line never ends is refused once more than a ready line could be has come,
-    and what follows is not kept.
+    """A program whose first line grows past what a ready line could be is refused with no wait for the
+    line's end: once the program has ended, or `ENDS` has passed.
 
     Scenario: a program that prints 70,000 characters with no end of line, and runs on; the bound of a
-    first line is 65,536.
+    first line is 65,536, and `ENDS` is a fifth of a second.
 
     Expected behavior:
     - `serve` raises `RuntimeError`, its words asserted whole, before the wait for a first line ends;
