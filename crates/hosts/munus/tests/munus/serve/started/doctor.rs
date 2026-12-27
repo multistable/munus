@@ -15,7 +15,7 @@ use super::super::held::moved;
 use super::super::running::{RULE, Running, act, dev, registration};
 
 /// Returns a folder of the test's own, `doctor-<name>-<process>`, made empty.
-fn folder(name: &str) -> PathBuf {
+pub(crate) fn folder(name: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("doctor-{name}-{}", std::process::id()));
     drop(std::fs::remove_dir_all(&folder));
@@ -66,7 +66,7 @@ pub(crate) fn check<'a>(output: &'a Value, id: &str) -> &'a Value {
 }
 
 /// Returns `doctored` of `running`'s folder and port.
-fn doctor(folder: &Path, running: &Running, more: &[&str]) -> Value {
+pub(crate) fn doctor(folder: &Path, running: &Running, more: &[&str]) -> Value {
     doctored(folder, &folder.join("data"), running.address().port(), more)
 }
 

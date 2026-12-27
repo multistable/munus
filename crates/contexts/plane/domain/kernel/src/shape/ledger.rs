@@ -199,6 +199,9 @@ pub enum Signalled {
         door: crate::shape::seats::Door,
         /// Each task waiting under it, with when it falls due to be handed.
         wakes: alloc::vec::Vec<(Id, Time)>,
+        /// When the hands outstanding at it, and what it queues, next fall due, where the opening
+        /// moves that: the door has as many hands at once as it says now (rule 4).
+        hands: Option<Time>,
         /// Its value.
         kept: Kept,
     },
@@ -233,6 +236,7 @@ impl Signalled {
             Self::Door {
                 door: _,
                 wakes: _,
+                hands: _,
                 kept: _,
             } => Signal::Door,
             Self::Card {
@@ -267,6 +271,7 @@ impl Signalled {
             Self::Door {
                 door,
                 wakes: _,
+                hands: _,
                 kept: _,
             } => &door.registration,
         }
@@ -291,6 +296,7 @@ impl Signalled {
             | Self::Door {
                 door: _,
                 wakes: _,
+                hands: _,
                 kept,
             }
             | Self::Card {

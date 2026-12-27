@@ -271,10 +271,7 @@ impl Rung {
         key: &Seat,
         round: &mut Round<'_>,
     ) -> Result<Option<Ended>, Stop> {
-        let ended = (self.ended.iter())
-            .rev()
-            .find(|last| last.door.registration == *registration && last.key == *key);
-        match ended {
+        match door::last_ended(&self.ended, registration, key) {
             Some(ended) => Ok(Some(ended.clone())),
             None => Ok(round
                 .need::<kind::Keyed>((registration.clone(), key.clone()))?
