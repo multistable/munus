@@ -131,6 +131,7 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
         | By::Entries(_)
         | By::Party(_)
         | By::Region(_)
+        | By::RegionBegins { .. }
         | By::Begins(_)
         | By::PartyBegins { .. } => None,
     };
@@ -156,7 +157,8 @@ fn read(connection: &mut Connection, space: &Space, by: By) -> Result<Read, Erro
              WHERE fact_party.space = ?1 AND fact_party.party = ?2 ORDER BY fact_party.fact",
             params![kept, keys::party(&party)],
         )?,
-        By::Region(region) => overlapping(&at, kept, &region)?,
+        By::Region(region) => overlapping(&at, kept, &region, None)?,
+        By::RegionBegins { region, start } => overlapping(&at, kept, &region, Some(&start))?,
         By::Due(_) => rows(&at, courier::DUE_IN_SPACE, params![kept, due_by])?,
         By::PartyBegins { party, start } => rows(
             &at,
@@ -367,9 +369,14 @@ fn counted(
 }
 
 /// Returns each fact of the space one of whose regions overlaps `region`, once, in the order of
-/// the ids.
-fn overlapping(connection: &Connection, space: &str, region: &Region) -> Result<Vec<Row>, Error> {
-    let ids: Vec<Id> = (cover::overlapping(connection, space, region)?.into_iter())
+/// the ids: those whose id begins with `start` alone, where one is given.
+fn overlapping(
+    connection: &Connection,
+    space: &str,
+    region: &Region,
+    start: Option<&str>,
+) -> Result<Vec<Row>, Error> {
+    let ids: Vec<Id> = (cover::overlapping(connection, space, region, start)?.into_iter())
         .map(Id)
         .collect();
     each(connection, FACTS_BY_ID, space, &ids)

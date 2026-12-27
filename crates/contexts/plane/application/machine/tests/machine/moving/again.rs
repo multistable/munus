@@ -2,6 +2,7 @@
 //! The writer that comes in again: armed to run before a read each time the reads since it last
 //! ran have given so many rows, a space written to at a steady rate.
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
 use super::Moving;
@@ -42,6 +43,7 @@ impl<S> Moving<S> {
 
     /// Counts `rows` rows read towards the writer that comes in again.
     pub(super) fn given(&self, rows: usize) {
+        self.rows.fetch_add(rows, Ordering::SeqCst);
         if let Some((_, _, given)) =
             (self.again.lock().unwrap_or_else(PoisonError::into_inner)).as_mut()
         {
