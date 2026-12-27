@@ -14,6 +14,7 @@
 //! What a door's hands are, and when a key is tried again, are §8.4's clauses, in `seats::door`.
 
 pub mod open;
+pub(crate) mod place;
 pub mod queue;
 pub mod released;
 pub mod reply;

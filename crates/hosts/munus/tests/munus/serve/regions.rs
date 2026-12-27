@@ -7,7 +7,8 @@
 //! whose seat the right one takes; a wake that a send asks for, called at such a door, which
 //! answers it `ok` (`woken`); such a door opened again with other room while its bells are out
 //! (`reopened`), and opened while messages land about the tasks that wait at it (`joined`); a task
-//! given back at a key where such a door may not be rung now (`given_back`); one send to fifty keys
+//! given back at a key where such a door may not be rung now (`given_back`); a reply at such a door
+//! once its registration has ended (`late`); one send to fifty keys
 //! under it (`selected`); and a plan of a send to a hundred and twenty keys under it,
 //! applied by its author (`planned`). Its door is the one the runtime's path on Postgres rings too
 //! (`postgres/journey.rs`).
@@ -27,6 +28,7 @@ use super::running::{RULE, Running, WITHIN, act, dev, registration};
 
 mod given_back;
 mod joined;
+mod late;
 pub(super) mod planned;
 mod reopened;
 mod selected;

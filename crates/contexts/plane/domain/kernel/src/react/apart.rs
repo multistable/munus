@@ -10,7 +10,7 @@
 use alloc::vec::Vec;
 
 use crate::admit::due::taken;
-use crate::doors::queue::made;
+use crate::doors::place::made;
 use crate::react::expired::admitted;
 use crate::react::{unfetched, wakes};
 use crate::saying::joined::{self, Clock};

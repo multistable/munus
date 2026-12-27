@@ -33,16 +33,19 @@ const LIMIT: &str = r#"{"id":"o3","act":"rule","as":"owner","declared":[["limit"
 /// How long the door waits for a bell past those it holds, which must not come.
 const QUIET: Duration = Duration::from_millis(300);
 
-/// A door on `127.0.0.1` that holds each bell's reply until it is opened, then answers each
-/// `taken`, but the bell for the key it fails, whose connection it closes unanswered; it tells each
+/// What a held door answers its bells, none until it does; and what wakes those it holds.
+type Gate = (Mutex<Option<&'static str>>, Condvar);
+
+/// A door on `127.0.0.1` that holds each bell's reply until it is told what to say, then says that
+/// to each, but the bell for the key it fails, whose connection it closes unanswered; it tells each
 /// bell's body, and counts the most bells it held at once.
 pub(super) struct Held {
     /// Where it listens.
     address: SocketAddr,
     /// Each bell's body, as it comes.
     bells: Receiver<Value>,
-    /// Whether it answers yet, and what wakes the bells it holds once it does.
-    gate: Arc<(Mutex<bool>, Condvar)>,
+    /// What it answers, once it does, and what wakes the bells it holds then.
+    gate: Arc<Gate>,
     /// The most bells it held at once.
     most: Arc<AtomicUsize>,
 }
@@ -54,7 +57,7 @@ impl Held {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (tell, bells) = channel();
-        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let gate = Arc::new((Mutex::new(None), Condvar::new()));
         let (most, holding) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
         let (shared, highest) = (Arc::clone(&gate), Arc::clone(&most));
         std::thread::spawn(move || {
@@ -81,10 +84,10 @@ impl Held {
         format!("http://{}/bell", self.address)
     }
 
-    /// Answers every bell it holds and each that comes after, `taken`.
-    fn answer(&self) {
+    /// Answers every bell it holds and each that comes after with `reply`.
+    pub(super) fn answer(&self, reply: &'static str) {
         let (open, opened) = &*self.gate;
-        *open.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        *open.lock().unwrap_or_else(PoisonError::into_inner) = Some(reply);
         opened.notify_all();
     }
 
@@ -94,13 +97,13 @@ impl Held {
     }
 }
 
-/// Reads the bell on `stream`, tells its body through `tell`, and answers it `taken` once `gate`
-/// is open, counting it out of `holding` just before it answers, which is before munus can ring the
+/// Reads the bell on `stream`, tells its body through `tell`, and answers it as `gate` says once it
+/// says, counting it out of `holding` just before it answers, which is before munus can ring the
 /// door again for what the answer frees; a bell for the address `failing` is counted out at once,
 /// and its connection closed unanswered.
 fn held(
     stream: &TcpStream,
-    (gate, failing): (&(Mutex<bool>, Condvar), Option<&str>),
+    (gate, failing): (&Gate, Option<&str>),
     tell: &Sender<Value>,
     holding: &AtomicUsize,
 ) {
@@ -114,12 +117,15 @@ fn held(
     }
     let (open, opened) = gate;
     let mut answers = open.lock().unwrap_or_else(PoisonError::into_inner);
-    while !*answers {
-        answers = opened.wait(answers).unwrap_or_else(PoisonError::into_inner);
-    }
+    let reply = loop {
+        match *answers {
+            Some(reply) => break reply,
+            None => answers = opened.wait(answers).unwrap_or_else(PoisonError::into_inner),
+        }
+    };
     drop(answers);
     holding.fetch_sub(1, Ordering::SeqCst);
-    let _answered = replied(stream, "taken");
+    let _answered = replied(stream, reply);
 }
 
 /// Returns what a signal the wire's JSON `line` carries came to, made by `by`.
@@ -173,7 +179,7 @@ fn served(door: &Held) -> (Running, Client, Client) {
 fn rung(door: &Held) -> (Vec<Value>, Option<Value>) {
     let mut bells: Vec<Value> = (0..AT_ONCE).filter_map(|_| door.next(WITHIN)).collect();
     let past = door.next(QUIET);
-    door.answer();
+    door.answer("taken");
     while bells.len() < ADDRESSES {
         let Some(bell) = door.next(WITHIN) else {
             break;
@@ -339,7 +345,7 @@ fn twenty_addresses_behind_one_door_are_each_rung_once_and_read_as_one_selection
 #[test]
 fn one_failing_hand_strands_no_other_key() {
     let door = Held::open(Some("review/cases/k05"));
-    door.answer();
+    door.answer("taken");
     let (_running, ana, _runtime) = served(&door);
     let keys = keys();
 

@@ -22,7 +22,7 @@ use crate::talk::{declaration, live_hold, name, seat};
 
 /// Opens `registration`'s door at the world's time, with `at_once` hands at once and a wait of 30
 /// seconds.
-fn opened(world: &mut World, registration: &Id, at_once: u32) {
+pub(super) fn opened(world: &mut World, registration: &Id, at_once: u32) {
     let opening = Opening {
         credential: Credential("bo".to_owned()),
         registration: registration.clone(),
@@ -36,15 +36,15 @@ fn opened(world: &mut World, registration: &Id, at_once: u32) {
 }
 
 /// Sends a task of ana's to `desk/run/<key>`.
-fn sends(world: &mut World, key: u32) {
+pub(super) fn sends(world: &mut World, key: u32) {
     let to = seat("desk", &format!("run/{key}"));
     let ana = Some(seat("agent", "ana"));
     world.must("ana", ana, Stated::Send(send(&to, Vec::new())));
 }
 
-/// A world in which bo's registration of `desk/run`, which covers every key under it, has a door of
-/// three hands at once, with two out since 0, each for a task of its own; and the registration.
-fn busy() -> (World, Id) {
+/// A world in which bo has registered `desk/run`, which covers every key under it; and the
+/// registration.
+pub(super) fn desk() -> (World, Id) {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
     let desk = Rule::Role {
         name: name("desk"),
@@ -60,6 +60,13 @@ fn busy() -> (World, Id) {
     };
     let landed = world.must("bo", None, Stated::Take(Taking::Seat(take)));
     let registration = (landed.facts.iter().find_map(live_hold)).expect("a registration");
+    (world, registration)
+}
+
+/// The world of [`desk`], in which the registration has a door of three hands at once, with two out
+/// since 0, each for a task of its own; and the registration.
+fn busy() -> (World, Id) {
+    let (mut world, registration) = desk();
     opened(&mut world, &registration, 3);
     sends(&mut world, 1);
     sends(&mut world, 2);
@@ -68,7 +75,7 @@ fn busy() -> (World, Id) {
 }
 
 /// The tasks out at `registration`'s door.
-fn out(world: &World, registration: &Id) -> Vec<Id> {
+pub(super) fn out(world: &World, registration: &Id) -> Vec<Id> {
     (world.state.hands.get(registration).into_iter())
         .flat_map(|hands| &hands.outstanding)
         .map(|hand| hand.task.clone())

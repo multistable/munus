@@ -13,6 +13,7 @@ use munus_kernel::seats::take::Take;
 use munus_kernel::shape::ledger::{Digest, Id, Time};
 use munus_kernel::shape::seats::{Match, Places, Seat};
 
+use super::reopened::{desk, opened, out, sends};
 use super::waiting::{numbered, registered};
 use crate::saying::acts::{AGENTS, one, send, sent};
 use crate::saying::world::World;
@@ -226,4 +227,42 @@ fn tasks_given_back_at_many_doors_take_no_more_rounds_than_at_two() {
     };
 
     assert_eq!(over(2), over(20));
+}
+
+/// A task given back keeps its turn at its door, the turn of the send that made it, whatever id the
+/// act that gives it back was made under: an id is its author's own (§9, clause 3), so it may be the
+/// id of that send.
+///
+/// Scenario: bo's door over `desk/run` has one hand at once. ana sends a task to `desk/run/1`, then
+/// one to `desk/run/2`; bo takes the first before the courier passes, and gives it back, under the
+/// id that ana sent it under, or under one that no other act has.
+///
+/// Expected behavior:
+/// - in both, the pass that follows rings the first task, the older.
+#[test]
+fn a_task_given_back_under_the_id_it_was_sent_under_keeps_its_turn() {
+    let rung = [true, false].map(|same| {
+        let (mut world, door) = desk();
+        opened(&mut world, &door, 1);
+        let before = world.acts;
+        sends(&mut world, 1);
+        sends(&mut world, 2);
+        let key = Some(seat("desk", "run/1"));
+        world.must("bo", key.clone(), Stated::Take(Taking::Task(one())));
+        if same {
+            world.acts = before;
+        }
+        let back = world.must("bo", key, Stated::Release(Releasing::Task(one())));
+        let sent = task::envelope(world.task(&one()).expect("a task"))
+            .source
+            .act
+            .clone();
+        let own = back.act.expect("an act admitted").id;
+        assert_eq!(own == sent, same);
+
+        world.react().expect("a pass that rings");
+        out(&world, &door)
+    });
+
+    assert_eq!(rung, [vec![one()], vec![one()]]);
 }

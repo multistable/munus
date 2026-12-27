@@ -145,7 +145,14 @@ fn rekeyed(mut rung: Rung, met: &[Task], round: &mut Round<'_>) -> Result<Rung, 
             }
         }
         let ended = rung.ended();
-        let requeued = match requeue(&registration, (hands, &ended), &keys, &stepped, now, round) {
+        let requeued = match requeue(
+            &registration,
+            (hands, &ended),
+            &keys,
+            (&stepped, &[]),
+            now,
+            round,
+        ) {
             Ok(requeued) => requeued,
             Err(Stop::Ask) => {
                 asks = true;
