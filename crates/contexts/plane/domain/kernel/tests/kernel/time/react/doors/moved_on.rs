@@ -162,7 +162,7 @@ fn a_reply_to_the_hand_of_a_task_past_its_deadline_leaves_its_end_to_the_pass() 
             [waits, position(&world, 1)],
             [Position::Waiting, Position::Closed]
         );
-        assert!(out(&world, &door).is_empty());
+        assert_eq!(out(&world, &door), []);
     }
 }
 
@@ -196,6 +196,6 @@ fn a_reply_that_moves_no_task_shows_an_unreached_door_present() {
             [(bare("present"), door.clone()), (bare(word), numbered(1))]
         );
         assert_eq!([unreached, hands(&world, &door).unreached], [true, false]);
-        assert!(out(&world, &door).is_empty());
+        assert_eq!(out(&world, &door), []);
     }
 }

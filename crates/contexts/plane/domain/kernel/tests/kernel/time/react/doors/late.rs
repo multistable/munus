@@ -101,7 +101,7 @@ fn a_late_reply_at_an_ended_registration_s_door_moves_no_task_at_the_new_one() {
 
         assert_eq!(replied.entries.len(), 1);
         assert_eq!(replied.refused, refused.map(refusal));
-        assert!(world.state.hands[&before].outstanding.is_empty());
+        assert_eq!(world.state.hands[&before].outstanding, []);
         let waits = [Some(Time(90)), None].map(|next| (task::Position::Waiting, next));
         assert_eq!([earlier, stand(&world)], [waits, waits]);
     }
