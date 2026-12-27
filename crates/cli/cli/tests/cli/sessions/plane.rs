@@ -108,7 +108,8 @@ impl Drop for Root {
 
 /// A plane with no server, at `http://127.0.0.1:7117` alone, unreached at any other address. It
 /// loses the answer of every act on `agent/lost` or `task-lost` or of [`LOST_PLAN`], and of an act
-/// naming `once`, [`ENDED_ONCE`] or [`BURST_ONCE`] the first time it hears its id; refuses a pull of `task-late`
+/// naming `once`, [`ENDED_ONCE`], [`BURST_ONCE`] or [`unheld::NOBODY_ONCE`] the first time it hears
+/// its id; refuses a pull of `task-late`
 /// into a session's first turn as ended; is unreached for every act on `agent/gone` or `task-gone`
 /// or of [`GONE_PLAN`]; answers a plan with its gated act alone, [`GATED`], and its plan; an apply
 /// of [`ENDED_PLAN`] or [`ENDED_ONCE`] with how its plan ended, [`GATED`] `undeclared`, the
@@ -221,7 +222,9 @@ impl Answering {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(&act.id.as_str().to_owned());
-        let once = on.contains("once") || on.contains(ENDED_ONCE) || on.contains(BURST_ONCE);
+        let once = ["once", ENDED_ONCE, BURST_ONCE, unheld::NOBODY_ONCE]
+            .iter()
+            .any(|once| on.contains(once));
         if on.contains("lost") || on.contains(LOST_PLAN) || (once && first) {
             self.lost
                 .lock()

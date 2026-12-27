@@ -7,7 +7,7 @@ use munus_cli::Tree;
 use munus_cli::session::SESSION;
 use serde_json::{Value, json};
 
-use crate::sessions::plane::unheld::NOBODY_PLAN;
+use crate::sessions::plane::unheld::{NOBODY_ONCE, NOBODY_PLAN};
 use crate::sessions::{Failed, Place, answered};
 
 /// The wait on `task-1`, as a send that opened it offers it.
@@ -132,5 +132,30 @@ fn an_apply_and_a_send_made_again_offer_it_while_the_session_keeps_the_seat_they
     let named = json!(["agent/nobody-opens-once"]);
     assert_eq!(elsewhere["result"]["unheld"], named, "{elsewhere}");
     assert_eq!(offered(&elsewhere), [WAIT]);
+    Ok(())
+}
+
+/// `again` of an apply offers the read of the session's own seat as the apply does.
+///
+/// Scenario: ana's session applies a plan, whose receipt names an address nobody holds, and loses
+/// the answer; `munus again` sends the apply again.
+///
+/// Expected behavior:
+/// - `again` prints `unheld`, and offers the read now of the message, then `munus read seat`.
+#[test]
+fn an_apply_made_again_offers_the_read_of_the_session_s_own_seat() -> Result<(), Failed> {
+    let place = Place::new("unheld-applied-again")?;
+    let tree = place.tree(&[])?;
+
+    let lost = answered(&tree, &["apply", NOBODY_ONCE])?;
+    let id = (lost["error"]["details"]["id"].as_str()).ok_or("the act's id")?;
+    let again = answered(&tree, &["again", id])?;
+
+    assert_eq!(
+        again["result"]["unheld"],
+        json!(["agent/nobody"]),
+        "{again}"
+    );
+    assert_eq!(offered(&again), [NOW, SEAT]);
     Ok(())
 }

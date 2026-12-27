@@ -9,12 +9,18 @@ use wire::{Act, Text};
 pub const NOBODY_PLAN: &str =
     "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
+/// The digest of a plan whose apply's answer a test world's plane loses the first time it hears its
+/// id, and then answers as it answers [`NOBODY_PLAN`]'s.
+pub const NOBODY_ONCE: &str =
+    "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
 /// Returns the addresses `act` is to that nobody holds, in its order: each whose name says so, by
-/// the word `nobody`; and `agent/nobody` for the apply of [`NOBODY_PLAN`].
+/// the word `nobody`; and `agent/nobody` for the apply of [`NOBODY_PLAN`]
+/// or [`NOBODY_ONCE`].
 pub fn unheld(act: &Act) -> Vec<Text> {
-    let applied = act
-        .declared
-        .contains(&serde_json::json!(["plan", NOBODY_PLAN]));
+    let applied = [NOBODY_PLAN, NOBODY_ONCE]
+        .iter()
+        .any(|plan| (act.declared).contains(&serde_json::json!(["plan", plan])));
     let to: Vec<&str> = match act.declared.first() {
         _ if applied => vec!["agent/nobody"],
         Some(Value::String(to)) => vec![to],
