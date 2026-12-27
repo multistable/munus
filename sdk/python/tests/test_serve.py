@@ -259,7 +259,17 @@ def test_a_program_that_is_not_found_is_said_by_what_named_it(
     assert list(made.iterdir()) == []
 
 
-@pytest.mark.parametrize("other", ["0.0.1", f"{OWN}.1", f"{OWN}+build", CLIENT + ".0", "0.1.0-dev.3", "soon"])
+@pytest.mark.parametrize(
+    "other",
+    [
+        "0.0.1",
+        pytest.param(f"{OWN}.1", id="one-more-part"),
+        pytest.param(f"{OWN}+build", id="a-build-suffix"),
+        pytest.param(CLIENT + ".0", id="pypi-spelling-one-more-part"),
+        "0.1.0-dev.3",
+        "soon",
+    ],
+)
 def test_a_munus_of_another_version_is_refused(
     script: Callable[..., str], made: Path, monkeypatch: pytest.MonkeyPatch, other: str
 ) -> None:
