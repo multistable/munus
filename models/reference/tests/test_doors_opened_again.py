@@ -222,6 +222,23 @@ def test_an_opening_with_another_wait_leaves_the_time_a_bell_out_has_named(wait)
     assert rung(w, b) == [(task, 1, 30), (task, 2, 90 + wait)] and check(w) == []
 
 
+def test_a_reply_is_judged_by_the_time_its_own_bell_named_though_its_door_waits_less_since():
+    """A reply counts until the time its bell named, whatever wait the door was opened again with since.
+
+    Scenario: a door's bell goes at 0 with a wait of 30 seconds; at 5 the runtime opens the door again with a wait of
+    10; with no pass between, the door says `taken` at 20, after the new wait and within the bell's own.
+
+    Expected behavior:
+    - the task is in hand, and the door reads `present` with no hand out.
+    """
+    w, b = fleet(wait=30)
+    w, (task,) = sent(w, A)
+    w = S.door(S.tick(passed(w, 0), 5), "runtime", b, wait=10)
+    w = S.reply(S.tick(w, 15), b, task, "taken")
+    assert S.read(w, {"task": task})["position"] == "taken"
+    assert (door(w, b)["state"], door(w, b)["outstanding"]) == ("present", []) and check(w) == []
+
+
 @pytest.mark.parametrize("push", [False, True])
 def test_a_setting_an_opening_leaves_out_goes_back_to_its_default(push):
     """A door opened again with no setting stated has the defaults, whatever it had before.
