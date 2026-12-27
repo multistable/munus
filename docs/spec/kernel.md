@@ -935,9 +935,9 @@ No form this server reads offers a seat, so a role that a principal's `register`
 
 | Served | As | Vectors that hold it | Of them, pass against the kernel | Of them, pass through the machine |
 |---|---|---|---|---|
-| `rule` | act | 2949 | 1521 | 229 |
-| `take` | act | 2957 | 1529 | 235 |
-| `send` | act | 2488 | 1332 | 173 |
+| `rule` | act | 2951 | 1523 | 231 |
+| `take` | act | 2959 | 1531 | 237 |
+| `send` | act | 2490 | 1334 | 175 |
 | `apply` | act | 85 | 55 | 18 |
 | `answer` | act | 402 | 329 | 11 |
 | `attend` | act | 233 | 60 | 0 |
@@ -948,17 +948,17 @@ No form this server reads offers a seat, so a role that a principal's `register`
 | `assign` | act | 50 | 28 | 1 |
 | `pull` | signal | 669 | 421 | 0 |
 | `cursor` | signal | 370 | 195 | 0 |
-| `door` | a registration's door | 133 | 86 | 34 |
-| `card` | a registration's card | 114 | 71 | 32 |
-| `task` | read | 1894 | 1169 | 154 |
-| `message` | read | 1897 | 1169 | 154 |
-| `seat` | read | 2956 | 1528 | 234 |
-| `head` | read | 2289 | 1209 | 154 |
-| `hold` | read | 2956 | 1528 | 234 |
+| `door` | a registration's door | 135 | 88 | 36 |
+| `card` | a registration's card | 116 | 73 | 34 |
+| `task` | read | 1896 | 1171 | 156 |
+| `message` | read | 1899 | 1171 | 156 |
+| `seat` | read | 2958 | 1530 | 236 |
+| `head` | read | 2291 | 1211 | 156 |
+| `hold` | read | 2958 | 1530 | 236 |
 | `card` | read | 0 | 0 | 0 |
 | `gated` | read | 756 | 80 | 6 |
-| `door` | read | 126 | 79 | 34 |
-| every vector | | 2957 | 1529 | 235 |
+| `door` | read | 128 | 81 | 36 |
+| every vector | | 2959 | 1531 | 237 |
 
 A wait (§1.3) is served too; the kit has no step for one, so no vector holds it.
 
