@@ -40,10 +40,38 @@ def test_bo_answers_ana():
         assert ana.wait_task("agent/ana", task)["answer"]["text"] == "all well"
 ```
 
+A test that is about a limit, or about who may take a role, gives the server its own, and reads what the server's log says of it:
+
+```python
+import pytest
+
+from munus_client.reasons import Burst
+from munus_client.serve import serve
+
+AGENT = {"name": "agent", "match": "exact", "lease": "none", "scope": "key", "eligible": "any"}
+
+
+def test_ana_sends_one_message_a_minute():
+    with serve(held=True, roles=[AGENT], limits={"burst": "1/1m"}) as served:
+        ana, bo = served.client("ana"), served.client("bo")
+        ana.register("agent/ana")
+        bo.register("agent/bo")
+
+        ana.send("agent/ana", "agent/bo", "one")
+        with pytest.raises(Burst):
+            ana.send("agent/ana", "agent/bo", "two")
+        served.moved(served.now() + 60)
+        ana.send("agent/ana", "agent/bo", "two")
+
+    assert [line["reason"] for line in served.log if line["event"] == "act.refused"] == ["burst"]
+```
+
 The program is the one `serve(program)` names, else the one the variable `MUNUS_BIN` names, else `munus` on the path. `serve` starts only the munus of the client's own version, and raises `RuntimeError` for any other program, saying why. It gives the program one variable of the shell's, `PATH`, so the server reads none of the shell's `MUNUS_` variables. A launcher that finds its munus by another variable, as npm's does by `MUNUS_BINARY`, does not find it under `serve`: name that munus with `MUNUS_BIN` or `program`. It runs on Linux and macOS, which munus is built for.
 
 - `served.client(principal)` is a `Client` that holds the server's token, and takes `Client`'s other arguments. A runtime that is handed a URL and a token is given `served.api` and `served.token`.
-- With `held=True` the server's clock stands still: `served.moved(to)` moves it forward to `to`, in seconds, and answers the time it holds, and `served.now()` reads it. A `to` before that time raises `ValueError` and moves nothing; any other refusal of the server's is raised as `Client` raises it, and a server that runs and gives no answer raises `Unreachable`. Both raise `RuntimeError` without `held=True`, and, in the process that started it, once the server has ended, saying how.
+- `roles` and `limits` are the server's settings `charter.roles` and `charter.limits`, in the forms [the settings](https://github.com/multistable/munus/blob/main/docs/settings.md) give: a list of roles, each naming its five fields, and a value for each limit's name. The server makes each stand before it is ready. With a role given, no agent's start declares one, and the owner's `rule` of a role or a limit given is refused. One that the server does not take raises `SettingsRefused`, whose `details["change"]` says what to change.
+- `served.log` is what the server's log says so far, a `dict` for each line, with the names and the fields that [the log's events](https://github.com/multistable/munus/blob/main/docs/events.md) list. Its first line, `server.ready`, is without the `token`. An act may be answered before its line has come, so a test reads the lines of its last acts once the `with` block has ended, when each line the server wrote is there.
+- With `held=True` the server's clock stands still: `served.moved(to)` moves it forward to `to`, in whole seconds since 1970, and answers the time it holds, and `served.now()` reads it. A `to` before that time raises `ValueError` and moves nothing; any other refusal of the server's is raised as `Client` raises it, and a server that runs and gives no answer raises `Unreachable`. Both raise `RuntimeError` without `held=True`, and, in the process that started it, once the server has ended, saying how.
 - The server ends at the end of the `with` block, at `served.stop()`, or at a normal exit of the process that started it, and the empty folder it ran in is removed. A process that a signal kills leaves it running, and its folder there. A stop does not end what left the program's process group, as a munus that a launcher starts in a session of its own, and raises `RuntimeError` where that still holds the program's output.
 
 ## Its version

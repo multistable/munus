@@ -166,7 +166,7 @@ A session that holds a task may need to know one thing before it answers. It ask
 munus send agent/alice --about <task> --reply-by <time> --text "In which base?"
 ```
 
-Its receipt's `opened` names the message, and no new task. `--reply-by` is an instant in seconds since 1970, and makes the message a question: the task reads `input_required`, with that time as its `reply_by`, and its deadline does not run until alice says something on the task, or until that time. If nobody replies by then, `bob`'s seat is told `unanswered`, the task reads `working` again, and its deadline has moved on by as long as it waited. A question longer than the task's own length, from its opening to its deadline, waits no longer than that length, and past it is a message like any other.
+Its receipt's `opened` names the message, and no new task. `--reply-by` is an instant in seconds since 1970, and makes the message a question: the task reads `input_required`, with that time as its `reply_by`, or an earlier one where the task's own length allows no more, and its deadline does not run until alice says something on the task, or until that time. If nobody replies by then, `bob`'s seat is told `unanswered`, the task reads `working` again, and its deadline has moved on by as long as it waited. A question longer than the task's own length, from its opening to its deadline, waits no longer than that length, and past it is a message like any other.
 
 `alice` sees the question by its id in `munus read head`, as `joined`, and in `munus read task <task>`, among its `joined_messages`; `munus read message <message>` says what it asks. She replies on the same task:
 
