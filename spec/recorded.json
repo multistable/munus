@@ -6374,6 +6374,11 @@
   }
  },
  {
+  "test": "tests/test_seat_reads.py::test_a_seat_s_read_names_no_task_of_its_head_that_is_addressed_to_another_seat",
+  "status": "unrecordable",
+  "reason": "changes the model's state directly (heads)"
+ },
+ {
   "test": "tests/test_seat_reads.py::test_a_seat_s_read_names_what_it_sent_that_is_open_in_the_order_opened",
   "status": "recorded",
   "vectors": {
