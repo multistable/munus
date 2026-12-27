@@ -6,7 +6,7 @@ signals through the public interface. Only a registration has a door.
 """
 from .holds import apply_due, attends, covers
 from .tasks import _custodian
-from .world import PLANE, OWNER
+from .world import PLANE, OWNER, Refused
 
 CALLS = ("hand", "wake")
 WAIT_CEILING = 300                                     # the ceiling on a card's stated wait, which the grammar publishes (§8.4)
@@ -331,7 +331,8 @@ SHOWINGS, RELEASES = 3, 12                               # the two lines, by def
 
 
 def reply(w, bid, tid, answer):
-    """The door's reply to a hand: `taken` moves custody, `refused` and `gone` end the task."""
+    """The door's reply to a hand, which ends it (§8.4 rule 2): where the task still waits for that door, `taken` moves
+    custody, and `refused` and `gone` end the task; elsewhere the plane records what the door said, and moves nothing."""
     from . import tasks as T
     d = w.doors[bid]
     w = w.clone()
@@ -340,18 +341,23 @@ def reply(w, bid, tid, answer):
     o = w.doors[bid]["out"].get(w.tasks[tid]["to"])
     if o is None or o["task"] != tid or w.now > o["until"]:   # §8.4 rule 2: a reply after the time by which it counts is none
         return w
-    w.doors[bid]["out"].pop(w.tasks[tid]["to"], None)
-    _sync(w.doors[bid])
-    w.doors[bid]["attempts"].pop(_akey(w.doors[bid], w.tasks[tid]), None)      # a reply settles the attempt
-    for p, rnd in w.doors[bid]["pending"]:               # the door answered after an unanswered push: it was the task
-        _charge(w, w.tasks[p], rnd)
-    w.doors[bid]["pending"], w.doors[bid]["prev_answered"] = [], True
+    settle(w, bid, tid)
     if w.doors[bid]["unreached"]:                       # any reply: the door is reached again
         w.doors[bid]["unreached"] = False
         w.entry(PLANE, ("status", bid, "present"))
     if answer == "gone":                               # §8.4 rule 2: the plane hands nothing more at that key there
         w.doors[bid].setdefault("gone_keys", set()).add(w.tasks[tid]["to"])
-    if answer in ("refused", "gone") and len(doors_at(w, w.tasks[tid]["to"])) > 1:   # a pool
+    waits = _waits(w, bid, tid)
+    if answer == "taken":                              # the runtime's take, made as the seat its door is on (§2)
+        try:
+            return _taken(w, bid, tid)
+        except Refused as r:
+            if not waits:                              # the take is refused, and its hand has ended all the same
+                r.world = _said(r.world or w, tid, answer)
+            raise
+    if not waits:                                      # the reply ends its hand alone, and the task stays as it was
+        return _said(w, tid, answer)
+    if len(doors_at(w, w.tasks[tid]["to"])) > 1:       # a pool
         serving = _serving(w, w.tasks[tid]["to"])
         t = w.tasks[tid]
         noes = t.setdefault("noes", {})               # kept until the task is taken
@@ -359,19 +365,58 @@ def reply(w, bid, tid, answer):
         if not {w.doors[b]["principal"] for b in serving} <= set(noes):
             return w                                   # every live door that serves the address has not yet said no
         return T.refuse_task(w, d["principal"], tid, reason=_pool_reason(w, noes), via="door")
-    if answer == "taken":                              # the runtime's take, made as the seat its door is on (§2)
-        hold = w.bindings[bid]
-        seat = hold["holder"] if not isinstance(hold["holder"], str) else (hold["role"], hold["region"])
-        attends(w, d["principal"], seat)               # §8.1, step 3: before anything is brought up to date
-        w = T.take_task(w, d["principal"], tid, via="door", as_seat=seat)
-        c = _custodian(w.tasks[tid])
-        c.setdefault("taken_at", w.now)
-        c.setdefault("taken_rev", w.rev)              # the revision of the take, which orders its line (§8.2 step 9)
-        c.setdefault("door", bid)
-        c.setdefault("push", d["push"])
-        c.setdefault("round", w.now)
-        return w
     return T.refuse_task(w, d["principal"], tid, reason="declined" if answer == "refused" else "gone", via="door")
+
+
+def settle(w, bid, tid):
+    """§8.4 rules 2 and 4: ends the hand of a task outstanding at a door, and its attempt, where one is: by its reply,
+    or by an act that takes the task under the door's registration."""
+    d = _doors(w).get(bid)
+    o = d["out"].get(w.tasks[tid]["to"]) if d else None
+    if o is None or o["task"] != tid:
+        return
+    d["out"].pop(w.tasks[tid]["to"])
+    _sync(d)
+    d["attempts"].pop(_akey(d, w.tasks[tid]), None)    # a reply settles the attempt
+    for p, rnd in d["pending"]:                        # the door answered after an unanswered push: it was the task
+        _charge(w, w.tasks[p], rnd)
+    d["pending"], d["prev_answered"] = [], True
+
+
+def _waits(w, bid, tid):
+    """§8.4 rule 2: whether a task still waits for a door, once what is due is counted: the door's registration is
+    live, the task is open and nobody has it."""
+    now = w.clone()
+    apply_due(now)
+    return now.bindings[bid]["live"] and now.tasks[tid]["open"] and _custodian(now.tasks[tid]) is None
+
+
+def _said(w, tid, reply):
+    """§8.4 rule 2: the plane's `hand` that states a reply which ends its hand and moves no task."""
+    w = w.clone()
+    w.entry(PLANE, ("hand", tid, reply))
+    return w
+
+
+def _taken(w, bid, tid):
+    """The runtime's take of a task by its door's `taken`, under the door's own registration (§8.4 rule 2)."""
+    from . import tasks as T
+    hold, d = w.bindings[bid], w.doors[bid]
+    if not hold["live"]:
+        w.refuse("not_holder", task=tid)               # another registration of the same principal is another door's
+    seat = hold["holder"] if not isinstance(hold["holder"], str) else (hold["role"], hold["region"])
+    attends(w, d["principal"], seat)                   # §8.1, step 3: before anything is brought up to date
+    had = len(w.tasks[tid]["custody"])
+    w = T.take_task(w, d["principal"], tid, via="door", as_seat=seat)
+    c = _custodian(w.tasks[tid])
+    if len(w.tasks[tid]["custody"]) == had:
+        w.refuse("taken", by=c["principal"])           # it has the task already, by an act under another registration
+    c.setdefault("taken_at", w.now)
+    c.setdefault("taken_rev", w.rev)                   # the revision of the take, which orders its line (§8.2 step 9)
+    c.setdefault("door", bid)
+    c.setdefault("push", d["push"])
+    c.setdefault("round", w.now)
+    return w
 
 
 def _serving(w, seat):
