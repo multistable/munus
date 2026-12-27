@@ -2202,7 +2202,8 @@
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.104": 10,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.105": 10,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.106": 10,
-   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.107": 14
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.107": 14,
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.108": 15
   }
  },
  {
@@ -5525,6 +5526,286 @@
   "reason": "changes the model's state directly (judged)"
  },
  {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_canceled_task_shows_an_unreached_door_present_again[gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_canceled_task_shows_an_unreached_door_present_again_gone_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_canceled_task_shows_an_unreached_door_present_again[refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_canceled_task_shows_an_unreached_door_present_again_refused_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_canceled_task_shows_an_unreached_door_present_again[taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_canceled_task_shows_an_unreached_door_present_again_taken_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_copy_past_the_deadline_of_its_set_ends_its_hand_alone[gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_copy_past_the_deadline_of_its_set_ends_its_hand_alone_gone_": 9
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_copy_past_the_deadline_of_its_set_ends_its_hand_alone[refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_copy_past_the_deadline_of_its_set_ends_its_hand_alone_refused_": 9
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_copy_past_the_deadline_of_its_set_ends_its_hand_alone[taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_copy_past_the_deadline_of_its_set_ends_its_hand_alone_taken_": 9
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_its_runtime_took_under_another_registration_ends_its_hand_alone[gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_its_runtime_took_under_another_registration_ends_its_hand_alone_gone_": 9
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_its_runtime_took_under_another_registration_ends_its_hand_alone[refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_its_runtime_took_under_another_registration_ends_its_hand_alone_refused_": 9
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_its_runtime_took_under_another_registration_ends_its_hand_alone[taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_its_runtime_took_under_another_registration_ends_its_hand_alone_taken_": 9
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_its_sender_canceled_ends_its_hand_alone[gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_its_sender_canceled_ends_its_hand_alone_gone_": 12
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_its_sender_canceled_ends_its_hand_alone[refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_its_sender_canceled_ends_its_hand_alone_refused_": 12
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_its_sender_canceled_ends_its_hand_alone[taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_its_sender_canceled_ends_its_hand_alone_taken_": 12
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone[False-gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone_False-gone_": 9
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone[False-refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone_False-refused_": 9
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone[False-taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone_False-taken_": 9
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone[True-gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone_True-gone_": 10
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone[True-refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone_True-refused_": 10
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone[True-taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_for_a_task_past_its_deadline_ends_its_hand_alone_True-taken_": 10
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door[None-gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door_None-gone_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door[None-refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door_None-refused_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door[None-taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door_None-taken_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door[another-gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door_another-gone_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door[another-refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door_another-refused_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door[another-taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door_another-taken_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door[runtime-gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door_runtime-gone_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door[runtime-refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door_runtime-refused_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door[runtime-taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_from_an_ended_registration_s_door_leaves_the_task_to_the_next_door_runtime-taken_": 13
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_is_measured_by_the_deadline_a_question_moved[120-closed]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_is_measured_by_the_deadline_a_question_moved_120-closed_": 15
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_reply_is_measured_by_the_deadline_a_question_moved[170-waiting]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_reply_is_measured_by_the_deadline_a_question_moved_170-waiting_": 15
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_a_take_of_a_task_handed_on_ends_the_hand_at_the_door_it_is_taken_under",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_take_of_a_task_handed_on_ends_the_hand_at_the_door_it_is_taken_under": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[declined-closed-gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing_declined-closed-gone_": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[declined-closed-refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing_declined-closed-refused_": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[declined-closed-taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing_declined-closed-taken_": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[reported-working-gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing_reported-working-gone_": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[reported-working-refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing_reported-working-refused_": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[reported-working-taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing_reported-working-taken_": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[taken-taken-gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing_taken-taken-gone_": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[taken-taken-refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing_taken-taken-refused_": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[taken-taken-taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing_taken-taken-taken_": 11
+  }
+ },
+ {
+  "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_the_attempt_and_leaves_the_door_unreached",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_an_act_that_takes_a_task_ends_the_attempt_and_leaves_the_door_unreached": 14
+  }
+ },
+ {
   "test": "tests/test_parents.py::test_a_budget_after_its_task_ended_is_refused_but_the_turn_still_gives_a_parent_for_hops",
   "status": "recorded",
   "vectors": {
@@ -8513,7 +8794,8 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.104": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.105": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.106": 10,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.107": 14
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.107": 14,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.108": 15
   }
  },
  {
@@ -8626,7 +8908,8 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.104": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.105": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.106": 10,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.107": 14
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.107": 14,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.108": 15
   }
  },
  {
@@ -8739,7 +9022,8 @@
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.104": 10,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.105": 10,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.106": 10,
-   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.107": 14
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.107": 14,
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.108": 15
   }
  },
  {
@@ -10850,7 +11134,8 @@
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.104": 10,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.105": 10,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.106": 10,
-   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.107": 14
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.107": 14,
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.108": 15
   }
  },
  {
