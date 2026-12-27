@@ -89,8 +89,7 @@ pub struct Replied {
     pub heads: Vec<Served>,
     /// What they move of each budget, at its new numbers (§1.5).
     pub budgets: Vec<Carried>,
-    /// What they move of the hands at each door, by its registration, at its new value: the door that
-    /// replied, and, where its registration has ended, the one that serves the key now.
+    /// What they move of the hands at the door that replied, by its registration, at its new value.
     pub doors: Vec<(Id, Hands)>,
     /// The hand it ends, the last at its key, where it ends one.
     pub ended: Option<Ended>,
