@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -1411,6 +1412,37 @@ def test_the_log_says_what_happened_and_never_the_token(munus: Path) -> None:
     revisions = [int(line["revision"]) for line in log[sent : sent + 4]]
     assert revisions == list(range(revisions[0], revisions[0] + 4))
     assert {line.get("task") for line in log[sent:-1]} == {task}
+
+
+def test_the_log_holds_the_first_line_as_soon_as_the_server_is_ready(
+    script: Callable[..., str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The log can be read the moment `serve` answers, however little the system then runs of the
+    thread that reads it.
+
+    Scenario: a program that says it is ready; the thread that reads its output is held right where it
+    says that the first line has come, until the log was read.
+
+    Expected behavior:
+    - the log holds `server.ready`, without its token.
+    """
+    read = threading.Event()
+
+    class Holding(threading.Event):
+        def set(self) -> None:
+            super().set()
+            read.wait(5)
+
+    monkeypatch.setattr("munus_client.serve.threading", SimpleNamespace(Event=Holding, Thread=threading.Thread))
+    program = script(f"echo '{SAYS}'", f"{READY}; {RUNS_ON}")
+
+    with serve(program) as served:
+        try:
+            log = served.log
+        finally:
+            read.set()
+
+    assert log == [{"event": "server.ready", "api": "http://127.0.0.1:9", "a2a": "http://127.0.0.1:9"}]
 
 
 def test_a_log_s_line_that_is_no_object_or_was_cut_short_is_left_out(script: Callable[..., str]) -> None:

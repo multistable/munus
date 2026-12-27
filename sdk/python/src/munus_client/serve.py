@@ -418,9 +418,10 @@ class _Output:
                     self.line = whole[0] + b"\n" if whole else rest
                     if whole or len(rest) > LONGEST:
                         kept = b"server.ready" in self.line
-                        self._spoke.set()
                 if kept:
                     self.lines += whole
+                if whole or not kept:
+                    self._spoke.set()
         self._spoke.set()
         self._over.set()
 
