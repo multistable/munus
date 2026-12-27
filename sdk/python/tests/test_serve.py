@@ -6,6 +6,7 @@ munus is a script here, which says a version and then does what the test tells i
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import select
@@ -1397,7 +1398,7 @@ def test_the_log_says_what_happened_and_never_the_token(munus: Path) -> None:
     - as it serves, the first line is `server.ready`, holding the server's address and no `token`;
     - after the stop, the lines from ana's send on are the send, the take, the answer, the plane's end,
       the task's ending and the server's stop, each revision one past the last;
-    - no line holds the token, and one a caller changed is as it was when it is read again.
+    - no line holds the token.
     """
     with serve(munus, roles=ROLES) as served:
         ana, bo = served.client("ana"), served.client("bo")
@@ -1412,7 +1413,6 @@ def test_the_log_says_what_happened_and_never_the_token(munus: Path) -> None:
     ready = serving[0]
     assert (ready["event"], ready["api"], ready["a2a"]) == ("server.ready", served.api, served.a2a)
     assert "token" not in ready
-    ready.clear()
     log = served.log
     assert log[0]["event"] == "server.ready"
     assert served.token not in json.dumps(log)
@@ -1457,6 +1457,47 @@ def test_the_log_holds_the_first_line_as_soon_as_the_server_is_ready(
             read.set()
 
     assert log == [{"event": "server.ready", "api": "http://127.0.0.1:9", "a2a": "http://127.0.0.1:9"}]
+
+
+def test_a_line_of_the_log_that_comes_in_parts_is_whole() -> None:
+    """A line of the log is one line, however many reads bring it.
+
+    Scenario: a server's output read in five parts: the first line with the start of the second, the
+    middle of the second, its end with the start of the third, the third's end, and nothing.
+
+    Expected behavior:
+    - the lines kept are the three, each whole.
+    """
+    first, second, third = b'{"event":"server.ready"}', b'{"event":"act.landed","act":"send"}', b'{"event":"server.stopped"}'
+    parts = [first + b"\n" + second[:9], second[9:20], second[20:] + b"\n" + third[:5], third[5:] + b"\n", b""]
+
+    class InParts(io.BytesIO):
+        def read(self, size: int | None = -1, /) -> bytes:
+            return parts.pop(0)
+
+    output = _Output(InParts())
+
+    assert output.over(5)
+    assert output.lines == [first, second, third]
+
+
+def test_a_change_to_a_log_that_was_read_changes_no_later_one(script: Callable[..., str]) -> None:
+    """Each read of the log gives lines of its own, which the test may change.
+
+    Scenario: a program that says it is ready, is stopped, and whose log is read twice, the lines of the
+    first read emptied, and the list too, before the second.
+
+    Expected behavior:
+    - the second read holds `server.ready`, as the program said it.
+    """
+    with serve(script(f"echo '{SAYS}'", f"{READY}; {RUNS_ON}")) as served:
+        pass
+
+    changed = served.log
+    changed[0].clear()
+    changed.clear()
+
+    assert served.log == [{"event": "server.ready", "api": "http://127.0.0.1:9", "a2a": "http://127.0.0.1:9"}]
 
 
 def test_a_log_s_line_that_is_no_object_or_was_cut_short_is_left_out(script: Callable[..., str]) -> None:
