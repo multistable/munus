@@ -150,45 +150,82 @@ fn owing(count: usize) -> Due {
     due
 }
 
-/// The rounds of the kernel's pass over everything due are the same at 2 and at 20 of each thing
-/// that falls due together, so that a loop that asks for one, waits for its answer, and only then
-/// asks for the next is seen as it is written.
+/// A kind of thing that falls due together: its name, how the space with so many of it is made, and
+/// the time of the pass that meets them.
+type Kind = (&'static str, fn(usize) -> Due, u64);
+
+/// Those of `kinds` whose pass over everything due takes other rounds at 20 of the thing than at 2,
+/// each with its rounds at 2 and at 20: the least cap that is enough, each cap tried from one round
+/// up. A loop that asks for one, waits for its answer, and only then asks for the next is seen as it
+/// is written.
+fn grown(kinds: &[Kind]) -> Vec<(&'static str, usize, usize)> {
+    (kinds.iter())
+        .map(|(kind, made, now)| {
+            let [few, many] = [2, 20].map(|count| made(count).rounds(*now, None));
+            (*kind, few, many)
+        })
+        .filter(|(_, few, many)| few != many)
+        .collect()
+}
+
+/// The rounds of the kernel's pass over everything due do not grow with what is due at doors: bells
+/// run out, tasks never fetched, and deadlines.
 ///
-/// Scenario: eleven spaces, each with one kind of thing due together, 2 of it and then 20: bells
-/// that run out; bells run out whose keys are due again; tasks taken at a door and never fetched;
-/// the same at the keys of one door; holds that end; one hold that ends with many tasks; tasks
-/// gated under a cap the owner raised; deadlines of tasks whose bells are out; wakes called again;
-/// wakes of tasks that start; and wakes owed to the senders of the tasks that ended holds return.
-/// The pass is made with each cap from one round up, until one is enough.
+/// Scenario: five spaces, each with one kind of thing due together, 2 of it and then 20: bells that
+/// run out; bells run out whose keys are due again; tasks taken at a door and never fetched; the
+/// same at the keys of one door; and deadlines of tasks whose bells are out. What else falls due
+/// together is the next two tests', so that each takes a share of the time.
 ///
 /// Expected behavior:
 /// - for each kind, the least cap at 20 is the least cap at 2.
 #[test]
-fn the_rounds_of_a_pass_do_not_grow_with_what_is_due() {
-    type Made = fn(usize) -> Due;
-    let kinds: [(&str, Made, u64); 11] = [
+fn the_rounds_of_a_pass_do_not_grow_with_what_is_due_at_doors() {
+    let grown = grown(&[
         ("bells that run out", |count| rung(count, 1), RAN_OUT),
         ("bells run out and due again", |count| rung(count, 2), 200),
         ("tasks never fetched", unfetched, DAY_ON),
         ("keys of one door never fetched", unfetched_keys, DAY_ON),
+        ("deadlines at doors", expiring, 91),
+    ]);
+
+    assert_eq!(grown, []);
+}
+
+/// Nor do they grow with the holds that end, or with what those return.
+///
+/// Scenario: three spaces, each with one kind of thing due together, 2 of it and then 20: holds that
+/// end; one hold that ends with many tasks; and wakes owed to the senders of the tasks that ended
+/// holds return.
+///
+/// Expected behavior:
+/// - for each kind, the least cap at 20 is the least cap at 2.
+#[test]
+fn the_rounds_of_a_pass_do_not_grow_with_the_holds_that_end() {
+    let grown = grown(&[
         ("holds that end", |count| held(count, 1), 1_001),
         ("tasks of one hold that ends", |count| held(1, count), 1_001),
+        ("wakes to senders of tasks returned", owing, 1_001),
+    ]);
+
+    assert_eq!(grown, []);
+}
+
+/// Nor do they grow with the gated tasks that start, or with the wakes that are called.
+///
+/// Scenario: three spaces, each with one kind of thing due together, 2 of it and then 20: tasks
+/// gated under a cap the owner raised; wakes called again; and wakes of tasks that start.
+///
+/// Expected behavior:
+/// - for each kind, the least cap at 20 is the least cap at 2.
+#[test]
+fn the_rounds_of_a_pass_do_not_grow_with_what_starts_or_is_woken() {
+    let grown = grown(&[
         ("a cap raised", raised, 1),
-        ("deadlines at doors", expiring, 91),
         ("wakes called again", woken, 91),
         ("wakes of tasks that start", started, 91),
-        ("wakes to senders of tasks returned", owing, 1_001),
-    ];
+    ]);
 
-    let rounds = kinds.map(|(kind, made, now)| {
-        let [few, many] = [2, 20].map(|count| made(count).rounds(now, None));
-        (kind, few, many)
-    });
-
-    assert!(
-        rounds.iter().all(|(_, few, many)| few == many),
-        "{rounds:?}"
-    );
+    assert_eq!(grown, []);
 }
 
 /// A cap raised over many gated seats starts the task gated at each, and rings it.
