@@ -48,8 +48,10 @@ use crate::shape::task::Task;
 /// opening made due before the courier passed (`open`) would be lost, were it not keyed here. It is
 /// keyed at the one door that serves it once the act has landed, so not at a door whose
 /// registration the act ends. Where none does, the task is due no hand, until a door opens over it
-/// (`open`); where several do, a pool, or where the act says itself when it is next due, it is left
-/// as the act left it.
+/// (`open`); where several do, a pool, it is left as the act left it. What the act itself says of
+/// when the task is next due gives way to its key, which may have a hand outstanding, a next
+/// attempt to come or no hand to come at all: else the task would be due at a time when no pass
+/// can hand it.
 ///
 /// One act may put tasks back at many doors, as a registration's end does: what each door rests on
 /// is asked beside what the others do, so that the rounds do not grow with the doors.
@@ -82,8 +84,7 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
             put(&mut verdict.facts, undue);
         }
     }
-    returned
-        .retain(|found| over(task::to(found)) == 1 && task::history(found).hands.next.is_none());
+    returned.retain(|found| over(task::to(found)) == 1);
     for (registration, _) in &doors {
         if !verdict.doors.iter().any(|(door, _)| door == registration) {
             round.read::<kind::Hands>(registration.clone());
@@ -132,8 +133,8 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
 
 /// Returns the one door that serves the seat of `found`, by its registration, with its hands as
 /// they stand once `found`, a task a step that is no act writes again and leaves waiting, is keyed
-/// again there, and each task whose due time that moved; none where `found` does not wait or says
-/// itself when it is next due, or where no door or several serve its seat ([`moved`]).
+/// again there, and each task whose due time that moved; none where `found` does not wait, or where
+/// no door or several serve its seat ([`moved`]).
 ///
 /// # Errors
 ///
@@ -145,7 +146,7 @@ pub(crate) fn kept(
     round: &mut Round<'_>,
 ) -> Result<Option<(Id, Requeued)>, Stop> {
     let key = task::to(found).clone();
-    if !waits_at(found, &key) || task::history(found).hands.next.is_some() {
+    if !waits_at(found, &key) {
         return Ok(None);
     }
     let keys = [key];
