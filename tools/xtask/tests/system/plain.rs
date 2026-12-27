@@ -23,6 +23,9 @@
 //! file to `union`, named by the variable, fails only without both the
 //! removal and `--attr-source`, which git takes over the variable.
 //!
+//! The files of a pull request that `land` reads from git are asked of plain
+//! git too (`files`).
+//!
 //! A driver's attribute is put in the repository's own `.git/info/attributes`,
 //! which plain git leaves in force: an attribute that names a driver no
 //! setting defines merges as text.
@@ -42,6 +45,7 @@ use xtask::args::land::github::{Commit, Github};
 use xtask::args::land::merges;
 use xtask::system::{Invocation, OsSystem, Output, RunError, System};
 
+mod files;
 mod read;
 mod shown;
 mod ways;
