@@ -26,10 +26,12 @@ use alloc::vec::Vec;
 
 use crate::doors::place::within;
 use crate::doors::returned::{back, ends, gone, left, put};
+// jscpd:ignore-start: imports alone, sorted as those of `admit::send::doors`, which queues a task as it is sent
 use crate::saying::task;
 use crate::seats::door::{self, Standing};
 use crate::shape::ask::{Round, Stop, Verdict, kind};
 use crate::shape::hand::{Ended, Hands, Queued};
+// jscpd:ignore-end
 use crate::shape::ledger::{Entry, Id, Time};
 use crate::shape::seats::{Hold, Holder, Region, Seat};
 use crate::shape::task::Task;
