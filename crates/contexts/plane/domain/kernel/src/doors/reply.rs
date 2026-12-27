@@ -165,7 +165,14 @@ fn rekeyed(mut replied: Replied, now: Time, round: &mut Round<'_>) -> Result<Rep
         },
         None => return Ok(replied),
     };
-    let requeued = requeue(&registration, (hands, &ended), &keys, &stepped, now, round)?;
+    let requeued = requeue(
+        &registration,
+        (hands, &ended),
+        &keys,
+        (&stepped, &[]),
+        now,
+        round,
+    )?;
     replied
         .facts
         .extend(requeued.moved.into_iter().map(Fact::Task));

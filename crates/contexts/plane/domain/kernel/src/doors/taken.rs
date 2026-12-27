@@ -64,7 +64,14 @@ pub fn ended(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
             .collect();
         let keys = [last.key.clone()];
         let ended = [last];
-        let requeued = requeue(&registration, (hands, &ended), &keys, &stepped, now, round)?;
+        let requeued = requeue(
+            &registration,
+            (hands, &ended),
+            &keys,
+            (&stepped, &[]),
+            now,
+            round,
+        )?;
         for waiting in requeued.moved {
             if !(verdict.facts.iter())
                 .any(|fact| task::of(fact).is_some_and(|was| task::id(was) == task::id(&waiting)))

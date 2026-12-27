@@ -88,7 +88,7 @@ pub fn expired(
     Ok(fallen)
 }
 
-pub(crate) use crate::doors::queue::made;
+pub(crate) use crate::doors::place::made;
 
 /// Returns the task `id` as the steps before this one left it, where they moved it: a hold's end
 /// returned it, its question gone unanswered ran its clock again, or its deadline closed it.

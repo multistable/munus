@@ -24,12 +24,13 @@
 
 use alloc::vec::Vec;
 
+use crate::doors::place::within;
 use crate::doors::returned::{back, ends, gone, left, put};
 use crate::saying::task;
 use crate::seats::door::{self, Standing};
-use crate::shape::ask::{Fault, Round, Stop, Verdict, kind};
+use crate::shape::ask::{Round, Stop, Verdict, kind};
 use crate::shape::hand::{Ended, Hands, Queued};
-use crate::shape::ledger::{Bookmark, Id, Time};
+use crate::shape::ledger::{Entry, Id, Time};
 use crate::shape::seats::{Hold, Holder, Region, Seat};
 use crate::shape::task::Task;
 
@@ -91,6 +92,7 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
         }
     }
     let ended = verdict.ended.clone();
+    let own: Vec<Entry> = verdict.entries().cloned().collect();
     let mut asks = false;
     for (registration, served) in doors {
         let at = (verdict.doors.iter()).position(|(door, _)| *door == registration);
@@ -109,7 +111,14 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
         if rekey.is_empty() {
             continue;
         }
-        let requeued = match requeue(&registration, (hands, &ended), &rekey, &stepped, now, round) {
+        let requeued = match requeue(
+            &registration,
+            (hands, &ended),
+            &rekey,
+            (&stepped, &own),
+            now,
+            round,
+        ) {
             Ok(requeued) => requeued,
             Err(Stop::Ask) => {
                 asks = true;
@@ -155,7 +164,7 @@ pub(crate) fn kept(
         return Ok(None);
     };
     let hands = round.need::<kind::Hands>(registration.clone())?.clone();
-    let stepped = core::slice::from_ref(found);
+    let stepped = (core::slice::from_ref(found), [].as_slice());
     let requeued = requeue(registration, (hands, &[]), &keys, stepped, now, round)?;
     Ok(Some((registration.clone(), requeued)))
 }
@@ -228,16 +237,16 @@ pub(crate) struct Requeued {
 }
 
 /// Returns the door of `registration`, whose hands are `hands`, with each of `keys` keyed again at
-/// `now`, the tasks waiting there as `stepped`, the tasks the step moved, leave them, and `ended`
-/// the hands the step ended, at this door or another, the last at each key: the task first at a
-/// key, by the order of its head, is in the door's queue where the key's next attempt is due and no
-/// hand there is outstanding, and holds no due time; holds the attempt's time where it is still to
-/// come; and holds none where a hand there is outstanding or the door said `gone`. Each behind it
-/// holds none, and no other task of the key stays in the queue. Nothing moves where the door is not
-/// open or its registration not live: what waits there falls due otherwise (`released`). Each key's
-/// reads are asked together, so that the rounds do not grow with the keys: what waits within each
-/// seat and the last hand at each key, then each crowded key's head, then the entries that made
-/// each task that joins the queue.
+/// `now`, the tasks waiting there as `stepped`, the tasks the step moved, leave them, a task the
+/// step opens placed by its entries, `own`, and `ended` the hands the step ended, at this door or
+/// another, the last at each key: the task first at a key, by the order of its head, is in the
+/// door's queue where the key's next attempt is due and no hand there is outstanding, and holds no
+/// due time; holds the attempt's time where it is still to come; and holds none where a hand there
+/// is outstanding or the door said `gone`. Each behind it holds none, and no other task of the key
+/// stays in the queue. Nothing moves where the door is not open or its registration not live: what
+/// waits there falls due otherwise (`released`). Each key's reads are asked together, so that the
+/// rounds do not grow with the keys: what waits within each seat and the last hand at each key,
+/// then each crowded key's head, then the entries that made each task that joins the queue.
 ///
 /// # Errors
 ///
@@ -247,7 +256,7 @@ pub(crate) fn requeue(
     registration: &Id,
     (mut hands, ended): (Hands, &[Ended]),
     keys: &[Seat],
-    stepped: &[Task],
+    (stepped, own): (&[Task], &[Entry]),
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Requeued, Stop> {
@@ -264,7 +273,7 @@ pub(crate) fn requeue(
         }
     }
     let waiting = waiting_at(keys, stepped, round)?;
-    let firsts = firsts(&waiting, round)?;
+    let firsts = firsts(&waiting, own, round)?;
     let mut standing = Vec::new();
     for key in keys {
         let last = match last_of(key) {
@@ -283,7 +292,7 @@ pub(crate) fn requeue(
         .filter(|found| ready(found))
         .filter(|found| !(hands.queue.iter()).any(|queued| queued.task == *task::id(found)))
         .collect();
-    let joined = joined(&joining, now, round)?;
+    let joined = joined(&joining, own, now, round)?;
     hands.queue.retain(|queued| {
         !keys.contains(&queued.key)
             || (waiting.iter()).any(|found| *task::id(found) == queued.task && ready(found))
@@ -359,18 +368,23 @@ pub fn waits_at(found: &Task, key: &Seat) -> bool {
 }
 
 /// Returns each of `joining` as it joins its door's queue at `now`, by the place of the entry that
-/// made it, those entries read together.
+/// made it: one of the step's, `own`, or one on the ledger, those read together.
 ///
 /// # Errors
 ///
-/// As [`made`].
-fn joined(joining: &[&Task], now: Time, round: &mut Round<'_>) -> Result<Vec<Queued>, Stop> {
+/// As [`within`].
+fn joined(
+    joining: &[&Task],
+    own: &[Entry],
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Vec<Queued>, Stop> {
     for found in joining {
         round.read::<kind::Entries>(task::envelope(found).source.act.clone());
     }
     let mut joined = Vec::new();
     for found in joining {
-        let (made, effect) = made(found, round)?;
+        let (made, effect) = within(own, found, round)?;
         joined.push(Queued {
             task: task::id(found).clone(),
             key: task::to(found).clone(),
@@ -380,32 +394,6 @@ fn joined(joining: &[&Task], now: Time, round: &mut Round<'_>) -> Result<Vec<Que
         });
     }
     Ok(joined)
-}
-
-/// Returns where `found` was made: the place of the entry under its source's act whose effects
-/// name it, and its place among those effects (§1.1).
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the entries are not known; [`Stop::Fault`] where none names it.
-pub(crate) fn made(found: &Task, round: &mut Round<'_>) -> Result<(Bookmark, usize), Stop> {
-    let id = task::id(found);
-    let entries = round.need::<kind::Entries>(task::envelope(found).source.act.clone())?;
-    entries
-        .iter()
-        .find_map(|entry| {
-            let place = entry.effects.iter().position(|effect| effect.fact == *id)?;
-            Some((
-                Bookmark {
-                    generation: entry.generation,
-                    revision: entry.revision,
-                },
-                place,
-            ))
-        })
-        .ok_or(Stop::Fault(Fault(
-            "a task that no entry under its source's act made",
-        )))
 }
 
 /// Returns `found` due at `when` where that is not when it was due: a task whose due time a door's
@@ -430,12 +418,12 @@ pub(crate) fn heads(waiting: &[Task], round: &mut Round<'_>) {
 /// (`door::first`): the one a door may hand next there. Each behind it falls due once it is first
 /// there, which the end of the hand before it makes so (§8.4, rule 4), so that nothing behind is
 /// moved at each hand. A key at which one task alone waits reads no head; one the head has not
-/// served yet is ordered by the entry that made it, read then.
+/// served yet is ordered by the entry that made it, one of the step's, `own`, or read then.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the head of a key at which more than one task waits is not known.
-pub(crate) fn firsts(waiting: &[Task], round: &mut Round<'_>) -> Result<Vec<Id>, Stop> {
+fn firsts(waiting: &[Task], own: &[Entry], round: &mut Round<'_>) -> Result<Vec<Id>, Stop> {
     heads(waiting, round);
     let mut unserved: Vec<&Task> = Vec::new();
     for key in crowded(waiting) {
@@ -449,7 +437,7 @@ pub(crate) fn firsts(waiting: &[Task], round: &mut Round<'_>) -> Result<Vec<Id>,
     }
     let mut placed = Vec::new();
     for found in unserved {
-        placed.push((task::id(found).clone(), made(found, round)?));
+        placed.push((task::id(found).clone(), within(own, found, round)?));
     }
     let mut firsts = Vec::new();
     for key in keys(waiting) {
