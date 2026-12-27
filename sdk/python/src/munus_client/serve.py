@@ -109,7 +109,8 @@ def serve(
     value for each limit's name. The server makes them stand before it is ready, and refuses an
     owner's `rule` of one of them. Where one of the two is not as the server takes it, it raises
     `SettingsRefused`, whose `details` hold the `change` to make; one that JSON has no form for is
-    Python's own error, before anything is started.
+    Python's own error, before anything is started; and one larger than the system hands to a
+    program is the system's `OSError`, with no server started.
 
     Raises `RuntimeError` where no program is found, where it is not a munus of the client's own
     version, or where it is not ready, having stopped its process group and removed its folder; it
