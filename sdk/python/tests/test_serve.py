@@ -102,11 +102,13 @@ def begun(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 @pytest.fixture(scope="session")
 def shell(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """The one program that each of `script`'s is: it runs the shell's text kept beside the name it
-    is run by, in `.says` for `--version` and in `.does` for anything else. One file for the run,
-    since a busy macOS may hold the first run of a new program for many seconds."""
+    is run by, in `.says` for `--version` and in `.does` for anything else. One file for the run, run
+    once here, since a busy macOS may hold the first run of a new program for many seconds, which are
+    then no test's own."""
     path = tmp_path_factory.mktemp("shell") / "program"
     path.write_text('#!/bin/sh\nif [ "$1" = --version ]; then\n. "$0.says"\nelse\n. "$0.does"\nfi\n')
     path.chmod(0o755)
+    subprocess.run([path], capture_output=True, check=False)
     return path
 
 
