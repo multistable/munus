@@ -36,7 +36,7 @@ const QUIET: Duration = Duration::from_millis(300);
 /// A door on `127.0.0.1` that holds each bell's reply until it is opened, then answers each
 /// `taken`, but the bell for the key it fails, whose connection it closes unanswered; it tells each
 /// bell's body, and counts the most bells it held at once.
-struct Held {
+pub(super) struct Held {
     /// Where it listens.
     address: SocketAddr,
     /// Each bell's body, as it comes.
@@ -50,7 +50,7 @@ struct Held {
 impl Held {
     /// Opens the door, on a port the system chooses, holding every bell until [`Held::answer`],
     /// and failing the bell for the address `failing`, where one is given.
-    fn open(failing: Option<&'static str>) -> Self {
+    pub(super) fn open(failing: Option<&'static str>) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (tell, bells) = channel();
@@ -76,6 +76,11 @@ impl Held {
         }
     }
 
+    /// Returns its URL.
+    pub(super) fn url(&self) -> String {
+        format!("http://{}/bell", self.address)
+    }
+
     /// Answers every bell it holds and each that comes after, `taken`.
     fn answer(&self) {
         let (open, opened) = &*self.gate;
@@ -84,7 +89,7 @@ impl Held {
     }
 
     /// Returns the body of the next bell, waiting at most `within`; none where none came by then.
-    fn next(&self, within: Duration) -> Option<Value> {
+    pub(super) fn next(&self, within: Duration) -> Option<Value> {
         self.bells.recv_timeout(within).ok()
     }
 }
@@ -157,8 +162,7 @@ fn served(door: &Held) -> (Running, Client, Client) {
     let take =
         r#"{"id":"r1","act":"take","as":{"seat":"review/cases"},"declared":["review/cases"]}"#;
     let receipt = runtime.act(&dev(), &act(take)).unwrap();
-    let url = format!("http://{}/bell", door.address);
-    let opening = json!({"door": {"registration": receipt.opened[0].fact, "url": url,
+    let opening = json!({"door": {"registration": receipt.opened[0].fact, "url": door.url(),
         "at_once": AT_ONCE.to_string()}});
     signalled(&runtime, &opening);
     (running, ana, runtime)

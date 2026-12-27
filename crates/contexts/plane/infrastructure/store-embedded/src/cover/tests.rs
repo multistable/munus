@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use rusqlite::types::Value;
 
 use super::{
-    ALL, CLEARED, EVERY, FORKED, INTERVALS_FROM, INTERVALS_OF, PREFIX, PREFIXES_FROM,
+    ALL, BEGINS, CLEARED, EVERY, FORKED, INTERVALS_FROM, INTERVALS_OF, PREFIX, PREFIXES_FROM,
     PREFIXES_NUMBERED, REACHING, SEAT, SEATS_FROM, SEATS_NUMBERED, STARTING,
 };
 use crate::followers::CURSOR;
@@ -164,5 +164,82 @@ fn the_reads_of_an_interval_s_type_search_by_either_of_its_two_indexes() {
             .collect();
         let due = Some(("cover_interval".to_owned(), true, within.clone()));
         assert_eq!(found, [due], "{query}: {steps:?}");
+    }
+}
+
+/// Each search of a seat, of a prefix or of every seat of a role, held to the ids that begin with a
+/// start, is a range of its index on the fact's id too, and every other search held so searches as
+/// it does without.
+///
+/// Scenario: SQLite's plan of each of the 15 statements that read what a fact covers, with the
+/// condition on the start of the id a read by overlap and a start adds, on a database with the
+/// store's schema made. What is held is the table, the index of the first three, and the columns
+/// each searches by.
+///
+/// Expected behavior:
+/// - what covers a seat at a point, a prefix at its text and every seat of a role are each one
+///   search by the index it is written for, on every column before the fact and on the fact;
+/// - each of the other 12 is one search, of the table and by the columns of the same statement
+///   without the condition.
+#[test]
+fn a_search_held_to_the_start_of_an_id_is_a_range_of_its_index_at_a_seat() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    schema::make(&mut connection).unwrap();
+    let begun = |query: &str| -> Vec<Option<(String, String, Vec<String>)>> {
+        plan(&connection, &format!("{query}{BEGINS}"))
+            .iter()
+            .map(|step| searched(step))
+            .collect()
+    };
+    let by = |table: &str, index: &str, columns: &[&str]| {
+        let columns = columns.iter().map(|column| (*column).to_owned()).collect();
+        Some((table.to_owned(), index.to_owned(), columns))
+    };
+
+    let ranged = [SEAT, PREFIX, EVERY].map(begun);
+    assert_eq!(
+        ranged,
+        [
+            [by(
+                "cover_seat",
+                "cover_seat_point",
+                &["space", "role", "point", "fact"]
+            )],
+            [by(
+                "cover_prefix",
+                "cover_prefix_prefix",
+                &["space", "role", "prefix", "fact"]
+            )],
+            [by(
+                "cover_every",
+                "cover_every_role",
+                &["space", "role", "fact"]
+            )],
+        ]
+    );
+    let others = [
+        SEATS_FROM,
+        SEATS_NUMBERED,
+        PREFIXES_FROM,
+        PREFIXES_NUMBERED,
+        INTERVALS_OF,
+        INTERVALS_FROM,
+        REACHING,
+        STARTING,
+        FORKED,
+    ];
+    for query in others.into_iter().chain(ALL) {
+        let on = |found: Option<(String, String, Vec<String>)>| {
+            found.map(|(table, _, columns)| (table, columns))
+        };
+        let with: Vec<_> = begun(query).into_iter().map(on).collect();
+        let without: Vec<_> = (plan(&connection, query).iter())
+            .map(|step| on(searched(step)))
+            .collect();
+        assert!(
+            matches!(without.as_slice(), [Some(_)]),
+            "{query}: {without:?}"
+        );
+        assert_eq!(with, without, "{query}");
     }
 }

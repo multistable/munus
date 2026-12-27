@@ -21,6 +21,17 @@ pub enum By {
     /// a seat, and those found within a region that overlaps it, the tasks waiting under a door
     /// (§8.4).
     Region(Region),
+    /// By overlap of regions and the start of an id: the facts [`By::Region`] finds whose id begins
+    /// with the text, in the order of their ids, by the bytes of each: the holds that cover a
+    /// seat, whose ids share a start, with none of the tasks waiting there. The index gives the
+    /// ids of what overlaps, so a store narrows them by their start before it reads any fact, and
+    /// keeps no index and no table more for it: no store's schema moves.
+    RegionBegins {
+        /// The region.
+        region: Region,
+        /// The start of the ids.
+        start: String,
+    },
     /// By due time: the facts of the space whose due time has come by this time (§8.2).
     Due(Time),
     /// By the start of an id: the facts of the space whose id begins with this text, in the order

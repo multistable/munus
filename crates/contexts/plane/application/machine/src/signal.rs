@@ -177,14 +177,22 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     .await?;
                 return Ok(());
             }
-            Signalled::Door { door, wakes, kept } => {
+            Signalled::Door {
+                door,
+                wakes,
+                hands,
+                kept,
+            } => {
                 let value = spell::door::door(door);
-                for (task, at) in wakes.iter() {
-                    let woken = kernel::shape::ledger::Kept {
+                let row = spell::door::hands_key(&door.registration);
+                let falls =
+                    (wakes.iter().map(|(task, at)| (task, *at))).chain(hands.map(|at| (&row, at)));
+                for (about, at) in falls {
+                    let moved = kernel::shape::ledger::Kept {
                         at: kept.at,
-                        due: Some(*at),
+                        due: Some(at),
                     };
-                    self.keep_door(asking, (Signal::Door, task), woken, value.clone())
+                    self.keep_door(asking, (Signal::Door, about), moved, value.clone())
                         .await?;
                 }
                 self.keep_door(asking, (Signal::Door, &door.registration), *kept, value)

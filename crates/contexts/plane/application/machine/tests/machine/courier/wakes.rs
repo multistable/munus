@@ -13,10 +13,11 @@ mod serving;
 use std::time::Duration;
 
 use door::{Rang, Unrung};
-use kernel::acts::{Canceling, Stated};
+use kernel::acts::{Canceling, Releasing, Stated};
 use kernel::doors::open::{Describe, Open};
 use kernel::project::{Seen, Thing};
 use kernel::seats::door::{Carding, Opening};
+use kernel::seats::end::Release;
 use kernel::shape::act::Act;
 use kernel::shape::hand::{Call, Carries};
 use kernel::shape::ledger::{Id, Time};
@@ -313,6 +314,38 @@ fn a_wake_s_call_names_its_wake_and_the_door_s_ok_ends_it() {
     );
     assert!(matches!(came, Called::Woke(_)), "{came:?}");
     assert_eq!(read(&world), Seen::Wakes(Vec::new()));
+}
+
+/// The `ok` of a door whose registration has ended holds back no bell at the next one's: it ends the
+/// wake, and the task, which waits since the new door opened over it, is rung there.
+///
+/// Scenario: bo's door is rung ana's task and called for its wake at 0, and says nothing yet; bo
+/// ends his registration at 5, registers again and opens a door at 10; before the courier passes
+/// the first door answers `ok` to the wake's call.
+///
+/// Expected behavior:
+/// - the `ok` is taken, and the pass at 10 rings the task at the new door.
+#[test]
+fn a_late_ok_to_a_wake_leaves_its_task_rung_at_the_door_opened_since() {
+    let (mut world, task, call) = called_world("wakes-late-ok");
+    world.at(5);
+    let release = Release {
+        hold: call.door.registration.clone(),
+    };
+    let ended = Stated::Release(Releasing::Hold(release));
+    world.act("bo", Some(agent("bo")), ended).unwrap();
+    let next = registered(world.act("bo", None, register("bo")));
+    world.at(10);
+    opened(&world, "bo", &next);
+    let door = Scripted::answering(r#"{"reply":"ok"}"#);
+    let came = answered(world.machine.call(&door, &call)).unwrap();
+    let bells = world.react().unwrap().bells();
+
+    assert!(matches!(came, Called::Woke(_)), "{came:?}");
+    let rung: Vec<_> = (bells.into_iter())
+        .map(|bell| (bell.task, bell.door.registration))
+        .collect();
+    assert_eq!(rung, [(task, next)]);
 }
 
 /// A door that gives no answer, or another than `ok`, leaves the wake owed, and a call whose

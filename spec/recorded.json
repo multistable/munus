@@ -1774,6 +1774,34 @@
   }
  },
  {
+  "test": "tests/test_door.py::test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_handed_at_once[False-deadline]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_handed_at_once_False-deadline_": 10
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_handed_at_once[False-message]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_handed_at_once_False-message_": 10
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_handed_at_once[True-deadline]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_handed_at_once_True-deadline_": 12
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_handed_at_once[True-message]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_task_an_act_moves_between_its_door_s_opening_and_the_courier_is_handed_at_once_True-message_": 12
+  }
+ },
+ {
   "test": "tests/test_door.py::test_a_task_taken_before_its_door_opened_and_released_is_handed_at_the_door",
   "status": "recorded",
   "vectors": {
@@ -1785,6 +1813,13 @@
   "status": "recorded",
   "vectors": {
    "test_door__test_a_task_taken_with_no_bell_beside_a_bell_out_at_its_key_is_handed_once_released": 14
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_an_unanswered_hand_of_an_ended_registration_holds_nothing_back_at_the_next_one_s_door",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_an_unanswered_hand_of_an_ended_registration_holds_nothing_back_at_the_next_one_s_door": 13
   }
  },
  {
