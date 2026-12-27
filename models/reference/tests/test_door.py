@@ -491,3 +491,27 @@ def test_an_unanswered_hand_of_an_ended_registration_holds_nothing_back_at_the_n
     w = D.react(D.open_door(H.tick(w, 26), "runtime", b))
     assert [(c["task"], c["attempt"]) for c in w.doors[b]["calls"] if c["call"] == "hand"] == [(t, 1)]
     assert check(w) == []
+
+
+@pytest.mark.parametrize("behind", [False, True])
+def test_a_message_about_a_task_past_its_deadline_opens_one_handed_in_its_turn_before_the_courier_passes(behind):
+    """A message about a task whose deadline has passed ends the task and opens another, though the courier has recorded
+    nothing since; the next pass hands what is first at the key then.
+
+    Scenario: ana's task, with the deadline 50, waits at `agent/run` where the runtime's door is open and has not been
+    rung, alone or with a second task behind it. At 50, before the courier passes, ana sends a message about it.
+
+    Expected behavior:
+    - the task ends `expired`, and the message opens another;
+    - the pass at 50 hands the task the message opened, or the second task where one waited, attempt 1.
+    """
+    w, b = space()
+    w, t = T.send(w, "ana", ANA, RUN, "work", deadline=50)
+    second = None
+    if behind:
+        w, second = T.send(w, "ana", ANA, RUN, "more work")
+    w, other = T.send(H.tick(w, 50), "ana", ANA, RUN, "more about it", about=t)
+    assert w.tasks[t]["ending"] == "expired" and w.tasks[other]["open"]
+    w = D.react(w)
+    assert [(c["task"], c["attempt"]) for c in w.doors[b]["calls"] if c["call"] == "hand"] == [(second or other, 1)]
+    assert check(w) == []
