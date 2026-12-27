@@ -338,7 +338,7 @@ def reply(w, bid, tid, answer):
     if answer not in ANSWERS:                          # §8.4 rule 2: anything else is no reply, and the hand waits on
         return w
     o = w.doors[bid]["out"].get(w.tasks[tid]["to"])
-    if o is None or o["task"] != tid:                   # §8.4 rule 2: a reply after the time by which it counts is none
+    if o is None or o["task"] != tid or w.now > o["until"]:   # §8.4 rule 2: a reply after the time by which it counts is none
         return w
     w.doors[bid]["out"].pop(w.tasks[tid]["to"], None)
     _sync(w.doors[bid])
