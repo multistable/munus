@@ -319,6 +319,42 @@ def test_a_reply_after_the_time_by_which_it_counts_is_no_reply():
     assert T._custodian(w.tasks[t]) is None
 
 
+@pytest.mark.parametrize("answer", ["taken", "refused", "gone"])
+def test_a_reply_after_its_time_is_none_though_no_pass_has_come_since(answer):
+    """A reply after the time its bell named is no reply, whether or not the courier has passed since that time.
+
+    Scenario: a bell goes at 0 with a wait of 30 seconds; with no pass between, the door answers it at 31 with `taken`,
+    `refused` or `gone`; the courier then passes.
+
+    Expected behavior:
+    - the task waits at its seat, and its bell is still out until the pass;
+    - the pass reads the bell as unanswered: the door reads `unreached`, with no hand out.
+    """
+    w, b = space()
+    w, t = T.send(w, "ana", ANA, RUN, "x")
+    w = D.reply(H.tick(D.react(w), 31), b, t, answer)
+    assert S.read(w, {"task": t})["position"] == "waiting"
+    assert S.read(w, {"door": b})["outstanding"] == [[t, 1]]
+    w = D.react(w)
+    assert (S.read(w, {"door": b})["state"], S.read(w, {"door": b})["outstanding"]) == ("unreached", [])
+    assert check(w) == []
+
+
+@pytest.mark.parametrize("answer,position", [("taken", "taken"), ("refused", "closed"), ("gone", "closed")])
+def test_a_reply_at_the_very_time_its_bell_named_counts(answer, position):
+    """A reply in the second its bell named still counts, where no pass has come in that second.
+
+    Scenario: a bell goes at 0 with a wait of 30 seconds; with no pass between, the door answers it at 30.
+
+    Expected behavior:
+    - `taken` puts the task in hand, and `refused` and `gone` end it.
+    """
+    w, b = space()
+    w, t = T.send(w, "ana", ANA, RUN, "x")
+    w = D.reply(H.tick(D.react(w), 30), b, t, answer)
+    assert S.read(w, {"task": t})["position"] == position and check(w) == []
+
+
 def test_the_doors_wait_is_its_cards_thirty_seconds_by_default():
     w, b = space(wait=90)
     w, t = T.send(w, "ana", ANA, RUN, "x")

@@ -1774,10 +1774,52 @@
   }
  },
  {
+  "test": "tests/test_door.py::test_a_reply_after_its_time_is_none_though_no_pass_has_come_since[gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_reply_after_its_time_is_none_though_no_pass_has_come_since_gone_": 10
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_reply_after_its_time_is_none_though_no_pass_has_come_since[refused]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_reply_after_its_time_is_none_though_no_pass_has_come_since_refused_": 10
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_reply_after_its_time_is_none_though_no_pass_has_come_since[taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_reply_after_its_time_is_none_though_no_pass_has_come_since_taken_": 10
+  }
+ },
+ {
   "test": "tests/test_door.py::test_a_reply_after_the_time_by_which_it_counts_is_no_reply",
   "status": "recorded",
   "vectors": {
    "test_door__test_a_reply_after_the_time_by_which_it_counts_is_no_reply": 10
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_reply_at_the_very_time_its_bell_named_counts[gone-closed]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_reply_at_the_very_time_its_bell_named_counts_gone-closed_": 9
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_reply_at_the_very_time_its_bell_named_counts[refused-closed]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_reply_at_the_very_time_its_bell_named_counts_refused-closed_": 9
+  }
+ },
+ {
+  "test": "tests/test_door.py::test_a_reply_at_the_very_time_its_bell_named_counts[taken-taken]",
+  "status": "recorded",
+  "vectors": {
+   "test_door__test_a_reply_at_the_very_time_its_bell_named_counts_taken-taken_": 9
   }
  },
  {
@@ -1930,6 +1972,125 @@
   "test": "tests/test_door.py::test_with_the_rule_off_every_hand_counts_and_a_door_that_fails_sets_aside_a_task_with_nothing_wrong",
   "status": "excluded",
   "reason": "runs with the switch `door_owns_unanswered` off"
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_door_opened_again_reads_unreached_until_it_next_replies",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_door_opened_again_reads_unreached_until_it_next_replies": 13
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_door_opened_again_with_fewer_hands_at_once_keeps_every_bell_out_and_rings_once_there_is_room",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_door_opened_again_with_fewer_hands_at_once_keeps_every_bell_out_and_rings_once_there_is_room": 15
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_door_opened_again_with_more_hands_at_once_rings_only_what_waits",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_door_opened_again_with_more_hands_at_once_rings_only_what_waits": 10
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_door_opened_again_with_the_same_settings_rings_no_task_whose_bell_is_out",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_door_opened_again_with_the_same_settings_rings_no_task_whose_bell_is_out": 10
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_key_that_said_gone_is_rung_no_more_though_its_door_is_opened_again",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_key_that_said_gone_is_rung_no_more_though_its_door_is_opened_again": 14
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_push_unanswered_between_two_answered_is_a_showing_though_the_door_was_opened_again",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_push_unanswered_between_two_answered_is_a_showing_though_the_door_was_opened_again": 15
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_push_unanswered_between_two_answered_is_a_showing_though_the_door_was_opened_again_before_it",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_push_unanswered_between_two_answered_is_a_showing_though_the_door_was_opened_again_before_it": 15
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_reply_is_judged_by_the_time_its_own_bell_named_though_its_door_waits_less_since",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_reply_is_judged_by_the_time_its_own_bell_named_though_its_door_waits_less_since": 11
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_reply_to_a_bell_rung_before_a_door_was_opened_again_counts[gone-closed-refused-gone]",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_reply_to_a_bell_rung_before_a_door_was_opened_again_counts_gone-closed-refused-gone_": 9
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_reply_to_a_bell_rung_before_a_door_was_opened_again_counts[refused-closed-refused-declined]",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_reply_to_a_bell_rung_before_a_door_was_opened_again_counts_refused-closed-refused-declined_": 9
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_reply_to_a_bell_rung_before_a_door_was_opened_again_counts[taken-taken-None-None]",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_reply_to_a_bell_rung_before_a_door_was_opened_again_counts_taken-taken-None-None_": 9
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_setting_an_opening_leaves_out_goes_back_to_its_default[False]",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_setting_an_opening_leaves_out_goes_back_to_its_default_False_": 12
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_setting_an_opening_leaves_out_goes_back_to_its_default[True]",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_setting_an_opening_leaves_out_goes_back_to_its_default_True_": 12
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_a_task_sent_after_a_door_is_opened_again_with_more_hands_at_once_is_rung_at_once",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_task_sent_after_a_door_is_opened_again_with_more_hands_at_once_is_rung_at_once": 10
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_an_attempt_goes_on_counting_across_an_opening",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_an_attempt_goes_on_counting_across_an_opening": 23
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_an_opening_with_another_wait_leaves_the_time_a_bell_out_has_named[10]",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_an_opening_with_another_wait_leaves_the_time_a_bell_out_has_named_10_": 20
+  }
+ },
+ {
+  "test": "tests/test_doors_opened_again.py::test_an_opening_with_another_wait_leaves_the_time_a_bell_out_has_named[300]",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_an_opening_with_another_wait_leaves_the_time_a_bell_out_has_named_300_": 20
+  }
  },
  {
   "test": "tests/test_entries_and_marks_in_text.py::test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table",
@@ -5651,6 +5812,48 @@
   "test": "tests/test_pools.py::test_where_one_door_says_gone_and_another_refused[gone-gone]",
   "status": "excluded",
   "reason": "sets `pool_mixed` to `gone`, a form the text does not take"
+ },
+ {
+  "test": "tests/test_questions.py::test_a_later_question_whose_time_is_already_past_leaves_the_pause_of_the_one_before_it",
+  "status": "recorded",
+  "vectors": {
+   "test_questions__test_a_later_question_whose_time_is_already_past_leaves_the_pause_of_the_one_before_it": 10
+  }
+ },
+ {
+  "test": "tests/test_questions.py::test_a_question_whose_time_to_reply_by_is_already_past_leaves_the_deadline_where_it_was[False]",
+  "status": "recorded",
+  "vectors": {
+   "test_questions__test_a_question_whose_time_to_reply_by_is_already_past_leaves_the_deadline_where_it_was_False_": 12
+  }
+ },
+ {
+  "test": "tests/test_questions.py::test_a_question_whose_time_to_reply_by_is_already_past_leaves_the_deadline_where_it_was[True]",
+  "status": "recorded",
+  "vectors": {
+   "test_questions__test_a_question_whose_time_to_reply_by_is_already_past_leaves_the_deadline_where_it_was_True_": 13
+  }
+ },
+ {
+  "test": "tests/test_questions.py::test_a_task_that_ends_with_its_question_open_reads_no_input_required[answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_questions__test_a_task_that_ends_with_its_question_open_reads_no_input_required_answer_": 7
+  }
+ },
+ {
+  "test": "tests/test_questions.py::test_a_task_that_ends_with_its_question_open_reads_no_input_required[cancel]",
+  "status": "recorded",
+  "vectors": {
+   "test_questions__test_a_task_that_ends_with_its_question_open_reads_no_input_required_cancel_": 7
+  }
+ },
+ {
+  "test": "tests/test_questions.py::test_a_task_that_ends_with_its_question_open_reads_no_input_required[refuse]",
+  "status": "recorded",
+  "vectors": {
+   "test_questions__test_a_task_that_ends_with_its_question_open_reads_no_input_required_refuse_": 7
+  }
  },
  {
   "test": "tests/test_rebuild.py::test_a11_a_message_about_a_task_to_a_third_party_opens_a_task_of_its_own",

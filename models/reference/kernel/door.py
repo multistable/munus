@@ -30,9 +30,10 @@ def open_door(w, principal, bid, push=False, wait=None, at_once=1, order="head")
         w.refuse("not_a_registration", hold=bid)       # §3.4: only a registration has a door
     wait = wait if wait is not None else b.get("card", {}).get("wait") or 30   # §8.4 rule 2: the card's, 30 s by default
     wait = min(wait, w.counts.get("wait_ceiling", WAIT_CEILING))   # under the ceiling the grammar publishes (§6.7)
-    _doors(w)[bid] = dict(principal=principal, role=b["role"], region=b["region"], push=push, wait=wait,
-                          calls=[], outstanding=None, unanswered=0, unreached=False, attempts={}, prev_answered=None, pending=[],
-                          at_once=at_once, out={}, schedule=SCHEDULE, order=order)
+    kept = _doors(w).get(bid) or dict(calls=[], outstanding=None, unanswered=0, unreached=False, attempts={},
+                                      prev_answered=None, pending=[], out={}, schedule=SCHEDULE)
+    _doors(w)[bid] = dict(kept, principal=principal, role=b["role"], region=b["region"], push=push, wait=wait,
+                          at_once=at_once, order=order)   # §8.4 rules 2 and 4: opened again, it keeps its hands and attempts
     return w
 
 
@@ -62,7 +63,8 @@ def _hand(w, bid, t):
     a["n"], a["last"] = a["n"] + 1, w.now
     t["last_hand"] = w.now
     e = w.entry(PLANE, ("hand", t["id"], d["principal"]))      # the hand is recorded before the call
-    d["out"][t["to"]] = dict(task=t["id"], at=w.now, push=d["push"], n=a["n"], rev=e["revision"])   # one for each key
+    d["out"][t["to"]] = dict(task=t["id"], at=w.now, until=w.now + d["wait"], push=d["push"], n=a["n"],
+                             rev=e["revision"])        # one for each key, and the time by which a reply to it counts
     _sync(d)
     request = dict(hand=e["revision"], task=t["id"], address=t["to"], attempt=a["n"], reply_by=w.now + d["wait"])
     if d["push"]:                                       # a push carries the task's content with the hand
@@ -205,8 +207,8 @@ def unsent(w, bid):
 
 def _lapse_hands(w):
     """A hand with no reply within the door's wait reads `unknown`. A bell carried no content, so it is the door's."""
-    lapsed = [(o["rev"], bid, key, o["at"] + d["wait"]) for bid, d in _doors(w).items() for key, o in d["out"].items()
-              if w.now >= o["at"] + d["wait"]]
+    lapsed = [(o["rev"], bid, key, o["until"]) for bid, d in _doors(w).items() for key, o in d["out"].items()
+              if w.now >= o["until"]]
     for _, bid, key, due in sorted(lapsed):            # §8.2 step 8: in the order of the hands, at every door
         _unknown(w, bid, due, key)
 
@@ -229,7 +231,7 @@ def _unknown(w, bid, due, key):
                 a["sent_unanswered"] = True                # repeated only where the card says a repeat is safe
             if a is not None:
                 first, cap = d["schedule"]               # the key is not tried again until its next attempt is due
-                a["next_at"] = o["at"] + d["wait"] + min(first * 2 ** (a["n"] - 1), cap)
+                a["next_at"] = o["until"] + min(first * 2 ** (a["n"] - 1), cap)
             if not d["unreached"]:                     # `unreached` is read off the door's hands; its registrant is told once
                 d["unreached"] = True
                 w.entry(PLANE, ("status", bid, "unreached"))
@@ -336,7 +338,7 @@ def reply(w, bid, tid, answer):
     if answer not in ANSWERS:                          # §8.4 rule 2: anything else is no reply, and the hand waits on
         return w
     o = w.doors[bid]["out"].get(w.tasks[tid]["to"])
-    if o is None or o["task"] != tid:                   # §8.4 rule 2: a reply after the time by which it counts is none
+    if o is None or o["task"] != tid or w.now > o["until"]:   # §8.4 rule 2: a reply after the time by which it counts is none
         return w
     w.doors[bid]["out"].pop(w.tasks[tid]["to"], None)
     _sync(w.doors[bid])

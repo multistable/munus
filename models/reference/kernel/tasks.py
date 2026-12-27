@@ -784,7 +784,7 @@ def _join(w, v):
 
 def _resume(w, t, at=None):
     if t["paused"]:
-        at = w.now if at is None else at
+        at = max(w.now if at is None else at, t["paused"]["at"])   # a time to reply by already past stopped no clock
         if t["deadline"] is not None:
             t["deadline"] += at - t["paused"]["at"]   # the time was the sender's
         t["paused_total"] += at - t["paused"]["at"]
