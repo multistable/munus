@@ -41,6 +41,27 @@ def test_a_seat_s_read_names_what_waits_there_and_what_its_reader_s_registration
     assert (unread["waiting"], unread["held"]) == ([second, fourth], [])
 
 
+def test_a_seat_s_read_names_no_task_of_its_head_that_is_addressed_to_another_seat():
+    """A read of a seat names as waiting, and as held, a task its head was served only where the task is to that seat.
+
+    Scenario: ana sent bo two tasks; no act serves a head a task to another seat, so the test writes both into ana's
+    head itself; bo took the second, and her seat and his are read as his registration.
+
+    Expected behavior:
+    - neither task waits at ana's seat, and neither is held there;
+    - at bo's own seat the first waits and the second is held.
+    """
+    w, b, (first, second) = space(2)
+    for t in (first, second):
+        w.serve(ANA, "task", t)
+    w, _ = S.take(w, "bo", second, as_seat=BO)
+
+    ana, bo = S.read(w, {"seat": ANA}, reader=b), S.read(w, {"seat": BO}, reader=b)
+
+    assert (ana["waiting"], ana["held"]) == ([], [])
+    assert (bo["waiting"], bo["held"]) == ([first], [second])
+
+
 def test_a_seat_s_read_names_what_it_sent_that_is_open_in_the_order_opened():
     """A read of a seat names each open task the seat sent, in the order they were opened, past the tenth.
 
