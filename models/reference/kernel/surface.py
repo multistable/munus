@@ -535,7 +535,7 @@ def read(w, query, reader=None):
         return dict(to=t["to"], position=_position(t), generation=t.get("gen", 1), custodian=c and c["principal"],
                     ending=t["ending"], detail=DETAIL[t["by"]], deadline=t["deadline"], parent=t.get("cause"),
                     set=t.get("parent"), unattended=bool(t["open"] and not t.get("gated") and not t["attended"]),
-                    input_required=bool(t.get("paused")), set_aside=bool(t.get("aside")),
+                    input_required=bool(t["open"] and t.get("paused")), set_aside=bool(t.get("aside")),
                     showings=D.counts(w, t["id"])["showings"], releases=t.get("releases", 0),
                     redrives=t.get("redrives", 0), joined=len(t.get("joined", [])), hands=dict(t.get("hands", {})),
                     turn=t.get("turn_claim") if t.get("turn_claim") != "none" else None,   # one form for no turn:
