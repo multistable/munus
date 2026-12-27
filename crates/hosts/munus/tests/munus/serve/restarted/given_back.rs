@@ -14,9 +14,10 @@ use super::missing;
 /// Scenario: the built program on a directory of the test's own, on the held clock. ana sends one
 /// task to each of bo and cy, who take them with no door open and then each open a door on this
 /// machine that answers `taken`. bo gives its task back, the program is killed and started again on
-/// the same directory, and cy gives its task back. The clock is then moved past a hand's wait, 30
-/// seconds, and past the next attempt a minute after: where the kill came between a hand and its
-/// bell, the hand runs out first, and its key is tried again.
+/// the same directory, and cy gives its task back. Once cy's door is rung, the clock still, it is
+/// moved past a hand's wait, 30 seconds, and past the next attempt a minute after: where the kill
+/// came between bo's hand and its bell, the hand runs out first, and its key is tried again. No
+/// bell of cy's is on its way as the clock moves, which would find its hand run out and not be rung.
 ///
 /// Expected behavior:
 /// - bo's door is rung bo's task, and cy's door cy's.
@@ -35,30 +36,26 @@ fn a_task_given_back_about_a_stop_is_rung_by_the_server_started_again() {
     first.client("owner").act(&dev(), &act(RULE)).unwrap();
     let ana = first.client("ana");
     ana.act(&dev(), &registration("ana")).unwrap();
-    let mut doors = [("bo", Door::open()), ("cy", Door::open())];
-    let tasks: Vec<String> = (doors.iter())
-        .map(|(who, door)| {
-            (first.client(who).act(&dev(), &registration(who))).unwrap();
-            let task = sent(&first, who);
-            on(&first, who, "take", &task);
-            opened(&first, who, door);
-            task
-        })
-        .collect();
+    let (mut bo, mut cy) = (Door::open(), Door::open());
+    let tasks = [("bo", &bo), ("cy", &cy)].map(|(who, door)| {
+        (first.client(who).act(&dev(), &registration(who))).unwrap();
+        let task = sent(&first, who);
+        on(&first, who, "take", &task);
+        opened(&first, who, door);
+        task
+    });
     on(&first, "bo", "release", &tasks[0]);
     first.killed();
 
     let second = Running::start(&words);
     on(&second, "cy", "release", &tasks[1]);
+    let after = cy.rung(1);
     let now = moved(&second, 0).1.unwrap();
-    let later = [31, 95].map(|after| moved(&second, now + after).0);
-    let rung: Vec<Vec<String>> = (doors.iter_mut()).map(|(_, door)| door.rung(1)).collect();
+    let later = [31, 95].map(|on| moved(&second, now + on).0);
+    let before = bo.rung(1);
 
     assert_eq!(later, [200, 200]);
-    assert_eq!(
-        rung,
-        tasks.into_iter().map(|task| vec![task]).collect::<Vec<_>>()
-    );
+    assert_eq!([before, after], tasks.map(|task| [task]));
 }
 
 /// `who`'s act `verb` on `task`, as its own agent's seat, on `running`.
