@@ -24,7 +24,7 @@
 
 use alloc::vec::Vec;
 
-use crate::doors::returned::{back, ends, put};
+use crate::doors::returned::{back, ends, gone, left, put};
 use crate::saying::task;
 use crate::seats::door::{self, Standing};
 use crate::shape::ask::{Fault, Round, Stop, Verdict, kind};
@@ -176,41 +176,6 @@ pub fn asked(verdict: &Verdict, round: &mut Round<'_>) {
     for found in left.into_iter().chain(back(verdict)) {
         round.read::<kind::Holders>(task::to(found).clone());
     }
-}
-
-/// Returns each task of `stepped` that waited before the act and waits no longer: its id, its seat
-/// and whether it held the time of a next hand.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where a task as it stood is not known.
-fn gone(stepped: &[Task], round: &mut Round<'_>) -> Result<Vec<(Id, Seat, bool)>, Stop> {
-    let mut gone = Vec::new();
-    for found in left(stepped) {
-        let Some(was) = round.need::<kind::Task>(task::id(found).clone())? else {
-            continue;
-        };
-        if task::position(was) == task::Position::Waiting {
-            let due = task::history(was).hands.next.is_some();
-            gone.push((task::id(was).clone(), task::to(was).clone(), due));
-        }
-    }
-    Ok(gone)
-}
-
-/// Returns the tasks of `stepped` that no longer wait: taken, worked on, closed or set aside.
-fn left(stepped: &[Task]) -> Vec<&Task> {
-    (stepped.iter())
-        .filter(|found| {
-            matches!(
-                task::position(found),
-                task::Position::Taken
-                    | task::Position::Working
-                    | task::Position::Closed
-                    | task::Position::SetAside
-            )
-        })
-        .collect()
 }
 
 /// Returns each registration whose door may serve one of `keys`, once, with the keys it serves
