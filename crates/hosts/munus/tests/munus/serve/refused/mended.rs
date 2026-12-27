@@ -195,60 +195,88 @@ fn served(name: &str, known: Known) -> PathBuf {
     folder
 }
 
+/// Leaves a directory that a start known by `known` served in each of `states`, starts it, mends it
+/// as the state says and starts it once more, each time in a directory of its own.
+///
+/// Each second start prints one line, the refusal `data_unusable` of `serve`, and exits `1`, its fix
+/// that the directory is kept; its standard error is, asserted whole, one note that names the file
+/// the start locks, or the directory, and the change; and each third start serves the same ledger,
+/// whose space its anchor holds.
+fn refused_then_mended<'s>(known: Known, states: impl IntoIterator<Item = &'s State>) {
+    for state in states {
+        let case = format!("{known:?} {}", state.name);
+        let folder = served(&format!("munus-mended-{known:?}-{}", state.name), known);
+        let data = folder.join(DATA);
+        let ledger = inode(&data.join("ledger"));
+
+        (state.left)(&folder, known.file());
+        let mut second = known.start(&data);
+        let code = second.ended().and_then(|status| status.code());
+        let (printed, err) = (second.out_once(|_| false), second.err());
+        // Mended before anything is asserted, so that the next run can remove it.
+        (state.mended)(&folder, known.file());
+        let third = known.start(&data);
+
+        assert_eq!(printed.lines().count(), 1, "{case}: {printed}");
+        let refusal: Value = serde_json::from_str(&printed).unwrap();
+        assert_eq!(
+            (code, &refusal["command"], &refusal["error"]["reason"]),
+            (Some(1), &"serve".into(), &"data_unusable".into()),
+            "{case}"
+        );
+        assert_eq!(refusal["fix"], KEEPS, "{case}");
+        assert_eq!(
+            err,
+            format!(
+                "note: `munus serve` did not start: {}.\n",
+                state.note.replace("<file>", known.file())
+            ),
+            "{case}"
+        );
+        assert!(third.ready().is_some(), "{case}: {}", third.err());
+        assert_eq!(inode(&data.join("ledger")), ledger, "{case}");
+        assert!(anchors_dev(&data), "{case}");
+    }
+}
+
 /// Each state of a served directory that a start refuses is mended by the change its note names,
-/// and the same ledger is served again.
+/// and the same ledger is served again, where the start is known by its development token.
 ///
 /// Scenario: a directory of the test's own that the built program served, known by its development
-/// token, by an issuer's tokens in development, and by them in production; left in each of the
-/// nine states of [`STATES`], and, for the token, holding no token; started again; mended as the
-/// note says, or made what it says the directory must be; and started once more. What varies is
-/// the state and how callers are known.
+/// token; left in each of the nine states of [`STATES`], and holding no token; started again; mended
+/// as the note says, or made what it says the directory must be; and started once more. What varies
+/// is the state. How callers are known is a test's own, so that each takes a share of the time.
 ///
 /// Expected behavior:
-/// - each second start prints one line, the refusal `data_unusable` of `serve`, and exits `1`, its
-///   fix that the directory is kept;
-/// - its standard error is, asserted whole, one note that names the file the start locks, `token`
-///   or `lock`, or the directory, and the change;
-/// - each third start serves the same ledger, whose space its anchor holds.
+/// - each second start is refused, and its note names `token` or the directory, and the change;
+/// - each third start serves the same ledger.
 #[test]
-fn each_state_a_start_refuses_is_mended_as_its_note_says_and_the_same_ledger_is_served() {
-    for known in [Known::Token, Known::Issuers, Known::Production] {
-        let states = STATES.iter();
-        for state in states.chain((known == Known::Token).then_some(&SPOILT)) {
-            let case = format!("{known:?} {}", state.name);
-            let folder = served(&format!("munus-mended-{known:?}-{}", state.name), known);
-            let data = folder.join(DATA);
-            let ledger = inode(&data.join("ledger"));
+fn each_refused_state_is_mended_and_served_again_where_calls_are_known_by_the_token() {
+    refused_then_mended(Known::Token, STATES.iter().chain([&SPOILT]));
+}
 
-            (state.left)(&folder, known.file());
-            let mut second = known.start(&data);
-            let code = second.ended().and_then(|status| status.code());
-            let (printed, err) = (second.out_once(|_| false), second.err());
-            // Mended before anything is asserted, so that the next run can remove it.
-            (state.mended)(&folder, known.file());
-            let third = known.start(&data);
+/// The same where the callers are known by an issuer's tokens, in development.
+///
+/// Scenario: as above, in the nine states of [`STATES`].
+///
+/// Expected behavior:
+/// - each second start is refused, and its note names `lock` or the directory, and the change;
+/// - each third start serves the same ledger.
+#[test]
+fn each_refused_state_is_mended_and_served_again_where_calls_are_known_by_an_issuer() {
+    refused_then_mended(Known::Issuers, &STATES);
+}
 
-            assert_eq!(printed.lines().count(), 1, "{case}: {printed}");
-            let refusal: Value = serde_json::from_str(&printed).unwrap();
-            assert_eq!(
-                (code, &refusal["command"], &refusal["error"]["reason"]),
-                (Some(1), &"serve".into(), &"data_unusable".into()),
-                "{case}"
-            );
-            assert_eq!(refusal["fix"], KEEPS, "{case}");
-            assert_eq!(
-                err,
-                format!(
-                    "note: `munus serve` did not start: {}.\n",
-                    state.note.replace("<file>", known.file())
-                ),
-                "{case}"
-            );
-            assert!(third.ready().is_some(), "{case}: {}", third.err());
-            assert_eq!(inode(&data.join("ledger")), ledger, "{case}");
-            assert!(anchors_dev(&data), "{case}");
-        }
-    }
+/// The same where the callers are known by an issuer's tokens, in production.
+///
+/// Scenario: as above, in the nine states of [`STATES`].
+///
+/// Expected behavior:
+/// - each second start is refused, and its note names `lock` or the directory, and the change;
+/// - each third start serves the same ledger.
+#[test]
+fn each_refused_state_is_mended_and_served_again_in_production() {
+    refused_then_mended(Known::Production, &STATES);
 }
 
 /// A data directory that is missing where this user can make none is refused, its note saying what
