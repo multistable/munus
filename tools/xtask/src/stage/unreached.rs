@@ -8,7 +8,8 @@
 //! The words count only where the program itself says them, on a line of
 //! their own. A tool that quotes them from a file of the change, as `reuse`
 //! does a bad value of `REUSE.toml` and cargo a bad line of a manifest,
-//! prints them inside a line that opens otherwise, and failed.
+//! prints them inside a line that opens otherwise, and failed; only a name
+//! that itself holds a line break can put them on a line of their own.
 //!
 //! No exit tells the two apart, since `uvx` ends with 1 there and `reuse`
 //! ends with 1 at a finding. The words can be those of a fault of the change
@@ -69,11 +70,12 @@ struct Listed {
     fix: &'static str,
 }
 
-/// Every tool that says so, and its lines: uv's where it runs under its
-/// offline switch, which no stage gives it, and where no connection is made,
-/// and cargo's in the two stages that ask it for every crate of the lockfile,
-/// another platform's too.
-const LISTED: [Listed; 4] = [
+/// Every tool that says so, and its lines: uv's in three forms, where it runs
+/// under its offline switch, which no stage gives it, where no connection is
+/// made and it does not try again, and where none is made each time it tries,
+/// as it does by default; and cargo's in the two stages that ask it for every
+/// crate of the lockfile, another platform's too.
+const LISTED: [Listed; 5] = [
     Listed {
         tool: "reuse",
         lines: &[Line::Opens(
@@ -85,6 +87,14 @@ const LISTED: [Listed; 4] = [
         tool: "reuse",
         lines: &[
             Line::Opens("error: Failed to fetch"),
+            Line::Is("cause: client error (Connect)"),
+        ],
+        fix: AGAIN,
+    },
+    Listed {
+        tool: "reuse",
+        lines: &[
+            Line::Opens("cause: Failed to fetch"),
             Line::Is("cause: client error (Connect)"),
         ],
         fix: AGAIN,

@@ -22,7 +22,12 @@ const UV_UNRESOLVED: &str = "error: No solution found when resolving tool depend
 /// offline and keeps no package.
 const UV_OFFLINE: &str = "error: No solution found when resolving tool dependencies\n  cause: Because reuse was not found in the cache and you require reuse==6.3.0, we can conclude that your requirements are unsatisfiable.\n\nhint: Packages were unavailable because the network was disabled. When the network is disabled, registry packages may only be read from the cache.\n";
 
-/// What uv prints where the index refuses the connection.
+/// What uv prints where the index refuses the connection and it tries again as
+/// often as it does by default, of the package with its extra and without.
+const UV_RETRIED: &str = "error: Request failed after 3 retries in 6.1s\n  cause: Failed to fetch: http://127.0.0.1:9/simple/reuse/\n  cause: error sending request for url (http://127.0.0.1:9/simple/reuse/)\n  cause: client error (Connect)\n  cause: tcp connect error\n  cause: Connection refused (os error 61)\n";
+
+/// What uv prints where the index refuses the connection and it is told to try
+/// no second time.
 const UV_REFUSED: &str = "error: Failed to fetch: https://pypi.org/simple/reuse/\n  cause: error sending request for url (https://pypi.org/simple/reuse/)\n  cause: client error (Connect)\n  cause: tunnel error: failed to create underlying connection\n  cause: tcp connect error\n  cause: Connection refused (os error 61)\n";
 
 /// What uv prints of the package without its extra where the index, asked or
@@ -130,7 +135,7 @@ fn failed(tool: &str) -> (Exit, Vec<String>, Vec<String>) {
 /// Scenario: outside git, where every lint runs and finds nothing but one
 /// that cannot reach what it downloads from, a machine for each: `reuse`
 /// told to work offline with nothing kept, and with the index refusing the
-/// connection; `deny` and `shear`, which cargo gives no crate of another
+/// connection, at uv's one try and once it has tried again; `deny` and `shear`, which cargo gives no crate of another
 /// platform; and `site`, whose store lacks a package, whose cache lacks the
 /// word of one, and whose registry refuses the connection.
 ///
@@ -157,6 +162,13 @@ fn a_stage_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exi
             REUSE,
             ending(REUSE, 2, UV_REFUSED),
             "\"error: Failed to fetch\" and \"cause: client error (Connect)\"",
+            again,
+        ),
+        (
+            "reuse",
+            REUSE,
+            ending(REUSE, 2, UV_RETRIED),
+            "\"cause: Failed to fetch\" and \"cause: client error (Connect)\"",
             again,
         ),
         (
@@ -261,26 +273,29 @@ fn a_failed_tool_outranks_a_stage_not_reached_and_a_finding_outranks_both() {
 /// Scenario: outside git, a machine for each: `reuse`, of which uv resolves
 /// no version, with its extra or without; `reuse` again, where uv fails to
 /// fetch and does not say that no connection was made, which is what it prints
-/// at a refused one less that line; `site`, whose registry answers that it
+/// at a refused one less that line, in each of its two forms; `site`, whose registry answers that it
 /// holds no such package; `shear`, to which cargo says that the lockfile
 /// holds another checksum of a crate; and `site` again, whose own build ends
 /// with code 1 and prints uv's words of a network turned off.
 ///
 /// Expected behavior:
-/// - each run exits 2, and names one failed tool: `reuse` twice, `pnpm`,
+/// - each run exits 2, and names one failed tool: `reuse` three times, `pnpm`,
 ///   `cargo-shear` and `docusaurus`;
 /// - none says that a stage could not reach its far side.
 #[test]
 fn what_only_looks_like_a_far_side_out_of_reach_is_a_failed_tool() {
-    let connected = UV_REFUSED.replace("  cause: client error (Connect)\n", "");
+    let connected = |printed: &str| printed.replace("  cause: client error (Connect)\n", "");
+    let (once, retried) = (connected(UV_REFUSED), connected(UV_RETRIED));
     let cases = [
         ("reuse", unresolved(UV_NO_VERSION)),
-        ("reuse", ending(REUSE, 2, &connected)),
+        ("reuse", ending(REUSE, 2, &once)),
+        ("reuse", ending(REUSE, 2, &retried)),
         ("pnpm", ending("pnpm install", 1, PNPM_NO_PACKAGE)),
         ("cargo-shear", ending("cargo shear", 2, CHECKSUM)),
         ("docusaurus", ending("pnpm run build", 1, UV_OFFLINE)),
     ];
-    assert_ne!(connected, UV_REFUSED);
+    assert_ne!(once, UV_REFUSED);
+    assert_ne!(retried, UV_RETRIED);
     for (tool, machine) in cases {
         assert_eq!(ended(&machine), failed(tool));
     }
@@ -350,4 +365,34 @@ fn a_version_that_does_not_exist_with_the_network_up_is_a_failed_tool() {
     assert_eq!(tools.len(), 1, "{tools:?}");
     assert!(tools[0].starts_with("tool `reuse` failed: "), "{tools:?}");
     assert_eq!(unreached(&run.err), Vec::<&str>::new());
+}
+
+/// uv is asked again only where it resolved no version, and is always told to print no colour.
+///
+/// Scenario: outside git, in a session that asks for colour, a machine on
+/// which uv resolves no version of `reuse`, and one on which the index refuses
+/// the connection each time uv tries.
+///
+/// Expected behavior:
+/// - on the first, uv is asked twice, for the package with its extra and then
+///   without, and on the second once, with it;
+/// - each finds `NO_COLOR` set to `1`, under which uv puts no colour inside
+///   the words that are read.
+#[test]
+fn uv_is_asked_again_only_where_it_resolved_no_version_and_always_without_colour() {
+    let machines = [
+        (unresolved(UV_OFFLINE), vec![REUSE, ASKED]),
+        (ending(REUSE, 2, UV_RETRIED), vec![REUSE]),
+    ];
+    for (machine, asked) in machines {
+        let machine = machine.with_var("FORCE_COLOR", "1");
+
+        run("verify --fast", &machine);
+
+        assert_eq!(machine.lines("uvx"), asked);
+        assert_eq!(
+            machine.found("uvx", "NO_COLOR"),
+            vec![Some("1".to_owned()); asked.len()]
+        );
+    }
 }

@@ -35,6 +35,10 @@ use crate::system::{Invocation, Output, System};
 /// The variable that names git's own folder to every git that a program runs.
 const GIT_DIR: &str = "GIT_DIR";
 
+/// The variable, and its value, under which uv prints no colour: it would put
+/// one inside the words that are read ([`unreached`]).
+const NO_COLOR: (&str, &str) = ("NO_COLOR", "1");
+
 /// uv's words where it resolved no version of what it was asked to run.
 const UNRESOLVED: &str = "No solution found when resolving tool dependencies";
 
@@ -82,7 +86,8 @@ impl Stage for Reuse {
         // finds the `.jj` above the copy and takes every file for ignored: the stage then reports
         // each licence text as unused, and no file without a licence.
         let invocation = Invocation::new("uvx", &args, &copy)
-            .with_env(GIT_DIR, &copy.join(".git").to_string_lossy());
+            .with_env(GIT_DIR, &copy.join(".git").to_string_lossy())
+            .with_env(NO_COLOR.0, NO_COLOR.1);
         let launched = starter.launch(system, &invocation);
         drop(held);
         match launched {
@@ -105,7 +110,7 @@ fn absent(output: &Output, version: &str, copy: &Path, system: &dyn System) -> O
     }
     let plain = format!("reuse=={version}");
     let args = ["--from", &plain, "reuse", "--version"];
-    let asked = Invocation::new("uvx", &args, copy);
+    let asked = Invocation::new("uvx", &args, copy).with_env(NO_COLOR.0, NO_COLOR.1);
     let said = system.run(&asked).ok()?;
     unreached::read("reuse", &asked, &said)
 }

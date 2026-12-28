@@ -29,7 +29,7 @@ const NO_UVX: &str = "note: `reuse` ran in 0.00 s, with 0 finding(s) and 1 faile
 
 /// The lines of two stages that could not reach their far side, as `verify`
 /// prints them on standard error after its notes.
-const UNREACHED: &str = "note: `reuse` ran in 0.40 s, with 0 finding(s) and 0 failed tool(s). It could not reach its far side.\nstage `deny` could not reach its far side: `cargo deny --offline --format json --config deny.toml check licenses bans sources` says \"attempting to make an HTTP request, but --offline was specified\". Nothing it checks was judged. — fix: Run `cargo fetch --locked` with the network, then `cargo xtask verify --fast` again.\nstage `reuse` could not reach its far side: `uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . lint --lines` says \"Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.\n";
+const UNREACHED: &str = "note: `reuse` ran in 0.40 s, with 0 finding(s) and 0 failed tool(s). It could not reach its far side.\nstage `deny` could not reach its far side: `cargo deny --offline --format json --config deny.toml check licenses bans sources` says \"attempting to make an HTTP request, but --offline was specified\". Nothing it checks was judged. — fix: Run `cargo fetch --locked` with the network, then `cargo xtask verify --fast` again.\nstage `reuse` could not reach its far side: `uvx --from reuse==6.3.0 reuse --version` says \"hint: Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.\n";
 
 /// A branch whose tree is clean and pushed, and whose lints pass.
 fn pushed() -> Machine {
