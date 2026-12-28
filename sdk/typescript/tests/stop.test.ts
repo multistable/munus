@@ -234,6 +234,15 @@ test("a program that ignores the stop is killed", async (t) => {
   assert.deepEqual(readdirSync(made), []);
 });
 
+/** A program that starts a process which ignores `SIGTERM` and has closed its output, then is ready. */
+function withMember(): string {
+  const program = serving(
+    `/bin/sh "$0.member" "$0" >&- 2>&- &\nwhile [ ! -s "$0.pid" ]; do sleep 0.01; done\n${READY}\n${RUNS_ON}`,
+  );
+  writeFileSync(`${program}.member`, `${DEAF}; echo $$ > "$1.pid"; ${RUNS_ON}\n`);
+  return program;
+}
+
 /**
  * A stop leaves no process of the program's group, one that ignores the signal and holds no output
  * among them.
@@ -246,10 +255,7 @@ test("a program that ignores the stop is killed", async (t) => {
  */
 test("a stop ends every process of the group", async (t) => {
   folderOf(t);
-  const program = serving(
-    `/bin/sh "$0.member" "$0" >&- 2>&- &\nwhile [ ! -s "$0.pid" ]; do sleep 0.01; done\n${READY}\n${RUNS_ON}`,
-  );
-  writeFileSync(`${program}.member`, `${DEAF}; echo $$ > "$1.pid"; ${RUNS_ON}\n`);
+  const program = withMember();
 
   const served = await serve({ program });
   const member = await kept(program, "pid");
@@ -257,6 +263,107 @@ test("a stop ends every process of the group", async (t) => {
 
   assert.notEqual(member, 0);
   assert.equal(await runs(member), false);
+});
+
+/**
+ * A module's text that keeps each signal sent, and prints them and exits with 5 as the folder of a
+ * server begins to be removed.
+ */
+const REMOVING = `import removing from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+const [sent, kill] = [[], process.kill];
+process.kill = (number, signal) => { sent.push(signal); return kill.call(process, number, signal); };
+removing.rm = () => { process.on("exit", () => console.log(sent.join(" "))); process.exit(5); };
+syncBuiltinESMExports();`;
+
+/**
+ * A process that exits while a stop removes the folder removes it, and signals nothing more: the
+ * group was killed by then.
+ *
+ * Scenario: a program that starts a process which ignores `SIGTERM` and has closed its output, and
+ * says it is ready; a Node process starts it and stops it, and exits with 5 as the stop begins to
+ * remove the folder.
+ *
+ * Expected behavior:
+ * - the process ends with 5, having sent the group `SIGTERM`, looked for it as the program ended,
+ *   sent it `SIGKILL`, and sent it nothing after;
+ * - no folder is left.
+ */
+test("an exit while a stop removes the folder removes it", async (t) => {
+  const made = folderOf(t);
+  const program = withMember();
+  const code = `${REMOVING} ${IMPORTS} const served = await serve(); sent.length = 0; await served.stop();`;
+
+  const env = { MUNUS_BIN: program, TMPDIR: made };
+  const { ended, out, error } = await child(code, made, env, STAMPED);
+
+  assert.deepEqual([ended, error], [5, ""]);
+  assert.deepEqual(
+    out
+      .trim()
+      .split(" ")
+      .filter((signal) => signal !== "0"),
+    ["SIGTERM", "SIGKILL"],
+  );
+  assert.deepEqual(readdirSync(made), []);
+});
+
+/**
+ * A group with no process left is sent no signal by a stop.
+ *
+ * Scenario: a program that says it is ready, closes its output, and then fails; it is stopped once
+ * a read of its clock has said that it ended.
+ *
+ * Expected behavior:
+ * - the stop sends no signal, and looks for no group.
+ */
+test("a stop sends nothing to a group that has emptied", async (t) => {
+  folderOf(t);
+  const served = await serve({
+    program: serving(`${READY}; exec >&-; sleep 0.2; exit 4`),
+    held: true,
+  });
+  assert.match(await said(served.now()), /ended with code 4$/u);
+  const sent = t.mock.method(process, "kill");
+
+  await served.stop();
+
+  assert.deepEqual(
+    sent.mock.calls.map((call) => call.arguments),
+    [],
+  );
+});
+
+/**
+ * A group whose program ended before another process of it is looked for again as the output closes,
+ * since that one has then most often ended too.
+ *
+ * Scenario: a program that starts another, which holds its output, says it is ready and ends, and
+ * ends before it; the test answers for the system, which finds each group once, and none of it from
+ * then on. The program is stopped once a read of its clock has said that it ended.
+ *
+ * Expected behavior:
+ * - the group is looked for twice, and is sent no signal.
+ */
+test("a group that outlives its program is looked for as its output closes", async (t) => {
+  folderOf(t);
+  const program = serving(`/bin/sh "$0.member" & exit 0`);
+  writeFileSync(`${program}.member`, `sleep 0.3; ${READY}\n`);
+  const sent = new Map<number, unknown[]>();
+  t.mock.method(process, "kill", (group: number, signal: unknown) => {
+    const signals = sent.get(group) ?? [];
+    sent.set(group, [...signals, signal]);
+    if (signals.length > 0) {
+      throw Object.assign(new Error("kill ESRCH"), { code: "ESRCH" });
+    }
+    return true;
+  });
+
+  const served = await serve({ program, held: true });
+  assert.match(await said(served.now()), /ended with code 0$/u);
+  await served.stop();
+
+  assert.deepEqual([...sent.values()].at(-1), [0, 0]);
 });
 
 /** A module's text that starts a process in a session of its own, which holds its output. */

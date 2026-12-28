@@ -22,8 +22,8 @@
  * whole, so that a launcher that runs munus in that group, as npm's does, ends with the munus it
  * runs. A process that leaves the group is not signalled: where it still holds the program's output,
  * the stop rejects. Node reaps a program as it ends, so the group is looked for at that moment, and
- * one that is empty is signalled no more, since the system may give its number to another. It runs
- * on Linux and macOS, which munus is built for.
+ * again as the output closes, and one found empty is signalled no more, since the system may give
+ * its number to another. It runs on Linux and macOS, which munus is built for.
  */
 
 import { spawn } from "node:child_process";
@@ -150,8 +150,11 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
   const stopping = async (): Promise<void> => {
     const silent = program === undefined || (await ended(program, printed));
     stopped = true;
-    removed();
-    await rm(folder, { recursive: true, force: true });
+    try {
+      await rm(folder, { recursive: true, force: true });
+    } finally {
+      removed();
+    }
     if (!silent) {
       throw new Error(
         `\`${path}\` was stopped, and ${WAITS.dies / 1000} seconds later a process still holds its output: \`serve\` ends the process group that the program leads, and no process that left it`,
@@ -181,7 +184,7 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
   } finally {
     closeSync(notes);
   }
-  program.keeps(false);
+  program.loosed();
   const clocked = { ...ready, held, stopped: () => stopped, ended: endedOf(program, printed) };
   return {
     ...ready,
@@ -487,24 +490,17 @@ class Program {
       printed.came(text);
     });
     this.#child.stdout?.once("close", () => {
+      // One of its group that outlived it, as a launcher's munus may, has most often ended now too.
+      this.signalled(0);
       printed.ended();
     });
   }
 
-  /** Whether it and its output keep this process open, as `keep` says. */
-  keeps(keep: boolean): void {
-    const output = this.#child.stdout;
-    if (keep) {
-      this.#child.ref();
-    } else {
-      this.#child.unref();
-    }
-    if (output instanceof Socket) {
-      if (keep) {
-        output.ref();
-      } else {
-        output.unref();
-      }
+  /** Has it and its output keep this process open no longer: a wait for either does, by its timer. */
+  loosed(): void {
+    this.#child.unref();
+    if (this.#child.stdout instanceof Socket) {
+      this.#child.stdout.unref();
     }
   }
 
@@ -520,8 +516,10 @@ class Program {
   }
 
   /**
-   * Sends `signal` to its group, none for 0, which only looks for one; a group with no process left
-   * is sent nothing, then or later.
+   * Sends `signal` to its group, none for 0, which only looks for one. A group that a look or a
+   * signal found empty, or that was killed, is sent nothing again. One that has emptied since the
+   * last look is not known to have: by then its number could be another group's, where the system
+   * has gone round all of them. Only a program left unreaped would hold it, and Node reaps each.
    */
   signalled(signal: NodeJS.Signals | 0): void {
     const { pid } = this.#child;
@@ -541,7 +539,10 @@ class Program {
     }
   }
 
-  /** Kills what is left of its group. Throws an `Error` where the system does not end it. */
+  /**
+   * Kills what is left of its group, which is then signalled no more. Throws an `Error` where the
+   * system does not end the program.
+   */
   async killed(): Promise<void> {
     this.signalled("SIGKILL");
     if (!(await this.over(WAITS.dies))) {
@@ -549,6 +550,7 @@ class Program {
         `\`${this.path}\` still runs ${WAITS.dies / 1000} seconds after \`serve\` asked the system to kill its process group`,
       );
     }
+    this.#grouped = false;
   }
 
   /** Whether it ended with code 0. */
@@ -571,7 +573,6 @@ class Program {
  */
 // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- what the program prints, which grows as it is read
 async function ended(program: Program, printed: Printed): Promise<boolean> {
-  program.keeps(true);
   try {
     const last = performance.now() + WAITS.ends;
     program.signalled("SIGTERM");
@@ -585,7 +586,7 @@ async function ended(program: Program, printed: Printed): Promise<boolean> {
     }
     return silent;
   } finally {
-    program.keeps(false);
+    program.loosed();
   }
 }
 
@@ -656,5 +657,7 @@ async function readied(
   } else {
     how = "closed its standard output before it was ready";
   }
-  throw new Error(`${who} ${how}${ending}; ${lastLines(textOf(notes))}${left}`);
+  throw new Error(
+    `${who} ${how}${ending}; ${lastLines(textOf(notes), typeof token === "string" ? token : undefined)}${left}`,
+  );
 }

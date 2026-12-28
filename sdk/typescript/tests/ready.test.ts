@@ -12,6 +12,7 @@ import { test } from "node:test";
 
 import { serve } from "../src/serve.ts";
 import {
+  NOWHERE,
   READY,
   RUNS_ON,
   SAYS,
@@ -183,6 +184,43 @@ test("a line that may hold the token is not repeated", async (t) => {
     `Error: \`${half}\` (from \`program\`) had not said \`server.ready\` after 0.3 seconds, having printed ${UNSAID} on standard output; ${SILENT}`,
   ]);
   assert.ok(!words.join("\n").includes("SECRET"));
+});
+
+/**
+ * No error repeats a line that names `token`, in any case, nor one that holds the token that the
+ * program gave, as munus's own form for people and a launcher may write it.
+ *
+ * Scenario: a program that says a token on standard error, one that says it on its first line, and
+ * one whose ready line gives a token and no `a2a`, and which then writes that token alone, among
+ * other lines; each fails with 3.
+ *
+ * Expected behavior:
+ * - `serve` rejects with an `Error`, its words asserted whole, with no token in them.
+ */
+test("a line that names a token or holds the server's is not repeated", async (t) => {
+  folderOf(t);
+  const programs = [
+    serving("echo before >&2; echo '  Token: MADE-UP' >&2; exit 3"),
+    serving("echo 'token: MADE-UP'; exit 3"),
+    serving(
+      `echo '{"event":"server.ready","api":"${NOWHERE}","token":"MADE-UP"}'; echo before >&2; echo 'given MADE-UP' >&2; ${WROTE}; ${RUNS_ON}`,
+    ),
+  ];
+
+  const words: string[] = [];
+  for (const program of programs) {
+    shortened(t, {}, program === programs[2] ? program : undefined);
+    // oxlint-disable-next-line no-await-in-loop -- the last is waited for by the one wait
+    words.push(await said(serve({ program })));
+  }
+
+  const untold = "(a line that names `token`, not repeated as it may hold the token)";
+  assert.deepEqual(words, [
+    `Error: \`${programs[0]}\` (from \`program\`) ended with code 3 before it was ready; ${LAST}before\n${untold}`,
+    `Error: \`${programs[1]}\` (from \`program\`) did not say \`server.ready\` as munus does on its first line, which was ${untold}, and ended with code 3; ${SILENT}`,
+    `Error: \`${programs[2]}\` (from \`program\`) said \`server.ready\` and gave no text for \`a2a\`; ${LAST}before\n${untold}`,
+  ]);
+  assert.ok(!words.join("\n").includes("MADE-UP"));
 });
 
 /**

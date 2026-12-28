@@ -154,12 +154,16 @@ function firstOf(text: string): string {
 }
 
 /**
- * `line` as an error tells it: itself, or, where it names `server.ready`, that it is one that does,
- * as it may hold the server's token.
+ * `line` as an error tells it: itself, or, where it may hold the server's token, why it is not
+ * repeated: it names `server.ready`, or `token` in any case, or holds `token`, the server's where it
+ * was read.
  */
-function told(line: string): string {
-  return line.includes("server.ready")
-    ? "(a line that names `server.ready`, not repeated as it may hold the token)"
+function told(line: string, token = ""): string {
+  if (line.includes("server.ready")) {
+    return "(a line that names `server.ready`, not repeated as it may hold the token)";
+  }
+  return /token/iu.test(line) || (token !== "" && line.includes(token))
+    ? "(a line that names `token`, not repeated as it may hold the token)"
     : line;
 }
 
@@ -169,14 +173,18 @@ export function quoted(printed: string): string {
   return line !== "" && told(line) === line ? `\`${line.slice(0, 200)}\`` : told(line);
 }
 
-/** What an error says of `notes`, what a program wrote on standard error: its last five lines. */
-export function lastLines(notes: string): string {
+/**
+ * What an error says of `notes`, what a program wrote on standard error: its last five lines, none
+ * that may hold the server's token, `token` where it was read.
+ */
+export function lastLines(notes: string, token?: string): string {
   const lines = notes.replace(/\r?\n$/u, "").split(/\r?\n/u);
   return notes === ""
     ? "it wrote nothing on standard error"
-    : ["its last lines on standard error:", ...lines.slice(-5).map((line) => told(line))].join(
-        "\n",
-      );
+    : [
+        "its last lines on standard error:",
+        ...lines.slice(-5).map((line) => told(line, token)),
+      ].join("\n");
 }
 
 /**
