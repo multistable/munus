@@ -98,20 +98,13 @@ impl cli::serve::Server for Composed {
             Storage::Memory => {
                 let (place, anchor) = kept::memory(MEMORY, hands)?;
                 if start.address().port() != 0 {
-                    // Found by its port, as an earlier server there was: its ids begin apart from
-                    // that one's, which a session or a front may still keep.
-                    let from = kept::apart(&space, clock::since_the_epoch());
-                    let from = runtime.block_on(anchor.advance(from));
-                    from.map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
+                    // An earlier server was found there too, and its ids may still be kept.
+                    let begun = kept::begun(&anchor, &space, clock::since_the_epoch());
+                    runtime.block_on(begun)?;
                 }
                 let handles = opened(start, place)?;
-                listening(
-                    runtime,
-                    start,
-                    (handles, anchor, None, held, seam),
-                    log,
-                    bound,
-                )
+                let composing = (handles, anchor, None, held, seam);
+                listening(runtime, start, composing, log, bound)
             }
             Storage::Directory(directory) => {
                 let kept = kept::directory(&SystemDisk, directory, lock, hands);

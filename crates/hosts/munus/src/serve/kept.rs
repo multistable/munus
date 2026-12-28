@@ -77,21 +77,29 @@ pub fn memory(name: &str, hands: Hands) -> Result<(Place, MemoryAnchor), Error> 
     Ok((Place::Memory(Arc::new(memory)), MemoryAnchor::new()))
 }
 
-/// Returns the counts that a server of `space` kept in memory, started at `now` since the epoch,
-/// makes its ids from: each kind's at `now` in microseconds, which no server at its address
-/// started before it has reached, unless the clock was set back between them, so that an id kept for one of those, by a session, by an act to
-/// send again or by a front's state, names nothing of this one's.
-pub fn apart(space: &Space, now: Duration) -> Advance {
+/// Moves `anchor`, of a server of `space` kept in memory and started at `now` since the epoch, to
+/// where it makes its ids from: each kind's count at `now` in microseconds, which no server at its
+/// address started before it has reached, unless the clock was set back between them; so that an id
+/// kept for one of those, by a session, by an act to send again or by a front's state, names
+/// nothing of this one's.
+///
+/// # Errors
+///
+/// [`Unstarted::Unrun`] where the anchor does not move.
+pub async fn begun(anchor: &MemoryAnchor, space: &Space, now: Duration) -> Result<(), Error> {
     let next = u64::try_from(now.as_micros()).unwrap_or_default().max(1);
     let count = |word: &str| Count {
         space: space.clone(),
         kind: Name(word.to_owned()),
         next,
     };
-    Advance {
+    let to = Advance {
         counts: MADE.map(count).to_vec(),
         ..Advance::default()
-    }
+    };
+    (anchor.advance(to).await)
+        .map(drop)
+        .map_err(|_| Error::Unstarted(Unstarted::Unrun))
 }
 
 /// Returns why a start on `storage` does not come to listen where a step on its store failed, its
