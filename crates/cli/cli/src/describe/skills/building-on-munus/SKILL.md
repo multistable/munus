@@ -110,7 +110,9 @@ clock, and never sleep. The page is the same.
 
 ## Your door answers 503: what munus does, and how to test that your runtime recovers
 
-1. Your door is rung as the task is sent: the clock need not move.
+1. Your door is rung as the task is sent: the clock need not move. munus
+   rings one task of a seat at a time, the oldest first: a task sent while
+   an earlier one still waits for your door's reply is rung after it.
 2. A 503 is no reply. The task keeps waiting, and the log says
    `bell.unanswered`. munus rings again a minute after the bell's
    `counts_until`, the server's time in seconds, as a string, and not a
@@ -148,11 +150,11 @@ above.
 
 ## When it fails
 
-- `serve` raises `RuntimeError`: it says which program it found and why it
-  did not start it.
+- `serve` raises `RuntimeError`: it says why no munus runs.
 - A call raises a refusal: its `reason` is the name to describe, and its
   `fix` says what to do.
 - `queue.Empty` at the first bell: no door is open on the registration of
-  the seat the task was sent to, or the door did not run. At the second:
-  the clock is short of a minute past `counts_until`, or the task was
-  taken or ended before then, and is not rung again.
+  the seat the task was sent to, or the door did not run, or an earlier
+  task of that seat still waits for the door's reply. At the second: the
+  clock is short of a minute past `counts_until`, or the task was taken
+  or ended before then.
