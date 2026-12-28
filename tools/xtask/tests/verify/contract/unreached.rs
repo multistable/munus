@@ -25,9 +25,9 @@ const UV_OFFLINE: &str = "error: No solution found when resolving tool dependenc
 /// What uv prints where the index refuses the connection.
 const UV_REFUSED: &str = "error: Failed to fetch: https://pypi.org/simple/reuse/\n  cause: error sending request for url (https://pypi.org/simple/reuse/)\n  cause: client error (Connect)\n  cause: tunnel error: failed to create underlying connection\n  cause: tcp connect error\n  cause: Connection refused (os error 61)\n";
 
-/// What uv prints of the package without its extra, offline, where it keeps
-/// the index and the index holds no such version.
-const UV_NO_VERSION: &str = "error: No solution found when resolving tool dependencies\n  cause: Because there is no version of reuse==99.99.99 and you require reuse==99.99.99, we can conclude that your requirements are unsatisfiable.\n";
+/// What uv prints of the package without its extra where the index, asked or
+/// kept, holds no such version.
+const UV_NO_VERSION: &str = "error: No solution found when resolving tool dependencies\n  cause: Because there is no version of reuse==6.3.0 and you require reuse==6.3.0, we can conclude that your requirements are unsatisfiable.\n";
 
 /// What cargo-deny prints where a crate is not on the machine.
 const DENY_OFFLINE: &str = "{\"fields\":{\"level\":\"ERROR\",\"message\":\"failed to fetch crates: error: failed to download `anstyle-wincon v3.0.12`\\n\\nCaused by:\\n  attempting to make an HTTP request, but --offline was specified\\n\",\"timestamp\":\"2026-12-28T12:45:01.884399Z\"},\"type\":\"log\"}\n{\"fields\":{\"level\":\"ERROR\",\"message\":\"`cargo metadata` exited with an error: error: failed to download `anstyle-wincon v3.0.12`\\n\\nCaused by:\\n  attempting to make an HTTP request, but --offline was specified\\n\",\"timestamp\":\"2026-12-28T12:45:01.988304Z\"},\"type\":\"log\"}\n";
@@ -55,11 +55,12 @@ const PNPM_NO_PACKAGE: &str = "Error: ERR_PNPM_META_FETCH_FAIL\n\n  × installin
 /// The licence stage's command line.
 const REUSE: &str = "uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . lint --lines";
 
-/// What the licence stage asks uv where uv resolved no version.
-const ASKED: &str = "uvx --offline --from reuse==6.3.0 reuse --version";
+/// What the licence stage asks uv where uv resolved no version, in the
+/// conditions of the first run: no switch of its own makes uv work offline.
+const ASKED: &str = "uvx --from reuse==6.3.0 reuse --version";
 
 /// The line of the licence stage where uv was told to work offline.
-const REUSE_LINE: &str = "check `reuse` could not reach its far side: `uvx --offline --from reuse==6.3.0 reuse --version` says \"Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.";
+const REUSE_LINE: &str = "check `reuse` could not reach its far side: `uvx --from reuse==6.3.0 reuse --version` says \"Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.";
 
 /// A program that ends with `code`, having printed on standard error.
 fn stopped(code: i32, printed: &str) -> Answer {
@@ -73,7 +74,7 @@ fn ending(command: &str, code: i32, printed: &str) -> Fake {
 }
 
 /// The clean machine, on which uv resolves no version of `reuse`, and says
-/// `asked` where it is asked offline for the package without its extra.
+/// `asked` where it is asked for the package without its extra.
 fn unresolved(asked: &str) -> Fake {
     Fake::clean()
         .answering(REUSE, stopped(1, UV_UNRESOLVED))
@@ -222,9 +223,8 @@ fn a_failed_tool_outranks_a_check_not_reached_and_a_finding_outranks_both() {
 /// What only looks like a far side out of reach is a failed tool.
 ///
 /// Scenario: outside git, a machine for each: `reuse`, of which uv resolves
-/// no version, and says of the index it keeps, asked offline, that it holds
-/// none; `site`, whose registry answers that it
-/// holds no such package; `shear`, to which cargo says that the lockfile
+/// no version, with its extra or without; `site`, whose registry answers that
+/// it holds no such package; `shear`, to which cargo says that the lockfile
 /// holds another checksum of a crate; and `site` again, whose own build ends
 /// with code 1 and prints uv's words of a network turned off.
 ///
@@ -252,4 +252,35 @@ fn what_only_looks_like_a_far_side_out_of_reach_is_a_failed_tool() {
         );
         assert_eq!(unreached(&run.err), Vec::<&str>::new());
     }
+}
+
+/// A version that does not exist, asked for with the network up, is a failed tool.
+///
+/// Scenario: outside git, uv resolves no version of the package that the
+/// licence stage runs; asked for it without its extra, it says what it says
+/// with the network up, that there is no such version.
+///
+/// Expected behavior:
+/// - uv is asked once for the package without its extra, in the folder of the
+///   first run, by the command that tells it nothing of working offline,
+///   whole, since uv told so would say that its network was off whatever the
+///   reason;
+/// - the run exits 2, and its one failed tool is `reuse`;
+/// - it prints no line of a check that could not reach its far side.
+#[test]
+fn a_version_that_does_not_exist_with_the_network_up_is_a_failed_tool() {
+    let machine = unresolved(UV_NO_VERSION);
+
+    let run = run("verify --fast", &machine);
+
+    assert_eq!(
+        machine.lines("reuse --version"),
+        ["uvx --from reuse==6.3.0 reuse --version"]
+    );
+    assert_eq!(machine.folders("reuse --version"), machine.folders(REUSE));
+    assert_eq!(run.exit, Exit::ToolFailed);
+    let tools = tool_lines(&run.err);
+    assert_eq!(tools.len(), 1, "{tools:?}");
+    assert!(tools[0].starts_with("tool `reuse` failed: "), "{tools:?}");
+    assert_eq!(unreached(&run.err), Vec::<&str>::new());
 }

@@ -13,9 +13,13 @@
 //!
 //! uv says of a package with an extra only that no version of it is there,
 //! whether it was told to work offline and kept none or there is none. So
-//! where it says that, it is asked again, offline, for the package without
-//! its extra: of that one it says when it lacked the network, and the check
-//! then could not reach its far side.
+//! where it says that, it is asked again, in the same conditions, for the
+//! package without its extra: of that one it says when it was told to work
+//! offline, and the check then could not reach its far side. The question
+//! gives uv no switch of its own, under which uv would say so of a version
+//! that does not exist too.
+
+use std::path::Path;
 
 use crate::changed::tracked;
 use crate::context::Context;
@@ -82,7 +86,7 @@ impl Stage for Reuse {
         let launched = starter.launch(system, &invocation);
         drop(held);
         match launched {
-            Ok(output) => absent(&output, version, context, system).map_or_else(
+            Ok(output) => absent(&output, version, &copy, system).map_or_else(
                 || Tool::new("reuse", "").judge(&invocation, &output, findings(&output.stdout)),
                 Outcome::failed,
             ),
@@ -92,20 +96,16 @@ impl Stage for Reuse {
 }
 
 /// The check as one that could not reach its far side, where `output` is uv's
-/// that it resolved no version, and uv, asked offline for `reuse` at `version`
-/// without its extra, says that it lacked the network.
-fn absent(
-    output: &Output,
-    version: &str,
-    context: &Context,
-    system: &dyn System,
-) -> Option<ToolFailure> {
+/// that it resolved no version, and uv, asked in the same conditions, in the
+/// folder `copy` too, for `reuse` at `version` without its extra, says that it
+/// lacked the network.
+fn absent(output: &Output, version: &str, copy: &Path, system: &dyn System) -> Option<ToolFailure> {
     if !output.stderr.contains(UNRESOLVED) {
         return None;
     }
     let plain = format!("reuse=={version}");
-    let args = ["--offline", "--from", &plain, "reuse", "--version"];
-    let asked = Invocation::new("uvx", &args, &context.root);
+    let args = ["--from", &plain, "reuse", "--version"];
+    let asked = Invocation::new("uvx", &args, copy);
     let said = system.run(&asked).ok()?;
     unreached::read("reuse", &asked, &said)
 }
