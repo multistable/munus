@@ -70,7 +70,10 @@ pub enum Part {
 /// The invariants the first rung must hold, through a running program and under faults, and how
 /// much of each: one list, in one place.
 pub const FIRST_RUNG: [(Invariant, Part); 12] = [
-    (Invariant::NothingLost, Part::Whole),
+    (
+        Invariant::NothingLost,
+        Part::Only("until a restore, whose brief to each author is not built"),
+    ),
     (Invariant::OneActPerId, Part::Whole),
     (Invariant::ShownBeforeDone, Part::Whole),
     (Invariant::EndingsReachTheSender, Part::Whole),
@@ -108,6 +111,16 @@ impl Invariant {
             Self::TellsAreFree => "tells-are-free",
             Self::TamperingIsFound => "tampering-is-found",
         }
+    }
+
+    /// Returns the part of it that counts, where [`FIRST_RUNG`] names one; none where it is whole,
+    /// or is not on the list.
+    #[must_use]
+    pub fn part(self) -> Option<&'static str> {
+        FIRST_RUNG.iter().find_map(|(listed, part)| match part {
+            Part::Only(named) if *listed == self => Some(*named),
+            Part::Only(_) | Part::Whole => None,
+        })
     }
 
     /// Returns what it says, in one sentence.
