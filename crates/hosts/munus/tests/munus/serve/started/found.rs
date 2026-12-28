@@ -99,11 +99,11 @@ fn two_agents_reach_a_server_with_no_folder_by_its_port() {
 /// The token stays after the server stops, the next server with no data directory at the address
 /// uses it again, and one with a data directory removes it.
 ///
-/// Scenario: at one port, a server with no data directory, stopped; `munus register` there; the
-/// same server started again, stopped; then one with `--data`; and `munus register` by the port.
+/// Scenario: at one port, a server with no data directory, stopped; the same server started again,
+/// stopped; then one with `--data`; and `munus register` by the port.
 ///
 /// Expected behavior:
-/// - once the first has stopped, the start is refused `not_running`;
+/// - once the first has stopped, the file kept for its address holds its token still;
 /// - the second gives the first's token;
 /// - the third's token is another, what was kept for the address is gone, and the start is refused
 ///   `no_server`.
@@ -116,8 +116,8 @@ fn a_token_is_used_again_and_a_server_with_a_folder_removes_it() {
     let given = token(&first);
     assert!(first.signalled("TERM").is_some());
 
-    let stopped = leaf(&folder, "ana", &start);
-    assert_eq!(stopped["error"]["reason"], "not_running", "{stopped}");
+    let file = std::fs::read_to_string(kept(&folder, &booked).join("token")).unwrap();
+    assert_eq!(file.trim_end(), given);
     let mut second = served(&folder, &booked, &[]);
     assert_eq!(token(&second), given);
     assert!(second.signalled("TERM").is_some());
