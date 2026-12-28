@@ -42,8 +42,6 @@ pub struct Measured {
     pub findings: Vec<Finding>,
     /// A tool that failed.
     pub failures: Vec<ToolFailure>,
-    /// Whether perch's far side did not answer.
-    pub unanswered: bool,
 }
 
 /// Judges each rule of `rules` over its cases among `cases`, in folders
@@ -94,7 +92,6 @@ pub fn measure(
                 )),
                 Answer::Answered(checked) => tally.add(&mut measured, rule, case, checked.broken),
                 Answer::Unanswered(failure) => {
-                    measured.unanswered = true;
                     measured.failures.push(failure);
                     return measured;
                 }

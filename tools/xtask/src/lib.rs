@@ -13,10 +13,11 @@
 //! | `0` | clean |
 //! | `1` | findings on standard output, one a line: `[LINT-ID] path:line: what — fix: how` |
 //! | `2` | a tool itself failed, and nothing was found; one line for each tool on standard error |
-//! | `3` | the semantic tier's alone: its far side did not answer, and nothing was found |
+//! | `3` | a check could not reach its far side, a package index, a registry or the semantic tier's, no tool failed and nothing was found; one line for each check on standard error |
 //!
-//! A finding outranks a tool's failure: a run with both exits `1`, and prints
-//! both. `cargo xtask semantic` is [`args::semantic`], and `cargo xtask land`,
+//! A finding outranks a tool's failure, and a failed tool a check that could
+//! not reach its far side: a run with two of them prints both, and exits by
+//! the first. `cargo xtask semantic` is [`args::semantic`], and `cargo xtask land`,
 //! which merges a pull request or gives its refusal as a finding, is
 //! [`args::land`]. `cargo xtask hook`, which answers an agent's session, is
 //! [`args::hook`]: it alone always exits `0`, and replies on standard output.

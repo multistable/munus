@@ -197,7 +197,7 @@ impl Perch {
         let said = self.cleared(&output.last_words());
         match output.code {
             Some(0 | 3) => Ok(output),
-            Some(1) => Err(Stopped::Unanswered(ToolFailure::new(
+            Some(1) => Err(Stopped::Unanswered(ToolFailure::unreached(
                 "perch",
                 &format!(
                     "Perch's far side did not answer, or perch could not run (exit 1): {said}"

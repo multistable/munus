@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A check that could not reach its far side, a package index or a registry:
+//! what it prints, the exit it earns alone, beside a failed tool and beside a
+//! finding, and what only looks like it, which stays a failed tool.
+//!
+//! What each program prints here is what it printed in a real run, its paths
+//! and its command made the fake tree's: uv 0.13.6, cargo-deny 0.21.0 and
+//! cargo-shear 1.14.0, each at its pin, and pnpm 12.25.1, told to work
+//! offline with nothing kept, or given a proxy or a registry at an address
+//! that nothing listens on.
+
+use xtask::finding::Exit;
+
+use crate::fake::{Answer, Fake, exits, run, tool_lines};
+
+/// What uv prints where it is told to work offline and keeps no package.
+const UV_OFFLINE: &str = "error: No solution found when resolving tool dependencies\n  cause: Because reuse was not found in the cache and you require reuse==6.3.0, we can conclude that your requirements are unsatisfiable.\n\nhint: Packages were unavailable because the network was disabled. When the network is disabled, registry packages may only be read from the cache.\n";
+
+/// What uv prints where the index refuses the connection.
+const UV_REFUSED: &str = "error: Failed to fetch: https://pypi.org/simple/reuse/\n  cause: error sending request for url (https://pypi.org/simple/reuse/)\n  cause: client error (Connect)\n  cause: tunnel error: failed to create underlying connection\n  cause: tcp connect error\n  cause: Connection refused (os error 61)\n";
+
+/// What uv prints where the index answers, and holds no such version.
+const UV_NO_VERSION: &str = "error: No solution found when resolving tool dependencies\n  cause: Because there is no version of reuse==99.99.99 and you require reuse==99.99.99, we can conclude that your requirements are unsatisfiable.\n";
+
+/// What cargo-deny prints where a crate is not on the machine.
+const DENY_OFFLINE: &str = "{\"fields\":{\"level\":\"ERROR\",\"message\":\"failed to fetch crates: error: failed to download `anstyle-wincon v3.0.12`\\n\\nCaused by:\\n  attempting to make an HTTP request, but --offline was specified\\n\",\"timestamp\":\"2026-12-28T12:45:01.884399Z\"},\"type\":\"log\"}\n{\"fields\":{\"level\":\"ERROR\",\"message\":\"`cargo metadata` exited with an error: error: failed to download `anstyle-wincon v3.0.12`\\n\\nCaused by:\\n  attempting to make an HTTP request, but --offline was specified\\n\",\"timestamp\":\"2026-12-28T12:45:01.988304Z\"},\"type\":\"log\"}\n";
+
+/// What cargo-shear prints where a crate is not on the machine.
+const SHEAR_OFFLINE: &str = "error: failed to download `anstyle-wincon v3.0.12`\n\nCaused by:\n  attempting to make an HTTP request, but --offline was specified\n";
+
+/// What cargo prints where the lockfile holds another checksum of a crate
+/// than its index.
+const CHECKSUM: &str = "error: checksum for `windows-link v0.101.0` changed between lock files\n\nthis could be indicative of a few possible errors:\n\n    * the lock file is corrupt\n    * a replacement source in use (e.g., a mirror) returned a different checksum\n    * the source itself may be corrupt in one way or another\n\nunable to verify that `windows-link v0.101.0` is the same as when the lockfile was generated\n";
+
+/// What pnpm prints offline where its store lacks a package.
+const PNPM_NO_TARBALL: &str = "Error: ERR_PNPM_NO_OFFLINE_TARBALL\n\n  × installing dependencies\n  ╰─▶ Failed to fetch tarball for tinyexec@1.5.1 from https://registry.npmjs.org/tinyexec/-/tinyexec-1.5.1.tgz in offline mode: snapshot not present in local store\n  help: Drop `--offline` (or `offline=true` in pnpm-workspace.yaml) or run an online install first to populate the store.\n";
+
+/// What pnpm prints offline where it keeps no word of a package.
+const PNPM_NO_META: &str = "Error: ERR_PNPM_META_FETCH_FAIL\n\n  × installing dependencies\n  ╰─▶ ERR_PNPM_NO_OFFLINE_META: Failed to resolve @oxlint/binding-darwin-arm64 in package mirror /home/x/.cache/pnpm/v12/metadata-full/https%3A+registry.npmjs.org/@oxlint/binding-darwin-arm64.jsonl\n";
+
+/// What pnpm prints where the registry refuses the connection, once it has
+/// tried again as often as it does by default.
+const PNPM_REFUSED: &str = "Error: ERR_PNPM_META_FETCH_FAIL\n\n  × installing dependencies\n  ╰─▶ ERR_PNPM_RESOLVING_NPM_RESOLVER_NETWORK_ERROR: Failed to fetch metadata from http://127.0.0.1:9/@typescript%2Ftypescript-darwin-x64: error sending request: client error (Connect): tcp connect error: Connection refused (os error 61)\n";
+
+/// What pnpm prints where the registry answers that it holds no such package.
+const PNPM_NO_PACKAGE: &str = "Error: ERR_PNPM_META_FETCH_FAIL\n\n  × installing dependencies\n  ╰─▶ ERR_PNPM_RESOLVING_NPM_RESOLVER_NETWORK_ERROR: Failed to fetch metadata from https://registry.npmjs.org/no-such-package: HTTP status client error (404 Not Found)\n";
+
+/// The licence stage's command line.
+const REUSE: &str = "uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . lint --lines";
+
+/// The line of the licence stage where uv was told to work offline.
+const REUSE_LINE: &str = "check `reuse` could not reach its far side: `uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . lint --lines` says \"Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.";
+
+/// A program that ends with `code`, having printed on standard error.
+fn stopped(code: i32, printed: &str) -> Answer {
+    Answer::Exits(code, String::new(), printed.to_owned())
+}
+
+/// The lines of `err` that say a check could not reach its far side.
+fn unreached(err: &[String]) -> Vec<&str> {
+    err.iter()
+        .map(String::as_str)
+        .filter(|line| line.starts_with("check `"))
+        .collect()
+}
+
+/// A check that could not reach its far side says so by its name, and the run exits 3.
+///
+/// Scenario: outside git, where every lint runs and finds nothing but one
+/// that cannot reach what it downloads from, a machine for each: `reuse`
+/// told to work offline with nothing kept, and with the index refusing the
+/// connection; `deny` and `shear`, which cargo gives no crate of another
+/// platform; and `site`, whose store lacks a package, whose cache lacks the
+/// word of one, and whose registry refuses the connection.
+///
+/// Expected behavior:
+/// - each run exits 3, prints nothing on standard output, and names no
+///   failed tool;
+/// - its one line for a check, whole, names the stage, the command, what the
+///   program says, and the command to run again: with the network, or for
+///   cargo's two once `cargo fetch --locked` has run;
+/// - the stage's note counts no finding and no failed tool, and ends by
+///   saying that it could not reach its far side.
+#[test]
+fn a_check_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exits_three() {
+    let again = "Run `cargo xtask verify --fast` again with the network.";
+    let fetched =
+        "Run `cargo fetch --locked` with the network, then `cargo xtask verify --fast` again.";
+    let install = "pnpm install --frozen-lockfile --prefer-offline";
+    let offline = "\"attempting to make an HTTP request, but --offline was specified\"";
+    let disabled = "\"Packages were unavailable because the network was disabled\"";
+    let cases = [
+        ("reuse", REUSE, stopped(1, UV_OFFLINE), disabled, again),
+        (
+            "reuse",
+            REUSE,
+            stopped(2, UV_REFUSED),
+            "\"Failed to fetch\" and \"client error (Connect)\"",
+            again,
+        ),
+        (
+            "deny",
+            "cargo deny --offline --format json --config deny.toml check licenses bans sources",
+            stopped(1, DENY_OFFLINE),
+            offline,
+            fetched,
+        ),
+        (
+            "shear",
+            "cargo shear --offline --format json --locked",
+            stopped(2, SHEAR_OFFLINE),
+            offline,
+            fetched,
+        ),
+        (
+            "site",
+            install,
+            stopped(1, PNPM_NO_TARBALL),
+            "\"ERR_PNPM_NO_OFFLINE_TARBALL\"",
+            again,
+        ),
+        (
+            "site",
+            install,
+            stopped(1, PNPM_NO_META),
+            "\"ERR_PNPM_NO_OFFLINE_META\"",
+            again,
+        ),
+        (
+            "site",
+            install,
+            stopped(1, PNPM_REFUSED),
+            "\"ERR_PNPM_RESOLVING_NPM_RESOLVER_NETWORK_ERROR\" and \"client error (Connect)\"",
+            again,
+        ),
+    ];
+    for (stage, command, answer, says, fix) in cases {
+        let run = run("verify --fast", &Fake::clean().answering(command, answer));
+
+        assert_eq!(run.exit, Exit::Unanswered, "{stage}: {:#?}", run.err);
+        assert_eq!(run.exit.code(), 3);
+        assert_eq!(run.out, Vec::<String>::new());
+        assert_eq!(tool_lines(&run.err), Vec::<&str>::new());
+        assert_eq!(
+            unreached(&run.err),
+            [format!(
+                "check `{stage}` could not reach its far side: `{command}` says {says}. Nothing it checks was judged. — fix: {fix}"
+            )]
+        );
+        let note = (run.err.iter())
+            .find(|line| line.starts_with(&format!("note: `{stage}` ran ")))
+            .map_or("", String::as_str);
+        assert!(
+            note.contains("with 0 finding(s) and 0 failed tool(s).")
+                && note.ends_with(" It could not reach its far side."),
+            "{note}"
+        );
+    }
+}
+
+/// A failed tool outranks a check not reached, a finding outranks both, and each is printed.
+///
+/// Scenario: outside git, `reuse` cannot reach the index; on the first
+/// machine `pnpm` is not on `PATH`, and on the second `rustfmt` would write
+/// `crates/a.rs` otherwise and `pnpm` is missing too.
+///
+/// Expected behavior:
+/// - the first run exits 2 and the second 1;
+/// - each prints the one line of `reuse`, whole, and the one failed tool,
+///   `pnpm`;
+/// - the first prints no finding, and the second one, at `crates/a.rs`.
+#[test]
+fn a_failed_tool_outranks_a_check_not_reached_and_a_finding_outranks_both() {
+    let failed = || {
+        Fake::clean()
+            .answering(REUSE, stopped(1, UV_OFFLINE))
+            .answering("pnpm", Answer::Missing)
+    };
+    let found = failed().answering("cargo fmt", exits(1, "Diff in /r/crates/a.rs:3:\n"));
+
+    let (failed, found) = (
+        run("verify --fast", &failed()),
+        run("verify --fast", &found),
+    );
+
+    assert_eq!((failed.exit.code(), found.exit.code()), (2, 1));
+    for run in [&failed, &found] {
+        assert_eq!(unreached(&run.err), [REUSE_LINE]);
+        let tools = tool_lines(&run.err);
+        assert_eq!(tools.len(), 1, "{tools:?}");
+        assert!(tools[0].starts_with("tool `pnpm` failed: "), "{tools:?}");
+    }
+    assert_eq!(failed.out, Vec::<String>::new());
+    assert_eq!(found.out.len(), 1, "{:?}", found.out);
+    assert!(
+        found.out[0].starts_with("[rustfmt] crates/a.rs:3: "),
+        "{:?}",
+        found.out
+    );
+}
+
+/// What only looks like a far side out of reach is a failed tool.
+///
+/// Scenario: outside git, a machine for each: `reuse`, whose index answers
+/// that it holds no such version; `site`, whose registry answers that it
+/// holds no such package; `shear`, to which cargo says that the lockfile
+/// holds another checksum of a crate; and `site` again, whose own build ends
+/// with code 1 and prints uv's words of a network turned off.
+///
+/// Expected behavior:
+/// - each run exits 2, and names one failed tool: `reuse`, `pnpm`,
+///   `cargo-shear` and `docusaurus`;
+/// - none says that a check could not reach its far side.
+#[test]
+fn what_only_looks_like_a_far_side_out_of_reach_is_a_failed_tool() {
+    let cases = [
+        ("reuse", REUSE, stopped(1, UV_NO_VERSION)),
+        ("pnpm", "pnpm install", stopped(1, PNPM_NO_PACKAGE)),
+        ("cargo-shear", "cargo shear", stopped(2, CHECKSUM)),
+        ("docusaurus", "pnpm run build", stopped(1, UV_OFFLINE)),
+    ];
+    for (tool, command, answer) in cases {
+        let run = run("verify --fast", &Fake::clean().answering(command, answer));
+
+        assert_eq!(run.exit, Exit::ToolFailed, "{tool}");
+        let tools = tool_lines(&run.err);
+        assert_eq!(tools.len(), 1, "{tools:?}");
+        assert!(
+            tools[0].starts_with(&format!("tool `{tool}` failed: ")),
+            "{tools:?}"
+        );
+        assert_eq!(unreached(&run.err), Vec::<&str>::new());
+    }
+}

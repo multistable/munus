@@ -3,17 +3,20 @@
 //! code that a run's [`Outcome`] earns.
 //!
 //! A finding prints as one line, `[LINT-ID] path:line: what — fix: how`. A
-//! finding outranks a tool's failure: a run with both exits `1`.
+//! finding outranks a tool's failure: a run with both exits `1`. A tool that
+//! failed outranks a check that could not reach its far side ([`Cause`]).
 //!
 //! A finding's id is a [`Code`]: a lint of the tool's own, which only an
 //! entry of [`lints`] gives, or another tool's code as its report gives it.
 
+pub mod failure;
 pub mod lints;
 
 use std::cmp::Ordering;
 use std::fmt;
 use std::path::Path;
 
+pub use failure::{Cause, ToolFailure};
 use lints::{House, Lint, Staged};
 
 /// Separates what happened from what to do, in every printed line.
@@ -145,59 +148,12 @@ impl fmt::Display for Finding {
     }
 }
 
-/// Holds a tool that could not do its work, which is never the change's fault.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct ToolFailure {
-    /// The program that failed, as a person would install it.
-    pub tool: String,
-    /// What happened, as full sentences.
-    pub message: String,
-    /// What to do, as an instruction in full sentences.
-    pub fix: String,
-}
-
-impl ToolFailure {
-    /// The words that open the line a tool's failure prints: the one home of
-    /// them, for what prints the line and for what finds it among others.
-    pub const OPENS: &str = "tool `";
-
-    /// Returns whether `line` is one that a tool's failure prints, by how it
-    /// opens.
-    #[must_use]
-    pub fn prints(line: &str) -> bool {
-        line.starts_with(Self::OPENS)
-    }
-
-    /// Returns a tool's failure, with `message` and `fix` made full sentences.
-    #[must_use]
-    pub fn new(tool: &str, message: &str, fix: &str) -> Self {
-        Self {
-            tool: tool.to_owned(),
-            message: sentence(message),
-            fix: sentence(fix),
-        }
-    }
-}
-
-impl fmt::Display for ToolFailure {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            formatter,
-            "{}{}` failed: {}{FIX}{}",
-            Self::OPENS,
-            self.tool,
-            self.message,
-            self.fix
-        )
-    }
-}
-
 /// Holds what one stage, or a whole run, found and which tools failed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Outcome {
     /// Every finding, in no order until [`Outcome::settle`] sorts them.
     pub findings: Vec<Finding>,
-    /// Every tool that failed.
+    /// Every tool that did not do its work.
     pub failures: Vec<ToolFailure>,
     /// What the run adds to its stage's note, as a sentence, where what it
     /// found has a word to say: preferred over what the stage says from the
@@ -250,13 +206,17 @@ impl Outcome {
         self.failures.dedup();
     }
 
-    /// Returns the exit that this outcome earns.
+    /// Returns the exit that this outcome earns: a finding's first, then a
+    /// failed tool's, then that of a far side out of reach.
     #[must_use]
     pub fn exit(&self) -> Exit {
+        let caused = |cause| self.failures.iter().any(|failure| failure.cause == cause);
         if !self.findings.is_empty() {
             Exit::Findings
-        } else if !self.failures.is_empty() {
+        } else if caused(Cause::Failed) {
             Exit::ToolFailed
+        } else if caused(Cause::Unreached) {
+            Exit::Unanswered
         } else {
             Exit::Clean
         }
@@ -272,8 +232,8 @@ pub enum Exit {
     Findings,
     /// No finding, and a tool could not run: exit `2`.
     ToolFailed,
-    /// No finding, and the semantic tier's far side did not answer: exit
-    /// `3`, the semantic tier's alone.
+    /// No finding and no failed tool, and a far side was out of reach, a
+    /// check's of `verify` or the semantic tier's: exit `3`.
     Unanswered,
 }
 
@@ -464,6 +424,28 @@ mod tests {
 
         assert_eq!(outcome.exit(), Exit::Findings);
         assert_eq!((outcome.findings.len(), outcome.failures.len()), (1, 1));
+    }
+
+    /// A check that could not reach its far side exits 3 alone, 2 beside a failed tool, and 1 beside a finding.
+    ///
+    /// Scenario: an outcome that holds one check, `reuse`, whose far side was
+    /// out of reach, which then takes in a failed tool, then a finding.
+    ///
+    /// Expected behavior:
+    /// - alone, its exit is that of a far side that did not answer, whose code
+    ///   is 3;
+    /// - with the failed tool, it is that of a failed tool;
+    /// - with the finding too, it is that of findings.
+    #[test]
+    fn an_unreached_check_exits_three_alone_and_ranks_under_a_failed_tool_and_a_finding() {
+        let mut outcome = Outcome::failed(ToolFailure::unreached("reuse", "m", "f"));
+
+        assert_eq!(outcome.exit(), Exit::Unanswered);
+        assert_eq!(Exit::Unanswered.code(), 3);
+        outcome.absorb(Outcome::failed(failure()));
+        assert_eq!(outcome.exit(), Exit::ToolFailed);
+        outcome.absorb(Outcome::found(vec![finding("a.rs")]));
+        assert_eq!(outcome.exit(), Exit::Findings);
     }
 
     /// Settling an outcome sorts its findings by path and drops a repeated one.

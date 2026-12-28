@@ -285,7 +285,7 @@ fn a_break_perch_lists_of_another_rule_is_not_counted_for_the_case_s_rule() {
 /// - `cargo xtask semantic --base abc` exits 1, the finding's exit, not 3;
 /// - it prints the `[semantic]` finding of the missing hold on standard
 ///   output;
-/// - its standard error holds the one tool line that says perch's far side
+/// - its standard error holds the one line that says perch's far side
 ///   did not answer, with perch's last words.
 #[test]
 fn a_finding_outranks_a_far_side_that_did_not_answer() {
@@ -312,7 +312,45 @@ fn a_finding_outranks_a_far_side_that_did_not_answer() {
     assert_eq!(
         run.err,
         [
-            "tool `perch` failed: Perch's far side did not answer, or perch could not run (exit 1): perch: no answer. — fix: Read the job's log for perch's own words, and run the workflow again; nothing it did not answer was judged."
+            "check `perch` could not reach its far side: Perch's far side did not answer, or perch could not run (exit 1): perch: no answer. — fix: Read the job's log for perch's own words, and run the workflow again; nothing it did not answer was judged."
         ]
+    );
+}
+
+/// A failed tool outranks a far side that did not answer in one run.
+///
+/// Scenario: a machine with the key and the rule `why` with a breach and a
+/// hold; perch answers the breach with a text that holds none of the fields
+/// read, and ends with exit 1 at the hold.
+///
+/// Expected behavior:
+/// - `cargo xtask semantic` exits 2, the failed tool's exit, not 3;
+/// - its standard error holds, in order, the line of the failed tool and
+///   the one that says perch's far side did not answer, each by how it opens.
+#[test]
+fn a_failed_tool_outranks_a_far_side_that_did_not_answer() {
+    let machine = holding(&tree())
+        .keyed()
+        .answering("tools/a.rs::bad", (0, "no fields", ""))
+        .answering("tools/a.rs::good", (1, "", "perch: no answer"));
+
+    let run = run("semantic", &machine);
+
+    assert_eq!(run.exit, Exit::ToolFailed);
+    assert_eq!(run.exit.code(), 2);
+    assert_eq!(run.err.len(), 2, "{:?}", run.err);
+    assert!(
+        run.err[1].starts_with(
+            "check `perch` could not reach its far side: Perch's far side did not answer, or perch could not run (exit 1): perch: no answer."
+        ),
+        "{:?}",
+        run.err
+    );
+    assert!(
+        run.err[0].starts_with(
+            "tool `perch` failed: Perch's answer holds no `checked` and `broken`, so it is read as no answer and never as clean."
+        ),
+        "{:?}",
+        run.err
     );
 }
