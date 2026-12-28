@@ -159,7 +159,7 @@ Evidence is made by one entry and never changes. Its kind follows from the act t
 
 ### 1.3 Signals
 
-A **signal** is something a runtime tells the plane that moves a time, a count or a cursor and changes no fact: a heartbeat, progress, a cursor, a pull, a wait. The plane keeps the last value of each, and for a pull more: for each task, the turns in which its custodian fetched it, under whichever custody held it then, with the revision each saw, until the task ends or is redriven. **[awaits the model]** A **wait** names a message, a task or a set, and asks to be served its ending. **[awaits the model]** A wait on a task may ask to be served sooner: once the task has a question open, whoever asked it; or once it changes past what its waiter has seen, as a message joins it or its position moves. **[awaits the model]** A wait on a message may ask to be served once each task it opened has ended or has a question open. **[awaits the model]** It names each task it lists by its id. **[awaits the model]** A wait may also name the seat its waiter attends, and asks to be served once a task waits there for a holder. A signal takes no revision and is not in the hash chain. It lands no take, and it takes nothing on (§4.4). When a signal makes a condition true, the reaction that follows is an entry like any other.
+A **signal** is something a runtime tells the plane that moves a time, a count or a cursor and changes no fact: a heartbeat, progress, a cursor, a pull, a wait. The plane keeps the last value of each, and for a pull more: for each task, the turns in which its custodian fetched it, under whichever custody held it then, with the revision each saw, and it keeps them after the task ends or is redriven (a redrive starts only the count of showings again, §4.5). **[awaits the model]** A **wait** names a message, a task or a set, and asks to be served its ending. **[awaits the model]** A wait on a task may ask to be served sooner: once the task has a question open, whoever asked it; or once it changes past what its waiter has seen, as a message joins it or its position moves. **[awaits the model]** A wait on a message may ask to be served once each task it opened has ended or has a question open. **[awaits the model]** It names each task it lists by its id. **[awaits the model]** A wait may also name the seat its waiter attends, and asks to be served once a task waits there for a holder. A signal takes no revision and is not in the hash chain. It lands no take, and it takes nothing on (§4.4). When a signal makes a condition true, the reaction that follows is an entry like any other.
 
 ### 1.4 Measures
 
@@ -334,7 +334,7 @@ A task is completed by one of three acts of its custodian: an `answer`; a `repor
 
 A task's **position** is a view: `gated` (read of a task that waits at a cap of its address, §6.7; a send that waits at its gate, §5, has no task yet, and its author reads the same word of the act); `waiting` (the plane has it, whether or not the seat had taken it on before); `taken` (a holder has it in hand, and nothing is owed yet); `working` (a holder has it, and the seat has taken it on); `closed`. Two more are read off other facts: `input-required`, while a question is open; and `set aside`, after the plane has taken the task back at one of two lines. Either is then the task's position, in place of `waiting`, `taken` or `working`. The first counts **showings** in a row: those since the last showing whose turn finished for the task, each counted once its turn has ended unfinished, and never while it is open. It is read at each pull and at each push showing. A showing is a turn that fetched the task by a pull (§4.6), or, where the content left with a push, a push answered `taken` that was never fetched (§4.4) or a push that got no answer (§8.4, rule 2). A push showing has no turn: it counts as one whose turn ended unfinished, when it is charged, and a later showing whose turn finished clears it as it clears any. A turn finished for the task when the registration that pulled it, at that incarnation, ended it by `attend` (§4.6), or made an act on the task while the turn was open: `answer`, `refuse`, `release`, a report, or a message about it. An act of anyone else, or of a later incarnation, finishes no turn; one act finishes every turn of that registration then open that fetched the task. So a turn that works a task the seat has taken on, and is ended by `attend`, has finished, though it wrote nothing about the task. Its line is 3, by default, and the task is not shown a fourth time: the count is read at each pull that names the task, and at each push that would show it, and never by the courier in between, and where it has met the line the task is set aside in place of being shown, the pull's other tasks shown as they would be. *Since* the last showing whose turn finished is by the revision of the pull that made each showing: a turn that pulled later and ended unfinished counts, though a turn that pulled earlier finished after it. The second counts the task's `release`s, by which a runtime gives a task back as no fault of the task. Its line is 12, by default: the twelfth release sets the task aside, in the step that records it. A release costs nothing against the first line. A turn that finished counts towards neither, so a task that is worked in many turns is never set aside for that. The deadline stands over both. A task that is set aside stays with the plane and is not handed again by itself: its sender and the scope's owner are told, a party with the power may offer it again by `assign`, naming no taker, which is a **redrive**, and otherwise it expires at its deadline. A redrive starts both of the task's counts again, and the ledger keeps how often the task was redriven, so a rule may set a line on that.
 
-**[awaits the model]** Each custody keeps the first time the task was **handed**, **taken** and **shown**: its milestones. **[awaits the model]** What a runtime cannot evidence reads `unknown`.
+Each custody keeps the seat that held it and the first time the task was **handed**, **taken** and **shown** under it: its milestones. **Handed** is the hand its take answered, at the time the plane recorded it; a take by act has none. **Taken** is its take. **Shown** is the first pull under it that fetched the task. A pull is under the custody that held the task at the revision the pull saw: only its custodian can pull it (§4.6). The time of **shown** is the later of two that the plane keeps: when the pull's turn opened, and when the latest entry that pull had seen was made. **[awaits the model]** What a runtime cannot evidence reads `unknown`.
 
 ### 4.6 Heads and cursors
 
@@ -362,7 +362,7 @@ Each seat has a **head**: a counter that advances in the step that records anyth
 | `unanswered` | the task's address | a question's time to reply running out |
 | `unreached` | the registration's seat | the start of `unreached` |
 
-A runtime **pulls** what it will show as a turn opens: it names the turn, and the tasks it fetches among those it holds in custody at the seat. A pull is made as an agent's seat its author attends, and names the seat its tasks are at. A task it names that is not held at that seat, as a seat that the registration of the seat it is made as covers, is not held, and the pull is refused whole. A pull that names no task, an empty list included, is refused. It fetches the tasks in the order of the seat's head, each once, whatever the order it names them in; a task served to the head more than once takes its first place there. A pull is a signal: it lands no take and takes nothing on, and its place in the order is the revision it saw. For each task it names, the plane keeps one showing for each turn, and only where the runtime holds the task in custody, for the line of showings (§4.5). A turn may pull again while it is open: a task it fetched before is not shown again for the line, and what it fetches anew is added to what the turn fetched. A task that is held and not fetched is not shown. A turn's name belongs to the registration that pulls it, at its incarnation (§3.3), as an id belongs to its author (§9, clause 3): the registration of the agent's seat the pull is made as, and the turn is open at that seat and at every seat that registration covers. A turn whose registration ends or starts again has ended unfinished: only that registration may end the turn by `attend`, or name it on a send (§10), and a pull that names a turn that has ended is refused. A turn that its runtime has not ended by `attend` within a stated time, one hour by default, counted from its first pull, ends unfinished, and its name is then refused. A runtime must end each turn by `attend`, naming the turn (§7). A turn that its runtime did not end by `attend`, and in which it made no act on a task, did not finish: for that task it is a showing whose turn ended unfinished (§4.5). Fetched and shown differ. A showing, which the line counts, is a fetch by a pull; the milestone `shown`, and what a sender is told, stay with the cursor, which is reported after the showing.
+A runtime **pulls** what it will show as a turn opens: it names the turn, and the tasks it fetches among those it holds in custody at the seat. A pull is made as an agent's seat its author attends, and names the seat its tasks are at. A task it names that is not held at that seat, as a seat that the registration of the seat it is made as covers, is not held, and the pull is refused whole. A pull that names no task, an empty list included, is refused. It fetches the tasks in the order of the seat's head, each once, whatever the order it names them in; a task served to the head more than once takes its first place there. A pull is a signal: it lands no take and takes nothing on, and its place in the order is the revision it saw. For each task it names, the plane keeps one showing for each turn, and only where the runtime holds the task in custody, for the line of showings (§4.5). A turn may pull again while it is open: a task it fetched before is not shown again for the line, and what it fetches anew is added to what the turn fetched. Where another custody holds the task by then, the plane keeps that pull too; a read of the turn names each task once. A task that is held and not fetched is not shown. A turn's name belongs to the registration that pulls it, at its incarnation (§3.3), as an id belongs to its author (§9, clause 3): the registration of the agent's seat the pull is made as, and the turn is open at that seat and at every seat that registration covers. A turn whose registration ends or starts again has ended unfinished: only that registration may end the turn by `attend`, or name it on a send (§10), and a pull that names a turn that has ended is refused. A turn that its runtime has not ended by `attend` within a stated time, one hour by default, counted from its first pull, ends unfinished, and its name is then refused. A runtime must end each turn by `attend`, naming the turn (§7). A turn that its runtime did not end by `attend`, and in which it made no act on a task, did not finish: for that task it is a showing whose turn ended unfinished (§4.5). Fetched and seen differ. A showing, which the line counts, is a fetch by a pull, and the first under a custody is its milestone `shown` (§4.5). That the agent saw it is what the cursor says, which is reported after the showing, and by which `attend` completes a task (§7).
 
 ### 4.7 To more than one
 
@@ -867,6 +867,7 @@ Each word has one meaning in this text. Words that a section defines where it fi
 | `{task}` | `hands` | a map from each principal at whose door it was handed to how many times | {} |
 | `{task}` | `turn` | the turn it was sent under, by its name, or none where it was sent under none; a send's own `turn: none` is in its entry's `declared` | u |
 | `{task}` | `offer` | an earlier deadline its sender offered by `amend` and nobody has taken yet, or none | none |
+| `{task}` | `custodies` | a list, oldest first, of each custody it has had: its `seat` and `taken_at`; `handed_at` and `shown_at`, each a time or none; `ended`, none while it lasts, else `released`, `transferred`, `returned`, `taken_back` (at the 24-hour line, or set aside) or `ended`, with the task; and `ended_at`, a time or none | [] |
 | `{set}` | `open` | true until it closes | true |
 | `{set}` | `ending` | none while open; else `completed`, `refused`, `expired` or `canceled` | none |
 | `{set}` | `detail` | none while open or where it was canceled; else its word of §4.5's closed set: `line met` where its line was met, or its default (`stop`, `proceed` or `escalate`) | none |
@@ -939,30 +940,30 @@ No form this server reads offers a seat, so a role that a principal's `register`
 
 | Served | As | Vectors that hold it | Of them, pass against the kernel | Of them, pass through the machine |
 |---|---|---|---|---|
-| `rule` | act | 3039 | 1592 | 292 |
-| `take` | act | 3047 | 1600 | 298 |
-| `send` | act | 2578 | 1403 | 236 |
+| `rule` | act | 3069 | 1616 | 300 |
+| `take` | act | 3077 | 1624 | 306 |
+| `send` | act | 2608 | 1427 | 244 |
 | `apply` | act | 85 | 55 | 18 |
-| `answer` | act | 406 | 333 | 15 |
-| `attend` | act | 233 | 60 | 0 |
-| `cancel` | act | 238 | 207 | 19 |
-| `release` | act | 472 | 354 | 21 |
+| `answer` | act | 407 | 334 | 16 |
+| `attend` | act | 234 | 61 | 0 |
+| `cancel` | act | 239 | 208 | 20 |
+| `release` | act | 485 | 366 | 24 |
 | `report` | act | 327 | 277 | 16 |
-| `refuse` | act | 77 | 62 | 11 |
-| `assign` | act | 50 | 28 | 1 |
-| `pull` | signal | 669 | 421 | 0 |
-| `cursor` | signal | 370 | 195 | 0 |
-| `door` | a registration's door | 215 | 149 | 89 |
+| `refuse` | act | 79 | 64 | 13 |
+| `assign` | act | 52 | 30 | 1 |
+| `pull` | signal | 688 | 437 | 0 |
+| `cursor` | signal | 371 | 196 | 0 |
+| `door` | a registration's door | 225 | 159 | 92 |
 | `card` | a registration's card | 131 | 88 | 44 |
-| `task` | read | 1984 | 1240 | 217 |
-| `message` | read | 1987 | 1240 | 217 |
-| `seat` | read | 3046 | 1599 | 297 |
-| `head` | read | 2379 | 1280 | 217 |
-| `hold` | read | 3046 | 1599 | 297 |
+| `task` | read | 2014 | 1264 | 225 |
+| `message` | read | 2017 | 1264 | 225 |
+| `seat` | read | 3076 | 1623 | 305 |
+| `head` | read | 2409 | 1304 | 225 |
+| `hold` | read | 3076 | 1623 | 305 |
 | `card` | read | 0 | 0 | 0 |
 | `gated` | read | 756 | 80 | 6 |
-| `door` | read | 208 | 142 | 89 |
-| every vector | | 3047 | 1600 | 298 |
+| `door` | read | 218 | 152 | 92 |
+| every vector | | 3077 | 1624 | 306 |
 
 A wait (§1.3) is served too; the kit has no step for one, so no vector holds it.
 
@@ -1021,7 +1022,7 @@ This server does not serve `vacant`: no form it reads states `places`, and only 
 | sealed answers and `reveal` | §4.7, §6.4, §10 | project | 3 |
 | an ask's kind of answer that counts and its stopping kind | §4.7 | saying and owing | 3 |
 | `proceed` on silence by the members' cursors | §4.7 | saying and owing | 1 |
-| milestones | §4.5 | saying and owing | 2 |
+| milestones | §4.5 | saying and owing | 1 |
 | a fixed window's bounds, the kinds of measure taken over a window, and a ratio over no entries | §1.4 | the ledger | 3 |
 | a revoked principal restored | §10 | the acts | 1 |
 | the rule machinery: norms, layers, validity and narrowing as laws, epochs and notice periods, the change table, conditions, consequences, rollout states, enactments, measures across scopes | §1.4, §3.2, §3.3, §6.1, §6.2, §6.5, §9 | rules; conditions | 17 |
