@@ -219,11 +219,15 @@ test("a move of a server about to end says how it ended", async (t) => {
  *
  * Scenario: a program that says it is ready and runs on, first at an address where nothing listens,
  * its end waited for a tenth of a second; then at one where the test takes the call's connection and
- * holds it, saying nothing, its answer waited for as long, and its end for thirty seconds.
+ * holds it, saying nothing, its answer waited for as long, and its end for thirty seconds: it is
+ * read, then moved.
  *
  * Expected behavior:
  * - `now` rejects with `Unreachable` for each, its words asserted: refused, then timed out, that
- *   within three seconds, as a server that let a move time out is not waited for to end.
+ *   within three seconds, as a server that let a move time out is not waited for to end;
+ * - `moved` rejects as `now` does, within those three seconds;
+ * - the test took one connection for each of the two calls: a move that is not answered is not
+ *   followed by a read.
  */
 test("a clock whose server gives no answer is unreachable", async (t) => {
   folderOf(t);
@@ -234,10 +238,15 @@ test("a clock whose server gives no answer is unreachable", async (t) => {
   });
   const refusing = await thrown(nowhere.now());
   await nowhere.stop();
-  const silent = await serve({ program: await taken(t), held: true });
+  let calls = 0;
+  const program = await taken(t, () => {
+    calls += 1;
+  });
+  const silent = await serve({ program, held: true });
   shortened(t, { ends: 30_000, moves: 100 });
   const began = performance.now();
   const late = await thrown(silent.now());
+  const unmoved = await said(silent.moved(2_000_000_000));
   const took = performance.now() - began;
   await silent.stop();
 
@@ -245,7 +254,9 @@ test("a clock whose server gives no answer is unreachable", async (t) => {
   assert.ok(unreachable(refusing) && unreachable(late));
   assert.match(refusing.message, new RegExp(`^${why} connect ECONNREFUSED`, "u"));
   assert.equal(late.message, `${why} timed out`);
+  assert.equal(unmoved, `Unreachable: ${why} timed out`);
   assert.ok(took < 3000, String(took));
+  assert.equal(calls, 2);
 });
 
 /**

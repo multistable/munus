@@ -895,12 +895,14 @@ def test_a_clock_whose_server_gives_no_answer_is_unreachable(
     Scenario: a program that says it is ready and runs on, first at an address where nothing
     listens, then at one where the test takes the call's connection and holds it, saying nothing,
     until all is asserted. The first waits a fifth of a second for the program's end; the second,
-    half a second for its answer, where an end would be waited for thirty.
+    half a second for its answer, where an end would be waited for thirty: it is read, then moved.
 
     Expected behavior:
     - `now` raises `Unreachable`, a `MunusError`, for each: refused, then timed out, that within ten
       seconds, as a server that let a move time out is not waited for to end;
-    - the connection held is the call's own.
+    - `moved` raises as `now` does, within those ten seconds;
+    - the connections held are one for each of the two calls: a move that is not answered is not
+      followed by a read.
     """
     monkeypatch.setattr("munus_client.serve.MOVES", 0.5)
     monkeypatch.setattr("munus_client.serve.ENDS", 0.2)
@@ -916,13 +918,17 @@ def test_a_clock_whose_server_gives_no_answer_is_unreachable(
             began = time.monotonic()
             with pytest.raises(Unreachable) as unanswered:
                 served.now()
+            with pytest.raises(Unreachable) as unmoved:
+                served.moved(2_000_000_000)
             took = time.monotonic() - began
 
     no_answer = "the server gave no whole answer to a call of its clock: "
     assert str(refused.value).startswith(no_answer) and "refused" in str(refused.value), told(refused.value)
     assert str(unanswered.value) == f"{no_answer}timed out", told(unanswered.value)
+    assert str(unmoved.value) == f"{no_answer}timed out", told(unmoved.value)
     assert took < 10
-    assert [call.recv(65536).split(b"\r\n")[0] for call in held] == [b"POST /v1/clock HTTP/1.1"], told(unanswered.value)
+    asked = [call.recv(65536).split(b"\r\n")[0] for call in held]
+    assert asked == [b"POST /v1/clock HTTP/1.1"] * 2, told(unmoved.value)
     for call in held:
         call.close()
 
