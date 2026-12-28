@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees: of a task (`seen/task.rs`), a message (`signalled.rs`) and the selection it is to (`signalled/selection.rs`), a seat (`seen/seat.rs`), a seat's head, a hold it holds, an address's card (`seen/card.rs`), a gated act of its own, with the plan it may be (`seen/gated.rs`), or its registration's door (`seen/door.rs`); or nothing there.
+//! What a reader sees: of a task (`seen/task.rs`) and each custody it has had (`seen/custody.rs`), a message (`signalled.rs`) and the selection it is to (`signalled/selection.rs`), a seat (`seen/seat.rs`), a seat's head, a hold it holds, an address's card (`seen/card.rs`), a gated act of its own, with the plan it may be (`seen/gated.rs`), or its registration's door (`seen/door.rs`); or nothing there.
 
 mod card;
+mod custody;
 mod door;
 mod gated;
 mod seat;
 mod task;
 
 pub use card::CardSeen;
+pub use custody::{CustodyEnd, CustodySeen};
 pub use door::{DoorSeen, DoorState};
 pub use gated::{GatedSeen, GatedState, Plan, PlanSeen};
 pub use seat::{SeatSeen, SentSeen};

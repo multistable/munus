@@ -309,13 +309,20 @@
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
           "description": "When its seat took it on, in seconds of the ledger's time, where it has and the task is open (§4.2, §4.4)."
+        },
+        "custodies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CustodySeen"
+          },
+          "description": "Each custody the task has had, oldest first: the seat that held it and when it was taken; when it was handed, where a door's reply took it; when it was first shown, where a pull under it fetched the task; and how and when it ended, where it has."
         }
       },
       "required": [
         "position",
         "unattended"
       ],
-      "description": "What a reader sees of a task: its id where a wait on a message lists it, its position, how it ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5; §13, the read `{task}`)."
+      "description": "What a reader sees of a task: its id where a wait on a message lists it, its position, how it ended, whether it is unattended, its two seats, its times, each custody it has had, and its messages by their ids (§4.5; §13, the read `{task}`). A task ended `refused` whose last custody ended `ended` was refused by that custody's holder. Otherwise no holder refused it: it was refused at its doors (§8.4, rule 2)."
     },
     "OpenPosition": {
       "description": "A member, or the text of a member that this version does not know.",
@@ -477,6 +484,91 @@
         }
       ],
       "description": "The detail of how a task or a set ended: one word of §4.5's closed set (§13, the read `{task}` `detail`)."
+    },
+    "CustodySeen": {
+      "type": "object",
+      "properties": {
+        "seat": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The seat that held it."
+        },
+        "handed_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When the plane recorded the hand its take answered, in seconds of the ledger's time, where a door's reply took it."
+        },
+        "taken_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it was taken, in seconds of the ledger's time."
+        },
+        "shown_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it was first shown, in seconds of the ledger's time, where a pull under it fetched the task: the later of when that pull's turn opened and when the latest entry the pull had seen was made. It may be later than `ended_at`, where the end was recorded after the pull and fell due before it."
+        },
+        "ended": {
+          "$ref": "#/$defs/OpenCustodyEnd",
+          "description": "How it ended, where it has ended."
+        },
+        "ended_at": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "When it ended, in seconds of the ledger's time, where it has ended."
+        }
+      },
+      "required": [
+        "seat",
+        "taken_at"
+      ],
+      "description": "What a reader sees of one custody a task has had: the seat that held it, when it was handed, taken and shown under it, and how and when it ended (§4.5; §13, the read `{task}`)."
+    },
+    "OpenCustodyEnd": {
+      "description": "A member, or the text of a member that this version does not know.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/CustodyEnd"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      ]
+    },
+    "CustodyEnd": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "released",
+          "description": "Its custodian's `release` gave the task back."
+        },
+        {
+          "type": "string",
+          "const": "transferred",
+          "description": "A successor took it by `transfer`."
+        },
+        {
+          "type": "string",
+          "const": "returned",
+          "description": "The hold it was taken under ended, or a `revoke` returned it."
+        },
+        {
+          "type": "string",
+          "const": "taken_back",
+          "description": "The plane took it back."
+        },
+        {
+          "type": "string",
+          "const": "ended",
+          "description": "The task ended."
+        }
+      ],
+      "description": "How a custody ended (§4.4, §4.5; §13, the read `{task}`)."
     },
     "MessageSeen": {
       "type": "object",

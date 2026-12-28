@@ -20,8 +20,10 @@ export interface Health {
 
 /**
  * What a reader sees of a task: its id where a wait on a message lists it, its position, how it
- * ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5;
- * §13, the read `{task}`).
+ * ended, whether it is unattended, its two seats, its times, each custody it has had, and its
+ * messages by their ids (§4.5; §13, the read `{task}`). A task ended `refused` whose last custody
+ * ended `ended` was refused by that custody's holder. Otherwise no holder refused it: it was
+ * refused at its doors (§8.4, rule 2).
  */
 export interface TaskSeen {
   id?: string;
@@ -39,6 +41,7 @@ export interface TaskSeen {
   deadline?: string;
   reply_by?: string;
   taken_on_at?: string;
+  custodies?: CustodySeen[];
 }
 
 /**
@@ -71,6 +74,29 @@ export type OpenDetail = Detail | (string & {});
  * `detail`).
  */
 export type Detail = "answer" | "report" | "attention" | "declined" | "failed" | "gone" | "at_the_close" | "line_met" | "stop" | "proceed" | "escalate";
+
+/**
+ * What a reader sees of one custody a task has had: the seat that held it, when it was handed,
+ * taken and shown under it, and how and when it ended (§4.5; §13, the read `{task}`).
+ */
+export interface CustodySeen {
+  seat: string;
+  handed_at?: string;
+  taken_at: string;
+  shown_at?: string;
+  ended?: OpenCustodyEnd;
+  ended_at?: string;
+}
+
+/**
+ * A member, or the text of a member that this version does not know.
+ */
+export type OpenCustodyEnd = CustodyEnd | (string & {});
+
+/**
+ * How a custody ended (§4.4, §4.5; §13, the read `{task}`).
+ */
+export type CustodyEnd = "released" | "transferred" | "returned" | "taken_back" | "ended";
 
 /**
  * Each live registration's door of a space that reads `unreached`, by the registration's id, at

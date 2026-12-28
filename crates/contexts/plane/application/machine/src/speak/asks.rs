@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 
-use store::{Anchor, Beside, Ledger};
+use store::{Anchor, Beside, Followers, Ledger};
 use wire::{Act, CardSeen, Natural, NothingSeen, Position, Read, Seen, Signal, Text, Until};
 
 use super::{Acted, Awaited, Health, Heard, Metrics, Naming, TaskWithMessages, TasksSent};
@@ -152,7 +152,7 @@ pub trait Speak: Send + Sync {
 
 impl<S, A> Speak for Machine<S, A>
 where
-    S: Ledger + Beside + Send + Sync,
+    S: Ledger + Beside + Followers + Send + Sync,
     A: Anchor + Send + Sync,
 {
     fn serves_named(&self, space: &Text) -> bool {

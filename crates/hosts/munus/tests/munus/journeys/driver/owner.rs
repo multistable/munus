@@ -148,7 +148,7 @@ fn owned(driver: &mut impl AsOwner) -> Owned {
 ///
 /// Expected behavior:
 /// - in each tier alike, the owner reads the task `set_aside`, unattended, as its sender would,
-///   with the id of its message;
+///   with the id of its message and `bo`'s twelve custodies of it, each `released`;
 /// - its wait on it is answered `not_ended`, seeing it `set_aside`: set aside is no ending;
 /// - its wait on the message is answered `nothing`: as no seat it sees no message;
 /// - once the deadline has passed, its wait on the task is answered `ended`, seeing it closed,
@@ -165,12 +165,16 @@ fn the_owner_reads_a_task_set_aside_and_its_wait_ends_at_the_task_s_ending() {
         // The two tiers' clocks start apart, and each moves only as the driver moves it.
         let opened = read["task"]["opened_at"].as_str().unwrap();
         let due_at = (opened.parse::<u64>().unwrap() + WITHIN).to_string();
+        let released = json!({"seat": "agent/bo", "taken_at": opened, "ended": "released",
+            "ended_at": opened});
+        let custodies = vec![released; 12];
         let set_aside = json!({"task": {"position": "set_aside", "unattended": true,
             "message": "message-1", "from": "agent/ana", "to": "agent/bo", "opened_at": opened,
-            "deadline": due_at}});
+            "deadline": due_at, "custodies": custodies}});
         let expired = json!({"task": {"position": "closed", "ending": "expired",
             "unattended": false, "message": "message-1", "from": "agent/ana", "to": "agent/bo",
-            "opened_at": opened, "ended_at": due_at, "deadline": due_at}});
+            "opened_at": opened, "ended_at": due_at, "deadline": due_at,
+            "custodies": custodies}});
         let due = [
             Answer::Done(set_aside.clone()),
             Answer::Done(json!({"waited": "not_ended", "seen": [set_aside]})),

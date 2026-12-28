@@ -156,6 +156,16 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
+    /// Returns every turn that ever fetched the task `id`, whichever custody it was in, for a read of
+    /// the task to say when each was first shown (§4.5, §13; `speak/reads/custodies.rs`).
+    pub(crate) async fn ever_fetched(
+        &self,
+        asking: &mut Asking<'_>,
+        id: &Id,
+    ) -> Result<Vec<Turn>, Halt> {
+        self.turns(asking, TurnBy::Fetched(id.clone())).await
+    }
+
     /// The turns a read by `by` finds, its head pinned, each read back from its bytes.
     async fn turns(&self, asking: &mut Asking<'_>, by: TurnBy) -> Result<Vec<Turn>, Halt> {
         self.kept(asking, by).await?.iter().map(read).collect()

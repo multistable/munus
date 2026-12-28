@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees of a task: its id where a wait on a message lists it, where it stands, how it ended, who it is between, its times, and the messages that opened it, joined it and ended it.
+//! What a reader sees of a task: its id where a wait on a message lists it, where it stands, how it ended, who it is between, its times, each custody it has had, and the messages that opened it, joined it and ended it.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Detail, Ending, Natural, Open, Position, Text, expect};
+use crate::{CustodySeen, Detail, Ending, Natural, Open, Position, Text, expect};
 
-/// What a reader sees of a task: its id where a wait on a message lists it, its position, how it ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5; §13, the read `{task}`).
+/// What a reader sees of a task: its id where a wait on a message lists it, its position, how it ended, whether it is unattended, its two seats, its times, each custody it has had, and its messages by their ids (§4.5; §13, the read `{task}`). A task ended `refused` whose last custody ended `ended` was refused by that custody's holder. Otherwise no holder refused it: it was refused at its doors (§8.4, rule 2).
 ///
 /// Every field is read at the grade of the envelope, so each reader that sees
 /// the task sees them all, and one that does not sees [`Seen::Nothing`](crate::Seen::Nothing).
@@ -90,6 +90,9 @@ pub struct TaskSeen {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
     pub taken_on_at: Option<Natural>,
+    /// Each custody the task has had, oldest first: the seat that held it and when it was taken; when it was handed, where a door's reply took it; when it was first shown, where a pull under it fetched the task; and how and when it ended, where it has.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custodies: Vec<CustodySeen>,
 }
 
 /// How a task seen's fields are read.
@@ -140,6 +143,9 @@ struct TaskSeenFields {
     /// When its seat took it on, where it has.
     #[serde(default, deserialize_with = "expect::present")]
     taken_on_at: Option<Natural>,
+    /// Each custody it has had, from a list; none where it is not given.
+    #[serde(default, deserialize_with = "expect::list")]
+    custodies: Vec<CustodySeen>,
 }
 
 expect::own_object!(TaskSeen, fields TaskSeenFields, "a task seen, which is a JSON object");
@@ -176,6 +182,7 @@ impl TaskSeen {
             deadline: None,
             reply_by: None,
             taken_on_at: None,
+            custodies: Vec::new(),
         }
     }
 }

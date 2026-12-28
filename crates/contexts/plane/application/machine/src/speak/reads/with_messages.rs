@@ -26,7 +26,7 @@ use kernel::saying::{ending, task};
 use kernel::shape::ledger::Id;
 use kernel::shape::parties::Principal;
 use kernel::shape::task::Task;
-use store::{Anchor, Beside, Ledger};
+use store::{Anchor, Beside, Followers, Ledger};
 use wire::{MessageSeen, Natural, Position, Seen, TaskSeen, Text};
 
 use super::task::position_seen;
@@ -70,7 +70,7 @@ pub(crate) enum Pick {
     After(usize),
 }
 
-impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// Reads the task that `read` names as the wire carries it, made by the principal named
     /// `principal` as a seat, with the message that opened it, its answer, and the newest `newest`
     /// of the messages that joined it, each as [`Machine::viewed`] reads a message; the task at
@@ -286,6 +286,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Some(self.answer_in(asking, found, among).await?)
         };
         seen.answer = answer.as_ref().map(|id| text(&id.0)).transpose()?;
+        seen.custodies = self.custodies_in(asking, found).await?;
         let reads = (picked(found, answer.as_ref(), pick).into_iter())
             .map(|id| Read {
                 of: Named::Message(id),
