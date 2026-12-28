@@ -401,20 +401,36 @@ def test_a_pushs_showing_is_dropped_when_the_next_hand_also_runs_out():
     assert D.counts(w, t)["showings"] == 0
 
 
-# ---- `gone` at a key: the plane hands nothing more there at that door (§8.4, rule 2) ----
-def test_gone_at_a_key_hands_nothing_more_there_at_that_door():
-    w = World()
-    w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
-    w = S.rule(w, "owner", "role", "workflow", scope="key", eligible="any", match="prefix")
-    w, _ = H.take(w, "ana", "agent", "ana")
-    w, b = H.take(w, "route", "workflow", "run")
-    w = D.open_door(w, "route", b)
-    w, t1 = T.send(w, "ana", ANA, ("workflow", "run/d1"), "to a closed run")
-    w = D.reply(D.react(w), b, t1, "gone")
-    w, t2 = T.send(w, "ana", ANA, ("workflow", "run/d1"), "again to it", deadline=500)
-    for _ in range(10):
-        w = D.react(H.tick(w, 31))
-    assert w.tasks[t2]["hands"] == {} and w.tasks[t2]["open"]
+# ---- `gone` answers its own hand alone: each later task at the key is handed as any other (§8.4, rule 2) ----
+def test_gone_at_a_key_answers_its_own_hand_alone():
+    """A door that said `gone` for one task is handed every other task at that key, and replies to each in its turn.
+
+    Scenario: a door covers every run, and has taken ana's first task to `run/d1`; it is rung her second there, a third
+    waits behind it, and the runtime gives the first back; the door says `gone` for the second. The courier then passes
+    after each reply: the door refuses the first, takes the third, and takes a fourth sent there after.
+
+    Expected behavior:
+    - the second ends `refused`, as `gone`;
+    - the door is rung the first again, then the third and the fourth, each as attempt 1;
+    - the first ends as `declined`, and the third and the fourth are in the runtime's hands.
+    """
+    d1 = ("workflow", "run/d1")
+    w, b = fleet_door()
+    w, first = T.send(w, "ana", ANA, d1, "given back")
+    w = D.reply(D.react(w), b, first, "taken")
+    w, second = T.send(w, "ana", ANA, d1, "to a closed run")
+    w, third = T.send(w, "ana", ANA, d1, "waits behind it")
+    w = D.reply(D.release(D.react(w), "route", first), b, second, "gone")
+    w = D.reply(D.react(w), b, first, "refused")
+    w = D.reply(D.react(w), b, third, "taken")
+    w, fourth = T.send(w, "ana", ANA, d1, "sent there later")
+    w = D.reply(D.react(w), b, fourth, "taken")
+
+    assert [(c["task"], c["attempt"]) for c in w.doors[b]["calls"]] == \
+        [(first, 1), (second, 1), (first, 1), (third, 1), (fourth, 1)]
+    assert [(w.tasks[t]["ending"], w.tasks[t]["by"]) for t in (second, first)] == \
+        [("refused", "gone"), ("refused", "declined")]
+    assert [T._custodian(w.tasks[t])["principal"] for t in (third, fourth)] == ["route", "route"] and check(w) == []
 
 
 # ---- an unanswered push is charged to its own task when the door replies to the next hand (§8.4, rule 2) ----

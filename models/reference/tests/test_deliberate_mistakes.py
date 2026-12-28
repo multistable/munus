@@ -235,7 +235,7 @@ def a_task_ended_when_no_door_remains(mp):
     def end_it(w):
         w = real(w)
         for tid, t in w.tasks.items():
-            if t["open"] and t.get("noes") and not D._serving(w, t["to"]):
+            if t["open"] and t.get("noes") and not D.doors_at(w, t["to"]):
                 t["open"], t["ending"], t["by"], t["closes"] = False, "refused", "declined", t["closes"] + 1
         return w
     mp.setattr(D, "react", end_it)

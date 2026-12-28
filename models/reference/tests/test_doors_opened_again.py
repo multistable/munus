@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A door its registration opens again (§8.4, rules 1, 2, 4 and 8): the opening sets the door's settings, and the door
-keeps its hands, its attempts, the keys it said `gone` at and whether it reads `unreached`."""
+keeps its hands, its attempts and whether it reads `unreached`."""
 import pytest
 
 from kernel import surface as S
@@ -144,23 +144,22 @@ def test_a_reply_to_a_bell_rung_before_a_door_was_opened_again_counts(answer, po
     assert door(w, b)["outstanding"] == [] and check(w) == []
 
 
-# ---- a key that said `gone` stays retired, and the door stays `unreached`, across an opening (§8.4, rules 2 and 8) ----
-def test_a_key_that_said_gone_is_rung_no_more_though_its_door_is_opened_again():
-    """The plane hands nothing more at a key that said `gone`, for as long as the registration lasts.
+# ---- a `gone` before an opening says nothing after it, and the door stays `unreached` across one (§8.4, rules 2 and 8) ----
+def test_a_door_opened_again_is_rung_at_the_key_it_said_gone_for():
+    """A door opened again is rung a task at a key it said `gone` for, as at any other.
 
     Scenario: the door says `gone` to the bell at `run/a`, and the runtime opens it again; ana then sends a task to
-    `run/a` and one to `run/b`, and the courier passes twice, 31 seconds apart.
+    `run/a` and one to `run/b`, and the courier passes.
 
     Expected behavior:
-    - only the task at `run/b` is rung, and the one at `run/a` waits.
+    - both are rung in that pass, each as attempt 1.
     """
     w, b = fleet(at_once=2)
-    w, (retired,) = sent(w, A)
-    w = S.door(S.reply(passed(w, 0), b, retired, "gone"), "runtime", b, at_once=2)
-    again, (waits, rings) = sent(w, A, B)
-    again = passed(again, 0, 31)
-    assert rung(again, b, since=w) == [(rings, 1, 30)]
-    assert S.read(again, {"task": waits})["position"] == "waiting" and check(again) == []
+    w, (ended,) = sent(w, A)
+    w = S.door(S.reply(passed(w, 0), b, ended, "gone"), "runtime", b, at_once=2)
+    again, (at_a, at_b) = sent(w, A, B)
+    again = passed(again, 0)
+    assert rung(again, b, since=w) == [(at_a, 1, 30), (at_b, 1, 30)] and check(again) == []
 
 
 def test_a_door_opened_again_reads_unreached_until_it_next_replies():
