@@ -23,7 +23,7 @@ use crate::{Call, Error, Unanswered, World, act_id};
 
 mod ended;
 
-pub(crate) use ended::{answered, begins, called, joined, settled};
+pub(crate) use ended::{answered, begins, called, joined, on_task, settled};
 
 /// What an act's leaf makes of its arguments: the act, under the id given, made as the session's
 /// seat where the arguments state nothing else, in the world given.

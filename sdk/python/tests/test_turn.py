@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """How a runtime's turn ends, against a server whose clock is held: it reports a cursor for each
-task its caller was shown, but for one it answered, refused or gave back itself, then attends, so
-that a task shown and left unanswered is completed by attention, whatever the order it was shown in
-and whatever became of the one shown last, and one never shown, or given back and taken by another,
-is not; a task a refused pull named is never fetched by the end; a turn whose body raises is left to
-end unfinished; and a turn past its line is told."""
+task its caller was shown, but for one it answered, refused or gave back itself, or may have, then
+attends, so that a task shown and left unanswered is completed by attention, whatever the order it
+was shown in and whatever became of the one shown last, and one never shown, or given back and taken
+by another, is not; a task a refused pull named is never fetched by the end; a turn whose body
+raises is left to end unfinished; and a turn past its line is told."""
 
 from __future__ import annotations
 
 import pytest
 from turns import calls, sent, through
 
+from munus_client import Unsure
 from munus_client.reasons import NotHeld, TurnEnded
 
 
@@ -157,6 +158,111 @@ def test_a_task_a_turn_gave_back_and_a_replica_took_stays_the_replica_s(held):
 
     assert found == "taken"
     assert (waited["waited"], waited["answer"]["text"]) == ("ended", "the real answer")
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_a_task_a_turn_may_have_given_back_stays_the_replica_s_that_took_it(held, again):
+    """A task whose give-back by the turn came to no answer is not ended by its attend, so the
+    answer of the replica that took it since reaches its sender.
+
+    Scenario: ana sends bo two tasks, and he takes them; his turn, through a proxy that loses every
+    answer of the give-back, pulls both and gives the first back; a replica of his joins, presenting
+    incarnation 1, takes the first and pulls it into a turn of its own; where `again` is true, bo's
+    turn then tries to take the first again, the proxy losing every answer of that too; it answers
+    the second and returns; the replica then answers the first, and ana waits on it.
+
+    Expected behavior:
+    - the give-back, and the take where it is made, raise `Unsure`;
+    - after bo's turn, the first still reads `taken`;
+    - ana's wait has ended, with the replica's answer.
+    """
+    ana, seat, at, (first, second) = sent(held)
+    proxy, bo = through(held, at)
+    replica = held.client(at.removeprefix("agent/"))
+    replica.register(at, incarnation=1)
+    other = replica.turn(at)
+    try:
+        with bo.turn(at) as turn:
+            turn.pull([first, second])
+            proxy.lose = 1_000_000
+            with pytest.raises(Unsure):
+                turn.release(first)
+            other.take(first)
+            other.pull([first])
+            if again:
+                with pytest.raises(Unsure):
+                    turn.take(first)
+            proxy.lose = 0
+            turn.answer(second, "done")
+    finally:
+        proxy.close()
+    found = ana.read_task(seat, first)["task"]["position"]
+    if found == "taken":
+        other.answer(first, "the real answer")
+    waited = ana.wait_task(seat, first, seconds=0)
+
+    assert found == "taken"
+    assert (waited["waited"], waited["answer"]["text"]) == ("ended", "the real answer")
+
+
+def test_an_answer_that_never_arrived_still_lands_after_its_turn(held):
+    """A task whose answer came to no answer is not ended for attention by the turn's attend, so
+    that answer, sent again, still completes it.
+
+    Scenario: ana sends bo a task, and he takes it; his turn, through a proxy that closes the
+    connection of each call carrying his answer, passed on to nothing, pulls the task, answers it
+    and returns; the proxy then passes every call, and bo sends the answer again under its id.
+
+    Expected behavior:
+    - the answer raises `Unsure`, and after the turn the task still reads `taken`, and is carried;
+    - sent again, the answer completes it.
+    """
+    ana, seat, at, (task, _) = sent(held)
+    proxy, bo = through(held, at)
+    try:
+        with bo.turn(at) as turn:
+            turn.pull([task])
+            proxy.refuses = ("the real answer",)
+            with pytest.raises(Unsure) as lost:
+                turn.answer(task, "the real answer")
+        carried = turn.carried()
+        found = ana.read_task(seat, task)["task"]["position"]
+        proxy.refuses = ()
+        if found == "taken":
+            bo.again(lost.value.retry)
+    finally:
+        proxy.close()
+    seen = ana.read_task(seat, task)["task"]
+
+    assert (found, carried) == ("taken", [task])
+    assert (seen["ending"], seen["detail"]) == ("completed", "answer")
+
+
+def test_a_task_taken_again_after_a_lost_give_back_ends_with_its_turn(held):
+    """A task whose give-back came to no answer is the turn's again once it takes it again, and is
+    reported.
+
+    Scenario: ana sends bo a task, and he takes it; his turn, through a proxy that loses every
+    answer of the give-back, pulls the task, gives it back, takes it again and returns.
+
+    Expected behavior:
+    - after the turn, the task has completed, for attention.
+    """
+    ana, seat, at, (task, _) = sent(held)
+    proxy, bo = through(held, at)
+    try:
+        with bo.turn(at) as turn:
+            turn.pull([task])
+            proxy.lose = 1_000_000
+            with pytest.raises(Unsure):
+                turn.release(task)
+            proxy.lose = 0
+            turn.take(task)
+    finally:
+        proxy.close()
+    seen = ana.read_task(seat, task)["task"]
+
+    assert (seen["ending"], seen["detail"]) == ("completed", "attention")
 
 
 def test_a_task_a_refused_pull_named_then_taken_is_never_fetched_by_the_end(held):

@@ -4,8 +4,8 @@
 //! an attend, the session's file stops naming only the tasks the attend ended, as a read of each
 //! printed task tells, so a task whose cursor never landed or was never sent, and a task taken on,
 //! each stay named for the next pull. A cursor is sent for each printed task, in the order printed,
-//! but for one the session answered, refused or gave back; one it gave back and took again is
-//! printed again first.
+//! but for one the session answered, refused or gave back, or whose such act is left unsure; one it
+//! gave back and took again is printed again first.
 
 use munus_cli::session::{STATE_DIR, Session, Sessions};
 use munus_cli::{SystemPlane, SystemRandom, World};
@@ -249,6 +249,40 @@ fn a_task_the_session_ended_or_gave_back_is_reported_by_no_cursor() -> Result<()
         ending,
         ["act answer", "act refuse", "act release", "act attend"]
     );
+    Ok(())
+}
+
+/// A task whose answer, refusal or give-back was left unsure is reported by no cursor, as it may be
+/// another's since.
+///
+/// Scenario: for an answer, a refusal and a give-back, in a place of its own: `munus pull task-1`
+/// and `munus pull task-once`, which print both; the session makes the act on `task-once`, whose
+/// answer the plane loses the first time, and attends.
+///
+/// Expected behavior:
+/// - each act answers `unsure`;
+/// - each attend prints its receipt, after one cursor, `task-1`'s;
+/// - the session's file still keeps each act.
+#[test]
+fn a_task_whose_act_is_left_unsure_is_reported_by_no_cursor() -> Result<(), Failed> {
+    for words in [
+        &["answer", "task-once", "--text", "done"][..],
+        &["refuse", "task-once", "--reason", "declined"],
+        &["release", "task-once"],
+    ] {
+        let place = Place::new("left-unsure")?;
+        let tree = place.tree(&[])?;
+        answered(&tree, &["pull", "task-1"])?;
+        answered(&tree, &["pull", "task-once"])?;
+
+        let act = answered(&tree, words)?;
+        let attend = answered(&tree, &["attend"])?;
+
+        assert_eq!(act["error"]["reason"], "unsure", "{act}");
+        assert!(attend["result"]["id"].is_string(), "{attend}");
+        assert_eq!(place.plane.order()[3..], ["cursor", "act attend"]);
+        assert_eq!(place.kept(KEY)?.ok_or("ana's session")?.unsure.len(), 1);
+    }
     Ok(())
 }
 

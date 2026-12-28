@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * How a runtime's turn ends, against a server whose clock is held: it reports a cursor for each
- * task its caller was shown, but for one it answered, refused or gave back itself, then attends, so
- * that a task shown and left unanswered is completed by attention, whatever the order it was shown
- * in and whatever became of the one shown last, and one never shown, or given back and taken by
- * another, is not; a task a refused pull named is never fetched by the end; a turn whose body throws
+ * task its caller was shown, but for one it answered, refused or gave back itself, or may have, then
+ * attends, so that a task shown and left unanswered is completed by attention, whatever the order it
+ * was shown in and whatever became of the one shown last, and one never shown, or given back and
+ * taken by another, is not; a task a refused pull named is never fetched by the end; a turn whose body throws
  * is left to end unfinished; and a turn past its line is told.
  */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { refused } from "../src/errors.ts";
+import { refused, unsure } from "../src/errors.ts";
+import type { Retry } from "../src/retry.ts";
 import { served } from "./served.ts";
-import { calls, principalOf, sent, through } from "./turns.ts";
+import { EVERY, calls, principalOf, sent, through } from "./turns.ts";
 
 const server = served(true);
 
@@ -204,6 +205,150 @@ test("a task a turn gave back and a replica took stays the replica's", async () 
   assert.equal(found, "taken");
   assert.deepEqual([waited.waited, waited.answer?.text], ["ended", "the real answer"]);
   assert.deepEqual(calls(proxy.bodies).slice(3), [["attend", [turn.name]]]);
+});
+
+/**
+ * What becomes of a task that bo's turn gave back, the proxy losing every answer, and that a
+ * replica of his, presenting incarnation 1, then took into a turn of its own: the task's place once
+ * bo's turn, which tries to take the task again where `again` is true, the proxy losing that too,
+ * has answered another and returned; and what ana's wait on it gives once the replica answered it.
+ */
+async function afterLostGiveBack(again: boolean): Promise<unknown[]> {
+  const { ana, from, at, tasks } = await sent(server());
+  const [first = "", second = ""] = tasks;
+  const [proxy, bo] = await through(server(), at);
+  const replica = server().client(principalOf(at));
+  await replica.register(at, { incarnation: "1" });
+  const other = replica.turn(at);
+  const turn = bo.turn(at);
+  try {
+    await turn.run(async () => {
+      await turn.pull([first, second]);
+      proxy.lose = EVERY;
+      await assert.rejects(turn.release(first), unsure);
+      await other.take(first);
+      await other.pull([first]);
+      if (again) {
+        await assert.rejects(turn.take(first), unsure);
+      }
+      proxy.lose = 0;
+      await turn.answer(second, "done");
+    });
+  } finally {
+    await proxy.close();
+  }
+  const found = (await ana.readTask(from, first)).task?.position;
+  if (found === "taken") {
+    await other.answer(first, "the real answer");
+  }
+  const waited = await ana.waitTask(from, first, { seconds: 0 });
+  return [found, waited.waited, waited.answer?.text];
+}
+
+/**
+ * A task whose give-back by the turn came to no answer is not ended by its attend, so the answer
+ * of the replica that took it since reaches its sender.
+ *
+ * Scenario: bo's turn pulls two tasks and gives the first back, its every answer lost; a replica of
+ * his takes the first and pulls it into a turn of its own; bo's turn answers the second and
+ * returns; the replica then answers the first, and ana waits on it.
+ *
+ * Expected behavior:
+ * - the give-back throws `Unsure`;
+ * - after bo's turn, the first still reads `taken`;
+ * - ana's wait has ended, with the replica's answer.
+ */
+test("a task a turn may have given back stays the replica's that took it", async () => {
+  assert.deepEqual(await afterLostGiveBack(false), ["taken", "ended", "the real answer"]);
+});
+
+/**
+ * A take of it that comes to no answer either does not make the task the turn's again.
+ *
+ * Scenario: as above, but that bo's turn tries to take the first again once the replica has it,
+ * the proxy losing every answer of that take too.
+ *
+ * Expected behavior:
+ * - the give-back and the take each throw `Unsure`;
+ * - after bo's turn, the first still reads `taken`, and ana's wait has the replica's answer.
+ */
+test("a task a turn may have given back stays so where its take again is lost", async () => {
+  assert.deepEqual(await afterLostGiveBack(true), ["taken", "ended", "the real answer"]);
+});
+
+/**
+ * A task whose answer came to no answer is not ended for attention by the turn's attend, so that
+ * answer, sent again, still completes it.
+ *
+ * Scenario: ana sends bo a task, and he takes it; his turn, through a proxy that closes the
+ * connection of each call carrying his answer, passed on to nothing, pulls the task, answers it and
+ * returns; the proxy then passes every call, and bo sends the answer again under its id.
+ *
+ * Expected behavior:
+ * - the answer throws `Unsure`, and after the turn the task still reads `taken`, and is carried;
+ * - sent again, the answer completes it.
+ */
+test("an answer that never arrived still lands after its turn", async () => {
+  const { ana, from, at, tasks } = await sent(server());
+  const [task = ""] = tasks;
+  const [proxy, bo] = await through(server(), at);
+  const turn = bo.turn(at);
+  let retry: Retry | undefined;
+  let carried: string[] = [];
+  let found: string | undefined;
+  try {
+    await turn.run(async () => {
+      await turn.pull([task]);
+      proxy.refuses = ["the real answer"];
+      await assert.rejects(turn.answer(task, "the real answer"), (error) => {
+        retry = unsure(error) ? error.retry : undefined;
+        return retry !== undefined;
+      });
+    });
+    carried = await turn.carried();
+    found = (await ana.readTask(from, task)).task?.position;
+    proxy.refuses = [];
+    if (found === "taken" && retry !== undefined) {
+      await bo.again(retry);
+    }
+  } finally {
+    await proxy.close();
+  }
+  const seen = (await ana.readTask(from, task)).task;
+
+  assert.deepEqual([found, carried], ["taken", [task]]);
+  assert.deepEqual([seen?.ending, seen?.detail], ["completed", "answer"]);
+});
+
+/**
+ * A task whose give-back came to no answer is the turn's again once it takes it again, and is
+ * reported.
+ *
+ * Scenario: ana sends bo a task, and he takes it; his turn, through a proxy that loses every answer
+ * of the give-back, pulls the task, gives it back, takes it again and returns.
+ *
+ * Expected behavior:
+ * - after the turn, the task has completed, for attention.
+ */
+test("a task taken again after a lost give-back ends with its turn", async () => {
+  const { ana, from, at, tasks } = await sent(server());
+  const [task = ""] = tasks;
+  const [proxy, bo] = await through(server(), at);
+  const turn = bo.turn(at);
+  try {
+    await turn.run(async () => {
+      await turn.pull([task]);
+      proxy.lose = EVERY;
+      await assert.rejects(turn.release(task), unsure);
+      proxy.lose = 0;
+      await turn.take(task);
+    });
+  } finally {
+    await proxy.close();
+  }
+  const seen = (await ana.readTask(from, task)).task;
+
+  assert.deepEqual([seen?.ending, seen?.detail], ["completed", "attention"]);
 });
 
 /**

@@ -7,10 +7,10 @@
 //! one lists a task the session holds and no leaf has printed, the attend answers with those
 //! tasks, as a pull would, and makes no cursor and no attend; the agent attends after handling
 //! them. Otherwise it reports a cursor for each task printed to the agent, but for one the session
-//! answered, refused or gave back, in the order printed, up to the first report that comes to no
-//! answer, and none begun later than ten seconds into the run, and makes the `attend`, its retry
-//! kept first; then the session's file stops naming only the tasks the attend ended, which a read
-//! of each printed task finds closed. With nothing owed, it attends at once.
+//! answered, refused or gave back, or may have, in the order printed, up to the first report that
+//! comes to no answer, and none begun later than ten seconds into the run, and makes the `attend`,
+//! its retry kept first; then the session's file stops naming only the tasks the attend ended,
+//! which a read of each printed task finds closed. With nothing owed, it attends at once.
 
 use std::num::NonZeroU32;
 
@@ -21,8 +21,8 @@ use wire::{
 };
 
 use super::act::{
-    Credential, Sent, Through, acted, called, calling, credential, picked_up, send, settled,
-    through,
+    Credential, Sent, Through, acted, called, calling, credential, on_task, picked_up, send,
+    settled, through,
 };
 use super::acts::{RELAYED, WORLDLY};
 use super::duty::{is, listed, pull};
@@ -285,16 +285,22 @@ fn owed_pulls(world: &World, turn: &str, credential: &Credential) -> Result<Vec<
 }
 
 /// Reports what the open turn printed, before its attend. A cursor is reported for each task the
-/// turn showed, in the order shown, but for one it answered, refused or gave back itself and has
-/// not taken again; the attend then completes each task so reported that its seat still holds and
-/// has not taken on. A cursor whose answer was lost, or that no server took, is the last one made,
-/// so that a server that is gone is waited for once: the attend may then end less than it would
-/// have, never more.
+/// turn showed, in the order shown, but for one it answered, refused or gave back itself, or may
+/// have, and has not taken again; the attend then completes each task so reported that its seat
+/// still holds and has not taken on. It may have while the session's file keeps that act unsure:
+/// its task may be another's since, and is not reported, though taken again. A cursor whose answer
+/// was lost, or that no server took, is the last one made, so that a server that is gone is waited
+/// for once: the attend may then end less than it would have, never more.
 ///
 /// So may it where the server is slow: no cursor is begun later than [`REPORTING`] after `began`.
 fn reported(world: &World, credential: &Credential, began: u64) -> Result<(), Stopped> {
     let Through { session, .. } = through(world)?;
-    for task in &session.shown {
+    let doubted: Vec<String> = (session.unsure.iter())
+        .filter_map(|kept| on_task(&kept.says))
+        .filter(|(leaf, _)| matches!(leaf.as_str(), "answer" | "refuse" | "release"))
+        .map(|(_, task)| task)
+        .collect();
+    for task in (session.shown.iter()).filter(|task| !doubted.contains(task)) {
         if world.seconds().saturating_sub(began) >= REPORTING {
             break;
         }

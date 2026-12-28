@@ -135,7 +135,7 @@ fn untrusted(cause: &str) -> Stopped {
 }
 
 /// Returns the leaf and the task of what a kept act says, where it is an act on a task.
-fn on_task(says: &str) -> Option<(String, String)> {
+pub(crate) fn on_task(says: &str) -> Option<(String, String)> {
     let said: Value = serde_json::from_str(says).ok()?;
     let leaf = said.get("leaf")?.as_str()?.to_owned();
     let task = said.pointer("/args/task")?.as_str()?.to_owned();
