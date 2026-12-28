@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus attend", "munus-client (Python)", "munus-client (TypeScript)"]
+text = "As a turn ends, the command line and the Python and TypeScript clients report a cursor for each task the turn showed, in the order shown, where they reported one for the last task alone, and then attend. A task you were shown and did not answer now completes, by attention, at the end of its turn, also where it was shown out of the order it stands in at your seat, and where the last task shown had been answered, refused, given back or cancelled by then; it stayed `taken` before, for the next turn to show again. A task your seat has taken on by a report of work still stays open. The first report that comes to no answer is the last one made, and the turn is attended all the same: what was left unreported may stay held, and the next turn then shows it again, from the session's file or from the `carried` list your program hands it."
