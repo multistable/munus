@@ -97,6 +97,13 @@ impl cli::serve::Server for Composed {
         match start.storage() {
             Storage::Memory => {
                 let (place, anchor) = kept::memory(MEMORY, hands)?;
+                if start.address().port() != 0 {
+                    // Found by its port, as an earlier server there was: its ids begin apart from
+                    // that one's, which a session or a front may still keep.
+                    let from = kept::apart(&space, clock::since_the_epoch());
+                    let from = runtime.block_on(anchor.advance(from));
+                    from.map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
+                }
                 let handles = opened(start, place)?;
                 listening(
                     runtime,

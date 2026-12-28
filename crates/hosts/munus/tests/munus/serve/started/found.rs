@@ -56,6 +56,52 @@ fn token(running: &Running) -> String {
     ready["token"].as_str().unwrap().to_owned()
 }
 
+/// Returns the task that a message of `key`'s to `to` opens, `text` sent in `folder`.
+fn sent(folder: &Path, key: &str, to: &str, text: &str) -> String {
+    let output = leaf(folder, key, &["send", to, "--text", text]);
+    let opened = &output["result"]["opened"][0]["fact"];
+    opened
+        .as_str()
+        .unwrap_or_else(|| panic!("{output}"))
+        .to_owned()
+}
+
+/// An id of an earlier server with no data directory names nothing at the next one at its address.
+///
+/// Scenario: at one port, a server with no data directory, where bo sends ana a message, killed; a
+/// second one; ana and cy each register there, and cy sends ana a message; then ana answers bo's
+/// task, by the id she was given.
+///
+/// Expected behavior:
+/// - the two tasks have two ids;
+/// - the answer is refused `not_custodian`, and cy's task is as it was, waiting.
+#[test]
+fn an_id_of_an_earlier_server_names_nothing_at_the_next_one() {
+    let (folder, booked) = (folder("found-apart"), booked());
+    let port = booked.port().to_string();
+    let registers = |key: &str| {
+        let output = leaf(&folder, key, &["register", "--role", key, "--port", &port]);
+        assert_eq!(output["ok"], true, "{key}: {output}");
+    };
+    let mut first = served(&folder, &booked, &[]);
+    assert!(first.ready().is_some());
+    registers("ana");
+    registers("bo");
+    let earlier = sent(&folder, "bo", "ana/ana", "bo's question");
+    assert!(first.signalled("KILL").is_some());
+
+    let second = served(&folder, &booked, &[]);
+    assert!(second.ready().is_some());
+    registers("ana");
+    registers("cy");
+    let task = sent(&folder, "cy", "ana/ana", "cy's question");
+    assert_ne!(task, earlier);
+    let answered = leaf(&folder, "ana", &["answer", &earlier, "--text", "for bo"]);
+    assert_eq!(answered["error"]["reason"], "not_custodian", "{answered}");
+    let read = leaf(&folder, "cy", &["read", "task", &task]);
+    assert_eq!(read["result"]["task"]["position"], "waiting", "{read}");
+}
+
 /// Two agents reach a server with no data directory by its port, from another folder, with no rule,
 /// and one answers the other's message.
 ///
@@ -84,13 +130,14 @@ fn two_agents_reach_a_server_with_no_folder_by_its_port() {
         ("cy", words),
         ("ana", vec!["register", "--role", "ana", "--port", &port]),
         ("bo", vec!["register", "--role", "bo", "--port", &port]),
-        ("ana", vec!["send", "bo/bo", "--text", "ready?"]),
-        ("bo", vec!["answer", "task-1", "--text", "yes"]),
     ] {
         let output = leaf(&folder, key, &words);
         assert_eq!(output["ok"], true, "{key}: {output}");
     }
-    let read = leaf(&folder, "ana", &["read", "task", "task-1"]);
+    let task = sent(&folder, "ana", "bo/bo", "ready?");
+    let answered = leaf(&folder, "bo", &["answer", &task, "--text", "yes"]);
+    assert_eq!(answered["ok"], true, "{answered}");
+    let read = leaf(&folder, "ana", &["read", "task", &task]);
     assert!(read.to_string().contains("completed"), "{read}");
 
     let keeps = kept(&folder, &booked);
