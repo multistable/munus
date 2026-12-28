@@ -38,7 +38,7 @@ The root hub: read it first; the hub nearest a changed file adds to it.
 
 ```sh
 cargo xtask  # every command
-cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed
+cargo xtask verify  # judges a change: exit 0 clean, 1 findings, 2 a tool failed, 3 out of reach
 cargo xtask explain ID  # a lint's rule, reason, fix, holder and case that must fail
 cargo xtask gen  # writes every generated file; `--check` names a stale one
 cargo xtask doctor  # every pinned tool against the version in use

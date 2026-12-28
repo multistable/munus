@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stop: the states in which it runs nothing, what it answers to
 //! findings, to cargo's stop at a lockfile that does not fit, to a failed
-//! tool and to the limit, what it remembers of a tree, and the next step it
-//! says of a green one.
+//! tool, to a stage that could not reach its far side and to the limit, what
+//! it remembers of a tree, and the next step it says of a green one.
 //!
 //! What `verify` prints here is what it printed in real runs of
 //! `cargo xtask verify --fast` on a branch of the tree: a finding of
@@ -26,6 +26,10 @@ const FINDINGS: &str = "[clippy::unwrap_used] crates/wire/src/lib.rs:12: Used `u
 /// The line of a tool that is not on the machine, as `verify` prints it on
 /// standard error after its notes.
 const NO_UVX: &str = "note: `reuse` ran in 0.00 s, with 0 finding(s) and 1 failed tool(s).\ntool `uvx` failed: The program `uvx` was not found on `PATH`. — fix: Install `uv` 0.13.6, which brings `uvx`, and put it on `PATH`.\n";
+
+/// The lines of two stages that could not reach their far side, as `verify`
+/// prints them on standard error after its notes.
+const UNREACHED: &str = "note: `reuse` ran in 0.40 s, with 0 finding(s) and 0 failed tool(s). It could not reach its far side.\nstage `deny` could not reach its far side: `cargo deny --offline --format json --config deny.toml check licenses bans sources` says \"attempting to make an HTTP request, but --offline was specified\". Nothing it checks was judged. — fix: Run `cargo fetch --locked` with the network, then `cargo xtask verify --fast` again.\nstage `reuse` could not reach its far side: `uvx --from reuse==6.3.0 reuse --version` says \"hint: Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.\n";
 
 /// A branch whose tree is clean and pushed, and whose lints pass.
 fn pushed() -> Machine {
@@ -200,7 +204,7 @@ fn findings_are_one_more_round_and_the_same_tree_is_not_judged_again() {
     for (name, value) in [
         ("CARGO_NET_OFFLINE", "true"),
         ("UV_OFFLINE", "1"),
-        ("npm_config_offline", "true"),
+        ("pnpm_config_offline", "true"),
         ("RUSTUP_AUTO_INSTALL", "0"),
         ("CARGO_TARGET_DIR", target.as_str()),
     ] {
@@ -477,4 +481,154 @@ fn a_green_tree_is_told_its_next_step_once_from_git_alone() {
         vec![Some("0".to_owned()); 13]
     );
     assert_eq!(done.fake.found(LINTS, "GIT_OPTIONAL_LOCKS"), [None]);
+}
+
+/// A tree with a stage that could not reach its far side is judged: the stop names the stage, and gives the next step of a green tree, once.
+///
+/// Scenario: four branches on which the lints exit 3, with nothing on
+/// standard output and the lines of two stages, `deny` and `reuse`, that
+/// could not reach their far side: one whose tree holds work that no commit
+/// holds; one clean, with two commits that its upstream does not hold; one
+/// clean with no upstream; and one clean and pushed. The first then stops
+/// again, on the tree it was told of.
+///
+/// Expected behavior:
+/// - the first continues the turn with the two stages named, that they were
+///   not judged and that CI judges them, then the words on a commit, whole,
+///   and remembers `commit`;
+/// - the second and the third do so with the words on landing, and the
+///   second remembers `land`;
+/// - the fourth is one line for the person, whole, which names the two
+///   stages, and remembers `unreached`;
+/// - the first's second stop prints nothing and runs no lint.
+#[test]
+fn a_tree_with_a_stage_not_reached_is_told_the_stage_and_the_next_step_once() {
+    let unreached = || Answer::Exits(3, String::new(), UNREACHED.to_owned());
+    let dirty = Machine::on_branch(TRACKED)
+        .given(&stopping(Turn::First))
+        .answering(
+            "git status --porcelain",
+            exits(0, " M crates/wire/src/lib.rs\n"),
+        )
+        .answering(LINTS, unreached());
+    let ahead = pushed()
+        .answering("git rev-list --count", exits(0, "2\n"))
+        .answering(LINTS, unreached());
+    let alone = pushed()
+        .answering("@{upstream}", exits(128, ""))
+        .answering(LINTS, unreached());
+    let done = pushed().answering(LINTS, unreached());
+    let said = |machine: &Machine| machine.written().first().map(|(_, text)| text.clone());
+
+    assert_eq!(
+        hook("stop", &dirty),
+        [blocked(
+            "The lints of `cargo xtask verify --fast` that ran pass. These could not reach their far side here, so they were not judged: `deny`, `reuse`. CI judges them with its network. This tree holds work that no commit holds. If the change is finished, commit it as `to-a-pull-request.md` of the skill `shipping` says; if it is not, end the turn. This is said once for this tree."
+        )]
+    );
+    assert_eq!(said(&dirty), Some(format!("{}\nsaid commit\n", identity())));
+    assert_eq!(
+        hook("stop", &ahead),
+        [blocked(
+            "The lints of `cargo xtask verify --fast` that ran pass. These could not reach their far side here, so they were not judged: `deny`, `reuse`. CI judges them with its network. The branch `wt/x` holds 2 commit(s) that its upstream does not hold. If the change is finished, load the skill `shipping`, which says how it is pushed, read and landed; if it is not, end the turn. This is said once for this head."
+        )]
+    );
+    assert_eq!(said(&ahead), Some(format!("{}\nsaid land\n", identity())));
+    assert_eq!(
+        hook("stop", &alone),
+        [blocked(
+            "The lints of `cargo xtask verify --fast` that ran pass. These could not reach their far side here, so they were not judged: `deny`, `reuse`. CI judges them with its network. The branch `wt/x` has no upstream. If the change is finished, load the skill `shipping`, which says how it is pushed, read and landed; if it is not, end the turn. This is said once for this head."
+        )]
+    );
+    assert_eq!(
+        hook("stop", &done),
+        [told(
+            "munus: the stop's `cargo xtask verify --fast` found nothing in what ran. These could not reach their far side here, so they were not judged: `deny`, `reuse`. CI judges them with its network."
+        )]
+    );
+    assert_eq!(
+        said(&done),
+        Some(format!("{}\nsaid unreached\n", identity()))
+    );
+
+    let again = Machine::on_branch(TRACKED)
+        .given(&stopping(Turn::First))
+        .with_file(
+            "target/xtask/hook/judged",
+            &said(&dirty).unwrap_or_default(),
+        );
+    assert_eq!(hook("stop", &again), Vec::<String>::new());
+    assert!(!again.fake.ran(LINTS));
+}
+
+/// A round of findings names the stages that could not reach their far side, apart from the tools that failed.
+///
+/// Scenario: a branch on which the lints exit 1 with two findings, the line
+/// of a tool that failed, and the lines of two stages, `deny` and `reuse`,
+/// that could not reach their far side.
+///
+/// Expected behavior:
+/// - the round's reason is the opening line, the two findings, the line of
+///   the one tool that failed, and last the sentence that names the two
+///   stages, that they were not judged and that CI judges them;
+/// - the tree is remembered with `red 2`.
+#[test]
+fn a_round_names_the_stages_not_reached_apart_from_the_tools_that_failed() {
+    let machine = Machine::on_branch(TRACKED)
+        .given(&stopping(Turn::First))
+        .answering(
+            LINTS,
+            Answer::Exits(1, FINDINGS.to_owned(), format!("{UNREACHED}{NO_UVX}")),
+        );
+
+    let printed = hook("stop", &machine);
+
+    assert_eq!(
+        printed,
+        [blocked(&format!(
+            "`cargo xtask verify --fast` found 2 finding(s) in what this branch changes. Mend each as its `fix:` says, then run `cargo xtask verify --fast` yourself: the next stop of this turn judges nothing.\n{}\n1 tool(s) failed as well, so a stage did not run: tool `uvx` failed: The program `uvx` was not found on `PATH`. — fix: Install `uv` 0.13.6, which brings `uvx`, and put it on `PATH`.\nThese could not reach their far side here, so they were not judged: `deny`, `reuse`. CI judges them with its network.",
+            FINDINGS.trim_end()
+        ))]
+    );
+    assert_eq!(
+        machine
+            .written()
+            .first()
+            .map(|(_, text)| text.ends_with("\nsaid red 2\n")),
+        Some(true)
+    );
+}
+
+/// An exit of 3 judges a tree only where it names a stage, and no failed tool.
+///
+/// Scenario: two branches with one changed file on which the lints exit 3:
+/// the first with one line on standard error that names no stage; the second
+/// with the lines of two stages and that of a tool that is not on the
+/// machine.
+///
+/// Expected behavior:
+/// - each prints one line for the person, whole, that the tree could not be
+///   judged: the first with what was last said, the second with the tool's
+///   own line;
+/// - neither continues the turn, and nothing is written.
+#[test]
+fn an_exit_of_three_judges_a_tree_only_where_it_names_a_stage_and_no_failed_tool() {
+    let cases = [
+        (
+            "error: something else ended with 3\n".to_owned(),
+            "munus: the stop's `cargo xtask verify --fast` could not judge this tree: error: something else ended with 3 It is no finding of the change.",
+        ),
+        (
+            format!("{UNREACHED}{NO_UVX}"),
+            "munus: the stop's `cargo xtask verify --fast` could not judge this tree: tool `uvx` failed: The program `uvx` was not found on `PATH`. — fix: Install `uv` 0.13.6, which brings `uvx`, and put it on `PATH`. It is no finding of the change.",
+        ),
+    ];
+    for (printed, line) in cases {
+        let machine = Machine::on_branch(TRACKED)
+            .given(&stopping(Turn::First))
+            .answering(LINTS, Answer::Exits(3, String::new(), printed));
+
+        assert_eq!(hook("stop", &machine), [told(line)]);
+        assert_eq!(machine.written(), []);
+    }
 }

@@ -22,8 +22,8 @@
 //! a finding only for a rule its owner approved in [`GATING`], which names
 //! none.
 //!
-//! The exit is the tool's: 1 for a finding, 3 when perch's far side did not
-//! answer, 2 for a failed tool, 0 otherwise.
+//! The exit is the tool's: 1 for a finding, 2 for a failed tool, 3 when
+//! perch's far side did not answer, 0 otherwise.
 
 pub mod measure;
 pub mod perch;
@@ -55,7 +55,7 @@ pub const CODE: [&str; 4] = [
 ];
 
 /// What the tier gave: the lines it prints, the notes at a place, the plain
-/// notes, its findings and failures, and whether perch's far side answered.
+/// notes, and its findings and failures.
 #[derive(Debug, Default)]
 pub struct Judged {
     /// One line for each rule judged over its cases, on standard output.
@@ -66,23 +66,13 @@ pub struct Judged {
     pub notes: Vec<String>,
     /// The findings and the failed tools.
     pub outcome: Outcome,
-    /// Whether perch's far side did not answer.
-    pub unanswered: bool,
 }
 
 impl Judged {
     /// Returns the exit this run earns.
     #[must_use]
     pub fn exit(&self) -> Exit {
-        if !self.outcome.findings.is_empty() {
-            Exit::Findings
-        } else if self.unanswered {
-            Exit::Unanswered
-        } else if !self.outcome.failures.is_empty() {
-            Exit::ToolFailed
-        } else {
-            Exit::Clean
-        }
+        self.outcome.exit()
     }
 }
 
@@ -150,7 +140,6 @@ fn judging(
     judged.notes.extend(measured.notes);
     judged.outcome.findings.extend(measured.findings);
     judged.outcome.failures.extend(measured.failures);
-    judged.unanswered |= measured.unanswered;
 }
 
 /// Asks perch every rule of the change since `base`, and keeps each break:
@@ -200,12 +189,7 @@ fn scanned(
             }
             true
         }
-        Answer::Unanswered(failure) => {
-            judged.unanswered = true;
-            judged.outcome.failures.push(failure);
-            false
-        }
-        Answer::Failed(failure) => {
+        Answer::Unanswered(failure) | Answer::Failed(failure) => {
             judged.outcome.failures.push(failure);
             false
         }

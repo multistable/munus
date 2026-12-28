@@ -6,25 +6,60 @@
 //! Each is said to the agent once, as one more round, and orders nothing:
 //! no page of the tree has an agent commit or land what it was not asked
 //! to, so the words state what git shows, name the skill, and leave the
-//! turn to end.
+//! turn to end. Where a stage could not reach its far side, the same words
+//! follow the sentence that names it ([`unreached`]).
 
 use std::path::Path;
 
 use crate::change::checkout;
+use crate::finding::sentence;
 use crate::system::System;
 
 use super::super::git;
 use super::COMMAND;
 
-/// Returns what is remembered and what is said of the next step of
-/// `branch`; `None` where the branch is pushed, and there is none.
+/// Returns the sentences that name `stages`, the stages that could not reach
+/// their far side, and say who judges them.
 #[must_use]
-pub fn step(system: &dyn System, root: &Path, branch: &str) -> Option<(&'static str, String)> {
+pub fn unreached(stages: &[&str]) -> String {
+    let named: Vec<String> = stages.iter().map(|stage| format!("`{stage}`")).collect();
+    format!(
+        "These could not reach their far side here, so they were not judged: {}. CI judges them with its network.",
+        named.join(", ")
+    )
+}
+
+/// Returns how the words on a next step open, which go on with `rest`: that
+/// the lints pass, or, where `stages` could not reach their far side, that
+/// those that ran do.
+fn opened(stages: &[&str], rest: &str) -> String {
+    if stages.is_empty() {
+        format!("The lints of `{COMMAND}` pass, and {rest}")
+    } else {
+        format!(
+            "The lints of `{COMMAND}` that ran pass. {} {}",
+            unreached(stages),
+            sentence(rest)
+        )
+    }
+}
+
+/// Returns what is remembered and what is said of the next step of
+/// `branch`, whose lints pass but for `stages`, which could not reach their
+/// far side; `None` where the branch is pushed, and there is none.
+#[must_use]
+pub fn step(
+    system: &dyn System,
+    root: &Path,
+    branch: &str,
+    stages: &[&str],
+) -> Option<(&'static str, String)> {
     if checkout::differing(system, root).is_ok_and(|paths| !paths.is_empty()) {
         return Some((
             "commit",
-            format!(
-                "The lints of `{COMMAND}` pass, and this tree holds work that no commit holds. If the change is finished, commit it as `to-a-pull-request.md` of the skill `shipping` says; if it is not, end the turn. This is said once for this tree."
+            opened(
+                stages,
+                "this tree holds work that no commit holds. If the change is finished, commit it as `to-a-pull-request.md` of the skill `shipping` says; if it is not, end the turn. This is said once for this tree.",
             ),
         ));
     }
@@ -45,8 +80,11 @@ pub fn step(system: &dyn System, root: &Path, branch: &str) -> Option<(&'static 
     };
     Some((
         "land",
-        format!(
-            "The lints of `{COMMAND}` pass, and the branch `{branch}` {ahead}. If the change is finished, load the skill `shipping`, which says how it is pushed, read and landed; if it is not, end the turn. This is said once for this head."
+        opened(
+            stages,
+            &format!(
+                "the branch `{branch}` {ahead}. If the change is finished, load the skill `shipping`, which says how it is pushed, read and landed; if it is not, end the turn. This is said once for this head."
+            ),
         ),
     ))
 }

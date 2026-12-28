@@ -174,7 +174,7 @@ fn perch_at_another_version_than_its_pin_is_a_failed_tool_and_is_not_started() {
 /// Expected behavior:
 /// - `cargo xtask semantic --base abc` ends `Unanswered`, whose process exit
 ///   is 3, and prints no line on standard output;
-/// - its standard error holds the one tool line that says perch's far side
+/// - its standard error holds the one line that says perch's far side
 ///   did not answer, with perch's last words, whole;
 /// - no case is judged after it.
 #[test]
@@ -196,7 +196,7 @@ fn perch_s_exit_one_is_its_far_side_unanswered_and_the_run_exits_three() {
     assert_eq!(
         run.err,
         [
-            "tool `perch` failed: Perch's far side did not answer, or perch could not run (exit 1): perch: two batches of requests failed. — fix: Read the job's log for perch's own words, and run the workflow again; nothing it did not answer was judged."
+            "tool `perch` could not reach its far side: Perch's far side did not answer, or perch could not run (exit 1): perch: two batches of requests failed. — fix: Read the job's log for perch's own words, and run the workflow again; nothing it did not answer was judged."
         ]
     );
     assert_eq!(machine.perch().len(), 1);

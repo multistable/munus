@@ -12,13 +12,14 @@ pub mod cargo_lints;
 pub mod cargo_messages;
 pub mod junit;
 pub mod tool;
+pub mod unreached;
 
 use std::collections::BTreeSet;
 use std::thread;
 use std::time::Duration;
 
 use crate::context::Context;
-use crate::finding::{Outcome, ToolFailure};
+use crate::finding::{Cause, Outcome, ToolFailure};
 use crate::system::System;
 
 /// Names what a stage is, so that `--fast` and `--tests` can choose among them.
@@ -183,7 +184,11 @@ fn joined(stage: &dyn Stage, result: thread::Result<(Outcome, Duration)>) -> (Ou
     })
 }
 
-/// Settles the outcomes into one, and gives each stage its note. A finding
+/// What the note of a stage adds where its far side was out of reach.
+const UNREACHED: &str = "It could not reach its far side.";
+
+/// Settles the outcomes into one, and gives each stage its note. A tool
+/// that could not reach its far side is named as its stage is. A finding
 /// or a failed tool that two stages report is printed once, and counted for
 /// the first of them in the list, so that the notes count what is printed.
 fn settle(
@@ -206,7 +211,14 @@ fn settle(
                 stage: stage_name,
                 why: "It was chosen and did not start.".to_owned(),
             }),
-            (Decision::Run, Some((part, took))) => {
+            (Decision::Run, Some((mut part, took))) => {
+                let mut reached = true;
+                for failure in &mut part.failures {
+                    if failure.cause != Cause::Failed {
+                        failure.tool.clone_from(&stage_name);
+                        reached = false;
+                    }
+                }
                 let new_findings = part
                     .findings
                     .iter()
@@ -216,10 +228,14 @@ fn settle(
                     .failures
                     .iter()
                     .filter(|failed| failures.insert((*failed).clone()))
+                    .filter(|failed| failed.cause == Cause::Failed)
                     .count();
                 // What the run found says more than what the context said
                 // before it ran, where the run has a word of its own.
-                let detail = part.note.clone().or_else(|| stage.detail(context));
+                let detail = (part.note.clone().or_else(|| stage.detail(context)))
+                    .into_iter()
+                    .chain((!reached).then(|| UNREACHED.to_owned()))
+                    .reduce(|said, more| format!("{said} {more}"));
                 notes.push(Note::Ran {
                     stage: stage_name,
                     took,
