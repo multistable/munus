@@ -74,16 +74,22 @@ impl Session {
     }
 
     /// Keeps that the pull leaf printed a pull's answer, which lists `listed`, where its line
-    /// named the task `asked` or none: of those, each the session holds, each that a pull of the
-    /// turn named and that is still owed, and the one the line named, counts as printed. The plane
-    /// lists each task the turn fetched that its seat holds still, so one the session answered,
-    /// refused or gave back may be listed where another has taken it since at that seat: it is not
-    /// this turn's to end.
+    /// named the task `asked` or none: of those, each the session holds, the one the line named,
+    /// and each that a pull of the turn named, that is still owed and that the session never took,
+    /// counts as printed. The plane lists each task the turn fetched that its seat holds still, so
+    /// one the session answered, refused or gave back may be listed where another has taken it
+    /// since at that seat: it is not this turn's to end.
+    ///
+    /// A task still owed and not held is one a door took for the session, or one the session gave
+    /// up and then asked for by name; that the session took it once tells the second. The file
+    /// cannot tell two others: a task a door took that the session gave up and then asked for by
+    /// name is counted, though another may hold it; and one the session took and gave up, that a
+    /// door then took for it, is not, and stays held.
     pub fn pulled_to_print(&mut self, listed: &[String], asked: Option<&str>) {
         let printed: Vec<String> = (listed.iter())
             .filter(|task| {
                 self.named.contains(task)
-                    || self.owed.contains(task)
+                    || (self.owed.contains(task) && !self.taken.contains(task))
                     || asked == Some(task.as_str())
             })
             .cloned()

@@ -410,6 +410,52 @@ fn a_task_given_up_after_its_pull_went_unanswered_is_not_counted_printed() -> Re
     Ok(())
 }
 
+/// A task the session took and gave back, whose pull by name then went unanswered, is not counted
+/// printed when a later pull lists it, as another may have taken it since: no cursor reports it.
+///
+/// Scenario: a session in its open turn that holds `task-2`, printed; `munus take task-1` and
+/// `munus release task-1`, which land; `munus pull task-1`, whose connection drops; `munus pull`,
+/// whose read of the seat finds nothing new and whose answer lists both tasks; then `munus attend`,
+/// whose cursor and attend land, and whose read finds `task-2` closed.
+///
+/// Expected behavior:
+/// - the pull of `task-1` answers `unavailable`, and the later one's answer is printed;
+/// - the file still counts `task-2` alone printed;
+/// - after the first five calls, the server hears one cursor, `task-2`'s, then the attend.
+#[test]
+fn a_task_given_back_then_pulled_by_name_unanswered_is_reported_by_no_cursor() -> Result<(), Failed>
+{
+    let server = Scripted::start(vec![
+        Step::Receipt,
+        Step::Receipt,
+        Step::Drop,
+        seat()?,
+        pulled(&format!("{NONCE}-1"), &["task-1", "task-2"])?,
+        cursor()?,
+        Step::Receipt,
+        task(Position::Closed)?,
+    ]);
+    let (place, tree) = at(&server, (&["task-2"], &["task-2"], true))?;
+
+    let took = answered(&tree, &["take", "task-1"])?;
+    let gave = answered(&tree, &["release", "task-1"])?;
+    let lost = answered(&tree, &["pull", "task-1"])?;
+    let pull = answered(&tree, &["pull"])?;
+    let shown = place.kept(KEY)?.ok_or("ana's session")?.shown;
+    let attend = answered(&tree, &["attend"])?;
+
+    assert_eq!(lost["error"]["reason"], "unavailable", "{lost}");
+    assert_eq!(shown, ["task-2"]);
+    for landed in [&took, &gave, &pull, &attend] {
+        assert_eq!(landed["ok"], true, "{landed}");
+    }
+    for _ in 0..5 {
+        server.heard();
+    }
+    assert_eq!(reported(&server, 2)?, ["task-2", "attend"]);
+    Ok(())
+}
+
 /// A task given back and taken again is printed again before the turn is attended, and then ends
 /// with it.
 ///
