@@ -189,7 +189,7 @@ result:
             -
               type: string
               const: hold
-              description: A hold (§1.1, §3).
+              description: A hold: a party has taken a seat, and has it until the hold ends, by an act or by the clock (§1.1, §3).
           description: The kind of a fact that an entry names (§1.1, `effects`).
         Wake:
           type: object

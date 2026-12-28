@@ -24,7 +24,10 @@ const SHARED: [(&str, &str); 5] = [
         "The server's URL: `http://127.0.0.1:<port>` for a development server, or the URL the profile named for a served one.",
     ),
     ("space", "The space the server serves."),
-    ("hold", "The hold its take of the seat began."),
+    (
+        "hold",
+        "The id of its hold of the seat: the record that its principal has the seat, which each act of the session is made under, until the hold is released or lapses (§3.2, §3.3).",
+    ),
 ];
 
 /// Returns the schema of a text at the key `key` that the results of `session`, `register` and
@@ -55,9 +58,12 @@ pub struct Session {
     pub reach: Reach,
     /// The seat it took, `<role>/<key>`.
     pub seat: String,
-    /// The hold its take of the seat began; none while that take's answer is lost.
+    /// The id of its hold of the seat: the record that its principal has the seat, which each act
+    /// of the session is made under, until the hold is released or lapses (§3.2, §3.3); none while
+    /// the answer of its take is lost.
     pub hold: Option<String>,
-    /// The incarnation of that hold its take was answered with (§3.3); none where it said none, as
+    /// The number of the start it acts under, one more at each new start at the seat, as its take
+    /// was answered: the incarnation of that hold (§3.3); none where it said none, as
     /// a server written before it, or a retry answered once a newer start had come.
     pub incarnation: Option<u64>,
     /// The worktree it was registered in, where it was registered in one.
