@@ -6,9 +6,11 @@
  * reads the log, and stops the server. Node alone: the package's `./serve`, which its main entry
  * never imports.
  *
- * The program is the one the caller names, else the one `MUNUS_BIN` names. It runs in an empty
- * folder made for it, and is given one variable of the shell's, `PATH`, so that no `MUNUS_` variable
- * there changes how it serves.
+ * The program is the one the caller names, else the one `MUNUS_BIN` names, else `munus` on the
+ * path, and only one of the client's own version is started: the version that the release stamps in
+ * the package's `package.json`, spelled as the program spells its own. It runs in an empty folder
+ * made for it, and is given one variable of the shell's, `PATH`, so that no `MUNUS_` variable there
+ * changes how it serves.
  *
  * Two things end it: `stop()`, which waits for it; and a normal exit of the process that started
  * it, which kills it as that process exits. Each also removes its folder. A process that a signal
@@ -26,11 +28,23 @@
 
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { closeSync, fstatSync, mkdtempSync, openSync, readSync, rmSync, unlinkSync } from "node:fs";
+import {
+  accessSync,
+  closeSync,
+  constants,
+  fstatSync,
+  mkdtempSync,
+  openSync,
+  readSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { Socket } from "node:net";
 import { constants as system, tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 
 import { Client } from "./client.ts";
 import type { ClientOptions } from "./client.ts";
@@ -43,6 +57,12 @@ import { LONGEST, Printed, WAITS, lastLines, object, quoted, unset, within } fro
 /** The variable that names the program. */
 const VARIABLE = "MUNUS_BIN";
 
+/** The package, whose `package.json` states the client's version. */
+const PACKAGE = "@munus/client";
+
+/** The version of the package's `package.json` that no release has stamped. */
+const UNSTAMPED = "0.0.0";
+
 /** The settings `serve` gives the server, each by its option, and the variable that holds it as JSON. */
 const SETTINGS = { roles: "MUNUS_CHARTER_ROLES", limits: "MUNUS_CHARTER_LIMITS" } as const;
 
@@ -51,7 +71,7 @@ const GIVEN: string = `\`serve\` gives \`roles\` as \`${SETTINGS.roles}\` and \`
 
 /** How a test's munus is started. */
 export interface ServeOptions {
-  /** The program, `munus`: the one `MUNUS_BIN` names where none is given. */
+  /** The path of munus: the one `MUNUS_BIN` names where none is given, else `munus` on the path. */
   readonly program?: string;
   /** Whether its clock is held, moving only when `Served.moved` moves it. */
   readonly held?: boolean;
@@ -106,15 +126,16 @@ export interface Served {
 /**
  * Starts `munus serve` in development, and answers it once it has said it is ready.
  *
- * Rejects with an `Error` where no program is named, or where it is not ready, having stopped its
- * process group and removed its folder; it says what of the two it could not do. Where a role or a limit is not as the server takes it, it
+ * Rejects with an `Error` where no program is found, where it is not a munus of the client's own
+ * version, or where it is not ready, having stopped its process group and removed its folder; it
+ * says what of the two it could not do. Where a role or a limit is not as the server takes it, it
  * rejects with `Refused`, of the reason `settings_refused`, whose `details` hold the `change` to
  * make; one that JSON has no form for is a `TypeError`, before anything is started; and settings
  * larger than the system hands to a program are the system's own error, with no server started.
  */
 export async function serve(options: ServeOptions = {}): Promise<Served> {
   const settings = given(options);
-  const { path, named } = found(options.program);
+  const { path, named } = await checked(options.program);
   const folder = mkdtempSync(join(tmpdir(), "munus-serve-"));
   const notes = scratch();
   const held = options.held === true;
@@ -214,15 +235,140 @@ function unformed(name: string): TypeError {
   );
 }
 
-/** The program, and what named it: `program`, else `MUNUS_BIN`. Throws an `Error` for neither. */
-function found(program: string | undefined): { path: string; named: string } {
-  const path = program ?? process.env[VARIABLE];
-  if (path === undefined || path === "") {
+/**
+ * The program's path, whole, and what named it, once it has said that it is a munus of the client's
+ * own version. Throws an `Error` for a client with no version; for a program that is not found; and
+ * for one that says no version, or another.
+ */
+async function checked(program: string | undefined): Promise<{ path: string; named: string }> {
+  if (process.platform === "win32") {
+    throw new Error("munus has no build for Windows: `serve` runs on Linux and macOS");
+  }
+  const own = version();
+  if (own === undefined) {
     throw new Error(
-      `name the program, munus: give \`serve\` its \`program\`, or set \`${VARIABLE}\``,
+      `this \`${PACKAGE}\` is not installed from a release, so it has no version to match a munus to: \`serve\` needs one that is`,
     );
   }
-  return { path, named: program === undefined ? `from \`${VARIABLE}\`` : "from `program`" };
+  const { path, named } = found(program);
+  const { said, how } = await versionOf(path);
+  const only = `\`serve\` starts only the munus of the client's own version, ${own}`;
+  if (said === undefined) {
+    throw new Error(
+      `\`${path}\` (${named}) did not say a version of munus: run with \`--version\`, it ${how}; ${only}`,
+    );
+  }
+  if (said !== own) {
+    const other = said.trim().split("\n")[0]?.slice(0, 200);
+    throw new Error(
+      `\`${path}\` (${named}) is munus ${other} and this client is ${PACKAGE} ${own}: ${only}`,
+    );
+  }
+  return { path, named };
+}
+
+/**
+ * The client's version, as the release stamped it, or `undefined` for a client that no release
+ * stamped. The page is asked for by the package's name, which its `exports` give, and not by its
+ * place beside this file, where a test bundled into one file would find its own.
+ */
+function version(): string | undefined {
+  try {
+    const page: unknown = createRequire(import.meta.url)(`${PACKAGE}/package.json`);
+    const stated: unknown =
+      typeof page === "object" && page !== null ? Reflect.get(page, "version") : undefined;
+    return typeof stated === "string" && stated !== UNSTAMPED ? stated : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The path of munus, whole, and what named it: `program`, else `MUNUS_BIN`, else the path. Throws an
+ * `Error` where no file is there.
+ */
+function found(program: string | undefined): { path: string; named: string } {
+  const variable = process.env[VARIABLE];
+  const [by, name] = program === undefined ? [VARIABLE, variable] : ["program", program];
+  if (name !== undefined && (name !== "" || by !== VARIABLE)) {
+    const path = resolve(name);
+    if (!isFile(path)) {
+      throw new Error(
+        `\`${by}\` names \`${path}\`, and \`serve\` finds no file there: it is the path of the munus to start`,
+      );
+    }
+    return { path, named: `from \`${by}\`` };
+  }
+  const path = (process.env["PATH"] ?? "")
+    .split(delimiter)
+    .map((folder) => resolve(folder, "munus"))
+    .find((file) => isFile(file) && isRunnable(file));
+  if (path === undefined) {
+    throw new Error(
+      `no \`munus\` on the path: install munus, or name the program with \`${VARIABLE}\` or \`program\``,
+    );
+  }
+  return { path, named: "from the path" };
+}
+
+/** Whether a file is at `path`. */
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this process may run the file at `path`. */
+function isRunnable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The version that the program at `path` says it is, `undefined` where it says none, and how it
+ * ended and what it printed. Its process group is ended too.
+ */
+async function versionOf(path: string): Promise<{ said?: string; how: string }> {
+  const [output, notes] = [scratch(), scratch()];
+  try {
+    let program: Program;
+    try {
+      program = new Program(path, ["--version"], { output, notes });
+    } catch (error) {
+      return { how: `could not be started: ${codeOf(error)}` };
+    }
+    const removed = atExit(() => {
+      program.signalled("SIGKILL");
+    });
+    try {
+      await program.started;
+    } catch (error) {
+      removed();
+      return { how: `could not be started: ${codeOf(error)}` };
+    }
+    const alone = await program.over(WAITS.says);
+    await program.killed();
+    removed();
+    if (!alone) {
+      return { how: `had not ended after ${WAITS.says / 1000} seconds` };
+    }
+    const out = textOf(output);
+    const line = quoted(out.trim() === "" ? textOf(notes) : out);
+    const result = object(out)["result"];
+    const said: unknown =
+      typeof result === "object" && result !== null ? Reflect.get(result, "version") : undefined;
+    const how = `${program.ending()}, having printed ${line === "" ? "nothing" : line}`;
+    return typeof said === "string" && program.succeeded() ? { said, how } : { how };
+  } finally {
+    closeSync(output);
+    closeSync(notes);
+  }
 }
 
 /** The system's name of what `error` says, as `EACCES`, or its words where it gives none. */
@@ -403,6 +549,11 @@ class Program {
         `\`${this.path}\` still runs ${WAITS.dies / 1000} seconds after \`serve\` asked the system to kill its process group`,
       );
     }
+  }
+
+  /** Whether it ended with code 0. */
+  succeeded(): boolean {
+    return this.#child.exitCode === 0;
   }
 
   /** How it ended. */

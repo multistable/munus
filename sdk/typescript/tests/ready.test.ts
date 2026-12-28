@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * A program that is not ready as munus is: `serve` says how it ended, its
+ * A program of the client's version that is not ready as munus is: `serve` says how it ended, its
  * first line and its last lines on standard error, never a line that may hold the token, and leaves
  * no process and no folder.
  */
@@ -11,7 +11,19 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { serve } from "../src/serve.ts";
-import { READY, RUNS_ON, WROTE, folderOf, ran, said, serving, shortened } from "./programs.ts";
+import {
+  READY,
+  RUNS_ON,
+  SAYS,
+  WROTE,
+  folderOf,
+  ran,
+  said,
+  script,
+  serving,
+  shortened,
+} from "./programs.ts";
+import { OWN } from "./stamped.ts";
 
 /** The start's refusal of a munus that does not take one of its options. */
 const REFUSES = '{"ok":false,"command":"serve","error":{"code":"usage","reason":"unknown_option"}}';
@@ -76,13 +88,13 @@ const ON: readonly (readonly [string, string])[] = [
  * A program that ends before it is ready is said by how it ended, by its first line, and by the last
  * lines it wrote on standard error; and it leaves no process and no folder.
  *
- * Scenario: a program that fails with six lines on
+ * Scenario: a program that says the client's version and, run to serve, fails with six lines on
  * standard error, fails in silence, or crashes; says another event, then writes why and fails;
  * refuses its start as munus does; or says a blank line and is killed.
  *
  * Expected behavior:
  * - `serve` rejects with an `Error`, its words asserted whole, five lines of standard error at most;
- * - the program runs no more, and no folder is left.
+ * - the program was run twice and runs no more, and no folder is left.
  */
 test("a program that ends before it is ready is said and leaves nothing", async (t) => {
   const made = folderOf(t);
@@ -96,7 +108,7 @@ test("a program that ends before it is ready is said and leaves nothing", async 
   );
   assert.deepEqual(
     await Promise.all(programs.map((program) => ran(program))),
-    programs.map(() => [1, 0]),
+    programs.map(() => [2, 0]),
   );
   assert.deepEqual(readdirSync(made), []);
 });
@@ -130,7 +142,7 @@ test("a program that is never ready is said and ended", async (t) => {
   );
   assert.deepEqual(
     await Promise.all(programs.map((program) => ran(program))),
-    programs.map(() => [1, 0]),
+    programs.map(() => [2, 0]),
   );
   assert.deepEqual(readdirSync(made), []);
 });
@@ -144,7 +156,7 @@ const UNSAID = "(a line that names `server.ready`, not repeated as it may hold t
  * program came to say it.
  *
  * Scenario: a program that says half of munus's ready line and runs on; the line with text before
- * it; or the line on standard error.
+ * it; the line on standard error; or the line for `--version`.
  *
  * Expected behavior:
  * - `serve` rejects with an `Error`, its words asserted whole, with no token in them.
@@ -154,18 +166,21 @@ test("a line that may hold the token is not repeated", async (t) => {
   const half = serving(`printf '%s' '${SECRET},"a2a":'; ${WROTE}; ${RUNS_ON}`);
   const after = serving(`echo 'note ${SECRET}}'; exit 3`);
   const notes = serving(`echo before >&2; echo '${SECRET}}' >&2; exit 3`);
+  const version = script(`echo '${SECRET}}'`, "exit 1");
   shortened(t, { ready: 300 }, half);
 
   const words = [
     await said(serve({ program: half })),
     await said(serve({ program: after })),
     await said(serve({ program: notes })),
+    await said(serve({ program: version })),
   ];
 
   assert.deepEqual(words, [
     `Error: \`${half}\` (from \`program\`) had not said \`server.ready\` after 0.3 seconds, having printed ${UNSAID} on standard output; ${SILENT}`,
     `Error: \`${after}\` (from \`program\`) did not say \`server.ready\` as munus does on its first line, which was ${UNSAID}, and ended with code 3; ${SILENT}`,
     `Error: \`${notes}\` (from \`program\`) ended with code 3 before it was ready; ${LAST}before\n${UNSAID}`,
+    `Error: \`${version}\` (from \`program\`) did not say a version of munus: run with \`--version\`, it ended with code 0, having printed ${UNSAID}; \`serve\` starts only the munus of the client's own version, ${OWN}`,
   ]);
   assert.ok(!words.join("\n").includes("SECRET"));
 });
@@ -244,7 +259,7 @@ test("a first line with no end is refused at its bound", async (t) => {
     words,
     `Error: \`${program}\` (from \`program\`) did not say \`server.ready\` as munus does on its first line, which was \`${"x".repeat(200)}\`; ${SILENT}`,
   );
-  assert.deepEqual(await ran(program), [1, 0]);
+  assert.deepEqual(await ran(program), [2, 0]);
   assert.deepEqual(readdirSync(made), []);
 });
 
@@ -259,7 +274,7 @@ test("a first line with no end is refused at its bound", async (t) => {
  */
 test("a ready line that was cut short is refused", async (t) => {
   const made = folderOf(t);
-  const program = serving(READY.replace("echo", "printf %s"));
+  const program = script(`echo '${SAYS}'`, READY.replace("echo", "printf %s"));
 
   const words = await said(serve({ program }));
 
@@ -267,5 +282,44 @@ test("a ready line that was cut short is refused", async (t) => {
     words,
     `Error: \`${program}\` (from \`program\`) did not say \`server.ready\` as munus does on its first line, which was ${UNSAID}, and ended with code 0; ${SILENT}`,
   );
+  assert.deepEqual(readdirSync(made), []);
+});
+
+/**
+ * Settings larger than the system hands to a program are the system's own error, and leave nothing.
+ *
+ * Scenario: a limit whose value is four million characters.
+ *
+ * Expected behavior:
+ * - `serve` rejects with the system's error, `E2BIG`;
+ * - the program was run for its version alone, and no folder is left.
+ */
+test("settings too large for the system are its own error", async (t) => {
+  const made = folderOf(t);
+  const program = serving("exit 1");
+
+  const words = await said(serve({ program, limits: { burst: "2".repeat(4_000_000) } }));
+
+  assert.equal(words, "Error: spawn E2BIG");
+  assert.deepEqual(await ran(program), [1, 0]);
+  assert.deepEqual(readdirSync(made), []);
+});
+
+/**
+ * A program that is gone by the time it is run to serve is the system's own error, and leaves
+ * nothing.
+ *
+ * Scenario: a program that says the client's version and removes itself.
+ *
+ * Expected behavior:
+ * - `serve` rejects with the system's error, `ENOENT`, naming the program, and no folder is left.
+ */
+test("a program gone once it said its version is the system's error", async (t) => {
+  const made = folderOf(t);
+  const program = script(`rm "$0"; echo '${SAYS}'`);
+
+  const words = await said(serve({ program }));
+
+  assert.equal(words, `Error: spawn ${program} ENOENT`);
   assert.deepEqual(readdirSync(made), []);
 });

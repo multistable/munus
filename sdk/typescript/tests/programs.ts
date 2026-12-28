@@ -25,9 +25,13 @@ import { setTimeout as rest } from "node:timers/promises";
 import { WAITS } from "../src/printed.ts";
 import { serve } from "../src/serve.ts";
 import type { ServeOptions, Served } from "../src/serve.ts";
+import { OWN } from "./stamped.ts";
 
 /** The program the stage names, which the suite runs. */
 export const MUNUS: string = process.env["MUNUS_BIN"] ?? "";
+
+/** What a munus of the client's version prints for `--version`. */
+export const SAYS: string = JSON.stringify({ ok: true, result: { version: OWN } });
 
 /** What a program that says no more than munus's first line hands over: nothing listens there. */
 export const NOWHERE = "http://127.0.0.1:1";
@@ -78,9 +82,9 @@ export function script(says: string, does = 'touch "$0.served"'): string {
   return path;
 }
 
-/** A program that runs `does` to serve. */
+/** A program that says the client's own version, and runs `does` to serve. */
 export function serving(does: string): string {
-  return script("exit 0", does);
+  return script(`echo '${SAYS}'`, does);
 }
 
 /** Whether `program` was run to serve, where it is one that marks it. */
@@ -268,6 +272,9 @@ export async function child(
   await once(running, "close");
   return { ended: running.signalCode ?? running.exitCode, out, error };
 }
+
+/** The flags that have a process of `child` read the client's version as the suite does. */
+export const STAMPED: readonly string[] = ["--import", new URL("stamped.ts", import.meta.url).href];
 
 /** A module's text that imports `serve` from the sources. */
 export const IMPORTS: string = `const { serve } = await import(${JSON.stringify(new URL("../src/serve.ts", import.meta.url).href)});`;

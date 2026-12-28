@@ -15,7 +15,7 @@ import { after, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
 import { serve } from "../src/serve.ts";
-import { said } from "./programs.ts";
+import { SAYS, STAMPED, said } from "./programs.ts";
 
 /** The program the stage names, which the suite runs. */
 const PROGRAM = process.env["MUNUS_BIN"] ?? "";
@@ -172,7 +172,7 @@ test("a process that ends normally ends the program it started", async () => {
 
   // Its own process group, so that whatever the assertions find, the test ends the process; the
   // program it starts leads a group of its own, which that process ends as it exits.
-  const ran = spawn(process.execPath, ["--input-type=module", "--eval", script], {
+  const ran = spawn(process.execPath, [...STAMPED, "--input-type=module", "--eval", script], {
     env: { ...process.env, TMPDIR: folder },
     stdio: ["ignore", "pipe", "inherit"],
     detached: true,
@@ -198,27 +198,28 @@ test("a process that ends normally ends the program it started", async () => {
 });
 
 /**
- * A program the helper cannot use is said, naming the program and how it ended, and
+ * A program the helper cannot use is said, naming the program, what named it and how it ended, and
  * leaving no folder: one that does not exist; one that ends before it is ready; and two that are no
  * munus.
  *
  * Scenario: `serve`, `TMPDIR` naming a fresh folder, with a path where no program is; with a script
- * that ends with code 3; with `false`, which ends at once with code 1;
+ * that says the client's version and ends with code 3; with `false`, which ends at once with code 1;
  * and with `echo`, which prints its arguments.
  *
  * Expected behavior:
- * - each rejects with an `Error`, its words asserted whole;
+ * - each rejects with an `Error`, its words asserted whole but for the version it starts;
  * - the fresh folder is empty after them.
  */
 test("a program the helper cannot use is said and leaves nothing", async () => {
   const folder = await fresh();
   const scripts = await fresh();
   const three = join(scripts, "ends-with-3");
-  await writeFile(three, `#!/bin/sh\nexit 3\n`, { mode: 0o755 });
+  const says = `[ "$1" = --version ] && { echo '${SAYS}'; exit; }`;
+  await writeFile(three, `#!/bin/sh\n${says}\nexit 3\n`, { mode: 0o755 });
   const missing = join(scripts, "no-such-program");
   const words = async (program: string): Promise<string> => {
     const answered = await within(folder, () => said(serve({ program })));
-    return answered;
+    return answered.replace(/, [^,]+$/u, "");
   };
 
   const each = [
@@ -228,12 +229,13 @@ test("a program the helper cannot use is said and leaves nothing", async () => {
     await words("/bin/echo"),
   ];
 
-  const silent = "it wrote nothing on standard error";
+  const version = "did not say a version of munus: run with `--version`, it ended with";
+  const only = "`serve` starts only the munus of the client's own version";
   assert.deepEqual(each, [
-    `Error: spawn ${missing} ENOENT`,
-    `Error: \`${three}\` (from \`program\`) ended with code 3 before it was ready; ${silent}`,
-    `Error: \`/usr/bin/false\` (from \`program\`) ended with code 1 before it was ready; ${silent}`,
-    `Error: \`/bin/echo\` (from \`program\`) did not say \`server.ready\` as munus does on its first line, which was \`serve --port 0\`, and ended with code 0; ${silent}`,
+    `Error: \`program\` names \`${missing}\``,
+    `Error: \`${three}\` (from \`program\`) ended with code 3 before it was ready; it wrote nothing on standard error`,
+    `Error: \`/usr/bin/false\` (from \`program\`) ${version} code 1, having printed nothing; ${only}`,
+    `Error: \`/bin/echo\` (from \`program\`) ${version} code 0, having printed \`--version\`; ${only}`,
   ]);
   assert.deepEqual(await readdir(folder), []);
 });

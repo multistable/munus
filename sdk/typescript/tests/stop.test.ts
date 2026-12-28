@@ -16,6 +16,7 @@ import {
   MUNUS,
   READY,
   RUNS_ON,
+  STAMPED,
   WROTE,
   answers,
   child,
@@ -50,7 +51,7 @@ test("a process that exits or throws stops its server", async (t) => {
   const endings = ["process.exit(3);", 'throw new Error("the test\'s own");'];
 
   const processes = await Promise.all(
-    endings.map((ending) => child(`${starts} ${ending}`, made, env)),
+    endings.map((ending) => child(`${starts} ${ending}`, made, env, STAMPED)),
   );
 
   assert.deepEqual(
@@ -76,7 +77,8 @@ setInterval(() => {
 /**
  * A process that exits while a server starts leaves no process and no folder.
  *
- * Scenario: a program that runs on in silence, ignoring `SIGTERM`; the Node process that started it exits with 5 once it runs.
+ * Scenario: a program that runs on in silence, as it is run with `--version`, or to serve, ignoring
+ * `SIGTERM`; the Node process that started it exits with 5 once it runs.
  *
  * Expected behavior:
  * - the process ends with 5;
@@ -84,12 +86,25 @@ setInterval(() => {
  */
 test("an exit while a server starts leaves nothing", async (t) => {
   const made = folderOf(t);
+  const asked = script(`${DEAF}; ${RUNS_ON}`);
   const started = serving(`${DEAF}; ${RUNS_ON}`);
 
-  const { ended } = await child(exits(started, 1), made, { TMPDIR: made });
+  const processes = await Promise.all([
+    child(exits(asked, 1), made, { TMPDIR: made }, STAMPED),
+    child(exits(started, 2), made, { TMPDIR: made }, STAMPED),
+  ]);
 
-  assert.equal(ended, 5);
-  assert.deepEqual(await ran(started), [1, 0]);
+  assert.deepEqual(
+    processes.map(({ ended }) => ended),
+    [5, 5],
+  );
+  assert.deepEqual(
+    [await ran(asked), await ran(started)],
+    [
+      [1, 0],
+      [2, 0],
+    ],
+  );
   assert.deepEqual(readdirSync(made), []);
 });
 
@@ -108,10 +123,10 @@ test("a normal exit finishes a stop that still waits", async (t) => {
   const program = serving(`${DEAF}; ${READY}; ${RUNS_ON}`);
   const code = `${IMPORTS} const served = await serve(); served.stop(); setTimeout(() => process.exit(5), 100);`;
 
-  const { ended } = await child(code, made, { MUNUS_BIN: program, TMPDIR: made });
+  const { ended } = await child(code, made, { MUNUS_BIN: program, TMPDIR: made }, STAMPED);
 
   assert.equal(ended, 5);
-  assert.deepEqual(await ran(program), [1, 0]);
+  assert.deepEqual(await ran(program), [2, 0]);
   assert.deepEqual(readdirSync(made), []);
 });
 
@@ -215,7 +230,7 @@ test("a program that ignores the stop is killed", async (t) => {
   const took = performance.now() - began;
 
   assert.ok(took >= 490 && took < 1000, String(took));
-  assert.deepEqual(await ran(program), [1, 0]);
+  assert.deepEqual(await ran(program), [2, 0]);
   assert.deepEqual(readdirSync(made), []);
 });
 
@@ -303,8 +318,8 @@ test("a process that left the group and holds the output is said", async (t) => 
   assert.deepEqual(
     [await ran(ready), await ran(never)],
     [
-      [1, 0],
-      [1, 0],
+      [2, 0],
+      [2, 0],
     ],
   );
   assert.deepEqual(readdirSync(made), []);
@@ -339,7 +354,7 @@ test("a program the system does not end is said and stopped by a later stop", as
     `Error: \`${program}\` still runs 0.2 seconds after \`serve\` asked the system to kill its process group`,
   );
   assert.equal(left, 1);
-  assert.deepEqual(await ran(program), [1, 0]);
+  assert.deepEqual(await ran(program), [2, 0]);
   assert.deepEqual(readdirSync(made), []);
 });
 
