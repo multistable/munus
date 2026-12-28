@@ -131,8 +131,8 @@ fn a_start_on_the_system_s_clock_of_a_directory_ahead_of_it_is_refused() {
 /// - the start prints one line, the refusal `store_unopened` of `serve`, and exits `1`;
 /// - its fix, asserted whole, names another directory and leaves this one as it is;
 /// - its standard error is, asserted whole, the one note that it did not start, since the
-///   directory holds a store or an anchor the start cannot open, or one without the other, with
-///   the change;
+///   store or the anchor could not be opened or made, or one is there without the other; it says to
+///   keep the directory, and offers another `--data` where the store is a directory;
 /// - no ledger is there after it.
 #[test]
 fn a_start_beside_an_anchor_that_holds_the_space_with_no_ledger_is_refused() {
@@ -166,7 +166,7 @@ fn a_start_beside_an_anchor_that_holds_the_space_with_no_ledger_is_refused() {
     );
     assert_eq!(
         err,
-        "note: `munus serve` did not start: the data directory holds a store or an anchor that this start cannot open, or one without the other: name another directory with `--data`.\n"
+        "note: `munus serve` did not start: the store or the anchor of the data directory could not be opened or made, or one is there without the other: keep this directory, which may hold what was served, and, where the store is a directory, name another with `--data`.\n"
     );
     assert!(!data.join("ledger").exists());
 }
@@ -215,7 +215,7 @@ fn a_start_whose_space_cannot_be_made_is_refused_store_unopened() {
     assert_eq!(code, Some(1));
     assert_eq!(
         err,
-        "note: `munus serve` did not start: the store or the anchor would not make the space served, or read whether it is made: start again, or name another directory with `--data`.\n"
+        "note: `munus serve` did not start: the store or the anchor would not make the space served, or read whether it is made: start again, or, where the store is a directory, name another with `--data`, keeping this one.\n"
     );
     assert_eq!(std::fs::read(data.join("anchor")).unwrap(), copied);
     assert!(data.join("ledger").exists());
