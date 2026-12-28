@@ -288,7 +288,7 @@ test("a turn past its line after an end that threw is told turn_ended", async ()
     await canceled(given.ana, from, second);
     proxy.passing = 2;
     await assert.rejects(turn.end(), unreachable);
-    await server().moved((await server().moved(0)) + 3601);
+    await server().moved((await server().now()) + 3601);
     proxy.lose = 0;
     const mark = proxy.bodies.length;
     await assert.rejects(turn.end(), (error) => refused(error, "turn_ended"));
@@ -322,7 +322,7 @@ test("a turn past its line with a pull owed is told turn_ended", async () => {
     await assert.rejects(
       turn.run(async () => {
         await assert.rejects(turn.pull([task]), unreachable);
-        await server().moved((await server().moved(0)) + 3601);
+        await server().moved((await server().now()) + 3601);
         proxy.lose = 0;
         mark = proxy.bodies.length;
       }),

@@ -51,7 +51,7 @@ let making: Promise<Rung> | undefined;
  */
 async function make(): Promise<Rung> {
   const [ana, seat] = await registered(server(), "ana");
-  const moment = (await server().moved(0)) + 1;
+  const moment = (await server().now()) + 1;
   const checked = new Door({ verified: laptop, now: () => moment });
   const way = await doorway(async ({ headers, body }) => {
     const came = await checked.came(headers, body);

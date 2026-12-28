@@ -56,16 +56,16 @@ test("a server the helper started answers, and once stopped answers nothing", as
 /**
  * A server whose clock the helper holds moves only when a test moves it.
  *
- * Scenario: `serve` with `held`, the program from `MUNUS_BIN`; the clock moved to where it is,
- * then a minute on.
+ * Scenario: `serve` with `held`, the program from `MUNUS_BIN`; the clock read,
+ * then moved a minute on.
  *
  * Expected behavior:
- * - the second move answers the first's time and sixty seconds.
+ * - the move answers the time read and sixty seconds.
  */
 test("a held clock moves only when a test moves it", async () => {
   const served = await serve({ held: true });
   try {
-    const now = await served.moved(0);
+    const now = await served.now();
     const later = await served.moved(now + 60);
 
     assert.equal(later, now + 60);

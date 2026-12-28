@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-client (TypeScript)"]
+text = "In `@munus/client/serve`, `Served.moved` to a time before the one the held clock holds rejects with `RangeError` and moves nothing, as `munus_client.serve` raises `ValueError`, where it answered the time held, or, for a time the server does not take, as one before 1970, failed on the server's refusal. A test that read the clock with `moved(0)` reads it with `Served.now()`."

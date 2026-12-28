@@ -79,15 +79,17 @@ async function taken(
 }
 
 /**
- * The clock is read by `now`, and a move to a time it has passed leaves it where it is.
+ * A held clock moves forward to where a test moves it, and stands still otherwise; a move to the past
+ * is refused, and moves nothing.
  *
- * Scenario: a server whose clock is held, moved a minute on, to the same time again, then to ten
- * seconds before.
+ * Scenario: a server whose clock is held, moved a minute on, to the same time again, then to a second
+ * before, to 0, and to -1, which the server takes for no time.
  *
  * Expected behavior:
- * - each move answers the time a minute on, and so does `now` after them.
+ * - each of the first two moves answers the time a minute on, which `now` reads after;
+ * - the others reject with `RangeError`, the words asserted whole, and the clock holds what it held.
  */
-test("the held clock is read and a move to a time it has passed leaves it", async (t) => {
+test("the held clock is read and a move to the past is refused", async (t) => {
   folderOf(t);
   const served = await servedTo(t, { program: MUNUS, held: true });
   const began = await served.now();
@@ -95,21 +97,34 @@ test("the held clock is read and a move to a time it has passed leaves it", asyn
   const answered = [
     await served.moved(began + 60),
     await served.moved(began + 60),
-    await served.moved(began + 50),
     await served.now(),
   ];
+  const past = [began + 59, 0, -1];
+  const words = [
+    await said(served.moved(began + 59)),
+    await said(served.moved(0)),
+    await said(served.moved(-1)),
+  ];
+  answered.push(await served.now());
 
   assert.deepEqual(
     answered,
     answered.map(() => began + 60),
+  );
+  assert.deepEqual(
+    words,
+    past.map(
+      (to) =>
+        `RangeError: the held clock is at ${began + 60} and only moves forward: \`to\` is ${to}, and \`now()\` reads the clock`,
+    ),
   );
 });
 
 /**
  * A move that the server refuses rejects with the refusal of its reason, and moves nothing.
  *
- * Scenario: a server whose clock is held; a move past the year 9999, one to half a second, one to
- * before 1970, and one to no number.
+ * Scenario: a server whose clock is held; a move past the year 9999, one to half a second, and one
+ * to no number.
  *
  * Expected behavior:
  * - each rejects with `Refused`, of the reason `malformed`, and the clock holds what it held.
@@ -122,13 +137,12 @@ test("a move the server refuses rejects with its refusal", async (t) => {
   const errors = [
     await thrown(served.moved(253_402_300_800)),
     await thrown(served.moved(began + 0.5)),
-    await thrown(served.moved(-1)),
     await thrown(served.moved(Number.NaN)),
   ];
 
   assert.deepEqual(
     errors.map((error) => refused(error, "malformed")),
-    [true, true, true, true],
+    [true, true, true],
   );
   assert.equal(await served.now(), began);
 });

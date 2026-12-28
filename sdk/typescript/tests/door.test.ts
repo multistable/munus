@@ -115,7 +115,7 @@ function waking(door: Door): [Call[], Handler] {
  */
 test("a bell that passes the checks answered taken hands the task to the runtime's turn", async () => {
   const [ana, seat] = await registered(server(), "ana");
-  const moment = (await server().moved(0)) + 1;
+  const moment = (await server().now()) + 1;
   const door = await doorway(answering(at(moment), "taken"));
   let shown: unknown;
   try {
@@ -160,7 +160,7 @@ test("a bell that passes the checks answered taken hands the task to the runtime
  */
 test("each check refuses what it is for in a bell munus rang", async () => {
   const [ana, seat] = await registered(server(), "ana");
-  const moment = (await server().moved(0)) + 1;
+  const moment = (await server().now()) + 1;
   const door = await doorway(answering(at(moment), "taken"));
   let task = "";
   let rang: Rang | undefined;
@@ -215,7 +215,7 @@ test("each check refuses what it is for in a bell munus rang", async () => {
  */
 test("a bell past the time its reply counts is refused and the task stays untaken", async () => {
   const [ana, seat] = await registered(server(), "ana");
-  const moment = (await server().moved(0)) + 1;
+  const moment = (await server().now()) + 1;
   const door = await doorway(answering(at(moment + 31), "taken"));
   let rang: Rang | undefined;
   let position: string | undefined;
@@ -245,7 +245,7 @@ test("a bell past the time its reply counts is refused and the task stays untake
  */
 test("a reply of refused or gone ends the task refused with that reason", async () => {
   const [ana, seat] = await registered(server(), "ana");
-  const moment = (await server().moved(0)) + 1;
+  const moment = (await server().now()) + 1;
   const checked = at(moment);
   const door = await doorway(async (rang) => {
     const bell = await checked.bell(rang.headers, rang.body);
@@ -290,7 +290,7 @@ test("a reply of refused or gone ends the task refused with that reason", async 
  */
 test("a send that asks for a wake is granted one and the door answers its call ok", async () => {
   const [ana, seat] = await registered(server(), "ana");
-  const moment = (await server().moved(0)) + 1;
+  const moment = (await server().now()) + 1;
   const [calls, handler] = waking(at(moment));
   const door = await doorway(handler);
   let region = "";
@@ -332,7 +332,7 @@ test("a send that asks for a wake is granted one and the door answers its call o
  */
 test("each check refuses what it is for in a call munus made", async () => {
   const [ana, seat] = await registered(server(), "ana");
-  const moment = (await server().moved(0)) + 1;
+  const moment = (await server().now()) + 1;
   const [, handler] = waking(at(moment));
   const door = await doorway(handler);
   let task = "";
