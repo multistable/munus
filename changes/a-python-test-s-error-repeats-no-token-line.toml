@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus-client (Python)"]
+text = "An error of `munus_client.serve` that quotes what a program printed no longer repeats a line that names `token`, in any case, or that holds the token the program gave: munus's readable form writes its token on such a line, and only a line that names `server.ready` was held back."
