@@ -4,7 +4,7 @@ A send to a list of addresses opens a task at each of them at once ([install](in
 
 ## The path
 
-Each command below offers the next one as its next action, and each line runs as printed. These lines were printed by the built program against `munus serve`, with ids, digests and times shortened.
+Each command below offers the next one as its next action, and each line runs as printed. These lines were printed by the built program against `munus serve --data data`, with ids, digests and times shortened.
 
 ```sh
 munus send agent/k1 agent/k2 agent/k3 --text "status?" --plan
