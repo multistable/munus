@@ -6,10 +6,11 @@
 //! answered, at most eight times in a row unanswered. Those pulls show the agent nothing: where
 //! one lists a task the session holds and no leaf has printed, the attend answers with those
 //! tasks, as a pull would, and makes no cursor and no attend; the agent attends after handling
-//! them. Otherwise it reports a cursor for each task printed to the agent, in the order printed, up
-//! to the first report that comes to no answer, and makes the `attend`, its retry kept first; then
-//! the session's file stops naming only the tasks the attend ended, which a read of each printed
-//! task finds closed. With nothing owed, it attends at once.
+//! them. Otherwise it reports a cursor for each task printed to the agent, but for one the session
+//! answered, refused or gave back, in the order printed, up to the first report that comes to no
+//! answer, and makes the `attend`, its retry kept first; then the session's file stops naming only
+//! the tasks the attend ended, which a read of each printed task finds closed. With nothing owed, it
+//! attends at once.
 
 use std::num::NonZeroU32;
 
@@ -276,10 +277,12 @@ fn owed_pulls(world: &World, turn: &str, credential: &Credential) -> Result<Vec<
     }
 }
 
-/// Reports a cursor for each task the open turn printed, in the order printed, so that the attend
-/// ends each of them that nothing else ended and that the seat has not taken on. A cursor whose
-/// answer was lost, or that no server took, is the last one made, so that a server that is gone is
-/// waited for once: the attend may then end less than it would have, never more.
+/// Reports what the open turn printed, before its attend. A cursor is reported for each task the
+/// turn showed, in the order shown, but for one it answered, refused or gave back itself and has
+/// not taken again; the attend then completes each task so reported that its seat still holds and
+/// has not taken on. A cursor whose answer was lost, or that no server took, is the last one made,
+/// so that a server that is gone is waited for once: the attend may then end less than it would
+/// have, never more.
 fn reported(world: &World, credential: &Credential) -> Result<(), Stopped> {
     let Through { session, .. } = through(world)?;
     for task in &session.shown {

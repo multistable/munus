@@ -25,10 +25,11 @@ duty is met once each is answered or given up, and once the turn has ended.
 its caller was never shown, it makes no cursor and no `attend`, and hands those tasks back, now
 shown, for the caller to handle before it ends the turn again. What a duty's pull lists stays on
 the turn until it is handed back, so an `end` that raises on a later pull loses none of it, and
-the next `end` hands it back. Otherwise it reports a cursor for each task shown, in the order
-shown, then attends, which completes each of them that nothing else ended and that its seat has not
-taken on. It stops at the first report that comes to no answer, and attends all the same: the
-`attend` may then end less than it would have, never more.
+the next `end` hands it back. Otherwise it reports, then attends. A cursor is reported for each task
+the turn showed, in the order shown, but for one it answered, refused or gave back itself and has
+not taken again; the attend then completes each task so reported that its seat still holds and has
+not taken on. The first report that comes to no answer is the last, and the turn is attended all the
+same: the `attend` may then end less than it would have, never more.
 A turn past its line, an hour from its first pull, is told to the caller as `TurnEnded`, whether
 the duty found work or not.
 
@@ -195,6 +196,8 @@ class Turn:
             joined(self.shown, [shown["task"] for shown in unseen])
             return unseen
         for task in self.shown:
+            if task in self.left:
+                continue
             try:
                 self.client.cursor(self.seat, task)
             except Unreachable:

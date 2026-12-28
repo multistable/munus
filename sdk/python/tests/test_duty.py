@@ -33,8 +33,7 @@ def test_a_task_an_unanswered_pull_fetched_is_handed_back_before_any_cursor_or_a
     Expected behavior:
     - the first end pulls the task again and hands it back, with ana's message, making no cursor
       and no attend;
-    - after the answer, the second end reports the cursor through it and attends, handing back
-      nothing.
+    - after the answer, the second end attends, reporting no cursor, and hands back nothing.
     """
     _, _, at, (task, _) = sent(held)
     proxy, bo = through(held, at, lose=1_000_000)
@@ -54,7 +53,7 @@ def test_a_task_an_unanswered_pull_fetched_is_handed_back_before_any_cursor_or_a
     assert [(shown["task"], shown["message"]["text"]) for shown in handed] == [(task, "first")]
     assert calls(proxy.bodies[mark:between]) == [("pull", [task])]
     assert again == []
-    assert calls(proxy.bodies[between:]) == [("answer", [task]), ("cursor", [task]), ("attend", [turn.name])]
+    assert calls(proxy.bodies[between:]) == [("answer", [task]), ("attend", [turn.name])]
 
 
 def test_a_turn_as_a_context_raises_unseen_tasks_and_stays_open(held):

@@ -18,7 +18,8 @@ use crate::{Error, Unanswered, World};
 /// those another left, each recorded where it landed and refused where not, made under the start
 /// it replaced, and a rejoin keeps them as they are; a lost answer keeps it. A take of a task that landed
 /// names the task among those the session took and the open turn's pulls name, sent first or
-/// again; an answer, a refuse or a release that landed ends its task, which no pull names then. A file left with no hold and
+/// again; an answer, a refuse or a release that landed ends its task or gives it back, which no
+/// pull names and no cursor reports then ([`Session::gave_up`]). A file left with no hold and
 /// nothing kept, a start that never landed, is removed.
 ///
 /// # Errors
@@ -71,7 +72,7 @@ pub(crate) fn settled(
             if let (Ok(_), Some((leaf, task))) = (&came, on_task(&kept.says)) {
                 match leaf.as_str() {
                     "take" => session.took(&task),
-                    "answer" | "refuse" | "release" => session.named.retain(|one| *one != task),
+                    "answer" | "refuse" | "release" => session.gave_up(&task),
                     _ => {}
                 }
             }

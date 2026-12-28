@@ -27,11 +27,12 @@
  * its caller was never shown, it makes no cursor and no `attend`, and hands those tasks back, now
  * shown, for the caller to handle before it ends the turn again. What a duty's pull lists stays on
  * the turn until it is handed back, so an `end` that throws on a later pull loses none of it.
- * Otherwise it reports a cursor for each task shown, in the order shown, then attends, which
- * completes each of them that nothing else ended and that its seat has not taken on. It stops at
- * the first report that comes to no answer, and attends all the same: the `attend` may then end
- * less than it would have, never more. A turn past its line, an hour from its first pull, is
- * refused `turn_ended`.
+ * Otherwise it reports, then attends. A cursor is reported for each task the turn showed, in the
+ * order shown, but for one it answered, refused or gave back itself and has not taken again; the
+ * attend then completes each task so reported that its seat still holds and has not taken on. The
+ * first report that comes to no answer is the last, and the turn is attended all the same: the
+ * `attend` may then end less than it would have, never more. A turn past its line, an hour from its
+ * first pull, is refused `turn_ended`.
  *
  * **An attend left unsure.** An `attend` whose answers are lost throws `Unsure`, and the turn keeps
  * its retry: it ends by that attend alone, never by a new one. Its client watches that attend
@@ -210,7 +211,8 @@ export class Turn {
       );
       return unseen;
     }
-    for (const task of this.#shown) {
+    const reported = this.#shown.filter((task) => !this.#left.has(task));
+    for (const task of reported) {
       try {
         // oxlint-disable-next-line no-await-in-loop -- the reports are made in the order shown
         await this.client.cursor(this.seat, task, options);

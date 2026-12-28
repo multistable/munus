@@ -2,7 +2,7 @@
 //! Replicas of one runtime, which share a registration, through the built program against a running
 //! munus, each with a state directory of its own, as on a machine of its own: one that joins is
 //! shown what it takes and never what another is working on, so that neither its pulls nor the end
-//! of its turn ends another's task; and a session that started anew is shown what the one before
+//! of its turn ends another's task, one it gave back among them; and a session that started anew is shown what the one before
 //! it held, and not what a replica took since (§3.3).
 
 use serde_json::{Value, json};
@@ -81,6 +81,38 @@ fn a_replica_s_turn_never_ends_the_task_another_is_working_on() {
     assert_eq!(before, json!([[long, "a long question"]]));
     assert_eq!(waited["answer"]["text"], "the real answer", "{waited}");
     assert_eq!(shown, [json!(short)]);
+}
+
+/// A task that a session gave back and a replica took is not ended by the session's attend, so the
+/// replica's answer reaches the sender.
+///
+/// Scenario: a running munus; `ana` sends `bo` `a long question` and `a short one`; `bo`'s session
+/// pulls, and is shown both; it gives the long one back and answers the short one; a replica joins
+/// with the live incarnation, 1, and pulls; `bo`'s session attends its turn; the replica answers
+/// the long question, and `ana` waits on it.
+///
+/// Expected behavior:
+/// - the replica is shown the long one, which still reads `taken` after `bo`'s attend;
+/// - `ana`'s wait ends with the replica's answer, `the real answer`.
+#[test]
+fn a_task_given_back_and_taken_by_a_replica_is_not_ended_by_the_session_that_gave_it_back() {
+    let fleet = Fleet::started("replicas-given");
+    let long = fleet.sent("a long question");
+    let short = fleet.sent("a short one");
+    fleet.pulled();
+    fleet.ran("bo", &["release", &long]);
+    fleet.ran("bo", &["answer", &short, "--text", "done"]);
+
+    let replica = Replica::joins(&fleet, "replicas-given-joined", "1");
+    let shown = replica.pulled();
+    fleet.ran("bo", &["attend"]);
+    let found = fleet.ran("ana", &["read", "task", &long]);
+
+    assert_eq!(shown, [json!(long)]);
+    assert_eq!(found["task"]["position"], "taken", "{found}");
+    replica.ran(&["answer", &long, "--text", "the real answer"]);
+    let waited = fleet.ran("ana", &["wait", &long, "--seconds", "5"]);
+    assert_eq!(waited["answer"]["text"], "the real answer", "{waited}");
 }
 
 /// The pulls of replicas that join never count against the task another works on: at the line of

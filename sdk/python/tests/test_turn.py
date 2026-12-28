@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """How a runtime's turn ends, against a server whose clock is held: it reports a cursor for each
-task its caller was shown, then attends, so that a task shown and left unanswered is completed by
-attention, whatever the order it was shown in and whatever became of the one shown last, and one
-never shown is not; a task a refused pull named is never fetched by the
-end; a turn whose body raises is left to end unfinished; and a turn past its line is told."""
+task its caller was shown, but for one it answered, refused or gave back itself, then attends, so
+that a task shown and left unanswered is completed by attention, whatever the order it was shown in
+and whatever became of the one shown last, and one never shown, or given back and taken by another,
+is not; a task a refused pull named is never fetched by the end; a turn whose body raises is left to
+end unfinished; and a turn past its line is told."""
 
 from __future__ import annotations
 
@@ -14,27 +15,33 @@ from munus_client.reasons import NotHeld, TurnEnded
 
 
 def test_a_turn_pulls_answers_and_ends_by_its_cursor_and_attend(held):
-    """A turn whose body returns reports a cursor for what it showed, then attends.
+    """A turn whose body returns reports a cursor for what it showed and did not answer, then
+    attends.
 
-    Scenario: bo's turn at his seat, through a proxy that loses nothing, pulls the first task,
-    answers it, and returns; then bo pulls in that turn again.
+    Scenario: bo's turn at his seat, through a proxy that loses nothing, pulls both tasks, answers
+    the first, and returns; then bo pulls in that turn again.
 
     Expected behavior:
-    - the calls are the pull, the answer, the task's cursor, and the attend;
-    - the pull showed ana's first message, and the task reads completed by its answer;
+    - the calls are the pull, the answer, the second task's cursor, and the attend;
+    - the pull showed ana's first message, and the first task reads completed by its answer;
     - the pull after the turn raises `TurnEnded`.
     """
-    ana, seat, at, (task, _) = sent(held)
+    ana, seat, at, (task, other) = sent(held)
     proxy, bo = through(held, at)
     try:
         with bo.turn(at) as turn:
-            shown = turn.pull([task])["shown"]
+            shown = turn.pull([task, other])["shown"]
             turn.answer(task, "done")
     finally:
         proxy.close()
     seen = ana.read_task(seat, task)["task"]
 
-    assert calls(proxy.bodies) == [("pull", [task]), ("answer", [task]), ("cursor", [task]), ("attend", [turn.name])]
+    assert calls(proxy.bodies) == [
+        ("pull", [task, other]),
+        ("answer", [task]),
+        ("cursor", [other]),
+        ("attend", [turn.name]),
+    ]
     assert shown[0]["message"]["text"] == "first"
     assert (seen["ending"], seen["detail"]) == ("completed", "answer")
     with pytest.raises(TurnEnded):
@@ -85,7 +92,8 @@ def test_each_task_a_turn_showed_and_left_unanswered_ends_with_it(
     refused or given back by the turn, or cancelled by ana; and the turn returns.
 
     Expected behavior:
-    - the turn ends by a cursor for each task, in the order shown, then its attend;
+    - the turn ends by a cursor for each task, in the order shown, but for one it answered, refused
+      or gave back itself, then its attend;
     - the first reads completed by attention, and the second closed, or, given back, `waiting`;
     - the turn carries nothing.
     """
@@ -110,11 +118,45 @@ def test_each_task_a_turn_showed_and_left_unanswered_ends_with_it(
         proxy.close()
     first, second = (ana.read_task(seat, task)["task"] for task in tasks)
 
-    shown = [tasks[place] for named in shows for place in named]
+    itself = ends in ("answer", "refuse", "release")
+    shown = [tasks[place] for named in shows for place in named if not (itself and place == 1)]
     assert (first["position"], first.get("ending"), first.get("detail")) == ("closed", "completed", "attention")
     assert second["position"] == position
     assert calls(ending) == [*(("cursor", [task]) for task in shown), ("attend", [turn.name])]
     assert carry == []
+
+
+def test_a_task_a_turn_gave_back_and_a_replica_took_stays_the_replica_s(held):
+    """A task a turn gave back is not ended by its attend, so the answer of the replica that took it
+    since reaches its sender.
+
+    Scenario: ana sends bo two tasks, and he takes them; his turn pulls both, gives the first back
+    and answers the second; a replica of his joins, presenting incarnation 1, takes the first and
+    pulls it into a turn of its own; bo's turn returns; the replica then answers the first, and ana
+    waits on it.
+
+    Expected behavior:
+    - after bo's turn, the first still reads `taken`;
+    - ana's wait has ended, with the replica's answer.
+    """
+    ana, seat, at, (first, second) = sent(held)
+    bo, replica = (held.client(at.removeprefix("agent/")) for _ in range(2))
+    replica.register(at, incarnation=1)
+    other = replica.turn(at)
+
+    with bo.turn(at) as turn:
+        turn.pull([first, second])
+        turn.release(first)
+        turn.answer(second, "done")
+        other.take(first)
+        other.pull([first])
+    found = ana.read_task(seat, first)["task"]["position"]
+    if found == "taken":
+        other.answer(first, "the real answer")
+    waited = ana.wait_task(seat, first, seconds=0)
+
+    assert found == "taken"
+    assert (waited["waited"], waited["answer"]["text"]) == ("ended", "the real answer")
 
 
 def test_a_task_a_refused_pull_named_then_taken_is_never_fetched_by_the_end(held):

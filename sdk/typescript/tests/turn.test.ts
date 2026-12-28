@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * How a runtime's turn ends, against a server whose clock is held: it reports a cursor for each
- * task its caller was shown, then attends, so that a task shown and left unanswered is completed by
- * attention, whatever the order it was shown in and whatever became of the one shown last, and one
- * never shown is not; a task a refused pull named is never fetched by the end; a turn whose body
- * throws is left to end unfinished; and a turn past its line is told.
+ * task its caller was shown, but for one it answered, refused or gave back itself, then attends, so
+ * that a task shown and left unanswered is completed by attention, whatever the order it was shown
+ * in and whatever became of the one shown last, and one never shown, or given back and taken by
+ * another, is not; a task a refused pull named is never fetched by the end; a turn whose body throws
+ * is left to end unfinished; and a turn past its line is told.
  */
 
 import assert from "node:assert/strict";
@@ -17,25 +18,25 @@ import { calls, principalOf, sent, through } from "./turns.ts";
 const server = served(true);
 
 /**
- * A turn whose body returns reports a cursor for what it showed, then attends.
+ * A turn whose body returns reports a cursor for what it showed and did not answer, then attends.
  *
- * Scenario: bo's turn at his seat, through a proxy that loses nothing, pulls the first task,
- * answers it, and returns; then bo pulls in that turn again.
+ * Scenario: bo's turn at his seat, through a proxy that loses nothing, pulls both tasks, answers
+ * the first, and returns; then bo pulls in that turn again.
  *
  * Expected behavior:
- * - the calls are the pull, the answer, the task's cursor, and the attend;
- * - the pull showed ana's first message, and the task reads completed by its answer;
+ * - the calls are the pull, the answer, the second task's cursor, and the attend;
+ * - the pull showed ana's first message, and the first task reads completed by its answer;
  * - the pull after the turn is refused `turn_ended`.
  */
 test("a turn pulls, answers, and ends by its cursor and attend", async () => {
   const { ana, from, at, tasks } = await sent(server());
-  const [task = ""] = tasks;
+  const [task = "", other = ""] = tasks;
   const [proxy, bo] = await through(server(), at);
   const turn = bo.turn(at);
   let text: unknown;
   try {
     await turn.run(async () => {
-      const kept = await turn.pull([task]);
+      const kept = await turn.pull([task, other]);
       text = kept.shown[0]?.message.text;
       await turn.answer(task, "done");
     });
@@ -45,9 +46,9 @@ test("a turn pulls, answers, and ends by its cursor and attend", async () => {
   const seen = (await ana.readTask(from, task)).task;
 
   assert.deepEqual(calls(proxy.bodies), [
-    ["pull", [task]],
+    ["pull", [task, other]],
     ["answer", [task]],
-    ["cursor", [task]],
+    ["cursor", [other]],
     ["attend", [turn.name]],
   ]);
   assert.equal(text, "first");
@@ -159,6 +160,50 @@ test("a task shown before one that was answered ends with its turn", async () =>
     ["closed", "completed", "answer"],
   ]);
   assert.deepEqual(carry, []);
+});
+
+/**
+ * A task a turn gave back is not ended by its attend, so the answer of the replica that took it
+ * since reaches its sender; and the turn reports no cursor for what it gave back or answered.
+ *
+ * Scenario: ana sends bo two tasks, and he takes them; his turn, through a proxy that loses
+ * nothing, pulls both, gives the first back and answers the second; a replica of his joins,
+ * presenting incarnation 1, takes the first and pulls it into a turn of its own; bo's turn returns;
+ * the replica then answers the first, and ana waits on it.
+ *
+ * Expected behavior:
+ * - after bo's turn, the first still reads `taken`;
+ * - ana's wait has ended, with the replica's answer;
+ * - bo's turn ends by its attend alone.
+ */
+test("a task a turn gave back and a replica took stays the replica's", async () => {
+  const { ana, from, at, tasks } = await sent(server());
+  const [first = "", second = ""] = tasks;
+  const [proxy, bo] = await through(server(), at);
+  const replica = server().client(principalOf(at));
+  await replica.register(at, { incarnation: "1" });
+  const other = replica.turn(at);
+  const turn = bo.turn(at);
+  try {
+    await turn.run(async () => {
+      await turn.pull([first, second]);
+      await turn.release(first);
+      await turn.answer(second, "done");
+      await other.take(first);
+      await other.pull([first]);
+    });
+  } finally {
+    await proxy.close();
+  }
+  const found = (await ana.readTask(from, first)).task?.position;
+  if (found === "taken") {
+    await other.answer(first, "the real answer");
+  }
+  const waited = await ana.waitTask(from, first, { seconds: 0 });
+
+  assert.equal(found, "taken");
+  assert.deepEqual([waited.waited, waited.answer?.text], ["ended", "the real answer"]);
+  assert.deepEqual(calls(proxy.bodies).slice(3), [["attend", [turn.name]]]);
 });
 
 /**

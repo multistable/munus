@@ -39,6 +39,14 @@ impl Session {
         joined(&mut self.named, &task);
     }
 
+    /// Keeps that the session ended `task` or gave it back, by its own answer, refusal or release: it
+    /// holds it no more, and the open turn's attend reports nothing of it. Taken again, it is
+    /// printed again before the turn is attended.
+    pub fn gave_up(&mut self, task: &str) {
+        self.named.retain(|one| one != task);
+        self.shown.retain(|one| one != task);
+    }
+
     /// Returns the tasks the session owes a pull in the open turn before it attends it: each it
     /// still holds of those owed, in the order first named.
     #[must_use]
@@ -204,7 +212,7 @@ mod tests {
                 }
             }
             Step::Took(task) => session.took(task),
-            Step::Answered(task) => session.named.retain(|named| named != task),
+            Step::Answered(task) => session.gave_up(task),
         }
     }
 

@@ -3,7 +3,9 @@
 //! own pull lists and no leaf printed is answered to the agent, and nothing is attended; and after
 //! an attend, the session's file stops naming only the tasks the attend ended, as a read of each
 //! printed task tells, so a task whose cursor never landed or was never sent, and a task taken on,
-//! each stay named for the next pull. A cursor is sent for each printed task, in the order printed.
+//! each stay named for the next pull. A cursor is sent for each printed task, in the order printed,
+//! but for one the session answered, refused or gave back; one it gave back and took again is
+//! printed again first.
 
 use munus_cli::session::{STATE_DIR, Session, Sessions};
 use munus_cli::{SystemPlane, SystemRandom, World};
@@ -209,6 +211,80 @@ fn a_cursor_of_each_printed_task_is_sent_in_the_order_printed() -> Result<(), Fa
     assert_eq!(reported(&server, 3)?, ["task-2", "task-1", "attend"]);
     let named = place.kept(KEY)?.ok_or("ana's session")?.named;
     assert_eq!(named, Vec::<String>::new());
+    Ok(())
+}
+
+/// A task the session answered, refused or gave back is reported by no cursor, whether the session
+/// took it or a door did for it.
+///
+/// Scenario: in a place, `munus take task-1` and `munus take task-2`; `munus pull`, which prints
+/// both, and `munus pull task-3`, which the session never took; the session answers `task-1`,
+/// refuses `task-2`, gives `task-3` back, and attends.
+///
+/// Expected behavior:
+/// - the attend prints its receipt, and is the one call after the three acts: no cursor.
+#[test]
+fn a_task_the_session_ended_or_gave_back_is_reported_by_no_cursor() -> Result<(), Failed> {
+    let place = Place::new("given-back")?;
+    let tree = place.tree(&[])?;
+    for words in [
+        &["take", "task-1"][..],
+        &["take", "task-2"],
+        &["pull"],
+        &["pull", "task-3"],
+        &["answer", "task-1", "--text", "done"],
+        &["refuse", "task-2", "--reason", "declined"],
+        &["release", "task-3"],
+    ] {
+        let line = answered(&tree, words)?;
+        assert_eq!(line["ok"], true, "{line}");
+    }
+
+    let attend = answered(&tree, &["attend"])?;
+
+    assert!(attend["result"]["id"].is_string(), "{attend}");
+    let order = place.plane.order();
+    let ending = order.iter().skip(4).collect::<Vec<_>>();
+    assert_eq!(
+        ending,
+        ["act answer", "act refuse", "act release", "act attend"]
+    );
+    Ok(())
+}
+
+/// A task given back and taken again is printed again before the turn is attended, and then ends
+/// with it.
+///
+/// Scenario: in a place, `munus take task-1` and `munus pull`; the session gives the task back,
+/// takes it again, and attends twice.
+///
+/// Expected behavior:
+/// - the first attend answers as a pull would, showing `task-1`, and makes no cursor and no attend;
+/// - the second makes the cursor of it, then the attend, and prints its receipt.
+#[test]
+fn a_task_given_back_and_taken_again_is_printed_again_before_the_attend() -> Result<(), Failed> {
+    let place = Place::new("taken-again")?;
+    let tree = place.tree(&[])?;
+    for words in [
+        &["take", "task-1"][..],
+        &["pull"],
+        &["release", "task-1"],
+        &["take", "task-1"],
+    ] {
+        let line = answered(&tree, words)?;
+        assert_eq!(line["ok"], true, "{line}");
+    }
+
+    let unseen = answered(&tree, &["attend"])?;
+    let between = place.plane.order().len();
+    let attended = answered(&tree, &["attend"])?;
+
+    let shown = &unseen["result"]["pull"]["shown"];
+    assert_eq!(shown[0]["task"], "task-1", "{unseen}");
+    assert!(attended["result"]["id"].is_string(), "{attended}");
+    let order = place.plane.order();
+    assert_eq!(order[4..between], ["pull"]);
+    assert_eq!(order[between..], ["cursor", "act attend"]);
     Ok(())
 }
 

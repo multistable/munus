@@ -47,8 +47,7 @@ async function canceled(ana: Client, from: string, task: string): Promise<void> 
  * Expected behavior:
  * - the first end pulls the task again and hands it back, with ana's message, making no cursor
  *   and no attend;
- * - after the answer, the second end reports the cursor through it and attends, handing back
- *   nothing.
+ * - after the answer, the second end attends, reporting no cursor, and hands back nothing.
  */
 test("a task an unanswered pull fetched is handed back before any cursor or attend", async () => {
   const { at, tasks } = await sent(server());
@@ -69,7 +68,6 @@ test("a task an unanswered pull fetched is handed back before any cursor or atte
     assert.deepEqual(again, []);
     assert.deepEqual(calls(proxy.bodies.slice(between)), [
       ["answer", [task]],
-      ["cursor", [task]],
       ["attend", [turn.name]],
     ]);
   } finally {
