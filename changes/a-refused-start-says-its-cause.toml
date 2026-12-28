@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["registry.v1", "munus-wire", "munus-client (Python)", "munus-client (TypeScript)", "munus serve", "munus restore", "munus read", "munus describe"]
+text = "`munus serve` and `munus restore` say in the refusal itself why they cannot serve a data directory: the details of `data_unusable` gain `cause`, one of the eleven causes that `munus describe data_unusable` now lists, a sentence each, word for word. The notes of a start refused for its store or its volume offer another `--data` only where the store is a directory, since a store on Postgres takes none; and that of a store or an anchor that could not be opened says first that this directory is kept, as the fix of `store_unopened` now does. `munus read` states the example `munus read head` in place of `munus read head --as owner`, which a running munus refuses the space's owner as `not_built`. No reason, code or exit class changes."
