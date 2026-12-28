@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """A turn's carry across turns, against a server whose clock is held, its calls read through a
 proxy: a task shown whose report came to no answer, or that the seat took on, stays held when its
-turn ends, and the next turn, taking the carry, shows it again before its attend; a carried task that has since ended, or was
-given back, is given up with nothing raised. A turn whose attend's answers were lost ends by that
-attend alone, settled through its client's `again`, whatever an earlier one raised, or at its next
-end where another client settled it, and then carries as after a clean end, its client keeping
-nothing of it; and only a turn no pull opened ends quietly where the plane does not know it. A
-task still owed when its turn ends is carried, and a task whose read is refused stays."""
+turn ends, and the next turn, taking the carry, shows it again before its attend; a carried task
+that has since ended, or was given back, is given up with nothing raised. A turn whose attend's
+answers were lost ends by that attend alone, settled through its client's `again`, whatever an
+earlier one raised, or at its next end where another client settled it, and then carries as after a
+clean end, its client keeping nothing of it; and only a turn no pull opened ends quietly where the
+plane does not know it. A task still owed when its turn ends is carried, and a task whose read is
+refused stays."""
 
 from __future__ import annotations
 
@@ -136,9 +137,9 @@ def test_a_turn_whose_attend_was_settled_through_again_carries_and_the_next_turn
 
     Scenario: ana sends bo two tasks, and he takes them; his first turn pulls the two, and ends
     through a proxy that loses every answer past the client's deadline, the first's cursor's among
-    them, so that the second's is never sent; with answers passing again, he sends the attend's retry again through his client, reads the turn's
-    carry, and ends the turn once more; a second turn at his seat takes the carry, ends, then ends
-    again.
+    them, so that the second's is never sent; with answers passing again, he sends the attend's
+    retry again through his client, reads the turn's carry, and ends the turn once more; a second
+    turn at his seat takes the carry, ends, then ends again.
 
     Expected behavior:
     - the first end raises `Unsure`, and `again` answers the receipt of that attend's own id;
@@ -186,9 +187,10 @@ def test_an_attend_settled_by_its_client_after_an_again_refused_counts_the_turn_
 
     Scenario: ana sends bo two tasks, and he takes them; his turn pulls the two, and ends through a
     proxy that loses every answer past the client's deadline, the first's cursor's among them, so
-    that the second's is never sent; with answers passing again, but each call passed on with a token the server did not issue, he sends the
-    attend's retry again through his client; with his own token passing again, he sends it again;
-    he reads the turn's carry, and ends the turn once more.
+    that the second's is never sent; with answers passing again, but each call passed on with a
+    token the server did not issue, he sends the attend's retry again through his client; with his
+    own token passing again, he sends it again; he reads the turn's carry, and ends the turn once
+    more.
 
     Expected behavior:
     - the first `again` raises `Unsure`, as a retry may have landed before, and the second answers
@@ -232,8 +234,9 @@ def test_an_attend_another_client_settled_ends_the_turn_at_its_next_end_sent_onc
 
     Scenario: ana sends bo two tasks, and he takes them; his turn pulls the two, and ends through a
     proxy that loses every answer past the client's deadline, the first's cursor's among them, so
-    that the second's is never sent; with answers passing again, another client of his, through the same proxy, sends the attend's retry again;
-    he reads the turn's carry, ends the turn once more, and reads its carry again.
+    that the second's is never sent; with answers passing again, another client of his, through the
+    same proxy, sends the attend's retry again; he reads the turn's carry, ends the turn once more,
+    and reads its carry again.
 
     Expected behavior:
     - the other client's `again` answers the receipt of the attend's own id;

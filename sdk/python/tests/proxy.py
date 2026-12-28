@@ -12,17 +12,18 @@ from taker import Taker
 
 
 class Proxy:
-    """A proxy on 127.0.0.1 before the server: it passes each call on and loses the answers of
-    the first `lose` calls, closing the connection with no answer; where `passing` is set, it
-    first answers that many calls, then loses the next `lose`; where `instead` is set, it answers
-    that, a whole HTTP answer, to each call it would lose; and where `held` is set, it passes the
-    next that many calls on to nothing, answering each as it would one it loses, `stall` seconds
-    after it came, as a connection dropped part-way; and where `refuses` holds texts, it closes the
-    connection of each call whose body holds them all, at once, passed on to nothing. It keeps every route and body it was sent,
-    when each call came, by the monotonic clock, and the bearer token each call came with; where `token` is given, it passes each call on with
-    that token in its place, so that the server takes a token it did not issue; and where `before`
-    holds a call's number, counted from 1, it makes what that holds before it passes that call on,
-    so that a test changes what the server holds between two attempts of one call."""
+    """A proxy on 127.0.0.1 before the server: it passes each call on and loses the answers of the
+    first `lose` calls, closing the connection with no answer; where `passing` is set, it first
+    answers that many calls, then loses the next `lose`; where `instead` is set, it answers that, a
+    whole HTTP answer, to each call it would lose; and where `held` is set, it passes the next that
+    many calls on to nothing, answering each as it would one it loses, `stall` seconds after it
+    came, as a connection dropped part-way; and where `refuses` holds texts, it closes the
+    connection of each call whose body holds them all, at once, passed on to nothing. It keeps every
+    route and body it was sent, when each call came, by the monotonic clock, and the bearer token
+    each call came with; where `token` is given, it passes each call on with that token in its
+    place, so that the server takes a token it did not issue; and where `before` holds a call's
+    number, counted from 1, it makes what that holds before it passes that call on, so that a test
+    changes what the server holds between two attempts of one call."""
 
     def __init__(self, server: str, lose: int, token: str | None = None) -> None:
         host, port = server.removeprefix("http://").split(":")
