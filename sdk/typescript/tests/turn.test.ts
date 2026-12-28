@@ -487,7 +487,7 @@ test("a turn past its line with nothing owed is told turn_ended", async () => {
   await assert.rejects(
     turn.run(async () => {
       await turn.pull([task]);
-      await server().moved((await server().moved(0)) + 3601);
+      await server().moved((await server().now()) + 3601);
     }),
     (error) => refused(error, "turn_ended"),
   );

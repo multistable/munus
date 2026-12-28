@@ -27,5 +27,5 @@ export async function heldAMinute(program: string): Promise<[Client, number]> {
   const options: ServeOptions = { program, held: true };
   await using served: Served = await serve(options);
   const ana: Client = served.client("ana", { deadline: 1000 });
-  return [ana, await served.moved((await served.moved(0)) + 60)];
+  return [ana, await served.moved((await served.now()) + 60)];
 }
