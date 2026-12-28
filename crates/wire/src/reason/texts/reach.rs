@@ -8,7 +8,7 @@ pub(super) const NO_SERVER_MESSAGE: &str = "No server is found for the command t
 /// The usual causes of `no_server`.
 pub(super) const NO_SERVER: &str = "The line gives neither `--data` nor `--server`, and no token is kept for the port it looks at: the line's `--port`; or, with none, port 7117, where `MUNUS_SERVER` is unset or empty and the profile names no `server`, or there is no profile where `munus config show` looks for it. A development server with no data directory keeps its token in this user's state directory as it starts, unless its port was given as `0`, an issuer names its callers, or the token could not be kept; a server started at that address since with a data directory removes it.";
 /// What to do about `no_server`.
-pub(super) const NO_SERVER_FIX: &str = "Name the server's URL by `--server`, or, with no `--port`, `MUNUS_SERVER` or the profile's `server`; or one on this machine by `--port`, with `--data <data>` where it has one; else start one at a free port: `munus serve --port <port>`.";
+pub(super) const NO_SERVER_FIX: &str = "Name the server's URL by `--server`, or, with no `--port`, `MUNUS_SERVER` or the profile's `server`; or one on this machine by the `--port` it started at, with `--data <data>` where it has one.";
 /// What `server_untrusted` says.
 pub(super) const SERVER_UNTRUSTED_MESSAGE: &str =
     "The command did not call the server, because it cannot trust the server with the token.";

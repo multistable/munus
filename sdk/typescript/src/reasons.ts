@@ -934,7 +934,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   no_server: {
     code: "usage",
     message: "No server is found for the command to reach.",
-    fix: "Name the server's URL by `--server`, or, with no `--port`, `MUNUS_SERVER` or the profile's `server`; or one on this machine by `--port`, with `--data <data>` where it has one; else start one at a free port: `munus serve --port <port>`.",
+    fix: "Name the server's URL by `--server`, or, with no `--port`, `MUNUS_SERVER` or the profile's `server`; or one on this machine by the `--port` it started at, with `--data <data>` where it has one.",
     details: [],
     also: [],
     answers: "caller",

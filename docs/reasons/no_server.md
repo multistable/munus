@@ -12,7 +12,7 @@ The line gives neither `--data` nor `--server`, and no token is kept for the por
 
 ## What to do
 
-Name the server's URL by `--server`, or, with no `--port`, `MUNUS_SERVER` or the profile's `server`; or one on this machine by `--port`, with `--data <data>` where it has one; else start one at a free port: `munus serve --port <port>`.
+Name the server's URL by `--server`, or, with no `--port`, `MUNUS_SERVER` or the profile's `server`; or one on this machine by the `--port` it started at, with `--data <data>` where it has one.
 
 ## Details
 

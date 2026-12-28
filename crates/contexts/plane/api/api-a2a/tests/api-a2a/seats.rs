@@ -155,8 +155,9 @@ fn an_act_refused_before_another_took_its_seat_is_made_again() {
 ///
 /// Expected behavior:
 /// - each is refused as one the caller may not do, `UNDECLARED`, `NOT_ELIGIBLE`, `UNDECLARED`;
-/// - development's messages name `charter.roles` and `munus rule a2a --data <dir> --eligible any
-///   --scope key`; production's names `charter.roles` and no `munus rule`;
+/// - development's messages name `charter.roles` and `munus rule a2a --eligible any --scope key`,
+///   then the options that name a server, which with no data directory takes no `--data`;
+///   production's names `charter.roles` and no `munus rule`;
 /// - the host is told who could not take which seat, and why.
 #[test]
 fn a_caller_whose_role_is_not_declared_is_told_what_declares_it() {
@@ -192,7 +193,7 @@ fn a_caller_whose_role_is_not_declared_is_told_what_declares_it() {
             .unwrap()
             .to_owned()
     });
-    let rule = "`munus rule a2a --data <dir> --eligible any --scope key`";
+    let rule = "`munus rule a2a --eligible any --scope key` (`--port`, `--data` or `--server`)";
     assert!(
         messages[0].contains("`charter.roles`") && messages[0].contains(rule),
         "{}",
