@@ -34,8 +34,8 @@ fn sent(world: &mut World, point: &str, content: &str, deadline: Option<Time>) -
     opened(world, Stated::Send(Send { deadline, ..stated }))
 }
 
-/// A door of one hand at once serves each ready key once, oldest first, through a refusal, a key
-/// gone, a cancel, a release and a deadline, each of which moves the queue under it.
+/// A door of one hand at once serves each ready key once, oldest first, through a refusal, a
+/// `gone`, a cancel, a release and a deadline, each of which moves the queue under it.
 ///
 /// Scenario: the runtime's door open at `agent/run`, one hand at once; ana sends one task to each
 /// of `run/k0` to `run/k7`, the one at `run/k5` with a deadline of 5, then a second to `run/k2`
@@ -49,9 +49,9 @@ fn sent(world: &mut World, point: &str, content: &str, deadline: Option<Time>) -
 /// Expected behavior:
 /// - the bells ring the tasks at `run/k0`, `run/k1`, `run/k2` and `run/k4`, then the one at
 ///   `run/k2` again, released, ahead of every key younger than it, then those at `run/k6` and
-///   `run/k7`, then the second at `run/k2`, one at a time;
-/// - none rings the task canceled, the one past its deadline, which ends as expired, or the second
-///   at `run/k1`, a key gone;
+///   `run/k7`, then the second at `run/k2`, and the second at `run/k1`, though the door said `gone`
+///   for the first there, one at a time;
+/// - none rings the task canceled, or the one past its deadline, which ends as expired;
 /// - the task refused ends as declined, and the one the door said `gone` to as gone.
 #[test]
 fn a_door_serves_each_ready_key_once_oldest_first_whatever_moves_its_queue() {
@@ -95,7 +95,7 @@ fn a_door_serves_each_ready_key_once_oldest_first_whatever_moves_its_queue() {
         rung.push(bell.task);
     }
 
-    assert_eq!(rung, [0, 1, 2, 4, 2, 6, 7, 8].map(|n| tasks[n].clone()));
+    assert_eq!(rung, [0, 1, 2, 4, 2, 6, 7, 8, 9].map(|n| tasks[n].clone()));
     assert_eq!(
         ending(&world, &tasks[0]),
         Some(Ending::Refused(Reason::Declined))

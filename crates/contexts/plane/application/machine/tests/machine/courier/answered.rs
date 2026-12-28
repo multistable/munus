@@ -157,26 +157,28 @@ fn a_late_taken_to_an_ended_hand_decides_nothing_and_the_hand_outstanding_s_refu
     assert_eq!(door(&world, &registration).outstanding, []);
 }
 
-/// The same race, the door's reply to the second hand `gone`: it ends the task as `gone`, and the
-/// key is retired at that door, so a task sent there after is never rung.
+/// The same race, the door's reply to the second hand `gone`: it ends the task as `gone`, and says
+/// nothing of a task sent to that key after, which is rung as any other.
 ///
 /// Scenario: as above, the door's reply to the second hand `gone`; then ana sends another task to
 /// `agent/run/k0`, and the courier passes (§8.4, rule 2).
 ///
 /// Expected behavior:
 /// - the task ends as refused, `gone`;
-/// - the pass after rings nothing, the key retired at the door.
+/// - the pass after rings the task sent there last, as attempt 1.
 #[test]
 fn a_late_taken_to_an_ended_hand_decides_nothing_and_the_hand_outstanding_s_gone_counts() {
     let (mut world, registration) = door_world("released-gone", 1);
 
     let (id, _, second) = released_mid_call(&mut world, &registration);
     reply(&world, &registration, &second, Reply::Gone);
-    sent(&mut world, key(), "after");
-    let after = rung(&world, 0);
+    let later = sent(&mut world, key(), "after");
+    let after: Vec<(Id, u32)> = (rung(&world, 0).into_iter())
+        .map(|hand| (hand.task, hand.attempt))
+        .collect();
 
     assert_eq!(ending(&world, &id), Some(Ending::Refused(Reason::Gone)));
-    assert_eq!(after, []);
+    assert_eq!(after, [(later, 1)]);
 }
 
 /// A deadline that closes a task in the same pass as its hand's wait runs out stays the task's

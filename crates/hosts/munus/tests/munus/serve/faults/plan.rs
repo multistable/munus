@@ -152,10 +152,10 @@ impl Mixer {
 
 impl Plan {
     /// The plan of the seed `seed`: the first task at the first key unanswered [`DEAD`] times,
-    /// then taken; the first task at another key given `gone`, the tasks behind it expiring;
-    /// two of the third round expiring unanswered; each fault given once by the first tasks at
-    /// the other keys, and each end once by the second round; and faults and ends of the seed's
-    /// choosing for the rest.
+    /// then taken; the first task at another key given `gone`, the tasks behind it served as
+    /// any other's; two of the third round expiring unanswered; each fault given once by the first
+    /// tasks at the other keys, and each end once by the second round; and faults and ends of the
+    /// seed's choosing for the rest.
     pub fn new(seed: u64) -> Self {
         let mut mixer = Mixer(seed);
         let gone = 1 + mixer.index(KEYS - 1);
@@ -184,7 +184,7 @@ impl Plan {
                     .map(|_| FAULTS[mixer.index(4)])
                     .collect();
                 planned.then = Outcome::Gone;
-            } else if key == gone || expiring.contains(&task) {
+            } else if expiring.contains(&task) {
                 planned.deadline = 300 + mixer.below(3_000);
                 planned.then = FAULTS[mixer.index(4)];
             } else if task < KEYS && fault < faults.len() {

@@ -9,7 +9,7 @@
 //! due at once while the door has room and its queue holds a task (`seats::door::due`), and the
 //! courier hands from the queue, oldest first, reading only what it hands. The task first at a key
 //! whose next attempt is still to come holds that attempt's time; the one at a key with a hand
-//! outstanding, or where the door said `gone`, and each task behind the first, hold none.
+//! outstanding, and each task behind the first, hold none.
 //!
 //! A step that changes where a key stands keys that key again, and that key alone (`requeue`),
 //! by one read of what waits within its seat: a hand made, ended or run out there, a reply, a take,
@@ -52,9 +52,8 @@ use crate::shape::task::Task;
 /// keyed at the one door that serves it once the act has landed, so not at a door whose
 /// registration the act ends. Where none does, the task is due no hand, until a door opens over it
 /// (`open`); where several do, a pool, it is left as the act left it. What the act itself says of
-/// when the task is next due gives way to its key, which may have a hand outstanding, a next
-/// attempt to come or no hand to come at all: else the task would be due at a time when no pass
-/// can hand it.
+/// when the task is next due gives way to its key, which may have a hand outstanding or a next
+/// attempt to come: else the task would be due at a time when no pass can hand it.
 ///
 /// One act may put tasks back at many doors, as a registration's end does: what each door rests on
 /// is asked beside what the others do, so that the rounds do not grow with the doors.
@@ -242,11 +241,11 @@ pub(crate) struct Requeued {
 /// another, the last at each key: the task first at a key, by the order of its head, is in the
 /// door's queue where the key's next attempt is due and no hand there is outstanding, and holds no
 /// due time; holds the attempt's time where it is still to come; and holds none where a hand there
-/// is outstanding or the door said `gone`. Each behind it holds none, and no other task of the key
-/// stays in the queue. Nothing moves where the door is not open or its registration not live: what
-/// waits there falls due otherwise (`released`). Each key's reads are asked together, so that the
-/// rounds do not grow with the keys: what waits within each seat and the last hand at each key,
-/// then each crowded key's head, then the entries that made each task that joins the queue.
+/// is outstanding. Each behind it holds none, and no other task of the key stays in the queue.
+/// Nothing moves where the door is not open or its registration not live: what waits there falls due
+/// otherwise (`released`). Each key's reads are asked together, so that the rounds do not grow with
+/// the keys: what waits within each seat and the last hand at each key, then each crowded key's
+/// head, then the entries that made each task that joins the queue.
 ///
 /// # Errors
 ///

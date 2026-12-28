@@ -93,10 +93,10 @@ impl Decider for Describe {
 
 /// Returns each task under the region of `door`'s registration that `door`, whose hands are
 /// `hands`, wakes, with when it falls due there: each waiting to be handed, when the door may first
-/// hand it, and never later than it falls due by its own clock, none at a key where the door said
-/// `gone`, nor one already due as soon (§8.4, rule 2); and each, whatever its position, owed a wake
-/// that waits for a door, at once, so that its wake is called at the courier's next pass (rule 7).
-/// Each is found by one read, by overlap of regions.
+/// hand it, and never later than it falls due by its own clock, but none already due as soon (§8.4,
+/// rule 2); and each, whatever its position, owed a wake that waits for a door, at once, so that its
+/// wake is called at the courier's next pass (rule 7). Each is found by one read, by overlap of
+/// regions.
 ///
 /// # Errors
 ///
@@ -118,9 +118,7 @@ fn wakes(
     for found in waiting {
         let key = task::to(found);
         let last = round.need::<kind::Keyed>((registration.clone(), key.clone()))?;
-        let Some(at) = door::when(door, hands, key, last.as_ref(), now) else {
-            continue;
-        };
+        let at = door::when(door, hands, key, last.as_ref(), now);
         let history = task::history(found);
         let own = [
             task::deadline(task::envelope(found)),

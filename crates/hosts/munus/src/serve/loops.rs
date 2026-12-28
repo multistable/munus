@@ -217,8 +217,8 @@ fn unanswered(space: &str, bell: &Outstanding, rung: &Rung) -> Option<BellUnansw
     let ran_out = schedule::ended(bell, bell.counts_until, None);
     let next = match schedule::next(Some(&ran_out)) {
         Next::Again { n: _, at } => at.0,
-        // A hand that ran out with no reply is always tried again (rule 9): neither comes here.
-        Next::First | Next::Never => bell.counts_until.0,
+        // A hand that ran out with no reply is always tried again (rule 9): it never comes here.
+        Next::First => bell.counts_until.0,
     };
     Some(BellUnanswered {
         space: space.to_owned(),

@@ -13,8 +13,8 @@
 //! plane's `end`, the task refused with the reason `declined` or `gone`. A task so ended frees its
 //! place, which wakes what is gated at its seat (`rules::room`). Where it no longer waits there, the
 //! reply moves no task: the plane records its `hand` that states the reply, and a `taken` is then
-//! also a take refused, which its step commits all the same (§1.1). Either way `gone` retires the
-//! key at that door for the registration's life, which the hand ended there keeps.
+//! also a take refused, which its step commits all the same (§1.1). A `gone` answers its hand
+//! alone, as a `refused` does: the next task at the key is handed as any other.
 //!
 //! What waits under the door falls due again by the hand's end: the task first at each key, in the
 //! order of the key's head, when the door may hand it, and each behind it never until it is first

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A task that comes back to wait at a key where its door may not be rung now (§8.4, rules 2, 4
-//! and 9): another task's bell is out there, or the door said `gone`. Nothing is then due that no
-//! pass can do, so the courier does not pass the space, and its owner does not read it as behind.
+//! A task that comes back to wait at a key its door was rung at for another (§8.4, rules 2 and 4):
+//! while that one's bell is out, nothing is due that no pass can do, so the courier does not pass
+//! the space, and its owner does not read it as behind; once the bell has ended, whatever the door
+//! said, the task is rung.
 
 use kernel::shape::hand::Reply;
 use kernel::shape::ledger::Id;
@@ -76,20 +77,20 @@ fn a_task_back_at_a_key_whose_bell_is_out_is_due_nothing_until_the_bell_ends() {
     assert_eq!(came, [([(0, None); 2], true); 2]);
 }
 
-/// A task that comes back to a key at which its door said `gone` is due nothing there, however long
-/// it waits.
+/// A task that comes back to a key at which its door said `gone` for another is rung there at once.
 ///
 /// Scenario: as above, but the door says `gone` for the second task before the first comes back. The
-/// courier is called at 1, a minute on, an hour on and a day on.
+/// courier passes at 1.
 ///
 /// Expected behavior:
-/// - no call of the courier passes the space, and at none of those times does it read as behind.
+/// - the pass rings the first.
 #[test]
-fn a_task_back_at_a_key_its_door_said_is_gone_is_due_nothing() {
+fn a_task_back_at_a_key_its_door_said_gone_for_is_rung_at_once() {
     let came = [Back::Given, Back::Replied].map(|back| {
-        let (world, ..) = came_back(&format!("gone-{back:?}"), back, Some(Reply::Gone));
-        [1, 60, 3_600, 86_400].map(|now| (passes_at(&world, now), behind_since(&world)))
+        let (world, _, [first, _], _) =
+            came_back(&format!("gone-{back:?}"), back, Some(Reply::Gone));
+        rung(&world, 1) == [first]
     });
 
-    assert_eq!(came, [[(0, None); 4]; 2]);
+    assert_eq!(came, [true; 2]);
 }

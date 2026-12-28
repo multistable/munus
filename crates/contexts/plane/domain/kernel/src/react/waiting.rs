@@ -12,10 +12,10 @@
 //! hands from the queue of each door it touched, and of each door due because it has room and a
 //! queued task: oldest first, by the place of the entry that made each, as step 10 hands what is
 //! due; never at a key that has a hand outstanding, nor past the hands a door has at once, nor
-//! where it said `gone` at the key, nor before the key's next attempt is due (rules 2, 4 and 9);
-//! nor a task whose deadline has come, which step 4 ends first, in a pass of its own where this one
-//! was not given it (`apart`); at most [`super::HANDS`] of them, and one alone where the pass is over
-//! one due thing, the rest left for the next pass. It reads only the tasks it may hand.
+//! before the key's next attempt is due (rules 2, 4 and 9); nor a task whose deadline has come,
+//! which step 4 ends first, in a pass of its own where this one was not given it (`apart`); at most
+//! [`super::HANDS`] of them, and one alone where the pass is over one due thing, the rest left for
+//! the next pass. It reads only the tasks it may hand.
 //! A queued task that has since left its key is dropped, however many have, in a fixed number of
 //! rounds, the next still there handed, and its key keyed again; and a door that no longer hands
 //! keeps no queue. A task several live doors serve, a pool's, and one at a door that pushes, are
@@ -288,7 +288,7 @@ impl Drain {
                     hands.queue.retain(|was| was.task != queued.task);
                     let attempt = match door::next(last.as_ref()) {
                         Next::Again { n, at: _ } => n,
-                        Next::First | Next::Never => 1,
+                        Next::First => 1,
                     };
                     rung = handed(rung, (handing, hands), &found, attempt);
                     self.handed += 1;

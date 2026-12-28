@@ -2,8 +2,8 @@
 //! A door opened again on its registration (§8.4, rules 2 and 4): it stands in place of the one
 //! before, so how many hands it has at once is what it says now, for the bells already out as for
 //! the next; and what the door has done stays, since a door lasts across its registration's new
-//! starts: a bell out is not rung again, an unanswered key keeps its schedule, the door stays
-//! unreached, and a key where it said `gone` stays retired.
+//! starts: a bell out is not rung again, an unanswered key keeps its schedule, and the door stays
+//! unreached.
 
 use kernel::doors::open::Open;
 use kernel::project::{Seen, Thing};
@@ -165,19 +165,19 @@ fn a_bell_out_stays_out_when_its_door_is_opened_again() {
     );
 }
 
-/// A door that stopped answering stays unreached when it is opened again, and a key where it said
-/// `gone` stays retired: only a reply says the door is reached, and `gone` holds for as long as the
-/// registration lasts.
+/// A door that stopped answering stays unreached when it is opened again, since only a reply says
+/// the door is reached; and one that said `gone` for a task is rung the next at that key.
 ///
 /// Scenario: a door of one hand at once is rung for a task at 0 and does not answer, so that its
 /// wait runs out by 31; it is opened again. In another space it answers `gone` to the bell, is
-/// opened again, and ana sends another task to that key and one to another.
+/// opened again, now with two hands at once, and ana sends another task to that key and one to
+/// another.
 ///
 /// Expected behavior:
 /// - the first door reads as unreached before the opening and after it;
-/// - the second rings the task at the other key alone.
+/// - the second rings both tasks.
 #[test]
-fn a_door_opened_again_stays_unreached_and_its_gone_keys_stay_retired() {
+fn a_door_opened_again_stays_unreached_and_is_rung_at_a_key_it_said_gone_for() {
     let (mut world, registration) = door_world("stays-unreached", 1);
     work(&mut world, &["run/k1"]);
     assert_eq!((bells(&world, 0).len(), bells(&world, 31).len()), (1, 0));
@@ -185,15 +185,15 @@ fn a_door_opened_again_stays_unreached_and_its_gone_keys_stay_retired() {
     opened_at(&world, "runtime", &registration, 1);
     let unreached = [before, hands(&world, &registration).unreached];
 
-    let (mut world, registration) = door_world("stays-gone", 1);
+    let (mut world, registration) = door_world("said-gone", 1);
     work(&mut world, &["run/k1"]);
     let out = bells(&world, 0);
     reply(&world, &registration, &out[0], Reply::Gone);
-    opened_at(&world, "runtime", &registration, 1);
+    opened_at(&world, "runtime", &registration, 2);
     let sent = work(&mut world, &["run/k1", "run/k2"]);
 
     assert_eq!(unreached, [true, true]);
-    assert_eq!(rung(&world, 1), [sent[1].clone()]);
+    assert_eq!(rung(&world, 1), sent);
 }
 
 /// A task sent while another server on the same store opens the door again is rung by the room the
