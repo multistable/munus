@@ -417,8 +417,7 @@ fn a_rule_by_another_than_the_owner_is_refused() {
 /// The words of the first owner's command that a refusal's fix names, as the registry writes it,
 /// with `<role>` as `role`, `<principal>` as the refused start's `key`, the option before
 /// `<admitted>` given once for each of `admitted`, the principals the test knows the role admits,
-/// `<data>` as the test's `data`, or `--data data` after them where it names no server, and the
-/// running munus's `port`, since the test's server is not at the default port.
+/// then the options that name the test's server, `--data data` and the running munus's `port`.
 fn fix_s_command(
     refusal: &Value,
     (role, key): (&str, &str),
@@ -434,7 +433,6 @@ fn fix_s_command(
         match word {
             "<role>" => words.push(role.to_owned()),
             "<principal>" => words.push(key.to_owned()),
-            "<data>" => words.push("data".to_owned()),
             "<admitted>" => {
                 let option = words.pop().unwrap_or_default();
                 for principal in admitted {
@@ -444,10 +442,7 @@ fn fix_s_command(
             other => words.push(other.to_owned()),
         }
     }
-    if !line.contains("--data") {
-        words.extend(["--data".to_owned(), "data".to_owned()]);
-    }
-    words.extend(["--port".to_owned(), port.to_owned()]);
+    words.extend(["--data", "data", "--port", port].map(str::to_owned));
     words
 }
 
