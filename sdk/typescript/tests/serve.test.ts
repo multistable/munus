@@ -250,3 +250,43 @@ test("a program the helper cannot use is said, naming nothing it printed", async
   assert.ok(!(echoed ?? "").includes("--port"));
   assert.deepEqual(await readdir(folder), []);
 });
+
+/**
+ * A client of the server acts as the principal it is given, with no credential handed over.
+ *
+ * Scenario: a server where the owner has declared `agent`, open to any principal; ana, her client
+ * given a deadline too, sends bo a task, which he takes and answers. A runtime is handed the
+ * server's URL and its token, and reads ana's seat as her, over HTTP.
+ *
+ * Expected behavior:
+ * - ana's wait gives bo's answer;
+ * - the runtime is answered 200.
+ */
+test("a test has a client for each of its agents", async () => {
+  const served = await serve({ program: PROGRAM });
+  try {
+    await served.client("owner").rule("agent", { eligible: "any", scope: "key" });
+    const [ana, bo] = [served.client("ana", { deadline: 5000 }), served.client("bo")];
+    await ana.register("agent/ana");
+    await bo.register("agent/bo");
+    const sent = await ana.send("agent/ana", "agent/bo", "status?");
+    const task = sent.opened[0]?.fact ?? "";
+    await bo.take("agent/bo", task);
+    await bo.answer("agent/bo", task, "all well");
+    const waited = await ana.waitTask("agent/ana", task);
+    const read = await fetch(`${served.api}/v1/spaces/dev/reads`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${served.token}`,
+        "munus-principal": "ana",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ as: { seat: "agent/ana" }, of: { seat: "agent/ana" } }),
+    });
+
+    assert.equal(waited.answer?.text, "all well");
+    assert.equal(read.status, 200);
+  } finally {
+    await served.stop();
+  }
+});

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * A test's munus: `serve` starts the program, `munus serve`, in development, on a port the system
- * chooses on this machine, in memory, in a fresh folder and with no variable, and answers when it
- * is ready. Node alone: the package's `./serve`, which its main entry never imports.
+ * chooses on this machine, in memory, in a fresh folder, with the roles and the limits it is given
+ * and no other variable, and answers when it is ready. Node alone: the package's `./serve`, which its main entry never imports.
  *
  * The program is the one the caller names, else the one `MUNUS_BIN` names, which the repository's
  * stage sets to the program the workspace's tests build. The helper never chooses a port and never
@@ -20,12 +20,17 @@ import type { ChildProcess } from "node:child_process";
 import { rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { Socket } from "node:net";
-import { tmpdir } from "node:os";
+import { constants as system, tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
 
 import { Client } from "./client.ts";
 import type { ClientOptions } from "./client.ts";
+import { clock } from "./clock.ts";
+import { isValue } from "./digest.ts";
+import type { Value } from "./digest.ts";
+import type { Json } from "./json.ts";
+import { Printed, object, unset, within } from "./printed.ts";
 
 /** The variable that names the program, as the repository's stage sets it. */
 const VARIABLE = "MUNUS_BIN";
@@ -33,12 +38,25 @@ const VARIABLE = "MUNUS_BIN";
 /** What a caller does where the program cannot be used. */
 const NAME_IT = `give \`serve\` the path of munus as its \`program\`, or set \`${VARIABLE}\` to it`;
 
+/** The settings `serve` gives the server, each by its option, and the variable that holds it as JSON. */
+const SETTINGS = { roles: "MUNUS_CHARTER_ROLES", limits: "MUNUS_CHARTER_LIMITS" } as const;
+
+/** What a refusal of a setting says of where it came from. */
+const GIVEN: string = `\`serve\` gives \`roles\` as \`${SETTINGS.roles}\` and \`limits\` as \`${SETTINGS.limits}\``;
+
 /** How a test's munus is started. */
 export interface ServeOptions {
   /** The program, `munus`: the one `MUNUS_BIN` names where none is given. */
   readonly program?: string;
   /** Whether its clock is held, moving only when `Served.moved` moves it. */
   readonly held?: boolean;
+  /**
+   * The server's setting `charter.roles`, in the form `munus describe setting charter.roles` gives:
+   * a list of roles, each naming its five fields.
+   */
+  readonly roles?: readonly { readonly [field: string]: Value }[];
+  /** The server's setting `charter.limits`: a value for each limit's name, as `burst`. */
+  readonly limits?: { readonly [name: string]: string };
 }
 
 /** A running `munus serve`, in development. */
@@ -49,13 +67,25 @@ export interface Served {
   readonly a2a: string;
   /** The token it issued at its start, which it takes for any principal in development. */
   readonly token: string;
+  /**
+   * The lines of its log read so far, in their order, each parsed anew: the first is `server.ready`,
+   * without its `token`. An act may be answered before its line has come; once `stop` has answered,
+   * each line that the server wrote is there. What is no whole line of a JSON object, as a launcher
+   * may print, is left out.
+   */
+  readonly log: readonly { readonly [key: string]: Json }[];
   /** A client of it, as `principal` where given, with `options` beside. */
   client(principal?: string, options?: Partial<Omit<ClientOptions, "server" | "token">>): Client;
   /**
-   * Moves its held clock to `to`, in the store's seconds, once its courier has passed there, and
-   * answers the time it holds; a time it has passed leaves it where it is.
+   * Moves its held clock to `to`, in whole seconds since 1970, once its courier has passed there,
+   * and answers the time it holds; a time it has passed leaves it where it is. Rejects with
+   * `Refused` for a `to` that the server does not take; with `Unreachable` where a server that runs
+   * gives no whole answer; and with an `Error` where the server does not hold its clock, was
+   * stopped, or has ended, saying how.
    */
   moved(to: number): Promise<number>;
+  /** The time its held clock holds, in whole seconds since 1970. Rejects as `moved` does. */
+  now(): Promise<number>;
   /** Stops it, waits for it to end, and removes its folder. */
   stop(): Promise<void>;
   /** `stop`, for `await using`. */
@@ -67,9 +97,12 @@ export interface Served {
  * an `Error` that names the two ways to give the program, where neither does; and, where the
  * program cannot be started, ends before it is ready or says something else first, with one that
  * names the program, the system's code or the code it ended with, and those two ways, and nothing
- * of what it printed, having removed its folder.
+ * of what it printed, having removed its folder. Where a role or a limit is not as the server takes
+ * it, it rejects with `Refused`, of the reason `settings_refused`, whose `details` hold the `change`
+ * to make; and one that JSON has no form for is a `TypeError`, before anything is started.
  */
 export async function serve(options: ServeOptions = {}): Promise<Served> {
+  const settings = given(options);
   const program = options.program ?? process.env[VARIABLE];
   if (program === undefined || program === "") {
     throw new Error(
@@ -77,10 +110,10 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
     );
   }
   const folder = await mkdtemp(join(tmpdir(), "munus-serve-"));
-  const clock = options.held === true ? ["--clock", "held"] : [];
-  const child = spawn(program, ["serve", "--port", "0", ...clock], {
+  const held = options.held === true;
+  const child = spawn(program, ["serve", "--port", "0", ...(held ? ["--clock", "held"] : [])], {
     cwd: folder,
-    env: {},
+    env: settings,
     stdio: ["ignore", "pipe", "ignore"],
   });
   const killed = (): void => {
@@ -99,41 +132,51 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
       resolve();
     });
   });
+  const printed = printedBy(child.stdout);
+  let stopped = false;
   const stop = async (): Promise<void> => {
     process.removeListener("exit", killed);
-    held(child, true);
+    keeps(child, true);
     if (child.exitCode === null && child.signalCode === null) {
       child.kill("SIGTERM");
     }
     await ended;
+    stopped = true;
     await rm(folder, { recursive: true, force: true });
   };
-  let ready: Ready | string;
-  try {
-    ready = await readied(child.stdout, ended, child);
-  } catch (error) {
-    await stop();
-    throw error;
+  await printed.spoke;
+  const { api, a2a, token } = object(printed.line);
+  const named = printed.lines.length > 0;
+  if (!named || typeof api !== "string" || typeof a2a !== "string" || typeof token !== "string") {
+    const spoke = printed.line !== "";
+    await (spoke ? stop() : ended.then(stop));
+    const how = spoke
+      ? "did not say `server.ready`, with its `api`, `a2a` and `token`, on its first line"
+      : `${endingOf(child)} before it said it was ready`;
+    const said = unstarted === undefined ? how : `could not be started: ${unstarted}`;
+    throw unset(printed.line, GIVEN) ?? new Error(`the program \`${program}\` ${said}: ${NAME_IT}`);
   }
-  if (typeof ready === "string") {
-    await stop();
-    const said = unstarted === undefined ? ready : `could not be started: ${unstarted}`;
-    throw new Error(`the program \`${program}\` ${said}: ${NAME_IT}`);
-  }
-  // What it says after, which no one reads, never fills the pipe it writes to; and the process
-  // that started it is not kept open by it.
-  child.stdout.resume();
-  held(child, false);
+  // The process that started it is not kept open by it.
+  keeps(child, false);
+  const how = async (longest: number): Promise<string | undefined> =>
+    (await within(ended, longest)) ? `\`${program}\` ${endingOf(child)}` : undefined;
+  const clocked = { api, token, held, stopped: () => stopped, ended: how };
   return {
-    ...ready,
-    client: (principal, settings = {}) =>
+    api,
+    a2a,
+    token,
+    get log() {
+      return printed.log;
+    },
+    client: (principal, more = {}) =>
       new Client({
-        ...settings,
-        server: ready.api,
-        token: () => ready.token,
+        ...more,
+        server: api,
+        token: () => token,
         ...(principal === undefined ? {} : { principal }),
       }),
-    moved: (to) => moved(ready, to),
+    moved: (to) => clock(clocked, to),
+    now: () => clock(clocked, 0),
     stop,
     [Symbol.asyncDispose]: stop,
   };
@@ -141,7 +184,7 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
 
 /** Whether `child` and its output keep the process that started it open, as `keep` says. */
 // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a child process, held or let go
-function held(child: ChildProcess, keep: boolean): void {
+function keeps(child: ChildProcess, keep: boolean): void {
   const output = child.stdout;
   if (keep) {
     child.ref();
@@ -156,70 +199,56 @@ function held(child: ChildProcess, keep: boolean): void {
   }
 }
 
-/** What the program says once it is ready. */
-interface Ready {
-  readonly api: string;
-  readonly a2a: string;
-  readonly token: string;
+/** What a program prints on `output`, taken as it comes. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a stream is read, which changes it
+function printedBy(output: Readable): Printed {
+  const printed = new Printed();
+  output.setEncoding("utf8").on("data", (text: string) => {
+    printed.came(text);
+  });
+  output.once("close", () => {
+    printed.ended();
+  });
+  return printed;
 }
 
-/**
- * What the first line of `output` says, which must be the event `server.ready`; where the program
- * ends first, or says something else, why it cannot be used, naming nothing of what it said,
- * which holds a token.
- */
-async function readied(
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a stream is read, which changes it
-  output: NodeJS.ReadableStream,
-  ended: Promise<void>,
-  // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a child process, whose end is read
-  child: ChildProcess,
-): Promise<Ready | string> {
-  const lines = createInterface({ input: output });
-  const next = lines[Symbol.asyncIterator]().next();
-  const first = await Promise.race([
-    next.then((line) => (line.done === true ? null : line.value)),
-    ended.then(() => null),
-  ]);
-  lines.close();
-  let said: unknown;
-  try {
-    said = first === null ? null : JSON.parse(first);
-  } catch {
-    said = null;
-  }
-  if (typeof said === "object" && said !== null && Reflect.get(said, "event") === "server.ready") {
-    const api: unknown = Reflect.get(said, "api");
-    const a2a: unknown = Reflect.get(said, "a2a");
-    const token: unknown = Reflect.get(said, "token");
-    if (typeof api === "string" && typeof a2a === "string" && typeof token === "string") {
-      return { api, a2a, token };
+/** How `child`, which has ended, ended. */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a child process, whose end is read
+function endingOf(child: ChildProcess): string {
+  return child.signalCode === null
+    ? `ended with code ${child.exitCode}`
+    : `was ended by signal ${system.signals[child.signalCode]}`;
+}
+
+/** The variables that give the server what `options` holds of its settings, each as JSON. */
+function given(options: ServeOptions): Record<string, string> {
+  const settings: Record<string, string> = {};
+  for (const name of ["roles", "limits"] as const) {
+    const value = options[name];
+    if (value !== undefined) {
+      settings[SETTINGS[name]] = written(name, value);
     }
   }
-  if (first !== null) {
-    return "did not say `server.ready`, with its `api`, `a2a` and `token`, on its first line";
-  }
-  await ended;
-  const how =
-    child.exitCode === null
-      ? `by ${child.signalCode ?? "a signal"}`
-      : `with code ${child.exitCode}`;
-  return `ended ${how} before it said it was ready`;
+  return settings;
 }
 
-/** Moves the held clock of the server `ready` to `to`, and answers the time it holds. */
-async function moved(ready: Ready, to: number): Promise<number> {
-  const answer = await fetch(`${ready.api}/v1/clock`, {
-    method: "POST",
-    headers: { authorization: `Bearer ${ready.token}`, "content-type": "application/json" },
-    body: JSON.stringify({ to: String(to) }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  const said: unknown = await answer.json();
-  const now: unknown =
-    typeof said === "object" && said !== null ? Reflect.get(said, "now") : undefined;
-  if (!answer.ok || (typeof now !== "string" && typeof now !== "number")) {
-    throw new Error(`the server did not move its clock: status ${answer.status}`);
+/** `value` as JSON. Throws `TypeError` where it holds what JSON has no form for, `name` naming it. */
+function written(name: string, value: unknown): string {
+  const finite = (_: string, held: unknown): unknown => {
+    if (typeof held === "number" && !Number.isFinite(held)) {
+      throw unformed(name);
+    }
+    return held;
+  };
+  if (!isValue(value)) {
+    throw unformed(name);
   }
-  return Number(now);
+  return JSON.stringify(value, finite);
+}
+
+/** The error for the option `name`, which holds what JSON has no form for. */
+function unformed(name: string): TypeError {
+  return new TypeError(
+    `\`${name}\` holds what JSON has no form for, and \`serve\` gives it to the server as JSON`,
+  );
 }
