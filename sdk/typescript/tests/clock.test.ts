@@ -160,16 +160,14 @@ async function asked(served: Pick<Served, "moved" | "now">): Promise<string[]> {
 test("a clock of a server that has ended says how it ended", async (t) => {
   folderOf(t);
   const [fails, killed] = [serving(`${READY}; exit 4`), serving(`${READY}; kill -9 $$`)];
-  const words: string[][] = [];
-
-  for (const program of [fails, killed]) {
-    // oxlint-disable no-await-in-loop -- one server after another
+  const both = async (program: string): Promise<string[][]> => {
     const served = await serve({ program, held: true });
-    words.push(await asked(served));
+    const before = await asked(served);
     await served.stop();
-    words.push(await asked(served));
-    // oxlint-enable no-await-in-loop
-  }
+    return [before, await asked(served)];
+  };
+
+  const words = [...(await both(fails)), ...(await both(killed))];
 
   const stopped = twice("Error: the server was stopped, and holds no clock");
   assert.deepEqual(words, [
