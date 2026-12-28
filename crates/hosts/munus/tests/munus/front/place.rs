@@ -153,12 +153,26 @@ impl Place {
         ]
     }
 
-    /// Runs the program with `words` in the place, its sessions kept in its `state`.
+    /// Starts `munus front` for `agent` at the seat `agent/bo` by `program`, which reads the words
+    /// of its line in the variable `line`, one a line.
+    pub fn front_by(&self, mut program: Command, line: &str, agent: &Agent) -> Front {
+        let mut words = Self::line(agent, self.port());
+        words.extend(["--agent-token", "agent.token"].map(str::to_owned));
+        program.env_clear().env(line, words.join("\n"));
+        self.run(program)
+    }
+
+    /// Runs the program with `words` in the place.
     fn spawned(&self, words: &[String]) -> Front {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_munus"))
-            .args(words)
+        let mut program = Command::new(env!("CARGO_BIN_EXE_munus"));
+        program.args(words).env_clear();
+        self.run(program)
+    }
+
+    /// Runs `program` in the place, its sessions kept in its `state`.
+    fn run(&self, mut program: Command) -> Front {
+        let mut child = program
             .current_dir(&self.path)
-            .env_clear()
             .env("MUNUS_STATE_DIR", self.path.join("state"))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
