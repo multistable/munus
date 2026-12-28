@@ -70,7 +70,7 @@ def door():
 def test_a_task_is_done_though_the_door_first_answers_503(door):
     with serve(held=True) as served:
         served.client("owner").rule("agent", eligible="any", scope="key")
-        ana, bo = served.client("ana"), served.client("bo")
+        ana, bo = served.client("ana", timeout=5), served.client("bo")
         ana.register("agent/ana")
         hold = bo.register("agent/bo")["opened"][0]["fact"]
         bo.door(hold, f"http://127.0.0.1:{door.server_port}/bell")
@@ -84,7 +84,7 @@ def test_a_task_is_done_though_the_door_first_answers_503(door):
         second = door.rung.get(timeout=10)
         bo.answer("agent/bo", second["task"], "all well")  # your runtime's work
 
-        answer = ana.wait_task("agent/ana", task)["answer"]
+        answer = ana.wait_task("agent/ana", task, seconds=1)["answer"]
         assert (first["task"], first["attempt"]) == (task, "1")
         assert (second["task"], second["attempt"]) == (task, "2")
         assert (answer["principal"], answer["text"]) == ("bo", "all well")
@@ -119,6 +119,9 @@ clock, and never sleep. The page is the same.
 3. The second bell names the same task, its `attempt` one more. Put your
    runtime in the place of `bo.answer`, and let the second bell alone start
    it: your test then fails where the runtime does not recover.
+   `wait_task` waits for the task to end. Its `seconds` do not pass on a
+   held clock, so the client's own `timeout` ends the wait: here both
+   together, six seconds of real time, and then there is no `answer`.
 4. Where the test's door is your runtime's own, with `munus_client.Door`,
    give that `served.now` as its time: the held clock stands still while
    the system's goes on.
