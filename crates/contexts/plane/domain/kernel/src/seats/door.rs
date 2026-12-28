@@ -178,8 +178,8 @@ pub fn ended(hand: &Outstanding, ended: Time, reply: Option<Reply>) -> Ended {
 /// and 9).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Next {
-    /// The first of an attempt, at once: none ended there, or the last had a reply that leaves
-    /// the key open.
+    /// The first of an attempt, at once: none ended there, or the last had a reply, whatever it
+    /// said.
     First,
     /// Attempt `n`, once `at` has come: the last went unanswered, and its key waits a minute
     /// after its wait ran out, doubling with each attempt, to an hour (rule 9).
@@ -189,8 +189,6 @@ pub enum Next {
         /// When it may be made.
         at: Time,
     },
-    /// Never: the door said `gone` at the key, for the registration's life (rule 2).
-    Never,
 }
 
 /// Returns when the next attempt at a key may be made, after `last`, the last hand that ended
@@ -201,8 +199,7 @@ pub fn next(last: Option<&Ended>) -> Next {
         return Next::First;
     };
     match last.reply {
-        Some(Reply::Gone) => Next::Never,
-        Some(Reply::Taken | Reply::Refused) => Next::First,
+        Some(Reply::Taken | Reply::Refused | Reply::Gone) => Next::First,
         None => Next::Again {
             n: last.attempt.saturating_add(1),
             at: Time(last.ended.0.saturating_add(backoff(last.attempt).0)),
@@ -269,8 +266,7 @@ pub fn reopened(mut hands: Hands, door: &Door) -> Hands {
 
 /// Returns the last of `ended`, hands in the order they ended, that ended at the key `key` of
 /// `registration`'s door; none where none did. A hand ended at another registration's door says
-/// nothing of this one's key, whatever the seat: each door keeps its own attempts and its own
-/// `gone` (§8.4, rules 2 and 9).
+/// nothing of this one's key, whatever the seat: each door keeps its own attempts (§8.4, rule 9).
 #[must_use]
 pub fn last_ended<'a>(ended: &'a [Ended], registration: &Id, key: &Seat) -> Option<&'a Ended> {
     (ended.iter().rev()).find(|last| last.door.registration == *registration && last.key == *key)
@@ -281,8 +277,6 @@ pub fn last_ended<'a>(ended: &'a [Ended], registration: &Id, key: &Seat) -> Opti
 pub enum Standing {
     /// A hand of a task there is outstanding.
     Busy,
-    /// The door said `gone` there: it hands nothing more at the key.
-    Gone,
     /// Its next attempt waits until then.
     Again(Time),
     /// Its next attempt is due: the task first there may be handed once the door has room.
@@ -297,7 +291,6 @@ pub fn standing(hands: &Hands, key: &Seat, last: Option<&Ended>, now: Time) -> S
         return Standing::Busy;
     }
     match next(last) {
-        Next::Never => Standing::Gone,
         Next::Again { n: _, at } if at > now => Standing::Again(at),
         Next::Again { n: _, at: _ } | Next::First => Standing::Ready,
     }
@@ -331,32 +324,25 @@ pub fn told(region: &Region) -> Option<Seat> {
 }
 
 /// Returns when a task waiting at `key` may next be handed at `door`, whose hands are `hands` and
-/// whose last hand ended at the key is `last`, at `now`; none where it never may (§8.4, rules 2, 4
-/// and 9): once its key's hand outstanding there runs out, where one is, a reply ending it sooner;
-/// never after `gone` at the key; else once its key's next attempt is due and, where the door has
-/// its hands at once outstanding, once the first of them runs out.
+/// whose last hand ended at the key is `last`, at `now` (§8.4, rules 2, 4 and 9): once its key's
+/// hand outstanding there runs out, where one is, a reply ending it sooner; else once its key's
+/// next attempt is due and, where the door has its hands at once outstanding, once the first of
+/// them runs out.
 #[must_use]
-pub fn when(
-    door: &Door,
-    hands: &Hands,
-    key: &Seat,
-    last: Option<&Ended>,
-    now: Time,
-) -> Option<Time> {
+pub fn when(door: &Door, hands: &Hands, key: &Seat, last: Option<&Ended>, now: Time) -> Time {
     if let Some(busy) = hands.outstanding.iter().find(|hand| hand.key == *key) {
-        return Some(busy.counts_until);
+        return busy.counts_until;
     }
     let base = match next(last) {
-        Next::Never => return None,
         Next::First => now,
         Next::Again { n: _, at } => at.max(now),
     };
     let full = hands.outstanding.len() >= usize::try_from(door.at_once).unwrap_or(usize::MAX);
-    Some(if full {
+    if full {
         base.max(due(hands).unwrap_or(base))
     } else {
         base
-    })
+    }
 }
 
 /// Returns the first of `waiting`, tasks waiting at one key of a door, in the order of that key's

@@ -71,20 +71,20 @@ fn read(seat: &str, registration: &str) -> String {
 
 /// The runtime's door, read by its registrant after a hand ran out unanswered, shows §13's fields
 /// and what waits behind it: how many tasks, how long the oldest has been open, the attempt its
-/// keys have come to and when the next falls due, a key where it said `gone` left out.
+/// keys have come to and when the next falls due, a key where it said `gone` among them.
 ///
 /// Scenario: the runtime's door open at `agent/run`, its wait 2 seconds, two hands at once. Ana
 /// sends a task to `run/k0` and one to `run/k2` at 0; the courier rings both at 3540, the door
-/// answers `gone` to the second, and ana sends another to `run/k2`; at 3542 the first's hand runs
-/// out unanswered, so `run/k0`'s next attempt is at 3602; at 3550 ana sends one more to `run/k0`
-/// and one to `run/k1`, which the courier rings. The runtime reads its door at 3600 (§8.4, rules
-/// 2, 4, 8 and 9).
+/// answers `gone` to the second, and ana sends another to `run/k2`, rung at 3541; at 3542 the
+/// first's hand runs out unanswered, and at 3543 that one's, so that the next attempt is at 3602 at
+/// `run/k0` and at 3603 at `run/k2`; at 3550 ana sends one more to `run/k0` and one to `run/k1`,
+/// which the courier rings. The runtime reads its door at 3600 (§8.4, rules 2, 4, 8 and 9).
 ///
 /// Expected behavior:
 /// - the door reads `unreached`, its one hand outstanding the task at `run/k1` at attempt 1, its
 ///   wait 2 and no push;
-/// - three tasks wait behind it, the task at the `gone` key not among them; the oldest has been
-///   open 3600 seconds, since 0; the attempt is 1 and the next falls due at 3602.
+/// - four tasks wait behind it, the second at `run/k2` among them; the oldest has been open 3600
+///   seconds, since 0; the attempt is 1 and the next falls due at 3602.
 #[test]
 fn a_door_s_registrant_sees_what_waits_behind_it_after_a_hand_ran_out() {
     let (mut world, registration, _) = opened("door-read");
@@ -103,6 +103,7 @@ fn a_door_s_registrant_sees_what_waits_behind_it_after_a_hand_ran_out() {
     };
     answered(world.machine.reply(&replying)).unwrap();
     sent_at(&mut world, 3540, "run/k2");
+    assert_eq!(rung(&world, 3541).len(), 1);
     assert_eq!(rung(&world, 3542), []);
     sent_at(&mut world, 3550, "run/k0");
     let last = sent_at(&mut world, 3550, "run/k1");
@@ -112,7 +113,7 @@ fn a_door_s_registrant_sees_what_waits_behind_it_after_a_hand_ran_out() {
     let seen = viewed(&world, "runtime", &read("agent/run", &registration.0));
 
     let due = format!(
-        r#"{{"door":{{"state":"unreached","outstanding":[["{}","1"]],"wait":"2","push":false,"waiting":"3","oldest":"3600","attempt":"1","next":"3602"}}}}"#,
+        r#"{{"door":{{"state":"unreached","outstanding":[["{}","1"]],"wait":"2","push":false,"waiting":"4","oldest":"3600","attempt":"1","next":"3602"}}}}"#,
         last.0
     );
     assert_eq!(seen, Ok(Some(due)));

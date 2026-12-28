@@ -123,7 +123,7 @@ fn elsewhere(
     };
     let hands = round.need::<kind::Hands>(live.id.clone())?;
     let last = round.need::<kind::Keyed>((live.id.clone(), key.clone()))?;
-    Ok(door::when(other, hands, key, last.as_ref(), now))
+    Ok(Some(door::when(other, hands, key, last.as_ref(), now)))
 }
 
 /// Returns the first registration among `key`'s holders, but `gone`, that has a door, with it,

@@ -21,7 +21,7 @@ use kernel::shape::ledger::Id;
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
-use munus_machine::{Admission, Pass};
+use munus_machine::Admission;
 
 use self::back::{bells, released};
 use super::doors::{at, declared, keyed, register, registered};
@@ -148,18 +148,17 @@ fn a_task_sent_before_its_door_opens_is_rung_at_the_first_pass_after() {
 }
 
 /// A task the door cannot hand yet puts its space on the courier's list only at what can unblock
-/// it: behind its key's hand outstanding, that hand's run-out; at a key where the door said
-/// `gone`, its own deadline.
+/// it: behind its key's hand outstanding, that hand's run-out, or a reply that ends it sooner,
+/// `gone` as any other.
 ///
 /// Scenario: the runtime's door, one hand at once and a wait of 30 seconds; ana sends two tasks to
 /// `agent/run/k0` at 0, and the courier passes at 0, ringing the first; the courier is called at 1,
 /// 10 and 29, then at 30; in a second world the door says `gone` to the first at 5, and the
-/// courier is called at 31, 1000 and a day on, then at the second task's deadline (§8.2; §8.4,
-/// rules 2 and 4).
+/// courier passes then (§8.2; §8.4, rules 2 and 4).
 ///
 /// Expected behavior:
 /// - behind the hand outstanding, no call passes the space before 30, and the call at 30 does;
-/// - at the gone key, no call passes it before the deadline, and the call at the deadline does.
+/// - after `gone`, the pass at 5 rings the second.
 #[test]
 fn a_blocked_task_puts_its_space_on_the_list_only_at_what_unblocks_it() {
     let (mut world, registration) = registered_world("blocked-behind");
@@ -171,7 +170,7 @@ fn a_blocked_task_puts_its_space_on_the_list_only_at_what_unblocks_it() {
     let (mut gone, registration) = registered_world("blocked-gone");
     opened(&gone, "runtime", &registration);
     let first = sent(&mut gone, keyed(0), "first");
-    sent(&mut gone, keyed(0), "second");
+    let second = sent(&mut gone, keyed(0), "second");
     rung_at(&gone, 0);
     gone.at(5);
     let replying = Replying {
@@ -181,13 +180,11 @@ fn a_blocked_task_puts_its_space_on_the_list_only_at_what_unblocks_it() {
         answer: Some(Reply::Gone),
     };
     answered(gone.machine.reply(&replying)).unwrap();
-    let deadline = 1_209_600;
-    let at_gone = [31, 1_000, 86_400, deadline - 1, deadline].map(|now| passes_at(&gone, now));
+    let after_gone = rung_at(&gone, 5);
 
     assert_eq!(rung.len(), 1);
     assert_eq!(behind, [0, 0, 0, 1]);
-    assert_eq!(at_gone, [0, 0, 0, 0, 1]);
-    assert!(matches!(gone.react(), Ok(Pass::Quiet)));
+    assert_eq!(after_gone, [second]);
 }
 
 /// A door whose registration is released hands nothing more, and what waited behind it falls due

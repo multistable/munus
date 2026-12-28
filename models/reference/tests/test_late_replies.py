@@ -62,8 +62,7 @@ def test_a_reply_for_a_task_its_sender_canceled_ends_its_hand_alone(answer):
     Expected behavior:
     - the reply records the plane's `hand` alone, which states the reply; `taken` is refused `closed`;
     - the door reads `present` with no hand out, and the task stays `canceled`;
-    - after `taken` and `refused` the next task is rung in that pass, as attempt 1; after `gone`, which retires the
-      key, it is not rung.
+    - the next task is rung in that pass, as attempt 1, whatever the door said.
     """
     w, b = space()
     w, t = rung(w)
@@ -73,7 +72,7 @@ def test_a_reply_for_a_task_its_sender_canceled_ends_its_hand_alone(answer):
     assert said(after, w) == [("hand", t, answer)]
     assert door(after, b) == ("present", []) and position(after, t) == ("closed", "canceled")
     after, following = rung(after, "the next")
-    assert door(after, b) == ("present", [] if answer == "gone" else [[following, 1]]) and check(after) == []
+    assert door(after, b) == ("present", [[following, 1]]) and check(after) == []
 
 
 @pytest.mark.parametrize("answer", REPLIES)

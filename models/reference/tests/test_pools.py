@@ -143,6 +143,24 @@ def test_when_a_lone_door_is_left_and_it_said_no_the_courier_ends_the_task():
     assert w.tasks[t]["ending"] == "refused"
 
 
+def test_when_a_lone_door_is_left_and_it_said_gone_the_courier_ends_the_task_as_gone():
+    """A door that said `gone` for a task still serves the seat, so its no ends the task once no other door is left.
+
+    Scenario: at a pool of two doors, the first says `gone` for ana's task; the second runtime ends its registration
+    with its door's hand unanswered; the courier passes, long before the task's deadline.
+
+    Expected behavior:
+    - the task is open until that pass, and then ends `refused`, as `gone`.
+    """
+    w, b1, b2 = pool()
+    w, t = T.send(w, "ana", ANA, RUN, "x", deadline=10 ** 6)
+    w = D.reply(D.react(w), b1, t, "gone")
+    w = S.release(w, "r2", b2, as_seat=hold_seat(w, b2))
+    assert w.tasks[t]["open"]
+    w = D.react(w)
+    assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("refused", "gone") and check(w) == []
+
+
 def test_a_question_open_on_a_task_delays_no_ending_once_every_live_door_has_said_no():
     """A task on which a question is open ends at once where the last live door that had not said no leaves.
 
@@ -169,18 +187,26 @@ def test_a_question_open_on_a_task_delays_no_ending_once_every_live_door_has_sai
     assert (w.tasks[t]["ending"], w.tasks[t]["by"]) == ("refused", "declined") and check(w) == []
 
 
-def test_a_door_that_said_gone_at_a_key_no_longer_serves_it():
+def test_a_door_that_said_gone_for_one_task_is_among_the_doors_the_next_waits_for():
+    """A door that said `gone` for one task still serves the seat, so the next task ends only once it has said no too.
+
+    Scenario: at a pool of two doors, the first says `gone` for ana's task, and the second takes it; ana sends another,
+    and the courier passes; the second door refuses it, and then the first.
+
+    Expected behavior:
+    - both doors are rung the second task;
+    - it is open after the second door's no, and ends as `declined` after the first door's.
+    """
     w, b1, b2 = pool()
     w, t1 = T.send(w, "ana", ANA, RUN, "first")
-    w = D.reply(D.react(w), b1, t1, "gone")
-    w = D.reply(w, b2, t1, "taken")
+    w = D.reply(D.reply(D.react(w), b1, t1, "gone"), b2, t1, "taken")
     w, t2 = T.send(w, "ana", ANA, RUN, "second", deadline=10 ** 6)
-    for _ in range(20):
-        w = D.react(H.tick(w, 31))
-        if w.doors[b2]["out"].get(RUN, {}).get("task") == t2:
-            break
+    w = D.react(w)
+    assert [D.outstanding(w, b)[RUN]["task"] for b in (b1, b2)] == [t2, t2]
     w = D.reply(w, b2, t2, "refused")
-    assert w.tasks[t2]["ending"] == "refused"                         # r1 is not among the doors that must say no
+    assert w.tasks[t2]["open"]
+    w = D.reply(w, b1, t2, "refused")
+    assert (w.tasks[t2]["ending"], w.tasks[t2]["by"]) == ("refused", "declined") and check(w) == []
 
 
 def test_when_every_door_leaves_after_a_no_the_task_waits_at_its_seat():

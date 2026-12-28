@@ -3,9 +3,8 @@
 //! keyed at it, as `doors::queue` keeps a door's queue: first at a key whose next attempt is due
 //! and which no hand there holds, it joins the door's queue, which the courier hands from at its
 //! next pass (§8.2, step 10); first at a key that waits to be tried again, it falls due then;
-//! behind another at its key, at a key with a hand outstanding, or where the door said `gone`
-//! there (rule 2), it holds no due time of its own. What a card at the address says of waking is
-//! the send's wake's to read (`wake`).
+//! behind another at its key, or at a key with a hand outstanding, it holds no due time of its
+//! own. What a card at the address says of waking is the send's wake's to read (`wake`).
 
 use alloc::vec::Vec;
 
@@ -77,7 +76,7 @@ pub fn served(
             }
             [_, _, ..] => {
                 let when = (doors.iter())
-                    .filter_map(|(_, opened, hands, last)| {
+                    .map(|(_, opened, hands, last)| {
                         door::when(opened, hands, to, last.as_ref(), now)
                     })
                     .min();
@@ -92,8 +91,8 @@ pub fn served(
 /// at `now`: the first at a key whose next attempt is due, and which no hand there holds, joins the
 /// door's queue, in the order of its place among the send's effects, and holds no due time; one at
 /// a key whose next attempt is still to come holds that attempt's time; one behind another at its
-/// key, or at a key with a hand outstanding, or where the door said `gone`, holds none. A door's
-/// hands are written only where a task joins its queue.
+/// key, or at a key with a hand outstanding, holds none. A door's hands are written only where a
+/// task joins its queue.
 #[must_use]
 pub fn handed(mut verdict: Verdict, served: &[(Seat, Served)], now: Time) -> Verdict {
     let made = verdict.act.as_ref().ok().map(|entry| {
@@ -114,7 +113,7 @@ pub fn handed(mut verdict: Verdict, served: &[(Seat, Served)], now: Time) -> Ver
         let when = match how {
             Served::Pool(when) => *when,
             Served::Door(_, _, Standing::Again(at)) => Some(*at),
-            Served::Door(_, _, Standing::Busy | Standing::Gone) => None,
+            Served::Door(_, _, Standing::Busy) => None,
             Served::Door(registration, hands, Standing::Ready) => {
                 let queued = (doors.iter())
                     .find(|(door, _)| door == registration)

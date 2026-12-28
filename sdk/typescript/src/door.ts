@@ -21,10 +21,10 @@
  * A door that a check refuses answers the refusal's `status`, which munus reads as no answer, and
  * does nothing it asks; munus rings, or calls, again on its schedule. A bell that passes is
  * answered with status 200 and `reply(...)`: `taken`, the runtime has the task in hand and will
- * pull it in a turn; `refused`, it declines it; or `gone`, its key is gone at this door for the
- * registration's life. A wake's call that passes (§8.4, rule 7) is answered with status 200 and
- * `called()`: a turn will run at the address. A wake is owed only where the runtime's own card
- * says it may be woken, so a door that answers bells alone must not say so.
+ * pull it in a turn; `refused`, it declines it; or `gone`, the task's key is gone at this door.
+ * A wake's call that passes (§8.4, rule 7) is answered with status 200 and `called()`: a turn will
+ * run at the address. A wake is owed only where the runtime's own card says it may be woken, so a
+ * door that answers bells alone must not say so.
  *
  * **Which to use.** A door that serves one kind reads it with `Door.bell` or `Door.call`. A door
  * that serves both at one URL reads what came with `Door.came` and switches on the case it returns;

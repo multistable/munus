@@ -6,7 +6,7 @@
 //! first task waiting at each key whose next attempt is due and which no hand holds, as many as it
 //! has hands at once (step 10; rules 1 and 4), a key's next attempt coming a minute after the
 //! run-out, doubling to an hour (rule 9). A reply the plane counts ends its hand at once, and the
-//! door hands on; `gone` stops its key. Times are seconds from the journey's start.
+//! door hands on, whatever it said. Times are seconds from the journey's start.
 
 use super::plan::{AT_ONCE, KEYS, Outcome, Plan, Report, WAIT};
 
@@ -86,8 +86,8 @@ pub struct Model {
     pub now: u64,
     /// Each task, in the plan's order.
     pub tasks: Vec<Task>,
-    /// The last hand ended at each key, and whether the key is gone.
-    keys: Vec<(Option<Last>, bool)>,
+    /// The last hand ended at each key.
+    keys: Vec<Option<Last>>,
     /// The hands outstanding, in the order made.
     pub hands: Vec<Hand>,
     /// Every hand made, in order.
@@ -128,7 +128,7 @@ impl Model {
             plan,
             now: 0,
             tasks,
-            keys: vec![(None, false); KEYS],
+            keys: vec![None; KEYS],
             hands: Vec::new(),
             made: Vec::new(),
             unreached: false,
@@ -166,11 +166,10 @@ impl Model {
 
     /// The attempt the door's next hand at `key` makes, where it may make one now.
     fn attempt(&self, key: usize) -> Option<u64> {
-        let (last, gone) = self.keys[key];
-        if gone || self.hands.iter().any(|hand| hand.key == key) {
+        if self.hands.iter().any(|hand| hand.key == key) {
             return None;
         }
-        match last {
+        match self.keys[key] {
             None => Some(1),
             Some(last) if last.counted => Some(1),
             Some(last) => {
@@ -223,7 +222,7 @@ impl Model {
     fn replied(&mut self, hand: Hand, outcome: Outcome) {
         self.hands.retain(|outstanding| *outstanding != hand);
         self.tasks[hand.task].handed = false;
-        self.keys[hand.key].0 = Some(Last {
+        self.keys[hand.key] = Some(Last {
             attempt: hand.attempt,
             ended: self.now,
             counted: true,
@@ -244,10 +243,7 @@ impl Model {
                 self.reports.push((now + WAIT, hand.task));
             }
             Outcome::Refused => *state = State::Ended(End::Declined, now),
-            Outcome::Gone => {
-                *state = State::Ended(End::Gone, now);
-                self.keys[hand.key].1 = true;
-            }
+            Outcome::Gone => *state = State::Ended(End::Gone, now),
             Outcome::Silent
             | Outcome::Status
             | Outcome::Garbled
@@ -272,7 +268,7 @@ impl Model {
         for hand in &ran {
             self.hands.retain(|outstanding| outstanding != hand);
             self.tasks[hand.task].handed = false;
-            self.keys[hand.key].0 = Some(Last {
+            self.keys[hand.key] = Some(Last {
                 attempt: hand.attempt,
                 ended: hand.counts_until,
                 counted: false,
@@ -313,7 +309,7 @@ impl Model {
     pub fn next(&self) -> Option<u64> {
         let mut times: Vec<u64> = self.hands.iter().map(|hand| hand.counts_until).collect();
         for key in 0..KEYS {
-            if let ((Some(last), false), Some(_)) = (self.keys[key], self.first(key))
+            if let (Some(last), Some(_)) = (self.keys[key], self.first(key))
                 && !last.counted
             {
                 let due = last.ended + backoff(last.attempt);

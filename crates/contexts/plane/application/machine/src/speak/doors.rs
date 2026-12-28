@@ -13,7 +13,7 @@
 
 use kernel::project::{self, Read, Seen as Shown};
 use kernel::saying::task;
-use kernel::seats::door::{self as schedule, Next};
+use kernel::seats::door as schedule;
 use kernel::shape::ask::{Answers, Question, kind};
 use kernel::shape::hand::{Carries, Ended, Hands};
 use kernel::shape::ledger::Time;
@@ -124,7 +124,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 /// What waits behind a door, by its keys: how many tasks, since when the oldest, the attempt
 /// reached at the keys where they wait and when the next falls due.
 struct Behind {
-    /// How many tasks wait at a key it still serves.
+    /// How many tasks wait to be handed.
     waiting: usize,
     /// How long the oldest of them has been open.
     oldest: Option<Time>,
@@ -137,34 +137,27 @@ struct Behind {
 impl Behind {
     /// Returns what waits behind a door whose hands are `hands`, of `under`, the tasks waiting
     /// under its registration's region, where `ended` holds the last hand ended at each key where
-    /// one of them waits, at `now`: a key where it said `gone` hands nothing more, so what waits
-    /// there is left out, and the attempt is of the keys where a task waits (§8.4, rules 2, 4 and
-    /// 9).
+    /// one of them waits, at `now` (§8.4, rules 4 and 9).
     fn of(hands: &Hands, under: &[Task], ended: &[Ended], now: Time) -> Self {
         let last = |key: &Seat| ended.iter().find(|last| last.key == *key);
-        let served: Vec<&Task> = (under.iter())
-            .filter(|found| schedule::next(last(task::to(found))) != Next::Never)
-            .collect();
-        let started = |found: &&Task| task::envelope(found).lifetime.started;
-        let oldest = (served.iter().map(started).min()).map(|at| Time(now.0.saturating_sub(at.0)));
+        let started = |found: &Task| task::envelope(found).lifetime.started;
+        let oldest = (under.iter().map(started).min()).map(|at| Time(now.0.saturating_sub(at.0)));
         let ran_out = (ended.iter()).filter(|last| last.reply.is_none());
         let attempt = (hands.outstanding.iter().map(|hand| hand.attempt))
             .chain(ran_out.map(|last| last.attempt))
             .max()
             .unwrap_or(0);
-        let next = (served.iter())
+        let next = (under.iter())
             .filter_map(|found| {
                 let key = task::to(found);
                 match schedule::standing(hands, key, last(key), now) {
                     schedule::Standing::Again(at) => Some(at),
-                    schedule::Standing::Busy
-                    | schedule::Standing::Gone
-                    | schedule::Standing::Ready => None,
+                    schedule::Standing::Busy | schedule::Standing::Ready => None,
                 }
             })
             .min();
         Self {
-            waiting: served.len(),
+            waiting: under.len(),
             oldest,
             attempt,
             next,

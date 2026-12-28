@@ -248,8 +248,8 @@ impl Simulated {
     }
 
     /// Answers every bell `taken` and fetches what the door took, passing as the clock moves on an
-    /// hour at a time, until a pass leaves no bell outstanding and nothing waits but at a key gone
-    /// at the door; then holds what every task came to.
+    /// hour at a time, until a pass leaves no bell outstanding and nothing waits; then holds what
+    /// every task came to.
     fn drained(&mut self) {
         for _ in 0..200 {
             self.at(self.seen.now + 3_601);
@@ -359,10 +359,11 @@ proptest! {
     /// - after each pass no hand is outstanding past its wait, and every key that may be handed
     ///   at then, with a task waiting, has a hand outstanding;
     /// - a key's attempts are a minute after its run-out, doubling to an hour, neither sooner nor
-    ///   later; a reply past its time records nothing; nothing is rung at a key after `gone`;
+    ///   later; a reply past its time records nothing;
     /// - a task the door took and nothing fetched is taken back a day on, neither sooner nor
     ///   later, and handed again;
-    /// - at the end every task is taken, but at a key gone at the door, and none was released.
+    /// - at the end no task waits, whatever the door said at its key before it, and none was
+    ///   released.
     #[test]
     fn every_schedule_keeps_the_courier_s_properties_at_a_door_in_its_first_draw(
         schedule in proptest::collection::vec(one(), 1..30),
@@ -386,10 +387,11 @@ proptest! {
     /// - after each pass no hand is outstanding past its wait, and every key that may be handed
     ///   at then, with a task waiting, has a hand outstanding;
     /// - a key's attempts are a minute after its run-out, doubling to an hour, neither sooner nor
-    ///   later; a reply past its time records nothing; nothing is rung at a key after `gone`;
+    ///   later; a reply past its time records nothing;
     /// - a task the door took and nothing fetched is taken back a day on, neither sooner nor
     ///   later, and handed again;
-    /// - at the end every task is taken, but at a key gone at the door, and none was released.
+    /// - at the end no task waits, whatever the door said at its key before it, and none was
+    ///   released.
     #[test]
     fn every_schedule_keeps_the_courier_s_properties_at_a_door_in_its_second_draw(
         schedule in proptest::collection::vec(one(), 1..30),
@@ -413,10 +415,11 @@ proptest! {
     /// - after each pass no hand is outstanding past its wait, and every key that may be handed
     ///   at then, with a task waiting, has a hand outstanding;
     /// - a key's attempts are a minute after its run-out, doubling to an hour, neither sooner nor
-    ///   later; a reply past its time records nothing; nothing is rung at a key after `gone`;
+    ///   later; a reply past its time records nothing;
     /// - a task the door took and nothing fetched is taken back a day on, neither sooner nor
     ///   later, and handed again;
-    /// - at the end every task is taken, but at a key gone at the door, and none was released.
+    /// - at the end no task waits, whatever the door said at its key before it, and none was
+    ///   released.
     #[test]
     fn every_schedule_keeps_the_courier_s_properties_at_a_door_in_its_third_draw(
         schedule in proptest::collection::vec(one(), 1..30),
@@ -440,10 +443,11 @@ proptest! {
     /// - after each pass no hand is outstanding past its wait, and every key that may be handed
     ///   at then, with a task waiting, has a hand outstanding;
     /// - a key's attempts are a minute after its run-out, doubling to an hour, neither sooner nor
-    ///   later; a reply past its time records nothing; nothing is rung at a key after `gone`;
+    ///   later; a reply past its time records nothing;
     /// - a task the door took and nothing fetched is taken back a day on, neither sooner nor
     ///   later, and handed again;
-    /// - at the end every task is taken, but at a key gone at the door, and none was released.
+    /// - at the end no task waits, whatever the door said at its key before it, and none was
+    ///   released.
     #[test]
     fn every_schedule_keeps_the_courier_s_properties_at_a_door_in_its_fourth_draw(
         schedule in proptest::collection::vec(one(), 1..30),

@@ -49,6 +49,7 @@ def _covers(w, d, seat):
 
 
 def doors_at(w, seat):
+    """§8.4 rule 2: the live doors that serve an address."""
     return [bid for bid, d in sorted(_doors(w).items()) if w.bindings[bid]["live"] and _covers(w, d, seat)]
 
 
@@ -289,7 +290,7 @@ def react(w):
         t = w.tasks[tid]
         if not t["open"] or _custodian(t) is not None or t.get("aside") or t.get("gated"):
             continue
-        serving = _serving(w, t["to"])
+        serving = doors_at(w, t["to"])
         noes = t.get("noes", {})
         if noes and serving and {w.doors[b]["principal"] for b in serving} <= set(noes):   # none serving: it waits
             from .tasks import refuse_task
@@ -299,8 +300,6 @@ def react(w):
             continue                                   # with a question open it reads `input-required`, not `waiting` (§4.5)
         for bid in serving:
             d = w.doors[bid]
-            if t["to"] in d.get("gone_keys", ()):
-                continue                               # retired at that key at that door
             if d["principal"] in noes:
                 continue                               # §8.4 rule 2: not handed again until the task is taken
             a = d["attempts"].get(_akey(d, t), {})
@@ -359,8 +358,6 @@ def reply(w, bid, tid, answer):
     if w.doors[bid]["unreached"]:                       # any reply: the door is reached again
         w.doors[bid]["unreached"] = False
         w.entry(PLANE, ("status", bid, "present"))
-    if answer == "gone":                               # §8.4 rule 2: the plane hands nothing more at that key there
-        w.doors[bid].setdefault("gone_keys", set()).add(w.tasks[tid]["to"])
     waits = _waits(w, bid, tid)
     if answer == "taken":                              # the runtime's take, made as the seat its door is on (§2)
         try:
@@ -374,8 +371,8 @@ def reply(w, bid, tid, answer):
             raise
     if not waits:                                      # the reply ends its hand alone, and the task stays as it was
         return _said(w, tid, answer)
-    if len(doors_at(w, w.tasks[tid]["to"])) > 1:       # a pool
-        serving = _serving(w, w.tasks[tid]["to"])
+    serving = doors_at(w, w.tasks[tid]["to"])
+    if len(serving) > 1:                               # a pool
         t = w.tasks[tid]
         noes = t.setdefault("noes", {})               # kept until the task is taken
         noes[d["principal"]] = answer
@@ -432,11 +429,6 @@ def _taken(w, bid, tid, handed):
     c.update(handed_at=handed, taken_rev=w.rev,        # the revision of the take, which orders its line (§8.2 step 9)
              door=bid, push=d["push"], round=w.now)
     return w
-
-
-def _serving(w, seat):
-    """§8.4 rule 2: the live doors that serve an address; a door that said `gone` at that key serves it no more."""
-    return [b for b in doors_at(w, seat) if seat not in w.doors[b].get("gone_keys", ())]
 
 
 def _pool_reason(w, noes):

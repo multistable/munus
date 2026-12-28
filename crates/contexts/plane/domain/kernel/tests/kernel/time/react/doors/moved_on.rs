@@ -102,7 +102,7 @@ fn out(world: &World, registration: &Id) -> Vec<Id> {
 }
 
 /// A reply to the hand of a task its sender canceled ends the hand and moves no task, and the next
-/// task at the key is handed at once, but after `gone`, which retires the key.
+/// task at the key is handed at once, whatever the door said.
 ///
 /// Scenario: bo's door, whose wait is 300 seconds, is rung at 0 the first of ana's two tasks, which
 /// ana cancels; at 40 the door replies `taken`, `refused` or `gone`, and the courier passes.
@@ -111,7 +111,7 @@ fn out(world: &World, registration: &Id) -> Vec<Id> {
 /// - the reply records the plane's `hand` alone, which states the reply, on the first task; `taken`
 ///   is refused `closed`, and the others are not refused;
 /// - the hand is ended with the reply, and the first task is as it was;
-/// - the pass rings the second task, but after `gone`.
+/// - the pass rings the second task.
 #[test]
 fn a_reply_to_the_hand_of_a_canceled_task_ends_the_hand_and_moves_no_task() {
     for (answer, word, refused) in REPLIES {
@@ -134,12 +134,7 @@ fn a_reply_to_the_hand_of_a_canceled_task_ends_the_hand_and_moves_no_task() {
         assert_eq!(came.refused, refused.map(refusal), "{word}");
         assert_eq!(came.ended.map(|hand| hand.reply), Some(Some(answer)));
         assert_eq!(after, before);
-        let rung = if answer == Reply::Gone {
-            vec![]
-        } else {
-            vec![numbered(2)]
-        };
-        assert_eq!(out(&world, &door), rung, "{word}");
+        assert_eq!(out(&world, &door), [numbered(2)], "{word}");
     }
 }
 

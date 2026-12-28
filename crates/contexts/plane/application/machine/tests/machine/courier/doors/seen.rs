@@ -40,8 +40,6 @@ pub struct Seen {
     rung: Vec<(Outstanding, bool)>,
     /// The last run-out at each key: its attempt and the time by which its reply counted.
     unanswered: BTreeMap<Seat, (u32, Time)>,
-    /// Each key where the door said `gone`.
-    gone: BTreeSet<Seat>,
 }
 
 impl Seen {
@@ -120,7 +118,6 @@ impl Seen {
                 (self.rung.iter()).all(|(rung, ended)| *ended || rung.key != hand.key),
                 "two hands outstanding at one key: {hand:?}"
             );
-            assert!(!self.gone.contains(&hand.key), "a hand at a key gone there");
             if let Some((n, ran_out)) = self.unanswered.get(&hand.key) {
                 assert!(
                     now >= retried(*n, *ran_out),
@@ -157,9 +154,7 @@ impl Seen {
                 let due =
                     (self.unanswered.get(key)).map_or(0, |(n, ran_out)| retried(*n, *ran_out));
                 assert!(
-                    self.gone.contains(key)
-                        || open.iter().any(|hand| hand.key == *key)
-                        || now < due,
+                    open.iter().any(|hand| hand.key == *key) || now < due,
                     "a key whose attempt was due at {due} was not tried by {now}: {task:?}"
                 );
             }
@@ -194,25 +189,22 @@ impl Seen {
             Reply::Taken => {
                 self.taken.insert(hand.task.clone(), (self.now, false));
             }
-            Reply::Refused => {}
-            Reply::Gone => {
-                self.gone.insert(hand.key.clone());
-            }
+            Reply::Refused | Reply::Gone => {}
         }
     }
 
-    /// Returns whether nothing is outstanding at the door, nothing waits but at a key gone there,
-    /// and everything the door took was fetched.
+    /// Returns whether nothing is outstanding at the door, nothing waits, and everything the door
+    /// took was fetched.
     pub fn quiet(&self) -> bool {
         self.rung.iter().all(|(_, ended)| *ended)
-            && (self.waiting.iter()).all(|task| self.gone.contains(&self.keys[task]))
+            && self.waiting.is_empty()
             && self.taken.values().all(|(_, fetched)| *fetched)
     }
 
-    /// Holds what every task came to, read as ana: each waits only at a key gone at the door, and
-    /// none was given back or offered again.
+    /// Holds what every task came to, read as ana: none waits, and none was given back or offered
+    /// again.
     pub fn ended(&self, world: &World) {
-        for (task, key) in &self.keys {
+        for task in self.keys.keys() {
             let seen = world.read("ana", at("ana"), Thing::Task(task.clone()));
             let Ok(Shown::Task {
                 task: found,
@@ -223,7 +215,7 @@ impl Seen {
                 panic!("ana does not see {task:?}: {seen:?}");
             };
             assert!(
-                position != Position::Waiting || self.gone.contains(key),
+                position != Position::Waiting,
                 "a task still waits at a key a door serves: {task:?}"
             );
             let history = task::history(&found);

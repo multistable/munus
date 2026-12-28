@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The door's clauses of time (§8.4): when a key is tried again after a hand went unanswered, and
-//! whether at all after `gone`; and a reply that comes once the time by which it counts has
+//! at once after any reply; and a reply that comes once the time by which it counts has
 //! passed, which counts for nothing though the courier has not yet recorded the hand's run-out;
 //! what a door's opening and its registration's end move of what waits under its region; and what
 //! an act that puts a task back to wait moves of the door at its seat.
@@ -80,16 +80,16 @@ fn an_unanswered_key_is_tried_again_after_a_minute_doubling_to_an_hour() {
     );
 }
 
-/// `gone` retires a key at its door for the registration's life; any other reply leaves it open,
-/// and a key no hand ended at is open.
+/// A reply leaves its key open, whatever it said, `gone` as any other, and a key no hand ended at is
+/// open.
 ///
 /// Scenario: the last hand at a key ended by `gone`, by `taken`, by `refused`, and none ended
 /// there (§8.4, rule 2).
 ///
 /// Expected behavior:
-/// - after `gone` there is never another attempt; otherwise the next is a first, at once.
+/// - each time the next attempt is a first, at once.
 #[test]
-fn gone_retires_a_key_and_any_other_reply_leaves_it_open() {
+fn a_reply_leaves_its_key_open_whatever_it_said() {
     let next = [
         door::next(Some(&ended(3, 40, Some(Reply::Gone)))),
         door::next(Some(&ended(3, 40, Some(Reply::Taken)))),
@@ -97,7 +97,7 @@ fn gone_retires_a_key_and_any_other_reply_leaves_it_open() {
         door::next(None),
     ];
 
-    assert_eq!(next, [Next::Never, Next::First, Next::First, Next::First]);
+    assert_eq!(next, [Next::First; 4]);
 }
 
 /// A reply that comes once the time by which it counts has passed is no reply, though the hand is

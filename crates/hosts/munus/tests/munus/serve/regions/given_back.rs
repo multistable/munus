@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A task given back at a key where its door may not be rung now, through the built program (§8.4,
-//! rules 2, 4 and 9): `munus doctor` finds nothing late, since no pass can ring it.
+//! A task given back at a key its door was rung at for another, through the built program (§8.4,
+//! rules 2 and 4): while that one's bell is out, `munus doctor` finds nothing late, since no pass
+//! can ring it; once the door has said `gone` for that one, it is rung.
 
 use std::path::Path;
 
@@ -73,16 +74,16 @@ fn doctor_finds_the_courier_not_behind_where_a_task_given_back_waits_for_a_bell(
     assert_eq!(came, [60, 120, 290].map(|on| (on, "ok".into())));
 }
 
-/// Nor where the door said `gone` at the key, however long the task waits there.
+/// Where the door said `gone` at the key for another task, the one given back is rung there again.
 ///
 /// Scenario: as above, but the door says `taken` for the first task and `gone` for the second, and
-/// then the runtime gives the first back; `munus doctor` two minutes, an hour and a day on.
+/// then the runtime gives the first back; the door says `taken` for it again.
 ///
 /// Expected behavior:
-/// - its check `courier` is `ok` each time.
+/// - the door is rung the first task, the second and the first again, which is in hand again.
 #[test]
-fn doctor_finds_the_courier_not_behind_where_a_task_is_given_back_at_a_gone_key() {
-    let door = Door::answering(|bell| match bell["task"].as_str() {
+fn a_task_given_back_at_a_key_the_door_said_gone_for_is_rung_again() {
+    let mut door = Door::answering(|bell| match bell["task"].as_str() {
         Some("task-1") => "taken",
         _ => "gone",
     });
@@ -97,8 +98,9 @@ fn doctor_finds_the_courier_not_behind_where_a_task_is_given_back_at_a_gone_key(
     let closed = stands(&running, &second, Position::Closed);
     on(&running, "release", &first);
 
-    let came = courier(&folder, &running, &[120, 3_600, 86_400]);
+    let rung = door.rung(3);
 
     assert_eq!((first.as_str(), taken, closed), ("task-1", true, true));
-    assert_eq!(came, [120, 3_600, 86_400].map(|on| (on, "ok".into())));
+    assert_eq!(rung, [first.clone(), second, first.clone()]);
+    assert!(stands(&running, &first, Position::Taken));
 }

@@ -10,10 +10,10 @@
 //!
 //! Step 10 hands each task due to be handed, in the order of the entries that made them, at the
 //! live door that serves its seat: recorded here, before any call is made (rule 1); never at a
-//! key that has a hand outstanding, nor past the hands the door has at once, nor where the door
-//! said `gone` at the key, nor before the key's next attempt is due (rules 2, 4 and 9). A task
-//! that cannot be handed yet stays due. A task several live doors serve, a pool's, one at a door
-//! that pushes, and a hand at a door covering no seat with a head are held: none is built.
+//! key that has a hand outstanding, nor past the hands the door has at once, nor before the key's
+//! next attempt is due (rules 2, 4 and 9). A task that cannot be handed yet stays due. A task
+//! several live doors serve, a pool's, one at a door that pushes, and a hand at a door covering no
+//! seat with a head are held: none is built.
 
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
