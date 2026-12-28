@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus front"]
+text = "`munus front`, once a refusal has ended it, no longer writes `front.failed` lines for what its own end cut short, as that munus was out of reach where munus had answered, just before the refusal that says why it ended; what failed while the front ran, and each task it could not give back, is written as before."

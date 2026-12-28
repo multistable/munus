@@ -96,6 +96,8 @@ pub(crate) struct Fronted {
     /// The tasks no carry holds whose end at munus is waited for, each by one wait, so that what
     /// the agent said of them is kept no longer.
     outlived: Mutex<BTreeSet<String>>,
+    /// Whether the front is over: a call its end cuts short is no failure of munus's or the agent's.
+    over: AtomicBool,
 }
 
 impl Fronted {
@@ -219,8 +221,11 @@ impl Fronted {
         self.fail(Failure::Unsure, note);
     }
 
-    /// Writes `front.failed` with `note`, ids and states only.
+    /// Writes `front.failed` with `note`, ids and states only; nothing once the front is over.
     fn fail(&self, kind: Failure, note: &str) {
+        if self.over.load(Ordering::SeqCst) {
+            return;
+        }
         let told = Told {
             space: self.start.seat.clone(),
             kind,
@@ -265,6 +270,7 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>, noting: &Noting) -> Result
         run: started()?,
         made: AtomicU64::new(0),
         outlived: Mutex::default(),
+        over: AtomicBool::new(false),
     });
     stated::stated(&front, card.purpose, noting)
         .await
@@ -277,6 +283,8 @@ async fn fronted(start: Fronting, log: Arc<dyn Logs>, noting: &Noting) -> Result
     }))?;
     tokio::spawn(signalled(stop));
     let why = attend(Arc::clone(&front)).await;
+    // Set before the runtime ends, so that whatever its end cuts short finds it set.
+    front.over.store(true, Ordering::SeqCst);
     let ended = front.ended.lock().ok().and_then(|mut ended| ended.take());
     if let Some(refusal) = ended {
         return Err(Error::Unfronted(refusal));
