@@ -11,8 +11,9 @@
 //! in `leaves/replicas.rs`, and what the acts of one that a newer start replaced are answered, in
 //! `leaves/replaced.rs`; where a send to a list leads by its next actions, in `leaves/listed.rs`,
 //! and where a plan does, in `leaves/planned.rs`; and where a kept server's ready line leads, its
-//! start and the owner's rule that a second key's start needs, in `leaves/opened.rs`; and what a
-//! later `rule` keeps of a role, in `leaves/ruled.rs`.
+//! start and the owner's rule that a second key's start needs, in `leaves/opened.rs`; what a
+//! later `rule` keeps of a role, in `leaves/ruled.rs`; and that the examples which `read` states are
+//! answered, in `leaves/stated.rs`.
 
 mod kept;
 mod late;
@@ -24,6 +25,7 @@ mod replaced;
 mod replicas;
 mod ruled;
 mod started_again;
+mod stated;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
