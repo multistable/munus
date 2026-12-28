@@ -44,4 +44,4 @@ def test_the_skill_s_test_runs_as_the_program_prints_it(munus: Path, tmp_path: P
         timeout=60,
     )
 
-    assert "1 passed" in ran.stdout, ran.stdout + ran.stderr
+    assert ran.returncode == 0 and "1 passed" in ran.stdout, ran.stdout + ran.stderr
