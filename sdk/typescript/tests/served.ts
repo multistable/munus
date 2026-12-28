@@ -13,6 +13,7 @@ import type { Client } from "../src/client.ts";
 import type { Unnamed } from "../src/client.ts";
 import { serve } from "../src/serve.ts";
 import type { Served } from "../src/serve.ts";
+import "./stamped.ts";
 
 /** The owner's rules: `agent`, whose seats are keys, and `review`, matched by prefix, no lease. */
 const RULES: readonly Unnamed[] = [
