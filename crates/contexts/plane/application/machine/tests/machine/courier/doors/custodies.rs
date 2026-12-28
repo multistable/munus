@@ -5,12 +5,13 @@
 //! the custody it is in and of whichever registration of its runtime pulls it (§4.4, §8.2).
 
 use kernel::acts::rule::Rule;
-use kernel::acts::{Releasing, Stated};
+use kernel::acts::{Releasing, Stated, Taking};
 use kernel::admit::pull::Fetch;
+use kernel::saying::amend::Amend;
 use kernel::saying::turn::Pull;
 use kernel::seats::declare::Declaration;
 use kernel::shape::hand::Reply;
-use kernel::shape::ledger::Id;
+use kernel::shape::ledger::{Id, Time};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::{Places, Seat};
 use serde_json::{Value, json};
@@ -217,6 +218,82 @@ fn a_pull_is_under_the_custody_that_held_the_task_where_two_began_in_one_second(
         let at_five = |pulled: bool| pulled.then_some("5");
         assert_eq!(shown, [at_five(first), at_five(second)], "{seen}");
     }
+}
+
+/// A pull made in the second of a task's next take, but before that take, is under the custody it
+/// was made in, and the next is never shown.
+///
+/// Scenario: the runtime's door open at `agent/run`; ana's task at `agent/run/k0`, which the runtime
+/// takes at 5; at 10 ana sends herself a task, the entry the runtime's pull at 10 sees, and the
+/// runtime gives its task back and takes it again, the one take of that second; nobody pulls it
+/// after, and a day passes, and the courier with it (§4.5, §8.2). What varies is whether each take
+/// is the runtime's own act or its door's `taken`.
+///
+/// Expected behavior:
+/// - each time the first custody reads shown at 10, and the second never, before the day and after;
+/// - after it the door's second custody reads `taken_back`, and the act's lasts.
+#[test]
+fn a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it() {
+    for at_the_door in [true, false] {
+        let (mut world, registration) = door_world(&format!("custodies-one-{at_the_door}"), 1);
+        let task = sent(&mut world, key(), "work");
+        let taken = |world: &mut World, now| {
+            if at_the_door {
+                taken_at_the_door(world, &registration, &task, now);
+            } else {
+                acted(world, take(&task.0), now);
+            }
+        };
+        taken(&mut world, 5);
+        world.at(10);
+        sent(&mut world, at("ana"), "a note");
+        pulled(&world, &task, "main", 10);
+        acted(&mut world, release(&task), 10);
+        taken(&mut world, 10);
+
+        let before = custodies(&world, &task);
+        world.at(10 + DAY);
+        world.react().unwrap();
+        let after = custodies(&world, &task);
+
+        let shown = |seen: &Value| [0, 1].map(|nth| seen[nth].get("shown_at").cloned());
+        assert_eq!(shown(&before), [Some(json!("10")), None], "{before}");
+        assert_eq!(shown(&after), [Some(json!("10")), None], "{after}");
+        let back = at_the_door.then(|| json!("taken_back"));
+        assert_eq!(after[1].get("ended"), back.as_ref(), "{after}");
+    }
+}
+
+/// A take of the amendment offered of a task begins no custody, so the pull made before it stays
+/// under the custody it was made in.
+///
+/// Scenario: at 5 the runtime takes ana's task at `agent/run/k0`, gives it back, takes it again and
+/// pulls it; ana offers an earlier deadline, and the runtime takes that amendment (§4.4, §7).
+///
+/// Expected behavior:
+/// - of the two custodies the task has had, the second alone reads shown, at 5.
+#[test]
+fn a_take_of_an_amendment_moves_no_pull_to_an_earlier_custody() {
+    let (mut world, _) = door_world("custodies-amendment", 1);
+    let task = sent(&mut world, key(), "work");
+    acted(&mut world, take(&task.0), 5);
+    acted(&mut world, release(&task), 5);
+    acted(&mut world, take(&task.0), 5);
+    pulled(&world, &task, "main", 5);
+    let amend = Stated::Amend(Amend {
+        task: task.clone(),
+        deadline: Time(DAY),
+    });
+    world.act("ana", Some(at("ana")), amend).unwrap();
+    acted(&mut world, Stated::Take(Taking::Amendment(task.clone())), 5);
+
+    let seen = custodies(&world, &task);
+
+    let due = json!([
+        {"seat": "agent/run/k0", "taken_at": "5", "ended": "released", "ended_at": "5"},
+        {"seat": "agent/run/k0", "taken_at": "5", "shown_at": "5"},
+    ]);
+    assert_eq!(seen, due);
 }
 
 /// After a restore a task still reads when each custody was first shown, whichever generation its

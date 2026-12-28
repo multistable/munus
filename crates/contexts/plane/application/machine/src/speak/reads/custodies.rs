@@ -2,7 +2,7 @@
 //! Each custody a task has had, as the wire carries it (`wire::CustodySeen`; §4.5, §13): what the
 //! task keeps of each, and when each was first shown, which the kernel works out
 //! (`saying::custody::had`) of the turns that ever fetched the task and of the ledger's entries at the
-//! revisions their pulls saw, read from the space's feed. Nothing more is stored for it.
+//! revisions their pulls saw, read from the space's feed. No field is added to what is stored.
 //!
 //! The turns, the entries and the task itself are read at one head. The task as its reader was shown
 //! it may be of an earlier one, and then has the first of the same custodies: a task's custodies are
@@ -10,7 +10,6 @@
 
 use kernel::saying::custody::had::{self, Kept, Pull, Seen};
 use kernel::saying::task;
-use kernel::shape::act::Act;
 use kernel::shape::ledger::{Bookmark, Entry, Generation, Revision, Time};
 use kernel::shape::parties::Principal;
 use kernel::shape::task::{Changed, Task};
@@ -89,8 +88,9 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     }
 
     /// Returns what the ledger says of the entry that `pull`, a pull of `found`, saw: when it was
-    /// made and, where the task was taken more than once in that second, how many takes of it the
-    /// ledger holds after the entry in it.
+    /// made, and how many custodies back it steps. Where the task was taken in that entry's second,
+    /// the ledger is read on to the end of that second, and each later take that began a custody of
+    /// the task steps one custody back.
     async fn seen_by(
         &self,
         asking: &mut Asking<'_>,
@@ -137,8 +137,8 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
         )))
     }
 
-    /// Returns how many takes of `found` the ledger holds after `at` and through `head`, in the
-    /// second `at` was made in.
+    /// Returns how many takes that began a custody of `found` the ledger holds after `at` and
+    /// through `head`, in the second `at` was made in.
     async fn taken_later(
         &self,
         found: &Task,
@@ -156,9 +156,7 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
                 if one.at > head || entry.time != second {
                     return Ok(later);
                 }
-                let takes = entry.act == Act::Take
-                    && (entry.effects.iter()).any(|effect| effect.fact == *task::id(found));
-                later = later.saturating_add(usize::from(takes));
+                later = later.saturating_add(usize::from(had::began(found, &entry)));
                 at = one.at;
             }
             if page.is_empty() {

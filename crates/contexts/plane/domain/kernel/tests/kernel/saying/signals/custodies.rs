@@ -6,6 +6,7 @@
 
 use munus_kernel::acts::{Releasing, Stated, Taking};
 use munus_kernel::admit::pull::Fetch;
+use munus_kernel::saying::amend::Amend;
 use munus_kernel::saying::custody::had::{self, Pull as Pulled, Seen};
 use munus_kernel::saying::parent::Said;
 use munus_kernel::saying::task;
@@ -171,6 +172,77 @@ fn an_entry_of_a_second_with_two_takes_is_placed_by_the_takes_after_it() {
     assert_eq!([4, 5].map(|at| had::shared(found, Time(at))), [true, false]);
     assert_eq!(shown(1), [Some(Time(4)), None]);
     assert_eq!(shown(0), [None, Some(Time(4))]);
+}
+
+/// Where a task was taken once in a second, an entry made in it before that take is still placed by
+/// the take after it: the second is shared by the custody that lasted into it and the one begun in it.
+///
+/// Scenario: bo takes `task-1` at 4, gives it back at 9 and takes it again at 9; a pull that saw an
+/// entry made at 9 with that take after it, and one with none (§4.5). What varies is the takes after.
+///
+/// Expected behavior:
+/// - the seconds 4 and 9, in each of which it was taken once, are shared, and the one at 5 is not;
+/// - with the take after it the first custody reads shown, and with none the second.
+#[test]
+fn an_entry_of_a_second_with_one_take_is_placed_by_whether_the_take_is_after_it() {
+    let mut world = sent(&seat("agent", "bo"));
+    takes(&mut world, 4);
+    releases(&mut world, 9);
+    takes(&mut world, 9);
+    let found = world.task(&one()).unwrap();
+    let pull = Pulled {
+        opened: Time(9),
+        revision: Revision(9),
+    };
+
+    let shown = [1, 0].map(|later| {
+        let made = Time(9);
+        had::shown(found, &[(pull, Seen { made, later })])
+    });
+
+    let shared = [4, 5, 9].map(|at| had::shared(found, Time(at)));
+    assert_eq!(shared, [true, false, true]);
+    assert_eq!(shown, [[Some(Time(9)), None], [None, Some(Time(9))]]);
+}
+
+/// A take of a task began a custody of it, whatever its taker is called, and a take of the amendment
+/// offered of it began none.
+///
+/// Scenario: `amend`, a principal of that name, and bo each take a task of ana's at 4; ana offers bo
+/// an earlier deadline of his, and he takes that amendment (§4.4, §7).
+///
+/// Expected behavior:
+/// - the take by `amend` began a custody of its task, and none of bo's;
+/// - bo's take of his task began a custody of it, and his take of the amendment none.
+#[test]
+fn a_take_of_an_amendment_began_no_custody_whatever_a_taker_is_called() {
+    let mut world = World::new(&["ana", "bo", "amend"], &[]);
+    world.now = Time(4);
+    let mut took = Vec::new();
+    for (who, task) in [("amend", "task-1"), ("bo", "task-2")] {
+        let mut to = send(&seat("agent", who), Vec::new());
+        to.deadline = Some(Time(100));
+        world.must("ana", Some(seat("agent", "ana")), Stated::Send(to));
+        let take = Stated::Take(Taking::Task(Id(task.to_owned())));
+        took.push(world.must(who, Some(seat("agent", who)), take));
+    }
+    let bos = || Id("task-2".to_owned());
+    let amend = Stated::Amend(Amend {
+        task: bos(),
+        deadline: Time(50),
+    });
+    world.must("ana", Some(seat("agent", "ana")), amend);
+    let taken = Stated::Take(Taking::Amendment(bos()));
+    took.push(world.must("bo", Some(seat("agent", "bo")), taken));
+
+    let began = |of: &str| {
+        let found = world.task(&Id(of.to_owned())).unwrap();
+        let entries = took.iter().map(|came| came.act.as_ref().unwrap());
+        entries.map(|entry| had::began(found, entry)).collect()
+    };
+    let (first, second): (Vec<bool>, Vec<bool>) = (began("task-1"), began("task-2"));
+    assert_eq!(first, [true, false, false]);
+    assert_eq!(second, [false, true, false]);
 }
 
 /// A turn is a showing of a task by its first pull of it since the task was last offered again, and

@@ -6,7 +6,6 @@ use kernel::ledger::State;
 use kernel::saying::custody::had::{self, Pull, Seen};
 use kernel::saying::task;
 use kernel::saying::turn;
-use kernel::shape::act::Act;
 use kernel::shape::ledger::{Entry, Id};
 use kernel::shape::task::{Changed, Task};
 use kernel::shape::turn::Turn;
@@ -62,10 +61,7 @@ fn seen(found: &Task, pull: &Pull, state: &State) -> Result<Seen, Fault> {
             ))
         })?;
     let takes = |later: &&Entry| {
-        later.act == Act::Take
-            && later.revision > entry.revision
-            && later.time == entry.time
-            && (later.effects.iter()).any(|effect| effect.fact == *task::id(found))
+        later.revision > entry.revision && later.time == entry.time && had::began(found, later)
     };
     let later = if had::shared(found, entry.time) {
         state.entries.iter().filter(takes).count()

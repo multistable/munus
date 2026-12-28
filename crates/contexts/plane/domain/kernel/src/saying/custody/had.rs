@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a task's read says of each custody the task has had (§4.5, §13): the seat that held it, its
 //! milestones, and how and when it ended. `handed`, `taken` and the end are the custody's own.
-//! `shown` is worked out, and nothing more is stored for it: of the pulls that fetched the task, the
-//! first that saw it under that custody.
+//! `shown` is worked out, and no field is added to what is stored: of the pulls that fetched the
+//! task, the first that saw it under that custody.
 //!
 //! A turn keeps, of each of its pulls, the revision that the pull saw, and a custody the time of its
 //! take. So a pull is placed by the entry at that revision ([`Seen`]): under the last custody taken
-//! by that entry's second, less one for each take of the task that the ledger holds after the entry
-//! in the same second. Whoever answers a read gives the entries; this says which it needs
-//! ([`pulls`], [`shared`], [`settled`]) and what they come to ([`shown`], [`custodies`]).
+//! by that entry's second. Where the task was taken in that entry's second, the ledger is read on to
+//! the end of that second, and each later take that began a custody of the task steps one custody
+//! back. Whoever answers a read gives the entries; this says which it needs ([`pulls`], [`shared`],
+//! [`began`], [`settled`]) and what they come to ([`shown`], [`custodies`]).
 
 use alloc::vec::Vec;
 
+use crate::parties;
 use crate::saying::{task, turn};
-use crate::shape::ledger::{Revision, Time};
+use crate::shape::act::Act;
+use crate::shape::envelope::Said;
+use crate::shape::ledger::{Entry, Revision, Time};
 use crate::shape::seats::Seat;
 use crate::shape::task::{Changed, Custodian, Custody, Former, Task};
 use crate::shape::turn::{Fetched, Turn};
@@ -47,8 +51,8 @@ pub struct Pull {
 pub struct Seen {
     /// When the entry was made.
     pub made: Time,
-    /// How many takes of the task the ledger holds after it in the same second; it is asked only
-    /// where the task was taken more than once in that second ([`shared`]), and is 0 elsewhere.
+    /// How many later takes of that second began a custody of the task ([`began`]); it is asked
+    /// only where the task was taken in that second ([`shared`]), and is 0 elsewhere.
     pub later: usize,
 }
 
@@ -74,12 +78,25 @@ pub fn pulls(found: &Task, turns: &[Turn]) -> Vec<Pull> {
     pulls
 }
 
-/// Returns whether `found` was taken more than once in the second `at`, so that an entry made in it
-/// does not say alone which custody held the task then.
+/// Returns whether `found` was taken in the second `at`, so that an entry made in it does not say
+/// alone which custody held the task then. Where the task was taken in that entry's second, the
+/// ledger is read on to the end of that second, and each later take that began a custody of the
+/// task steps one custody back.
 #[must_use]
 pub fn shared(found: &Task, at: Time) -> bool {
-    let taken = held(found).filter(|custody| custody.milestones.taken == Some(at));
-    taken.count() > 1
+    held(found).any(|custody| custody.milestones.taken == Some(at))
+}
+
+/// Returns whether `entry` is a take that began a custody of `found` (§4.4). Such a take states its
+/// taker, the entry's own author. A take of the amendment offered of the task (§7), which its
+/// custodian makes and which begins none, states `amend`: it is told apart by that not being its
+/// author, so that a take by a principal of that name still counts.
+#[must_use]
+pub fn began(found: &Task, entry: &Entry) -> bool {
+    entry.act == Act::Take
+        && (entry.effects.iter()).any(|effect| effect.fact == *task::id(found))
+        && parties::principal(&entry.author)
+            .is_some_and(|taker| entry.declared.said == [Said::Name(taker.0.clone())])
 }
 
 /// Returns whether a pull of `found` that saw `seen` is under the last custody the task has had, so
@@ -104,7 +121,8 @@ pub fn shown(found: &Task, pulls: &[(Pull, Seen)]) -> Vec<Option<Time>> {
 }
 
 /// Returns which custody of `found`, counted from the oldest, held the task at the entry that `seen`
-/// says: the last taken by that entry's second, less one for each take after it in that second.
+/// says: the last taken by that entry's second, one back for each later take of that second that
+/// began one.
 fn under(found: &Task, seen: Seen) -> Option<usize> {
     let taken = held(found)
         .filter(|custody| custody.milestones.taken.is_some_and(|at| at <= seen.made))
