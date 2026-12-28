@@ -310,3 +310,28 @@ def test_a_take_of_a_task_handed_on_ends_the_hand_at_the_door_it_is_taken_under(
     assert door(w, b) == ("present", [])
     after, code = replied(w, b, t, "refused")
     assert (code, said(after, w)) == (None, []) and position(after, t)[0] == "taken" and check(after) == []
+
+
+def test_a_taken_for_a_task_another_has_and_offers_to_the_runtime_ends_its_hand_alone():
+    """A door's `taken` lands no transfer: a task that somebody has waits for no door, whoever it is offered to.
+
+    Scenario: the runtime registers every seat under `agent/run`, and its door is rung a task to `agent/run/a`; bo
+    registers `agent/run/a`, takes the task and hands it to the runtime; the door then says `taken`, and the runtime
+    takes the task by an act (§3.3, rule 1; §8.4, rule 2).
+
+    Expected behavior:
+    - the reply records the plane's `hand` alone, which states it, and is refused `taken`; the door has no hand out;
+    - the task is as it was, in bo's hands, and still offered: the runtime's own take lands it.
+    """
+    w, b = space(match="prefix", places=2)
+    place = ("agent", "run/a")
+    w, t = rung(w, to=place)
+    w, _ = S.take(w, "bo", *place)
+    w, _ = S.take(w, "bo", t, as_seat=place)
+    w = S.transfer(w, "bo", t, "runtime", as_seat=place)
+    before = S.read(w, {"task": t})
+    after, code = replied(w, b, t, "taken")
+    assert said(after, w) == [("hand", t, "taken")] and code == "taken"
+    assert door(after, b) == ("present", []) and S.read(after, {"task": t}) == before
+    landed, _ = S.take(after, "runtime", t, as_seat=RUN)
+    assert S.read(landed, {"task": t}) != before and check(landed) == []
