@@ -171,6 +171,16 @@ pub(crate) fn got(
     }
 }
 
+/// Returns the credential a call goes out with where `got` was got before: the last its command
+/// printed in this process, kept in `fetched`; `got` itself where it came from `MUNUS_TOKEN`.
+pub(crate) fn latest(got: &Got, fetched: &Fetched) -> Got {
+    let kept = fetched.0.lock().unwrap_or_else(PoisonError::into_inner);
+    match (&got.source, kept.as_ref()) {
+        (Source::Command { .. }, Some((last, _))) => last.clone(),
+        (Source::Command { .. } | Source::Variable, _) => got.clone(),
+    }
+}
+
 /// Returns the credential got again for a call the server did not take `got` for: what the
 /// profile's command prints, run once more where it has run once in this process, kept in
 /// `fetched`; none where it came from `MUNUS_TOKEN`, which holds the same, or where the command

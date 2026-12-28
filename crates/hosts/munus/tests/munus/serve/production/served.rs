@@ -23,6 +23,7 @@ use super::{Listening, settings};
 use crate::serve::running::Running;
 
 mod bounded;
+mod renewed;
 mod unprinted;
 
 /// The issuer the settings trust.

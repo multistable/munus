@@ -47,8 +47,7 @@ async function canceled(ana: Client, from: string, task: string): Promise<void> 
  * Expected behavior:
  * - the first end pulls the task again and hands it back, with ana's message, making no cursor
  *   and no attend;
- * - after the answer, the second end reports the cursor through it and attends, handing back
- *   nothing.
+ * - after the answer, the second end attends, reporting no cursor, and hands back nothing.
  */
 test("a task an unanswered pull fetched is handed back before any cursor or attend", async () => {
   const { at, tasks } = await sent(server());
@@ -69,7 +68,6 @@ test("a task an unanswered pull fetched is handed back before any cursor or atte
     assert.deepEqual(again, []);
     assert.deepEqual(calls(proxy.bodies.slice(between)), [
       ["answer", [task]],
-      ["cursor", [task]],
       ["attend", [turn.name]],
     ]);
   } finally {
@@ -152,15 +150,16 @@ test("a turn that took again a task it fetched pulls it again before it attends"
 
 /**
  * A take of a fetched task whose answer was lost counts as held, and is pulled again before
- * `attend`.
+ * `attend`; given back before that take, it is reported by no cursor, as the take may not have
+ * landed.
  *
  * Scenario: bo's turn pulls the first task and releases it; its take of it again goes through a
  * proxy that loses every answer, so the take is left unsure; the proxy then passes answers, and
  * the body returns.
  *
  * Expected behavior:
- * - after the proxy passes answers, the calls are a pull of the task again, the cursor through
- *   it, and the attend.
+ * - after the proxy passes answers, the calls are a pull of the task again and the attend: no
+ *   cursor of the task.
  */
 test("a take again whose answer was lost is owed to the duty", async () => {
   const { at, tasks } = await sent(server());
@@ -183,7 +182,6 @@ test("a take again whose answer was lost is owed to the duty", async () => {
 
   assert.deepEqual(calls(proxy.bodies.slice(mark)), [
     ["pull", [task]],
-    ["cursor", [task]],
     ["attend", [turn.name]],
   ]);
 });

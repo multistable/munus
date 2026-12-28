@@ -23,7 +23,7 @@ use crate::{Call, Error, Unanswered, World, act_id};
 
 mod ended;
 
-pub(crate) use ended::{answered, begins, called, joined, settled};
+pub(crate) use ended::{answered, begins, called, joined, on_task, settled};
 
 /// What an act's leaf makes of its arguments: the act, under the id given, made as the session's
 /// seat where the arguments state nothing else, in the world given.
@@ -234,15 +234,18 @@ pub(crate) fn keep(
     })
 }
 
-/// Sends what `sent` holds, with `credential`: the act, or its retry again, each where its retry
-/// says; and, where a served munus did not take the credential, sends it once more with the
-/// credential got again ([`renewed`]): as it was first sent where no attempt can have landed, since
-/// a call whose credential is not taken records nothing, and as its retry where one may have.
+/// Sends what `sent` holds, with `credential`, the last got of it ([`Credential::latest`]): the
+/// act, or its retry again, each where its retry says; and, where a served munus did not take the
+/// credential, sends it once more with the credential got again ([`renewed`]): as it was first sent
+/// where no attempt can have landed, since a call whose credential is not taken records nothing,
+/// and as its retry where one may have.
 pub(crate) fn send(
     world: &World,
     credential: &Credential,
     sent: &Sent,
 ) -> Result<Receipt, Unanswered> {
+    let latest = credential.latest(world);
+    let credential = latest.as_ref().unwrap_or(credential);
     let retry = &sent.kept().retry;
     let first = |token: &str| match sent {
         Sent::First(act, _) => world.plane().act(&aimed(retry, token), act),
@@ -274,6 +277,16 @@ impl Credential {
         match self {
             Self::Kept(token) => token.as_str(),
             Self::Got(got) => got.as_str(),
+        }
+    }
+
+    /// Returns what a call goes out with in its place: a served munus's credential, as this process
+    /// got it last, so that a call after a renewal never goes out with the one the server refused;
+    /// none for a development server's token, which stands for the whole run.
+    fn latest(&self, world: &World) -> Option<Self> {
+        match self {
+            Self::Kept(_) => None,
+            Self::Got(got) => Some(Self::Got(credential::latest(got, world.fetched()))),
         }
     }
 }
@@ -396,8 +409,9 @@ pub(crate) fn renewed<T>(
     }
 }
 
-/// Runs `call` with the call `session` makes, with `credential`; and once more where a served
-/// munus did not take it, got again ([`renewed`]).
+/// Runs `call` with the call `session` makes, with `credential`, the last got of it
+/// ([`Credential::latest`]); and once more where a served munus did not take it, got again
+/// ([`renewed`]).
 ///
 /// # Errors
 ///
@@ -409,6 +423,8 @@ pub(crate) fn calling<T>(
     credential: &Credential,
     call: impl Fn(&Call<'_>) -> Result<T, Unanswered>,
 ) -> Result<Result<T, Unanswered>, Stopped> {
+    let latest = credential.latest(world);
+    let credential = latest.as_ref().unwrap_or(credential);
     let server = session.server.parse().map_err(|_| Error::Session)?;
     let principal = session.principal().map(Text::new).transpose()?;
     let space = Text::new(&session.space)?;
