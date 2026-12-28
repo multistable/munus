@@ -1921,10 +1921,10 @@
   }
  },
  {
-  "test": "tests/test_door.py::test_gone_at_a_key_hands_nothing_more_there_at_that_door",
+  "test": "tests/test_door.py::test_gone_at_a_key_answers_its_own_hand_alone",
   "status": "recorded",
   "vectors": {
-   "test_door__test_gone_at_a_key_hands_nothing_more_there_at_that_door": 29
+   "test_door__test_gone_at_a_key_answers_its_own_hand_alone": 20
   }
  },
  {
@@ -1974,6 +1974,13 @@
   "reason": "runs with the switch `door_owns_unanswered` off"
  },
  {
+  "test": "tests/test_doors_opened_again.py::test_a_door_opened_again_is_rung_at_the_key_it_said_gone_for",
+  "status": "recorded",
+  "vectors": {
+   "test_doors_opened_again__test_a_door_opened_again_is_rung_at_the_key_it_said_gone_for": 12
+  }
+ },
+ {
   "test": "tests/test_doors_opened_again.py::test_a_door_opened_again_reads_unreached_until_it_next_replies",
   "status": "recorded",
   "vectors": {
@@ -1999,13 +2006,6 @@
   "status": "recorded",
   "vectors": {
    "test_doors_opened_again__test_a_door_opened_again_with_the_same_settings_rings_no_task_whose_bell_is_out": 10
-  }
- },
- {
-  "test": "tests/test_doors_opened_again.py::test_a_key_that_said_gone_is_rung_no_more_though_its_door_is_opened_again",
-  "status": "recorded",
-  "vectors": {
-   "test_doors_opened_again__test_a_key_that_said_gone_is_rung_no_more_though_its_door_is_opened_again": 14
   }
  },
  {
@@ -5999,10 +5999,10 @@
   "reason": "sets `turn_while_open` to `required`, a form the text does not take"
  },
  {
-  "test": "tests/test_pools.py::test_a_door_that_said_gone_at_a_key_no_longer_serves_it",
+  "test": "tests/test_pools.py::test_a_door_that_said_gone_for_one_task_is_among_the_doors_the_next_waits_for",
   "status": "recorded",
   "vectors": {
-   "test_pools__test_a_door_that_said_gone_at_a_key_no_longer_serves_it": 14
+   "test_pools__test_a_door_that_said_gone_for_one_task_is_among_the_doors_the_next_waits_for": 14
   }
  },
  {
@@ -6066,6 +6066,13 @@
   "status": "recorded",
   "vectors": {
    "test_pools__test_mixed_noes_end_declined_by_default": 10
+  }
+ },
+ {
+  "test": "tests/test_pools.py::test_when_a_lone_door_is_left_and_it_said_gone_the_courier_ends_the_task_as_gone",
+  "status": "recorded",
+  "vectors": {
+   "test_pools__test_when_a_lone_door_is_left_and_it_said_gone_the_courier_ends_the_task_as_gone": 11
   }
  },
  {
