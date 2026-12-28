@@ -3,7 +3,7 @@ What each may import: `crates/map.toml`.
 
 ## Rules
 
-- **`cargo xtask verify` is the one way a change is judged,** on a laptop, in a hook and in CI, so that each gives one verdict. Held by `xtask/tests/verify/`.
+- **`cargo xtask verify` is the one way a change is judged,** on a laptop, in a hook and in CI, so that each place gives the same verdict. Held by `xtask/tests/verify/`.
 - **Exit `1` is findings, else `2` a failed tool, else `3` a stage or perch out of reach, else `0`,** so that a caller reads one number. Findings go to standard output; the rest, to standard error. Held by `xtask/tests/verify/`.
 - **A finding is one line, `[LINT-ID] path:line: what — fix: how`,** so that people, agents and tools read one shape. A tool's own code is its id (`E0425`, cargo's lint as its note names it); `--format json` and `github` render the same fields. Held by the tests of `xtask/src/finding.rs` and `xtask/src/report/render.rs`.
 - **`verify` runs what the change affects, and no laptop runs a whole tier,** so that a change is judged in seconds; CI runs the rest (`xtask/src/stages/mod.rs`). A changed file runs the tests of a crate holding or reading it, and of a tool linking one, one hop (`xtask/src/change/affected.rs`). Held by `xtask/tests/verify/selection.rs`.
@@ -47,7 +47,7 @@ What each may import: `crates/map.toml`.
 Owns:
 
 - **finding**: one thing wrong with a change: a lint's id, a path and a line, what happened, and the fix.
-- **tool failure**: a tool that could not do its work: one that failed, which is never the change's fault, or one whose far side was out of reach, which may be, where the change names what no far side holds.
+- **tool failure**: a tool that could not do its work: one that failed, never the change's fault, or one whose far side was out of reach, which may be, where the change names what no far side holds.
 - **move**: what clears a refusal: a `land` or `hook` finding's fix.
 - **hook**: the tool's answer to one event of an agent's session.
 - **host**: the program that runs an agent's session.
