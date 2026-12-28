@@ -97,6 +97,36 @@ fn a_line_that_names_no_server_reaches_the_default_port_s() -> Result<(), Failed
     Ok(())
 }
 
+/// A line that names no server is `not_running` where a token is kept for the default port and no
+/// server answers there: the token stays once its server stops.
+///
+/// Scenario: a place whose state directory keeps a token for port 7117; each of the four leaves
+/// that act there, naming no server, at a role or a task for which its plane is as one that no
+/// server answers.
+///
+/// Expected behavior:
+/// - each is `not_running` at `http://127.0.0.1:7117`, never `no_server`.
+#[test]
+fn a_line_that_names_no_server_is_not_running_where_none_answers() -> Result<(), Failed> {
+    let place = Place::new("bare-stopped")?;
+    keeps(&place, 7117)?;
+    let tree = place.tree(&[])?;
+
+    for words in LEAVES.into_iter().filter(|words| *words != ["doctor"]) {
+        let line: Vec<&str> = (words.iter())
+            .map(|word| match *word {
+                "agent" => "gone",
+                "task-1" => "task-gone",
+                word => word,
+            })
+            .collect();
+        let output = answered(&tree, &line)?;
+        assert_eq!(output["error"]["reason"], "not_running", "{output}");
+        assert_eq!(called(&output), "http://127.0.0.1:7117", "{output}");
+    }
+    Ok(())
+}
+
 /// `--port` alone names the server on this machine at that port, whatever server `MUNUS_SERVER` or
 /// the profile names, and its token is the one kept for that port.
 ///

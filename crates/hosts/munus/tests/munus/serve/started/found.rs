@@ -3,7 +3,8 @@
 //! user's state directory once its port is bound, the next start at the address uses it again, and
 //! one with a data directory removes it, but a start refused for its port, which keeps and removes
 //! nothing. Each test's state directory is its own, and its port one the system chose, booked for
-//! the program.
+//! the program; each server's A2A is at another the system chooses, never at the port after its own,
+//! which another test may have booked.
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -15,13 +16,16 @@ use super::super::running::Running;
 use super::doctor::folder;
 use crate::booked::{Booked, booked};
 
+/// The variable that puts a server's A2A at a port the system chooses.
+const A2A: (&str, &str) = ("MUNUS_A2A_PORT", "0");
+
 /// Starts `munus serve` at `booked`'s port, then `more`, in `folder`, whose `state` is its state
 /// directory.
 fn served(folder: &Path, booked: &Booked, more: &[&str]) -> Running {
     let state = folder.join("state").to_string_lossy().into_owned();
     let port = booked.port().to_string();
     let words = [&["--port", &port], more].concat();
-    Running::start_with(folder, &words, &[("MUNUS_STATE_DIR", &state)])
+    Running::start_with(folder, &words, &[A2A, ("MUNUS_STATE_DIR", &state)])
 }
 
 /// Returns the directory of `folder`'s state that keeps the token of the server at `booked`'s port.
@@ -94,6 +98,53 @@ fn two_agents_reach_a_server_with_no_folder_by_its_port() {
     assert_eq!((mode(&keeps), mode(&keeps.join("token"))), (0o700, 0o600));
     assert!(running.signalled("TERM").is_some());
     assert_eq!(running.err(), "");
+}
+
+/// The line that `not_eligible`'s fix names admits the refused start at a server with no data
+/// directory too, once the port that names the server is beside it.
+///
+/// Scenario: `munus serve --port <port>`; ana registers at the role `agent`, which declares it for
+/// her alone, and bo's start there is refused; the line that the refusal's fix quotes is run as the
+/// space's owner, `<role>` as `agent`, `<admitted>` as `ana` and `<principal>` as `bo`, with
+/// `--port`; then each registers again.
+///
+/// Expected behavior:
+/// - bo's first start is refused `not_eligible`;
+/// - the line succeeds, and so does each start after it.
+#[test]
+fn the_line_of_not_eligible_s_fix_admits_a_start_at_a_server_with_no_folder() {
+    let (folder, booked) = (folder("found-admitted"), booked());
+    let running = served(&folder, &booked, &[]);
+    assert!(running.ready().is_some());
+    let port = booked.port().to_string();
+    let start = ["register", "--role", "agent", "--port", &port];
+
+    let first = leaf(&folder, "ana", &start);
+    assert_eq!(first["ok"], true, "{first}");
+    let refused = leaf(&folder, "bo", &start);
+    assert_eq!(refused["error"]["reason"], "not_eligible", "{refused}");
+    let fix = refused["fix"].as_str().unwrap();
+    let line = (fix
+        .split('`')
+        .find(|quoted| quoted.starts_with("munus rule ")))
+    .unwrap();
+    let line = [
+        ("<role>", "agent"),
+        ("<admitted>", "ana"),
+        ("<principal>", "bo"),
+    ]
+    .iter()
+    .fold(line.to_owned(), |line, (name, word)| {
+        line.replace(name, word)
+    });
+    let mut words: Vec<&str> = line.split(' ').skip(1).collect();
+    words.extend(["--port", &port]);
+    let ruled = leaf(&folder, "setup", &words);
+    assert_eq!(ruled["ok"], true, "{ruled}");
+    for key in ["ana", "bo"] {
+        let output = leaf(&folder, key, &start);
+        assert_eq!(output["ok"], true, "{key}: {output}");
+    }
 }
 
 /// The token stays after the server stops, the next server with no data directory at the address
@@ -204,7 +255,7 @@ fn a_server_that_cannot_keep_its_token_starts_and_says_so() {
             ),
         ),
         (
-            Running::start_in(&folder, &["--port", &bare]),
+            Running::start_with(&folder, &["--port", &bare], &[A2A]),
             true,
             "note: this server's token is kept nowhere, since neither `XDG_STATE_HOME` nor `HOME` names a state directory, so no `munus register` reaches it.\n".to_owned(),
         ),
@@ -217,7 +268,7 @@ fn a_server_that_cannot_keep_its_token_starts_and_says_so() {
             ),
         ),
         (
-            Running::start_with(&folder, &["--port", "0"], &[("MUNUS_STATE_DIR", &state)]),
+            Running::start_with(&folder, &["--port", "0"], &[A2A, ("MUNUS_STATE_DIR", &state)]),
             true,
             String::new(),
         ),

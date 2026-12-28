@@ -4,10 +4,11 @@
 //! kept its own since, and removed with its directory. What a start does with it, and when, is the
 //! program's tests' (`crates/hosts/munus/tests/munus/serve/started/found.rs`).
 
-use std::fs::{self, File};
+use std::fs::{self, File, Metadata};
 use std::io;
 use std::net::{Ipv4Addr, SocketAddrV4};
-use std::path::PathBuf;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::{Path, PathBuf};
 
 use munus_cli::serve::{Address, Files, SystemFiles, Token};
 use munus_cli::{Error, Unkept};
@@ -36,6 +37,15 @@ struct Unflushed;
 impl Files for Unflushed {
     fn flush(&self, _: &File) -> io::Result<()> {
         Err(io::ErrorKind::Other.into())
+    }
+}
+
+/// A file system where each directory is another user's, and each file the test's own.
+struct Foreign;
+
+impl Files for Foreign {
+    fn owner(&self, _: &Path, found: &Metadata) -> u32 {
+        found.uid() + u32::from(found.is_dir())
     }
 }
 
@@ -125,6 +135,31 @@ fn what_another_user_could_read_is_neither_used_nor_written_over() -> Result<(),
         );
         assert_eq!(state(&folder)?, before, "{name}");
     }
+    Ok(())
+}
+
+/// A token in a directory of another user, who can put any token there, is neither used again nor
+/// written over, sound as it is and the test's own.
+///
+/// Scenario: a token kept for the address; then, through a file system where the directory is
+/// another user's and the file is not, it is read, and another token is kept there.
+///
+/// Expected behavior:
+/// - none is read;
+/// - the keep fails, `Unkept::Foreign`, and leaves what was there.
+#[test]
+fn a_token_in_another_user_s_directory_is_neither_used_nor_written_over() -> Result<(), Failed> {
+    let (folder, address) = address("address-foreign")?;
+    address.keep(&SystemFiles, &token()?)?;
+    let before = state(&folder)?;
+
+    assert_eq!(address.token(&Foreign), None);
+    let other = Token::read("dev_ffffffffffffffffffffffffffffffff").ok_or("a token")?;
+    assert_eq!(
+        address.keep(&Foreign, &other),
+        Err(Error::Kept(Unkept::Foreign))
+    );
+    assert_eq!(state(&folder)?, before);
     Ok(())
 }
 
