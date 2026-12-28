@@ -509,7 +509,7 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
-          "description": "When it was first shown, in seconds of the ledger's time: when the first pull under it that fetched the task was made, or, if later, when the latest entry that pull had seen was made. For a pull that an earlier release kept, which has no time of its own, the later of when its turn opened and when the latest entry it had seen was made. It may be later than `ended_at`: assume no order between the two."
+          "description": "When it was first shown, in seconds of the ledger's time: when the first pull under it that fetched the task was made, or, if later, when the latest entry that pull had seen was made. For a pull that an earlier release kept, which has no time of its own, the later of when its turn opened and when the latest entry it had seen was made. An earlier release did not keep a pull made again in a turn that had pulled the task before: where that was the first, this is by the first pull kept, or absent. It may be later than `ended_at`: assume no order between the two."
         },
         "ended": {
           "$ref": "#/$defs/OpenCustodyEnd",
