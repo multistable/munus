@@ -202,7 +202,8 @@ impl<P: Decider<Happened = Read, Output = Seen>> Seeing<'_, P> {
 
 impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
     fn task(&self, task: &Value) -> Result<Built<Value>, Fault> {
-        self.seen("task", id(task).map(Thing::Task))
+        let read = self.seen("task", id(task).map(Thing::Task))?;
+        observe::custodies::named(read, id(task).as_ref(), &self.space.state)
     }
     fn set(&self, set: &Value) -> Result<Built<Value>, Fault> {
         self.seen("set", id(set).map(Thing::Set))

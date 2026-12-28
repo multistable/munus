@@ -167,7 +167,7 @@ A walk with fresh seeds also runs hosted, as the job `walk` of `.github/workflow
 - The rules marked `[awaits the model]`, which §13's table lists.
 - An entry's fields that §1.1 leaves for later: each effect's generation, and an entry's own id, its digest and the hash chain.
 - A refusal's fix, and the count of refusals.
-- The reads the model holds no state for: projection and grades (§8.3), briefs and cursors beyond `shown`, subscriptions and milestones.
+- The reads the model holds no state for: projection and grades (§8.3), briefs and cursors beyond `shown`, subscriptions, and what a runtime cannot evidence (§4.5).
 
 ## How the kit is made
 

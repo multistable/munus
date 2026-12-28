@@ -12,10 +12,9 @@
 //! transaction `ledger` opens at a head, as every read of a step is.
 
 use kernel::shape::ledger::{Generation, Id, Name, Revision, Space};
-use kernel::shape::turn::Fetched;
 use rusqlite::{Connection, OptionalExtension, Params, Transaction, TransactionBehavior, params};
 use store::kept::form;
-use store::{Error, Keep, Turn, TurnBy, TurnOver};
+use store::{Error, Fetched, Keep, Turn, TurnBy, TurnOver};
 
 use crate::fault::fault;
 use crate::keys::{self, natural, number};

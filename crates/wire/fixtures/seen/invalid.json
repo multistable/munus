@@ -123,5 +123,25 @@
     "example": "{\"card\":{\"version\":2}}",
     "because": "A version is its runtime's own text, never a number.",
     "rust": "expected a text, not the number `2`"
+  },
+  {
+    "example": "{\"task\":{\"position\":\"taken\",\"unattended\":true,\"custodies\":{\"seat\":\"coder/bo\",\"taken_at\":\"100\"}}}",
+    "because": "The custodies of a task travel as a list, never as one of them.",
+    "rust": "expected a list, not an object"
+  },
+  {
+    "example": "{\"task\":{\"position\":\"taken\",\"unattended\":true,\"custodies\":[{\"seat\":\"coder/bo\"}]}}",
+    "because": "A custody says when it was taken.",
+    "rust": "missing field `taken_at`"
+  },
+  {
+    "example": "{\"task\":{\"position\":\"taken\",\"unattended\":true,\"custodies\":[{\"seat\":\"coder/bo\",\"taken_at\":\"100\",\"shown_at\":null}]}}",
+    "because": "A custody that was not shown leaves the time out: it is never null.",
+    "rust": "expected a whole number written as a string, not `null`"
+  },
+  {
+    "example": "{\"task\":{\"position\":\"waiting\",\"unattended\":true,\"custodies\":[{\"seat\":\"coder/bo\",\"taken_at\":\"100\",\"ended\":\"taken back\",\"ended_at\":\"200\"}]}}",
+    "because": "A word that holds a space travels with `_` in its place.",
+    "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
   }
 ]

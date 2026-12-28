@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict, Union
 
-__all__ = ["Health", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "HealthDoors", "HealthDoor", "HealthCourier", "HealthAside"]
+__all__ = ["Health", "TaskSeen", "OpenPosition", "Position", "OpenEnding", "Ending", "OpenDetail", "Detail", "CustodySeen", "OpenCustodyEnd", "CustodyEnd", "HealthDoors", "HealthDoor", "HealthCourier", "HealthAside"]
 
 # What a server answers its operator's read of a space's health.
 Health = TypedDict(
@@ -24,8 +24,10 @@ Health = TypedDict(
 )
 
 # What a reader sees of a task: its id where a wait on a message lists it, its position, how it
-# ended, whether it is unattended, its two seats, its times, and its messages by their ids (§4.5;
-# §13, the read `{task}`).
+# ended, whether it is unattended, its two seats, its times, each custody it has had, and its
+# messages by their ids (§4.5; §13, the read `{task}`). A task ended `refused` whose last custody
+# ended `ended` was refused by that custody's holder. Otherwise no holder refused it: it was refused
+# at its doors (§8.4, rule 2).
 TaskSeen = TypedDict(
     "TaskSeen",
     {
@@ -44,6 +46,7 @@ TaskSeen = TypedDict(
         "deadline": NotRequired[str],
         "reply_by": NotRequired[str],
         "taken_on_at": NotRequired[str],
+        "custodies": NotRequired[list["CustodySeen"]],
     },
 )
 
@@ -65,6 +68,26 @@ OpenDetail: TypeAlias = Union["Detail", str]
 # The detail of how a task or a set ended: one word of §4.5's closed set (§13, the read `{task}`
 # `detail`).
 Detail: TypeAlias = Literal["answer", "report", "attention", "declined", "failed", "gone", "at_the_close", "line_met", "stop", "proceed", "escalate"]
+
+# What a reader sees of one custody a task has had: the seat that held it, when it was handed, taken
+# and shown under it, and how and when it ended (§4.5; §13, the read `{task}`).
+CustodySeen = TypedDict(
+    "CustodySeen",
+    {
+        "seat": str,
+        "handed_at": NotRequired[str],
+        "taken_at": str,
+        "shown_at": NotRequired[str],
+        "ended": NotRequired["OpenCustodyEnd"],
+        "ended_at": NotRequired[str],
+    },
+)
+
+# A member, or the text of a member that this version does not know.
+OpenCustodyEnd: TypeAlias = Union["CustodyEnd", str]
+
+# How a custody ended (§4.4, §4.5; §13, the read `{task}`).
+CustodyEnd: TypeAlias = Literal["released", "transferred", "returned", "taken_back", "ended"]
 
 # Each live registration's door of a space that reads `unreached`, by the registration's id, at most
 # ten, with how many more there are; a registration that has ended is not counted.

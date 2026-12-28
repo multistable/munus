@@ -2,8 +2,7 @@
 //! The turns a step and a pull keep, as the port carries them, and their reads by one of their
 //! three keys (§4.6, §10).
 
-use kernel::shape::ledger::{Bookmark, Generation, Id, Name};
-use kernel::shape::turn::Fetched;
+use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision};
 
 use crate::Era;
 
@@ -17,6 +16,15 @@ pub enum TurnBy {
     Fetched(Id),
     /// The registration that pulled it: its turns open as they were last kept.
     Open(Id),
+}
+
+/// Names a task a turn fetched, with the revision the pull that fetched it saw.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fetched {
+    /// The task.
+    pub task: Id,
+    /// The revision the pull saw.
+    pub revision: Revision,
 }
 
 /// Holds a turn as a step or a pull gives it, with what it is found by (§4.6, §10). A turn is no

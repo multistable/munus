@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["specification", "munus serve", "munus-kernel"]
+text = "The plane takes back a task taken at a door and not pulled for 24 hours by the pulls made since that take. Before, a pull under an earlier custody counted, so a task given back, taken again and never pulled stayed held; and a pull made after its runtime started again did not count, nor one made as a wider registration of its runtime, so a task that had been pulled was taken back. The first pass of this version takes back each task already past its line. A turn that pulls a task again, once it was given back and taken again, now keeps that pull too; one made before this version was not kept, so a task whose last pull was such a one is among those taken back."

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Waiting, witnessing, serving and reading (specification §5, §6, §8)."""
+from . import custody as C
 from .holds import apply_due
 from .tasks import _binding, _custodian, _is_custodian, _open, _recorded_as, _void_records, approvers, read_again
 from .world import PLANE, Refused
@@ -81,7 +82,7 @@ def revoke_principal(w, by, principal, since=0):
     for t in w.tasks.values():                         # every task it held, at a seat that parties hold too (§10):
         c = _custodian(t)                              # the binding stays with its seat, and the task returns there
         if t["open"] and c is not None and c["principal"] == principal:
-            c["outcome"] = "returned"
+            C.ended(w, c, "returned")
     for gid, g in w.gated.items():
         if g["state"] == "waiting" and g.get("principal") == principal:
             g["state"] = "ended"

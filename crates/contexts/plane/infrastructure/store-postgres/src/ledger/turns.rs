@@ -6,9 +6,8 @@
 //! they are written is `commit::turned`'s.
 
 use kernel::shape::ledger::{Generation, Id, Name, Revision, Space};
-use kernel::shape::turn::Fetched;
 use store::kept::keys::{natural, number};
-use store::{Error, Turn, TurnBy, Turns};
+use store::{Error, Fetched, Turn, TurnBy, Turns};
 use tokio_postgres::Row;
 use tokio_postgres::types::Type;
 

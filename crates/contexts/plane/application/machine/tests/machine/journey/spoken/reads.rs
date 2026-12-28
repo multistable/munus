@@ -208,7 +208,7 @@ fn a_task_says_when_its_seat_took_it_on_while_it_is_open() {
 ///
 /// Expected behavior:
 /// - `task-1` reads `closed`, ended `completed` by `answer`, not unattended, its answer
-///   `message-2`, the one message that joined it;
+///   `message-2`, the one message that joined it, and bo's custody of it, ended with it;
 /// - ana's head reads, in order, what the kernel's read of it serves: the answer's message
 ///   `joined`, then `task-1`'s `ending`;
 /// - ana's seat and bo's each read no task unattended, none gated and none waiting;
@@ -238,7 +238,7 @@ fn after_its_answer_each_read_of_the_journeys_answers_what_the_kernel_s_read_sho
     assert_eq!(
         closed,
         line(
-            r#"{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"0","ended_at":"0","deadline":"1209600"}}"#
+            r#"{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"0","ended_at":"0","deadline":"1209600","custodies":[{"seat":"agent/bo","taken_at":"0","ended":"ended","ended_at":"0"}]}}"#
         )
     );
     assert_eq!(head, Ok(Some(kernel_head.clone())));
@@ -363,7 +363,7 @@ fn the_owner_reads_every_task_of_its_scope_and_the_owner_seat_s_head_as_no_seat(
     assert_eq!(
         task,
         Ok(Some(
-            r#"{"task":{"position":"taken","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600"}}"#.to_owned()
+            r#"{"task":{"position":"taken","unattended":true,"message":"message-1","from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600","custodies":[{"seat":"agent/bo","taken_at":"0"}]}}"#.to_owned()
         ))
     );
     assert!(

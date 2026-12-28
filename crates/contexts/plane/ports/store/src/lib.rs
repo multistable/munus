@@ -60,7 +60,8 @@ pub use courier::{Courier, Due};
 pub use error::{Cause, Code, Error};
 pub use followers::{Fed, Feed, Followers};
 pub use ledger::{
-    Appended, Begun, By, Commit, Contents, Counted, Counts, Fact, Guard, Keys, Ledger, Moved, Read,
-    Recorded, Row, SeatHead, Step, Summed, Turn, TurnBy, TurnOver, Turns, ValueOver, Work,
+    Appended, Begun, By, Commit, Contents, Counted, Counts, Fact, Fetched, Guard, Keys, Ledger,
+    Moved, Read, Recorded, Row, SeatHead, Step, Summed, Turn, TurnBy, TurnOver, Turns, ValueOver,
+    Work,
 };
 pub use operator::{Backed, Operator, Sink, Supply};

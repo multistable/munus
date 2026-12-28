@@ -185,7 +185,7 @@ of<Wire.retry.Retry>()({"server":"https://munus.example:443","space":"dev","id":
 ({"reply":"gone"}) satisfies Wire.rung.Rung;
 of<Wire.rung.Rung>()({"reply":"taken","run":"r7"});
 
-// seen: 27 valid and 6 newer example(s).
+// seen: 29 valid and 6 newer example(s).
 ({"task":{"position":"waiting","unattended":true}}) satisfies Wire.seen.Seen;
 ({"task":{"position":"closed","ending":"completed","detail":"attention","unattended":false}}) satisfies Wire.seen.Seen;
 ({"task":{"position":"closed","ending":"expired","unattended":false}}) satisfies Wire.seen.Seen;
@@ -213,6 +213,8 @@ of<Wire.rung.Rung>()({"reply":"taken","run":"r7"});
 ({"seat":{"unattended":"3","gated":"0","waiting":["t1"],"held":["t3"],"more":"m1"}}) satisfies Wire.seen.Seen;
 ({"head":{"items":[{"word":"task","fact":"t1"}],"more":"m2"}}) satisfies Wire.seen.Seen;
 ({"seat":{"unattended":"0","gated":"0","waiting":[],"held":[],"sent":[{"id":"t4","to":"agent/bo","position":"waiting","opened_at":"12"},{"id":"t2","to":"review/cases/case-1","position":"a_later_position","opened_at":"30"}]}}) satisfies Wire.seen.Seen;
+({"task":{"position":"taken","unattended":true,"custodies":[{"seat":"coder/bo","handed_at":"97","taken_at":"100","ended":"taken_back","ended_at":"86500"},{"seat":"coder/bo","taken_at":"90000","shown_at":"90002"}]}}) satisfies Wire.seen.Seen;
+({"task":{"position":"closed","ending":"refused","unattended":false,"custodies":[{"seat":"coder/bo","taken_at":"5","ended":"a_later_end","ended_at":"6"}]}}) satisfies Wire.seen.Seen;
 of<Wire.seen.Seen>()({"task":{"position":"waiting","unattended":true,"showings":"1"}});
 of<Wire.seen.Seen>()({"seat":{"unattended":"2","gated":"0","vacant":false}});
 of<Wire.seen.Seen>()({"head":{"items":[{"word":"task","fact":"t1","revision":"4"}],"shown":"1"}});

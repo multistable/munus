@@ -14,7 +14,7 @@ use munus_machine::spell::{self, Scanned, Unread};
 use super::values::{entries, keys, message, tasks};
 
 /// Each spelling's file of values, one value a line.
-const FILES: [&str; 7] = [
+const FILES: [&str; 8] = [
     include_str!("spelling-1.txt"),
     include_str!("spelling-2.txt"),
     include_str!("spelling-3.txt"),
@@ -22,6 +22,7 @@ const FILES: [&str; 7] = [
     include_str!("spelling-5.txt"),
     include_str!("spelling-6.txt"),
     include_str!("spelling-7.txt"),
+    include_str!("spelling-8.txt"),
 ];
 
 /// What the whole reader gives of `bytes` as a scan gives it: the task, none for a fact of another

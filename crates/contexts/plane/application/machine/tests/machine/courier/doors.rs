@@ -5,8 +5,10 @@
 //! that fetches what the door took, or never. Each schedule is drawn from strategies, so that a
 //! failure shrinks to the shortest schedule that breaks a property. What the door saw is held to
 //! the courier's four properties at a door, and to what each reply and each line does
-//! (`doors/seen.rs`).
+//! (`doors/seen.rs`). What a read says of each custody a task has had there, and the line on one never
+//! fetched, are in `doors/custodies.rs`.
 
+mod custodies;
 mod seen;
 
 use std::sync::{Arc, Mutex};

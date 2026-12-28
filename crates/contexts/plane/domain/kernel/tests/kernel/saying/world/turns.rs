@@ -54,6 +54,7 @@ impl World {
             .map(|task| Fetched {
                 task: (*task).clone(),
                 revision,
+                time: Some(self.now),
             })
             .collect();
         let opened = Turn::Open(Open {

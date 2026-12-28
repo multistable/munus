@@ -50,7 +50,7 @@ fn line(polled: Poll<Result<Awaited, Failed>>) -> Option<Result<String, Failed>>
 }
 
 /// What a wait on `task-1` is answered once bo answered it, at 0, with `message-2`.
-const ANSWERED: &str = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"0","ended_at":"0","deadline":"1209600"}}]}"#;
+const ANSWERED: &str = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"0","ended_at":"0","deadline":"1209600","custodies":[{"seat":"agent/bo","taken_at":"0","ended":"ended","ended_at":"0"}]}}]}"#;
 
 /// Ana's wait on `message-1`, as `agent/ana`, as the wire writes it.
 const ON_THE_MESSAGE: &str = r#"{"as":{"seat":"agent/ana"},"of":{"message":"message-1"}}"#;
@@ -404,7 +404,7 @@ fn a_wait_in_the_wire_s_words_until_asked_is_answered_asked_once_its_task_asks()
 
     assert_eq!(begun, [None, None, None]);
     assert_eq!(after_the_take, [None, None, None]);
-    let asked = r#"{"waited":"asked","seen":[{"task":{"position":"input_required","unattended":false,"message":"message-1","joined_messages":["message-2"],"from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600","reply_by":"3600","taken_on_at":"0"}}]}"#.to_owned();
+    let asked = r#"{"waited":"asked","seen":[{"task":{"position":"input_required","unattended":false,"message":"message-1","joined_messages":["message-2"],"from":"agent/ana","to":"agent/bo","opened_at":"0","deadline":"1209600","reply_by":"3600","taken_on_at":"0","custodies":[{"seat":"agent/bo","taken_at":"0"}]}}]}"#.to_owned();
     assert_eq!(
         after_the_question,
         [Some(Ok(asked.clone())), Some(Ok(by_its_id(&asked))), None]

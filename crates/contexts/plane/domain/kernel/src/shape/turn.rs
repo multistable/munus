@@ -42,6 +42,8 @@ pub struct Fetched {
     pub task: Id,
     /// The revision the pull saw.
     pub revision: Revision,
+    /// When the pull was made; none for a pull that an earlier release kept, which kept no time.
+    pub time: Option<Time>,
 }
 
 /// A turn that has ended (§4.6, §10).
