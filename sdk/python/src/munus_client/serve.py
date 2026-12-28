@@ -201,7 +201,9 @@ class Served:
         else:
             how = "closed its standard output before it was ready"
         notes.seek(0)
-        last = [_told(line) for line in notes.read().decode(errors="replace").splitlines()[-5:]]
+        token = ready.get("token")
+        read = token if isinstance(token, str) else ""
+        last = [_told(line, read) for line in notes.read().decode(errors="replace").splitlines()[-5:]]
         said = "\n".join(["its last lines on standard error:", *last]) if last else "it wrote nothing on standard error"
         raise RuntimeError(f"{program} {how}{f', and {ended}' if ended else ''}; {said}{left}")
 
@@ -561,9 +563,12 @@ def _quoted(printed: bytes) -> str:
     return f"`{line[:200]}`" if line and told == line else told
 
 
-def _told(line: str) -> str:
-    """`line` as an error tells it: itself, or, where it names `server.ready`, that it is one that
-    does, as it may hold the server's token."""
+def _told(line: str, token: str = "") -> str:
+    """`line` as an error tells it: itself, or, where it may hold the server's token, why it is not
+    repeated: it names `server.ready`, or `token` in any case, or holds `token`, the server's where it
+    was read. A line that holds a token not yet read, and names neither, is told as any other is."""
     if "server.ready" in line:
         return "(a line that names `server.ready`, not repeated as it may hold the token)"
+    if "token" in line.lower() or (token and token in line):
+        return "(a line that names `token`, not repeated as it may hold the token)"
     return line

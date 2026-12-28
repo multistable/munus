@@ -676,6 +676,52 @@ def test_a_line_that_may_hold_the_token_is_not_repeated(
     assert str(refused.value) == f"`{program}` (from `program`) {how}"
 
 
+#: What an error says in place of a line that names `token`, or holds the server's.
+UNTOLD = "(a line that names `token`, not repeated as it may hold the token)"
+
+
+@pytest.mark.parametrize(
+    ("does", "how"),
+    [
+        (
+            "echo before >&2; echo '  Token: MADE-UP' >&2; exit 3",
+            f"ended with code 3 before it was ready; its last lines on standard error:\nbefore\n{UNTOLD}",
+        ),
+        (
+            "echo 'token: MADE-UP'; exit 3",
+            f"did not say `server.ready` as munus does on its first line, which was {UNTOLD}, and ended with code 3; "
+            "it wrote nothing on standard error",
+        ),
+        (
+            """echo '{"event":"server.ready","api":"http://127.0.0.1:9","token":"MADE-UP"}'; """
+            f"echo before >&2; echo 'given MADE-UP' >&2; {WROTE}; {RUNS_ON}",
+            f"said `server.ready` and gave no text for `a2a`; its last lines on standard error:\nbefore\n{UNTOLD}",
+        ),
+    ],
+    ids=["standard error", "first line", "the server's"],
+)
+def test_a_line_that_names_a_token_or_holds_the_server_s_is_not_repeated(
+    script: Callable[..., str], begun: list[int], does: str, how: str
+) -> None:
+    """No error repeats a line that names `token`, in any case, nor one that holds the token that the
+    program gave, as munus's own form for people and a launcher may write it.
+
+    Scenario: a program that says a token on standard error, or on its first line, and fails with 3;
+    or one whose ready line gives a token and no `a2a`, and which then writes that token on a line
+    that does not name it, and runs on.
+
+    Expected behavior:
+    - `serve` raises `RuntimeError`, its words asserted whole, with no token in them.
+    """
+    program = script(f"echo '{SAYS}'", does)
+
+    with pytest.raises(RuntimeError) as refused:
+        serve(program)
+
+    assert "MADE-UP" not in str(refused.value)
+    assert str(refused.value) == f"`{program}` (from `program`) {how}"
+
+
 def test_a_program_that_removed_its_folder_is_still_said(script: Callable[..., str], made: Path) -> None:
     """A program that is not ready is said in full where it removed the folder it ran in.
 
@@ -849,12 +895,14 @@ def test_a_clock_whose_server_gives_no_answer_is_unreachable(
     Scenario: a program that says it is ready and runs on, first at an address where nothing
     listens, then at one where the test takes the call's connection and holds it, saying nothing,
     until all is asserted. The first waits a fifth of a second for the program's end; the second,
-    half a second for its answer, where an end would be waited for thirty.
+    half a second for its answer, where an end would be waited for thirty: it is read, then moved.
 
     Expected behavior:
     - `now` raises `Unreachable`, a `MunusError`, for each: refused, then timed out, that within ten
       seconds, as a server that let a move time out is not waited for to end;
-    - the connection held is the call's own.
+    - `moved` raises as `now` does, within those ten seconds;
+    - the connections held are one for each of the two calls: a move that is not answered is not
+      followed by a read.
     """
     monkeypatch.setattr("munus_client.serve.MOVES", 0.5)
     monkeypatch.setattr("munus_client.serve.ENDS", 0.2)
@@ -870,13 +918,17 @@ def test_a_clock_whose_server_gives_no_answer_is_unreachable(
             began = time.monotonic()
             with pytest.raises(Unreachable) as unanswered:
                 served.now()
+            with pytest.raises(Unreachable) as unmoved:
+                served.moved(2_000_000_000)
             took = time.monotonic() - began
 
     no_answer = "the server gave no whole answer to a call of its clock: "
     assert str(refused.value).startswith(no_answer) and "refused" in str(refused.value), told(refused.value)
     assert str(unanswered.value) == f"{no_answer}timed out", told(unanswered.value)
+    assert str(unmoved.value) == f"{no_answer}timed out", told(unmoved.value)
     assert took < 10
-    assert [call.recv(65536).split(b"\r\n")[0] for call in held] == [b"POST /v1/clock HTTP/1.1"], told(unanswered.value)
+    asked = [call.recv(65536).split(b"\r\n")[0] for call in held]
+    assert asked == [b"POST /v1/clock HTTP/1.1"] * 2, told(unmoved.value)
     for call in held:
         call.close()
 
