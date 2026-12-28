@@ -252,6 +252,29 @@ fn an_entry_of_a_second_with_one_take_is_placed_by_whether_the_take_is_after_it(
     assert_eq!(shown, [[Some(Time(9)), None], [None, Some(Time(9))]]);
 }
 
+/// A pull timed before the entry it saw is shown when that entry was made, so never before the take.
+///
+/// Scenario: bo takes `task-1` at 5; a pull that saw that entry has the time 2, when its turn opened,
+/// as one that an earlier release kept (§4.5).
+///
+/// Expected behavior:
+/// - the custody reads shown at 5.
+#[test]
+fn a_pull_timed_before_the_entry_it_saw_is_shown_when_that_entry_was_made() {
+    let mut world = sent(&seat("agent", "bo"));
+    takes(&mut world, 5);
+    let (time, revision) = (Time(2), Revision(9));
+    let seen = Seen {
+        made: Time(5),
+        later: 0,
+    };
+    let found = world.task(&one()).unwrap();
+    assert_eq!(
+        had::shown(found, &[(Pulled { time, revision }, seen)]),
+        [Some(Time(5))]
+    );
+}
+
 /// A take of a task began a custody of it, whatever its taker is called, and a take of the amendment
 /// offered of it began none.
 ///
