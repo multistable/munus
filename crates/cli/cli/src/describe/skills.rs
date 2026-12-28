@@ -10,8 +10,15 @@ use crate::Error;
 /// The skill that an agent follows to operate a server.
 pub(super) const OPERATING: &str = "operating-munus";
 
-/// Each skill the program carries, by its folder's name, with its file as it is kept.
-const CARRIED: [(&str, &str); 1] = [(OPERATING, include_str!("skills/operating-munus/SKILL.md"))];
+/// Each skill the program carries, by its folder's name, with its file as it is kept, in the order
+/// of the names.
+const CARRIED: [(&str, &str); 2] = [
+    (
+        "building-on-munus",
+        include_str!("skills/building-on-munus/SKILL.md"),
+    ),
+    (OPERATING, include_str!("skills/operating-munus/SKILL.md")),
+];
 
 /// The line that opens and closes a skill's front matter.
 const FENCE: &str = "---";
