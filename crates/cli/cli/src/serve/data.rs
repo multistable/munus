@@ -47,7 +47,6 @@
 mod address;
 
 pub use address::Address;
-pub(crate) use address::{Settled, settled};
 
 use std::fs::{self, File};
 use std::io::{self, Read as _};

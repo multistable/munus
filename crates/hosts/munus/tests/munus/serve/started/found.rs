@@ -24,9 +24,9 @@ fn served(folder: &Path, booked: &Booked, more: &[&str]) -> Running {
     Running::start_with(folder, &words, &[("MUNUS_STATE_DIR", &state)])
 }
 
-/// Returns the file that keeps the token of the server at `booked`'s port in `folder`'s state.
+/// Returns the directory of `folder`'s state that keeps the token of the server at `booked`'s port.
 fn kept(folder: &Path, booked: &Booked) -> PathBuf {
-    folder.join(format!("state/servers/127.0.0.1-{}/token", booked.port()))
+    folder.join(format!("state/servers/127.0.0.1-{}", booked.port()))
 }
 
 /// Returns what the built program answers to `words` as the session at `key`, run in another
@@ -89,9 +89,9 @@ fn two_agents_reach_a_server_with_no_folder_by_its_port() {
     let read = leaf(&folder, "ana", &["read", "task", "task-1"]);
     assert!(read.to_string().contains("completed"), "{read}");
 
-    let file = kept(&folder, &booked);
+    let keeps = kept(&folder, &booked);
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
-    assert_eq!((mode(file.parent().unwrap()), mode(&file)), (0o700, 0o600));
+    assert_eq!((mode(&keeps), mode(&keeps.join("token"))), (0o700, 0o600));
     assert!(running.signalled("TERM").is_some());
     assert_eq!(running.err(), "");
 }
@@ -124,7 +124,7 @@ fn a_token_is_used_again_and_a_server_with_a_folder_removes_it() {
 
     let third = served(&folder, &booked, &["--data", "data"]);
     assert_ne!(token(&third), given);
-    assert!(!kept(&folder, &booked).parent().unwrap().exists());
+    assert!(!kept(&folder, &booked).exists());
     let gone = leaf(&folder, "ana", &start);
     assert_eq!(gone["error"]["reason"], "no_server", "{gone}");
 }
@@ -152,7 +152,7 @@ fn a_start_refused_for_its_port_neither_removes_nor_keeps_a_token() {
     let first = served(&folder, &bare, &[]);
     let given = token(&first);
     refused(served(&folder, &bare, &["--data", "other"]));
-    let file = std::fs::read_to_string(kept(&folder, &bare)).unwrap();
+    let file = std::fs::read_to_string(kept(&folder, &bare).join("token")).unwrap();
     assert_eq!(file.trim_end(), given);
     let port = bare.port().to_string();
     let start = leaf(
@@ -184,12 +184,12 @@ fn a_start_refused_for_its_port_neither_removes_nor_keeps_a_token() {
 fn a_server_that_cannot_keep_its_token_starts_and_says_so() {
     let folder = folder("found-unkept");
     let (open, stateless, odd) = (booked(), booked(), booked());
-    let file = kept(&folder, &open);
-    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(kept(&folder, &open)).unwrap();
+    let file = kept(&folder, &open).join("token");
     let planted = "dev_0123456789abcdef0123456789abcdef\n";
     std::fs::write(&file, planted).unwrap();
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).unwrap();
-    std::fs::create_dir_all(kept(&folder, &odd)).unwrap();
+    std::fs::create_dir_all(kept(&folder, &odd).join("token")).unwrap();
     let state = folder.join("state").to_string_lossy().into_owned();
     let bare = stateless.port().to_string();
     let help = Value::from("munus serve --help");
@@ -213,7 +213,7 @@ fn a_server_that_cannot_keep_its_token_starts_and_says_so() {
             false,
             format!(
                 "note: what is at {}, where the token of a server with no data directory is kept, could not be removed.\n",
-                kept(&folder, &odd).display()
+                kept(&folder, &odd).join("token").display()
             ),
         ),
         (

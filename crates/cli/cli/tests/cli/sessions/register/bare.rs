@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::{Failed, Place, TOKEN, answered};
+use super::super::{Failed, Place, TOKEN, answered};
 
 /// The five leaves that take a server, each with the words it needs beside one.
 const LEAVES: [&[&str]; 5] = [

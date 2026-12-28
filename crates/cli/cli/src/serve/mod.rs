@@ -72,7 +72,6 @@ pub use crate::command::{
     Stored,
 };
 pub use data::{Address, FILE, LOCK, locked};
-pub(crate) use data::{Settled, settled as settled_address};
 pub use doors::Doors;
 pub use event::{
     ActLanded, ActRefused, Applied, BellUnanswered, Change, Event, Failed, Failure, FrontReady,
@@ -83,7 +82,7 @@ pub use identity::Identity;
 use serde_json::{Map, Value, json};
 pub use server::{Logs, Server, Serving};
 pub use start::{Clock, LOOPBACK, PORT, Serve};
-pub(crate) use start::{OWNER, SPACE};
+pub(crate) use start::{OWNER, SPACE, Settled, settled as settled_address};
 pub use store::{OPERATED, Storage};
 pub use token::Token;
 pub use warning::Warning;

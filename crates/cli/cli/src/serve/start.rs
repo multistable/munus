@@ -9,6 +9,10 @@
 //! development token and the principal the call states, or by the issuers of
 //! tokens that `oidc` names ([`Identity`]); production takes the second alone.
 
+mod settled;
+
+pub(crate) use settled::{Settled, settled};
+
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::PathBuf;
 use std::time::Duration;
