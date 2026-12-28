@@ -23,6 +23,7 @@ use wire::{ActName, Content, Detail, Ending, Open, Reason};
 use crate::census::{census_of, runs_of};
 use crate::planted::Failed;
 
+mod address;
 pub mod backup;
 mod files;
 mod kept;

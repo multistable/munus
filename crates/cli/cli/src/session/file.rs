@@ -2,7 +2,7 @@
 //! A session's file, outside every repository: `sessions/<key>.json` in the state directory, the
 //! key spelt as one file's name, which
 //! is `MUNUS_STATE_DIR` for tests, else `$XDG_STATE_HOME/munus`, else `~/.local/state/munus`
-//!. The directories are made `0700` and each file `0600`; a write takes the lock of
+//! ([`state_directory`]). The directories are made `0700` and each file `0600`; a write takes the lock of
 //! `<key>.lock` beside it, writes a draft under a name drawn at random, flushes it, renames it
 //! into place and flushes the directory, so that two leaves writing at once leave one whole file
 //! and a reader never sees half of one. It holds no token: a leaf reads the token at each call
@@ -16,11 +16,9 @@ use serde_json::Value;
 
 use super::Stopped;
 pub use super::record::{AsSeat, Reach, Session};
+pub use crate::command::{STATE_DIR, state_directory};
 use crate::command::{digits, drawn};
-use crate::{Error, Random, World};
-
-/// The variable that names the state directory, for tests alone.
-pub const STATE_DIR: &str = "MUNUS_STATE_DIR";
+use crate::{Error, Random};
 
 /// The mode of the state directory and of its `sessions`: its owner alone enters them.
 #[cfg(unix)]
@@ -54,25 +52,6 @@ pub const NAMED_MAX: usize = NAME_MAX - DRAFT;
 #[must_use]
 pub fn holds(key: &str) -> bool {
     named(key).len() <= NAMED_MAX
-}
-
-/// Returns the state directory of `world`: `MUNUS_STATE_DIR`, else `$XDG_STATE_HOME/munus` where
-/// that is absolute, else `$HOME/.local/state/munus`; none where neither is set.
-#[must_use]
-pub fn state_directory(world: &World) -> Option<PathBuf> {
-    let set = |name| {
-        world
-            .variable(name)
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-    };
-    set(STATE_DIR)
-        .or_else(|| {
-            set("XDG_STATE_HOME")
-                .filter(|path| path.is_absolute())
-                .map(|path| path.join("munus"))
-        })
-        .or_else(|| set("HOME").map(|home| home.join(".local/state/munus")))
 }
 
 /// The directory a world's sessions are kept in, made where it is missing.

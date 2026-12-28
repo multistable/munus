@@ -255,7 +255,7 @@ fn a_caller_that_could_not_take_its_seat_is_told_with_what_declares_its_role() {
 
     assert_eq!(
         development.note,
-        "`guest` called an agent over A2A as `a2a/guest`, and the space does not declare the role `a2a`: declare it in `charter.roles`, or with `munus rule a2a --data <dir> --eligible any --scope key`"
+        "`guest` called an agent over A2A as `a2a/guest`, and the space does not declare the role `a2a`: declare it in `charter.roles`, or with `munus rule a2a --eligible any --scope key` (`--port`, `--data` or `--server`)"
     );
     assert_eq!(
         production.note,

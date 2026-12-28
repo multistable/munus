@@ -246,7 +246,7 @@
       "code": "unauthenticated",
       "answers": "caller",
       "message": "The server did not let the call in.",
-      "causes": "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart in memory, which makes a new token.",
+      "causes": "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart that made a new token.",
       "fix": "Send the token from the server's `server.ready` line as `authorization: Bearer <token>`, and make the call again.",
       "details": {}
     },
@@ -454,7 +454,7 @@
       "code": "generic",
       "answers": "operator",
       "message": "The token at the path that the session names is missing, or this user cannot read it.",
-      "causes": "No `munus serve --data` has kept a token in the data directory that the session names, as one served in memory keeps none; or its file is another user's, open to group or others, a link, or holds no token.",
+      "causes": "No token is kept where the command or its session reads it: no `munus serve --data` has kept one in that data directory; or it is the place kept for a server with no data directory, and one started since at that address with a data directory removed it. Or its file is another user's, open to group or others, a link, or holds no token.",
       "fix": "Give the act up, and tell the person who runs munus that the token at that path is missing or unreadable to this user.",
       "details": {
         "path": "The path of the token that the command could not read; never the token."
@@ -486,7 +486,7 @@
       "answers": "owner",
       "message": "The role does not admit the principal that would take its seat.",
       "causes": "The role's eligibility leaves the principal out. A role that a principal's own start declared admits that principal alone, so another's start at it is refused until that principal or the space's owner admits it; where the owner has declared no role, a principal that has declared none starts at a role of its own. A role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).",
-      "fix": "Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.",
+      "fix": "Give the act up, and tell the person who runs munus; the owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --eligible <admitted> --eligible <principal> --scope key` (`--port`, `--data` or `--server`), or `any` with `--scope key`.",
       "details": {}
     },
     {
@@ -495,7 +495,7 @@
       "answers": "owner",
       "message": "The act names a role, or a seat of one, that the space does not declare.",
       "causes": "A `take` or an `assign` names a seat of a role that nobody has declared, as a start whose `--role` names a new role where the space's owner has declared the roles, or where the starter has declared one already; a `send`, an `ask` or an addition to an ask names a seat of such a role, as a role at which no agent has started yet, or a bare name; or a `rule`'s limit names a line that is not one of §6.7. The name may be mistyped: the refusal's `nearest`, a list beside the keys it declares, names the declared names nearest it, nearest first, and is empty where none is near.",
-      "fix": "Where the owner declared no role, a principal with none starts at it. Else tell the person who runs munus: the owner declares it, `charter.roles` or `munus rule <role> --data <data> --eligible any --scope key`. Never act under `nearest`'s names.",
+      "fix": "Where the owner declared none, a principal with none starts at it. Else tell the person who runs munus: the owner declares it, `charter.roles` or `munus rule <role> --eligible any --scope key` (`--port`, `--data` or `--server`). Never act under `nearest`.",
       "details": {},
       "also": {
         "nearest": "The declared names nearest the one the act named, nearest first: a list of texts, always carried, and empty where none is near.",
@@ -1030,9 +1030,9 @@
       "name": "no_server",
       "code": "usage",
       "answers": "caller",
-      "message": "No server is named for the command to reach.",
-      "causes": "The line gives neither `--data`, for a development server on this machine, nor `--server`; `MUNUS_SERVER` is unset or empty; and the profile names no `server`, or there is no profile where `munus config show` looks for it.",
-      "fix": "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or name a development server's data directory with `--data`.",
+      "message": "No server is found for the command to reach.",
+      "causes": "The line gives neither `--data` nor `--server`, and no token is kept for the port it looks at: the line's `--port`; or, with none, port 7117, where `MUNUS_SERVER` is unset or empty and the profile names no `server`, or there is no profile where `munus config show` looks for it. A development server with no data directory keeps its token in this user's state directory as it starts, unless its port was given as `0`, an issuer names its callers, or the token could not be kept; a server started at that address since with a data directory removes it.",
+      "fix": "Name the server's URL by `--server`, or, with no `--port`, `MUNUS_SERVER` or the profile's `server`; or one on this machine by the `--port` it started at, with `--data <data>` where it has one.",
       "details": {}
     },
     {

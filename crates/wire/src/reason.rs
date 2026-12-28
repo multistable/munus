@@ -241,7 +241,7 @@ pub enum Reason {
     UndeclaredMeter,
     /// The cost is below zero.
     NegativeCost,
-    /// No server is named for the command to reach.
+    /// No server is found for the command to reach.
     NoServer,
     /// The command has no credential for the server it reaches.
     NoCredential,

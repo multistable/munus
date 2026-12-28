@@ -72,6 +72,8 @@ const UNKEPT: &str = "Start a server that keeps its token, in the background: `m
 pub struct Ready {
     /// The start, at the ports it listens on.
     start: Box<Serve>,
+    /// Whether its token is kept for its address, where a command finds it by its port alone.
+    found: bool,
 }
 
 impl Ready {
@@ -81,7 +83,16 @@ impl Ready {
     pub fn new(serve: &Serve, port: u16, a2a: Option<u16>) -> Self {
         Self {
             start: Box::new(serve.at(port, a2a)),
+            found: false,
         }
+    }
+
+    /// Returns the same line of a server whose token is kept for its address, as
+    /// [`Address`](crate::serve::Address) keeps it, so that a command finds it by its port alone.
+    #[must_use]
+    pub const fn found_by_port(mut self) -> Self {
+        self.found = true;
+        self
     }
 
     /// Writes the event's fields into `value`, in their order: its warning in development, as its
@@ -122,13 +133,13 @@ impl Ready {
         }
     }
 
-    /// Returns what the ready line offers next, in development: where it keeps its token in a
-    /// data directory, named whole so that it runs from any folder, the start of a session at
-    /// this server, every value that the start would otherwise take from its shell named, its role
-    /// among them: the first of the roles the settings declare whose seats are its keys, in the order
-    /// of their names; where they declare none, `agent`, for each agent to put its own in its place;
-    /// and where they declare roles and none is keyed, the help of `register`, since a start takes a
-    /// keyed seat.
+    /// Returns what the ready line offers next, in development: where it keeps its token, in a data
+    /// directory, named whole so that it runs from any folder, or for its address, which its port
+    /// names, the start of a session at this server, every value that the start would otherwise
+    /// take from its shell named, its role among them: the first of the roles the settings declare
+    /// whose seats are its keys, in the order of their names; where they declare none, `agent`, for
+    /// each agent to put its own in its place; and where they declare roles and none is keyed, the
+    /// help of `register`, since a start takes a keyed seat.
     /// Where it keeps its token nowhere, the help of `serve`, which shows `--data`, with what an
     /// agent at the command line can and cannot do. Nothing in production, where a session's
     /// credential is its issuer's.
@@ -137,11 +148,11 @@ impl Ready {
         if start.mode() != Mode::Development {
             return Vec::new();
         }
-        let Some(directory) = start.storage().directory() else {
+        let data = (start.storage().directory()).map(|directory| shown(&whole(directory)));
+        if data.is_none() && !self.found {
             return vec![offer(&line(["serve", HELP]), UNKEPT)];
-        };
+        }
         let port = start.address().port().to_string();
-        let data = shown(&whole(directory));
         let roles = start.charter().roles();
         let keyed = roles.iter().find(|role| role.scope == "key");
         let (role, description) = match (keyed, roles.is_empty()) {
@@ -149,12 +160,11 @@ impl Ready {
             (None, true) => (ANY_ROLE, OWN),
             (None, false) => return vec![offer(&line(["register", HELP]), SHOWN)],
         };
-        let options = [
-            ("role", role),
-            ("data", data.as_str()),
-            ("port", &port),
-            ("space", start.space()),
-        ];
+        let options: Vec<(&str, &str)> = [("role", role)]
+            .into_iter()
+            .chain(data.as_deref().map(|data| ("data", data)))
+            .chain([("port", port.as_str()), ("space", start.space())])
+            .collect();
         vec![offer(&command(&["register"], &options), description)]
     }
 }

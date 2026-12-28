@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A start of a session: where it keeps its file, a second start at its key, keys that differ in
 //! case alone, a key no session can be kept at, an act's id, and the session it offers next, by
-//! its key.
+//! its key; and the server that a line reaches by its port alone (`bare`).
+
+mod bare;
 
 use serde_json::{Value, json};
 

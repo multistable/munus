@@ -23,7 +23,7 @@ result:
         default: development
       -
         name: data
-        description: A directory that keeps the token and what is served, made when it is missing; with none, nothing is kept.
+        description: A directory that keeps the token and what is served, made when it is missing; with none, what is served is kept nowhere, and the token in this user's state directory, unless the port is `0`.
         required: false
         type: string
       -

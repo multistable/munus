@@ -97,14 +97,14 @@ impl cli::serve::Server for Composed {
         match start.storage() {
             Storage::Memory => {
                 let (place, anchor) = kept::memory(MEMORY, hands)?;
+                if start.address().port() != 0 {
+                    // An earlier server was found there too, and its ids may still be kept.
+                    let begun = kept::begun(&anchor, &space, clock::since_the_epoch());
+                    runtime.block_on(begun)?;
+                }
                 let handles = opened(start, place)?;
-                listening(
-                    runtime,
-                    start,
-                    (handles, anchor, None, held, seam),
-                    log,
-                    bound,
-                )
+                let composing = (handles, anchor, None, held, seam);
+                listening(runtime, start, composing, log, bound)
             }
             Storage::Directory(directory) => {
                 let kept = kept::directory(&SystemDisk, directory, lock, hands);

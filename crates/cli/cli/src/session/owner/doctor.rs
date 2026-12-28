@@ -3,40 +3,42 @@
 //! finding with what is wrong, what mends it, whose move that is and the command that follows.
 //!
 //! It reaches the server as `rule` does, as the space's owner, `--owner`: a development server by
-//! `--data`, its token read from the folder, or a served munus by its URL with the profile's
-//! credential. It makes at most three calls, all reads, as its declared time counts them: whether
-//! the server is ready, once; the space's health, once; and that read again with a renewed
-//! credential where a served munus did not take the first. It never opens a store, served or not.
-//! Where the checks ran, it answers `ok: true`, and `healthy` says whether each holds: an unhealthy
-//! space is an answer, not a refusal.
+//! its port and `--data`, its token read from the folder, or from the one kept for its address
+//! where it has none, or a served munus by its URL with the profile's credential. It makes at most
+//! three calls, all reads, as its declared time counts them: whether the server is ready, once; the
+//! space's health, once; and that read again with a renewed credential where a served munus did not
+//! take the first. It never opens a store, served or not. Where the checks ran, it answers `ok:
+//! true`, and `healthy` says whether each holds: an unhealthy space is an answer, not a refusal.
 //!
 //! A check fails, or waits on another and is unread, as follows. A profile that does not read
 //! leaves every other check waiting on it. Nothing listening at the server's address leaves every
-//! check after it waiting on `server`, but that, with `--data`, `credential` reads whether the folder holds the
-//! development token; a credential the server does not take as the owner's leaves every check
-//! after it waiting on `credential`; and where the store does not answer, what the health call
-//! would have shown waits on `store`.
+//! check after it waiting on `server`, but that, for a development server, `credential` reads
+//! whether that folder holds the development token; a credential the server does not take as the
+//! owner's leaves every check after it waiting on `credential`; and where the store does not
+//! answer, what the health call would have shown waits on `store`.
 
 mod checks;
+mod target;
 #[cfg(test)]
 mod tests;
 
 use std::num::NonZeroU32;
-use std::path::{Path as FilePath, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 use wire::{Effect, Leaf, NextAction, Open, Outcome, Path, Reason, Refusal, Text};
 
-use self::checks::{ACTS, Failure, Found, Id, REGISTRANT, STATES, State};
+use self::checks::{ACTS, Found, Id, REGISTRANT, STATES, State};
 pub use self::checks::{BEHIND, HALF};
+use self::target::{folder, target, unanswered};
 use super::super::act::{Credential, called, renewed};
-use super::super::register::{Reached, option, spaced};
+use super::super::register::option;
 use super::super::{Stopped, ran};
 use super::owning;
 use crate::bound::ARGUMENT;
 use crate::describe::told::{described, listed};
 use crate::profile::Profile;
-use crate::serve::{OWNER, PORT};
+use crate::serve::OWNER;
 use crate::{Call, Command, Error, Ran, Tree, Unanswered, World, shell};
 
 /// The leaf's path.
@@ -200,24 +202,11 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     }
 }
 
-/// A server that the line reaches: its URL, the space, a development server's folder, and what
-/// lets its calls in, none where that folder holds no token.
-struct Target {
-    /// The server's URL.
-    server: String,
-    /// The space.
-    space: String,
-    /// A development server's data directory, none for a served munus.
-    data: Option<std::path::PathBuf>,
-    /// The credential, none where the folder holds no token.
-    credential: Option<Credential>,
-}
-
 /// Returns the checks of the space `args` name in `world`, and what follows them.
 ///
 /// # Errors
 ///
-/// The refusals of [`Reached::by`] but `token_unreadable`, which is a check; the ready call's
+/// The refusals of [`Reached::by`](super::super::register::Reached::by) but `token_unreadable`, which is a check; the ready call's
 /// every failure but nothing listening at the address and `unavailable`, relayed as every leaf
 /// relays it, so `server_untrusted` where the client will not call the server with the token,
 /// `unavailable` where no whole answer came, and a server's refusal with its own fix; and the health call's refusals but the credential's, relayed.
@@ -255,7 +244,7 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
         Err(Unanswered::Unreached) => {
             found.push(Id::Server, unanswered(&target, args)?);
             let credential = match target.data {
-                Some(_) => folder(target.credential.as_ref()),
+                Some(_) => folder(&target),
                 None => State::waiting_on(Id::Server),
             };
             found.stopped_at(Id::Server, release, credential);
@@ -264,7 +253,7 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
     };
     found.push(Id::Server, State::Ok);
     let Some(credential) = &target.credential else {
-        found.stopped_at(Id::Credential, release, folder(None));
+        found.stopped_at(Id::Credential, release, folder(&target));
         return Ok(found.written()?);
     };
     let plane = world.plane();
@@ -323,37 +312,6 @@ fn relay(server: &str, unanswered: Unanswered) -> Stopped {
     stopped.unwrap_or(Stopped::Fault(Error::Plane))
 }
 
-/// Returns the server `args` name in `world`, as [`Reached::by`] finds it, but where the folder
-/// `--data` names holds no token: then the development server it would be, with no credential.
-///
-/// # Errors
-///
-/// The refusals of [`Reached::by`] but `token_unreadable`.
-fn target(world: &World, args: &Map<String, Value>) -> Result<Target, Stopped> {
-    match Reached::by(world, args, TEMPLATE) {
-        Ok(reached) => Ok(Target {
-            server: reached.server,
-            space: reached.space,
-            data: reached.data,
-            credential: Some(reached.credential),
-        }),
-        Err(Stopped::Refused(refusal)) if is(&refusal, Reason::TokenUnreadable) => {
-            let data = option(args, "data", "");
-            let port = args
-                .get("port")
-                .and_then(Value::as_u64)
-                .unwrap_or(u64::from(PORT));
-            Ok(Target {
-                server: format!("http://127.0.0.1:{port}"),
-                space: spaced(world, args)?,
-                data: Some(world.resolved(FilePath::new(data))),
-                credential: None,
-            })
-        }
-        Err(stopped) => Err(stopped),
-    }
-}
-
 /// Whether `refusal` is of `reason`.
 fn is(refusal: &Refusal, reason: Reason) -> bool {
     refusal.reason() == &Open::Known(reason)
@@ -375,7 +333,7 @@ fn untaken(came: &Unanswered) -> bool {
 }
 
 /// Returns the fix of a credential the server did not take as the owner's, as `refused` says:
-/// where the line reached a development server by `--data`, the folder `data`, and the server
+/// where the line reached a development server, whose token `data` keeps, and the server
 /// took the caller as a principal that is not the owner, `not_holder`, the move is `--owner`, with
 /// the owner the server's `server.ready` line names; else the owner's credential.
 fn owned(refused: &Unanswered, data: Option<&PathBuf>) -> &'static str {
@@ -407,45 +365,6 @@ fn profile(unread: crate::Unread) -> Result<State, Stopped> {
     };
     let refusal = unread.refusal()?;
     Ok(State::operator(message, refusal.fix()))
-}
-
-/// Returns `server` failed, no server answering at `target`; with `--data`, followed by the
-/// development server's start with the line's own folder and, where it gives them, port, space and
-/// owner.
-///
-/// # Errors
-///
-/// [`Error`] where the start is no line a next action can be, a fault of the program.
-fn unanswered(target: &Target, args: &Map<String, Value>) -> Result<State, Error> {
-    let next = match target.data {
-        Some(_) => {
-            let mut words = vec!["serve".to_owned()];
-            words.extend(given(args, ["data", "port", "space", "owner"]));
-            Some(NextAction::new(
-                Text::new(&shell::line(words))?,
-                Text::new("Start the development server of this folder")?,
-            ))
-        }
-        None => None,
-    };
-    Ok(State::Failed(Failure {
-        message: format!("No server answers at {}.", target.server),
-        fix: "Start the server, or correct its URL.".to_owned(),
-        acts: checks::Acts::Operator,
-        next,
-    }))
-}
-
-/// Returns `credential` as the folder alone says it, with no server to ask: `ok` where it holds the
-/// development token, `kept`, and failed where it holds none.
-fn folder(kept: Option<&Credential>) -> State {
-    if kept.is_some() {
-        return State::Ok;
-    }
-    State::operator(
-        "The folder holds no development token.".to_owned(),
-        "Start the server once with this folder, which keeps its token there.",
-    )
 }
 
 /// Returns `store` failed.

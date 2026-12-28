@@ -9,6 +9,10 @@
 //! development token and the principal the call states, or by the issuers of
 //! tokens that `oidc` names ([`Identity`]); production takes the second alone.
 
+mod settled;
+
+pub(crate) use settled::{Settled, settled};
+
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -358,7 +362,7 @@ pub(super) fn result() -> Value {
                     "data": restating(text.clone(), "store.data"),
                     "postgres": Postgres::schema(),
                     "clock": restating(listed(CLOCKS), "clock"),
-                    "token": described(json!({ "type": "string", "pattern": Token::PATTERN }), "The development token, which every call but a health check carries, made at the start, or kept from an earlier start in `store.data` where the settings name one."),
+                    "token": described(json!({ "type": "string", "pattern": Token::PATTERN }), "The development token, which every call but a health check carries, made at the start, or kept from an earlier one: in `store.data` where the settings name one, else in this user's state directory for its address."),
                     "issuers": restating(Kind::Issuers.schema(), "identity.issuers"),
                     "doors": {
                         "type": "object",

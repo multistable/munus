@@ -5,7 +5,7 @@
 //! fix, and those of the two that the identity seam gives of an issuer's token.
 
 /// The usual causes of `unauthenticated`.
-pub(super) const UNAUTHENTICATED: &str = "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart in memory, which makes a new token.";
+pub(super) const UNAUTHENTICATED: &str = "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart that made a new token.";
 /// The usual causes of `foreign_host`.
 pub(super) const FOREIGN_HOST: &str = "The call named no host, or came through another name for this machine, as a web page's own name does once its address is rebound here, or through a proxy that rewrote `Host`.";
 /// The usual causes of `unknown_route`.

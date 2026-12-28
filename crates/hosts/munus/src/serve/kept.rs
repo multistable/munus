@@ -21,13 +21,15 @@ use std::fs::File as Opened;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use cli::serve::{Recorded, Storage};
 use cli::{Behind, Database, Error, Uncopied, Unstarted};
 pub use disk::{Disk, SystemDisk, Unopened};
-use kernel::shape::ledger::Fact;
+use kernel::admit::MADE;
+use kernel::shape::ledger::{Fact, Name, Space};
 use machine::Found;
-use store::{Anchor, Anchored, MemoryAnchor};
+use store::{Advance, Anchor, Anchored, Count, MemoryAnchor};
 use store_embedded::{Embedded, File, Memory};
 
 use super::clock::Hands;
@@ -73,6 +75,31 @@ impl Place {
 pub fn memory(name: &str, hands: Hands) -> Result<(Place, MemoryAnchor), Error> {
     let memory = Memory::new(name, hands).map_err(|_| Error::Unstarted(Unstarted::Unrun))?;
     Ok((Place::Memory(Arc::new(memory)), MemoryAnchor::new()))
+}
+
+/// Moves `anchor`, of a server of `space` kept in memory and started at `now` since the epoch, to
+/// where it makes its ids from: each kind's count at `now` in microseconds, which no server at its
+/// address started before it has reached, unless the clock was set back between them; so that an id
+/// kept for one of those, by a session, by an act to send again or by a front's state, names
+/// nothing of this one's.
+///
+/// # Errors
+///
+/// [`Unstarted::Unrun`] where the anchor does not move.
+pub async fn begun(anchor: &MemoryAnchor, space: &Space, now: Duration) -> Result<(), Error> {
+    let next = u64::try_from(now.as_micros()).unwrap_or_default().max(1);
+    let count = |word: &str| Count {
+        space: space.clone(),
+        kind: Name(word.to_owned()),
+        next,
+    };
+    let to = Advance {
+        counts: MADE.map(count).to_vec(),
+        ..Advance::default()
+    };
+    (anchor.advance(to).await)
+        .map(drop)
+        .map_err(|_| Error::Unstarted(Unstarted::Unrun))
 }
 
 /// Returns why a start on `storage` does not come to listen where a step on its store failed, its

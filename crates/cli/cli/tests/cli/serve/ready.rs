@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a server's ready line offers next: the start of a session at that server, which runs as
-//! printed, where the server keeps its token in a data directory; and, where it keeps it nowhere,
-//! the help of `serve` and what an agent at the command line can do, the move first.
+//! printed, where the server keeps its token, in a data directory or for its address; and, where it
+//! keeps it nowhere, the help of `serve` and what an agent at the command line can do, the move
+//! first.
 
 use std::path::Path;
 
@@ -162,12 +163,56 @@ fn a_kept_server_s_values_that_begin_with_a_dash_run_as_printed() -> Result<(), 
     Ok(())
 }
 
+/// The ready line of a server with no data directory whose token is kept for its address offers the
+/// start of a session by its port, with no folder, which, run as printed, starts one there.
+///
+/// Scenario: a place whose state directory keeps a token for port 7117, and whose shell sets
+/// `MUNUS_KEY` to `walk` and `MUNUS_SERVER` to another server; `server.ready` for a start with no
+/// data directory in the space `kit`, its token kept, listening at `7117`; its one next action, run
+/// as it stands.
+///
+/// Expected behavior:
+/// - the ready line offers `munus register --role agent --port 7117 --space kit` alone, asserted
+///   whole, described as a folder's server describes it;
+/// - run as printed, it starts the session at `http://127.0.0.1:7117`, in the space `kit`.
+#[test]
+fn a_server_found_by_its_port_offers_a_start_that_runs_as_printed() -> Result<(), Failed> {
+    let place = Place::new("ready-found")?;
+    let kept = place.state().join("servers/127.0.0.1-7117");
+    std::fs::create_dir_all(&kept)?;
+    std::fs::copy(place.root().join("data/token"), kept.join("token"))?;
+    let args: Map<String, Value> = serde_json::from_value(json!({ "space": "kit" }))?;
+    let token = Token::read(TOKEN).ok_or("a token")?;
+    let serve = Serve::read(&args, |_| Ok(token.clone()))?;
+
+    let ready = Event::Ready(Ready::new(&serve, 7_117, None).found_by_port()).value();
+
+    let command = "munus register --role agent --port 7117 --space kit";
+    assert_eq!(
+        ready["next_actions"],
+        json!([{ "command": command, "description": OWN }])
+    );
+    let shell = [
+        ("MUNUS_KEY", Some("walk")),
+        ("MUNUS_SERVER", Some("http://127.0.0.1:1")),
+    ];
+    let words: Vec<&str> = command.split(' ').skip(1).collect();
+    let started = answered(&place.tree(&shell)?, &words)?;
+    let register = &started["result"]["register"];
+    assert_eq!(
+        (&register["server"], &register["space"]),
+        (&json!("http://127.0.0.1:7117"), &json!("kit")),
+        "{started}"
+    );
+    Ok(())
+}
+
 /// The ready line of a server that keeps its token nowhere offers the help of `serve`, which
 /// shows `--data`, and says what to do to act from the command line, with a command that runs,
 /// then why; it offers no rule, which no `munus rule --data` could reach.
 ///
-/// Scenario: `server.ready` for a start with no option, which keeps what it serves in memory,
-/// listening at `7117`; its one next action, run as it stands.
+/// Scenario: `server.ready` for a start with `--port 0` alone, which keeps what it serves in memory
+/// and its token nowhere, listening at `7117`; its one next action, run as it stands.
 ///
 /// Expected behavior:
 /// - the ready line offers, asserted whole, `munus serve --help` alone, described "Start a server
@@ -178,7 +223,11 @@ fn a_kept_server_s_values_that_begin_with_a_dash_run_as_printed() -> Result<(), 
 ///   `--data`.
 #[test]
 fn an_unkept_server_s_ready_line_offers_the_help_that_shows_data() -> Result<(), Failed> {
-    let next = offered(&json!({}), "dev_0123456789abcdef0123456789abcdef", 7_117)?;
+    let next = offered(
+        &json!({ "port": 0 }),
+        "dev_0123456789abcdef0123456789abcdef",
+        7_117,
+    )?;
 
     assert_eq!(
         next,
