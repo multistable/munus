@@ -186,7 +186,8 @@ pub fn reacted(mut state: State, reacted: &Reacted) -> State {
 /// Returns `state` with what the decider of a door's reply decided folded in, as a pass's is
 /// (§8.4): its entries appended in order, each fact they move put at its new value, what they
 /// serve appended to each head, each budget put at its new numbers, and the doors' hands and the
-/// hand it ended put. A refused reply moves nothing, which its decider holds to.
+/// hand it ended put. A reply whose take is refused is folded as any other: its decider gives what
+/// it leaves.
 #[must_use]
 pub fn replied(mut state: State, replied: &Replied) -> State {
     state = followed(state, &replied.entries, &replied.facts, &replied.heads);

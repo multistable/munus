@@ -3,8 +3,8 @@
 //! and 7): the store's time, a conversation with the kernel's decider of each at one head, and
 //! what it records committed as one step, with what it moves at the door beside its facts
 //! (`spell::door`). The machine decides nothing: whether the reply counts, and what it makes of
-//! it, are the kernel's. A reply that counts for nothing, one whose take is refused, and an `ok`
-//! to a task owed no wake commit nothing.
+//! it, are the kernel's. A reply that counts for nothing and an `ok` to a task owed no wake commit
+//! nothing; a `taken` refused because its task has moved on commits the end of its hand (§1.1).
 //!
 //! Neither acts for a principal: its conversation is read as the space's owner, whom no question
 //! of the deciders asks after. One that loses its race with another step is decided again from the
@@ -76,7 +76,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 mut asking,
                 known,
             } => {
-                if output.refused.is_none() && !output.entries.is_empty() {
+                if !output.entries.is_empty() {
                     (self.commit_reply(writing, &output, &mut asking, &known)).await?;
                 }
                 Ok(output)

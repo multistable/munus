@@ -18,16 +18,14 @@
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
-use crate::admit::entry::{derived, reaction};
 use crate::admit::task::Order;
-use crate::doors::reply::status;
+use crate::doors::reply::{stating, status};
 use crate::saying::task;
 use crate::seats::door;
 use crate::shape::ask::{Held, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::hand::{Call, Carries, Ended, Hands, Outstanding};
-use crate::shape::ledger::{Bookmark, Digest, Entry, Fact, Id, Name, Outcome, Time};
-use crate::shape::machine::Reaction;
+use crate::shape::ledger::{Bookmark, Entry, Fact, Id, Name, Outcome, Time};
 use crate::shape::parties::Principal;
 use crate::shape::seats::{Door, Hold, Holder, Seat};
 use crate::shape::task::Task;
@@ -440,15 +438,7 @@ pub(super) fn counted(counts: &mut Vec<(Principal, u32)>, principal: &Principal)
 /// The plane's `hand` stating `unknown` for `hand`, whose wait ran out, at the place `at`: due at
 /// the time by which a reply counted, on its task, under an id derived from the hand's own.
 fn unknown(hand: &Outstanding, at: Bookmark, now: Time) -> Entry {
-    let mut entry = reaction(Reaction::Hand, named("unknown"), at, now, &[&hand.task]);
-    let id = derived(
-        Reaction::Hand,
-        &[hand.task.0.as_str(), "unknown", hand.id.0.as_str()],
-        at.generation,
-        1,
-    );
-    entry.digest = Digest(id.0.clone());
-    entry.id = id;
+    let mut entry = stating(hand, "unknown", at, now);
     entry.outcome = Outcome::Applied {
         due: hand.counts_until,
     };
