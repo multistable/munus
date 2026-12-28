@@ -9,7 +9,7 @@ A crate of the row `cli`. It imports nothing of the workspace, and never a conte
 - **A fault that never falls leaves its run not built, never held,** and says what the journey read of the answered write (`journey::fell`).
 - **`invariant::FIRST_RUNG` is the one list of what the first rung holds;** each invariant's citations are rows of §11 or headings of the specification. Held by `tests/kit/invariant.rs`.
 - **A run through a running munus may come to not built only at a step of `scoreboard::DECLARED`, and for its reason,** so that a server that wrongly answers 501, or a driver that drops a fault, never passes as reach; the list only narrows. Held by `tests/kit/scoreboard.rs` and the host's scoreboard.
-- **What was not counted is written `not yet counted`, never as a zero** (`scoreboard::NOT_YET_COUNTED`). Held by `tests/kit/scoreboard.rs`.
+- **What was not counted is written `not yet counted`, never as a zero** (`scoreboard::NOT_YET_COUNTED`); an invariant's part is beside its name wherever the line prints it. Held by `tests/kit/scoreboard.rs`.
 - **The first rung's slice of the vectors is one rule, `floor::first_rung`, over a step's inputs alone;** its part of a floor is counted by vector and by scenario. Held by `tests/kit/floor.rs`.
 - **The scoreboard's two files are the `munus` host's,** which runs the journeys in process against the program's own crates and through the running program, and holds them both ways.
 

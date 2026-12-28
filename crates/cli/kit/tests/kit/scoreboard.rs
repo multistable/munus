@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The scoreboard's two forms, from runs made by hand: what was not counted says so; a held run
 //! shows its journey's invariants in its tier; a broken run breaks them; a run not built counts
-//! none.
+//! none; and an invariant that counts only in part has its part beside its name.
 
 use munus_kit::Fault;
 use munus_kit::floor::{Floor, Floors, Slice};
-use munus_kit::journey::{Came, JOURNEYS, Under};
+use munus_kit::invariant::Invariant;
+use munus_kit::journey::{Came, JOURNEYS, Journey, Under};
 use munus_kit::scoreboard::{DECLARED, Declared, Run, Scoreboard, Tier};
 use serde_json::{Value, json};
 
@@ -98,9 +99,12 @@ fn with_no_run_what_was_not_counted_is_written_so_and_never_as_zero() {
 ///
 /// Expected behavior:
 /// - the line counts three runs held in process, the other tier not yet counted, and shows
-///   `nothing-lost` and `endings-reach-the-sender` in process, the other ten not yet counted;
+///   `nothing-lost`, with its part beside it, and `endings-reach-the-sender` in process, the
+///   other ten not yet counted;
 /// - the JSON holds its keys in the line's order, each run with its journey, tier, condition
-///   and what it came to, and the same invariants.
+///   and what it came to, and the same invariants, by their names alone;
+/// - the JSON gives the part of each of the three invariants that count only in part, once, those
+///   not yet counted among them.
 #[test]
 fn held_runs_show_their_journey_s_invariants_in_their_tier() {
     let runs = [
@@ -115,7 +119,7 @@ fn held_runs_show_their_journey_s_invariants_in_their_tier() {
     assert_eq!(
         board.text(),
         format!(
-            "munus kit · journeys written {} · in process: runs 3, held 3, broke 0, not built 0 · through a running munus: not yet counted · the first rung's invariants 12: broke 0, shown in process 2 (nothing-lost, endings-reach-the-sender), not yet counted 10 · machine floor 5 of 10 vectors, its first-rung part not yet counted · kernel floor 7 of 10 vectors\n",
+            "munus kit · journeys written {} · in process: runs 3, held 3, broke 0, not built 0 · through a running munus: not yet counted · the first rung's invariants 12: broke 0, shown in process 2 (nothing-lost (in part: until a restore, whose brief to each author is not built), endings-reach-the-sender), not yet counted 10 · machine floor 5 of 10 vectors, its first-rung part not yet counted · kernel floor 7 of 10 vectors\n",
             JOURNEYS.len()
         )
     );
@@ -145,6 +149,11 @@ fn held_runs_show_their_journey_s_invariants_in_their_tier() {
         json["first_rung"],
         json!({
             "invariants": 12,
+            "in_part": {
+                "nothing-lost": "until a restore, whose brief to each author is not built",
+                "ended-holds-are-powerless": "inside the ledger",
+                "tampering-is-found": "by the hash chain",
+            },
             "broke": [],
             "shown_in_process": ["nothing-lost", "endings-reach-the-sender"],
             "shown_through_a_running_munus": "not yet counted",
@@ -180,7 +189,7 @@ fn a_broken_run_breaks_its_journey_s_invariants_and_writes_its_step() {
 
     assert!(
         board.text().contains(" · in process: runs 2, held 1, broke 1, not built 0 · ")
-            && board.text().contains(": broke 2 (nothing-lost, endings-reach-the-sender), shown in process 0, not yet counted 10 · "),
+            && board.text().contains(": broke 2 (nothing-lost (in part: until a restore, whose brief to each author is not built), endings-reach-the-sender), shown in process 0, not yet counted 10 · "),
         "{}",
         board.text()
     );
@@ -246,7 +255,7 @@ fn a_run_through_a_running_munus_is_counted_and_shows_its_invariants_there() {
 
     assert!(
         board.text().contains(" · in process: not yet counted · through a running munus: runs 1, held 1, broke 0, not built 0 · ")
-            && board.text().contains(": broke 0, shown through a running munus 2 (nothing-lost, endings-reach-the-sender), not yet counted 10 · "),
+            && board.text().contains(": broke 0, shown through a running munus 2 (nothing-lost (in part: until a restore, whose brief to each author is not built), endings-reach-the-sender), not yet counted 10 · "),
         "{}",
         board.text()
     );
@@ -257,6 +266,51 @@ fn a_run_through_a_running_munus_is_counted_and_shows_its_invariants_there() {
     assert_eq!(
         json["first_rung"]["shown_through_a_running_munus"],
         json!(["nothing-lost", "endings-reach-the-sender"])
+    );
+}
+
+/// A journey made by hand, which holds `ended-holds-are-powerless` alone: none written does.
+static ENDED_HOLDS: Journey = Journey {
+    word: "a-journey-made-by-hand",
+    says: "Nothing happens in it.",
+    holds: &[Invariant::EndedHoldsArePowerless],
+    under: &[Under::Nothing],
+    restarts: false,
+    run: |_, _| Came::Held,
+};
+
+/// The line writes the part of an invariant that counts only in part beside its name, whether it
+/// was shown or broken.
+///
+/// Scenario: a journey made by hand that holds `ended-holds-are-powerless` alone, run once in
+/// process: on one board it held, on the other it broke.
+///
+/// Expected behavior:
+/// - the first board's line shows it in process, `(in part: inside the ledger)` beside its name;
+/// - the second's counts it as broken, the same beside its name.
+#[test]
+fn an_invariant_in_part_is_written_with_its_part_where_it_is_shown_and_where_it_broke() {
+    let line = |came: Came| {
+        board(vec![Run {
+            journey: &ENDED_HOLDS,
+            ..run(Tier::InProcess, Under::Nothing, came)
+        }])
+        .text()
+    };
+
+    let shown = line(Came::Held);
+    let broke = line(Came::Broke {
+        step: "the act",
+        what: "it was admitted".to_owned(),
+    });
+
+    assert!(
+        shown.contains(": broke 0, shown in process 1 (ended-holds-are-powerless (in part: inside the ledger)), not yet counted 11 · "),
+        "{shown}"
+    );
+    assert!(
+        broke.contains(": broke 1 (ended-holds-are-powerless (in part: inside the ledger)), shown in process 0, not yet counted 11 · "),
+        "{broke}"
     );
 }
 

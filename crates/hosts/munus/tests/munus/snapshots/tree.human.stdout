@@ -90,6 +90,9 @@ result:
         description: Attends the seat `<role>/<key>` for the agent whose card is at `<card>`, beside it: each task sent there is sent on to the agent, and the agent's answer is the task's.
     skills:
       -
+        name: building-on-munus
+        description: Build an agent's runtime on munus and test it against munus itself: start a server in a test, move its clock, and make a door fail. Use when you write or change a program that calls munus through its Python or TypeScript client, when you write a test that needs a munus server, a held clock, a deadline or a limit, when your runtime opens a door and you must know what munus does if it answers 503 or not at all, or when you decide how far to trust what a message says.
+      -
         name: operating-munus
         description: Operate a munus server as the space's owner: say whether a space is healthy, what is wrong and whose move it is, then act. Use when you install or start munus, when `munus doctor` reports a check that is not `ok`, when an alert `MunusWaitingPastHalf` or `MunusCourierBehind` fires, when a door does not answer, when the log says `bell.unanswered` or `bell.refused`, when a task was set aside, or when you upgrade munus or go back, put its store back from a copy, change who a role admits, or move a guard's line that stops work that should pass.
 next:

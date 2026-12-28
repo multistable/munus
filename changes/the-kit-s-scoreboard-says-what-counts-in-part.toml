@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus-kit"]
+text = "The kit's scoreboard no longer writes `nothing-lost` as if it were whole: its line says beside the name that it counts in part, until a restore, whose brief to each author is not built, and its JSON gives the part of each invariant that counts only in part in a new field, `first_rung.in_part`."

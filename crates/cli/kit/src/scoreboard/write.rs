@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The scoreboard's two forms: one line a person reads, and one JSON object an agent reads, which
-//! say the same in the same order.
+//! The scoreboard's two forms: one line a person reads, and one JSON object an agent reads, in the
+//! same order. The JSON says what the line says and, beside it, each run, the name of each
+//! invariant not yet counted, and the part of each that counts only in part, counted or not. An
+//! invariant that counts only in part is never written as if it were whole: the line gives its
+//! part beside its name, wherever it prints the name, and the JSON gives each part once.
 
 use serde_json::{Map, Value, json};
 
@@ -64,8 +67,9 @@ impl Scoreboard {
         format!("{}\n", parts.join(" · "))
     }
 
-    /// Returns the JSON object an agent reads, indented, ended by a newline: the same as
-    /// [`Scoreboard::text`], with each run beside it.
+    /// Returns the JSON object an agent reads, indented, ended by a newline: what
+    /// [`Scoreboard::text`] says, and beside it each run, the name of each invariant not yet
+    /// counted, and each part.
     ///
     /// # Errors
     ///
@@ -93,6 +97,7 @@ impl Scoreboard {
         );
         let mut rung = Map::new();
         rung.insert("invariants".to_owned(), json!(FIRST_RUNG.len()));
+        rung.insert("in_part".to_owned(), parts());
         rung.insert("broke".to_owned(), words(&self.broke()));
         for tier in TIERS {
             let shown = self
@@ -133,17 +138,38 @@ fn counted(counts: Counts) -> String {
     )
 }
 
-/// Returns how many invariants there are, and their names after it where there are any.
+/// Returns how many invariants there are, and their names after it where there are any, each with
+/// the part of it that counts beside it where it counts only in part.
 fn listed(invariants: &[Invariant]) -> String {
     if invariants.is_empty() {
         "0".to_owned()
     } else {
-        let names: Vec<&str> = invariants
-            .iter()
-            .map(|invariant| invariant.word())
-            .collect();
+        let names: Vec<String> = invariants.iter().copied().map(named).collect();
         format!("{} ({})", invariants.len(), names.join(", "))
     }
+}
+
+/// Returns the invariant's name, and the part of it that counts where it counts only in part.
+fn named(invariant: Invariant) -> String {
+    let word = invariant.word();
+    invariant.part().map_or_else(
+        || word.to_owned(),
+        |part| format!("{word} (in part: {part})"),
+    )
+}
+
+/// Returns the part of each invariant of the first rung that counts only in part, by its name, as
+/// a JSON object in the list's order.
+fn parts() -> Value {
+    Value::Object(
+        FIRST_RUNG
+            .iter()
+            .filter_map(|(invariant, _)| {
+                let part = invariant.part()?;
+                Some((invariant.word().to_owned(), json!(part)))
+            })
+            .collect(),
+    )
 }
 
 /// Returns the invariants' names, as a JSON array.

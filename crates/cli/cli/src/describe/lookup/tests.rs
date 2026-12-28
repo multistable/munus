@@ -533,14 +533,14 @@ fn a_skill_is_answered_and_a_skill_s_name_never_shadows_another_kind_s() {
 /// Scenario: the program's tree, and every name of every kind but the skill that it holds.
 ///
 /// Expected behavior:
-/// - the tree carries one skill, `operating-munus`;
+/// - the tree carries two skills, `building-on-munus` and `operating-munus`;
 /// - no name is a skill's name, and none but the output's `skill` has `skill` as its first
 ///   word.
 #[test]
 fn no_name_of_another_kind_is_a_skill_s_or_begins_with_its_key() {
     let tree = crate::tree().unwrap();
     let skills: Vec<&str> = tree.skills().iter().map(SkillEntry::name).collect();
-    assert_eq!(skills, ["operating-munus"]);
+    assert_eq!(skills, ["building-on-munus", "operating-munus"]);
 
     for kind in Kind::ANSWERED
         .into_iter()

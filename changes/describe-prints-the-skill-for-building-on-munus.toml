@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus describe", "skills"]
+text = "`munus describe skill building-on-munus` prints the skill an agent follows to build a runtime on munus and test it: how to start a server in a test, move its clock and make a door fail, with one test in Python that runs as it is printed, whose door first answers 503; and `munus describe` lists it beside `operating-munus`."
