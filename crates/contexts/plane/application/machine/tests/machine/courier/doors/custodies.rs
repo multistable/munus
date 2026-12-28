@@ -15,11 +15,12 @@ use kernel::shape::ledger::{Id, Time};
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::{Places, Seat};
 use serde_json::{Value, json};
+use store::{Beside, Keep, Ledger, Turn, TurnBy};
 
 use super::super::answered::{door_world, reply};
 use super::super::blocked::{opened, sent};
 use super::{at, declared, register, registered};
-use crate::space::{World, answered, lines, name, principal, take};
+use crate::space::{World, answered, lines, name, principal, space, take};
 
 /// The line on a task taken at a door and never fetched.
 const DAY: u64 = 86_400;
@@ -330,4 +331,82 @@ fn a_restore_leaves_each_custody_shown_when_it_was() {
         {"seat": "agent/run/k0", "taken_at": "4", "shown_at": "4"},
     ]);
     assert_eq!(seen, due);
+}
+
+/// A task and another at `agent/run/k0` that the runtime took at 5, and the world they are in, where
+/// the turn `older` opened at 10 and the turn `newer` at 600, each by a pull of the other task, and
+/// `newer` pulled the task at 700, with no entry made since the takes.
+fn pulled_by_the_newer_of_two_turns(name: &str) -> (World, Id) {
+    let (mut world, _) = door_world(name, 1);
+    let task = sent(&mut world, key(), "work");
+    let other = sent(&mut world, key(), "other");
+    acted(&mut world, take(&task.0), 5);
+    acted(&mut world, take(&other.0), 5);
+    pulled(&world, &other, "older", 10);
+    pulled(&world, &other, "newer", 600);
+    pulled(&world, &task, "newer", 700);
+    (world, task)
+}
+
+/// Writes each turn that fetched `task` as an earlier release wrote it: in spelling 7, whose turn
+/// keeps no time of a pull.
+fn kept_by_an_earlier_release(world: &World, task: &Id) {
+    let by = TurnBy::Fetched(task.clone());
+    let store = world.store();
+    for turn in answered(store.turns(&space(), by)).unwrap().turns {
+        let mut written: Value = serde_json::from_slice(&turn.written).unwrap();
+        written["spelling"] = json!(7);
+        for fetched in written["turn"]["Open"]["fetched"].as_array_mut().unwrap() {
+            fetched.as_object_mut().unwrap().remove("time");
+        }
+        let read = turn.written.clone();
+        let earlier = Turn {
+            written: serde_json::to_vec(&written).unwrap(),
+            ..turn
+        };
+        let kept = answered(store.pull(&space(), earlier, Some(&read)));
+        assert_eq!(kept, Ok(Keep::Kept));
+    }
+}
+
+/// When a task was shown is recorded: a later pull of it does not move it, though that pull's turn
+/// opened before the first pull's.
+///
+/// Scenario: the runtime takes two tasks at 5, opens the turn `older` at 10 and `newer` at 600, each
+/// on the second task, and pulls the first in `newer` at 700; at 900 it pulls the first in `older`
+/// too, with no entry made since the takes (§4.5).
+///
+/// Expected behavior:
+/// - the one custody reads shown at 700, before that last pull and after it.
+#[test]
+fn a_later_pull_in_a_turn_that_opened_earlier_does_not_move_when_a_task_was_shown() {
+    let (world, task) = pulled_by_the_newer_of_two_turns("custodies-recorded");
+
+    let before = custodies(&world, &task);
+    pulled(&world, &task, "older", 900);
+    let after = custodies(&world, &task);
+
+    let due = json!([{"seat": "agent/run/k0", "taken_at": "5", "shown_at": "700"}]);
+    assert_eq!((before, after), (due.clone(), due));
+}
+
+/// A pull that an earlier release kept, with no time of its own, reads by when its turn opened, and
+/// no later pull moves that.
+///
+/// Scenario: the turns of the test before, the one that pulled the task at 700 written again as
+/// spelling 7 has it; then the pull of the task in `older` at 900 (§4.5).
+///
+/// Expected behavior:
+/// - the one custody reads shown at 600, when `newer` opened, before that last pull and after it.
+#[test]
+fn a_pull_an_earlier_release_kept_reads_by_its_turn_s_opening_and_no_later_pull_moves_it() {
+    let (world, task) = pulled_by_the_newer_of_two_turns("custodies-earlier-release");
+    kept_by_an_earlier_release(&world, &task);
+
+    let before = custodies(&world, &task);
+    pulled(&world, &task, "older", 900);
+    let after = custodies(&world, &task);
+
+    let due = json!([{"seat": "agent/run/k0", "taken_at": "5", "shown_at": "600"}]);
+    assert_eq!((before, after), (due.clone(), due));
 }

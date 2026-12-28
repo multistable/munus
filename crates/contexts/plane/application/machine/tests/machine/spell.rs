@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The bytes the machine spells of an entry and of a fact: each spelled kind, in each of its
-//! cases, read back whole and in the bytes spelling 7 pins, and the bytes spellings 1 to 6
+//! cases, read back whole and in the bytes spelling 8 pins, and the bytes spellings 1 to 7
 //! pinned read as what they were written from; a door's hands, its queue among them; the kinds it
 //! does not spell refused by name; and a spelling of another number or of none, a field too many
 //! and a number past its type, each refused.
@@ -20,6 +20,7 @@ mod hands;
 mod kind;
 mod scanned;
 mod second;
+mod seventh;
 mod sixth;
 mod third;
 mod values;
@@ -131,7 +132,7 @@ fn bytes_of_another_spelling_of_none_or_of_two_values_are_refused() {
     assert_eq!(
         spell::read_fact(&next),
         Err(Unread(format!(
-            "the spelling {}, where 1, 2, 3, 4, 5, 6 and {SPELLING} are read",
+            "the spelling {}, where 1, 2, 3, 4, 5, 6, 7 and {SPELLING} are read",
             SPELLING + 1
         )))
     );
@@ -149,17 +150,19 @@ fn bytes_of_another_spelling_of_none_or_of_two_values_are_refused() {
     assert_eq!(spell::read_fact(&bytes), Ok(Fact::Role(role())));
 }
 
-/// A turn in each of its cases: open, having fetched two tasks, and ended by each of the three
-/// ends (§4.6).
+/// A turn in each of its cases: open, having fetched two tasks, the first by a pull made at 4 and the
+/// second by one that keeps no time, and ended by each of the three ends (§4.6).
 fn turns() -> Vec<Turn> {
     let fetched = vec![
         Fetched {
             task: id("t1"),
             revision: Revision(4),
+            time: Some(Time(4)),
         },
         Fetched {
             task: id("t2"),
             revision: Revision(6),
+            time: None,
         },
     ];
     let open = Turn::Open(turn::Open {
@@ -188,7 +191,8 @@ fn turns() -> Vec<Turn> {
 /// A turn in each of its cases, and a cursor's position, read back whole from their bytes, and a
 /// turn is given to the store with what it is found by.
 ///
-/// Scenario: a turn open, which fetched `t1` at revision 4 and `t2` at 6, and the same turn ended
+/// Scenario: a turn open, which fetched `t1` at revision 4, at time 4, and `t2` at 6, at no
+/// time kept, and the same turn ended
 /// by an `attend` at revision 8, by its hour and by its registration (§4.6, §10); and a cursor's
 /// position 3 on a seat's head.
 ///
@@ -199,7 +203,7 @@ fn turns() -> Vec<Turn> {
 /// - the position reads back as 3.
 #[test]
 fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
-    let given: Vec<(bool, Vec<Fetched>, Result<Turn, Unread>)> = turns()
+    let given: Vec<(bool, Vec<store::Fetched>, Result<Turn, Unread>)> = turns()
         .iter()
         .map(|turn| {
             let kept = spell::turn(turn);
@@ -211,11 +215,16 @@ fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
         })
         .collect();
 
-    let due: Vec<(bool, Vec<Fetched>, Result<Turn, Unread>)> = turns()
+    let due: Vec<(bool, Vec<store::Fetched>, Result<Turn, Unread>)> = turns()
         .into_iter()
         .map(|turn| {
             let open = matches!(turn, Turn::Open(_));
-            let fetched = kernel::saying::turn::fetched(&turn).to_vec();
+            let fetched = (kernel::saying::turn::fetched(&turn).iter())
+                .map(|pull| store::Fetched {
+                    task: pull.task.clone(),
+                    revision: pull.revision,
+                })
+                .collect();
             (open, fetched, Ok(turn))
         })
         .collect();
@@ -274,19 +283,19 @@ fn a_heartbeat_s_time_reads_back_whole() {
     );
 }
 
-/// Spelling 7 writes each value in the bytes it is pinned to, field by field in the order the
+/// Spelling 8 writes each value in the bytes it is pinned to, field by field in the order the
 /// kernel declares them, whatever else the build holds.
 ///
 /// Scenario: every value of the round trip above, spelled, and each card, alone and beside what it
 /// says, then each gated act and a plan's index; against the bytes kept beside the test in
-/// `spell/spelling-7.txt`, one value a line.
+/// `spell/spelling-8.txt`, one value a line.
 ///
 /// Expected behavior:
 /// - each value's bytes are the line pinned for it, so that a spelling changed under its number,
 ///   or fields written in another order, fail here.
 #[test]
-fn spelling_seven_writes_each_value_in_the_bytes_it_is_pinned_to() {
-    let pinned: Vec<&str> = include_str!("spell/spelling-7.txt").lines().collect();
+fn spelling_eight_writes_each_value_in_the_bytes_it_is_pinned_to() {
+    let pinned: Vec<&str> = include_str!("spell/spelling-8.txt").lines().collect();
 
     assert_eq!(spelled(), pinned);
 }

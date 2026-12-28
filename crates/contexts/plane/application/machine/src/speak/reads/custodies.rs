@@ -2,7 +2,8 @@
 //! Each custody a task has had, as the wire carries it (`wire::CustodySeen`; §4.5, §13): what the
 //! task keeps of each, and when each was first shown, which the kernel works out
 //! (`saying::custody::had`) of the turns that ever fetched the task and of the ledger's entries at the
-//! revisions their pulls saw, read from the space's feed. No field is added to what is stored.
+//! revisions their pulls saw, read from the space's feed. When a pull was made is the turn's own to
+//! keep; which custody it is under is stored nowhere, and is worked out here at each read.
 //!
 //! The turns, the entries and the task itself are read at one head. The task as its reader was shown
 //! it may be of an earlier one, and then has the first of the same custodies: a task's custodies are

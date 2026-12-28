@@ -8,7 +8,7 @@
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
 use kernel::shape::ask::{Heard, Verdict};
-use kernel::shape::ledger::{Generation, Id, Name, Revision, Signalled};
+use kernel::shape::ledger::{Generation, Id, Name, Revision, Signalled, Time};
 use kernel::shape::machine::Referred;
 use kernel::shape::task::{By, Ending, Task};
 use kernel::shape::turn::{self, Ended, Fetched, Item, Open, Served, Turn};
@@ -138,6 +138,7 @@ fn a_task_pulled_is_shown_before_it_is_answered_and_its_ending_reaches_its_sende
     let fetched = vec![Fetched {
         task: id("task-1"),
         revision: Revision(5),
+        time: Some(Time(0)),
     }];
     let due = Turn::Open(Open {
         name: Name("work".to_owned()),

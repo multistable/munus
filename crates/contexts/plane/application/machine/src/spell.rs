@@ -23,10 +23,11 @@
 //! spelling 3 is spelling 2 with what a task's message said and a door's queue, spelling 4 is
 //! spelling 3 with the wake decided for a task, and spelling 5 is spelling 4 with when a task's
 //! open question was asked and how many of its questions went unanswered, spelling 6 is spelling
-//! 5 with a wake for each arrival on a task, each named by what arrived, and spelling 7 is spelling
-//! 6 with a gated act, a plan's index and when a closed task's seat first took it on; a store
-//! written in spelling 1, 2, 3, 4, 5 or 6 is still read ([`first`], [`second`], [`third`],
-//! [`fourth`], [`fifth`], [`sixth`]), and nothing writes any of them.
+//! 5 with a wake for each arrival on a task, each named by what arrived, spelling 7 is spelling 6
+//! with a gated act, a plan's index and when a closed task's seat first took it on, and spelling 8
+//! is spelling 7 with when each pull of a turn was made; a store written in spelling 1, 2, 3, 4, 5,
+//! 6 or 7 is still read ([`first`], [`second`], [`third`], [`fourth`], [`fifth`], [`sixth`],
+//! [`seventh`]), and nothing writes any of them.
 //!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
@@ -40,6 +41,7 @@ pub mod mark;
 mod said;
 mod scanned;
 pub mod second;
+pub mod seventh;
 pub mod sixth;
 mod spelling;
 pub mod third;
@@ -62,23 +64,24 @@ pub use spelling::Unread;
 
 use spelling::Spelling;
 
-/// The number of the spelling this module writes. It reads it and the six before it, spelling 6
-/// ([`sixth`]), spelling 5 ([`fifth`]), spelling 4 ([`fourth`]), spelling 3 ([`third`]), spelling 2
-/// ([`second`]) and spelling 1 ([`first`]).
-pub const SPELLING: u64 = 7;
+/// The number of the spelling this module writes. It reads it and the seven before it, spelling 7
+/// ([`seventh`]), spelling 6 ([`sixth`]), spelling 5 ([`fifth`]), spelling 4 ([`fourth`]), spelling
+/// 3 ([`third`]), spelling 2 ([`second`]) and spelling 1 ([`first`]).
+pub const SPELLING: u64 = 8;
 
 /// Each spelling before [`SPELLING`] that is still read, by its number, with how its object is
 /// read as the next one's, oldest first.
 type Upgrade = (u64, fn(Map<String, Value>) -> Map<String, Value>);
 
 /// The spellings read and no longer written, oldest first, each read as the next.
-const EARLIER: [Upgrade; 6] = [
+const EARLIER: [Upgrade; 7] = [
     (first::FIRST, first::upgraded),
     (second::SECOND, second::upgraded),
     (third::THIRD, third::upgraded),
     (fourth::FOURTH, fourth::upgraded),
     (fifth::FIFTH, fifth::upgraded),
     (sixth::SIXTH, sixth::upgraded),
+    (seventh::SEVENTH, seventh::upgraded),
 ];
 
 /// Says that a fact is of a kind the machine does not spell yet, and which.
@@ -267,7 +270,12 @@ pub fn turn(turn: &Turn) -> store::Turn {
         incarnation,
         name,
         open,
-        fetched: turned::fetched(turn).to_vec(),
+        fetched: (turned::fetched(turn).iter())
+            .map(|fetched| store::Fetched {
+                task: fetched.task.clone(),
+                revision: fetched.revision,
+            })
+            .collect(),
         written: written("turn", turn.put()),
     }
 }

@@ -79,7 +79,12 @@ pub fn fetched(turn: &Turn) -> &[Fetched] {
 #[must_use]
 pub fn tasks(fetched: &[Fetched]) -> Vec<&Id> {
     let mut tasks: Vec<&Id> = Vec::new();
-    for Fetched { task, revision: _ } in fetched {
+    for Fetched {
+        task,
+        revision: _,
+        time: _,
+    } in fetched
+    {
         if !tasks.contains(&task) {
             tasks.push(task);
         }
@@ -347,6 +352,7 @@ pub fn pulled(
         open.fetched.push(Fetched {
             task: named.task.clone(),
             revision: at,
+            time: Some(now),
         });
     }
     Ok(Pulled {

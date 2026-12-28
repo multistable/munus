@@ -20,7 +20,7 @@ pub fn upgraded(mut object: Map<String, Value>) -> Map<String, Value> {
         closed.insert("taken_on".to_owned(), Value::Null);
     }
     if let Some(spelling) = object.get_mut("spelling") {
-        *spelling = Value::from(super::SPELLING);
+        *spelling = Value::from(super::seventh::SEVENTH);
     }
     object
 }

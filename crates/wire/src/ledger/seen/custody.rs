@@ -36,7 +36,7 @@ pub struct CustodySeen {
     pub handed_at: Option<Natural>,
     /// When it was taken, in seconds of the ledger's time.
     pub taken_at: Natural,
-    /// When it was first shown, in seconds of the ledger's time, where a pull under it fetched the task: the later of when that pull's turn opened and when the latest entry the pull had seen was made. It may be later than `ended_at`, where the end was recorded after the pull and fell due before it.
+    /// When it was first shown, in seconds of the ledger's time: when the first pull under it that fetched the task was made, or, if later, when the latest entry that pull had seen was made. For a pull that an earlier release kept, which has no time of its own, the later of when its turn opened and when the latest entry it had seen was made. It may be later than `ended_at`: assume no order between the two.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Natural")]
     pub shown_at: Option<Natural>,

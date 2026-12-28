@@ -451,6 +451,7 @@ fn a_turn_a_verdict_carries_is_put_at_its_new_value_under_its_key() {
         vec![Fetched {
             task: Id("t1".to_owned()),
             revision: Revision(1),
+            time: Some(Time(1)),
         }]
     };
     let open = |incarnation: u64| Open {

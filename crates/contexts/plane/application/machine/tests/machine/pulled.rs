@@ -34,7 +34,13 @@ use crate::space::{World, agent, answer, answered, principal, send, space, take}
 fn fetched(turn: &Turn) -> Vec<(String, u64)> {
     kernel::saying::turn::fetched(turn)
         .iter()
-        .map(|Fetched { task, revision }| (task.0.clone(), revision.0))
+        .map(
+            |Fetched {
+                 task,
+                 revision,
+                 time: _,
+             }| (task.0.clone(), revision.0),
+        )
         .collect()
 }
 

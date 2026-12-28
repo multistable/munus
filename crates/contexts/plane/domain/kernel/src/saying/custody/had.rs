@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a task's read says of each custody the task has had (§4.5, §13): the seat that held it, its
 //! milestones, and how and when it ended. `handed`, `taken` and the end are the custody's own.
-//! `shown` is worked out, and no field is added to what is stored: of the pulls that fetched the
-//! task, the first that saw it under that custody.
+//! `shown` is when the first of the pulls that fetched the task under that custody was made.
 //!
-//! A turn keeps, of each of its pulls, the revision that the pull saw, and a custody the time of its
-//! take. So a pull is placed by the entry at that revision ([`Seen`]): under the last custody taken
-//! by that entry's second. Where the task was taken in that entry's second, the ledger is read on to
-//! the end of that second, and each later take that began a custody of the task steps one custody
-//! back. Whoever answers a read gives the entries; this says which it needs ([`pulls`], [`shared`],
+//! A turn keeps, of each of its pulls, when it was made and the revision that it saw, and a custody
+//! the time of its take. Which custody a pull is under is worked out, by the entry at that revision
+//! ([`Seen`]): the last custody taken by that entry's second. Where the task was taken in that
+//! entry's second, the ledger is read on to the end of that second, and each later take that began a
+//! custody of the task steps one custody back. Whoever answers a read gives the entries; this says which it needs ([`pulls`], [`shared`],
 //! [`began`], [`settled`]) and what they come to ([`shown`], [`custodies`]).
 
 use alloc::vec::Vec;
@@ -37,11 +36,12 @@ pub struct Kept {
     pub ended: Option<(Changed, Time)>,
 }
 
-/// A pull that fetched a task: when its turn opened, and the revision it saw.
+/// A pull that fetched a task: when it was made, and the revision it saw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pull {
-    /// When its turn opened.
-    pub opened: Time,
+    /// When it was made; for a pull that an earlier release kept, which has no time of its own, when
+    /// its turn opened.
+    pub time: Time,
     /// The revision it saw.
     pub revision: Revision,
 }
@@ -57,8 +57,8 @@ pub struct Seen {
 }
 
 /// Returns the pulls that fetched `found`, of `turns`, every turn that ever fetched it, in the order
-/// of what they saw, which is the order of the custodies they are under: so none after the first
-/// under the last custody ([`settled`]) says anything more.
+/// of what they saw, then of when they were made, which is the order of the custodies they are under:
+/// so none after the first under the last custody ([`settled`]) says anything more.
 #[must_use]
 pub fn pulls(found: &Task, turns: &[Turn]) -> Vec<Pull> {
     let id = task::id(found);
@@ -69,12 +69,18 @@ pub fn pulls(found: &Task, turns: &[Turn]) -> Vec<Pull> {
             Turn::Ended(ended) => ended.opened,
         };
         let of_it = turn::fetched(kept).iter().filter(|pull| pull.task == *id);
-        pulls.extend(of_it.map(|Fetched { task: _, revision }| Pull {
-            opened,
-            revision: *revision,
-        }));
+        pulls.extend(of_it.map(
+            |Fetched {
+                 task: _,
+                 revision,
+                 time,
+             }| Pull {
+                time: time.unwrap_or(opened),
+                revision: *revision,
+            },
+        ));
     }
-    pulls.sort_by_key(|pull| (pull.revision, pull.opened));
+    pulls.sort_by_key(|pull| (pull.revision, pull.time));
     pulls
 }
 
@@ -90,7 +96,8 @@ pub fn shared(found: &Task, at: Time) -> bool {
 /// Returns whether `entry` is a take that began a custody of `found` (§4.4). Such a take states its
 /// taker, the entry's own author. A take of the amendment offered of the task (§7), which its
 /// custodian makes and which begins none, states `amend`: it is told apart by that not being its
-/// author, so that a take by a principal of that name still counts.
+/// author, so that a take by a principal of that name still counts. One case is left: a principal
+/// named `amend` that takes an amendment is counted, which matters once `amend` is served.
 #[must_use]
 pub fn began(found: &Task, entry: &Entry) -> bool {
     entry.act == Act::Take
@@ -107,14 +114,14 @@ pub fn settled(found: &Task, seen: Seen) -> bool {
 }
 
 /// Returns when each custody of `found`, oldest first, was first shown (§4.5): by the first of
-/// `pulls`, in their order, that saw the task under it, the later of when that pull's turn opened and
-/// of when the entry it saw was made; none where no pull did.
+/// `pulls`, in their order, that saw the task under it, when that pull was made or, if later, when the
+/// entry it saw was made; none where no pull did.
 #[must_use]
 pub fn shown(found: &Task, pulls: &[(Pull, Seen)]) -> Vec<Option<Time>> {
     let mut shown: Vec<Option<Time>> = held(found).map(|_| None).collect();
     for (pull, seen) in pulls {
         if let Some(under) = under(found, *seen).and_then(|under| shown.get_mut(under)) {
-            under.get_or_insert(pull.opened.max(seen.made));
+            under.get_or_insert(pull.time.max(seen.made));
         }
     }
     shown

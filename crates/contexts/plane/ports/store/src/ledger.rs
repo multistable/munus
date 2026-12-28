@@ -27,7 +27,7 @@ mod by;
 mod turns;
 
 pub use by::By;
-pub use turns::{Turn, TurnBy, Turns};
+pub use turns::{Fetched, Turn, TurnBy, Turns};
 
 // The keys a fact is found by are the kernel's to decide (`kernel::ledger::keys`); the port keeps
 // them as the kernel gives them.

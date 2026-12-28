@@ -11,7 +11,7 @@ use munus_kernel::saying::custody::had::{self, Pull as Pulled, Seen};
 use munus_kernel::saying::parent::Said;
 use munus_kernel::saying::task;
 use munus_kernel::saying::turn::{self, Pull};
-use munus_kernel::shape::ledger::{Id, Revision, Time};
+use munus_kernel::shape::ledger::{Digest, Id, Revision, Time};
 use munus_kernel::shape::parties::Credential;
 use munus_kernel::shape::task::Changed;
 use munus_kernel::shape::turn::{Fetched, Turn};
@@ -36,14 +36,19 @@ fn releases(world: &mut World, at: u64) {
 
 /// Bo pulls `task-1` in the turn `u` at `at`: the revision the pull saw.
 fn pulls(world: &mut World, at: u64) -> Revision {
+    pulls_in(world, "u", "task-1", at)
+}
+
+/// Bo pulls `task` in the turn `turn` at `at`: the revision the pull saw.
+fn pulls_in(world: &mut World, turn: &str, task: &str, at: u64) -> Revision {
     world.now = Time(at);
     let saw = world.head().revision;
     let pull = Pull {
         credential: Credential("bo".to_owned()),
         seat: seat("agent", "bo"),
         at: seat("agent", "bo"),
-        turn: name("u"),
-        fetch: vec![one()],
+        turn: name(turn),
+        fetch: vec![Id(task.to_owned())],
     };
     let heard = world.signal::<Fetch>(&pull).unwrap();
     assert!(heard.kept.is_ok(), "{heard:?}");
@@ -76,7 +81,8 @@ fn twice() -> (World, [Revision; 2]) {
 /// it in `u` twice more (§4.6); then he sends ana `x` under `u`, naming no parent (§10).
 ///
 /// Expected behavior:
-/// - `u` keeps two pulls of `task-1`, at the revisions its first and its second pull saw;
+/// - `u` keeps two pulls of `task-1`, at the revisions its first and its second pull saw, made at 2
+///   and at 6;
 /// - `u` fetched one task, and the task the send opens is under it.
 #[test]
 fn a_turn_keeps_a_pull_under_each_custody_and_fetched_the_one_task() {
@@ -87,25 +93,27 @@ fn a_turn_keeps_a_pull_under_each_custody_and_fetched_the_one_task() {
     world.must("bo", Some(seat("agent", "bo")), Stated::Send(asking));
 
     let kept = turns(&world);
-    let of = |revision| Fetched {
+    let of = |revision, at| Fetched {
         task: one(),
         revision,
+        time: Some(Time(at)),
     };
-    assert_eq!(turn::fetched(&kept[0]), saw.map(of));
+    assert_eq!(turn::fetched(&kept[0]), [of(saw[0], 2), of(saw[1], 6)]);
     assert_eq!(turn::tasks(turn::fetched(&kept[0])), [&one()]);
     let opened = world.task(&Id("task-2".to_owned())).unwrap();
     assert_eq!(task::envelope(opened).source.parent, Some(one()));
 }
 
-/// Each custody reads shown at the first pull that saw the task under it: the later of when the
-/// pull's turn opened and when the entry it saw was made.
+/// Each custody reads shown when the first pull that saw the task under it was made, whenever that
+/// pull's turn opened.
 ///
-/// Scenario: the space of the test before, where the turn `u` opened at 2: its first pull saw the
-/// entry made at 1, bo's first take, and its second the entry made at 5, his second (§4.5, §13).
+/// Scenario: the space of the test before, where the turn `u` opened at 2, by its first pull, which
+/// saw the entry made at 1, bo's first take; its second, at 6, saw the entry made at 5, his second
+/// (§4.5, §13).
 ///
 /// Expected behavior:
 /// - the first custody was taken at 1, shown at 2 and released at 3; the second was taken at 5 and
-///   shown at 5, and lasts;
+///   shown at 6, and lasts;
 /// - the first pull does not settle what was shown, and the second does.
 #[test]
 fn each_custody_reads_shown_at_the_first_pull_under_it() {
@@ -120,11 +128,11 @@ fn each_custody_reads_shown_at_the_first_pull_under_it() {
     let seen: Vec<(Pulled, Seen)> = pulled.iter().copied().zip(made).collect();
     let kept = had::custodies(found, &had::shown(found, &seen));
 
-    let of = |revision| Pulled {
-        opened: Time(2),
+    let of = |revision, at| Pulled {
+        time: Time(at),
         revision,
     };
-    assert_eq!(pulled, saw.map(of));
+    assert_eq!(pulled, [of(saw[0], 2), of(saw[1], 6)]);
     assert_eq!(made.map(|seen| had::settled(found, seen)), [false, true]);
     let read: Vec<_> = (kept.iter())
         .map(|kept| (kept.handed, kept.taken, kept.shown, kept.ended))
@@ -134,8 +142,47 @@ fn each_custody_reads_shown_at_the_first_pull_under_it() {
         read,
         [
             (None, at(1), at(2), Some((Changed::Released, Time(3)))),
-            (None, at(5), at(5), None),
+            (None, at(5), at(6), None),
         ]
+    );
+}
+
+/// The first of the pulls that saw one revision is the first made, whichever turn opened first, so a
+/// later pull does not move when the task was shown.
+///
+/// Scenario: bo takes `task-1` and `task-2` at 1; he pulls `task-2` in the turn `older` at 2 and
+/// `task-1` in the turn `newer` at 20, and then `task-1` in `older` at 30, with no entry made since
+/// the takes (§4.5).
+///
+/// Expected behavior:
+/// - the custody reads shown at 20, before that last pull and after it.
+#[test]
+fn a_later_pull_in_a_turn_that_opened_earlier_does_not_move_when_a_task_was_shown() {
+    let mut world = sent(&seat("agent", "bo"));
+    let mut second = send(&seat("agent", "bo"), Vec::new());
+    second.content = Digest("y".to_owned());
+    world.must("ana", Some(seat("agent", "ana")), Stated::Send(second));
+    takes(&mut world, 1);
+    let take = Stated::Take(Taking::Task(Id("task-2".to_owned())));
+    world.must("bo", Some(seat("agent", "bo")), take);
+    pulls_in(&mut world, "older", "task-2", 2);
+    pulls_in(&mut world, "newer", "task-1", 20);
+
+    let shown = |world: &World| {
+        let found = world.task(&one()).unwrap();
+        let (made, later) = (Time(1), 0);
+        let pulled = had::pulls(found, &turns(world));
+        let seen: Vec<(Pulled, Seen)> = (pulled.into_iter())
+            .map(|pull| (pull, Seen { made, later }))
+            .collect();
+        had::shown(found, &seen)
+    };
+    let before = shown(&world);
+    pulls_in(&mut world, "older", "task-1", 30);
+
+    assert_eq!(
+        (before, shown(&world)),
+        (vec![Some(Time(20))], vec![Some(Time(20))])
     );
 }
 
@@ -159,7 +206,7 @@ fn an_entry_of_a_second_with_two_takes_is_placed_by_the_takes_after_it() {
 
     let shown = |later| {
         let pull = Pulled {
-            opened: Time(4),
+            time: Time(4),
             revision: Revision(9),
         };
         let seen = Seen {
@@ -191,7 +238,7 @@ fn an_entry_of_a_second_with_one_take_is_placed_by_whether_the_take_is_after_it(
     takes(&mut world, 9);
     let found = world.task(&one()).unwrap();
     let pull = Pulled {
-        opened: Time(9),
+        time: Time(9),
         revision: Revision(9),
     };
 
