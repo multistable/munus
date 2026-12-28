@@ -10,7 +10,7 @@ The release is a pre-release, published under the dist-tag `alpha`; `latest` nam
 
 ## A first test
 
-`serve()` starts `munus serve` in development, the program that `MUNUS_BIN` names, or the one its `program` option gives, at a port the system chooses, and answers once it is ready; `served.client(principal)` is a client of it. The program is munus itself, installed as [the install guide](https://github.com/multistable/munus/blob/main/docs/install.md) says. This file runs as it is, with `node --test`:
+`serve()` starts `munus serve` in development and in memory, at a port the system chooses, and answers once it is ready; `served.client(principal)` is a client of it. The program is munus itself, installed as [the install guide](https://github.com/multistable/munus/blob/main/docs/install.md) says. This file runs as it is, with `node --test`:
 
 <!-- tests/consumer/readme.ts -->
 
@@ -21,7 +21,7 @@ import { after, test } from "node:test";
 import { refused } from "@munus/client";
 import { serve } from "@munus/client/serve";
 
-// `munus serve` in development, the program `MUNUS_BIN` names, at a port the system chooses.
+// `munus serve` in development, at a port the system chooses.
 const served = await serve();
 after(() => served.stop());
 
@@ -57,14 +57,71 @@ test("ana sends bo a task, and bo answers it", async () => {
 
 <!-- end -->
 
-Two things end the program `serve` starts: `stop()`, which also removes the folder it ran in, or a normal exit of the process that started it. A process killed by a signal leaves it running, so a test stops it in its `after`.
-
-Installed from npm beside the client, the program is the package of this platform that `@munus/munus` chose; this line names it to `serve`, under npm and pnpm alike:
+Installed from npm beside the client, the program is the package of this platform that `@munus/munus` chose; a script of `package.json` finds it on the path, and elsewhere this line names it to `serve`, under npm and pnpm alike:
 
 ```sh
 npm install --save-dev @munus/client@alpha @munus/munus@alpha
 export MUNUS_BIN="$(node -p 'require.resolve(`@munus/${process.platform}-${process.arch}/bin/munus`, { paths: [require.resolve("@munus/munus/package.json")] })')"
 ```
+
+## Test against munus
+
+A test that is about a limit, or about who may take a role, gives the server its own, and reads what the server's log says of it:
+
+<!-- tests/consumer/limits.ts -->
+
+```ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { refused } from "@munus/client";
+import { serve } from "@munus/client/serve";
+
+const AGENT = { name: "agent", match: "exact", lease: "none", scope: "key", eligible: "any" };
+
+/**
+ * A second message within the minute is refused, and lands once the minute has passed.
+ *
+ * Scenario: a server whose clock is held, given the role `agent` and a limit of one message a
+ * minute; ana sends bo two messages, then the second again a minute on.
+ *
+ * Expected behavior:
+ * - the second is refused by the limit, `burst`, and lands a minute on;
+ * - the server's log holds that one refusal.
+ */
+test("ana sends one message a minute", async () => {
+  const served = await serve({ held: true, roles: [AGENT], limits: { burst: "1/1m" } });
+  try {
+    const ana = served.client("ana");
+    await ana.register("agent/ana");
+    await served.client("bo").register("agent/bo");
+
+    await ana.send("agent/ana", "agent/bo", "one");
+    const second = ana.send("agent/ana", "agent/bo", "two");
+    await assert.rejects(second, (error) => refused(error, "burst"));
+    await served.moved((await served.now()) + 60);
+    await ana.send("agent/ana", "agent/bo", "two");
+  } finally {
+    await served.stop();
+  }
+
+  const refusals = served.log.filter((line) => line["event"] === "act.refused");
+  assert.deepEqual(
+    refusals.map((line) => line["reason"]),
+    ["burst"],
+  );
+});
+```
+
+<!-- end -->
+
+The program is the one `serve({ program })` names, else the one the variable `MUNUS_BIN` names, else `munus` on the path, as npm puts `@munus/munus`'s for a script of `package.json`. `serve` starts only the munus of the client's own version, and rejects for any other program, saying why. It gives the program one variable of the shell's, `PATH`, so the server reads none of the shell's `MUNUS_` variables. A launcher that finds its munus by another variable, as npm's does by `MUNUS_BINARY`, does not find it under `serve`: name that munus with `MUNUS_BIN` or `program`. It runs on Linux and macOS, which munus is built for.
+
+- `served.client(principal)` is a `Client` that holds the server's token, and takes `Client`'s other options. A runtime that is handed a URL and a token is given `served.api` and `served.token`.
+- `roles` and `limits` are the server's settings `charter.roles` and `charter.limits`, in the forms [the settings](https://github.com/multistable/munus/blob/main/docs/settings.md) give: a list of roles, each naming its five fields, and a value for each limit's name. The server makes each stand before it is ready. With a role given, no agent's start declares one, and the owner's `rule` of a role or a limit given is refused. One that the server does not take rejects with `Refused`, of the reason `settings_refused`, whose `details.change` says what to change.
+- `served.log` is what the server's log says so far, an object for each line, with the names and the fields that [the log's events](https://github.com/multistable/munus/blob/main/docs/events.md) list. Its first line, `server.ready`, is without the `token`. An act may be answered before its line has come, so a test reads the lines of its last acts once `stop()` has answered, when each line the server wrote is there.
+- With `held: true` the server's clock stands still: `served.moved(to)` moves it to `to`, in whole seconds since 1970, and answers the time it holds; a time it has passed leaves it where it is. `served.now()` reads it. Any refusal of the server's is `Refused`, and a server that runs and gives no answer is `Unreachable`. Both calls reject without `held: true`, and once the server has ended, saying how.
+- The server ends at `served.stop()`, at the end of an `await using` block, or at a normal exit of the process that started it, and the empty folder it ran in is removed. A process that a signal kills leaves it running, and its folder there, and so does a worker thread that is terminated. A stop does not end what left the program's process group, and rejects where that still holds the program's output.
 
 ## What each entry needs
 
