@@ -50,8 +50,8 @@ function killedGroup(leader: number | undefined): void {
 
 /**
  * Runs `file` as a consumer writes it, the package's name resolved to its sources, in a process
- * group of its own, which the program it starts joins, ended whatever it finds: answers the code it
- * ended with, and what it printed.
+ * group of its own, ended whatever it finds: answers the code it ended with, and what it printed.
+ * The program it starts leads a group of its own, which the process ends as it exits.
  */
 async function ran(file: string): Promise<[unknown, string]> {
   const running = spawn(process.execPath, ["--import", "./tests/resolving.ts", file], {
@@ -112,7 +112,7 @@ test("the readme shows its door's file whole", () => {
  * The README's first screen runs as a consumer writes it, against `munus serve`.
  *
  * Scenario: Node runs `tests/consumer/readme.ts`, the package's name resolved to its sources, in a
- * process group of its own, which the program it starts joins, ended whatever the test finds.
+ * process group of its own, ended whatever the test finds.
  *
  * Expected behavior:
  * - the process ends with code 0: its test passed, and it stopped its server.
@@ -143,7 +143,7 @@ test("the readme shows its notice to a group's file whole", () => {
  * The README's notice to a group runs as a consumer writes it, against `munus serve`.
  *
  * Scenario: Node runs `tests/consumer/group.ts`, the package's name resolved to its sources, in a
- * process group of its own, which the program it starts joins, ended whatever the test finds.
+ * process group of its own, ended whatever the test finds.
  *
  * Expected behavior:
  * - the process ends with code 0: its test passed, and it stopped its server.

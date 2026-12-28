@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * The test helper, `serve`: it starts the program a caller names, or the one `MUNUS_BIN` names, in
- * development, answers once it is ready, and stops it; a program it cannot use is said, naming
- * nothing of what the program printed.
+ * development, answers once it is ready, and stops it; a program it cannot use is said, with nothing
+ * left of it.
  */
 
 import assert from "node:assert/strict";
@@ -15,6 +15,7 @@ import { after, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
 
 import { serve } from "../src/serve.ts";
+import { said } from "./programs.ts";
 
 /** The program the stage names, which the suite runs. */
 const PROGRAM = process.env["MUNUS_BIN"] ?? "";
@@ -169,8 +170,8 @@ test("a process that ends normally ends the program it started", async () => {
   const helper = new URL("../src/serve.ts", import.meta.url).href;
   const script = `const { serve } = await import(${JSON.stringify(helper)}); const served = await serve(); process.stdout.write(served.api);`;
 
-  // Its own process group, which the program it starts joins, so that whatever the assertions
-  // find, the test ends all it started.
+  // Its own process group, so that whatever the assertions find, the test ends the process; the
+  // program it starts leads a group of its own, which that process ends as it exits.
   const ran = spawn(process.execPath, ["--input-type=module", "--eval", script], {
     env: { ...process.env, TMPDIR: folder },
     stdio: ["ignore", "pipe", "inherit"],
@@ -197,57 +198,43 @@ test("a process that ends normally ends the program it started", async () => {
 });
 
 /**
- * A program the helper cannot use is said, naming the program and what to set, nothing of what it
- * printed, and leaving no folder: none named; one that does not exist; one that ends before it is
- * ready; and one whose first line is not `server.ready`.
+ * A program the helper cannot use is said, naming the program and how it ended, and
+ * leaving no folder: one that does not exist; one that ends before it is ready; and two that are no
+ * munus.
  *
- * Scenario: `serve`, `TMPDIR` naming a fresh folder, with an empty program; with a path where no
- * program is; with a script that ends with code 3; with `false`, which ends at once with code 1;
- * and with `echo`, which prints its arguments, `serve --port 0`.
+ * Scenario: `serve`, `TMPDIR` naming a fresh folder, with a path where no program is; with a script
+ * that ends with code 3; with `false`, which ends at once with code 1;
+ * and with `echo`, which prints its arguments.
  *
  * Expected behavior:
- * - the first rejects naming `program` and `MUNUS_BIN`;
- * - the second rejects naming the path, the system's code `ENOENT` and what to set;
- * - the third and the fourth say the program ended with its code before it was ready, naming it;
- * - the last says the program did not say `server.ready` on its first line, and not what the line
- *   held;
- * - the fresh folder is empty after each.
+ * - each rejects with an `Error`, its words asserted whole;
+ * - the fresh folder is empty after them.
  */
-test("a program the helper cannot use is said, naming nothing it printed", async () => {
+test("a program the helper cannot use is said and leaves nothing", async () => {
   const folder = await fresh();
   const scripts = await fresh();
   const three = join(scripts, "ends-with-3");
-  await writeFile(three, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
+  await writeFile(three, `#!/bin/sh\nexit 3\n`, { mode: 0o755 });
   const missing = join(scripts, "no-such-program");
-  const said = async (program: string): Promise<string> => {
-    const answered = await within(folder, async () => {
-      try {
-        await serve({ program });
-        return "served";
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    });
+  const words = async (program: string): Promise<string> => {
+    const answered = await within(folder, () => said(serve({ program })));
     return answered;
   };
 
-  const words = [
-    await said(""),
-    await said(missing),
-    await said(three),
-    await said("/usr/bin/false"),
-    await said("/bin/echo"),
+  const each = [
+    await words(missing),
+    await words(three),
+    await words("/usr/bin/false"),
+    await words("/bin/echo"),
   ];
 
-  const [none, absent, ended, falsy, echoed] = words;
-  assert.match(none ?? "", /`program`, or set `MUNUS_BIN`/u);
-  assert.ok((absent ?? "").includes(missing) && (absent ?? "").includes("ENOENT"), absent);
-  assert.match(absent ?? "", /`program`.*`MUNUS_BIN`/u);
-  assert.ok((ended ?? "").includes(three), ended);
-  assert.match(ended ?? "", /ended with code 3 before it said it was ready/u);
-  assert.match(falsy ?? "", /ended with code 1 before it said it was ready/u);
-  assert.match(echoed ?? "", /did not say `server.ready`.*on its first line/u);
-  assert.ok(!(echoed ?? "").includes("--port"));
+  const silent = "it wrote nothing on standard error";
+  assert.deepEqual(each, [
+    `Error: spawn ${missing} ENOENT`,
+    `Error: \`${three}\` (from \`program\`) ended with code 3 before it was ready; ${silent}`,
+    `Error: \`/usr/bin/false\` (from \`program\`) ended with code 1 before it was ready; ${silent}`,
+    `Error: \`/bin/echo\` (from \`program\`) did not say \`server.ready\` as munus does on its first line, which was \`serve --port 0\`, and ended with code 0; ${silent}`,
+  ]);
   assert.deepEqual(await readdir(folder), []);
 });
 

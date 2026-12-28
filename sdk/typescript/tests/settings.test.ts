@@ -5,14 +5,15 @@
  */
 
 import assert from "node:assert/strict";
-import { readdirSync } from "node:fs";
+import { chmodSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { refused } from "../src/errors.ts";
 import type { Refused } from "../src/errors.ts";
 import { serve } from "../src/serve.ts";
 import type { ServeOptions } from "../src/serve.ts";
-import { MUNUS, folderOf, ran, said, script, servedTo, setting } from "./programs.ts";
+import { MUNUS, folderOf, ran, said, script, servedTo, serving, setting } from "./programs.ts";
 
 /** Two roles as the setting `charter.roles` takes them, each naming its five fields. */
 const ROLES = [
@@ -131,6 +132,41 @@ test("a role or a limit the server does not take is refused by name", async (t) 
     changes.map((change) => [`${GIVEN} ${change}`]),
   );
   assert.deepEqual(readdirSync(made), []);
+});
+
+/**
+ * The refusal of a setting is given where the folder cannot be removed, and so is that said.
+ *
+ * Scenario: a program that takes from the folder above its own the right to change it, and refuses
+ * its start for a limit, as munus does.
+ *
+ * Expected behavior:
+ * - `serve` rejects with `Refused`, whose message is the refusal, the change, and the system's
+ *   error.
+ */
+test("a refused setting says what its stop could not do", async (t) => {
+  const made = folderOf(t);
+  t.after(() => {
+    chmodSync(made, 0o700);
+  });
+  const error = {
+    code: "generic",
+    reason: "settings_refused",
+    message: "No.",
+    details: { change: "Give another." },
+  };
+  const line = JSON.stringify({ ok: false, error, fix: "Start again." });
+  const program = serving(`chmod 500 "$PWD/.."; echo '${line}'; exit 1`);
+
+  const { message } = await refusal(serve({ program, limits: { burst: "two" } }));
+
+  const [left = ""] = readdirSync(made);
+  const [says, change, unremoved = "", ...more] = message.split("\n");
+  assert.equal(says, "settings_refused: No. Start again.");
+  assert.equal(change, `${GIVEN} Give another.`);
+  assert.match(unremoved, /^EACCES: permission denied/u);
+  assert.ok(unremoved.endsWith(`'${join(made, left)}'`), unremoved);
+  assert.deepEqual(more, []);
 });
 
 /**
