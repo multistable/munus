@@ -23,7 +23,8 @@ impl Session {
         joined(&mut self.owed, tasks);
     }
 
-    /// Keeps that a pull of `tasks` was answered: the duty is met for each.
+    /// Keeps that a pull of `tasks` was answered, or refused `not_held` for the one it named: the
+    /// duty is met for each.
     pub fn answered_pull(&mut self, tasks: &[String]) {
         self.owed.retain(|task| !tasks.contains(task));
     }
@@ -40,11 +41,12 @@ impl Session {
     }
 
     /// Keeps that the session ended `task` or gave it back, by its own answer, refusal or release: it
-    /// holds it no more, and the open turn's attend reports nothing of it. Taken again, it is
-    /// printed again before the turn is attended.
+    /// holds it no more, owes no pull of it, and the open turn's attend reports nothing of it. Taken
+    /// again, it is printed again before the turn is attended.
     pub fn gave_up(&mut self, task: &str) {
         self.named.retain(|one| one != task);
         self.shown.retain(|one| one != task);
+        self.owed.retain(|one| one != task);
     }
 
     /// Returns the tasks the session owes a pull in the open turn before it attends it: each it
@@ -72,13 +74,18 @@ impl Session {
     }
 
     /// Keeps that the pull leaf printed a pull's answer, which lists `listed`, where its line
-    /// named the task `asked` or none: of those, each the session holds, and the one the line
-    /// named, counts as printed. The plane lists each task the turn fetched that its seat holds
-    /// still, so one the session answered, refused or gave back may be listed where another has
-    /// taken it since at that seat: it is not this turn's to end.
+    /// named the task `asked` or none: of those, each the session holds, each that a pull of the
+    /// turn named and that is still owed, and the one the line named, counts as printed. The plane
+    /// lists each task the turn fetched that its seat holds still, so one the session answered,
+    /// refused or gave back may be listed where another has taken it since at that seat: it is not
+    /// this turn's to end.
     pub fn pulled_to_print(&mut self, listed: &[String], asked: Option<&str>) {
         let printed: Vec<String> = (listed.iter())
-            .filter(|task| self.named.contains(task) || asked == Some(task.as_str()))
+            .filter(|task| {
+                self.named.contains(task)
+                    || self.owed.contains(task)
+                    || asked == Some(task.as_str())
+            })
             .cloned()
             .collect();
         self.printed(&printed);
@@ -96,7 +103,8 @@ impl Session {
 
 /// Pulls `tasks` into the turn `turn` through `session`, and keeps what came of it in the file: a
 /// task it named and the answer leaves out, or that is refused `not_held` alone, is no longer
-/// named. It shows nothing: a task counts as shown once a leaf prints it ([`Session::printed`]).
+/// named or owed. It shows nothing: a task counts as shown once a leaf prints it
+/// ([`Session::printed`]).
 pub(super) fn pull(
     world: &World,
     sessions: &Sessions,
@@ -125,16 +133,13 @@ pub(super) fn pull(
         Ok(_) => return Err(Stopped::Fault(Error::Plane)),
         Err(_) => return came,
     };
-    let answered = came.is_ok();
     sessions.change(&session.key, world.random(), |found| {
         let Some(mut kept) = found else {
             return Ok((Change::Keep, ()));
         };
         kept.named
             .retain(|task| !tasks.contains(task) || shown.contains(task));
-        if answered {
-            kept.answered_pull(tasks);
-        }
+        kept.answered_pull(tasks);
         Ok((Change::Write(Box::new(kept)), ()))
     })?;
     came
@@ -219,6 +224,7 @@ mod tests {
                     Came::NotHeld => {
                         if let [task] = tasks.as_slice() {
                             session.named.retain(|named| named != task);
+                            session.answered_pull(&tasks);
                         }
                     }
                     Came::Unanswered | Came::Other => {}

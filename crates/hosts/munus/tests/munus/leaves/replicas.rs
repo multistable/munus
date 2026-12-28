@@ -148,6 +148,37 @@ fn a_task_given_back_and_taken_by_a_replica_stays_its_own_through_a_later_pull_o
     assert_eq!(waited["answer"]["text"], "the real answer", "{waited}");
 }
 
+/// A pull by name that is refused `not_held` leaves nothing owed, so a task given back, pulled so
+/// and then taken by a replica is still the replica's through a later pull of the session.
+///
+/// Scenario: a running munus; `ana` sends `bo` `a long question` and `a short one`; `bo`'s session
+/// pulls, and is shown both; it gives the long one back, and pulls it by name; a replica joins
+/// with the live incarnation, 1, and pulls; `bo`'s session pulls again, answers the short one and
+/// attends its turn.
+///
+/// Expected behavior:
+/// - the pull by name is refused `not_held`;
+/// - the long one still reads `taken` after `bo`'s attend.
+#[test]
+fn a_task_given_back_and_pulled_by_name_stays_the_replica_s_that_took_it() {
+    let fleet = Fleet::started("replicas-pulled-by-name");
+    let long = fleet.sent("a long question");
+    let short = fleet.sent("a short one");
+    fleet.pulled();
+    fleet.ran("bo", &["release", &long]);
+    let refused = leaf(&fleet.place, "bo", &["pull", &long]);
+    let replica = Replica::joins(&fleet, "replicas-pulled-by-name-joined", "1");
+    replica.pulled();
+
+    fleet.ran("bo", &["pull"]);
+    fleet.ran("bo", &["answer", &short, "--text", "done"]);
+    fleet.ran("bo", &["attend"]);
+    let found = fleet.ran("ana", &["read", "task", &long]);
+
+    assert_eq!(refused["error"]["reason"], "not_held", "{refused}");
+    assert_eq!(found["task"]["position"], "taken", "{found}");
+}
+
 /// The pulls of replicas that join never count against the task another works on: at the line of
 /// three showings it is not set aside, and the answer of the one that works on it lands.
 ///

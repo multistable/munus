@@ -331,6 +331,85 @@ fn a_task_given_back_that_a_later_pull_lists_is_reported_by_no_cursor() -> Resul
     Ok(())
 }
 
+/// A task whose pull by name went unanswered, and that a later pull prints, is counted printed,
+/// though the session does not name it: its cursor is reported, so it ends with its turn.
+///
+/// Scenario: a session in its open turn that holds `task-2`, printed; `munus pull task-1`, a task a
+/// door took for the session, whose connection drops; `munus pull`, whose read of the seat finds
+/// nothing new and whose answer lists both tasks; `munus answer task-2`, which lands; then `munus
+/// attend`, whose cursor and attend land.
+///
+/// Expected behavior:
+/// - the pull of `task-1` answers `unavailable`, and the later one's answer is printed;
+/// - the file then counts both tasks printed;
+/// - the server hears the answer, one cursor, `task-1`'s, then the attend.
+#[test]
+fn a_task_whose_pull_went_unanswered_and_a_later_pull_prints_is_reported() -> Result<(), Failed> {
+    let server = Scripted::start(vec![
+        Step::Drop,
+        seat()?,
+        pulled(&format!("{NONCE}-1"), &["task-1", "task-2"])?,
+        Step::Receipt,
+        cursor()?,
+        Step::Receipt,
+    ]);
+    let (place, tree) = at(&server, (&["task-2"], &["task-2"], true))?;
+
+    let lost = answered(&tree, &["pull", "task-1"])?;
+    let pull = answered(&tree, &["pull"])?;
+    let shown = place.kept(KEY)?.ok_or("ana's session")?.shown;
+    answered(&tree, &["answer", "task-2", "--text", "done"])?;
+    let attend = answered(&tree, &["attend"])?;
+
+    assert_eq!(lost["error"]["reason"], "unavailable", "{lost}");
+    assert_eq!(pull["ok"], true, "{pull}");
+    assert_eq!(shown, ["task-2", "task-1"]);
+    assert!(attend["result"]["id"].is_string(), "{attend}");
+    let before: Vec<String> = (0..3).map(|_| server.heard().line).collect();
+    assert!(
+        before.iter().all(|line| !line.contains("/acts")),
+        "{before:?}"
+    );
+    assert_eq!(reported(&server, 3)?, ["answer", "task-1", "attend"]);
+    Ok(())
+}
+
+/// A task whose pull went unanswered and that the session then answered, refused or gave back is
+/// not counted printed when a later pull lists it, as another may have taken it since.
+///
+/// Scenario: for an answer, a refusal and a give-back: a session in its open turn that holds
+/// `task-2`, printed; `munus pull task-1`, whose connection drops; the act on `task-1`, which lands;
+/// then `munus pull`, whose read of the seat finds nothing new and whose answer lists both tasks.
+///
+/// Expected behavior:
+/// - each act lands, and each later pull's answer is printed;
+/// - the file still counts `task-2` alone printed.
+#[test]
+fn a_task_given_up_after_its_pull_went_unanswered_is_not_counted_printed() -> Result<(), Failed> {
+    for words in [
+        &["answer", "task-1", "--text", "done"][..],
+        &["refuse", "task-1", "--reason", "declined"],
+        &["release", "task-1"],
+    ] {
+        let server = Scripted::start(vec![
+            Step::Drop,
+            Step::Receipt,
+            seat()?,
+            pulled(&format!("{NONCE}-1"), &["task-1", "task-2"])?,
+        ]);
+        let (place, tree) = at(&server, (&["task-2"], &["task-2"], true))?;
+
+        answered(&tree, &["pull", "task-1"])?;
+        let act = answered(&tree, words)?;
+        let pull = answered(&tree, &["pull"])?;
+
+        assert_eq!((&act["ok"], &pull["ok"]), (&true.into(), &true.into()));
+        let shown = place.kept(KEY)?.ok_or("ana's session")?.shown;
+        assert_eq!(shown, ["task-2"], "{words:?}");
+    }
+    Ok(())
+}
+
 /// A task given back and taken again is printed again before the turn is attended, and then ends
 /// with it.
 ///
