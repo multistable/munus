@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The README's first screen is `tests/consumer/readme.ts`, and its notice to a group
- * `tests/consumer/group.ts`, which the package's check compiles as consumers of the packed
+ * The README's first screen is `tests/consumer/readme.ts`, its test of a limit
+ * `tests/consumer/limits.ts`, and its notice to a group `tests/consumer/group.ts`, which the package's check compiles as consumers of the packed
  * package, and this file runs as a consumer writes them; its door is `tests/consumer/door.ts`,
  * which the check compiles too, and `came.test.ts` runs.
  */
@@ -24,6 +24,9 @@ const DOOR = "tests/consumer/door.ts";
 
 /** The notice to a group's file, from the member. */
 const GROUP = "tests/consumer/group.ts";
+
+/** The test of a limit's file, from the member. */
+const LIMITS = "tests/consumer/limits.ts";
 
 /** The code block of the README between the marker naming `file` and the next `<!-- end -->`. */
 function shown(readme: string, file: string): string | undefined {
@@ -50,8 +53,8 @@ function killedGroup(leader: number | undefined): void {
 
 /**
  * Runs `file` as a consumer writes it, the package's name resolved to its sources, in a process
- * group of its own, which the program it starts joins, ended whatever it finds: answers the code it
- * ended with, and what it printed.
+ * group of its own, ended whatever it finds: answers the code it ended with, and what it printed.
+ * The program it starts leads a group of its own, which the process ends as it exits.
  */
 async function ran(file: string): Promise<[unknown, string]> {
   const running = spawn(process.execPath, ["--import", "./tests/resolving.ts", file], {
@@ -112,13 +115,44 @@ test("the readme shows its door's file whole", () => {
  * The README's first screen runs as a consumer writes it, against `munus serve`.
  *
  * Scenario: Node runs `tests/consumer/readme.ts`, the package's name resolved to its sources, in a
- * process group of its own, which the program it starts joins, ended whatever the test finds.
+ * process group of its own, ended whatever the test finds.
  *
  * Expected behavior:
  * - the process ends with code 0: its test passed, and it stopped its server.
  */
 test("the readme's first screen runs", async () => {
   const [ended, said] = await ran(SCREEN);
+
+  assert.equal(ended, 0, said);
+});
+
+/**
+ * The README shows its test of a limit's file whole, its licence line aside.
+ *
+ * Scenario: the README's block between the marker naming `tests/consumer/limits.ts` and the next
+ * `<!-- end -->`, and that file.
+ *
+ * Expected behavior:
+ * - the block is the file, but for its first line, its licence's.
+ */
+test("the readme shows its test of a limit's file whole", () => {
+  const readme = readFileSync(join(MEMBER, "README.md"), "utf8");
+  const file = readFileSync(join(MEMBER, LIMITS), "utf8");
+
+  assert.equal(shown(readme, LIMITS), file.slice(file.indexOf("\n") + 1));
+});
+
+/**
+ * The README's test of a limit runs as a consumer writes it, against `munus serve`.
+ *
+ * Scenario: Node runs `tests/consumer/limits.ts`, the package's name resolved to its sources, in a
+ * process group of its own, ended whatever the test finds.
+ *
+ * Expected behavior:
+ * - the process ends with code 0: its test passed, and it stopped its server.
+ */
+test("the readme's test of a limit runs", async () => {
+  const [ended, said] = await ran(LIMITS);
 
   assert.equal(ended, 0, said);
 });
@@ -143,7 +177,7 @@ test("the readme shows its notice to a group's file whole", () => {
  * The README's notice to a group runs as a consumer writes it, against `munus serve`.
  *
  * Scenario: Node runs `tests/consumer/group.ts`, the package's name resolved to its sources, in a
- * process group of its own, which the program it starts joins, ended whatever the test finds.
+ * process group of its own, ended whatever the test finds.
  *
  * Expected behavior:
  * - the process ends with code 0: its test passed, and it stopped its server.
