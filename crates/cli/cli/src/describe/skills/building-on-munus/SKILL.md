@@ -114,7 +114,8 @@ clock, and never sleep. The page is the same.
 2. A 503 is no reply. The task keeps waiting, and the log says
    `bell.unanswered`. munus rings again a minute after the bell's
    `counts_until`, not a minute after the 503, so the test moves the clock
-   there: one second less, and no bell comes.
+   there: one second less, and no bell comes. A bell that again gets no
+   reply doubles that minute, up to an hour.
 3. The second bell names the same task, its `attempt` one more. Put your
    runtime in the place of `bo.answer`, and let the second bell alone start
    it: your test then fails where the runtime does not recover.
