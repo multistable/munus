@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["munus-client (Python)", "munus-client (TypeScript)"]
+text = "Each failure of the Python client's own says what to do next in `fix`, as a refusal does and as each failure of the TypeScript client's does: `Unsure`, `Unauthenticated`, `NotTheShape`, `Unreachable`, `UnseenTasks` and each refusal of a door's checks in the TypeScript client's words, `Untrusted` in its own for each `cause`, and the `NotTheShape` of `munus_client.serve`'s held clock in words of its own. `MunusError` has an empty one, which a class made from it keeps. No class, message or other field changes, but `hasattr(error, \"fix\")` is now true of each failure of the client's own, so a program that told a refusal by it uses the class, `Refused`. A refusal's `fix` is still what the answer carried, empty where another service's problem carried none. The TypeScript client's `Unreachable` says other words in `fix`: that the same call is safe to make twice, where it said that the call changes nothing, which is untrue of a signal, as a door opened by a call whose answer was lost stays open."

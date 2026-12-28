@@ -178,13 +178,13 @@ export function listOf<T>(list: readonly T[], answer: unknown): readonly T[] {
 
 /**
  * A read or a signal that came to no whole answer by the client's deadline, or at once from a host
- * that cannot be reached. A read or a signal changes nothing, so it is safe to make again. `cause`
- * is the caller's reason where the caller aborted the call.
+ * that cannot be reached. A read changes nothing, and a signal, which may have landed, is as safe
+ * to make again. `cause` is the caller's reason where the caller aborted the call.
  */
 export class Unreachable extends MunusError {
   readonly kind = "unreachable";
   readonly fix: string =
-    "See that munus is serving at the client's server, then make the call again: it changes nothing.";
+    "See that munus is serving at the client's server, then make the same call again: it is safe to make twice.";
 
   constructor(why: string, options?: ErrorOptions) {
     super(why, why, options);
