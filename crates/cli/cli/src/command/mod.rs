@@ -10,6 +10,7 @@ mod backing;
 mod migrating;
 mod random;
 mod restoring;
+mod state;
 mod system;
 mod world;
 
@@ -20,6 +21,7 @@ pub(crate) use random::{digits, drawn, nonce};
 pub use restoring::{
     Composition, Lost, Planned, PutBack, Raise, Raised, Restore, Restored, Restoring, Standing,
 };
+pub use state::{STATE_DIR, state_directory};
 pub use system::{Noting, SystemPlane, trying_again};
 pub use world::{Call, Plane, Unanswered, World};
 
