@@ -8,7 +8,7 @@
 //! tasks, as a pull would, and makes no cursor and no attend; the agent attends after handling
 //! them. Otherwise it reports a cursor for each task printed to the agent, but for one the session
 //! answered, refused or gave back, in the order printed, up to the first report that comes to no
-//! answer, and makes the `attend`, its retry kept first; then the session's file stops naming only
+//! answer, and while the run's time left is more than what the attend is kept, and makes the `attend`, its retry kept first; then the session's file stops naming only
 //! the tasks the attend ended, which a read of each printed task finds closed. With nothing owed, it
 //! attends at once.
 
@@ -43,6 +43,12 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
     Some(seconds) => seconds,
     None => NonZeroU32::MIN,
 };
+
+/// How long after the run began a report may still begin, in seconds, by the world's clock: the rest
+/// of [`TIMEOUT`], 35 seconds, is kept for that report and the attend, so that no number of tasks
+/// shown keeps the attend from being made. A call runs at most 30 seconds before the client gives it up, whether its server is slow
+/// or gone, which leaves the attend 5.
+const REPORTING: u64 = 10;
 
 /// Returns the leaf `attend`, with how it reads its words and runs.
 ///
@@ -125,6 +131,7 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
 /// the attend, is left unsure; with `unavailable` where [`DUTY`] pulls in a row went unanswered;
 /// and whatever the plane refused, relayed.
 pub(crate) fn attended(world: &World) -> Result<Attended, Stopped> {
+    let began = world.seconds();
     let Through {
         sessions,
         key,
@@ -149,7 +156,7 @@ pub(crate) fn attended(world: &World) -> Result<Attended, Stopped> {
             unseen,
         ))));
     }
-    reported(world, &credential)?;
+    reported(world, &credential, began)?;
     let args = Map::from_iter([("turn".to_owned(), Value::from(turn))]);
     let came = acted(world, PATH, &args, attend);
     match &came {
@@ -283,9 +290,14 @@ fn owed_pulls(world: &World, turn: &str, credential: &Credential) -> Result<Vec<
 /// has not taken on. A cursor whose answer was lost, or that no server took, is the last one made,
 /// so that a server that is gone is waited for once: the attend may then end less than it would
 /// have, never more.
-fn reported(world: &World, credential: &Credential) -> Result<(), Stopped> {
+///
+/// So may it where the server is slow: no cursor is begun later than [`REPORTING`] after `began`.
+fn reported(world: &World, credential: &Credential, began: u64) -> Result<(), Stopped> {
     let Through { session, .. } = through(world)?;
     for task in &session.shown {
+        if world.seconds().saturating_sub(began) >= REPORTING {
+            break;
+        }
         let cursor = Cursor::new(AgentSeat::new(Text::new(&session.seat)?), Text::new(task)?);
         let came = calling(world, &session, credential, |call| {
             world.plane().signal(call, &Signal::Cursor(cursor.clone()))
