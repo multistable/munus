@@ -5,7 +5,15 @@
  */
 
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import type { TestContext } from "node:test";
@@ -273,6 +281,27 @@ test("a program that says its version and leaves another running is taken at its
 
   assert.match(words, /ended with code 1 before it was ready/u);
   assert.equal(await runs(await kept(program, "left")), false);
+});
+
+/** A shell's text that keeps the modes of the files it writes to, its output's and its errors'. */
+const MODES = `"${process.execPath}" -e 'const { fstatSync, writeFileSync } = require("node:fs"); writeFileSync(process.argv[1], [1, 2].map((file) => (fstatSync(file).mode & 0o777).toString(8)).join(" "));' "$0.modes"`;
+
+/**
+ * What a program prints for its version is written where no other user of the machine may read it.
+ *
+ * Scenario: a program that keeps the modes of its standard output and its standard error as it says
+ * its version.
+ *
+ * Expected behavior:
+ * - each is a file that its owner alone may read and write.
+ */
+test("what a program prints is its owner's alone", async (t) => {
+  folderOf(t);
+  const program = script(`${MODES}; echo '${SAYS}'`, "exit 1");
+
+  await said(serve({ program }));
+
+  assert.equal(readFileSync(`${program}.modes`, "utf8"), "600 600");
 });
 
 /**

@@ -16,6 +16,7 @@ import { setTimeout } from "node:timers/promises";
 
 import { serve } from "../src/serve.ts";
 import { SAYS, STAMPED, said } from "./programs.ts";
+import { OWN } from "./stamped.ts";
 
 /** The program the stage names, which the suite runs. */
 const PROGRAM = process.env["MUNUS_BIN"] ?? "";
@@ -207,7 +208,7 @@ test("a process that ends normally ends the program it started", async () => {
  * with one that prints its first argument.
  *
  * Expected behavior:
- * - each rejects with an `Error`, its words asserted whole but for the version it starts;
+ * - each rejects with an `Error`, its words asserted whole;
  * - the fresh folder is empty after them.
  */
 test("a program the helper cannot use is said and leaves nothing", async () => {
@@ -223,17 +224,15 @@ test("a program the helper cannot use is said and leaves nothing", async () => {
   const one = await scripted("ends-with-1", "exit 1");
   const prints = await scripted("prints", 'echo "$1"');
   const missing = join(scripts, "no-such-program");
-  const words = async (program: string): Promise<string> => {
-    const answered = await within(folder, () => said(serve({ program })));
-    return answered.replace(/, [^,]+$/u, "");
-  };
+  const words = (program: string): Promise<string> =>
+    within(folder, () => said(serve({ program })));
 
   const each = [await words(missing), await words(three), await words(one), await words(prints)];
 
   const version = "did not say a version of munus: run with `--version`, it ended with";
-  const only = "`serve` starts only the munus of the client's own version";
+  const only = `\`serve\` starts only the munus of the client's own version, ${OWN}`;
   assert.deepEqual(each, [
-    `Error: \`program\` names \`${missing}\``,
+    `Error: \`program\` names \`${missing}\`, and \`serve\` finds no file there: it is the path of the munus to start`,
     `Error: \`${three}\` (from \`program\`) ended with code 3 before it was ready; it wrote nothing on standard error`,
     `Error: \`${one}\` (from \`program\`) ${version} code 1, having printed nothing; ${only}`,
     `Error: \`${prints}\` (from \`program\`) ${version} code 0, having printed \`--version\`; ${only}`,

@@ -245,9 +245,12 @@ export interface Child {
   readonly error: string;
 }
 
+/** A module's text that has a process asked to end exit, which ends the servers it started. */
+const EXITS = 'process.once("SIGTERM", () => process.exit(9));';
+
 /**
  * Runs `code`, a module's text, in a Node process of its own, in `folder`, with the variables
- * `env` alone, and with `flags`; it is killed after 20 seconds.
+ * `env` alone, and with `flags`; it is asked to end after 20 seconds, and killed five later.
  */
 export async function child(
   code: string,
@@ -255,13 +258,23 @@ export async function child(
   env: Readonly<Record<string, string>>,
   flags: readonly string[] = [],
 ): Promise<Child> {
-  const running = spawn(process.execPath, [...flags, "--input-type=module", "--eval", code], {
-    cwd: folder,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: 20_000,
-    killSignal: "SIGKILL",
-  });
+  const running = spawn(
+    process.execPath,
+    [...flags, "--input-type=module", "--eval", `${EXITS}\n${code}`],
+    {
+      cwd: folder,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  const late = [
+    setTimeout(() => {
+      running.kill("SIGTERM");
+    }, 20_000),
+    setTimeout(() => {
+      running.kill("SIGKILL");
+    }, 25_000),
+  ];
   let [out, error] = ["", ""];
   running.stdout.setEncoding("utf8").on("data", (text: string) => {
     out += text;
@@ -270,6 +283,9 @@ export async function child(
     error += text;
   });
   await once(running, "close");
+  for (const timer of late) {
+    clearTimeout(timer);
+  }
   return { ended: running.signalCode ?? running.exitCode, out, error };
 }
 

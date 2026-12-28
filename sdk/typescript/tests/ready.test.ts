@@ -224,6 +224,28 @@ test("a line that names a token or holds the server's is not repeated", async (t
 });
 
 /**
+ * A program that is not ready leaves none of the files its prints were written to open.
+ *
+ * Scenario: a program that fails, started once, and then five times more.
+ *
+ * Expected behavior:
+ * - this process holds no more files open after the five than before them.
+ */
+test("a program that is not ready leaves no file open", async (t) => {
+  folderOf(t);
+  const program = serving("exit 1");
+  await said(serve({ program }));
+  const before = readdirSync("/dev/fd").length;
+
+  for (let start = 0; start < 5; start += 1) {
+    // oxlint-disable-next-line no-await-in-loop -- one after another, so that no two are open at once
+    await said(serve({ program }));
+  }
+
+  assert.ok(readdirSync("/dev/fd").length <= before);
+});
+
+/**
  * A program that is not ready is said in full where it removed the folder it ran in.
  *
  * Scenario: a program that removes its folder, says another line, writes why and fails with 3.

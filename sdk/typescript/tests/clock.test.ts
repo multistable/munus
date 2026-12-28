@@ -239,15 +239,18 @@ test("a clock whose server gives no answer is unreachable", async (t) => {
  * caller gave no URL: `serve` read it.
  *
  * Scenario: a program that says it is ready and runs on, and at the address it said another
- * program's answer: a page not found; then an object that holds no time.
+ * program's answer: a redirect to a page of its own, which would be handed the call and its token; a
+ * page not found; then an object that holds no time.
  *
  * Expected behavior:
- * - `now` rejects with `NotTheShape`, of the answer's status, 404 and then 200;
+ * - `now` rejects with `NotTheShape`, of the answer's status, 302, 404 and then 200: the redirect is
+ *   not followed;
  * - its `fix` says to see what answers at `served.api`, and nothing of a URL to give.
  */
 test("a clock whose answer is not munus's says to see what answers", async (t) => {
   folderOf(t);
   const pages = [
+    "302 Found\r\nlocation: /elsewhere\r\ncontent-length: 0\r\n\r\n",
     "404 Not Found\r\ncontent-length: 0\r\n\r\n",
     "200 OK\r\ncontent-length: 2\r\n\r\n{}",
   ];
@@ -258,7 +261,11 @@ test("a clock whose answer is not munus's says to see what answers", async (t) =
   });
   const served = await servedTo(t, { program, held: true });
 
-  const errors = [await thrown(served.now()), await thrown(served.now())];
+  const errors = [
+    await thrown(served.now()),
+    await thrown(served.now()),
+    await thrown(served.now()),
+  ];
 
   const fix =
     "See that what answers at `served.api` is the munus that `serve` started: this answer to a call of its clock is none of its shapes.";
@@ -267,6 +274,7 @@ test("a clock whose answer is not munus's says to see what answers", async (t) =
       notTheShape(error) && error instanceof MunusError ? [error.status, error.fix] : error,
     ),
     [
+      [302, fix],
       [404, fix],
       [200, fix],
     ],
