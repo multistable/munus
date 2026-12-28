@@ -146,6 +146,14 @@ async function asked(served: Pick<Served, "moved" | "now">): Promise<string[]> {
   return [await said(served.moved(2_000_000_000)), await said(served.now())];
 }
 
+/** What they say of a server of `program`, before its stop and after. */
+async function askedTwice(program: string): Promise<string[][]> {
+  const served = await serve({ program, held: true });
+  const before = await asked(served);
+  await served.stop();
+  return [before, await asked(served)];
+}
+
 /**
  * A move and a read of the clock of a server that has ended say how it ended; after a stop, that it
  * was stopped.
@@ -160,14 +168,7 @@ async function asked(served: Pick<Served, "moved" | "now">): Promise<string[]> {
 test("a clock of a server that has ended says how it ended", async (t) => {
   folderOf(t);
   const [fails, killed] = [serving(`${READY}; exit 4`), serving(`${READY}; kill -9 $$`)];
-  const both = async (program: string): Promise<string[][]> => {
-    const served = await serve({ program, held: true });
-    const before = await asked(served);
-    await served.stop();
-    return [before, await asked(served)];
-  };
-
-  const words = [...(await both(fails)), ...(await both(killed))];
+  const words = [...(await askedTwice(fails)), ...(await askedTwice(killed))];
 
   const stopped = twice("Error: the server was stopped, and holds no clock");
   assert.deepEqual(words, [
