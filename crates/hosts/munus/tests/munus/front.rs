@@ -4,13 +4,14 @@
 //! A sender of munus works with the agent as with any session: its message reaches the agent, the
 //! agent's answer is the task's, a question goes through the agent's same task, a refusal and a
 //! cancel go each way; a restart answers once; two senders never share a conversation there; an
-//! agent out of reach keeps its task; no credential is written anywhere; and a newer start at its
-//! seat ends it (`replaced`).
+//! agent out of reach keeps its task; no credential is written anywhere; a newer start at its seat
+//! ends it (`replaced`); and a front that has ended says nothing of what its end cut short (`ended`).
 
 mod agent;
 mod answered;
 mod carried;
 mod custody;
+mod ended;
 mod kept;
 mod place;
 mod proxy;
