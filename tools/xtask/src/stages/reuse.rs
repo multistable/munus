@@ -15,7 +15,7 @@
 //! whether it was told to work offline and kept none or there is none. So
 //! where it says that, it is asked again, in the same conditions, for the
 //! package without its extra: of that one it says when it was told to work
-//! offline, and the check then could not reach its far side. The question
+//! offline, and the stage then could not reach its far side. The question
 //! gives uv no switch of its own, under which uv would say so of a version
 //! that does not exist too.
 
@@ -95,7 +95,7 @@ impl Stage for Reuse {
     }
 }
 
-/// The check as one that could not reach its far side, where `output` is uv's
+/// The stage as one that could not reach its far side, where `output` is uv's
 /// that it resolved no version, and uv, asked in the same conditions, in the
 /// folder `copy` too, for `reuse` at `version` without its extra, says that it
 /// lacked the network.

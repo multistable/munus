@@ -8,7 +8,7 @@
 //! that pnpm does not read, which it names in a warning and then installs as if the setting were
 //! not there, is a finding at the setting's line. A code by which pnpm says that it worked offline
 //! and lacks a package, or the registry's word of one, or that it made no connection to ask for
-//! that word, is a check that could not reach its far side ([`unreached`]). Any other refusal is pnpm's failure, which quotes pnpm's code and its
+//! that word, is a stage that could not reach its far side ([`unreached`]). Any other refusal is pnpm's failure, which quotes pnpm's code and its
 //! first cause, and whose fix is the install run in the project, where pnpm prints its whole
 //! message. pnpm and every tool it runs start without the variables of
 //! [`NODE_UNSET`], which would preload a module into each run of Node.

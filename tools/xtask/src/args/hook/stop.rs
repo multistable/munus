@@ -24,7 +24,7 @@
 //!   toolchain ([`SWITCHES`]). Each of the four is told, and none is held:
 //!   a program that reads no switch of these, as a build script may be, is
 //!   not bound by them. A tool that is not on the machine is then a failed
-//!   tool, and a check whose package is not there could not reach its far
+//!   tool, and a stage whose package is not there could not reach its far
 //!   side: `verify` says each in its own line.
 //! - **One build folder.** The program starts with `CARGO_TARGET_DIR` set
 //!   to the checkout's own `target`, whatever the session names: the tool
@@ -39,12 +39,12 @@
 //! cargo's stop at a `Cargo.lock` that does not fit (exit 101, and
 //! [`lockfile::STOPPED`]), which the change made: one round, as `PIN-002`.
 //! A green tree with work to commit or to land is told so, once. So is a
-//! tree of which a check could not reach its far side (exit 3, and such a
-//! check named), with the checks: the rest was judged, and CI, green on exit
+//! tree of which a stage could not reach its far side (exit 3, and such a
+//! stage named), with the stages: the rest was judged, and CI, green on exit
 //! 0 alone, judges those with its network. Any other exit, the limit and a
 //! program that did not start are one line for the person, and the turn
 //! ends. A tree is remembered as judged only when `verify` judged it: it is
-//! clean, has findings, or lacks such checks alone.
+//! clean, has findings, or lacks such stages alone.
 
 pub mod judged;
 pub mod next;
@@ -149,7 +149,7 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
 
 /// Returns the reply to what `verify` answered, and what to remember of
 /// the tree: nothing for a failed tool, since the tree was not judged. An
-/// exit of 3 that names no check, or names a failed tool, is no judgement.
+/// exit of 3 that names no such stage, or names a failed tool, is no judgement.
 fn judge(
     system: &dyn System,
     root: &Path,
@@ -218,7 +218,7 @@ fn judge(
 
 /// Returns the round that carries the findings: what to do, each finding
 /// on a line of its own up to the most one round carries, the tools that
-/// failed beside them, and the checks that could not reach their far side.
+/// failed beside them, and the stages that could not reach their far side.
 fn red(findings: &[&str], failed: &[&str], unreached: &[&str]) -> String {
     let mut lines = vec![format!(
         "`{COMMAND}` found {} finding(s) in what this branch changes. Mend each as its `fix:` says, then run `{COMMAND}` yourself: the next stop of this turn judges nothing.",

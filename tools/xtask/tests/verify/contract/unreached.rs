@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A check that could not reach its far side, a package index or a registry:
+//! A stage that could not reach its far side, a package index or a registry:
 //! what it prints, the exit it earns alone, beside a failed tool and beside a
 //! finding, and what only looks like it, which stays a failed tool.
 //!
@@ -75,7 +75,7 @@ const REUSE: &str = "uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . 
 const ASKED: &str = "uvx --from reuse==6.3.0 reuse --version";
 
 /// The line of the licence stage where uv was told to work offline.
-const REUSE_LINE: &str = "check `reuse` could not reach its far side: `uvx --from reuse==6.3.0 reuse --version` says \"hint: Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.";
+const REUSE_LINE: &str = "stage `reuse` could not reach its far side: `uvx --from reuse==6.3.0 reuse --version` says \"hint: Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.";
 
 /// A program that ends with `code`, having printed on standard error.
 fn stopped(code: i32, printed: &str) -> Answer {
@@ -96,11 +96,11 @@ fn unresolved(asked: &str) -> Fake {
         .answering(ASKED, stopped(1, asked))
 }
 
-/// The lines of `err` that say a check could not reach its far side.
+/// The lines of `err` that say a stage could not reach its far side.
 fn unreached(err: &[String]) -> Vec<&str> {
     err.iter()
         .map(String::as_str)
-        .filter(|line| line.starts_with("check `"))
+        .filter(|line| line.starts_with("stage `"))
         .collect()
 }
 
@@ -119,7 +119,7 @@ fn assert_failed(tool: &str, machine: &Fake) {
     assert_eq!(unreached(&run.err), Vec::<&str>::new());
 }
 
-/// A check that could not reach its far side says so by its name, and the run exits 3.
+/// A stage that could not reach its far side says so by its name, and the run exits 3.
 ///
 /// Scenario: outside git, where every lint runs and finds nothing but one
 /// that cannot reach what it downloads from, a machine for each: `reuse`
@@ -131,13 +131,13 @@ fn assert_failed(tool: &str, machine: &Fake) {
 /// Expected behavior:
 /// - each run exits 3, prints nothing on standard output, and names no
 ///   failed tool;
-/// - its one line for a check, whole, names the stage, the command, what the
+/// - its one line for a stage, whole, names the stage, the command, what the
 ///   program says, and the command to run again: with the network, or for
 ///   cargo's two once `cargo fetch --locked` has run;
 /// - the stage's note counts no finding and no failed tool, and ends by
 ///   saying that it could not reach its far side.
 #[test]
-fn a_check_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exits_three() {
+fn a_stage_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exits_three() {
     let again = "Run `cargo xtask verify --fast` again with the network.";
     let fetched =
         "Run `cargo fetch --locked` with the network, then `cargo xtask verify --fast` again.";
@@ -199,7 +199,7 @@ fn a_check_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exi
         assert_eq!(
             unreached(&run.err),
             [format!(
-                "check `{stage}` could not reach its far side: `{command}` says {says}. Nothing it checks was judged. — fix: {fix}"
+                "stage `{stage}` could not reach its far side: `{command}` says {says}. Nothing it checks was judged. — fix: {fix}"
             )]
         );
         let note = (run.err.iter())
@@ -213,7 +213,7 @@ fn a_check_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exi
     }
 }
 
-/// A failed tool outranks a check not reached, a finding outranks both, and each is printed.
+/// A failed tool outranks a stage not reached, a finding outranks both, and each is printed.
 ///
 /// Scenario: outside git, `reuse` cannot reach the index; on the first
 /// machine `pnpm` is not on `PATH`, and on the second `rustfmt` would write
@@ -225,7 +225,7 @@ fn a_check_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exi
 ///   `pnpm`;
 /// - the first prints no finding, and the second one, at `crates/a.rs`.
 #[test]
-fn a_failed_tool_outranks_a_check_not_reached_and_a_finding_outranks_both() {
+fn a_failed_tool_outranks_a_stage_not_reached_and_a_finding_outranks_both() {
     let failed = || unresolved(UV_OFFLINE).answering("pnpm", Answer::Missing);
     let found = failed().answering("cargo fmt", exits(1, "Diff in /r/crates/a.rs:3:\n"));
 
@@ -263,7 +263,7 @@ fn a_failed_tool_outranks_a_check_not_reached_and_a_finding_outranks_both() {
 /// Expected behavior:
 /// - each run exits 2, and names one failed tool: `reuse` twice, `pnpm`,
 ///   `cargo-shear` and `docusaurus`;
-/// - none says that a check could not reach its far side.
+/// - none says that a stage could not reach its far side.
 #[test]
 fn what_only_looks_like_a_far_side_out_of_reach_is_a_failed_tool() {
     let connected = UV_REFUSED.replace("  cause: client error (Connect)\n", "");
@@ -288,7 +288,7 @@ fn what_only_looks_like_a_far_side_out_of_reach_is_a_failed_tool() {
 ///
 /// Expected behavior:
 /// - each run exits 2, and names one failed tool, `reuse`;
-/// - neither says that a check could not reach its far side.
+/// - neither says that a stage could not reach its far side.
 #[test]
 fn reuse_that_quotes_uv_s_words_from_a_file_of_the_change_is_a_failed_tool() {
     for quoted in [REUSE_QUOTES_OFFLINE, REUSE_QUOTES_REFUSED] {
@@ -305,7 +305,7 @@ fn reuse_that_quotes_uv_s_words_from_a_file_of_the_change_is_a_failed_tool() {
 /// Expected behavior:
 /// - each run exits 2, and names one failed tool, `cargo-shear` or
 ///   `cargo-deny`;
-/// - neither says that a check could not reach its far side.
+/// - neither says that a stage could not reach its far side.
 #[test]
 fn shear_or_deny_that_quotes_cargo_s_words_from_a_manifest_is_a_failed_tool() {
     assert_failed("cargo-shear", &ending("cargo shear", 2, SHEAR_QUOTES));
@@ -324,7 +324,7 @@ fn shear_or_deny_that_quotes_cargo_s_words_from_a_manifest_is_a_failed_tool() {
 ///   whole, since uv told so would say that its network was off whatever the
 ///   reason;
 /// - the run exits 2, and its one failed tool is `reuse`;
-/// - it prints no line of a check that could not reach its far side.
+/// - it prints no line of a stage that could not reach its far side.
 #[test]
 fn a_version_that_does_not_exist_with_the_network_up_is_a_failed_tool() {
     let machine = unresolved(UV_NO_VERSION);

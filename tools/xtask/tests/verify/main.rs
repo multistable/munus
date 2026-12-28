@@ -27,7 +27,7 @@
 //!   for it in `cases/selection/` and `cases/pytest/`, in `selection/`;
 //! - the suite of a member in TypeScript: what Node's runner wrote of a
 //!   scratch member, in the binary `tests/typescript/`, over this fake;
-//! - a check that could not reach what it downloads from: what each program
+//! - a stage that could not reach what it downloads from: what each program
 //!   printed where it could not, in `contract/unreached.rs`;
 //! - any other stage: its tool's failing output, in its own tests.
 

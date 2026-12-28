@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::finding::ToolFailure;
+use crate::finding::{Asker, ToolFailure};
 use crate::system::{Invocation, Output, RunError, System};
 
 use self::issues::issue;
@@ -198,6 +198,7 @@ impl Perch {
         match output.code {
             Some(0 | 3) => Ok(output),
             Some(1) => Err(Stopped::Unanswered(ToolFailure::unreached(
+                Asker::Tool,
                 "perch",
                 &format!(
                     "Perch's far side did not answer, or perch could not run (exit 1): {said}"

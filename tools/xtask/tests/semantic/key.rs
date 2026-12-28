@@ -196,7 +196,7 @@ fn perch_s_exit_one_is_its_far_side_unanswered_and_the_run_exits_three() {
     assert_eq!(
         run.err,
         [
-            "check `perch` could not reach its far side: Perch's far side did not answer, or perch could not run (exit 1): perch: two batches of requests failed. — fix: Read the job's log for perch's own words, and run the workflow again; nothing it did not answer was judged."
+            "tool `perch` could not reach its far side: Perch's far side did not answer, or perch could not run (exit 1): perch: two batches of requests failed. — fix: Read the job's log for perch's own words, and run the workflow again; nothing it did not answer was judged."
         ]
     );
     assert_eq!(machine.perch().len(), 1);

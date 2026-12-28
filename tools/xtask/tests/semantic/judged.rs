@@ -312,7 +312,7 @@ fn a_finding_outranks_a_far_side_that_did_not_answer() {
     assert_eq!(
         run.err,
         [
-            "check `perch` could not reach its far side: Perch's far side did not answer, or perch could not run (exit 1): perch: no answer. — fix: Read the job's log for perch's own words, and run the workflow again; nothing it did not answer was judged."
+            "tool `perch` could not reach its far side: Perch's far side did not answer, or perch could not run (exit 1): perch: no answer. — fix: Read the job's log for perch's own words, and run the workflow again; nothing it did not answer was judged."
         ]
     );
 }
@@ -341,7 +341,7 @@ fn a_failed_tool_outranks_a_far_side_that_did_not_answer() {
     assert_eq!(run.err.len(), 2, "{:?}", run.err);
     assert!(
         run.err[1].starts_with(
-            "check `perch` could not reach its far side: Perch's far side did not answer, or perch could not run (exit 1): perch: no answer."
+            "tool `perch` could not reach its far side: Perch's far side did not answer, or perch could not run (exit 1): perch: no answer."
         ),
         "{:?}",
         run.err

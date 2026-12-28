@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The contract: the exit codes, the one format of a finding, a failed tool,
-//! a check that could not reach its far side (`contract/unreached.rs`),
+//! a stage that could not reach its far side (`contract/unreached.rs`),
 //! `doctor`, and a stage that a later piece registers. The fake machine is
 //! outside a git repository here, so every stage runs.
 

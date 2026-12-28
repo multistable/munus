@@ -187,7 +187,7 @@ fn joined(stage: &dyn Stage, result: thread::Result<(Outcome, Duration)>) -> (Ou
 /// What the note of a stage adds where its far side was out of reach.
 const UNREACHED: &str = "It could not reach its far side.";
 
-/// Settles the outcomes into one, and gives each stage its note. A check
+/// Settles the outcomes into one, and gives each stage its note. A tool
 /// that could not reach its far side is named as its stage is. A finding
 /// or a failed tool that two stages report is printed once, and counted for
 /// the first of them in the list, so that the notes count what is printed.
@@ -214,7 +214,7 @@ fn settle(
             (Decision::Run, Some((mut part, took))) => {
                 let mut reached = true;
                 for failure in &mut part.failures {
-                    if failure.cause == Cause::Unreached {
+                    if failure.cause != Cause::Failed {
                         failure.tool.clone_from(&stage_name);
                         reached = false;
                     }

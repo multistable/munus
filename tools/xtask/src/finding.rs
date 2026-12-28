@@ -4,7 +4,8 @@
 //!
 //! A finding prints as one line, `[LINT-ID] path:line: what — fix: how`. A
 //! finding outranks a tool's failure: a run with both exits `1`. A tool that
-//! failed outranks a check that could not reach its far side ([`Cause`]).
+//! failed outranks a stage or perch that could not reach its far side
+//! ([`Cause`]).
 //!
 //! A finding's id is a [`Code`]: a lint of the tool's own, which only an
 //! entry of [`lints`] gives, or another tool's code as its report gives it.
@@ -16,7 +17,7 @@ use std::cmp::Ordering;
 use std::fmt;
 use std::path::Path;
 
-pub use failure::{Cause, ToolFailure};
+pub use failure::{Asker, Cause, ToolFailure};
 use lints::{House, Lint, Staged};
 
 /// Separates what happened from what to do, in every printed line.
@@ -210,12 +211,11 @@ impl Outcome {
     /// failed tool's, then that of a far side out of reach.
     #[must_use]
     pub fn exit(&self) -> Exit {
-        let caused = |cause| self.failures.iter().any(|failure| failure.cause == cause);
         if !self.findings.is_empty() {
             Exit::Findings
-        } else if caused(Cause::Failed) {
+        } else if (self.failures.iter()).any(|failure| failure.cause == Cause::Failed) {
             Exit::ToolFailed
-        } else if caused(Cause::Unreached) {
+        } else if !self.failures.is_empty() {
             Exit::Unanswered
         } else {
             Exit::Clean
@@ -233,7 +233,7 @@ pub enum Exit {
     /// No finding, and a tool could not run: exit `2`.
     ToolFailed,
     /// No finding and no failed tool, and a far side was out of reach, a
-    /// check's of `verify` or the semantic tier's: exit `3`.
+    /// stage's of `verify` or perch's: exit `3`.
     Unanswered,
 }
 
@@ -277,7 +277,7 @@ pub fn relative(path: &str, root: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Code, Exit, Finding, Outcome, ToolFailure, relative, sentence};
+    use super::{Asker, Code, Exit, Finding, Outcome, ToolFailure, relative, sentence};
     use crate::finding::lints::Staged;
     use std::path::Path;
 
@@ -426,10 +426,11 @@ mod tests {
         assert_eq!((outcome.findings.len(), outcome.failures.len()), (1, 1));
     }
 
-    /// A check that could not reach its far side exits 3 alone, 2 beside a failed tool, and 1 beside a finding.
+    /// A stage or perch that could not reach its far side exits 3 alone, 2 beside a failed tool, and 1 beside a finding.
     ///
-    /// Scenario: an outcome that holds one check, `reuse`, whose far side was
-    /// out of reach, which then takes in a failed tool, then a finding.
+    /// Scenario: an outcome that holds the stage `reuse` and one that holds the
+    /// tool `perch`, the far side of each out of reach; each then takes in a
+    /// failed tool, then a finding.
     ///
     /// Expected behavior:
     /// - alone, its exit is that of a far side that did not answer, whose code
@@ -437,15 +438,18 @@ mod tests {
     /// - with the failed tool, it is that of a failed tool;
     /// - with the finding too, it is that of findings.
     #[test]
-    fn an_unreached_check_exits_three_alone_and_ranks_under_a_failed_tool_and_a_finding() {
-        let mut outcome = Outcome::failed(ToolFailure::unreached("reuse", "m", "f"));
-
-        assert_eq!(outcome.exit(), Exit::Unanswered);
+    fn a_stage_or_perch_out_of_reach_exits_three_alone_and_ranks_under_a_failed_tool_and_a_finding()
+    {
         assert_eq!(Exit::Unanswered.code(), 3);
-        outcome.absorb(Outcome::failed(failure()));
-        assert_eq!(outcome.exit(), Exit::ToolFailed);
-        outcome.absorb(Outcome::found(vec![finding("a.rs")]));
-        assert_eq!(outcome.exit(), Exit::Findings);
+        for (asker, name) in [(Asker::Stage, "reuse"), (Asker::Tool, "perch")] {
+            let mut outcome = Outcome::failed(ToolFailure::unreached(asker, name, "m", "f"));
+
+            assert_eq!(outcome.exit(), Exit::Unanswered, "{name}");
+            outcome.absorb(Outcome::failed(failure()));
+            assert_eq!(outcome.exit(), Exit::ToolFailed, "{name}");
+            outcome.absorb(Outcome::found(vec![finding("a.rs")]));
+            assert_eq!(outcome.exit(), Exit::Findings, "{name}");
+        }
     }
 
     /// Settling an outcome sorts its findings by path and drops a repeated one.

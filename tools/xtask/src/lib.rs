@@ -13,10 +13,10 @@
 //! | `0` | clean |
 //! | `1` | findings on standard output, one a line: `[LINT-ID] path:line: what — fix: how` |
 //! | `2` | a tool itself failed, and nothing was found; one line for each tool on standard error |
-//! | `3` | a check could not reach its far side, a package index, a registry or the semantic tier's, no tool failed and nothing was found; one line for each check on standard error |
+//! | `3` | a stage or perch could not reach its far side, a package index, a registry or the service that perch asks, no tool failed and nothing was found; one line for each on standard error |
 //!
-//! A finding outranks a tool's failure, and a failed tool a check that could
-//! not reach its far side: a run with two of them prints both, and exits by
+//! A finding outranks a tool's failure, and a failed tool a stage or perch that
+//! could not reach its far side: a run with two of them prints both, and exits by
 //! the first. `cargo xtask semantic` is [`args::semantic`], and `cargo xtask land`,
 //! which merges a pull request or gives its refusal as a finding, is
 //! [`args::land`]. `cargo xtask hook`, which answers an agent's session, is

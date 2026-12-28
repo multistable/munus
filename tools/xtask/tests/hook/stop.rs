@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stop: the states in which it runs nothing, what it answers to
 //! findings, to cargo's stop at a lockfile that does not fit, to a failed
-//! tool, to a check that could not reach its far side and to the limit, what
+//! tool, to a stage that could not reach its far side and to the limit, what
 //! it remembers of a tree, and the next step it says of a green one.
 //!
 //! What `verify` prints here is what it printed in real runs of
@@ -27,9 +27,9 @@ const FINDINGS: &str = "[clippy::unwrap_used] crates/wire/src/lib.rs:12: Used `u
 /// standard error after its notes.
 const NO_UVX: &str = "note: `reuse` ran in 0.00 s, with 0 finding(s) and 1 failed tool(s).\ntool `uvx` failed: The program `uvx` was not found on `PATH`. — fix: Install `uv` 0.13.6, which brings `uvx`, and put it on `PATH`.\n";
 
-/// The lines of two checks that could not reach their far side, as `verify`
+/// The lines of two stages that could not reach their far side, as `verify`
 /// prints them on standard error after its notes.
-const UNREACHED: &str = "note: `reuse` ran in 0.40 s, with 0 finding(s) and 0 failed tool(s). It could not reach its far side.\ncheck `deny` could not reach its far side: `cargo deny --offline --format json --config deny.toml check licenses bans sources` says \"attempting to make an HTTP request, but --offline was specified\". Nothing it checks was judged. — fix: Run `cargo fetch --locked` with the network, then `cargo xtask verify --fast` again.\ncheck `reuse` could not reach its far side: `uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . lint --lines` says \"Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.\n";
+const UNREACHED: &str = "note: `reuse` ran in 0.40 s, with 0 finding(s) and 0 failed tool(s). It could not reach its far side.\nstage `deny` could not reach its far side: `cargo deny --offline --format json --config deny.toml check licenses bans sources` says \"attempting to make an HTTP request, but --offline was specified\". Nothing it checks was judged. — fix: Run `cargo fetch --locked` with the network, then `cargo xtask verify --fast` again.\nstage `reuse` could not reach its far side: `uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . lint --lines` says \"Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.\n";
 
 /// A branch whose tree is clean and pushed, and whose lints pass.
 fn pushed() -> Machine {
@@ -483,26 +483,26 @@ fn a_green_tree_is_told_its_next_step_once_from_git_alone() {
     assert_eq!(done.fake.found(LINTS, "GIT_OPTIONAL_LOCKS"), [None]);
 }
 
-/// A tree with a check that could not reach its far side is judged: the stop names the check, and gives the next step of a green tree, once.
+/// A tree with a stage that could not reach its far side is judged: the stop names the stage, and gives the next step of a green tree, once.
 ///
 /// Scenario: four branches on which the lints exit 3, with nothing on
-/// standard output and the lines of two checks, `deny` and `reuse`, that
+/// standard output and the lines of two stages, `deny` and `reuse`, that
 /// could not reach their far side: one whose tree holds work that no commit
 /// holds; one clean, with two commits that its upstream does not hold; one
 /// clean with no upstream; and one clean and pushed. The first then stops
 /// again, on the tree it was told of.
 ///
 /// Expected behavior:
-/// - the first continues the turn with the two checks named, that they were
+/// - the first continues the turn with the two stages named, that they were
 ///   not judged and that CI judges them, then the words on a commit, whole,
 ///   and remembers `commit`;
 /// - the second and the third do so with the words on landing, and the
 ///   second remembers `land`;
 /// - the fourth is one line for the person, whole, which names the two
-///   checks, and remembers `unreached`;
+///   stages, and remembers `unreached`;
 /// - the first's second stop prints nothing and runs no lint.
 #[test]
-fn a_tree_with_a_check_not_reached_is_told_the_check_and_the_next_step_once() {
+fn a_tree_with_a_stage_not_reached_is_told_the_stage_and_the_next_step_once() {
     let unreached = || Answer::Exits(3, String::new(), UNREACHED.to_owned());
     let dirty = Machine::on_branch(TRACKED)
         .given(&stopping(Turn::First))
@@ -561,19 +561,19 @@ fn a_tree_with_a_check_not_reached_is_told_the_check_and_the_next_step_once() {
     assert!(!again.fake.ran(LINTS));
 }
 
-/// A round of findings names the checks that could not reach their far side, apart from the tools that failed.
+/// A round of findings names the stages that could not reach their far side, apart from the tools that failed.
 ///
 /// Scenario: a branch on which the lints exit 1 with two findings, the line
-/// of a tool that failed, and the lines of two checks, `deny` and `reuse`,
+/// of a tool that failed, and the lines of two stages, `deny` and `reuse`,
 /// that could not reach their far side.
 ///
 /// Expected behavior:
 /// - the round's reason is the opening line, the two findings, the line of
 ///   the one tool that failed, and last the sentence that names the two
-///   checks, that they were not judged and that CI judges them;
+///   stages, that they were not judged and that CI judges them;
 /// - the tree is remembered with `red 2`.
 #[test]
-fn a_round_names_the_checks_not_reached_apart_from_the_tools_that_failed() {
+fn a_round_names_the_stages_not_reached_apart_from_the_tools_that_failed() {
     let machine = Machine::on_branch(TRACKED)
         .given(&stopping(Turn::First))
         .answering(
@@ -599,11 +599,11 @@ fn a_round_names_the_checks_not_reached_apart_from_the_tools_that_failed() {
     );
 }
 
-/// An exit of 3 judges a tree only where it names a check, and no failed tool.
+/// An exit of 3 judges a tree only where it names a stage, and no failed tool.
 ///
 /// Scenario: two branches with one changed file on which the lints exit 3:
-/// the first with one line on standard error that names no check; the second
-/// with the lines of two checks and that of a tool that is not on the
+/// the first with one line on standard error that names no stage; the second
+/// with the lines of two stages and that of a tool that is not on the
 /// machine.
 ///
 /// Expected behavior:
@@ -612,7 +612,7 @@ fn a_round_names_the_checks_not_reached_apart_from_the_tools_that_failed() {
 ///   own line;
 /// - neither continues the turn, and nothing is written.
 #[test]
-fn an_exit_of_three_judges_a_tree_only_where_it_names_a_check_and_no_failed_tool() {
+fn an_exit_of_three_judges_a_tree_only_where_it_names_a_stage_and_no_failed_tool() {
     let cases = [
         (
             "error: something else ended with 3\n".to_owned(),
