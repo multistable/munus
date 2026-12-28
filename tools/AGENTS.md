@@ -4,7 +4,7 @@ What each may import: `crates/map.toml`.
 ## Rules
 
 - **`cargo xtask verify` is the one way a change is judged,** on a laptop, in a hook and in CI, so that each place gives the same verdict. Held by `xtask/tests/verify/`.
-- **Exit `0` is clean, `1` findings, `2` a failed tool, which a finding outranks,** so that a caller reads one number. Findings go to standard output, one a line; a failed tool's line and the notes, to standard error. Held by `xtask/tests/verify/`.
+- **Exit `1` is findings, else `2` a failed tool, else `3` a check whose far side is out of reach, else `0`,** so that a caller reads one number. Findings go to standard output, one a line; the rest, to standard error. Held by `xtask/tests/verify/`.
 - **A finding is one line, `[LINT-ID] path:line: what — fix: how`,** so that people, agents and tools read one shape. A tool's own code is its id (`E0425`, cargo's lint as its note names it); `--format json` and `--format github` render the same fields. Held by the tests of `xtask/src/finding.rs` and `xtask/src/report/render.rs`.
 - **`verify` runs what the change affects, and no laptop runs a whole tier,** so that a change is judged in seconds; CI runs the rest (`xtask/src/stages/mod.rs`). A changed file runs the tests of a crate holding or reading it, and of a tool linking one, one hop (`xtask/src/change/affected.rs`). Held by `xtask/tests/verify/selection.rs`.
 - **A stage that did not run says so, with why, in its note,** so that a skipped stage is never taken for a passed one; a stage that ran adds what it chose and why, where it chose. `xtask/src/change/changed.rs` says the base, and what runs outside git.
