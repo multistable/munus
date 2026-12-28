@@ -190,7 +190,7 @@ A server opens its store at the version this program reads, and at no other, and
 
 ## A store across releases
 
-A release reads what the releases before it wrote, and writes in its own spelling what it writes from then on: an upgrade is a stop and a start on the same store, and an agent goes on with the turn it had open. It goes forward only.
+A release reads what the releases before it wrote, and writes in its own spelling what it writes from then on: an upgrade is a stop and a start on the same store, and an agent goes on with the turn it had open. It goes forward only. A turn keeps when each of its pulls was made from spelling 8 on. A pull that an earlier release kept has no such time, and none is made up for it in the store: a task's read gives as `shown_at`, for a custody first shown by such a pull, the later of when its turn opened and when the latest entry it had seen was made.
 
 A store says how new it is. Each start, and each `munus migrate` that applies, reads the store's mark before it writes anything, and raises it to its own spelling where it is lower or absent, before the server makes its space or says `server.ready`; where the mark is its own already, it writes nothing. The mark is the spelling's number in decimal digits, a form that never changes, kept beside the ledger, so a backup and an export carry it with every other value kept there. A release put back on a store whose mark is past its own, or whose schema is at a later version, refuses to start, as `store_ahead`, and writes nothing to the store or its anchor; `munus migrate` refuses it alike. A mark in a form a release cannot read is a later release's, and is refused the same way, as `unknown`.
 
