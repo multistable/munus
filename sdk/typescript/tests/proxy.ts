@@ -55,15 +55,16 @@ function lost(caller: Socket, instead: string): void {
 }
 
 /**
- * A proxy before a server. It passes each call on and loses the answers of the first `lose`
- * calls, closing the connection with no answer, or answering `instead` where it is set; where
- * `passing` is set, it first answers that many calls; where `held` is set, it passes the next that
- * many calls on to nothing, answering each as it would one it loses; and where `stalled` is set, it
- * passes the next that many on to nothing and answers none while it runs; where `gate` is set, it
- * holds each answer the server gave until the gate opens. It keeps every body it
- * was sent, its request line, when each call came, and the bearer token each came with; where `token` is given, it
- * passes each call on with that token in its place, so that the server takes a token it did not
- * issue.
+ * A proxy before a server. It passes each call on and loses the answers of the first `lose` calls,
+ * closing the connection with no answer, or answering `instead` where it is set; where `passing` is
+ * set, it first answers that many calls; where `held` is set, it passes the next that many calls on
+ * to nothing, answering each as it would one it loses; and where `stalled` is set, it passes the
+ * next that many on to nothing and answers none while it runs; where `refuses` holds texts, it
+ * closes the connection of each call whose body holds them all, at once, passed on to nothing;
+ * where `gate` is set, it holds each answer the server gave until the gate opens. It keeps every
+ * body it was sent, its request line, when each call came, and the bearer token each came with;
+ * where `token` is given, it passes each call on with that token in its place, so that the server
+ * takes a token it did not issue.
  */
 export class Proxy {
   /** How many calls, after `passing`, have their answer lost. */
@@ -74,6 +75,11 @@ export class Proxy {
   held = 0;
   /** How many of the next calls are passed on to nothing and answered nothing while it runs. */
   stalled = 0;
+  /**
+   * The texts of a call it refuses: the connection of a call whose body holds them all is closed at
+   * once, and with no text set no call is refused.
+   */
+  refuses: readonly string[] = [];
   /** A whole HTTP answer, given in place of each answer lost or held; none closes the connection. */
   instead = "";
   /** What each answer the server gave waits for before it is passed back or lost, where set. */
@@ -185,6 +191,10 @@ export class Proxy {
     this.lines.push(head.split("\r\n", 1)[0] ?? "");
     for (const resolve of this.#waiting.splice(0)) {
       resolve();
+    }
+    if (this.refuses.length > 0 && this.refuses.every((text) => body.includes(text))) {
+      caller.destroy();
+      return;
     }
     const request = `${this.#bearing(head)}${HEAD}${body}`;
     if (this.held > 0) {

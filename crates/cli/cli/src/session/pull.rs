@@ -149,6 +149,7 @@ fn into_turn(
     credential: &Credential,
     asked: Option<String>,
 ) -> Result<Value, Stopped> {
+    let by_name = asked.clone();
     let (session, tasks) = sessions.change(key.as_str(), world.random(), |found| {
         let mut session =
             found.ok_or_else(|| Stopped::Refused(Box::new(Refusal::no_session(key))))?;
@@ -183,8 +184,9 @@ fn into_turn(
         }
         came => came?,
     };
+    let shown = listed(&signalled);
     sessions.amend(key.as_str(), world.random(), |kept| {
-        kept.printed(&listed(&signalled));
+        kept.pulled_to_print(&shown, by_name.as_deref());
     })?;
     serde_json::to_value(&signalled).map_err(|_| Stopped::Fault(Error::Json))
 }
