@@ -113,12 +113,16 @@ clock, and never sleep. The page is the same.
 1. Your door is rung as the task is sent: the clock need not move.
 2. A 503 is no reply. The task keeps waiting, and the log says
    `bell.unanswered`. munus rings again a minute after the bell's
-   `counts_until`, not a minute after the 503, so the test moves the clock
-   there: one second less, and no bell comes. A bell that again gets no
-   reply doubles that minute, up to an hour.
-3. The second bell names the same task, its `attempt` one more. Put your
-   runtime in the place of `bo.answer`, and let the second bell alone start
-   it: your test then fails where the runtime does not recover.
+   `counts_until`, the server's time in seconds, as a string, and not a
+   minute after the 503, so the test moves the clock there: one second
+   less, and no bell comes. A bell that again gets no reply doubles that
+   minute, up to an hour: the third bell comes two minutes after the second
+   bell's `counts_until`.
+3. The second bell names the same task, its `attempt` one more. The reply
+   `taken` says that the runtime has the task in hand; what it did follows
+   by `answer`. Put your runtime in the place of `bo.answer`, on a thread of
+   its own if it needs one, and let the second bell alone start it: your
+   test then fails where the runtime does not recover.
    `wait_task` waits for the task to end. Its `seconds` do not pass on a
    held clock, so the client's own `timeout` ends the wait: here both
    together, six seconds of real time, and then there is no `answer`.
