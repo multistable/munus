@@ -120,8 +120,10 @@ clock, and never sleep. The page is the same.
    bell's `counts_until`. To assert that no bell came, read the door once
    `moved` has returned:
    `bo.read("agent/bo", {"door": hold})["door"]["attempt"]` is still the
-   last bell's `attempt`, and is another once munus rings again. An empty
-   `door.rung` does not say so, as a bell may be on its way.
+   last bell's `attempt`. An empty `door.rung` does not say so, as a bell
+   may be on its way. Assert a new bell on the bell itself: the door's
+   `attempt` is one more while that bell is unanswered, and `0` once a
+   reply has taken the task.
 3. The second bell names the same task, its `attempt` one more. The reply
    `taken` says that the runtime has the task in hand; what it did follows
    by `answer`. Put your runtime in the place of `bo.answer`, and let the
@@ -129,7 +131,8 @@ clock, and never sleep. The page is the same.
    not recover.
    `wait_task` waits for the task to end. Its `seconds` do not pass on a
    held clock, so the client's own `timeout` ends the wait: here both
-   together, six seconds of real time, and then there is no `answer`.
+   together, six seconds of real time, and then it answers `not_ended`,
+   with no `answer`.
 4. Where the test's door is your runtime's own, with `munus_client.Door`,
    give that `served.now` as its time: the held clock stands still while
    the system's goes on.
