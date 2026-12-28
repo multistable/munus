@@ -28,8 +28,9 @@ pub enum Unstarted {
     /// The system refused to let the start listen at its address and port, and did not say that
     /// the port is in use.
     Unbound,
-    /// The data directory holds a store or an anchor that the start cannot open, or one of the
-    /// two without the other, which the start never makes again beside it.
+    /// The store or the anchor of the data directory could not be opened or made, or its file could
+    /// not be locked; or one of the two is there without the other, which the start never makes again
+    /// beside it. Beside a store on Postgres, the anchor.
     Unopened,
     /// The store or the anchor refused to make the space, or to read whether it is made.
     Unmade,
@@ -63,16 +64,16 @@ impl fmt::Display for Unstarted {
                 "the system refused to let this start listen at the address and the port that it names, and did not say that the port is in use"
             }
             Self::Unopened => {
-                "the data directory holds a store or an anchor that this start cannot open, or one without the other: name another directory with `--data`"
+                "the store or the anchor of the data directory could not be opened or made, or one is there without the other: keep this directory, which may hold what was served, and, where the store is a directory, name another with `--data`"
             }
             Self::Unmade => {
-                "the store or the anchor would not make the space served, or read whether it is made: start again, or name another directory with `--data`"
+                "the store or the anchor would not make the space served, or read whether it is made: start again, or, where the store is a directory, name another with `--data`, keeping this one"
             }
             Self::Full => {
-                "the data directory's volume, or this user's quota on it, has no room for the store or the anchor that the start keeps there: free space there, or name with `--data` a directory on another volume"
+                "the data directory's volume, or this user's quota on it, has no room for the store or the anchor that the start keeps there: free space there, or, where the store is a directory, name with `--data` a directory on another volume"
             }
             Self::Version => {
-                "the data directory holds a store or an anchor at a version that this `munus` does not read: serve it with the version that wrote it, or name another directory with `--data`"
+                "the data directory holds a store or an anchor at a version that this `munus` does not read: serve it with the version that wrote it, or, where the store is a directory, name another with `--data`, keeping this one"
             }
             Self::Ahead => {
                 "the store keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: start again once the clock has caught up or is set right, or, in development with a store in a directory, serve it with `--clock held`"
@@ -100,6 +101,41 @@ pub(super) fn taken(setting: &str) -> Refusal {
 #[cfg(test)]
 mod tests {
     use super::Unstarted;
+    use crate::Unkept;
+
+    /// No note of a start offers `--data` but where the store is a directory, since a start whose
+    /// store is on Postgres is refused it; and the note of a store or an anchor not opened says
+    /// first that the directory, which may hold what was served, is kept.
+    ///
+    /// Scenario: the words of each state of the store and the directory that a start on Postgres
+    /// meets as one on a directory does, `Unstarted`'s and a full volume's of `Unkept`.
+    ///
+    /// Expected behavior:
+    /// - each names `--data` once, after `where the store is a directory`;
+    /// - those of `Unopened` say to keep the directory before they name another, and those of
+    ///   `Unmade` and `Version` beside it.
+    #[test]
+    fn a_note_offers_another_directory_only_where_the_store_is_one() {
+        let notes = [
+            Unstarted::Unopened.to_string(),
+            Unstarted::Unmade.to_string(),
+            Unstarted::Full.to_string(),
+            Unstarted::Version.to_string(),
+            Unkept::Full.to_string(),
+        ];
+
+        for note in &notes {
+            let (before, _) = note.split_once("`--data`").unwrap();
+            assert!(before.contains("where the store is a directory"), "{note}");
+            assert_eq!(note.matches("--data").count(), 1, "{note}");
+        }
+        let [unopened, unmade, _, version, _] = &notes;
+        let kept = "keep this directory, which may hold what was served, and, where the store";
+        assert!(unopened.contains(kept), "{unopened}");
+        for note in [unmade, version] {
+            assert!(note.ends_with("`--data`, keeping this one"), "{note}");
+        }
+    }
 
     /// A start whose platform's certificate roots cannot be read says so, and the move that mends
     /// it, never that its runtime could not be started.

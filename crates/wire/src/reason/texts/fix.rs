@@ -100,7 +100,7 @@ pub(in crate::reason) const fn fix(reason: Reason) -> &'static str {
             "Keep this directory, which may hold what was served: `munus describe data_unusable` lists the causes to mend. Or, where the store is a directory, run the command again with `--data` naming another, or a path where nothing is."
         }
         Reason::StoreUnopened => {
-            "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
+            "Keep this directory, which may hold what was served. Where the store is a directory, start again with `--data` naming another. Where this one's anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
         }
         Reason::VolumeFull => {
             "Free space on the volume that holds the data directory, leaving the directory itself as it is, or start again with `--data` naming a directory on another volume."

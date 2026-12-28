@@ -12,7 +12,7 @@
 
 use std::fmt;
 
-use wire::Refusal;
+use wire::{Refusal, Unusable};
 
 mod ahead;
 mod behind;
@@ -177,7 +177,8 @@ impl fmt::Display for Error {
 impl Error {
     /// Returns the refusal of a start of `serve` that met this: `port_taken` where another program
     /// listens at its port or at A2A's, naming the port's setting; `data_unusable` where its data directory keeps no token or no lock, or its
-    /// store keeps a time ahead of the system's clock that it is started on; `volume_full` where the directory's
+    /// store keeps a time ahead of the system's clock that it is started on, each with its `cause`,
+    /// an [`Unusable`]'s; `volume_full` where the directory's
     /// volume has no room for its token, its store or its anchor; `store_unopened` where the store or the anchor there could not be
     /// opened, or the space made; of a backup that wrote no copy, as [`Uncopied`] says; and of a
     /// restore that put back none, as [`Unrestored`] says. None
@@ -202,7 +203,7 @@ impl Error {
             Self::Unstarted(Unstarted::TakenA2a) => Some(taken("a2a.port")),
             Self::Kept(why) | Self::Locked(why) => Some(why.refusal()),
             Self::Unstarted(Unstarted::Full) => Some(Refusal::volume_full()),
-            Self::Unstarted(Unstarted::Ahead) => Some(Refusal::data_unusable()),
+            Self::Unstarted(Unstarted::Ahead) => Some(Refusal::data_unusable_for(Unusable::Ahead)),
             Self::Unstarted(Unstarted::Unopened | Unstarted::Unmade | Unstarted::Version) => {
                 Some(Refusal::store_unopened())
             }

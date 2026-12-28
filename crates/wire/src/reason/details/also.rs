@@ -63,6 +63,13 @@ pub(super) const ALSO: &[(Reason, &[(&str, &str)])] = &[
         )],
     ),
     (
+        Reason::DataUnusable,
+        &[(
+            "cause",
+            "What the command met: one of the causes that this reason's entry lists, word for word: a text, carried in every such refusal of `munus serve` and of `munus restore`.",
+        )],
+    ),
+    (
         Reason::Undeclared,
         &[
             (

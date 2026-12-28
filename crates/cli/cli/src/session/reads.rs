@@ -145,7 +145,7 @@ fn read() -> Result<Command, Error> {
             "munus read task task-1",
             "munus read message message-2",
             "munus read seat",
-            "munus read head --as owner",
+            "munus read head",
             "munus read hold hold-1",
             "munus read card agent/bo",
             "munus read gated gated-act-1",
