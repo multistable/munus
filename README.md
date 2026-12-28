@@ -49,7 +49,7 @@ MUNUS_KEY=alice munus wait task-1
 
 Now send a second message and kill the server before bob answers. Start it again on the same folder: the task is still open and still bob's. If a third agent tries to answer it, munus refuses.
 
-At any point, alice can list the tasks it sent that are still open, with whom each waits and since when, under `sent`:
+At any point, alice can list the tasks it sent that are still open, with the seat each went to, where it stands and when it was opened, under `sent`:
 
 ```sh
 MUNUS_KEY=alice munus read seat

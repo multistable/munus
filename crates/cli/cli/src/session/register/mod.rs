@@ -175,7 +175,7 @@ fn result() -> Value {
                     },
                     "hold": shared("hold"),
                     "incarnation": {
-                        "description": "The number of the start the session acts under, one more at each new start at the seat: a runtime that comes back, or a replica that joins, gives it as `--incarnation`, since a start without it shuts out every runtime that has this number (§3.3); none where the server says none.",
+                        "description": "The number of the start the session acts under, one more at each new start at the seat: a replica that joins gives it as `--incarnation`, since a start without it takes the place of every runtime that has this number, and is shown the tasks they held (§3.3); none where the server says none.",
                         "type": "string"
                     },
                     "server": shared("server"),

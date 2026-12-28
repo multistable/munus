@@ -26,7 +26,7 @@ const SHARED: [(&str, &str); 5] = [
     ("space", "The space the server serves."),
     (
         "hold",
-        "The id of its hold of the seat: the record that its principal has the seat, which each act of the session is made under, until the hold is released or lapses (§3.2, §3.3).",
+        "The id of its hold of the seat: the record that its principal has the seat, which each act made as that seat is made under, until the hold is released or lapses (§3.2, §3.3).",
     ),
 ];
 
@@ -59,7 +59,7 @@ pub struct Session {
     /// The seat it took, `<role>/<key>`.
     pub seat: String,
     /// The id of its hold of the seat: the record that its principal has the seat, which each act
-    /// of the session is made under, until the hold is released or lapses (§3.2, §3.3); none while
+    /// made as that seat is made under, until the hold is released or lapses (§3.2, §3.3); none while
     /// the answer of its take is lost.
     pub hold: Option<String>,
     /// The number of the start it acts under, one more at each new start at the seat, as its take
