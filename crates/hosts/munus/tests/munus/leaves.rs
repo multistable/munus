@@ -13,9 +13,11 @@
 //! and where a plan does, in `leaves/planned.rs`; and where a kept server's ready line leads, its
 //! start and the owner's rule that a second key's start needs, in `leaves/opened.rs`; what a
 //! later `rule` keeps of a role, in `leaves/ruled.rs`; what a turn's `attend` ends of what the
-//! turn showed, in `leaves/shown.rs`; and that the examples which `read` states are answered, in
+//! turn showed, in `leaves/shown.rs`; what an earlier server's sessions reach at the next one at its
+//! address, in `leaves/apart.rs`; and that the examples which `read` states are answered, in
 //! `leaves/stated.rs`.
 
+mod apart;
 mod kept;
 mod late;
 mod listed;
@@ -415,8 +417,7 @@ fn a_rule_by_another_than_the_owner_is_refused() {
 /// The words of the first owner's command that a refusal's fix names, as the registry writes it,
 /// with `<role>` as `role`, `<principal>` as the refused start's `key`, the option before
 /// `<admitted>` given once for each of `admitted`, the principals the test knows the role admits,
-/// `<data>` as the test's `data`, and the running munus's `port` after them, since the test's
-/// server is not at the default port.
+/// then the options that name the test's server, `--data data` and the running munus's `port`.
 fn fix_s_command(
     refusal: &Value,
     (role, key): (&str, &str),
@@ -432,7 +433,6 @@ fn fix_s_command(
         match word {
             "<role>" => words.push(role.to_owned()),
             "<principal>" => words.push(key.to_owned()),
-            "<data>" => words.push("data".to_owned()),
             "<admitted>" => {
                 let option = words.pop().unwrap_or_default();
                 for principal in admitted {
@@ -442,7 +442,7 @@ fn fix_s_command(
             other => words.push(other.to_owned()),
         }
     }
-    words.extend(["--port".to_owned(), port.to_owned()]);
+    words.extend(["--data", "data", "--port", port].map(str::to_owned));
     words
 }
 
@@ -454,8 +454,8 @@ fn fix_s_command(
 /// `agent` is refused `not_eligible`, and `cy`'s at a second new role, `--role lab`, `undeclared`.
 /// Each refusal's fix names the owner's `munus rule` line, the first it quotes: run with `<role>`
 /// filled (`agent`, then `lab`), `<principal>` as the refused start's key (`bo`, in
-/// `not_eligible`'s), `<admitted>` as those the role admits (`ana`, its declarer), `<data>` as
-/// `data` and the running munus's port; then each start again, and `ana`'s again.
+/// `not_eligible`'s), `<admitted>` as those the role admits (`ana`, its declarer), and the server
+/// named by its `--data` and port; then each start again, and `ana`'s again.
 ///
 /// Expected behavior:
 /// - `bo`'s first start is refused `not_eligible` and `cy`'s second `undeclared`;

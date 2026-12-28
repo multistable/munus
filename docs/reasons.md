@@ -68,7 +68,7 @@ Every refusal that munus gives names its reason, and its code, which sets the ex
 | [`no_credential`](reasons/no_credential.md) | `usage` | The command has no credential for the server it reaches. |
 | [`no_offer`](reasons/no_offer.md) | `refused` | The take names no amendment offered of the task that its author may take. |
 | [`no_power`](reasons/no_power.md) | `refused` | The principal has no power to make the act. |
-| [`no_server`](reasons/no_server.md) | `usage` | No server is named for the command to reach. |
+| [`no_server`](reasons/no_server.md) | `usage` | No server is found for the command to reach. |
 | [`no_session`](reasons/no_session.md) | `not_found` | No session is kept at the command's key, so it knows no server or seat to call. |
 | [`no_such_fact`](reasons/no_such_fact.md) | `refused` | The act names an id that names no fact its author may see. |
 | [`no_such_turn`](reasons/no_such_turn.md) | `refused` | The act names a turn that the principal has not pulled, as the seat the act is made as, since it last took that seat, or that it has already attended. |

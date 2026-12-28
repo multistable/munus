@@ -282,7 +282,9 @@ fn untaken(reason: Reason, role: &Text, declares: Declares) -> String {
     let or = match declares {
         Declares::Charter => String::new(),
         Declares::CharterOrRule => {
-            format!(", or with `munus rule {role} --data <dir> --eligible any --scope key`")
+            format!(
+                ", or with `munus rule {role} --eligible any --scope key` (`--port`, `--data` or `--server`)"
+            )
         }
     };
     format!(

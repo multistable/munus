@@ -3119,7 +3119,7 @@
         {
           "type": "string",
           "const": "no_server",
-          "description": "No server is named for the command to reach."
+          "description": "No server is found for the command to reach."
         },
         {
           "type": "string",

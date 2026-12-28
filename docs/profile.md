@@ -1,6 +1,6 @@
 # The command line's profile
 
-A person or an agent reaches a served munus, one whose identity is an issuer's (`oidc`, as [a platform's token](tokens.md) states it), by its URL, with a credential that the issuer made. The profile is that user's own file: which server, where its credential comes from, and how output is shown. A development server on the same machine needs none: a line names its data directory with `--data`, and its token is read from there.
+A person or an agent reaches a served munus, one whose identity is an issuer's (`oidc`, as [a platform's token](tokens.md) states it), by its URL, with a credential that the issuer made. The profile is that user's own file: which server, where its credential comes from, and how output is shown. A development server on the same machine needs none: a line names its data directory with `--data`, or, where it has none, its port with `--port`, and its token is read from the directory that keeps it.
 
 ## Where it is
 
@@ -50,13 +50,13 @@ A credential is one line of visible ASCII characters, at most 8 KiB. A call carr
 
 | Reason | When |
 |---|---|
-| `no_server` | no `--data`, no `--server`, no `MUNUS_SERVER`, and no `server` in the profile |
+| `no_server` | no `--data` and no `--server`, and no token kept for a development server at the line's `--port`; or, with no `--port`, no `MUNUS_SERVER`, no `server` in the profile, and none kept at port 7117 |
 | `no_credential` | a served munus, and neither `MUNUS_TOKEN` nor a `credential` command |
 | `credential_unusable` | the command's first word names no program, or the command could not be started, exited with another status than 0, did not end within `credential_wait`, or printed nothing, more than one line, a space, a control or a character beyond ASCII inside the credential, or more than 8 KiB; or `MUNUS_TOKEN` held such a text. `source` says where it came from, `MUNUS_TOKEN`, the command's program, or `credential` where the first word names none, and `why` says which, never what it printed |
 | `credential_refused` | the server did not take it: from the command, got again once and refused again; from `MUNUS_TOKEN`, at once |
 
 ## The leaves
 
-`register`, `rule` and `redrive --owner` reach a served munus by `--server`, `MUNUS_SERVER` or the profile; `--data` names a development server instead, and the two are not given together. Every leaf that speaks to a plane after them, `send`, `take`, `answer`, `report`, `refuse`, `release`, `cancel`, `redrive`, `pull`, `attend`, `cursor`, `card`, `read`, `wait` and `again`, calls the server its session registered at, a served one as a development one, with the same output and refusals. A served session states no principal: the plane reads it from the credential, so `munus session` and `register` show none.
+`register`, `rule` and `redrive --owner` reach a served munus by `--server`, `MUNUS_SERVER` or the profile; `--data`, `--port` or both name a development server instead, whatever `MUNUS_SERVER` or the profile names, and neither is given with `--server`. Every leaf that speaks to a plane after them, `send`, `take`, `answer`, `report`, `refuse`, `release`, `cancel`, `redrive`, `pull`, `attend`, `cursor`, `card`, `read`, `wait` and `again`, calls the server its session registered at, a served one as a development one, with the same output and refusals. A served session states no principal: the plane reads it from the credential, so `munus session` and `register` show none.
 
 `serve`, `migrate`, `config check` and `config show` reach no plane, and take no `--server`: a server's settings are its own, on its own machine. `session` and `describe` call no server.

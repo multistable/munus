@@ -46,9 +46,13 @@ You act as the space's owner: as built, the server's operator and the
 space's owner are one principal. Reach the server one of two ways, and use
 the same in every command:
 
-- a development server on this machine: `--data <dir> --port <port>`, the
-  directory and port it was started with. The server keeps its credential
-  in `<dir>`, where each command reads it at each call and never prints it.
+- a development server on this machine: `--data <dir> --port <port>`,
+  the directory and port it was started with, or `--port <port>` alone
+  where it was started with no directory. The server keeps its
+  credential in `<dir>`, or else in your state directory, where each
+  command reads it at each call and never prints it. Where it has no
+  directory, leave `--data <dir>` out of each command below that names
+  `--port`.
 - a served munus: `--server https://<host>`, the credential the profile
   names (an issuer's token for the owner).
 

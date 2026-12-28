@@ -44,6 +44,10 @@
 //! what failed, the token stays too, whole, since another start may have read
 //! it, and the next start gives it.
 
+mod address;
+
+pub use address::Address;
+
 use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
@@ -133,26 +137,7 @@ impl Token {
     ///
     /// As [`Token::kept`] fails.
     pub fn kept_through(files: &dyn Files, directory: &Path) -> Result<Self, Error> {
-        let found = prepared(files, directory)?;
-        look::closed(&found).map_err(Error::Kept)?;
-        let mut draft = Draft::made(files, directory)?;
-        let user = draft.owner()?;
-        look::owned(&found, user).map_err(Error::Kept)?;
-        let file = directory.join(FILE);
-        if let Some(kept) = reused(files, &file, user)? {
-            return Ok(kept);
-        }
-        let token = Self::made()?;
-        match draft.keep(&token, directory, &file) {
-            Ok(()) => Ok(token),
-            // Another start on the same directory kept its token first, whole: it is the one,
-            // if it holds as a kept token must. Where nothing is there after all, the link
-            // failed as any step does.
-            Err(Error::Kept(Unkept::Taken)) => {
-                reused(files, &file, user)?.ok_or(Error::Kept(Unkept::Failed))
-            }
-            Err(failed) => Err(failed),
-        }
+        placed(files, directory, Self::made)
     }
 
     /// Returns the token kept in `directory` for `user`, read with the checks a start makes of a
@@ -160,9 +145,17 @@ impl Token {
     /// another user's, open to group or others, unreadable to this user, or holds no token.
     #[must_use]
     pub fn read_kept(directory: &Path, user: u32) -> Option<Self> {
+        Self::found(directory, user).ok().flatten()
+    }
+
+    /// Returns the token kept in `directory` for `user`, as [`Token::read_kept`] reads it; none
+    /// where nothing is at its file's path.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Kept`] with why, where something is there and [`Token::read_kept`] gives none.
+    pub(crate) fn found(directory: &Path, user: u32) -> Result<Option<Self>, Error> {
         reused(&SystemFiles, &directory.join(FILE), user)
-            .ok()
-            .flatten()
     }
 
     /// Keeps the token at `file` with the mode `0600`, whole from the moment it is there:
@@ -181,6 +174,35 @@ impl Token {
             None => return Err(Error::Kept(Unkept::Failed)),
         };
         Draft::made(&SystemFiles, directory)?.keep(self, directory, file)
+    }
+}
+
+/// Returns the token kept in `directory`, or the one `make` makes, kept there where nothing is at
+/// its path, as [`Token::kept_through`] says.
+fn placed(
+    files: &dyn Files,
+    directory: &Path,
+    make: impl FnOnce() -> Result<Token, Error>,
+) -> Result<Token, Error> {
+    let found = prepared(files, directory)?;
+    look::closed(&found).map_err(Error::Kept)?;
+    let mut draft = Draft::made(files, directory)?;
+    let user = draft.owner()?;
+    look::owned(&found, user).map_err(Error::Kept)?;
+    let file = directory.join(FILE);
+    if let Some(kept) = reused(files, &file, user)? {
+        return Ok(kept);
+    }
+    let token = make()?;
+    match draft.keep(&token, directory, &file) {
+        Ok(()) => Ok(token),
+        // Another start on the same directory kept its token first, whole: it is the one,
+        // if it holds as a kept token must. Where nothing is there after all, the link
+        // failed as any step does.
+        Err(Error::Kept(Unkept::Taken)) => {
+            reused(files, &file, user)?.ok_or(Error::Kept(Unkept::Failed))
+        }
+        Err(failed) => Err(failed),
     }
 }
 
@@ -212,7 +234,14 @@ fn refused(failed: &io::Error) -> Error {
 fn reused(files: &dyn Files, file: &Path, user: u32) -> Result<Option<Token>, Error> {
     let seen = match fs::symlink_metadata(file) {
         Ok(seen) => Look::of(&seen, files.owner(file, &seen)),
-        Err(failed) if failed.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(failed)
+            if matches!(
+                failed.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(None);
+        }
         Err(_) => return Err(Error::Kept(Unkept::Unreadable)),
     };
     let mut opened = look::opened(&seen, user, || {
