@@ -104,19 +104,25 @@ fn unreached(err: &[String]) -> Vec<&str> {
         .collect()
 }
 
-/// Asserts that on `machine` the lints exit 2, name the one failed tool
-/// `tool`, and say of nothing that it could not reach its far side.
-#[track_caller]
-fn assert_failed(tool: &str, machine: &Fake) {
+/// How the lints end on `machine`: the exit, the name of each failed tool,
+/// and each line that says a stage could not reach its far side.
+fn ended(machine: &Fake) -> (Exit, Vec<String>, Vec<String>) {
     let run = run("verify --fast", machine);
+    let named = |line: &str| {
+        let (name, _) = line.strip_prefix("tool `")?.split_once("` failed: ")?;
+        Some(name.to_owned())
+    };
+    (
+        run.exit,
+        tool_lines(&run.err).into_iter().filter_map(named).collect(),
+        unreached(&run.err).into_iter().map(str::to_owned).collect(),
+    )
+}
 
-    assert_eq!(run.exit, Exit::ToolFailed, "{tool}: {:#?}", run.err);
-    let (tools, opens) = (tool_lines(&run.err), format!("tool `{tool}` failed: "));
-    assert!(
-        matches!(tools.as_slice(), [only] if only.starts_with(&opens)),
-        "{tools:?}"
-    );
-    assert_eq!(unreached(&run.err), Vec::<&str>::new());
+/// The end of the lints whose one failed tool is `tool`, with no far side out
+/// of reach.
+fn failed(tool: &str) -> (Exit, Vec<String>, Vec<String>) {
+    (Exit::ToolFailed, vec![tool.to_owned()], Vec::new())
 }
 
 /// A stage that could not reach its far side says so by its name, and the run exits 3.
@@ -276,7 +282,7 @@ fn what_only_looks_like_a_far_side_out_of_reach_is_a_failed_tool() {
     ];
     assert_ne!(connected, UV_REFUSED);
     for (tool, machine) in cases {
-        assert_failed(tool, &machine);
+        assert_eq!(ended(&machine), failed(tool));
     }
 }
 
@@ -292,7 +298,7 @@ fn what_only_looks_like_a_far_side_out_of_reach_is_a_failed_tool() {
 #[test]
 fn reuse_that_quotes_uv_s_words_from_a_file_of_the_change_is_a_failed_tool() {
     for quoted in [REUSE_QUOTES_OFFLINE, REUSE_QUOTES_REFUSED] {
-        assert_failed("reuse", &ending(REUSE, 2, quoted));
+        assert_eq!(ended(&ending(REUSE, 2, quoted)), failed("reuse"));
     }
 }
 
@@ -308,8 +314,11 @@ fn reuse_that_quotes_uv_s_words_from_a_file_of_the_change_is_a_failed_tool() {
 /// - neither says that a stage could not reach its far side.
 #[test]
 fn shear_or_deny_that_quotes_cargo_s_words_from_a_manifest_is_a_failed_tool() {
-    assert_failed("cargo-shear", &ending("cargo shear", 2, SHEAR_QUOTES));
-    assert_failed("cargo-deny", &ending("cargo deny", 1, DENY_QUOTES));
+    let shear = ending("cargo shear", 2, SHEAR_QUOTES);
+    let deny = ending("cargo deny", 1, DENY_QUOTES);
+
+    assert_eq!(ended(&shear), failed("cargo-shear"));
+    assert_eq!(ended(&deny), failed("cargo-deny"));
 }
 
 /// A version that does not exist, asked for with the network up, is a failed tool.
