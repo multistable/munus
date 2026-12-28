@@ -368,6 +368,11 @@
   ],
   "first_rung": {
     "invariants": 12,
+    "in_part": {
+      "nothing-lost": "until a restore, whose brief to each author is not built",
+      "ended-holds-are-powerless": "inside the ledger",
+      "tampering-is-found": "by the hash chain"
+    },
     "broke": [],
     "shown_in_process": [
       "nothing-lost",
