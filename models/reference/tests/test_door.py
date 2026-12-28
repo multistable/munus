@@ -435,7 +435,8 @@ def test_an_unanswered_push_is_charged_to_its_own_task_when_the_door_replies_to_
 
 def test_a_taken_from_a_door_whose_registration_ended_is_refused_for_its_seat_before_anything_is_due():
     """A door's `taken`, from a runtime that no longer attends the seat its door is on, is refused `not_holder` with
-    nothing recorded: the take a reply makes checks its seat before anything is brought up to date, as any take does.
+    its hand's end recorded alone: the take a reply makes checks its seat before anything is brought up to date, as any
+    take does.
 
     Scenario: the runtime registers `agent/run`, whose card states a wait of 120 seconds, and opens its door; ana sends
     it a task due in 50 seconds, which the courier hands at the door; the runtime then releases its registration. At
@@ -443,13 +444,16 @@ def test_a_taken_from_a_door_whose_registration_ended_is_refused_for_its_seat_be
     (§8.1, steps 3 and 4; §8.4, rule 2).
 
     Expected behavior:
-    - the reply is refused `not_holder`, and its refusal records nothing, the task's expiry included.
+    - the reply is refused `not_holder`, and what stays is the plane's `hand` that states `taken`, and not the task's
+      expiry.
     """
     w, b = space(wait=120)
     w, t = T.send(w, "ana", ANA, RUN, "work", deadline=50)
     w = H.release(D.react(w), "runtime", b)
-    r = refused(S.reply, H.tick(w, 60), b, t, "taken")
-    assert (r.code, r.world) == ("not_holder", None)
+    w = H.tick(w, 60)
+    r = refused(S.reply, w, b, t, "taken")
+    stays = [(e["author"], e["act"], e["declared"]) for e in r.world.entries[len(w.entries):]]
+    assert (r.code, stays) == ("not_holder", [("plane", "hand", ["taken"])])
 
 
 # ---- a task that comes back to wait at its seat is handed whether or not a door had handed it (§3.3, rule 5; §8.2, step 10) ----

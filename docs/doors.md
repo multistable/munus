@@ -71,9 +71,11 @@ Anything else is no reply:
 
 A hand with no reply runs out at its wait, and the plane records `unknown`. That is charged to the door, never to the task, and the key is tried again a minute after the run-out, doubling to an hour. A reply after `counts_until` counts for nothing.
 
+A reply in time ends its bell, whatever became of the task: the door reads as reached, and has room for its next bell. It moves the task only where the task still waits for that door. Where the task was cancelled, its deadline has passed or the registration has ended, the reply leaves the task as it is, and one still open waits at its seat for the next door. A `gone` retires its key all the same. The door is not told.
+
 The runtime may also take the task by acting on it, as a report or an answer does, even before the plane has its door's reply. That act takes the task and ends the hand, as `taken` would, and the door is handed its next task at once. A reply that comes after it decides nothing, and the hand is never charged to the door.
 
-A pull takes nothing. The task is the runtime's once munus has recorded its `taken`, some milliseconds after the runtime sent it, so a pull that comes before is refused `not_held` and fetches nothing. The runtime still has the task: it makes the same pull again. One that takes the task before it answers the bell never meets this, since its take lands first. A take after the `taken` was recorded is answered `not_built`, the task being the runtime's already.
+A pull takes nothing. The task is the runtime's once munus has recorded its `taken`, some milliseconds after the runtime sent it, so a pull that comes before is refused `not_held` and fetches nothing. The same refusal, or `not_holder` where its registration has ended, meets a runtime whose task moved on before its reply. It then reads the task as the seat the bell's `address` names: with `munus read task <task>` where that is its session's own seat, and through a client where its registration is of a prefix, in Python `client.read_task("<address>", "<task>")`. Where the task reads `waiting` or `taken`, it makes the same pull again, a few times at most. Where the task has ended, or the read shows nothing, it stops. One that takes the task before it answers the bell never meets this, since its take lands first. A take after the `taken` was recorded is answered `not_built`, the task being the runtime's already.
 
 ## When a door stops answering
 

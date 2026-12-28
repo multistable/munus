@@ -8,19 +8,22 @@
 use munus_kernel::doors::reply::Receive;
 use munus_kernel::rules::caps;
 use munus_kernel::seats::door::{self, Next, Replying};
+use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::{Answers, Asked, Replied, decide, kind};
 use munus_kernel::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
 use munus_kernel::shape::ledger::{Id, Measure, Time};
-use munus_kernel::shape::seats::{Door, Seat};
+use munus_kernel::shape::machine::Reaction;
+use munus_kernel::shape::seats::{Door, Hold, Live, Region, Seat};
 use munus_kernel::shape::task::{Task, Waiting};
 
 use crate::saying::acts::{AGENTS, one, send};
 use crate::saying::world::World;
-use crate::talk::{at, name, seat};
+use crate::talk::{agent, at, name, registration, seat};
 
 mod back;
 mod expired;
 mod late;
+mod moved_on;
 mod ran_out;
 mod reopened;
 mod waiting;
@@ -121,7 +124,14 @@ fn a_reply_past_the_time_by_which_it_counts_decides_nothing() {
     let in_time = decided(&refused, Time(30), &world);
 
     assert_eq!(late, Replied::default());
-    assert_eq!(in_time.entries.len(), 1);
+    assert_eq!(
+        in_time
+            .entries
+            .iter()
+            .map(|made| made.act)
+            .collect::<Vec<_>>(),
+        [Act::Reaction(Reaction::End)]
+    );
     assert_eq!(
         in_time.ended.map(|hand| (hand.reply, hand.ended)),
         Some((Some(Reply::Refused), Time(30)))
@@ -165,7 +175,16 @@ fn replying(waiting: Waiting) -> Answers {
             queue: Vec::new(),
         },
     );
-    world.put::<kind::Hold>(Id("hold-2".to_owned()), None);
+    let live = Live {
+        id: Id("hold-2".to_owned()),
+        ..registration("bo", &waiting.to, 1)
+    };
+    world.put::<kind::Hold>(live.id.clone(), Some(Hold::Live(live)));
+    world.put::<kind::Role>(name("agent"), Some(agent()));
+    world.put::<kind::Under>(
+        Region::Seat(waiting.to.clone()),
+        vec![Task::Waiting(waiting.clone())],
+    );
     world.put::<kind::Door>(Id("hold-2".to_owned()), Some(bell()));
     world.put::<kind::Copies>(waiting.message.clone(), Vec::new());
     world.put::<kind::Measure>(

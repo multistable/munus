@@ -979,6 +979,7 @@ def take_task(w, principal, tid, via="door", as_seat=None):
             seat = as_seat                             # which the surface has checked it attends
             b = _binding(w, principal, as_seat)
         w.entry(seat or t["to"], ("take", tid, principal))   # made as the seat it names, which holds the custody
+        _settled(w, b["id"], tid)
         t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=c["taken_on"], outcome=None,
                                  seat=seat))
         _void_records(w, t, principal)
@@ -987,6 +988,7 @@ def take_task(w, principal, tid, via="door", as_seat=None):
         w.refuse("taken", by=c["principal"])
     _one_copy_each(w, t, principal)
     w.entry(t["to"], ("take", tid, principal))
+    _settled(w, b["id"], tid)
     on = via == "agent" and not isinstance(b["holder"], str)   # §4.4: only a take at a seat that parties hold takes on
     t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=on, outcome=None))
     _void_records(w, t, principal)
@@ -994,6 +996,12 @@ def take_task(w, principal, tid, via="door", as_seat=None):
         t["attended"] = True
     work(w, b["id"])
     return w
+
+
+def _settled(w, bid, tid):
+    """§8.4 rules 2 and 3: an act that takes a task under a door's registration ends the hand out for it there."""
+    from .door import settle
+    settle(w, bid, tid)
 
 
 def _landed(w, t, principal):
@@ -1009,6 +1017,7 @@ def _landed(w, t, principal):
         return None
     _one_copy_each(w, t, principal)
     w.entry(t["to"], ("take", t["id"], principal))
+    _settled(w, b["id"], t["id"])
     on = not isinstance(b["holder"], str)             # §4.4: at a seat that parties hold, its holder's act takes it on
     t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=on, outcome=None))
     if on:
@@ -1177,6 +1186,7 @@ def refuse_task(w, principal, tid, reason="declined", via="act"):
         if not c and via == "act":                    # §4.5: the act lands the take first
             _one_copy_each(w, t, principal)           # §4.7: however its take lands
             w.entry(t["to"], ("take", tid, principal))
+            _settled(w, b["id"], tid)
             t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=False, outcome=None))
         if via == "act":                              # §3.2: an act under the custody is work under its hold
             work(w, (c or t["custody"][-1])["binding"])

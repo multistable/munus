@@ -71,12 +71,14 @@ pub struct Held {
     pub words: &'static str,
 }
 
-/// **replied**: what the decider of a door's reply to a hand decided (§8.4, rules 2 and 3): its
-/// refusal, where the runtime's take it makes is refused, and then nothing moves; or the entries
-/// it records, in the order of their revisions (the plane's `change status` of a door reached
-/// again, then the runtime's `take` or the plane's `end`), what they make or move and serve, and
-/// what it moves of the doors' hands and its key. A reply that is none, or that comes once its
-/// hand has ended, decides nothing.
+/// **replied**: what the decider of a door's reply to a hand decided (§8.4, rules 2 and 3): the
+/// entries it records, in the order of their revisions (the plane's `change status` of a door
+/// reached again, then the runtime's `take`, the plane's `end`, or the plane's `hand` that states
+/// the reply where its task no longer waits for that door), what they make or move and serve, and
+/// what it moves of the door's hands and its key; and its refusal, where the runtime's take it
+/// makes is refused. One refused because its task no longer waits there has its entries beside the
+/// refusal; one refused while its task waits there moves nothing. A reply that is none, or that
+/// comes once its hand has ended, decides nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Replied {
     /// The refusal of the take it makes, where that is refused.
@@ -89,8 +91,7 @@ pub struct Replied {
     pub heads: Vec<Served>,
     /// What they move of each budget, at its new numbers (§1.5).
     pub budgets: Vec<Carried>,
-    /// What they move of the hands at each door, by its registration, at its new value: the door that
-    /// replied, and, where its registration has ended, the one that serves the key now.
+    /// What they move of the hands at the door that replied, by its registration, at its new value.
     pub doors: Vec<(Id, Hands)>,
     /// The hand it ends, the last at its key, where it ends one.
     pub ended: Option<Ended>,

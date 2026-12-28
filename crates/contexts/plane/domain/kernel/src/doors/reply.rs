@@ -5,23 +5,28 @@
 //! A reply counts only for the hand its bell named, and only while that hand is outstanding at the
 //! door: one that is none of the three replies, one that comes once the hand's wait has run out,
 //! and one to a hand that has ended, though another hand of the same task is outstanding there,
-//! decides nothing (rule 2). One that counts ends the hand with it, at its key; where the door was unreached, the
-//! plane's `change status` to `present` comes first. `taken` is the runtime's `take` of the task,
-//! made as the task's seat under the door's registration, which must still be live and cover it,
-//! or the take is refused `not_holder` and nothing moves; `refused` and `gone` are the plane's
-//! `end`, the task refused with the reason `declined` or `gone`, and `gone` retires the key at that
-//! door for the registration's life, which the hand ended there keeps (§8.4, rule 2). A task so
-//! ended frees its place, which wakes what is gated at its seat (`rules::room`). What waits under
-//! the door falls due again by the hand's end, or, where the door's registration has ended, what
-//! waits under the door that serves the key now: the task first at each key, in the order of the
-//! key's head, when the door may hand it, and each behind it never until it is first there (§8.4,
-//! rule 4), so that a reply moves no task that waits behind another.
+//! decides nothing (rule 2). One that counts ends the hand with it, at its key; where the door was
+//! unreached, the plane's `change status` to `present` comes first.
+//!
+//! While the task still waits for that door (`waits`), `taken` is the runtime's `take` of the
+//! task, made as the task's seat under the door's registration; `refused` and `gone` are the
+//! plane's `end`, the task refused with the reason `declined` or `gone`. A task so ended frees its
+//! place, which wakes what is gated at its seat (`rules::room`). Where it no longer waits there, the
+//! reply moves no task: the plane records its `hand` that states the reply, and a `taken` is then
+//! also a take refused, which its step commits all the same (§1.1). Either way `gone` retires the
+//! key at that door for the registration's life, which the hand ended there keeps.
+//!
+//! What waits under the door falls due again by the hand's end: the task first at each key, in the
+//! order of the key's head, when the door may hand it, and each behind it never until it is first
+//! there (§8.4, rule 4), so that a reply moves no task that waits behind another. A door whose
+//! registration has ended hands no more, and its reply moves nothing that waits.
 
 use alloc::vec;
 use alloc::vec::Vec;
 
-use super::queue::{requeue, serving};
-use crate::admit::entry::{derived, repeated};
+use super::queue::requeue;
+use super::waits;
+use crate::admit::entry::{derived, reaction, repeated};
 use crate::admit::task::{Order, ended, ends};
 use crate::saying::{copies, custody, ending, on, task};
 use crate::seats::door::{self, Replying};
@@ -62,6 +67,7 @@ impl Decider for Receive {
         if replying.answer != Some(Reply::Taken) && task::unattended(found) {
             crate::rules::room::reads(task::to(found), now, round);
         }
+        waits::reads(&replying.door, found, round);
         round.read::<kind::Copies>(task::message(found).clone());
         for meter in ending::budgeted(found) {
             round.read::<kind::Budget>((task::id(found).clone(), meter));
@@ -70,7 +76,7 @@ impl Decider for Receive {
 
     fn checks(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Replied, Stop> {
         let replied = decided(replying, now, round)?;
-        if replied.refused.is_some() || replied.entries.is_empty() {
+        if replied.entries.is_empty() {
             return Ok(replied);
         }
         let mut replied = rekeyed(replied, now, round)?;
@@ -106,6 +112,14 @@ fn decided(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Repl
     let mut replied = Replied::default();
     let hands = reached(&replying.door, hands, &hand, now, &mut order, &mut replied);
     replied.doors.push((replying.door.clone(), hands));
+    if let Some(code) = waits::moved_on(&replying.door, &found, at, now, round)? {
+        replied
+            .entries
+            .push(stating(&hand, word(answer), order.next(), now));
+        replied.ended = Some(door::ended(&hand, now, Some(answer)));
+        replied.refused = (answer == Reply::Taken).then(|| refusal(code));
+        return Ok(replied);
+    }
     let ending = match answer {
         Reply::Taken => return took(&replying.door, &hand, found, now, order, replied, round),
         Reply::Refused => Ending::Refused(Reason::Declined),
@@ -132,14 +146,12 @@ fn decided(replying: &Replying, now: Time, round: &mut Round<'_>) -> Result<Repl
 /// Returns `replied` with the key of the hand it ended keyed again at its door
 /// (`queue::requeue`): the next task first there joins the door's queue, and the door's room
 /// makes the door due, so that the courier hands it, or the next the queue holds (§8.2, step 10;
-/// §8.4, rule 4). Where the registration has ended, its door hands no more, and the key is keyed
-/// again at the one door that serves it now, by that door's own hands and attempts (rule 9): the
-/// task ended may have been first there. No other key moves.
+/// §8.4, rule 4). Where the registration has ended, its door hands no more, and nothing is keyed
+/// again: the reply moved no task. No other key moves.
 ///
 /// # Errors
 ///
-/// As `queue::requeue`, and [`Stop::Ask`] where the registration, the holders of the key, or the
-/// hands of the door that serves it are not known.
+/// As `queue::requeue`, and [`Stop::Ask`] where the registration is not known.
 fn rekeyed(mut replied: Replied, now: Time, round: &mut Round<'_>) -> Result<Replied, Stop> {
     let (Some((registration, hands)), Some(ended)) =
         (replied.doors.last().cloned(), replied.ended.clone())
@@ -151,19 +163,9 @@ fn rekeyed(mut replied: Replied, now: Time, round: &mut Round<'_>) -> Result<Rep
         .collect();
     let keys = [ended.key.clone()];
     let ended = [ended];
-    let (registration, hands) = match round.need::<kind::Hold>(registration.clone())? {
-        Some(Hold::Live(_)) => {
-            replied.doors.pop();
-            (registration, hands)
-        }
-        Some(Hold::Ended(_)) => match serving(&keys, round)?.as_slice() {
-            [(next, _)] => (
-                next.clone(),
-                round.need::<kind::Hands>(next.clone())?.clone(),
-            ),
-            [] | [_, _, ..] => return Ok(replied),
-        },
-        None => return Ok(replied),
+    match round.need::<kind::Hold>(registration.clone())? {
+        Some(Hold::Live(_)) => replied.doors.pop(),
+        Some(Hold::Ended(_)) | None => return Ok(replied),
     };
     let requeued = requeue(
         &registration,
@@ -205,16 +207,15 @@ fn reached(
     hands
 }
 
-/// Returns what a `taken` records after `replied`: the runtime's `take` of `found`, made as the
-/// task's seat under the door's registration, at the next place after `order`'s; or its refusal
-/// `not_holder` where the registration is no longer live or does not cover the task's seat, and
-/// `one_copy_each` where its registrant holds another copy of what was said there (§4.7, §8.4,
-/// rule 3); a take of a task that does not wait is no reply, and decides nothing.
+/// Returns what a `taken` for a task that waits at the door records after `replied`: the runtime's
+/// `take` of `found`, made as the task's seat under the door's registration, at the next place
+/// after `order`'s; or its refusal `one_copy_each`, which moves nothing, where its registrant holds
+/// another copy of what was said there (§4.7).
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] where the custody cannot
-/// be taken.
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a task the plane
+/// set aside, as for its take by an act; [`Stop::Fault`] where the custody cannot be taken.
 fn took(
     registration: &Id,
     hand: &Outstanding,
@@ -232,8 +233,8 @@ fn took(
     let Holder::Principal(principal) = &live.holder else {
         return Ok(refused("not_holder"));
     };
-    if task::position(&found) != task::Position::Waiting {
-        return Ok(Replied::default());
+    if task::position(&found) == task::Position::SetAside {
+        return Err(Stop::NotBuilt(NotBuilt("a take of a task set aside")));
     }
     let made = round.need::<kind::Copies>(task::message(&found).clone())?;
     if copies::held_another(made, &found, principal) {
@@ -277,16 +278,50 @@ fn took(
     Ok(replied)
 }
 
-/// What a reply whose take is refused with `code` decides: the refusal, and nothing moves.
+/// What a reply whose take is refused with `code` while its task waits at the door decides: the
+/// refusal, and nothing moves.
 fn refused(code: &str) -> Replied {
     Replied {
-        refused: Some(Refusal {
-            code: Name(code.into()),
-            rule: None,
-            values: Values::None,
-        }),
+        refused: Some(refusal(code)),
         ..Replied::default()
     }
+}
+
+/// The refusal of a take with `code`.
+fn refusal(code: &str) -> Refusal {
+    Refusal {
+        code: Name(code.into()),
+        rule: None,
+        values: Values::None,
+    }
+}
+
+/// The word a reply is stated by (§8.4, rule 2).
+const fn word(answer: Reply) -> &'static str {
+    match answer {
+        Reply::Taken => "taken",
+        Reply::Refused => "refused",
+        Reply::Gone => "gone",
+    }
+}
+
+/// The plane's `hand` that states `word` of `hand`, which it ends, at the place `at`: on its task,
+/// under an id derived from the hand's own (§1.1; §8.4, rule 2).
+#[must_use]
+pub fn stating(hand: &Outstanding, word: &str, at: Bookmark, now: Time) -> Entry {
+    let declared = Declared {
+        said: vec![Said::Name(Name(word.into()))],
+        ..Declared::default()
+    };
+    let mut entry = reaction(Reaction::Hand, declared, at, now, &[&hand.task]);
+    entry.id = derived(
+        Reaction::Hand,
+        &[hand.task.0.as_str(), word, hand.id.0.as_str()],
+        at.generation,
+        1,
+    );
+    entry.digest = Digest(entry.id.0.clone());
+    entry
 }
 
 /// The plane's `change status` of `registration`'s door to `word`, its `changes`-th, at the place
