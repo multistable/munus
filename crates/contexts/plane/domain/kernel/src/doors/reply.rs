@@ -214,8 +214,8 @@ fn reached(
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::Fault`] where the custody cannot
-/// be taken.
+/// [`Stop::Ask`] where an answer it rests on is not known; [`Stop::NotBuilt`] for a task the plane
+/// set aside, as for its take by an act; [`Stop::Fault`] where the custody cannot be taken.
 fn took(
     registration: &Id,
     hand: &Outstanding,
@@ -233,6 +233,9 @@ fn took(
     let Holder::Principal(principal) = &live.holder else {
         return Ok(refused("not_holder"));
     };
+    if task::position(&found) == task::Position::SetAside {
+        return Err(Stop::NotBuilt(NotBuilt("a take of a task set aside")));
+    }
     let made = round.need::<kind::Copies>(task::message(&found).clone())?;
     if copies::held_another(made, &found, principal) {
         return Ok(refused("one_copy_each"));
