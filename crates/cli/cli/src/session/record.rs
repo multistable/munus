@@ -111,10 +111,11 @@ pub enum AsSeat {
 /// the call states its principal.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Reach {
-    /// A development server on this machine, started with `--data`: its data directory, whose
-    /// `token` a leaf reads at each call, and the principal the session states, its key.
+    /// A development server on this machine: the directory that keeps its token, whose `token` a
+    /// leaf reads at each call, and the principal the session states, its key.
     Local {
-        /// The server's data directory.
+        /// The server's data directory, or, where it has none, the one of the user's state directory
+        /// that keeps its token for its address.
         data: PathBuf,
         /// The principal it calls as.
         principal: String,

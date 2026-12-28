@@ -12,7 +12,7 @@ The role's eligibility leaves the principal out. A role that a principal's own s
 
 ## What to do
 
-Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.
+Give the act up, and tell the person who runs munus; the owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --eligible <admitted> --eligible <principal> --scope key` (`--port`, `--data` or `--server`), or `any` with `--scope key`.
 
 ## Details
 

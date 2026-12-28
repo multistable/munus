@@ -11,7 +11,7 @@
 pub(super) const NOT_ELIGIBLE: &str = "The role's eligibility leaves the principal out. A role that a principal's own start declared admits that principal alone, so another's start at it is refused until that principal or the space's owner admits it; where the owner has declared no role, a principal that has declared none starts at a role of its own. A role declared for named principals admits those alone. Or the role's seats are not keyed, as a role declared without `--scope key`, while a start takes the keyed seat `<role>/<key>` (§3.1).";
 
 /// What to do about `not_eligible`.
-pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.";
+pub(super) const NOT_ELIGIBLE_FIX: &str = "Give the act up, and tell the person who runs munus; the owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --eligible <admitted> --eligible <principal> --scope key` (`--port`, `--data` or `--server`), or `any` with `--scope key`.";
 
 /// The message of `undeclared`.
 pub(super) const UNDECLARED_MESSAGE: &str =
@@ -76,11 +76,12 @@ mod tests {
     /// - one that quotes `munus rule` names the owner, and quotes it after the person is told;
     /// - `undeclared`'s quotes the whole line that admits a fleet's starts, `munus rule <role>
     ///   --data <data> --eligible any --scope key`: a role whose seats are not keyed still refuses
-    ///   a start, and a line with no `--data` is refused `missing_option`;
+    ///   a start;
     /// - `not_eligible`'s quotes the whole line that names everyone the role admits and the
-    ///   principal, `munus rule <role> --data <data> --eligible <admitted> --eligible <principal>
-    ///   --scope key`, the role's declarer named among them, and states `any` only after it, with
-    ///   `--scope key`, without which a start is still refused, never quoting `--eligible any`;
+    ///   principal, `munus rule <role> --eligible <admitted> --eligible <principal> --scope key`, the
+    ///   role's declarer named among them, then the options that name the server,
+    ///   since a server with no data directory takes no `--data`; and names `any` only after it,
+    ///   with `--scope key`, without which a start is still refused, never quoting `--eligible any`;
     /// - `not_eligible`'s and `undeclared`'s, which quote a line, name `charter.roles` before it, where
     ///   a server's settings declare roles and a `rule` of one is refused `chartered`;
     /// - `undeclared`'s says never to act under a name that `nearest` lists.
@@ -111,9 +112,9 @@ mod tests {
         );
         let fix = Reason::NotEligible.fix();
         let named = fix.find(
-            "`munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`",
+            "`munus rule <role> --eligible <admitted> --eligible <principal> --scope key` (`--port`, `--data` or `--server`)",
         );
-        let opened = fix.find("states `any` with `--scope key`");
+        let opened = fix.find(", or `any` with `--scope key`");
         assert!(
             matches!((named, opened), (Some(named), Some(opened)) if named < opened),
             "{fix}"

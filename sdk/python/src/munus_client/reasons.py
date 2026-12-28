@@ -389,7 +389,7 @@ REASONS: dict[str, Reason] = {
         "not_eligible",
         "refused",
         "The role does not admit the principal that would take its seat.",
-        "Give the act up, and tell the person who runs munus; the space's owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --data <data> --eligible <admitted> --eligible <principal> --scope key`, or states `any` with `--scope key`.",
+        "Give the act up, and tell the person who runs munus; the owner names everyone, the role's declarer included, in `charter.roles` or `munus rule <role> --eligible <admitted> --eligible <principal> --scope key` (`--port`, `--data` or `--server`), or `any` with `--scope key`.",
         (),
         answers="owner",
     ),
@@ -827,8 +827,8 @@ REASONS: dict[str, Reason] = {
     "no_server": Reason(
         "no_server",
         "usage",
-        "No server is named for the command to reach.",
-        "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or a development server on this machine by its port, `--port`, and its data directory, `--data`, where it has one.",
+        "No server is found for the command to reach.",
+        "Name the server's URL by `--server`, or, with no `--port`, `MUNUS_SERVER` or the profile's `server`; or one on this machine by `--port`, with `--data <data>` where it has one; else start one at a free port: `munus serve --port <port>`.",
         (),
         answers="caller",
     ),
@@ -1662,7 +1662,7 @@ class NegativeCost(Refused):
 
 
 class NoServer(Refused):
-    """`no_server`: No server is named for the command to reach."""
+    """`no_server`: No server is found for the command to reach."""
 
     reason = "no_server"
     answers = "caller"

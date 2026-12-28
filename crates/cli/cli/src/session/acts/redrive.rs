@@ -2,9 +2,9 @@
 //! The leaf `redrive`: sends again a task that was set aside, shown to its holder three times with
 //! no turn finished or given back twelve times, and starts both its counts again. It is an `assign`
 //! of the task, the pair `task` alone. Made from the session at its key, as its seat under its
-//! hold, as `cancel` is; or, with `--owner`, as the space's owner with no session, at the server
-//! whose `--data` it names or at a served munus, as `rule` is, its options declared once for both
-//! ([`super::super::owner::owning`]). The role's declarer and the space's owner may redrive;
+//! hold, as `cancel` is; or, with `--owner`, as the space's owner with no session, at the development
+//! server or the served munus that its options name, as `rule` is, its options declared once for
+//! both ([`super::super::owner::owning`]). The role's declarer and the space's owner may redrive;
 //! the plane refuses anyone else `no_power`, a task none of them may see `no_such_fact`, and a task
 //! that was not set aside `not_set_aside`.
 //!

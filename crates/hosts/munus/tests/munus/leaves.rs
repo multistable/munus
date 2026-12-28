@@ -415,8 +415,8 @@ fn a_rule_by_another_than_the_owner_is_refused() {
 /// The words of the first owner's command that a refusal's fix names, as the registry writes it,
 /// with `<role>` as `role`, `<principal>` as the refused start's `key`, the option before
 /// `<admitted>` given once for each of `admitted`, the principals the test knows the role admits,
-/// `<data>` as the test's `data`, and the running munus's `port` after them, since the test's
-/// server is not at the default port.
+/// `<data>` as the test's `data`, or `--data data` after them where it names no server, and the
+/// running munus's `port`, since the test's server is not at the default port.
 fn fix_s_command(
     refusal: &Value,
     (role, key): (&str, &str),
@@ -442,6 +442,9 @@ fn fix_s_command(
             other => words.push(other.to_owned()),
         }
     }
+    if !line.contains("--data") {
+        words.extend(["--data".to_owned(), "data".to_owned()]);
+    }
     words.extend(["--port".to_owned(), port.to_owned()]);
     words
 }
@@ -454,8 +457,8 @@ fn fix_s_command(
 /// `agent` is refused `not_eligible`, and `cy`'s at a second new role, `--role lab`, `undeclared`.
 /// Each refusal's fix names the owner's `munus rule` line, the first it quotes: run with `<role>`
 /// filled (`agent`, then `lab`), `<principal>` as the refused start's key (`bo`, in
-/// `not_eligible`'s), `<admitted>` as those the role admits (`ana`, its declarer), `<data>` as
-/// `data` and the running munus's port; then each start again, and `ana`'s again.
+/// `not_eligible`'s), `<admitted>` as those the role admits (`ana`, its declarer), and the server
+/// named by its `--data` and port; then each start again, and `ana`'s again.
 ///
 /// Expected behavior:
 /// - `bo`'s first start is refused `not_eligible` and `cy`'s second `undeclared`;
