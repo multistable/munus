@@ -4,7 +4,9 @@ subclass for each reason of the registry (`reasons.REFUSALS`); an act left unsur
 its retry; a call the server did not let in; an answer that is not the call's shape; a read or a
 signal that came to no answer by the client's deadline; a server the client does not trust with
 its token; at a door, a bell or a wake's call its checks refuse, each named for what it refuses;
-and a turn whose end found tasks its caller was never shown."""
+and a turn whose end found tasks its caller was never shown. Every failure of the client's own says
+what to do next, `fix`, in the words the TypeScript client says it in, but for `Untrusted`, whose
+remedy is Python's; a refusal's `fix` is the server's."""
 
 from __future__ import annotations
 
@@ -21,6 +23,10 @@ if TYPE_CHECKING:
 
 class MunusError(Exception):
     """A call to munus that came to no answer of the shape it asked for."""
+
+    #: What to do next, in words that hold no token and no server's address; empty for a class that
+    #: gives none, as a caller's own may.
+    fix: str = ""
 
 
 class Refused(MunusError):
@@ -71,6 +77,8 @@ class Unsure(MunusError):
     """An act whose call ended with no answer that says whether it was recorded: it may have
     landed. Its `retry` sends it again, byte for byte, under its id, through `Client.again`."""
 
+    fix = "Send the act again with `client.again(error.retry)`, as often as it takes: it lands once."
+
     def __init__(self, retry: Retry, why: str) -> None:
         self.retry = retry
         self.why = why
@@ -80,9 +88,13 @@ class Unsure(MunusError):
 class Unauthenticated(MunusError):
     """The server did not let the call in: its token was refused, with nothing more said."""
 
+    fix = "Give the client a token this server issues: it did not take the one the client read twice."
+
 
 class NotTheShape(MunusError):
     """The server's answer was not the call's shape: its status, and its body as it came."""
+
+    fix = "Give the client the URL of munus's API, the `api` its `serve` prints: this answer is none of its shapes."
 
     def __init__(self, status: int, body: bytes) -> None:
         self.status = status
@@ -112,7 +124,10 @@ def list_of(holder: Any, name: str, answer: dict[str, Any]) -> list[Any]:
 
 class Unreachable(MunusError):
     """A read or a signal that came to no whole answer by the client's deadline, or at once from a
-    host whose name has no address or to which no route leads: why."""
+    host whose name has no address or to which no route leads: why. A signal may have landed, and is
+    as safe to make again as a read."""
+
+    fix = "See that munus is serving at the client's server, then make the same call again: it is safe to make twice."
 
 
 class Untrusted(MunusError):
@@ -136,14 +151,39 @@ class Untrusted(MunusError):
         "handshake": "The server answered no TLS handshake this client takes.",
     }
 
+    #: What to do next on each cause.
+    FIXES = {
+        "in_clear": (
+            "Write the server `https://`; where it serves no TLS, reach it at an address on this machine, "
+            "as a port-forward gives, or on a private network."
+        ),
+        "certificate": (
+            "Where this Python does not know the authority that issued the server's certificate, name the "
+            "authority's bundle in `SSL_CERT_FILE` before the client is made, or give the client a context that "
+            "trusts it (`context=`); where the certificate is for another host or out of its dates, check the server's host, "
+            "or tell whoever runs the server. Never write the server `http://`: the token would cross the network "
+            "in clear."
+        ),
+        "handshake": (
+            "Check the server's port: it answers no TLS that this client takes. A server on this machine or a "
+            "private network that serves no TLS is written `http://`; for any other, tell whoever runs it."
+        ),
+    }
+
     def __init__(self, cause: Literal["in_clear", "certificate", "handshake"]) -> None:
         self.cause = cause
+        self.fix = self.FIXES[cause]
         super().__init__(self.WORDS[cause])
 
 
 class DoorRefused(MunusError):
     """What a door's checks refuse, a bell (`BellRefused`) or a wake's call (`CallRefused`): the
     door answers it with `status`, which the plane reads as no answer, and does nothing it asks."""
+
+    fix = (
+        "Answer with `status` and do nothing it asks: munus reads it as no answer, and rings or calls again "
+        "on its schedule."
+    )
 
     #: The status a door answers it with.
     status: int = 400
@@ -217,6 +257,8 @@ class UnseenTasks(MunusError):
     """A turn's end found tasks it holds that its caller was never shown: no cursor and no
     `attend` were made, and the turn is open. `tasks` are those tasks, now shown, each with its
     message; handle them, then end the `turn` again."""
+
+    fix = "Handle each of `tasks`, now shown, then end the `turn` again: it attends nothing unseen."
 
     def __init__(self, turn: Turn, tasks: list[Shown]) -> None:
         self.turn = turn

@@ -31,7 +31,7 @@ import stamped
 from taker import Taker
 
 from munus_client import MunusError
-from munus_client.errors import Unreachable
+from munus_client.errors import NotTheShape, Unreachable
 from munus_client.reasons import Burst, Chartered, LimitChartered, SettingsRefused
 from munus_client.serve import Served, _Output, serve
 
@@ -879,6 +879,36 @@ def test_a_clock_whose_server_gives_no_answer_is_unreachable(
     assert [call.recv(65536).split(b"\r\n")[0] for call in held] == [b"POST /v1/clock HTTP/1.1"], told(unanswered.value)
     for call in held:
         call.close()
+
+
+def test_a_clock_whose_answer_is_not_munus_s_says_to_see_what_answers(script: Callable[..., str]) -> None:
+    """A call of the clock that something other than munus answers fails in words of its own, since
+    its caller gave no URL: `serve` read it.
+
+    Scenario: a program that says it is ready and runs on, and at the address it said another
+    program's answer, a page not found, to a read of the clock.
+
+    Expected behavior:
+    - `now` raises `NotTheShape`, of the answer's status, 404;
+    - its `fix` says to see what answers at `served.api`, and nothing of a URL to give.
+    """
+    program = script(f"echo '{SAYS}'", f"{READY}; {RUNS_ON}")
+
+    def answering(call: socket.socket) -> None:
+        call.recv(65536)
+        call.sendall(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n")
+        call.close()
+
+    with serve(program, held=True) as served, Taker(answering) as other:
+        served.api = f"http://127.0.0.1:{other.port}"
+        with pytest.raises(NotTheShape) as answered:
+            served.now()
+
+    assert answered.value.status == 404
+    assert answered.value.fix == (
+        "See that what answers at `served.api` is the munus that `serve` started: "
+        "this answer to a call of its clock is none of its shapes."
+    )
 
 
 def test_a_clock_that_is_not_held_is_neither_moved_nor_read(munus: Path) -> None:

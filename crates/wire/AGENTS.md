@@ -63,5 +63,5 @@ cargo package -p munus-wire --list  # what it publishes
 
 - [`src/reason.rs`](src/reason.rs), the registry of reasons; [`src/text.rs`](src/text.rs), the spelling of each text; [`src/ledger/`](src/ledger/mod.rs), the kernel's words
 - [`schemas/`](schemas/output.v1.json), the committed schemas; [`registry.v1.json`](registry.v1.json), the registry as data
-- [`fixtures/`](fixtures/output/valid.ndjson), the examples that every language reads
+- [`fixtures/`](fixtures/output/valid.ndjson), the examples that every language reads; [`fixtures/failures.json`](fixtures/failures.json), what the Python and TypeScript clients say to do next on each failure of their own, a row for each, which a test of each client reads and this crate does not
 - [`tests/wire/compat.rs`](tests/wire/compat.rs), the rules of the compatibility tests

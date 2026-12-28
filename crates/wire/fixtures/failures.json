@@ -1,0 +1,40 @@
+{
+  "about": "What a Python and a TypeScript client say to do next, `fix`, on each failure of the client's own, named as the TypeScript client's `kind` names it: one text for both, or `fix_in`, one for each, where one would be untrue of the other, Python's by the `cause` of its `Untrusted`. A refusal is not here: its `fix` is the server's.",
+  "failures": [
+    {
+      "failure": "unsure",
+      "fix": "Send the act again with `client.again(error.retry)`, as often as it takes: it lands once."
+    },
+    {
+      "failure": "unauthenticated",
+      "fix": "Give the client a token this server issues: it did not take the one the client read twice."
+    },
+    {
+      "failure": "not_the_shape",
+      "fix": "Give the client the URL of munus's API, the `api` its `serve` prints: this answer is none of its shapes."
+    },
+    {
+      "failure": "unreachable",
+      "fix": "See that munus is serving at the client's server, then make the same call again: it is safe to make twice."
+    },
+    {
+      "failure": "untrusted",
+      "fix_in": {
+        "python": {
+          "in_clear": "Write the server `https://`; where it serves no TLS, reach it at an address on this machine, as a port-forward gives, or on a private network.",
+          "certificate": "Where this Python does not know the authority that issued the server's certificate, name the authority's bundle in `SSL_CERT_FILE` before the client is made, or give the client a context that trusts it (`context=`); where the certificate is for another host or out of its dates, check the server's host, or tell whoever runs the server. Never write the server `http://`: the token would cross the network in clear.",
+          "handshake": "Check the server's port: it answers no TLS that this client takes. A server on this machine or a private network that serves no TLS is written `http://`; for any other, tell whoever runs it."
+        },
+        "typescript": "If your organisation issues the server's certificate, name its authority in `NODE_EXTRA_CA_CERTS` for the process; else tell whoever runs the server. Never write the server `http://`: the token would cross the network in clear."
+      }
+    },
+    {
+      "failure": "unseen_tasks",
+      "fix": "Handle each of `tasks`, now shown, then end the `turn` again: it attends nothing unseen."
+    },
+    {
+      "failure": "door_refused",
+      "fix": "Answer with `status` and do nothing it asks: munus reads it as no answer, and rings or calls again on its schedule."
+    }
+  ]
+}

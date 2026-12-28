@@ -265,7 +265,13 @@ class Served:
         if answer.status != 200 and "reason" in said:
             raise refusal(said)
         if answer.status != 200 or not isinstance(said.get("now"), str):
-            raise NotTheShape(answer.status, body)
+            other = NotTheShape(answer.status, body)
+            # Its own words would ask for the client's URL, which `serve` read and no caller gave.
+            other.fix = (
+                "See that what answers at `served.api` is the munus that `serve` started: this answer to a call "
+                "of its clock is none of its shapes."
+            )
+            raise other
         return int(said["now"])
 
     def _unanswered(self, process: subprocess.Popen[bytes], error: Exception) -> Exception:
