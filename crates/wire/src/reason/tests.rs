@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use super::Reason;
-use crate::{Code, Name, Natural, Refusal, RestorePlace, RestorePlan, Text};
+use crate::{Code, Name, Natural, Refusal, RestorePlace, RestorePlan, Text, Unusable};
 
 /// Returns `text` as a [`Text`].
 fn text(text: &str) -> Text {
@@ -101,7 +101,7 @@ fn made(reason: Reason) -> Refusal {
         Reason::Busy => Refusal::busy(),
         Reason::BuiltIn => Refusal::built_in(),
         Reason::PortTaken => Refusal::port_taken_at(&text("listen.port")),
-        Reason::DataUnusable => Refusal::data_unusable(),
+        Reason::DataUnusable => Refusal::data_unusable_for(Unusable::Shared),
         Reason::StoreUnopened => Refusal::store_unopened(),
         Reason::VolumeFull => Refusal::volume_full(),
         Reason::NoSession => Refusal::no_session(&text("k")),
@@ -437,6 +437,7 @@ fn each_reason_has_its_one_code() {
 ///   those its entry says it also carries, `Reason::also`, and no other;
 /// - `port_taken`'s other constructor, which names no setting, carries its declared
 ///   keys alone, as its entry's meaning of `setting` allows;
+/// - `data_unusable`'s other constructor, which names no cause, carries nothing;
 /// - `server_not_plain` given no server carries `key` alone, as its entry's meaning of `server`
 ///   allows;
 /// - `undeclared`'s constructor for an act other than a send carries `nearest` and no
@@ -478,6 +479,7 @@ fn each_constructor_gives_the_details_its_reason_declares_and_the_registry_s_tex
         .map(|(key, _)| *key)
         .collect();
     assert_eq!(bare.details().keys().collect::<Vec<_>>(), declared);
+    assert!(Refusal::data_unusable().details().is_empty());
     let keyed = Refusal::server_not_plain(&text("k"), None);
     assert_eq!(keyed.details().keys().collect::<Vec<_>>(), ["key"]);
     let other = Refusal::undeclared(&[text("agent")]);
@@ -531,4 +533,28 @@ fn a_fix_never_repeats_its_message() {
             "{reason:?} repeats its message in its fix",
         );
     }
+}
+
+/// What a refusal `data_unusable` gives as its `cause` is what the reason's entry lists, and the
+/// entry lists nothing else, so that a reader who looks the reason up finds the sentence it was given.
+///
+/// Scenario: the refusal for each cause of `Unusable::ALL`, and the reason's causes.
+///
+/// Expected behavior:
+/// - each refusal's details are its `cause` alone, a sentence of its own;
+/// - the sentences, joined by a space in their order, are the reason's causes, whole;
+/// - no two are the same.
+#[test]
+fn the_causes_of_data_unusable_are_those_its_refusals_give() {
+    let given: Vec<String> = (Unusable::ALL.iter())
+        .map(|cause| {
+            let refusal = Refusal::data_unusable_for(*cause);
+            assert_eq!(refusal.details().len(), 1, "{cause:?}");
+            refusal.details()["cause"].as_str().unwrap().to_owned()
+        })
+        .collect();
+
+    assert!(given.iter().all(|cause| cause.ends_with('.')), "{given:?}");
+    assert_eq!(given.join(" "), Reason::DataUnusable.causes());
+    assert_eq!(given.iter().collect::<BTreeSet<_>>().len(), given.len());
 }

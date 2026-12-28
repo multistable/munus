@@ -20,6 +20,9 @@ use super::running::{RULE, Running, act, dev};
 /// The fix of `data_unusable`, whole: the directory is kept, since it may hold what was served.
 pub(super) const KEEPS: &str = "Keep this directory, which may hold what was served: `munus describe data_unusable` lists the causes to mend. Or, where the store is a directory, run the command again with `--data` naming another, or a path where nothing is.";
 
+/// The `cause` of a start on the system's clock of a store whose time is ahead of it.
+pub(super) const AHEAD: &str = "The start runs on the system's clock, and the store keeps a time ahead of it, as one in a directory served with `--clock held` may.";
+
 /// Returns the number of the file at `path` on its volume, which a start that serves the ledger there
 /// leaves as it is.
 fn inode(path: &Path) -> u64 {
@@ -63,6 +66,7 @@ fn anchors_dev(data: &Path) -> bool {
 /// Expected behavior:
 /// - the move is answered 200;
 /// - the second start prints one line, the refusal `data_unusable` of `serve`, and exits `1`;
+/// - its details, asserted whole, give that cause, one of those that the reason's entry lists;
 /// - its fix, asserted whole, says that this directory is kept and may hold what was served,
 ///   before it names another;
 /// - its standard error is, asserted whole, the one note that it did not start, since the store
@@ -105,6 +109,11 @@ fn a_start_on_the_system_s_clock_of_a_directory_ahead_of_it_is_refused() {
         err,
         "note: `munus serve` did not start: the store keeps a time ahead of this system's clock, and on that clock its time would stand still until the clock caught up: start again once the clock has caught up or is set right, or, in development with a store in a directory, serve it with `--clock held`.\n"
     );
+    assert_eq!(
+        refusal["error"]["details"],
+        serde_json::json!({ "cause": AHEAD })
+    );
+    assert!(wire::Reason::DataUnusable.causes().contains(AHEAD));
     assert_eq!(refusal["fix"], KEEPS);
     assert!(again.ready().is_some(), "{}", again.err());
     assert_eq!(inode(&data.join("ledger")), ledger);
@@ -120,10 +129,11 @@ fn a_start_on_the_system_s_clock_of_a_directory_ahead_of_it_is_refused() {
 /// Expected behavior:
 /// - before the kill, the anchor holds the space `dev`;
 /// - the start prints one line, the refusal `store_unopened` of `serve`, and exits `1`;
-/// - its fix, asserted whole, names another directory and leaves this one as it is;
+/// - its fix, asserted whole, says that this directory is kept, and names another where the store
+///   is a directory;
 /// - its standard error is, asserted whole, the one note that it did not start, since the
-///   directory holds a store or an anchor the start cannot open, or one without the other, with
-///   the change;
+///   store or the anchor could not be opened or made, or one is there without the other; it says to
+///   keep the directory, and offers another `--data` where the store is a directory;
 /// - no ledger is there after it.
 #[test]
 fn a_start_beside_an_anchor_that_holds_the_space_with_no_ledger_is_refused() {
@@ -153,11 +163,11 @@ fn a_start_beside_an_anchor_that_holds_the_space_with_no_ledger_is_refused() {
     assert_eq!(code, Some(1));
     assert_eq!(
         refusal["fix"],
-        "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
+        "Keep this directory, which may hold what was served. Where the store is a directory, start again with `--data` naming another. Where this one's anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
     );
     assert_eq!(
         err,
-        "note: `munus serve` did not start: the data directory holds a store or an anchor that this start cannot open, or one without the other: name another directory with `--data`.\n"
+        "note: `munus serve` did not start: the store or the anchor of the data directory could not be opened or made, or one is there without the other: keep this directory, which may hold what was served, and, where the store is a directory, name another with `--data`.\n"
     );
     assert!(!data.join("ledger").exists());
 }
@@ -206,7 +216,7 @@ fn a_start_whose_space_cannot_be_made_is_refused_store_unopened() {
     assert_eq!(code, Some(1));
     assert_eq!(
         err,
-        "note: `munus serve` did not start: the store or the anchor would not make the space served, or read whether it is made: start again, or name another directory with `--data`.\n"
+        "note: `munus serve` did not start: the store or the anchor would not make the space served, or read whether it is made: start again, or, where the store is a directory, name another with `--data`, keeping this one.\n"
     );
     assert_eq!(std::fs::read(data.join("anchor")).unwrap(), copied);
     assert!(data.join("ledger").exists());
