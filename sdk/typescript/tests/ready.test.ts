@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * A program of the client's version that is not ready as munus is: `serve` says how it ended, its
- * first line and its last lines on standard error, never a line that may hold the token, and leaves
- * no process and no folder.
+ * first line and its last lines on standard error, but for a line that names a token or holds the
+ * server's, and leaves no process and no folder.
  */
 
 import assert from "node:assert/strict";

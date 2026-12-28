@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * What a program that `./serve` starts prints: its first line, which munus's says that it is ready;
- * the log it then writes; and what an error repeats of a line, never one that may hold the server's
- * token. Beside them, how long the helper waits for a program. It names nothing of Node's, and only
- * `serve.ts` imports it, with `clock.ts`: no name of it is the package's.
+ * the log it then writes; and what an error repeats of a line, `told`: none that names
+ * `server.ready` or `token`, nor one that holds the server's token once the helper has read it. A
+ * token that a program prints with neither name, before the helper has read it, is repeated as any
+ * other word is, since nothing tells it from one. Beside them, how long the helper waits for a
+ * program. It names nothing of Node's, and only `serve.ts` imports it, with `clock.ts`: no name of it
+ * is the package's.
  */
 
 import { problem } from "./digest.ts";
@@ -174,8 +177,8 @@ export function quoted(printed: string): string {
 }
 
 /**
- * What an error says of `notes`, what a program wrote on standard error: its last five lines, none
- * that may hold the server's token, `token` where it was read.
+ * What an error says of `notes`, what a program wrote on standard error: its last five lines, each
+ * as `told` tells it, `token` the server's where it was read.
  */
 export function lastLines(notes: string, token?: string): string {
   const lines = notes.replace(/\r?\n$/u, "").split(/\r?\n/u);
