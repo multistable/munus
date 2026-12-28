@@ -60,7 +60,7 @@ The door replies with status 200 and a body of the wire's shape `rung`:
 
 - `taken`: the runtime takes the task.
 - `refused`: it declines it.
-- `gone`: the task's key is gone at the door, which is never rung for it again while the registration lives.
+- `gone`: the task's key is gone at the door. The task ends, and a later task to that key is rung as any other. A runtime that stops for good ends its registration: a door that only stops answering leaves later tasks waiting.
 
 Anything else is no reply:
 
@@ -71,7 +71,7 @@ Anything else is no reply:
 
 A hand with no reply runs out at its wait, and the plane records `unknown`. That is charged to the door, never to the task, and the key is tried again a minute after the run-out, doubling to an hour. A reply after `counts_until` counts for nothing.
 
-A reply in time ends its bell, whatever became of the task: the door reads as reached, and has room for its next bell. It moves the task only where the task still waits for that door. Where the task was cancelled, its deadline has passed or the registration has ended, the reply leaves the task as it is, and one still open waits at its seat for the next door. A `gone` retires its key all the same. The door is not told.
+A reply in time ends its bell, whatever became of the task: the door reads as reached, and has room for its next bell. It moves the task only where the task still waits for that door. Where the task was cancelled, its deadline has passed or the registration has ended, the reply leaves the task as it is, and one still open waits at its seat for the next door. The door is not told.
 
 The runtime may also take the task by acting on it, as a report or an answer does, even before the plane has its door's reply. That act takes the task and ends the hand, as `taken` would, and the door is handed its next task at once. A reply that comes after it decides nothing, and the hand is never charged to the door.
 
@@ -105,7 +105,7 @@ munus read door hold-3
 {"door":{"state":"unreached","outstanding":[["task-41","20"]],"wait":"30","push":false,"waiting":"3","oldest":"3600","attempt":"20","next":"1800050400"}}
 ```
 
-`state`, `outstanding`, `wait` and `push` are §13's read of a door. The rest are munus's own: `waiting`, how many tasks wait to be handed under the registration, its hands outstanding among them and none at a key where the door said `gone`; `oldest`, how many seconds the oldest of them has been open; `attempt`, the attempt reached at the keys where a task waits, since their last reply: the highest of its hands outstanding and of those keys' last hand that ran out, and 0 where no such key has gone unanswered, as once the task that waited there is taken, though the door may still read `unreached`; and `next`, when a key's next attempt first falls due, in the store's seconds, as above. `oldest` and `next` are left out where there is none.
+`state`, `outstanding`, `wait` and `push` are §13's read of a door. The rest are munus's own: `waiting`, how many tasks wait to be handed under the registration, its hands outstanding among them; `oldest`, how many seconds the oldest of them has been open; `attempt`, the attempt reached at the keys where a task waits, since their last reply: the highest of its hands outstanding and of those keys' last hand that ran out, and 0 where no such key has gone unanswered, as once the task that waited there is taken, though the door may still read `unreached`; and `next`, when a key's next attempt first falls due, in the store's seconds, as above. `oldest` and `next` are left out where there is none.
 
 Only the registrant reads its door, as the registration it attends its seat by. Another seat's read answers nothing, the same whether a door is there or not, as the space's owner's does. The server's operator has the log.
 
