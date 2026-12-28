@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus describe", "munus register", "munus front", "munus serve", "munus-wire"]
+text = "The texts that `munus describe` gives of `munus register`'s result now say what its `hold` and its `incarnation` are and what each is for, with `hold` said alike for `munus front` and, as a kind of fact, in `munus-wire` and the wire's schemas; and `munus serve --help` says of `--port` which port a development server serves A2A at, and that the setting `a2a.port` names another. What the commands do and print otherwise is unchanged."

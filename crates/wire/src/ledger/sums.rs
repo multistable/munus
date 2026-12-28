@@ -232,7 +232,8 @@ pub enum FactKind {
     Set,
     /// A gated act (§1.1, §5).
     GatedAct,
-    /// A hold (§1.1, §3).
+    /// A hold: a party has taken a seat, and has it until the hold ends, by an act or by the clock
+    /// (§1.1, §3).
     Hold,
 }
 
