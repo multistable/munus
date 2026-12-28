@@ -21,7 +21,7 @@ use kernel::shape::ledger::Id;
 use kernel::shape::machine::Referred;
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Seat;
-use munus_machine::{Admission, Pass};
+use munus_machine::Admission;
 
 use self::back::{bells, released};
 use super::doors::{at, declared, keyed, register, registered};
