@@ -382,7 +382,7 @@
       "answers": "operator",
       "message": "The start could not open the store or the anchor that its data directory keeps, or make its space there.",
       "causes": "The directory holds a ledger with no anchor, or an anchor that holds the space with no ledger, as when a file was removed or restored alone; a file there is one that this version of `munus` cannot read, or that this user cannot open or lock; or the store failed as the space was made or read.",
-      "fix": "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy.",
+      "fix": "Keep this directory, which may hold what was served. Where the store is a directory, start again with `--data` naming another. Where this one's anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy.",
       "details": {}
     },
     {

@@ -422,7 +422,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   store_unopened: {
     code: "generic",
     message: "The start could not open the store or the anchor that its data directory keeps, or make its space there.",
-    fix: "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy.",
+    fix: "Keep this directory, which may hold what was served. Where the store is a directory, start again with `--data` naming another. Where this one's anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy.",
     details: [],
     also: [],
     answers: "operator",

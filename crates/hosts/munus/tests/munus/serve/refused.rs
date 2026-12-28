@@ -129,7 +129,8 @@ fn a_start_on_the_system_s_clock_of_a_directory_ahead_of_it_is_refused() {
 /// Expected behavior:
 /// - before the kill, the anchor holds the space `dev`;
 /// - the start prints one line, the refusal `store_unopened` of `serve`, and exits `1`;
-/// - its fix, asserted whole, names another directory and leaves this one as it is;
+/// - its fix, asserted whole, says that this directory is kept, and names another where the store
+///   is a directory;
 /// - its standard error is, asserted whole, the one note that it did not start, since the
 ///   store or the anchor could not be opened or made, or one is there without the other; it says to
 ///   keep the directory, and offers another `--data` where the store is a directory;
@@ -162,7 +163,7 @@ fn a_start_beside_an_anchor_that_holds_the_space_with_no_ledger_is_refused() {
     assert_eq!(code, Some(1));
     assert_eq!(
         refusal["fix"],
-        "Start again with `--data` naming another directory or an empty path, keeping this one, which may hold what was served. Where its anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
+        "Keep this directory, which may hold what was served. Where the store is a directory, start again with `--data` naming another. Where this one's anchor is lost or lacks the space, `munus backup` the store, then `munus restore` the copy."
     );
     assert_eq!(
         err,
