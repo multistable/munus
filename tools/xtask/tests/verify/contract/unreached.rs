@@ -52,6 +52,21 @@ const PNPM_REFUSED: &str = "Error: ERR_PNPM_META_FETCH_FAIL\n\n  × installing d
 /// What pnpm prints where the registry answers that it holds no such package.
 const PNPM_NO_PACKAGE: &str = "Error: ERR_PNPM_META_FETCH_FAIL\n\n  × installing dependencies\n  ╰─▶ ERR_PNPM_RESOLVING_NPM_RESOLVER_NETWORK_ERROR: Failed to fetch metadata from https://registry.npmjs.org/no-such-package: HTTP status client error (404 Not Found)\n";
 
+/// What `reuse` prints of a `REUSE.toml` whose `precedence` holds uv's words of
+/// a network turned off.
+const REUSE_QUOTES_OFFLINE: &str = "Usage: reuse lint [OPTIONS]\nTry 'reuse lint --help' for help.\n\nError: 'REUSE.toml' could not be parsed. We received the following error message: The value of 'precedence' must be one of ('aggregate', 'closest', 'override') (got 'Packages were unavailable because the network was disabled')\n";
+
+/// What `reuse` prints of a `REUSE.toml` whose `precedence` holds uv's words of
+/// a connection refused.
+const REUSE_QUOTES_REFUSED: &str = "Usage: reuse lint [OPTIONS]\nTry 'reuse lint --help' for help.\n\nError: 'REUSE.toml' could not be parsed. We received the following error message: The value of 'precedence' must be one of ('aggregate', 'closest', 'override') (got 'error: Failed to fetch, cause: client error (Connect)')\n";
+
+/// What `cargo shear` prints on standard error of a manifest with a bad line,
+/// whose comment holds cargo's words of a crate that is not on the machine.
+const SHEAR_QUOTES: &str = "error: invalid type: integer `7`, expected a string or workspace\n --> Cargo.toml:4:11\n  |\n4 | edition = 7 # attempting to make an HTTP request, but --offline was specified\n  |           ^\n";
+
+/// What cargo-deny prints of the same manifest.
+const DENY_QUOTES: &str = "{\"fields\":{\"level\":\"ERROR\",\"message\":\"failed to fetch crates: error: invalid type: integer `7`, expected a string or workspace\\n --> Cargo.toml:4:11\\n  |\\n4 | edition = 7 # attempting to make an HTTP request, but --offline was specified\\n  |           ^\\n\",\"timestamp\":\"2026-12-28T14:13:25.680737Z\"},\"type\":\"log\"}\n{\"fields\":{\"level\":\"ERROR\",\"message\":\"`cargo metadata` exited with an error: error: invalid type: integer `7`, expected a string or workspace\\n --> Cargo.toml:4:11\\n  |\\n4 | edition = 7 # attempting to make an HTTP request, but --offline was specified\\n  |           ^\\n\",\"timestamp\":\"2026-12-28T14:13:25.746152Z\"},\"type\":\"log\"}\n";
+
 /// The licence stage's command line.
 const REUSE: &str = "uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . lint --lines";
 
@@ -60,7 +75,7 @@ const REUSE: &str = "uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . 
 const ASKED: &str = "uvx --from reuse==6.3.0 reuse --version";
 
 /// The line of the licence stage where uv was told to work offline.
-const REUSE_LINE: &str = "check `reuse` could not reach its far side: `uvx --from reuse==6.3.0 reuse --version` says \"Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.";
+const REUSE_LINE: &str = "check `reuse` could not reach its far side: `uvx --from reuse==6.3.0 reuse --version` says \"hint: Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.";
 
 /// A program that ends with `code`, having printed on standard error.
 fn stopped(code: i32, printed: &str) -> Answer {
@@ -89,6 +104,21 @@ fn unreached(err: &[String]) -> Vec<&str> {
         .collect()
 }
 
+/// Asserts that on `machine` the lints exit 2, name the one failed tool
+/// `tool`, and say of nothing that it could not reach its far side.
+#[track_caller]
+fn assert_failed(tool: &str, machine: &Fake) {
+    let run = run("verify --fast", machine);
+
+    assert_eq!(run.exit, Exit::ToolFailed, "{tool}: {:#?}", run.err);
+    let (tools, opens) = (tool_lines(&run.err), format!("tool `{tool}` failed: "));
+    assert!(
+        matches!(tools.as_slice(), [only] if only.starts_with(&opens)),
+        "{tools:?}"
+    );
+    assert_eq!(unreached(&run.err), Vec::<&str>::new());
+}
+
 /// A check that could not reach its far side says so by its name, and the run exits 3.
 ///
 /// Scenario: outside git, where every lint runs and finds nothing but one
@@ -113,14 +143,14 @@ fn a_check_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exi
         "Run `cargo fetch --locked` with the network, then `cargo xtask verify --fast` again.";
     let install = "pnpm install --frozen-lockfile --prefer-offline";
     let offline = "\"attempting to make an HTTP request, but --offline was specified\"";
-    let disabled = "\"Packages were unavailable because the network was disabled\"";
+    let disabled = "\"hint: Packages were unavailable because the network was disabled\"";
     let cases = [
         ("reuse", ASKED, unresolved(UV_OFFLINE), disabled, again),
         (
             "reuse",
             REUSE,
             ending(REUSE, 2, UV_REFUSED),
-            "\"Failed to fetch\" and \"client error (Connect)\"",
+            "\"error: Failed to fetch\" and \"cause: client error (Connect)\"",
             again,
         ),
         (
@@ -223,35 +253,63 @@ fn a_failed_tool_outranks_a_check_not_reached_and_a_finding_outranks_both() {
 /// What only looks like a far side out of reach is a failed tool.
 ///
 /// Scenario: outside git, a machine for each: `reuse`, of which uv resolves
-/// no version, with its extra or without; `site`, whose registry answers that
-/// it holds no such package; `shear`, to which cargo says that the lockfile
+/// no version, with its extra or without; `reuse` again, where uv fails to
+/// fetch and does not say that no connection was made, which is what it prints
+/// at a refused one less that line; `site`, whose registry answers that it
+/// holds no such package; `shear`, to which cargo says that the lockfile
 /// holds another checksum of a crate; and `site` again, whose own build ends
 /// with code 1 and prints uv's words of a network turned off.
 ///
 /// Expected behavior:
-/// - each run exits 2, and names one failed tool: `reuse`, `pnpm`,
+/// - each run exits 2, and names one failed tool: `reuse` twice, `pnpm`,
 ///   `cargo-shear` and `docusaurus`;
 /// - none says that a check could not reach its far side.
 #[test]
 fn what_only_looks_like_a_far_side_out_of_reach_is_a_failed_tool() {
+    let connected = UV_REFUSED.replace("  cause: client error (Connect)\n", "");
     let cases = [
         ("reuse", unresolved(UV_NO_VERSION)),
+        ("reuse", ending(REUSE, 2, &connected)),
         ("pnpm", ending("pnpm install", 1, PNPM_NO_PACKAGE)),
         ("cargo-shear", ending("cargo shear", 2, CHECKSUM)),
         ("docusaurus", ending("pnpm run build", 1, UV_OFFLINE)),
     ];
+    assert_ne!(connected, UV_REFUSED);
     for (tool, machine) in cases {
-        let run = run("verify --fast", &machine);
-
-        assert_eq!(run.exit, Exit::ToolFailed, "{tool}");
-        let tools = tool_lines(&run.err);
-        assert_eq!(tools.len(), 1, "{tools:?}");
-        assert!(
-            tools[0].starts_with(&format!("tool `{tool}` failed: ")),
-            "{tools:?}"
-        );
-        assert_eq!(unreached(&run.err), Vec::<&str>::new());
+        assert_failed(tool, &machine);
     }
+}
+
+/// `reuse` that quotes uv's words from a file of the change is a failed tool.
+///
+/// Scenario: outside git, `reuse` stops at a `REUSE.toml` whose `precedence`
+/// holds uv's words, once those of a network turned off and once those of a
+/// connection refused, and quotes the value.
+///
+/// Expected behavior:
+/// - each run exits 2, and names one failed tool, `reuse`;
+/// - neither says that a check could not reach its far side.
+#[test]
+fn reuse_that_quotes_uv_s_words_from_a_file_of_the_change_is_a_failed_tool() {
+    for quoted in [REUSE_QUOTES_OFFLINE, REUSE_QUOTES_REFUSED] {
+        assert_failed("reuse", &ending(REUSE, 2, quoted));
+    }
+}
+
+/// `shear` or `deny` that quotes cargo's words from a manifest is a failed tool.
+///
+/// Scenario: outside git, a manifest holds a bad line whose comment holds
+/// cargo's words of a crate that is not on the machine; `shear` quotes the
+/// line on standard error, and `deny` in the message of its own log.
+///
+/// Expected behavior:
+/// - each run exits 2, and names one failed tool, `cargo-shear` or
+///   `cargo-deny`;
+/// - neither says that a check could not reach its far side.
+#[test]
+fn shear_or_deny_that_quotes_cargo_s_words_from_a_manifest_is_a_failed_tool() {
+    assert_failed("cargo-shear", &ending("cargo shear", 2, SHEAR_QUOTES));
+    assert_failed("cargo-deny", &ending("cargo deny", 1, DENY_QUOTES));
 }
 
 /// A version that does not exist, asked for with the network up, is a failed tool.
