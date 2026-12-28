@@ -79,7 +79,7 @@ const ON: readonly (readonly [string, string])[] = [
     `had not said \`server.ready\` after 0.3 seconds, having printed \`half\` on standard output; ${LAST}why`,
   ],
   [
-    `echo shut >&2; ${WROTE}; ${RUNS_ON} >&-`,
+    `echo shut >&2; exec >&-; ${WROTE}; ${RUNS_ON}`,
     `closed its standard output before it was ready; ${LAST}shut`,
   ],
 ];
@@ -155,8 +155,8 @@ const UNSAID = "(a line that names `server.ready`, not repeated as it may hold t
  * No error repeats a line that names `server.ready`, which may hold the server's token, however the
  * program came to say it.
  *
- * Scenario: a program that says half of munus's ready line and runs on; the line with text before
- * it; the line on standard error; or the line for `--version`.
+ * Scenario: a program that says the ready line with text before it; the line on standard error; the
+ * line for `--version`; or half of it, and runs on, waited for three tenths of a second.
  *
  * Expected behavior:
  * - `serve` rejects with an `Error`, its words asserted whole, with no token in them.
@@ -167,20 +167,20 @@ test("a line that may hold the token is not repeated", async (t) => {
   const after = serving(`echo 'note ${SECRET}}'; exit 3`);
   const notes = serving(`echo before >&2; echo '${SECRET}}' >&2; exit 3`);
   const version = script(`echo '${SECRET}}'`, "exit 1");
-  shortened(t, { ready: 300 }, half);
 
   const words = [
-    await said(serve({ program: half })),
     await said(serve({ program: after })),
     await said(serve({ program: notes })),
     await said(serve({ program: version })),
   ];
+  shortened(t, { ready: 300 }, half);
+  words.push(await said(serve({ program: half })));
 
   assert.deepEqual(words, [
-    `Error: \`${half}\` (from \`program\`) had not said \`server.ready\` after 0.3 seconds, having printed ${UNSAID} on standard output; ${SILENT}`,
     `Error: \`${after}\` (from \`program\`) did not say \`server.ready\` as munus does on its first line, which was ${UNSAID}, and ended with code 3; ${SILENT}`,
     `Error: \`${notes}\` (from \`program\`) ended with code 3 before it was ready; ${LAST}before\n${UNSAID}`,
     `Error: \`${version}\` (from \`program\`) did not say a version of munus: run with \`--version\`, it ended with code 0, having printed ${UNSAID}; \`serve\` starts only the munus of the client's own version, ${OWN}`,
+    `Error: \`${half}\` (from \`program\`) had not said \`server.ready\` after 0.3 seconds, having printed ${UNSAID} on standard output; ${SILENT}`,
   ]);
   assert.ok(!words.join("\n").includes("SECRET"));
 });

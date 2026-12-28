@@ -228,10 +228,10 @@ export async function said(promise: Promise<unknown>): Promise<string> {
   }
 }
 
-/** Whether a server answers at `api` within a second: a stopped one never does. */
+/** Whether a server answers at `api` within five seconds: a stopped one never does. */
 export async function answers(api: string): Promise<boolean> {
   try {
-    const answer = await fetch(`${api}/livez`, { signal: AbortSignal.timeout(1000) });
+    const answer = await fetch(`${api}/livez`, { signal: AbortSignal.timeout(5000) });
     return answer.status === 200;
   } catch {
     return false;

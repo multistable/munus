@@ -278,25 +278,49 @@ test("a program that says its version and leaves another running is taken at its
 /**
  * A file that the system cannot start is refused, with the system's own code.
  *
- * Scenario: `program` names a file that no one may run; then one that may be run and is no program.
+ * Scenario: `program` names a file that no one may run; then a script whose interpreter is not
+ * there.
  *
  * Expected behavior:
  * - `serve` rejects with an `Error`, its words asserted whole, and no folder is made.
  */
-test("a file that is no program is refused", async (t) => {
+test("a file the system cannot start is refused", async (t) => {
   const made = folderOf(t);
   const folder = mkdtempSync(join(dirname(made), "files-"));
-  const [closed, text] = [join(folder, "closed"), join(folder, "text")];
-  writeFileSync(closed, "munus", { mode: 0o400 });
-  writeFileSync(text, "munus", { mode: 0o755 });
+  const [closed, orphan] = [join(folder, "closed"), join(folder, "orphan")];
+  writeFileSync(closed, "exit 3\n", { mode: 0o400 });
+  writeFileSync(orphan, `#!${join(folder, "absent")}\n`, { mode: 0o755 });
 
-  const words = [await said(serve({ program: closed })), await said(serve({ program: text }))];
+  const words = [await said(serve({ program: closed })), await said(serve({ program: orphan }))];
 
   const how = "did not say a version of munus: run with `--version`, it could not be started:";
   assert.deepEqual(words, [
     `Error: \`${closed}\` (from \`program\`) ${how} EACCES; ${ONLY}`,
-    `Error: \`${text}\` (from \`program\`) ${how} ENOEXEC; ${ONLY}`,
+    `Error: \`${orphan}\` (from \`program\`) ${how} ENOENT; ${ONLY}`,
   ]);
+  assert.deepEqual(readdirSync(made), []);
+});
+
+/**
+ * A file that may be run and says no interpreter is refused, whatever the system makes of it: macOS
+ * does not start it, and Linux's C library may hand it to `/bin/sh`, by which it fails.
+ *
+ * Scenario: `program` names a file whose one line is a shell's `exit 3`, with no `#!`.
+ *
+ * Expected behavior:
+ * - `serve` rejects with an `Error` that names the file, what named it, and the version it starts;
+ *   how the file ended is the system's to say, and is not asserted;
+ * - no folder is made.
+ */
+test("a file with no interpreter is refused", async (t) => {
+  const made = folderOf(t);
+  const text = join(mkdtempSync(join(dirname(made), "files-")), "text");
+  writeFileSync(text, "exit 3\n", { mode: 0o755 });
+
+  const words = await said(serve({ program: text }));
+
+  const begins = `Error: \`${text}\` (from \`program\`) did not say a version of munus: run with \`--version\`, it `;
+  assert.ok(words.startsWith(begins) && words.endsWith(`; ${ONLY}`), words);
   assert.deepEqual(readdirSync(made), []);
 });
 

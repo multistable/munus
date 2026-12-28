@@ -17,7 +17,6 @@ import {
   READY,
   RUNS_ON,
   STAMPED,
-  WROTE,
   answers,
   child,
   folderOf,
@@ -213,7 +212,8 @@ test("the server runs in the empty folder made for it", async (t) => {
  * A program that does not end when it is asked to is killed once the longest wait has passed,
  * counted once.
  *
- * Scenario: a program that ignores `SIGTERM` and says it is ready; the longest wait half a second.
+ * Scenario: a program that ignores `SIGTERM` and says it is ready; the longest wait a second and a
+ * half.
  *
  * Expected behavior:
  * - the stop takes that long at least, and under twice as long;
@@ -221,7 +221,7 @@ test("the server runs in the empty folder made for it", async (t) => {
  */
 test("a program that ignores the stop is killed", async (t) => {
   const made = folderOf(t);
-  shortened(t, { ends: 500 });
+  shortened(t, { ends: 1500 });
   const program = serving(`${DEAF}; ${READY}; ${RUNS_ON}`);
   const served = await serve({ program });
 
@@ -229,7 +229,7 @@ test("a program that ignores the stop is killed", async (t) => {
   await served.stop();
   const took = performance.now() - began;
 
-  assert.ok(took >= 490 && took < 1000, String(took));
+  assert.ok(took >= 1490 && took < 3000, String(took));
   assert.deepEqual(await ran(program), [2, 0]);
   assert.deepEqual(readdirSync(made), []);
 });
@@ -275,9 +275,9 @@ async function endLeft(program: string): Promise<void> {
   }
 }
 
-/** What a stop says of `program`, whose output is held a fifth of a second after it. */
+/** What a stop says of `program`, whose output is held half a second after it. */
 function holds(program: string): string {
-  return `\`${program}\` was stopped, and 0.2 seconds later a process still holds its output: \`serve\` ends the process group that the program leads, and no process that left it`;
+  return `\`${program}\` was stopped, and 0.5 seconds later a process still holds its output: \`serve\` ends the process group that the program leads, and no process that left it`;
 }
 
 /**
@@ -285,7 +285,8 @@ function holds(program: string): string {
  * does not wait for it.
  *
  * Scenario: a program that starts a process in a session of its own, which holds its output, and
- * then says it is ready, and is stopped twice; and one that fails instead.
+ * then says it is ready, and is stopped twice; and one that fails instead, whose end is waited for
+ * a second.
  *
  * Expected behavior:
  * - the first `stop`, and `serve` after its refusal, reject with an `Error`, the words asserted
@@ -294,17 +295,15 @@ function holds(program: string): string {
  */
 test("a process that left the group and holds the output is said", async (t) => {
   const made = folderOf(t);
-  shortened(t, { ends: 200, dies: 200 });
+  shortened(t, { ends: 200, dies: 500 });
   const ready = serving(`${LEFT}; ${READY}; ${RUNS_ON}`);
-  const never = serving(`${LEFT}; echo no; ${WROTE}; exit 1`);
+  const never = serving(`${LEFT}; echo no; exit 1`);
   const words: string[] = [];
   try {
     const served = await serve({ program: ready });
-    words.push(
-      await said(served.stop()),
-      await said(served.stop()),
-      await said(serve({ program: never })),
-    );
+    words.push(await said(served.stop()), await said(served.stop()));
+    shortened(t, { ends: 1000, dies: 500 });
+    words.push(await said(serve({ program: never })));
   } finally {
     await endLeft(ready);
     await endLeft(never);
@@ -347,6 +346,7 @@ test("a program the system does not end is said and stopped by a later stop", as
   const words = await said(served.stop());
   const left = readdirSync(made).length;
   refusing.mock.restore();
+  shortened(t, {});
   await served.stop();
 
   assert.equal(

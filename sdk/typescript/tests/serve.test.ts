@@ -200,11 +200,11 @@ test("a process that ends normally ends the program it started", async () => {
 /**
  * A program the helper cannot use is said, naming the program, what named it and how it ended, and
  * leaving no folder: one that does not exist; one that ends before it is ready; and two that are no
- * munus.
+ * munus, each a script the test writes.
  *
  * Scenario: `serve`, `TMPDIR` naming a fresh folder, with a path where no program is; with a script
- * that says the client's version and ends with code 3; with `false`, which ends at once with code 1;
- * and with `echo`, which prints its arguments.
+ * that says the client's version and ends with code 3; with one that ends at once with code 1; and
+ * with one that prints its first argument.
  *
  * Expected behavior:
  * - each rejects with an `Error`, its words asserted whole but for the version it starts;
@@ -213,29 +213,30 @@ test("a process that ends normally ends the program it started", async () => {
 test("a program the helper cannot use is said and leaves nothing", async () => {
   const folder = await fresh();
   const scripts = await fresh();
-  const three = join(scripts, "ends-with-3");
   const says = `[ "$1" = --version ] && { echo '${SAYS}'; exit; }`;
-  await writeFile(three, `#!/bin/sh\n${says}\nexit 3\n`, { mode: 0o755 });
+  const scripted = async (name: string, does: string): Promise<string> => {
+    const path = join(scripts, name);
+    await writeFile(path, `#!/bin/sh\n${does}\n`, { mode: 0o755 });
+    return path;
+  };
+  const three = await scripted("ends-with-3", `${says}\nexit 3`);
+  const one = await scripted("ends-with-1", "exit 1");
+  const prints = await scripted("prints", 'echo "$1"');
   const missing = join(scripts, "no-such-program");
   const words = async (program: string): Promise<string> => {
     const answered = await within(folder, () => said(serve({ program })));
     return answered.replace(/, [^,]+$/u, "");
   };
 
-  const each = [
-    await words(missing),
-    await words(three),
-    await words("/usr/bin/false"),
-    await words("/bin/echo"),
-  ];
+  const each = [await words(missing), await words(three), await words(one), await words(prints)];
 
   const version = "did not say a version of munus: run with `--version`, it ended with";
   const only = "`serve` starts only the munus of the client's own version";
   assert.deepEqual(each, [
     `Error: \`program\` names \`${missing}\``,
     `Error: \`${three}\` (from \`program\`) ended with code 3 before it was ready; it wrote nothing on standard error`,
-    `Error: \`/usr/bin/false\` (from \`program\`) ${version} code 1, having printed nothing; ${only}`,
-    `Error: \`/bin/echo\` (from \`program\`) ${version} code 0, having printed \`--version\`; ${only}`,
+    `Error: \`${one}\` (from \`program\`) ${version} code 1, having printed nothing; ${only}`,
+    `Error: \`${prints}\` (from \`program\`) ${version} code 0, having printed \`--version\`; ${only}`,
   ]);
   assert.deepEqual(await readdir(folder), []);
 });
