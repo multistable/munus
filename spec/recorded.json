@@ -5736,6 +5736,13 @@
   }
  },
  {
+  "test": "tests/test_late_replies.py::test_a_taken_for_a_task_another_has_and_offers_to_the_runtime_ends_its_hand_alone",
+  "status": "recorded",
+  "vectors": {
+   "test_late_replies__test_a_taken_for_a_task_another_has_and_offers_to_the_runtime_ends_its_hand_alone": 11
+  }
+ },
+ {
   "test": "tests/test_late_replies.py::test_an_act_that_takes_a_task_ends_its_hand_and_a_later_reply_decides_nothing[declined-closed-gone]",
   "status": "recorded",
   "vectors": {
