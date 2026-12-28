@@ -12,17 +12,17 @@ A crate of the row `cli`. It imports `wire` and `client` alone of the workspace;
 - **The example `words` and its test read the specification's table through `tests/cli/spec.rs`,** so that the two read it alike.
 - **The census's validator, `jsonschema`, is a test's dependency alone, pinned exactly,** so that no program ships it.
 
-What a new leaf keeps, each with [the census's check](tests/cli/census/checks.rs) or the test, in `tests/cli/`, that fails it:
+What a new leaf keeps, with [the census's check](tests/cli/census/checks.rs) or the test that fails it:
 
 - **One line of JSON and no progress:** `one line`; a stream it opens, OUT-001.
 - **A refusal says what happened, its fix and who clears it:** `refusals`, `answers`.
-- **Its exit is its code's class, and it lists each reason it gives:** `exit classes`, `refusals`.
+- **Its exit is its code's class, and it lists each reason it gives:** `exit classes`, `refusals`, on the census's lines alone.
 - **A next action runs as written:** `next actions`, `next actions under another key`.
 - **No output but `serve`'s start holds the data directory's token:** `token`.
 - **Each name in its result has a text, which `describe` gives:** `src/describe/output/tests.rs`.
-- **Its effect is one `wire` knows; a destructive leaf takes `--plan`, then `--apply` with the plan's digest:** `effect`.
-- **A command a page, a README or a skill quotes is one the program reads:** `census/pages.rs`, `census/skills.rs`; one a fix names, a leaf: `sessions/guards.rs`.
-- **Each check fails a leaf made wrong for it:** `planted.rs`.
+- **A destructive leaf takes `--plan`, then `--apply` with the plan's digest:** `effect`.
+- **A command a page, a README or a skill quotes is one the program reads:** `tests/cli/census/pages.rs`, `tests/cli/census/skills.rs`; one a fix names, a leaf: `tests/cli/sessions/guards.rs`.
+- **Its examples run, and its entry is short:** `examples`, `size`.
 
 ## Commands
 
