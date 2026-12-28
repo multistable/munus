@@ -2,8 +2,8 @@
 //! Replicas of one runtime, which share a registration, through the built program against a running
 //! munus, each with a state directory of its own, as on a machine of its own: one that joins is
 //! shown what it takes and never what another is working on, so that neither its pulls nor the end
-//! of its turn ends another's task, one it gave back among them; and a session that started anew is shown what the one before
-//! it held, and not what a replica took since (§3.3).
+//! of its turn ends another's task, one it gave back among them; and a session that started anew is
+//! shown what the one before it held, and not what a replica took since (§3.3).
 
 use serde_json::{Value, json};
 

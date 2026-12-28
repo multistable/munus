@@ -19,11 +19,11 @@ fn two_sent(place: &Place, valid: usize) -> (Running, [String; 2]) {
     let signed = |sub: &str, at: u64| issuer.signed(sub, "munus-dev", at);
     let good = signed("agent:bo", now());
     let expired = signed("agent:bo", now() - 7_200);
-    let mut issued = vec![good.as_str(); valid];
-    issued.extend([expired.as_str(), good.as_str()]);
+    let mut printing = vec![good.as_str(); valid];
+    printing.extend([expired.as_str(), good.as_str()]);
     place.issues("setup", &[&signed("operator:7", now())]);
     place.issues("ana", &[&signed("agent:ana", now())]);
-    place.issues("bo", &issued);
+    place.issues("bo", &printing);
     let rule = ["rule", "agent", "--eligible", "any", "--scope", "key"];
     ran(place, "setup", &rule);
     for key in ["ana", "bo"] {
