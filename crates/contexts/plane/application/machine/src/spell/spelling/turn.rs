@@ -20,7 +20,11 @@ fields!(turn::Ended {
     ended,
     by
 });
-fields!(turn::Fetched { task, revision });
+fields!(turn::Fetched {
+    task,
+    revision,
+    time
+});
 cases!(turn::By {
     Attend(first),
     Hour,

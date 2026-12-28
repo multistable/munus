@@ -4,7 +4,9 @@
 //! to its seat; at one of its two lines the plane takes it back and sets it aside, and tells its
 //! sender and the scope's owner (§4.5). Each transition takes the position it leaves by value and
 //! names every field of it; a custody that ends becomes a [`Former`] of the task's history, with
-//! how it changed.
+//! how it changed; [`had`] says what a read gives of each custody a task has had.
+
+pub mod had;
 
 use alloc::vec::Vec;
 
@@ -12,7 +14,7 @@ use crate::saying::task;
 use crate::saying::turn::RELEASES;
 use crate::seats::read;
 use crate::shape::ask::Fault;
-use crate::shape::ledger::Time;
+use crate::shape::ledger::{Bookmark, Time};
 use crate::shape::parties::Party;
 use crate::shape::task::{Changed, Custody, Former, History, Taken, Task, Waiting, Working};
 use crate::shape::turn::{Item, Served};
@@ -27,13 +29,19 @@ pub enum Landing {
     TakesOn,
 }
 
-/// Returns the task that a take under `custody` leaves at `now` (§4.4): one the plane had is
-/// `taken`, or `working` where the take takes it on; the time the seat first took it on stays.
+/// Returns the task that a take under `custody` leaves, recorded at `place` and at `now` (§4.4): one
+/// the plane had is `taken`, or `working` where the take takes it on; the time the seat first took
+/// it on stays, and the task keeps the take's place, which says what was fetched under it (§4.5).
 ///
 /// # Errors
 ///
 /// A [`Fault`] for a task that is not with the plane: whether it may be taken is admission's.
-pub fn took(task: Task, custody: Custody, landing: Landing, now: Time) -> Result<Task, Fault> {
+pub fn took(
+    task: Task,
+    custody: Custody,
+    landing: Landing,
+    (place, now): (Bookmark, Time),
+) -> Result<Task, Fault> {
     match task {
         Task::Waiting(Waiting {
             id,
@@ -42,27 +50,30 @@ pub fn took(task: Task, custody: Custody, landing: Landing, now: Time) -> Result
             to,
             taken_on,
             aside: _,
-            history,
-        }) => Ok(match landing {
-            Landing::Moves => Task::Taken(Taken {
-                id,
-                envelope,
-                message,
-                to,
-                custody,
-                taken_on,
-                history,
-            }),
-            Landing::TakesOn => Task::Working(Working {
-                id,
-                envelope,
-                message,
-                to,
-                custody,
-                taken_on: taken_on.unwrap_or(now),
-                history,
-            }),
-        }),
+            mut history,
+        }) => {
+            history.hands.taken = Some(place);
+            Ok(match landing {
+                Landing::Moves => Task::Taken(Taken {
+                    id,
+                    envelope,
+                    message,
+                    to,
+                    custody,
+                    taken_on,
+                    history,
+                }),
+                Landing::TakesOn => Task::Working(Working {
+                    id,
+                    envelope,
+                    message,
+                    to,
+                    custody,
+                    taken_on: taken_on.unwrap_or(now),
+                    history,
+                }),
+            })
+        }
         Task::Gated(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => {
             Err(Fault("a take of a task the plane does not have"))
         }

@@ -13,7 +13,7 @@ use kernel::project::{self, Seen as Shown};
 use kernel::saying::task;
 use kernel::shape::ledger::Name;
 use kernel::shape::parties::{Credential, Principal};
-use store::{Anchor, Beside, Ledger};
+use store::{Anchor, Beside, Followers, Ledger};
 use wire::{HealthAside, HealthCourier, HealthDoor, HealthDoors, Natural, Seen, TaskSeen, Text};
 
 use crate::answer::{spelled, text};
@@ -36,7 +36,7 @@ pub struct Health {
     pub set_aside: HealthAside,
 }
 
-impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// Reads the health of the space it serves, made by the principal named `principal`, at the
     /// store's time, through the kernel's `HealthProject`, each list cut at `wire::SHOWN`; none
     /// where the principal is not the space's owner. It writes nothing.

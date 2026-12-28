@@ -178,9 +178,7 @@ pub fn due(task: &Task) -> Option<crate::shape::ledger::Time> {
         }) => [
             task::deadline(envelope),
             reply,
-            custody.milestones.handed.map(|handed| {
-                crate::shape::ledger::Time(handed.0.saturating_add(crate::seats::door::UNFETCHED.0))
-            }),
+            crate::seats::door::unfetched_by(custody),
             wake,
         ]
         .into_iter()

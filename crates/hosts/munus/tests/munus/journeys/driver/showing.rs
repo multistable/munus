@@ -43,11 +43,11 @@ impl InProcess {
                     Ok(other) => return Answer::Failed(format!("a head read as {other:?}")),
                     Err(answer) => return answer,
                 };
-                let fetched: Vec<(Id, bool, u32)> = (turn::fetched(&kept).iter())
-                    .map(|fetched| (fetched.task.clone(), true, 0))
+                let fetched = turn::fetched(&kept);
+                let ordered = turn::in_head_order(fetched, |fetched| &fetched.task, &head);
+                let tasks: Vec<Id> = (ordered.iter())
+                    .map(|fetched| fetched.task.clone())
                     .collect();
-                let ordered = turn::in_head_order(&fetched, &head).into_iter();
-                let tasks: Vec<Id> = ordered.map(|(task, _, _)| task.clone()).collect();
                 said(opened, agent, &tasks)
             }
             Ok(Heard {

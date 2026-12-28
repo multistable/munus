@@ -40,6 +40,10 @@ HOLDS = {
     ("task", "turn"): "the turn it was sent under, by its name, or none where it was sent under none; a send's own "
                       "`turn: none` is in its entry's `declared`",
     ("task", "offer"): "an earlier deadline its sender offered by `amend` and nobody has taken yet, or none",
+    ("task", "custodies"): "a list, oldest first, of each custody it has had: its `seat` and `taken_at`; `handed_at` and "
+                           "`shown_at`, each a time or none; `ended`, none while it lasts, else `released`, "
+                           "`transferred`, `returned`, `taken_back` (at the 24-hour line, or set aside) or `ended`, with "
+                           "the task; and `ended_at`, a time or none",
     ("set", "open"): "true until it closes",
     ("set", "ending"): "none while open; else `completed`, `refused`, `expired` or `canceled`",
     ("set", "detail"): "none while open or where it was canceled; else its word of §4.5's closed set: `line met` "

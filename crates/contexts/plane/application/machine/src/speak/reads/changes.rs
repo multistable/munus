@@ -12,7 +12,7 @@
 //! revision where it noted what it read as after it (§4.5), or where a message joined it past
 //! those its reader has.
 
-use store::{Anchor, Beside, Ledger};
+use store::{Anchor, Beside, Followers, Ledger};
 use wire::{Natural, Open, Position, Seen, Text, Waited};
 
 use super::Awaited;
@@ -22,7 +22,7 @@ use crate::machine::follower::On;
 use crate::machine::{Failed, Machine};
 use crate::wait::CEILING;
 
-impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// Reads the task that `read` names, made by the principal named `principal` as a seat, as
     /// [`Machine::task_with_messages`] does, with the messages that joined it after the first
     /// `placed`, once it has changed past the revision `after`: at once where it has, and else
@@ -64,7 +64,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 }
 
-impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// Waits on the task `read` names until it changes past what its waiter saw: `joined` messages
     /// joined to it, and the position `seen`. Whoever is shown the task may wait so, its holder or
     /// not, since a read of it tells as much. Answered at once where it already

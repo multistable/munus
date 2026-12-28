@@ -207,24 +207,23 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         else {
             return Ok(Vec::new());
         };
-        for fetched in turn::fetched(kept) {
-            if known.get::<kind::Task>(&fetched.task).is_none() {
-                self.answer(asking, &Question::Task(fetched.task.clone()), known)
+        let fetched = turn::tasks(turn::fetched(kept));
+        for task in &fetched {
+            if known.get::<kind::Task>(task).is_none() {
+                self.answer(asking, &Question::Task((*task).clone()), known)
                     .await?;
             }
         }
-        let standing: Vec<(Id, bool, u32)> = (turn::fetched(kept).iter())
-            .filter(|fetched| {
-                (known
-                    .get::<kind::Task>(&fetched.task)
-                    .and_then(Option::as_ref))
-                .is_some_and(|task| pull::held(task, &pull.at, acting, &chain.registration))
+        let standing: Vec<Id> = (fetched.into_iter())
+            .filter(|id| {
+                (known.get::<kind::Task>(id).and_then(Option::as_ref))
+                    .is_some_and(|task| pull::held(task, &pull.at, acting, &chain.registration))
             })
-            .map(|fetched| (fetched.task.clone(), true, 0))
+            .cloned()
             .collect();
         let head = (known.get::<kind::Head>(&pull.at)).map_or(&[][..], Vec::as_slice);
-        Ok((turn::in_head_order(&standing, head).into_iter())
-            .map(|(task, _, _)| {
+        Ok((turn::in_head_order(&standing, |id| id, head).into_iter())
+            .map(|task| {
                 let found = known.get::<kind::Task>(task).and_then(Option::as_ref);
                 let joined =
                     found.map_or_else(Vec::new, |found| task::history(found).joined.clone());

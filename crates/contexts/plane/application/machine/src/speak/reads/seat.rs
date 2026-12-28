@@ -44,7 +44,7 @@ use kernel::shape::parties::Principal;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Task;
 use kernel::shape::turn::Served;
-use store::{Anchor, Beside, Ledger};
+use store::{Anchor, Beside, Followers, Ledger};
 use wire::{Natural, Open, Refusal, SeatSeen, Seen, SentSeen, Text, Waited};
 
 use super::page::{self, List, Page};
@@ -56,7 +56,7 @@ use crate::machine::{Failed, Machine};
 use crate::speak::message::{spelled, text};
 use crate::wait::{CEILING, DEFAULT};
 
-impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// Waits on `seat`, which `reading` reads as `acting`, for `seconds`, or the default where none
     /// are given, at most the ceiling of a wait: answered `waiting` once a task waits there for a
     /// holder, and `not_ended` once the length passes; refused `not_holder` where `acting` does

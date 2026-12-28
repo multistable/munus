@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 use crate::saying::parent::HOUR;
 use crate::seats::region;
 use crate::shape::ask::Fault;
-use crate::shape::ledger::{Generation, Id, Name, Revision, Time};
+use crate::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Time};
 use crate::shape::seats::{Hold, Holder, Live, Seat};
 use crate::shape::task::Acted;
 use crate::shape::turn::{By, Ended, Fetched, Head, Open, Served, Turn};
@@ -72,6 +72,41 @@ pub fn fetched(turn: &Turn) -> &[Fetched] {
         Turn::Open(open) => &open.fetched,
         Turn::Ended(ended) => &ended.fetched,
     }
+}
+
+/// Returns the tasks of `fetched`, each once, in the order first fetched: what a read of a turn
+/// names, and what an act made in it may be about, however often the turn pulled one (§4.6, §10).
+#[must_use]
+pub fn tasks(fetched: &[Fetched]) -> Vec<&Id> {
+    let mut tasks: Vec<&Id> = Vec::new();
+    for Fetched {
+        task,
+        revision: _,
+        time: _,
+    } in fetched
+    {
+        if !tasks.contains(&task) {
+            tasks.push(task);
+        }
+    }
+    tasks
+}
+
+/// Returns `turn` as one that fetched `task` since the place `since`, where the task was last
+/// offered again, or ever for a task never redriven, and the revision of its first pull of it since:
+/// without the pulls of the task before that place, which count for nothing since (§4.5); none for a
+/// turn that has not fetched it since.
+#[must_use]
+pub fn since(mut turn: Turn, task: &Id, since: Option<Revision>) -> Option<(Revision, Turn)> {
+    let kept = match &mut turn {
+        Turn::Open(open) => &mut open.fetched,
+        Turn::Ended(ended) => &mut ended.fetched,
+    };
+    kept.retain(|fetched| {
+        fetched.task != *task || since.is_none_or(|since| fetched.revision > since)
+    });
+    let first = kept.iter().find(|fetched| fetched.task == *task)?.revision;
+    Some((first, turn))
 }
 
 /// Returns the position a cursor reported at `reported` leaves, over the position `kept` where one
@@ -175,9 +210,10 @@ pub fn standing(
     Standing::Open
 }
 
-/// Returns a task's showings in a row: of `shown`, the turns that fetched it, each with its
-/// registration as it now stands, where it stands, those whose turn ended unfinished since the
-/// last that finished, in the order of the pulls (§4.5).
+/// Returns a task's showings in a row: of `shown`, the turns that fetched it since it was last
+/// offered again ([`since`]), each with its registration as it now stands, where it stands, those
+/// whose turn ended unfinished since the last that finished, in the order of the pulls (§4.5). A turn
+/// is one showing, made by its first pull of the task, however often it pulled it.
 #[must_use]
 pub fn showings(task: &Id, shown: &[(Turn, Option<Live>)], acts: &[Acted], now: Time) -> u32 {
     let mut pulls: Vec<(Revision, Standing)> = shown
@@ -226,17 +262,30 @@ impl Unpulled {
 }
 
 /// What a pull a registration makes, as it pulls, holds: its turn as it stands, where it pulled it
-/// before, for each task it names whether it holds it in custody at the seat and the showings in a
-/// row it has, and the head of the seat pulled at.
+/// before, how each task it names stands to it, and the head of the seat pulled at.
 #[derive(Clone, Debug)]
 pub struct Pulling<'a> {
     /// The turn under the name, at the registration's incarnation, where it was pulled before.
     pub turn: Option<&'a Turn>,
-    /// Each task named, in the order named, with whether the registration holds it in custody at
-    /// the seat, and its showings in a row.
-    pub fetch: Vec<(Id, bool, u32)>,
+    /// Each task named, in the order named.
+    pub fetch: Vec<Named>,
     /// What was served to the head of the seat pulled at, in its order.
     pub head: &'a [Served],
+}
+
+/// How a task that a pull names stands to it (§4.5, §4.6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Named {
+    /// The task.
+    pub task: Id,
+    /// Whether the registration holds it in custody at the seat.
+    pub held: bool,
+    /// The place of its holder's take, where the task keeps it.
+    pub taken: Option<Bookmark>,
+    /// Whether the turn is already a showing of it, since it was last offered again.
+    pub counted: bool,
+    /// Its showings in a row.
+    pub showings: u32,
 }
 
 /// What a pull leaves (§4.5, §4.6): the turn at its new value, and the tasks it fetched that met
@@ -253,8 +302,10 @@ pub struct Pulled {
 /// being `at` (§4.5, §4.6), in §8.1's order: a pull that names no task is refused; one of a turn
 /// that has ended is refused; one that names a task not held is refused whole. The tasks are
 /// taken in the order of the head, each once, whatever the order named (see [`in_head_order`]). A
-/// task the turn fetched before is not shown again; one that has met the line of showings is set
-/// aside in place of being shown; every other is fetched, and is a showing of this turn.
+/// task the turn fetched before under the custody that holds it is not fetched again; one it fetched
+/// before under another is, and is the showing it was; of the rest, one that has met the line of
+/// showings is set aside in place of being shown, and every other is fetched, and is a showing of
+/// this turn.
 ///
 /// # Errors
 ///
@@ -283,21 +334,25 @@ pub fn pulled(
         }
         Some(Turn::Open(open)) => open.clone(),
     };
-    if pulling.fetch.iter().any(|(_, held, _)| !held) {
+    if pulling.fetch.iter().any(|named| !named.held) {
         return Err(Unpulled::NotHeld);
     }
     let mut aside = Vec::new();
-    for (task, _, showings) in in_head_order(&pulling.fetch, pulling.head) {
-        if open.fetched.iter().any(|fetched| fetched.task == *task) {
+    for named in in_head_order(&pulling.fetch, |named| &named.task, pulling.head) {
+        let last = (open.fetched.iter().rev()).find(|fetched| fetched.task == named.task);
+        let under =
+            |last: &Fetched| (named.taken).is_none_or(|taken| last.revision >= taken.revision);
+        if last.is_some_and(under) {
             continue;
         }
-        if *showings >= SHOWINGS {
-            aside.push(task.clone());
+        if !named.counted && named.showings >= SHOWINGS {
+            aside.push(named.task.clone());
             continue;
         }
         open.fetched.push(Fetched {
-            task: task.clone(),
+            task: named.task.clone(),
             revision: at,
+            time: Some(now),
         });
     }
     Ok(Pulled {
@@ -306,26 +361,30 @@ pub fn pulled(
     })
 }
 
-/// Returns `fetch` in the order of `head`, each task once (§4.6): by the first place at which the
-/// head served it, then, for a task it never served, after every one it did; tasks at one place
-/// by their ids.
+/// Returns `fetch`, each on the task `task` gives of it, in the order of `head`, each task once
+/// (§4.6): by the first place at which the head served it, then, for a task it never served, after
+/// every one it did; tasks at one place by their ids.
 #[must_use]
-pub fn in_head_order<'f>(
-    fetch: &'f [(Id, bool, u32)],
+pub fn in_head_order<'f, T>(
+    fetch: &'f [T],
+    task: impl Fn(&T) -> &Id,
     head: &[Served],
-) -> Vec<&'f (Id, bool, u32)> {
+) -> Vec<&'f T> {
     let place = |task: &Id| {
         head.iter()
             .position(|served| served.fact == *task)
             .unwrap_or(head.len())
     };
-    let mut ordered: Vec<&(Id, bool, u32)> = Vec::new();
+    let mut ordered: Vec<&T> = Vec::new();
     for named in fetch {
-        if !ordered.iter().any(|kept| kept.0 == named.0) {
+        if !ordered.iter().any(|kept| task(kept) == task(named)) {
             ordered.push(named);
         }
     }
-    ordered.sort_by(|one, other| (place(&one.0), &one.0).cmp(&(place(&other.0), &other.0)));
+    ordered.sort_by(|one, other| {
+        let (one, other) = (task(one), task(other));
+        (place(one), one).cmp(&(place(other), other))
+    });
     ordered
 }
 

@@ -5,7 +5,7 @@
 use kernel::project::{Seen as Shown, Thing as Named};
 use kernel::shape::ledger::Time;
 use kernel::shape::parties::Principal;
-use store::{Anchor, Beside, Ledger};
+use store::{Anchor, Beside, Followers, Ledger};
 use wire::{Refusal, Seen, Text, Thing, Waited};
 
 use super::page::{self, Call, List, Page};
@@ -14,7 +14,7 @@ use crate::machine::{Failed, Machine};
 use crate::speak::message::text;
 use crate::wait;
 
-impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// Returns what each of `sights` that `page` holds, which `acting` reads by a wait on `of`, is in
     /// the wire's words, each a task: by its id too where `of` is a message, whose tasks its reader
     /// did not name (§1.3), and which alone the page cuts.

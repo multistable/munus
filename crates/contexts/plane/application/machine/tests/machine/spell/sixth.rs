@@ -27,17 +27,23 @@ fn written_again(line: &str) -> Result<Vec<u8>, Unread> {
     }
 }
 
+/// The line this build writes of what it reads of `line`, as [`written_again`] gives it.
+pub(super) fn read_again(line: &str) -> Result<String, Unread> {
+    written_again(line).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// Spelling 6's pinned bytes read under this build as what they were written from: each value
-/// written again is the line of spelling 7 for it, its number aside, a closed task read as never
-/// taken on, since spelling 6 kept no such time.
+/// written again is the line of spelling 8 for it, a closed task read as never taken on and a pull as
+/// of no time, since spelling 6 kept neither.
 ///
-/// Scenario: every line of `spell/spelling-6.txt`, the round trip's values as the build before this
-/// one wrote them, read by the reader of its kind and written again; beside the same lines of
+/// Scenario: every line of `spell/spelling-6.txt`, the round trip's values as the build that
+/// spelled them wrote them, read by the reader of its kind and written again; beside the same lines of
 /// `spell/spelling-7.txt`, where each closed task of the round trip was never taken on, and which
 /// goes on with the gated acts and the plan's index no store of spelling 6 holds.
 ///
 /// Expected behavior:
-/// - each of the 39 lines reads, and written again is the line of spelling 7 in its place;
+/// - each of the 39 lines reads, and written again is what the line of spelling 7 in its place is
+///   written again as;
 /// - with its number changed to 7, each line is that line of spelling 7 already, but each of the
 ///   four closed tasks', which lacks only its `"taken_on":null`;
 /// - spelling 7's file holds those 39 lines and then 9 more.
@@ -46,10 +52,7 @@ fn spelling_six_s_pinned_bytes_read_as_what_they_were_written_from() {
     let sixth: Vec<&str> = include_str!("spelling-6.txt").lines().collect();
     let seventh: Vec<&str> = include_str!("spelling-7.txt").lines().collect();
 
-    let again: Vec<Result<String, Unread>> = sixth
-        .iter()
-        .map(|line| written_again(line).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()))
-        .collect();
+    let again: Vec<Result<String, Unread>> = sixth.iter().map(|line| read_again(line)).collect();
     let renumbered: Vec<String> = (sixth.iter())
         .map(|line| line.replacen("{\"spelling\":6,", "{\"spelling\":7,", 1))
         .collect();
@@ -69,7 +72,7 @@ fn spelling_six_s_pinned_bytes_read_as_what_they_were_written_from() {
         again,
         seventh[..39]
             .iter()
-            .map(|line| Ok((*line).to_owned()))
+            .map(|line| read_again(line))
             .collect::<Vec<_>>()
     );
     assert_eq!(renumbered, unkept);

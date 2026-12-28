@@ -11,7 +11,7 @@
 //! release before this one counted, is left off, never given as the text it was kept as. Where
 //! the store has not built its read of the counts, none are given, and the health is.
 
-use store::{Anchor, Beside, Error, Ledger};
+use store::{Anchor, Beside, Error, Followers, Ledger};
 use wire::Text;
 
 use super::Health;
@@ -30,7 +30,7 @@ pub struct Metrics {
     pub refusals: Option<Vec<(&'static str, u64)>>,
 }
 
-impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// Reads what a collector of the operator's metrics is given of the space it serves, made by
     /// the principal named `principal`: its health, as [`Machine::health`] reads it with each list
     /// cut to none, then the refusals its store counted; none where the principal is not the

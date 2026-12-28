@@ -3,6 +3,7 @@
 //! registration has a turn open, says its turn or says it is under none; the task a named turn
 //! fetched is its parent. §10's table is decided here in its order.
 
+use crate::saying::turn;
 use crate::shape::ledger::{Id, Name, Time};
 use crate::shape::turn::Turn;
 
@@ -100,12 +101,11 @@ pub fn parent(turn: Option<&Turn>, named: Option<&Id>, now: Time) -> Result<Opti
     if now.0 >= open.opened.0.saturating_add(HOUR.0) {
         return Err(Refused::TurnEnded);
     }
-    let fetched = |id: &Id| open.fetched.iter().any(|fetched| fetched.task == *id);
-    match (named, open.fetched.as_slice()) {
-        (Some(named), _) if fetched(named) => Ok(Some(named.clone())),
+    match (named, turn::tasks(&open.fetched).as_slice()) {
+        (Some(named), fetched) if fetched.contains(&named) => Ok(Some(named.clone())),
         (Some(_), _) => Err(Refused::NotFetched),
         (None, []) => Ok(None),
-        (None, [one]) => Ok(Some(one.task.clone())),
+        (None, [one]) => Ok(Some((*one).clone())),
         (None, [_, _, ..]) => Err(Refused::ParentUnnamed),
     }
 }

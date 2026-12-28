@@ -2,6 +2,7 @@
 //! The wire's read side as it travels: the examples of a signal, a read, what is seen and what a wait answers, the spelling of the sums they name, and the compatibility rule on their schemas.
 
 mod cards;
+mod custodies;
 mod doors;
 mod gated;
 mod health;
@@ -231,18 +232,20 @@ fn every_valid_read_is_written_back_byte_for_byte_and_each_thing_is_there() {
 /// card that says all it may and one that says nothing; and three gated acts, a plan that waits,
 /// one whose state this version does not know, and a plan that ended at its pass; and two doors,
 /// one unreached with a hand outstanding and tasks waiting behind it, and one present with none;
-/// a page of a seat and one of a head, each cut; and a seat that sent two open tasks
+/// a page of a seat and one of a head, each cut; a seat that sent two open tasks; and two tasks
+/// that name each custody they have had
 /// (§3.3, §4.5, §4.6, §5, §8.3, §8.4, §12, §13).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - what is seen is, in order, four tasks, a seat, two heads, a hold, nothing, four
 ///   messages, three tasks, the key `set`, kept with its value, two cards, three gated acts,
-///   two doors, a seat, a head and a seat;
+///   two doors, a seat, a head, a seat and two tasks;
 /// - the tasks' positions are `waiting`, `closed`, `closed`, the text
-///   `a_later_position`, `closed`, `working` and `input_required`; their endings none, `completed`,
-///   `expired`, the text `a_later_ending`, `completed`, none and none; their details none,
-///   `attention`, none, the text `a_later_detail`, `answer`, none and none; and only the first is unattended;
+///   `a_later_position`, `closed`, `working`, `input_required`, `taken` and `closed`; their endings
+///   none, `completed`, `expired`, the text `a_later_ending`, `completed`, none, none, none and
+///   `refused`; their details none, `attention`, none, the text `a_later_detail`, `answer`, and none
+///   of the others; and only the first and the eighth are unattended;
 /// - of one of the three seats, the unattended tasks read 18446744073709551615, the tasks that wait
 ///   for a holder are `t1` and `t2`, and the one its reader's registration holds is `t3`;
 /// - of the three heads, the first's words are `task`, `ending` and the text `a_later_word`,
@@ -257,7 +260,7 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         [
             "task", "task", "task", "task", "seat", "head", "head", "hold", "nothing", "message",
             "message", "message", "message", "task", "task", "task", "set", "card", "card",
-            "gated", "gated", "gated", "door", "door", "seat", "head", "seat"
+            "gated", "gated", "gated", "door", "door", "seat", "head", "seat", "task", "task"
         ]
     );
     let tasks: Vec<_> = seen
@@ -273,36 +276,20 @@ fn every_valid_thing_seen_is_written_back_byte_for_byte_and_each_form_is_there()
         tasks.iter().map(|task| pick(task)).collect()
     };
     assert_eq!(
-        read(&|task| spelt(&task.position)),
-        [
-            "waiting",
-            "closed",
-            "closed",
-            "a_later_position",
-            "closed",
-            "working",
-            "input_required"
-        ]
+        read(&|task| spelt(&task.position)).join(" "),
+        "waiting closed closed a_later_position closed working input_required taken closed"
     );
     assert_eq!(
-        read(&|task| task.ending.as_ref().map_or_default(spelt)),
-        [
-            "",
-            "completed",
-            "expired",
-            "a_later_ending",
-            "completed",
-            "",
-            ""
-        ]
+        read(&|task| task.ending.as_ref().map_or_default(spelt)).join(" "),
+        " completed expired a_later_ending completed    refused"
     );
     assert_eq!(
-        read(&|task| task.detail.as_ref().map_or_default(spelt)),
-        ["", "attention", "", "a_later_detail", "answer", "", ""]
+        read(&|task| task.detail.as_ref().map_or_default(spelt)).join(" "),
+        " attention  a_later_detail answer    "
     );
     assert_eq!(
-        read(&|task| task.unattended.to_string()),
-        ["true", "false", "false", "false", "false", "false", "false"]
+        read(&|task| task.unattended.to_string()).join(" "),
+        "true false false false false false false true false"
     );
     assert!(seen.iter().any(
         |seen| matches!(seen, Seen::Seat(seat) if seat.unattended.get() == u64::MAX
@@ -420,18 +407,20 @@ fn every_newer_value_of_the_read_side_is_written_back_without_what_it_added() {
 /// given as a JSON number, a card whose `repeat_safe` is a text, whose name is `null` or given twice, or
 /// whose skill does not say what it is, a message with no author or with
 /// its time given as a JSON number, a seat whose `sent` is `null` or names a task with no position,
-/// and a task whose `joined_messages` is a text or whose `reply_by` is a JSON number. What varies is
+/// a task whose `joined_messages` is a text or whose `reply_by` is a JSON number, and one whose
+/// `custodies` is one of them, or holds one with no `taken_at`, a `shown_at` of `null` or an end
+/// spelt with a space. What varies is
 /// the shape.
 ///
 /// Expected behavior:
 /// - each example has a `because` that ends with a full stop;
 /// - each is refused, and the reader's words, without the place in the line,
-///   are its `rust`, as many for each shape as it holds: 26, 17, 25 and 8.
+///   are its `rust`, as many for each shape as it holds: 26, 17, 29 and 8.
 #[test]
 fn every_invalid_value_of_the_read_side_is_refused_for_its_reason() {
     assert_eq!(refused::<Signal>(SIGNAL_INVALID), Ok(26));
     assert_eq!(refused::<Read>(READ_INVALID), Ok(17));
-    assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(25));
+    assert_eq!(refused::<Seen>(SEEN_INVALID), Ok(29));
     assert_eq!(refused::<Waited>(WAITED_INVALID), Ok(8));
 }
 

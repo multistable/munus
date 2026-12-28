@@ -4,6 +4,7 @@
 The plane makes two calls at a door, `hand` and `wake`, and a runtime makes none back: it pulls, acts and
 signals through the public interface. Only a registration has a door.
 """
+from . import custody as C
 from .holds import apply_due, attends, covers
 from .tasks import _custodian
 from .world import PLANE, OWNER, Refused
@@ -110,7 +111,7 @@ def turn_ended(w, principal, seat, turn):
         c = _custodian(t)
         if c is None:
             continue                                   # an earlier completion's close of its set ended it (§4.7)
-        c["outcome"] = "attended"
+        C.ended(w, c, "attended")
         t["attended"] = True
         _end(w, t, "completed", "attention", PLANE)
     return w
@@ -171,13 +172,26 @@ def _showings(w, t):
     """The line's count (§4.5): `in_a_row`, the text's, the showings since the last that a turn finished; or `ever`,
     which the text does not take, every showing whose turn ended unfinished. An open turn counts for nothing until it ends."""
     n = 0
-    for r in sorted(t.get("shown_turns", []), key=lambda r: r["rev"]):
+    for r in _since_offered(t):
         state = _turn_state(w, t, r)
         if state == "finished" and w.counts.get("showings_count", OWNER["showings_count"]) == "in_a_row":
             n = 0
         elif state == "unfinished":
             n += 1
     return n
+
+
+def _since_offered(t):
+    """The task's showings since it was last offered again (§4.5), in the order of their pulls: one for each turn, by the
+    first pull it made since, and one for each push. The records before it are kept, and count no more."""
+    seen, out = set(), []
+    for r in sorted(t.get("shown_turns", []), key=lambda r: r["rev"]):
+        key = (r.get("reg"), r.get("turn"))
+        if r["rev"] < t.get("offered", 0) or not r.get("push") and key in seen:
+            continue
+        seen.add(key)
+        out.append(r)
+    return out
 
 
 def _charge(w, t, rnd):
@@ -249,10 +263,10 @@ def _take_back_unfetched(w):
     unfetched = []
     for t in w.tasks.values():
         c = _custodian(t)
-        if t["open"] and c and "taken_at" in c and not c.get("fetched") and w.now >= c["taken_at"] + line:
+        if t["open"] and c and "door" in c and c["shown_at"] is None and w.now >= c["taken_at"] + line:
             unfetched.append((t, c))
     for t, c in sorted(unfetched, key=lambda tc: tc[1]["taken_rev"]):   # §8.2: in the order of the takes, not of
-        c["outcome"] = "returned"                                       # the tasks
+        C.ended(w, c, "taken_back")                                     # the tasks
         w.entry(PLANE, ("taken back", t["id"]), due=c["taken_at"] + line)
         if c.get("push"):                             # its content left with the push: a showing with no finished turn
             _charge(w, t, c["round"])
@@ -350,7 +364,7 @@ def reply(w, bid, tid, answer):
     waits = _waits(w, bid, tid)
     if answer == "taken":                              # the runtime's take, made as the seat its door is on (§2)
         try:
-            taken = _taken(w, bid, tid)
+            taken = _taken(w, bid, tid, o["at"])
             if waits:
                 return taken
             w.refuse("taken", by=_custodian(w.tasks[tid])["principal"])   # a reply lands no transfer: its taker's act does
@@ -401,8 +415,9 @@ def _said(w, tid, reply):
     return w
 
 
-def _taken(w, bid, tid):
-    """The runtime's take of a task by its door's `taken`, under the door's own registration (§8.4 rule 2)."""
+def _taken(w, bid, tid, handed):
+    """The runtime's take of a task by its door's `taken`, under the door's own registration (§8.4 rule 2): a custody
+    whose milestone `handed` is the time of the hand it answers (§4.5)."""
     from . import tasks as T
     hold, d = w.bindings[bid], w.doors[bid]
     if not hold["live"]:
@@ -414,11 +429,8 @@ def _taken(w, bid, tid):
     c = _custodian(w.tasks[tid])
     if len(w.tasks[tid]["custody"]) == had:
         w.refuse("taken", by=c["principal"])           # it has the task already, by an act under another registration
-    c.setdefault("taken_at", w.now)
-    c.setdefault("taken_rev", w.rev)                   # the revision of the take, which orders its line (§8.2 step 9)
-    c.setdefault("door", bid)
-    c.setdefault("push", d["push"])
-    c.setdefault("round", w.now)
+    c.update(handed_at=handed, taken_rev=w.rev,        # the revision of the take, which orders its line (§8.2 step 9)
+             door=bid, push=d["push"], round=w.now)
     return w
 
 
@@ -438,7 +450,7 @@ def _set_aside(w, t):
     """The plane takes the task back. It stays open, with the plane, and is not handed again by itself."""
     c = _custodian(t)
     if c:
-        c["outcome"] = "set_aside"
+        C.ended(w, c, "set_aside")
     t["aside"] = True
     w.entry(PLANE, ("aside", t["id"]))
     w.serve(t["sender"], "aside", t["id"])
@@ -450,8 +462,9 @@ def pull(w, principal, seat, turn, fetch=None, as_seat=None):
     names none is refused (§4.6). A pull is made as the agent's seat it names, as every act is (§2): its turn is that
     seat's registration's, and each task it fetches must be held at `seat` as a seat that registration covers, or the
     pull is refused whole. Nothing is derived from the tasks named. A pull is a signal: it takes no revision, lands no
-    take, and is not the milestone `shown`. The plane keeps, beside the ledger, one showing for each turn of each task
-    it fetches (§1.3), in the order of the seat's head (§4.6), whatever the order named."""
+    take, and reports no cursor. The first under a custody is its milestone `shown` (§4.5). The plane keeps, beside the
+    ledger, one showing for each turn of each task it fetches (§1.3), in the order of the seat's head (§4.6), whatever
+    the order named; and, where another custody holds a task the turn fetched before, that pull too."""
     w = w.clone()
     as_seat = seat if as_seat is None else as_seat
     if not fetch:
@@ -486,15 +499,20 @@ def pull(w, principal, seat, turn, fetch=None, as_seat=None):
         if not t["open"] or t.get("aside"):
             continue
         records = t.setdefault("shown_turns", [])
-        if any((r.get("reg"), r.get("turn")) == key for r in records):
-            shown.append(tid)                          # the same turn fetched it again: counted once
+        record = dict(turn=turn, rev=at, time=w.now, reg=(reg["id"], reg["gen"]))
+        if any((r.get("reg"), r.get("turn")) == key for r in _since_offered(t)):
+            if c["shown_at"] is None:                  # the same turn fetched it again: counted once, and kept where
+                records.append(record)                 # another custody holds it by then
+            C.fetched(w, c)
+            shown.append(tid)
             continue
         if counts(w, tid)["showings"] >= w.counts.get("showings", SHOWINGS):       # read at each pull, before this turn's showing
             _set_aside(w, t)
             continue
-        records.append(dict(turn=turn, rev=at, time=w.now, reg=(reg["id"], reg["gen"])))
-        turns[key].setdefault("fetched", []).append(tid)   # §10: what a send made in this turn takes as its parent
-        c["fetched"] = True
+        records.append(record)
+        if tid not in turns[key].setdefault("fetched", []):   # each task once, though a redrive offered it again
+            turns[key]["fetched"].append(tid)          # §10: what a send made in this turn takes as its parent
+        C.fetched(w, c)
         shown.append(tid)
     return w
 
@@ -527,5 +545,5 @@ def redrive(w, by, tid, reset=True):
     t["redrives"] = t.get("redrives", 0) + 1            # the record keeps how often, so a rule may line it
     w.entry(by, ("assign", tid, "redrive"))
     if reset:
-        t["shown_turns"], t["releases"] = [], 0
+        t["offered"], t["releases"] = w.rev, 0        # what was shown before is kept, and counts no more
     return w

@@ -8,7 +8,7 @@ takes an `id`: a retry under it is answered with what was recorded (§8.1 step 2
 import functools
 import inspect
 
-from . import door as D, grants as GR, guards as G, holds as H, judged as J, meters as M, names as N, rules as R
+from . import custody as C, door as D, grants as GR, guards as G, holds as H, judged as J, meters as M, names as N, rules as R
 from . import tasks as T, wakes as W
 from .world import Refused, World  # noqa: F401  (a driver catches Refused, and makes a World)
 
@@ -539,7 +539,7 @@ def read(w, query, reader=None):
                     showings=D.counts(w, t["id"])["showings"], releases=t.get("releases", 0),
                     redrives=t.get("redrives", 0), joined=len(t.get("joined", [])), hands=dict(t.get("hands", {})),
                     turn=t.get("turn_claim") if t.get("turn_claim") != "none" else None,   # one form for no turn:
-                    offer=t.get("offer"))                                       # `none` said stays in `declared`
+                    offer=t.get("offer"), custodies=C.read(w, t))      # `none` said stays in `declared`
     if "set" in query:
         s = w.sets.get(query["set"])
         if s is None:

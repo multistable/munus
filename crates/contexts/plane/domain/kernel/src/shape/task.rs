@@ -278,8 +278,10 @@ pub struct Handing {
     /// When the courier next hands it, where it does; while it is gated, when the courier next
     /// looks for room for it.
     pub next: Option<Time>,
-    /// The place of the take its holder made at a door, while that holder has it: the order in
-    /// which the plane takes back what was never fetched (§8.2, step 9).
+    /// The place of its holder's take, while that holder has it: what a pull fetched at or after it
+    /// was fetched under that custody (§4.5), and it is the order in which the plane takes back what
+    /// a holder took at a door and never fetched (§8.2, step 9). None for a task taken by an act
+    /// before the plane kept that place.
     pub taken: Option<crate::shape::ledger::Bookmark>,
 }
 

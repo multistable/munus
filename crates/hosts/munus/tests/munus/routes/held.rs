@@ -91,7 +91,7 @@ fn a_wait_is_answered_once_its_task_ends_and_waits_hold_no_act_out() {
         taken.is_ok() && answered_by_bo.is_ok(),
         "{taken:?} {answered_by_bo:?}"
     );
-    let ended = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"100","ended_at":"100","deadline":"1209700"}}]}"#;
+    let ended = r#"{"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false,"message":"message-1","joined_messages":["message-2"],"answer":"message-2","from":"agent/ana","to":"agent/bo","opened_at":"100","ended_at":"100","deadline":"1209700","custodies":[{"seat":"agent/bo","taken_at":"100","ended":"ended","ended_at":"100"}]}}]}"#;
     for waited in &waits {
         assert_eq!(serde_json::to_string(waited).unwrap(), ended);
     }

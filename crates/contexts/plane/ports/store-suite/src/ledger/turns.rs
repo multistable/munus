@@ -34,8 +34,7 @@ pub use over::{
 };
 
 use kernel::shape::ledger::{Generation, Id, Name, Revision, Space};
-use kernel::shape::turn::Fetched;
-use store::{Beside, Keep, Ledger, Operator, Turn, TurnBy, TurnOver, Turns};
+use store::{Beside, Fetched, Keep, Ledger, Operator, Turn, TurnBy, TurnOver, Turns};
 
 use crate::factory::answered;
 use crate::{Broken, Factory, Ran, Run};

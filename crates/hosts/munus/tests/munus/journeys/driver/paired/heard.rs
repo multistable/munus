@@ -258,17 +258,17 @@ impl Paired {
                 Ok(Seen::Task { task, .. }) => {
                     let by = principal(&agent.0);
                     if pull::held(&task, &seat(&agent.0), &by, &hold) {
-                        tasks.push((fetched.task.clone(), true, 0));
+                        tasks.push(fetched.task.clone());
                     }
                 }
                 Ok(other) => return Answer::Failed(format!("a task read as {other:?}")),
                 Err(answer) => return answer,
             }
         }
-        let shown = turn::in_head_order(&tasks, &head).into_iter();
+        let shown = turn::in_head_order(&tasks, |id| id, &head).into_iter();
         Answer::Done(
             shown
-                .map(|(task, _, _)| {
+                .map(|task| {
                     let (sender, said) = self.senders.get(&task.0).cloned().unwrap_or_default();
                     (task.0.clone(), at(&sender), None, Some(Value::String(said)))
                 })

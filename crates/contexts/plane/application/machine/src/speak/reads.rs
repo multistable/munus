@@ -11,7 +11,7 @@
 //! A read of what its reader may not see answers nothing, as an id that names nothing does, so
 //! that no answer says the thing exists; the kernel says which stops those are
 //! (`kernel::project::unseen`). What is seen of a task, a message, a seat, a seat's head or a hold
-//! its reader holds travels, a task with its messages by their ids (`speak/reads/task.rs`), a
+//! its reader holds travels, a task with its messages by their ids (`speak/reads/task.rs`) and each custody it has had (`speak/reads/custodies.rs`), a
 //! message with what it says where its reader reads it at the grade of content
 //! (`speak/message.rs`), and a hold with its incarnation, which a replica presents to join it
 //! (§3.3); an address's card is the machine's own read, which the projection has no part in
@@ -30,6 +30,7 @@
 //! `speak/reads/unheld.rs`.
 
 mod changes;
+mod custodies;
 mod health;
 mod metrics;
 mod page;
@@ -53,7 +54,7 @@ use kernel::shape::ledger::{Id, Name, Space};
 use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::seats::Seat;
 use kernel::shape::turn::{Item as Word, Served as Given};
-use store::{Anchor, Beside, Ledger};
+use store::{Anchor, Beside, Followers, Ledger};
 use wire::{
     Content, HeadSeen, HoldSeen, Item, MadeAs, Natural, SeatSeen, Seen, Served, Text, Thing,
 };
@@ -66,7 +67,7 @@ use crate::project::Told;
 use page::{Call, List, Page};
 use seat::Order;
 
-impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     /// Reads `read` as the wire carries it, made by the principal named `principal`, through the
     /// kernel's projection ([`Machine::read`]), and answers what is seen in the wire's words; none
     /// where the projection shows nothing, for an id that names nothing and for a thing its reader
@@ -136,7 +137,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Returns what `shown`, which `acting` reads, is in the wire's words, a message with what it
-    /// `told` its reader, and a task with its answer where one ended it; none, for nothing, and
+    /// `told` its reader, and a task with its answer where one ended it and each custody it has had; none, for nothing, and
     /// for a message read at the grade of existence.
     async fn worded(
         &self,
@@ -147,6 +148,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let mut seen = seen(shown, told)?;
         if let (Some(Seen::Task(seen)), Shown::Task { task, .. }) = (&mut seen, shown) {
             seen.answer = self.answer_of(acting, task).await?;
+            seen.custodies = self.custodies_of(acting, task).await?;
         }
         Ok(seen)
     }

@@ -742,6 +742,188 @@
   }
  },
  {
+  "test": "tests/test_custodies.py::test_a_custody_may_read_shown_after_it_ended_where_its_hold_s_lapse_was_recorded_late",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_may_read_shown_after_it_ended_where_its_hold_s_lapse_was_recorded_late": 9
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_s_end_reads_by_what_ended_it[_answered-ended]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_s_end_reads_by_what_ended_it__answered-ended_": 8
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_s_end_reads_by_what_ended_it[_attended-ended]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_s_end_reads_by_what_ended_it__attended-ended_": 10
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_s_end_reads_by_what_ended_it[_canceled-ended]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_s_end_reads_by_what_ended_it__canceled-ended_": 8
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_s_end_reads_by_what_ended_it[_expired-ended]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_s_end_reads_by_what_ended_it__expired-ended_": 9
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_s_end_reads_by_what_ended_it[_refused-ended]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_s_end_reads_by_what_ended_it__refused-ended_": 8
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_s_end_reads_by_what_ended_it[_registration_released-returned]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_s_end_reads_by_what_ended_it__registration_released-returned_": 8
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_s_end_reads_by_what_ended_it[_revoked-returned]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_s_end_reads_by_what_ended_it__revoked-returned_": 8
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_s_end_reads_by_what_ended_it[_transferred-transferred]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_s_end_reads_by_what_ended_it__transferred-transferred_": 9
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_s_end_reads_by_what_ended_it[released-released]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_s_end_reads_by_what_ended_it_released-released_": 8
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_custody_the_plane_ended_by_setting_the_task_aside_reads_taken_back",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_custody_the_plane_ended_by_setting_the_task_aside_reads_taken_back": 17
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_later_pull_in_a_turn_that_opened_earlier_does_not_move_when_a_task_was_shown",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_later_pull_in_a_turn_that_opened_earlier_does_not_move_when_a_task_was_shown": 14
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_after_an_interruption_is_shown_when_it_was_made",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_after_an_interruption_is_shown_when_it_was_made": 12
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it[False-at_the_door]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it_False-at_the_door_": 15
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it[False-by_act]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it_False-by_act_": 13
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it[True-at_the_door]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it_True-at_the_door_": 17
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it[True-by_act]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it_True-by_act_": 15
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_is_under_the_custody_that_held_the_task_at_the_revision_it_saw[under_both]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_is_under_the_custody_that_held_the_task_at_the_revision_it_saw_under_both_": 11
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_is_under_the_custody_that_held_the_task_at_the_revision_it_saw[under_the_first]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_is_under_the_custody_that_held_the_task_at_the_revision_it_saw_under_the_first_": 10
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_is_under_the_custody_that_held_the_task_at_the_revision_it_saw[under_the_second]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_is_under_the_custody_that_held_the_task_at_the_revision_it_saw_under_the_second_": 10
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_successor_s_custody_is_not_shown_by_the_pull_of_the_one_it_succeeded",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_successor_s_custody_is_not_shown_by_the_pull_of_the_one_it_succeeded": 9
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_take_of_an_amendment_begins_no_custody_and_moves_no_pull",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_take_of_an_amendment_begins_no_custody_and_moves_no_pull": 12
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_task_nobody_has_taken_has_had_no_custody",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_task_nobody_has_taken_has_had_no_custody": 7
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_task_refused_at_its_doors_has_no_custody_that_ended_with_it",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_task_refused_at_its_doors_has_no_custody_that_ended_with_it": 14
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_task_s_read_gives_each_custody_it_had_with_its_milestones_and_how_it_ended",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_task_s_read_gives_each_custody_it_had_with_its_milestones_and_how_it_ended": 16
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_shown_is_when_the_first_pull_was_made_whenever_its_turn_opened",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_shown_is_when_the_first_pull_was_made_whenever_its_turn_opened": 13
+  }
+ },
+ {
   "test": "tests/test_decisions.py::test_a_child_is_never_given_more_than_its_parent_has_left",
   "status": "recorded",
   "vectors": {
@@ -7421,6 +7603,70 @@
   }
  },
  {
+  "test": "tests/test_showings_again.py::test_a_redrive_starts_the_count_of_showings_again_and_keeps_what_was_shown",
+  "status": "recorded",
+  "vectors": {
+   "test_showings_again__test_a_redrive_starts_the_count_of_showings_again_and_keeps_what_was_shown": 17
+  }
+ },
+ {
+  "test": "tests/test_showings_again.py::test_a_task_offered_again_and_pulled_in_a_turn_open_since_before_is_shown_and_counts_once",
+  "status": "recorded",
+  "vectors": {
+   "test_showings_again__test_a_task_offered_again_and_pulled_in_a_turn_open_since_before_is_shown_and_counts_once": 39
+  }
+ },
+ {
+  "test": "tests/test_showings_again.py::test_a_task_pulled_after_a_new_start_of_its_runtime_is_not_taken_back",
+  "status": "recorded",
+  "vectors": {
+   "test_showings_again__test_a_task_pulled_after_a_new_start_of_its_runtime_is_not_taken_back": 12
+  }
+ },
+ {
+  "test": "tests/test_showings_again.py::test_a_task_pulled_by_a_wider_registration_of_its_runtime_is_not_taken_back",
+  "status": "recorded",
+  "vectors": {
+   "test_showings_again__test_a_task_pulled_by_a_wider_registration_of_its_runtime_is_not_taken_back": 12
+  }
+ },
+ {
+  "test": "tests/test_showings_again.py::test_a_task_pulled_under_an_earlier_custody_alone_is_taken_back_at_the_line",
+  "status": "recorded",
+  "vectors": {
+   "test_showings_again__test_a_task_pulled_under_an_earlier_custody_alone_is_taken_back_at_the_line": 14
+  }
+ },
+ {
+  "test": "tests/test_showings_again.py::test_a_task_taken_by_its_runtime_s_own_act_is_never_taken_back_for_not_being_fetched",
+  "status": "recorded",
+  "vectors": {
+   "test_showings_again__test_a_task_taken_by_its_runtime_s_own_act_is_never_taken_back_for_not_being_fetched": 12
+  }
+ },
+ {
+  "test": "tests/test_showings_again.py::test_a_turn_finished_by_a_release_counts_for_nothing_though_it_pulled_the_task_again",
+  "status": "recorded",
+  "vectors": {
+   "test_showings_again__test_a_turn_finished_by_a_release_counts_for_nothing_though_it_pulled_the_task_again": 11
+  }
+ },
+ {
+  "test": "tests/test_showings_again.py::test_a_turn_that_pulled_a_task_under_two_custodies_and_ended_unfinished_counts_once",
+  "status": "recorded",
+  "vectors": {
+   "test_showings_again__test_a_turn_that_pulled_a_task_under_two_custodies_and_ended_unfinished_counts_once": 14
+  }
+ },
+ {
+  "test": "tests/test_showings_again.py::test_a_turn_that_pulls_a_task_again_under_another_custody_shows_it_there_too",
+  "status": "recorded",
+  "vectors": {
+   "test_showings_again__test_a_turn_that_pulls_a_task_again_under_another_custody_shows_it_there_too.1": 15,
+   "test_showings_again__test_a_turn_that_pulls_a_task_again_under_another_custody_shows_it_there_too.2": 16
+  }
+ },
+ {
   "test": "tests/test_small_rules.py::test_a_cancel_by_a_party_the_task_is_not_owed_to_is_refused",
   "status": "recorded",
   "vectors": {
@@ -9466,10 +9712,10 @@
   }
  },
  {
-  "test": "tests/test_turns.py::test_a_pull_is_a_signal_and_is_not_the_milestone_shown",
+  "test": "tests/test_turns.py::test_a_pull_is_a_signal_and_reports_no_cursor",
   "status": "recorded",
   "vectors": {
-   "test_turns__test_a_pull_is_a_signal_and_is_not_the_milestone_shown": 9
+   "test_turns__test_a_pull_is_a_signal_and_reports_no_cursor": 9
   }
  },
  {
