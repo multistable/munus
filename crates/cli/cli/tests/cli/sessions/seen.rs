@@ -2,8 +2,8 @@
 //! An attend ends only what the agent saw, against the client's scripted server: a task the duty's
 //! own pull lists and no leaf printed is answered to the agent, and nothing is attended; and after
 //! an attend, the session's file stops naming only the tasks the attend ended, as a read of each
-//! printed task tells, so a cursor that never landed, a task printed out of the head's order, and
-//! a task taken on each stay named for the next pull.
+//! printed task tells, so a task whose cursor never landed or was never sent, and a task taken on,
+//! each stay named for the next pull. A cursor is sent for each printed task, in the order printed.
 
 use munus_cli::session::{STATE_DIR, Session, Sessions};
 use munus_cli::{SystemPlane, SystemRandom, World};
@@ -95,6 +95,19 @@ fn cursor() -> Result<Step, Failed> {
     ))?))
 }
 
+/// Returns what the next `count` requests `server` heard are: the task of a cursor, or the word of
+/// an act.
+fn reported(server: &Scripted, count: usize) -> Result<Vec<String>, Failed> {
+    (0..count)
+        .map(|_| {
+            let body: Value = serde_json::from_str(&server.heard().body)?;
+            let said = body.pointer("/cursor/task").or_else(|| body.get("act"));
+            let said = said.and_then(Value::as_str);
+            Ok(said.ok_or("neither a cursor nor an act")?.to_owned())
+        })
+        .collect()
+}
+
 /// After a pull whose answer was lost, an attend answers with the task its duty's pull lists and no
 /// leaf printed, and makes no attend and moves no cursor.
 ///
@@ -167,22 +180,22 @@ fn a_cursor_that_never_lands_leaves_the_task_named_for_the_next_pull() -> Result
     Ok(())
 }
 
-/// Tasks printed out of the head's order: the attend ends the one the cursor passed, and the other
-/// stays named.
+/// Tasks printed out of the head's order: the attend is made once a cursor of each has landed, and
+/// neither stays named.
 ///
 /// Scenario: a session in its open turn, holding `task-1` and `task-2`, printed `task-2` then
-/// `task-1`; `munus attend`, whose cursor goes through `task-1`, whose attend lands, and whose reads
-/// find `task-2` still taken and `task-1` closed.
+/// `task-1`; `munus attend`, whose cursors and attend land, and whose reads find both closed.
 ///
 /// Expected behavior:
 /// - the attend prints its receipt;
-/// - the file names `task-2` alone.
+/// - the server hears a cursor of `task-2`, one of `task-1`, then the attend;
+/// - the file names no task.
 #[test]
-fn tasks_printed_out_of_order_keep_the_one_the_cursor_did_not_pass() -> Result<(), Failed> {
+fn a_cursor_of_each_printed_task_is_sent_in_the_order_printed() -> Result<(), Failed> {
     let server = Scripted::start(vec![
         cursor()?,
+        cursor()?,
         Step::Receipt,
-        task(Position::Taken)?,
         task(Position::Closed)?,
     ]);
     let (place, tree) = at(
@@ -193,9 +206,41 @@ fn tasks_printed_out_of_order_keep_the_one_the_cursor_did_not_pass() -> Result<(
     let attend = answered(&tree, &["attend"])?;
 
     assert!(attend["result"]["id"].is_string(), "{attend}");
-    let cursor: Value = serde_json::from_str(&server.heard().body)?;
-    assert_eq!(cursor["cursor"]["task"], "task-1");
-    assert_eq!(place.kept(KEY)?.ok_or("ana's session")?.named, ["task-2"]);
+    assert_eq!(reported(&server, 3)?, ["task-2", "task-1", "attend"]);
+    let named = place.kept(KEY)?.ok_or("ana's session")?.named;
+    assert_eq!(named, Vec::<String>::new());
+    Ok(())
+}
+
+/// The first cursor that comes to no answer is the last sent, and the attend is made all the same:
+/// each task it did not end stays named.
+///
+/// Scenario: a session in its open turn, holding `task-1`, `task-2` and `task-3`, printed in that
+/// order; `munus attend`, whose first cursor lands, whose second's connection is closed at once,
+/// whose attend lands, and whose reads find `task-1` closed and the others still taken.
+///
+/// Expected behavior:
+/// - the attend prints its receipt;
+/// - the server hears a cursor of `task-1`, one of `task-2`, then the attend, and none of `task-3`;
+/// - the file names `task-2` and `task-3`.
+#[test]
+fn a_cursor_with_no_answer_is_the_last_sent_and_the_attend_is_made() -> Result<(), Failed> {
+    let tasks = ["task-1", "task-2", "task-3"];
+    let server = Scripted::start(vec![
+        cursor()?,
+        Step::Drop,
+        Step::Receipt,
+        task(Position::Closed)?,
+        task(Position::Taken)?,
+    ]);
+    let (place, tree) = at(&server, (&tasks, &tasks, true))?;
+
+    let attend = answered(&tree, &["attend"])?;
+
+    assert!(attend["result"]["id"].is_string(), "{attend}");
+    assert_eq!(reported(&server, 3)?, ["task-1", "task-2", "attend"]);
+    let named = place.kept(KEY)?.ok_or("ana's session")?.named;
+    assert_eq!(named, ["task-2", "task-3"]);
     Ok(())
 }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An attend, once the duty before it is met from the session's file: a pull whose answer was lost
-//! is pulled again, a take whose answer was lost is settled through `again`, the cursor is
-//! reported through the last task shown, and eight pulls unanswered in a row give the attend up.
+//! is pulled again, a take whose answer was lost is settled through `again`, a cursor is
+//! reported for each task shown, and eight pulls unanswered in a row give the attend up.
 //! And two rules of an act's retry: a different line is a new act, and a plane's refusal after a
 //! lost attempt keeps the retry; and what follows a guard's refusal that says when it admits the
 //! act again.
@@ -35,7 +35,7 @@ fn reason(line: &Value) -> Value {
 /// - the pull answers `unavailable`, and the file keeps the turn open, owing `task-flaky`;
 /// - the first attend answers as a pull would, showing `task-flaky`, and the plane is given only
 ///   the take, the pull and the pull again: no cursor, no attend;
-/// - the second attend prints the attend's receipt, after the cursor through `task-flaky`, now
+/// - the second attend prints the attend's receipt, after the cursor of `task-flaky`, now
 ///   printed; the `attend` names `<nonce>-1`;
 /// - the file keeps no turn open after it.
 #[test]

@@ -12,7 +12,8 @@
 //! `leaves/replaced.rs`; where a send to a list leads by its next actions, in `leaves/listed.rs`,
 //! and where a plan does, in `leaves/planned.rs`; and where a kept server's ready line leads, its
 //! start and the owner's rule that a second key's start needs, in `leaves/opened.rs`; and what a
-//! later `rule` keeps of a role, in `leaves/ruled.rs`.
+//! later `rule` keeps of a role, in `leaves/ruled.rs`; and what a turn's `attend` ends of what the
+//! turn showed, in `leaves/shown.rs`.
 
 mod kept;
 mod late;
@@ -23,6 +24,7 @@ mod planned;
 mod replaced;
 mod replicas;
 mod ruled;
+mod shown;
 mod started_again;
 
 use std::path::{Path, PathBuf};

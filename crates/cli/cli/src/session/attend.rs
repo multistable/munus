@@ -6,10 +6,10 @@
 //! answered, at most eight times in a row unanswered. Those pulls show the agent nothing: where
 //! one lists a task the session holds and no leaf has printed, the attend answers with those
 //! tasks, as a pull would, and makes no cursor and no attend; the agent attends after handling
-//! them. Otherwise it reports the cursor through the last task printed to the agent, so that the
-//! attend ends nothing unseen, and makes the `attend`, its retry kept first; then the session's
-//! file stops naming only the tasks the attend ended, which a read of each printed task finds
-//! closed. With nothing owed, it attends at once.
+//! them. Otherwise it reports a cursor for each task printed to the agent, in the order printed, up
+//! to the first report that comes to no answer, and makes the `attend`, its retry kept first; then
+//! the session's file stops naming only the tasks the attend ended, which a read of each printed
+//! task finds closed. With nothing owed, it attends at once.
 
 use std::num::NonZeroU32;
 
@@ -36,7 +36,7 @@ const PATH: &str = "attend";
 /// How many pulls in a row may go unanswered while the duty is met, before the attend gives up.
 pub const DUTY: usize = 8;
 
-/// The longest an attend runs, in seconds: the settled takes, the pulls again, the cursor and the
+/// The longest an attend runs, in seconds: the settled takes, the pulls again, the cursors and the
 /// attend.
 const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
     Some(seconds) => seconds,
@@ -189,7 +189,7 @@ pub(crate) enum Attended {
 }
 
 /// Returns the tasks of the turn that the attend ended: of those printed and still named, each a
-/// read finds closed, as an attend completes what the cursor passed and the seat had not taken on.
+/// read finds closed, as an attend completes what was reported and the seat had not taken on.
 /// A task whose read goes unanswered stays named, and the next pull, which names it, settles it.
 fn ended_tasks(world: &World, session: &Session, credential: &Credential) -> Vec<String> {
     let closed = |task: &String| -> Result<bool, Stopped> {
@@ -276,22 +276,24 @@ fn owed_pulls(world: &World, turn: &str, credential: &Credential) -> Result<Vec<
     }
 }
 
-/// Reports the cursor through the last task the open turn showed whole, so that the attend ends
-/// nothing unseen. A cursor whose answer was lost, or that no server took, leaves the attend to
-/// end less, never more.
+/// Reports a cursor for each task the open turn printed, in the order printed, so that the attend
+/// ends each of them that nothing else ended and that the seat has not taken on. A cursor whose
+/// answer was lost, or that no server took, is the last one made, so that a server that is gone is
+/// waited for once: the attend may then end less than it would have, never more.
 fn reported(world: &World, credential: &Credential) -> Result<(), Stopped> {
     let Through { session, .. } = through(world)?;
-    let Some(last) = session.shown.last() else {
-        return Ok(());
-    };
-    let cursor = Cursor::new(AgentSeat::new(Text::new(&session.seat)?), Text::new(last)?);
-    let came = calling(world, &session, credential, |call| {
-        world.plane().signal(call, &Signal::Cursor(cursor.clone()))
-    })?;
-    match came {
-        Ok(_) | Err(Unanswered::Unsure | Unanswered::Unreached) => Ok(()),
-        Err(other) => called::<()>(&session.server, Err(other)),
+    for task in &session.shown {
+        let cursor = Cursor::new(AgentSeat::new(Text::new(&session.seat)?), Text::new(task)?);
+        let came = calling(world, &session, credential, |call| {
+            world.plane().signal(call, &Signal::Cursor(cursor.clone()))
+        })?;
+        match came {
+            Ok(_) => {}
+            Err(Unanswered::Unsure | Unanswered::Unreached) => break,
+            Err(other) => return called::<()>(&session.server, Err(other)),
+        }
     }
+    Ok(())
 }
 
 /// Makes an `attend` of the turn `args` name: the turn it ends alone.
