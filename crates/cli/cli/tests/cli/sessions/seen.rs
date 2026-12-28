@@ -255,11 +255,12 @@ fn a_task_the_session_ended_or_gave_back_is_reported_by_no_cursor() -> Result<()
 /// A task whose answer, refusal or give-back was left unsure is reported by no cursor, as it may be
 /// another's since.
 ///
-/// Scenario: for an answer, a refusal and a give-back, in a place of its own: `munus pull task-1`
-/// and `munus pull task-once`, which print both; the session makes the act on `task-once`, whose
-/// answer the plane loses the first time, and attends.
+/// Scenario: for an answer, a refusal and a give-back, in a place of its own: `munus pull task-1`,
+/// and `munus pull task-once` twice, as the plane loses the first answer to each call that names
+/// `task-once`; the session makes the act on `task-once`, and attends.
 ///
 /// Expected behavior:
+/// - the second pull of `task-once` prints it, and the file counts both tasks printed;
 /// - each act answers `unsure`;
 /// - each attend prints its receipt, after one cursor, `task-1`'s;
 /// - the session's file still keeps each act.
@@ -274,15 +275,56 @@ fn a_task_whose_act_is_left_unsure_is_reported_by_no_cursor() -> Result<(), Fail
         let tree = place.tree(&[])?;
         answered(&tree, &["pull", "task-1"])?;
         answered(&tree, &["pull", "task-once"])?;
+        let pull = answered(&tree, &["pull", "task-once"])?;
+        let shown = place.kept(KEY)?.ok_or("ana's session")?.shown;
+        let before = place.plane.order().len();
 
         let act = answered(&tree, words)?;
         let attend = answered(&tree, &["attend"])?;
 
+        assert_eq!(pull["result"]["pull"]["shown"][0]["task"], "task-once");
+        assert_eq!(shown, ["task-1", "task-once"]);
         assert_eq!(act["error"]["reason"], "unsure", "{act}");
         assert!(attend["result"]["id"].is_string(), "{attend}");
-        assert_eq!(place.plane.order()[3..], ["cursor", "act attend"]);
+        assert_eq!(place.plane.order()[before + 1..], ["cursor", "act attend"]);
         assert_eq!(place.kept(KEY)?.ok_or("ana's session")?.unsure.len(), 1);
     }
+    Ok(())
+}
+
+/// A task the session gave back that a later pull of the turn lists, as the plane does while its
+/// seat holds the task by another's take, is not counted printed: no cursor reports it.
+///
+/// Scenario: a session in its open turn that holds `task-2`, printed, and gave `task-1` back;
+/// `munus pull`, whose read of the seat finds nothing new and whose answer lists `task-1` and
+/// `task-2`; then `munus attend`, whose cursor and attend land, and whose read finds `task-2`
+/// closed.
+///
+/// Expected behavior:
+/// - the pull prints its answer, and the file still counts `task-2` alone printed;
+/// - the attend prints its receipt;
+/// - after the read and the pull, the server hears one cursor, `task-2`'s, then the attend.
+#[test]
+fn a_task_given_back_that_a_later_pull_lists_is_reported_by_no_cursor() -> Result<(), Failed> {
+    let server = Scripted::start(vec![
+        seat()?,
+        pulled(&format!("{NONCE}-1"), &["task-1", "task-2"])?,
+        cursor()?,
+        Step::Receipt,
+        task(Position::Closed)?,
+    ]);
+    let (place, tree) = at(&server, (&["task-2"], &["task-2"], true))?;
+
+    let pull = answered(&tree, &["pull"])?;
+    let shown = place.kept(KEY)?.ok_or("ana's session")?.shown;
+    let attend = answered(&tree, &["attend"])?;
+
+    assert_eq!(pull["ok"], true, "{pull}");
+    assert_eq!(shown, ["task-2"]);
+    assert!(attend["result"]["id"].is_string(), "{attend}");
+    let before: Vec<String> = (0..2).map(|_| server.heard().line).collect();
+    assert!(before.iter().all(|line| !line.contains("/acts")), "{before:?}");
+    assert_eq!(reported(&server, 2)?, ["task-2", "attend"]);
     Ok(())
 }
 

@@ -71,6 +71,19 @@ impl Session {
         joined(&mut self.shown, printed);
     }
 
+    /// Keeps that the pull leaf printed a pull's answer, which lists `listed`, where its line
+    /// named the task `asked` or none: of those, each the session holds, and the one the line
+    /// named, counts as printed. The plane lists each task the turn fetched that its seat holds
+    /// still, so one the session answered, refused or gave back may be listed where another has
+    /// taken it since at that seat: it is not this turn's to end.
+    pub fn pulled_to_print(&mut self, listed: &[String], asked: Option<&str>) {
+        let printed: Vec<String> = (listed.iter())
+            .filter(|task| self.named.contains(task) || asked == Some(task.as_str()))
+            .cloned()
+            .collect();
+        self.printed(&printed);
+    }
+
     /// Closes the open turn, which the plane says has ended: nothing is open, shown, pulled or
     /// owed after it, and the tasks it held stay held, for the next turn's pull.
     pub fn ended(&mut self) {
