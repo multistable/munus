@@ -28,10 +28,11 @@ the turn until it is handed back, so an `end` that raises on a later pull loses 
 the next `end` hands it back. Otherwise it reports, then attends. A cursor is reported for each task
 the turn showed, in the order shown, but for one it answered, refused or gave back itself, or may
 have, and has not taken again; the attend then completes each task so reported that its seat still
-holds and has not taken on. It may have where that act came to no answer (`Unsure`), and the task
-may be another's since: only a take of it that lands has it reported again. The first report that
-comes to no answer is the last, and the turn is attended all the same: the `attend` may then end
-less than it would have, never more.
+holds and has not taken on. It may have where that act came to no answer (`Unsure`), or where
+anything but a failure of the client's own ended its call, and the task may be another's since:
+only a take of it that lands has it reported again. The first report that comes to no answer is
+the last, and the turn is attended all the same: the `attend` may then end less than it would
+have, never more.
 A turn past its line, an hour from its first pull, is told to the caller as `TurnEnded`, whether
 the duty found work or not.
 
@@ -69,7 +70,7 @@ import uuid
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 
-from .errors import Refused, UnseenTasks, Unreachable, Unsure, list_of
+from .errors import MunusError, Refused, UnseenTasks, Unreachable, Unsure, list_of
 from .reasons import NoSuchTurn, NotHeld, TurnEnded
 from .wire.receipt import Receipt
 from .wire.signalled import PullKept, Shown
@@ -100,8 +101,9 @@ class Turn:
         self.shown: list[str] = []
         #: Each task the turn saw end, or gave back, by its own act.
         self.left: set[str] = set()
-        #: Each task whose answer, refusal or give-back by the turn came to no answer, until a take
-        #: of it lands: the turn may hold it no more, and reports it by no cursor.
+        #: Each task whose answer, refusal or give-back by the turn may have landed, or that the
+        #: turn gave back and may not have taken again, until a take of it lands: the turn may hold
+        #: it no more, and reports it by no cursor.
         self.doubted: set[str] = set()
         #: What the duty's pulls listed and `end` has not yet handed back, in the order listed.
         self.listed: list[Shown] = []
@@ -162,10 +164,14 @@ class Turn:
 
     def take(self, task: str) -> Receipt:
         """Takes `task` into custody, again where the turn may have fetched it: then it is owed to
-        the duty before `attend`, and so it is where the take's answer was lost."""
+        the duty before `attend`, and so it is where the take's answer was lost. A task the turn
+        gave back is its own again only by a take that lands: one whose answer was lost may not
+        have."""
         try:
             receipt = self.client.take(self.seat, task)
         except Unsure:
+            if task in self.left:
+                self.doubted.add(task)
             self.holding(task)
             raise
         self.doubted.discard(task)
@@ -180,12 +186,15 @@ class Turn:
             joined(self.owed, [task])
 
     def leaving(self, task: str, act: Callable[[], Receipt]) -> Receipt:
-        """Makes `act`, and notes that `task` has ended, or was given back, by it; or, where the
-        act's answers were lost, that it may have."""
+        """Makes `act`, and notes that `task` has ended, or was given back, by it; or that it may
+        have, where the act's answers were lost, or where anything but a failure of the client's own
+        ended the call, an interrupt among them. Any other failure of the client's own says that the
+        act was not recorded."""
         try:
             receipt = act()
-        except Unsure:
-            self.doubted.add(task)
+        except BaseException as error:
+            if isinstance(error, Unsure) or not isinstance(error, MunusError):
+                self.doubted.add(task)
             raise
         self.left.add(task)
         return receipt

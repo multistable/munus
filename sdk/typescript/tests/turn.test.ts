@@ -277,6 +277,54 @@ test("a task a turn may have given back stays so where its take again is lost", 
 });
 
 /**
+ * A task the turn gave back, and whose take again came to no answer, is not ended by its attend,
+ * so the answer of the replica that took it since reaches its sender.
+ *
+ * Scenario: bo's turn, through a proxy that loses nothing yet, pulls two tasks and gives the first
+ * back; a replica of his takes the first and pulls it into a turn of its own; bo's turn then tries
+ * to take the first again, the proxy losing every answer of that; it answers the second and
+ * returns; the replica then answers the first, and ana waits on it.
+ *
+ * Expected behavior:
+ * - the take throws `Unsure`;
+ * - after bo's turn, the first still reads `taken`;
+ * - ana's wait has ended, with the replica's answer.
+ */
+test("a task a turn gave back stays the replica's where its take again is lost", async () => {
+  const { ana, from, at, tasks } = await sent(server());
+  const [first = "", second = ""] = tasks;
+  const [proxy, bo] = await through(server(), at);
+  const replica = server().client(principalOf(at));
+  await replica.register(at, { incarnation: "1" });
+  const other = replica.turn(at);
+  const turn = bo.turn(at);
+  try {
+    await turn.run(async () => {
+      await turn.pull([first, second]);
+      await turn.release(first);
+      await other.take(first);
+      await other.pull([first]);
+      proxy.lose = EVERY;
+      await assert.rejects(turn.take(first), unsure);
+      proxy.lose = 0;
+      await turn.answer(second, "done");
+    });
+  } finally {
+    await proxy.close();
+  }
+  const found = (await ana.readTask(from, first)).task?.position;
+  if (found === "taken") {
+    await other.answer(first, "the real answer");
+  }
+  const waited = await ana.waitTask(from, first, { seconds: 0 });
+
+  assert.deepEqual(
+    [found, waited.waited, waited.answer?.text],
+    ["taken", "ended", "the real answer"],
+  );
+});
+
+/**
  * A task whose answer came to no answer is not ended for attention by the turn's attend, so that
  * answer, sent again, still completes it.
  *

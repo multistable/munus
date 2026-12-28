@@ -205,6 +205,97 @@ def test_a_task_a_turn_may_have_given_back_stays_the_replica_s_that_took_it(held
     assert (waited["waited"], waited["answer"]["text"]) == ("ended", "the real answer")
 
 
+def test_a_task_a_turn_gave_back_stays_the_replica_s_where_its_take_again_is_lost(held):
+    """A task the turn gave back, and whose take again came to no answer, is not ended by its
+    attend, so the answer of the replica that took it since reaches its sender.
+
+    Scenario: ana sends bo two tasks, and he takes them; his turn, through a proxy that loses
+    nothing yet, pulls both and gives the first back; a replica of his joins, presenting
+    incarnation 1, takes the first and pulls it into a turn of its own; bo's turn then tries to
+    take the first again, the proxy losing every answer of that; it answers the second and
+    returns; the replica then answers the first, and ana waits on it.
+
+    Expected behavior:
+    - the take raises `Unsure`;
+    - after bo's turn, the first still reads `taken`;
+    - ana's wait has ended, with the replica's answer.
+    """
+    ana, seat, at, (first, second) = sent(held)
+    proxy, bo = through(held, at)
+    replica = held.client(at.removeprefix("agent/"))
+    replica.register(at, incarnation=1)
+    other = replica.turn(at)
+    try:
+        with bo.turn(at) as turn:
+            turn.pull([first, second])
+            turn.release(first)
+            other.take(first)
+            other.pull([first])
+            proxy.lose = 1_000_000
+            with pytest.raises(Unsure):
+                turn.take(first)
+            proxy.lose = 0
+            turn.answer(second, "done")
+    finally:
+        proxy.close()
+    found = ana.read_task(seat, first)["task"]["position"]
+    if found == "taken":
+        other.answer(first, "the real answer")
+    waited = ana.wait_task(seat, first, seconds=0)
+
+    assert found == "taken"
+    assert (waited["waited"], waited["answer"]["text"]) == ("ended", "the real answer")
+
+
+class Alarm(Exception):
+    """The caller's own interrupt of a call: no failure of the client's."""
+
+
+def test_a_give_back_the_caller_s_alarm_cut_short_stays_the_replica_s_that_took_it(
+    held, monkeypatch
+):
+    """A task whose give-back landed, its call ended by an exception that is not the client's
+    own, is not ended by the turn's attend, so the answer of the replica that took it since
+    reaches its sender.
+
+    Scenario: ana sends bo two tasks, and he takes them; his turn pulls both and gives the first
+    back, by a call that lands and that the caller's own alarm then ends, which the body catches;
+    a replica of his joins, presenting incarnation 1, takes the first and pulls it into a turn of
+    its own; bo's turn answers the second and returns; the replica then answers the first, and
+    ana waits on it.
+
+    Expected behavior:
+    - the give-back raises the alarm;
+    - after bo's turn, the first still reads `taken`;
+    - ana's wait has ended, with the replica's answer.
+    """
+    ana, seat, at, (first, second) = sent(held)
+    bo, replica = (held.client(at.removeprefix("agent/")) for _ in range(2))
+    replica.register(at, incarnation=1)
+    other = replica.turn(at)
+    release = bo.release
+
+    def cut_short(*args, **kwargs):
+        release(*args, **kwargs)
+        raise Alarm
+
+    with bo.turn(at) as turn:
+        turn.pull([first, second])
+        monkeypatch.setattr(bo, "release", cut_short)
+        with pytest.raises(Alarm):
+            turn.release(first)
+        other.take(first)
+        other.pull([first])
+        turn.answer(second, "done")
+    found = ana.read_task(seat, first)["task"]["position"]
+    if found == "taken":
+        other.answer(first, "the real answer")
+    waited = ana.wait_task(seat, first, seconds=0)
+
+    assert found == "taken"
+    assert (waited["waited"], waited["answer"]["text"]) == ("ended", "the real answer")
+
+
 def test_an_answer_that_never_arrived_still_lands_after_its_turn(held):
     """A task whose answer came to no answer is not ended for attention by the turn's attend, so
     that answer, sent again, still completes it.

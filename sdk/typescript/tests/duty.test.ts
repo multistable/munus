@@ -150,15 +150,16 @@ test("a turn that took again a task it fetched pulls it again before it attends"
 
 /**
  * A take of a fetched task whose answer was lost counts as held, and is pulled again before
- * `attend`.
+ * `attend`; given back before that take, it is reported by no cursor, as the take may not have
+ * landed.
  *
  * Scenario: bo's turn pulls the first task and releases it; its take of it again goes through a
  * proxy that loses every answer, so the take is left unsure; the proxy then passes answers, and
  * the body returns.
  *
  * Expected behavior:
- * - after the proxy passes answers, the calls are a pull of the task again, the cursor through
- *   it, and the attend.
+ * - after the proxy passes answers, the calls are a pull of the task again and the attend: no
+ *   cursor of the task.
  */
 test("a take again whose answer was lost is owed to the duty", async () => {
   const { at, tasks } = await sent(server());
@@ -181,7 +182,6 @@ test("a take again whose answer was lost is owed to the duty", async () => {
 
   assert.deepEqual(calls(proxy.bodies.slice(mark)), [
     ["pull", [task]],
-    ["cursor", [task]],
     ["attend", [turn.name]],
   ]);
 });

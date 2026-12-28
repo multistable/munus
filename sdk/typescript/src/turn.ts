@@ -90,8 +90,9 @@ export class Turn {
   /** Each task the turn saw end, or gave back, by its own act. */
   readonly #left = new Set<string>();
   /**
-   * Each task whose answer, refusal or give-back by the turn was left unsure, until a take of it
-   * lands: the turn may hold it no more, and reports it by no cursor.
+   * Each task whose answer, refusal or give-back by the turn was left unsure, or that the turn gave
+   * back and may not have taken again, until a take of it lands: the turn may hold it no more, and
+   * reports it by no cursor.
    */
   readonly #doubted = new Set<string>();
   /** What the duty's pulls listed and `end` has not yet handed back, in the order listed. */
@@ -181,7 +182,8 @@ export class Turn {
 
   /**
    * Takes `task` into custody, again where the turn may have fetched it: then it is owed to the
-   * duty before `attend`, and so it is where the take was left unsure.
+   * duty before `attend`, and so it is where the take was left unsure. A task the turn gave back
+   * is its own again only by a take that lands: one left unsure may not have.
    */
   async take(task: string, options: ActOptions = {}): Promise<Receipt> {
     let receipt: Receipt;
@@ -189,6 +191,9 @@ export class Turn {
       receipt = await this.client.take(this.seat, task, options);
     } catch (error) {
       if (unsure(error)) {
+        if (this.#left.has(task)) {
+          this.#doubted.add(task);
+        }
         this.#holding(task);
       }
       throw error;
