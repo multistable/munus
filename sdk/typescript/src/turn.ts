@@ -27,8 +27,11 @@
  * its caller was never shown, it makes no cursor and no `attend`, and hands those tasks back, now
  * shown, for the caller to handle before it ends the turn again. What a duty's pull lists stays on
  * the turn until it is handed back, so an `end` that throws on a later pull loses none of it.
- * Otherwise it reports the cursor through the last task shown, where one was, then attends. A turn
- * past its line, an hour from its first pull, is refused `turn_ended`.
+ * Otherwise it reports a cursor for each task shown, in the order shown, then attends, which
+ * completes each of them that nothing else ended and that its seat has not taken on. It stops at
+ * the first report that comes to no answer, and attends all the same: the `attend` may then end
+ * less than it would have, never more. A turn past its line, an hour from its first pull, is
+ * refused `turn_ended`.
  *
  * **An attend left unsure.** An `attend` whose answers are lost throws `Unsure`, and the turn keeps
  * its retry: it ends by that attend alone, never by a new one. Its client watches that attend
@@ -42,12 +45,13 @@
  * unfinished at its line, so that a task its runtime cannot get through is counted towards being
  * set aside, never completed for an attention it did not get.
  *
- * **The carry** (`carried`). The cursor runs through the last task shown, in the order of the
- * seat's head, so a task shown out of that order stays held and `taken` once the turn has ended.
- * `carried` gives the tasks that stay so: each the turn showed or still owed, that it did not see
- * end or give back, and that a read does not find closed. The next turn at the seat takes it as its
- * `carry` and owes each task to its duty, so that its end pulls each again and hands it back,
- * shown, before its cursor and `attend` can end it. A turn that has not ended carries nothing.
+ * **The carry** (`carried`). A task the turn showed may stay held once the turn has ended: one its
+ * seat has taken on, one whose report came to no answer or was never made, and any, shown or still
+ * owed, of a turn that passed its line. `carried` then gives the tasks that stay so: each the turn
+ * showed or still owed, that it did not see end or give back, and that a read does not find closed.
+ * The next turn at the seat takes it as its `carry` and owes each task to its duty, so that its end
+ * pulls each again and hands it back, shown, before its cursors and `attend` can end it. A turn
+ * that has not ended carries nothing.
  */
 
 import { pulled } from "./client.ts";
@@ -206,14 +210,15 @@ export class Turn {
       );
       return unseen;
     }
-    const last = this.#shown.at(-1);
-    if (last !== undefined) {
+    for (const task of this.#shown) {
       try {
-        await this.client.cursor(this.seat, last, options);
+        // oxlint-disable-next-line no-await-in-loop -- the reports are made in the order shown
+        await this.client.cursor(this.seat, task, options);
       } catch (error) {
         if (!unreachable(error)) {
           throw error;
         }
+        break;
       }
     }
     return this.#attended(async () => {

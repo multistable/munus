@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * How a runtime's turn ends, against a server whose clock is held: it reports the cursor through
- * the last task its caller was shown, then attends, so that a task shown and left unanswered is
- * completed by attention and nothing unseen is; a task a refused pull named is never fetched by
- * the end; a turn whose body throws is left to end unfinished; and a turn past its line is told.
+ * How a runtime's turn ends, against a server whose clock is held: it reports a cursor for each
+ * task its caller was shown, then attends, so that a task shown and left unanswered is completed by
+ * attention, whatever the order it was shown in and whatever became of the one shown last, and one
+ * never shown is not; a task a refused pull named is never fetched by the end; a turn whose body
+ * throws is left to end unfinished; and a turn past its line is told.
  */
 
 import assert from "node:assert/strict";
@@ -16,13 +17,13 @@ import { calls, principalOf, sent, through } from "./turns.ts";
 const server = served(true);
 
 /**
- * A turn whose body returns reports the cursor through what it showed, then attends.
+ * A turn whose body returns reports a cursor for what it showed, then attends.
  *
  * Scenario: bo's turn at his seat, through a proxy that loses nothing, pulls the first task,
  * answers it, and returns; then bo pulls in that turn again.
  *
  * Expected behavior:
- * - the calls are the pull, the answer, the cursor through the task, and the attend;
+ * - the calls are the pull, the answer, the task's cursor, and the attend;
  * - the pull showed ana's first message, and the task reads completed by its answer;
  * - the pull after the turn is refused `turn_ended`.
  */
@@ -88,6 +89,79 @@ test("a task a turn showed and left unanswered is completed by attention", async
 });
 
 /**
+ * A task a turn showed is completed by its attend though a task before it on the seat's head was
+ * shown after it.
+ *
+ * Scenario: ana sends bo two tasks, and he takes them; his turn, through a proxy that loses
+ * nothing, pulls the second, then the first, and returns, answering nothing.
+ *
+ * Expected behavior:
+ * - both read completed by attention, and the turn carries nothing;
+ * - the turn ends by a cursor for each, in the order shown, then its attend.
+ */
+test("tasks shown out of the head's order all end with their turn", async () => {
+  const { ana, from, at, tasks } = await sent(server());
+  const [first = "", second = ""] = tasks;
+  const [proxy, bo] = await through(server(), at);
+  const turn = bo.turn(at);
+  try {
+    await turn.run(async () => {
+      await turn.pull([second]);
+      await turn.pull([first]);
+    });
+    const carry = await turn.carried();
+    const ended = [
+      (await ana.readTask(from, first)).task,
+      (await ana.readTask(from, second)).task,
+    ].map((task) => [task?.position, task?.ending, task?.detail]);
+
+    assert.deepEqual(ended, [
+      ["closed", "completed", "attention"],
+      ["closed", "completed", "attention"],
+    ]);
+    assert.deepEqual(carry, []);
+    assert.deepEqual(calls(proxy.bodies).slice(2, 5), [
+      ["cursor", [second]],
+      ["cursor", [first]],
+      ["attend", [turn.name]],
+    ]);
+  } finally {
+    await proxy.close();
+  }
+});
+
+/**
+ * A task a turn showed is completed by its attend though the task shown last was answered.
+ *
+ * Scenario: ana sends bo two tasks, and he takes them; his turn pulls both, answers the second, and
+ * returns.
+ *
+ * Expected behavior:
+ * - the first reads completed by attention, the second by its answer, and the turn carries nothing.
+ */
+test("a task shown before one that was answered ends with its turn", async () => {
+  const { ana, from, at, tasks } = await sent(server());
+  const [first = "", second = ""] = tasks;
+  const turn = server().client(principalOf(at)).turn(at);
+
+  await turn.run(async () => {
+    await turn.pull([first, second]);
+    await turn.answer(second, "done");
+  });
+  const carry = await turn.carried();
+  const ended = [
+    (await ana.readTask(from, first)).task,
+    (await ana.readTask(from, second)).task,
+  ].map((task) => [task?.position, task?.ending, task?.detail]);
+
+  assert.deepEqual(ended, [
+    ["closed", "completed", "attention"],
+    ["closed", "completed", "answer"],
+  ]);
+  assert.deepEqual(carry, []);
+});
+
+/**
  * A pull refused `not_held` fetched nothing, so a task it named and the turn then took is not
  * taken again, and the end neither pulls nor ends it.
  *
@@ -96,8 +170,8 @@ test("a task a turn showed and left unanswered is completed by attention", async
  * first, and returns.
  *
  * Expected behavior:
- * - the calls are the refused pull, the take, the pull of the first, the cursor through it, and
- *   the attend: no pull of the second;
+ * - the calls are the refused pull, the take, the pull of the first, its cursor, and the attend:
+ *   no pull of the second;
  * - the first reads completed by attention; the second is still `taken`.
  */
 test("a task a refused pull named, then taken, is never fetched by the end", async () => {
