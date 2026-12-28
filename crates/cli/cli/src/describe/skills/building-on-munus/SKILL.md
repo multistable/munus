@@ -118,9 +118,10 @@ clock, and never sleep. The page is the same.
    less, and no bell comes. A bell that again gets no reply doubles that
    minute, up to an hour: the third bell comes two minutes after the second
    bell's `counts_until`. To assert that no bell came, read the door once
-   `moved` has returned, and not `door.rung`, which a bell may still be on
-   its way to: `bo.read("agent/bo", {"door": hold})["door"]["attempt"]` is
-   the attempt munus has reached, as a string.
+   `moved` has returned:
+   `bo.read("agent/bo", {"door": hold})["door"]["attempt"]` is still the
+   last bell's `attempt`, and is another once munus rings again. An empty
+   `door.rung` does not say so, as a bell may be on its way.
 3. The second bell names the same task, its `attempt` one more. The reply
    `taken` says that the runtime has the task in hand; what it did follows
    by `answer`. Put your runtime in the place of `bo.answer`, on a thread of
