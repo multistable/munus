@@ -8,9 +8,9 @@
 //! tasks, as a pull would, and makes no cursor and no attend; the agent attends after handling
 //! them. Otherwise it reports a cursor for each task printed to the agent, but for one the session
 //! answered, refused or gave back, in the order printed, up to the first report that comes to no
-//! answer, and while the run's time left is more than what the attend is kept, and makes the `attend`, its retry kept first; then the session's file stops naming only
-//! the tasks the attend ended, which a read of each printed task finds closed. With nothing owed, it
-//! attends at once.
+//! answer, and none begun later than ten seconds into the run, and makes the `attend`, its retry
+//! kept first; then the session's file stops naming only the tasks the attend ended, which a read
+//! of each printed task finds closed. With nothing owed, it attends at once.
 
 use std::num::NonZeroU32;
 
@@ -44,10 +44,10 @@ const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
     None => NonZeroU32::MIN,
 };
 
-/// How long after the run began a report may still begin, in seconds, by the world's clock: the rest
-/// of [`TIMEOUT`], 35 seconds, is kept for that report and the attend, so that no number of tasks
-/// shown keeps the attend from being made. A call runs at most 30 seconds before the client gives it up, whether its server is slow
-/// or gone, which leaves the attend 5.
+/// How long after the run began a report may still begin, in seconds, by the world's clock: the
+/// rest of [`TIMEOUT`], 35 seconds, is kept for that report and the attend, so that no number of
+/// tasks shown keeps the attend from being made. A call runs at most 30 seconds before the client
+/// gives it up, whether its server is slow or gone, which leaves the attend 5.
 const REPORTING: u64 = 10;
 
 /// Returns the leaf `attend`, with how it reads its words and runs.
