@@ -819,6 +819,34 @@
   }
  },
  {
+  "test": "tests/test_custodies.py::test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it[False-at_the_door]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it_False-at_the_door_": 15
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it[False-by_act]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it_False-by_act_": 13
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it[True-at_the_door]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it_True-at_the_door_": 17
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it[True-by_act]",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it_True-by_act_": 15
+  }
+ },
+ {
   "test": "tests/test_custodies.py::test_a_pull_is_under_the_custody_that_held_the_task_at_the_revision_it_saw[under_both]",
   "status": "recorded",
   "vectors": {
@@ -844,6 +872,13 @@
   "status": "recorded",
   "vectors": {
    "test_custodies__test_a_successor_s_custody_is_not_shown_by_the_pull_of_the_one_it_succeeded": 9
+  }
+ },
+ {
+  "test": "tests/test_custodies.py::test_a_take_of_an_amendment_begins_no_custody_and_moves_no_pull",
+  "status": "recorded",
+  "vectors": {
+   "test_custodies__test_a_take_of_an_amendment_begins_no_custody_and_moves_no_pull": 12
   }
  },
  {
