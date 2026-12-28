@@ -241,12 +241,10 @@ fn took(
         return Ok(refused("one_copy_each"));
     }
     let (mut custody, landing) = on::custody(principal, &to, &to, live, now);
-    custody.milestones.handed = Some(now);
-    let mut taken = custody::took(found, custody, landing, now).map_err(Stop::Fault)?;
+    custody.milestones.handed = Some(made_at(hand));
     let place: Bookmark = order.next();
-    let handing = &mut task::parts_mut(&mut taken).1.hands;
-    handing.next = None;
-    handing.taken = Some(place);
+    let mut taken = custody::took(found, custody, landing, (place, now)).map_err(Stop::Fault)?;
+    task::parts_mut(&mut taken).1.hands.next = None;
     let id = derived(
         Reaction::Hand,
         &[hand.id.0.as_str(), "taken"],
@@ -276,6 +274,12 @@ fn took(
     replied.facts.push(Fact::Task(taken));
     replied.ended = Some(door::ended(hand, now, Some(Reply::Taken)));
     Ok(replied)
+}
+
+/// Returns when the plane recorded `hand`: the door's wait before the time by which its reply counts
+/// (§4.5; §8.4, rule 2).
+const fn made_at(hand: &Outstanding) -> Time {
+    Time(hand.counts_until.0.saturating_sub(hand.door.wait.0))
 }
 
 /// What a reply whose take is refused with `code` while its task waits at the door decides: the

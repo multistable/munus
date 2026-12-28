@@ -13,7 +13,7 @@ use crate::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
 use crate::shape::ledger::{Bookmark, Fact, Id, Kept, Name, Signalled, Time};
 use crate::shape::parties::Credential;
 use crate::shape::seats::{Card, Door, Region, Seat, Waking};
-use crate::shape::task::{Granted, Owed, Task, Wake};
+use crate::shape::task::{Custody, Granted, Milestones, Owed, Task, Wake};
 use crate::shape::turn::{Item, Served};
 
 /// The wait a door has where neither it nor its card states one (§8.4, rule 2).
@@ -38,6 +38,19 @@ pub const AWAITED: Time = Time(9_223_372_036_854_775_807);
 /// The line on how long a task taken at a door stays unfetched before the plane takes it back
 /// (§4.4, §6.7; §8.2, step 9).
 pub const UNFETCHED: Time = Time(86_400);
+
+/// Returns when the line on staying unfetched comes for a task under `custody`: [`UNFETCHED`] after
+/// its take, where a door's `taken` made it; none for a take by act, which has no such line (§4.4).
+#[must_use]
+pub fn unfetched_by(custody: &Custody) -> Option<Time> {
+    let Milestones {
+        handed,
+        taken,
+        shown: _,
+    } = custody.milestones;
+    let taken = handed.and(taken)?;
+    Some(Time(taken.0.saturating_add(UNFETCHED.0)))
+}
 
 /// A door as its registrant opens it: with its credential, on a registration, where it is
 /// reached and what its hands carry, and the wait and the hands at once it states, where it

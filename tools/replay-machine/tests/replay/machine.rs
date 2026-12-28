@@ -229,7 +229,8 @@ impl Space {
 
 impl Abstraction for Space {
     fn task(&self, task: &Value) -> Result<Built<Value>, Fault> {
-        self.seen("task", id(task).map(Thing::Task))
+        let read = self.seen("task", id(task).map(Thing::Task))?;
+        observe::custodies::named(read, id(task).as_ref(), &self.folded.state)
     }
 
     fn set(&self, set: &Value) -> Result<Built<Value>, Fault> {

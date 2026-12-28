@@ -239,13 +239,15 @@ pub fn take(
         return Ok(Err(refused("one_copy_each", None)));
     }
     let (custody, landing) = on::custody(on.principal, on.seat, read::to(&on.task), hold, now);
-    let task = custody::took(on.task.clone(), custody, landing, now).map_err(Stop::Fault)?;
+    let place = order.next();
+    let task =
+        custody::took(on.task.clone(), custody, landing, (place, now)).map_err(Stop::Fault)?;
     let id = read::id(&on.task);
     let mut entry = stating(
         made,
         on.author.clone(),
         named(&on.principal.0),
-        order.next(),
+        place,
         now,
         &[id],
     );

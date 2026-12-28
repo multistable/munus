@@ -287,14 +287,7 @@ fn shown(space: &Kernel, id: &Id) -> Vec<Turn> {
         .state
         .turns
         .values()
-        .filter_map(|turn| {
-            saying::turn::fetched(turn)
-                .iter()
-                .find(|fetched| {
-                    fetched.task == *id && redriven.is_none_or(|at| fetched.revision > at)
-                })
-                .map(|fetched| (fetched.revision, turn.clone()))
-        })
+        .filter_map(|turn| saying::turn::since(turn.clone(), id, redriven))
         .collect();
     fetched.sort_by_key(|(revision, _)| *revision);
     fetched.into_iter().map(|(_, turn)| turn).collect()

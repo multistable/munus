@@ -376,9 +376,8 @@ pub fn seen(seen: &Seen) -> Result<Value, Fault> {
         Seen::Set(found) => set_read(found),
         Seen::Turn { turn, open } => json!({
             "open": open,
-            "fetched": saying::turn::fetched(turn)
-                .iter()
-                .map(|fetched| fetched.task.0.clone())
+            "fetched": (saying::turn::tasks(saying::turn::fetched(turn)).into_iter())
+                .map(|task| task.0.clone())
                 .collect::<Vec<_>>(),
         }),
         Seen::Wakes(owed) => Value::Array(owed.iter().map(|id| json!(id.0)).collect()),
@@ -463,6 +462,7 @@ const fn item(item: Item) -> &'static str {
     }
 }
 
+pub mod custodies;
 mod gated;
 mod lines;
 pub mod reads;

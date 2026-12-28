@@ -17,7 +17,7 @@ use crate::admit::entry::derived;
 use crate::admit::task::{self, Order};
 use crate::saying::custody;
 use crate::saying::task as read;
-use crate::saying::turn::{self, Pull, Pulling};
+use crate::saying::turn::{self, Named, Pull, Pulling};
 use crate::seats::region;
 use crate::shape::ask::{Decider, Fault, Heard, Round, Stop, kind};
 use crate::shape::ledger::{Entry, Fact, Generation, Id, Kept, Name, Signalled, Time};
@@ -94,22 +94,31 @@ impl Decider for Fetch {
             registration.generation,
             pull.turn.clone(),
         );
-        let found = round.need::<kind::Turn>(key)?.as_ref();
+        let found = round.need::<kind::Turn>(key.clone())?.as_ref();
         let mut fetch = Vec::new();
         for id in &pull.fetch {
             // A signal brings nothing up to date: it reads each task as it stands, a task past
             // its deadline among them, whose end is the courier's (§1.3, §8.2).
-            let held = match round.need::<kind::Task>(id.clone())? {
-                // A task set aside waits with the plane and has no custodian
-                // (`saying::custody::aside`), so it is never held.
-                Some(task) => held(task, &pull.at, principal, registration),
-                None => false,
+            // A task set aside waits with the plane and has no custodian
+            // (`saying::custody::aside`), so it is never held.
+            let named = match round.need::<kind::Task>(id.clone())? {
+                Some(task) if held(task, &pull.at, principal, registration) => Named {
+                    task: id.clone(),
+                    held: true,
+                    taken: read::history(task).hands.taken,
+                    counted: (round.need::<kind::Shown>(id.clone())?.iter())
+                        .any(|shown| turn::key(shown) == key),
+                    showings: turn::read_showings(task, now, round)?,
+                },
+                Some(_) | None => Named {
+                    task: id.clone(),
+                    held: false,
+                    taken: None,
+                    counted: false,
+                    showings: 0,
+                },
             };
-            let showings = match round.need::<kind::Task>(id.clone())? {
-                Some(task) if held => turn::read_showings(task, now, round)?,
-                Some(_) | None => 0,
-            };
-            fetch.push((id.clone(), held, showings));
+            fetch.push(named);
         }
         let at = *round.need::<kind::Revision>(())?;
         let head = round.need::<kind::Head>(pull.at.clone())?;

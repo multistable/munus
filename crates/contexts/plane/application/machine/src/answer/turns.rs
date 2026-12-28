@@ -44,8 +44,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// Answers the turns that fetched a task since it was last offered again, in the order of
     /// their first pull of it (§4.5): every one that fetched it after the place of the plane's `set
-    /// aside` that its last redrive offered again, so that a redrive starts its showings again;
-    /// every one that fetched it, for a task never redriven.
+    /// aside` that its last redrive offered again, without what it fetched of it before, so that a
+    /// redrive starts its showings again; every one that fetched it, for a task never redriven.
     pub(super) async fn shown(
         &self,
         asking: &mut Asking<'_>,
@@ -55,11 +55,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let fetched = self.turns(asking, TurnBy::Fetched(task.clone())).await?;
         let since = self.offered_again(asking, task).await?;
         let shown = (fetched.into_iter())
-            .filter(|kept| {
-                turn::fetched(kept).iter().any(|fetched| {
-                    fetched.task == *task && since.is_none_or(|at| fetched.revision > at)
-                })
-            })
+            .filter_map(|kept| turn::since(kept, task, since).map(|(_, kept)| kept))
             .collect();
         known.put::<kind::Shown>(task.clone(), shown);
         Ok(())

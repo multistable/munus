@@ -222,7 +222,7 @@ impl World {
     }
 
     /// The place of the last entry.
-    fn head(&self) -> Bookmark {
+    pub fn head(&self) -> Bookmark {
         self.state.entries.last().map_or(
             Bookmark {
                 generation: Generation(1),
