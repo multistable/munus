@@ -17,7 +17,8 @@ class Proxy:
     first answers that many calls, then loses the next `lose`; where `instead` is set, it answers
     that, a whole HTTP answer, to each call it would lose; and where `held` is set, it passes the
     next that many calls on to nothing, answering each as it would one it loses, `stall` seconds
-    after it came, as a connection dropped part-way. It keeps every route and body it was sent,
+    after it came, as a connection dropped part-way; and where `refuses` holds texts, it closes the
+    connection of each call whose body holds them all, at once, passed on to nothing. It keeps every route and body it was sent,
     when each call came, by the monotonic clock, and the bearer token each call came with; where `token` is given, it passes each call on with
     that token in its place, so that the server takes a token it did not issue; and where `before`
     holds a call's number, counted from 1, it makes what that holds before it passes that call on,
@@ -29,6 +30,7 @@ class Proxy:
         self.lose = lose
         self.passing = 0
         self.held = 0
+        self.refuses: tuple[str, ...] = ()
         self.stall = 0.0
         self.instead = b""
         self.token = token
@@ -51,6 +53,8 @@ class Proxy:
             self.bodies.append(request.split(b"\r\n\r\n", 1)[1])
             if len(self.bodies) in self.before:
                 self.before.pop(len(self.bodies))()
+            if self.refuses and all(text.encode() in self.bodies[-1] for text in self.refuses):
+                return
             request = self.bearing(request)
             if self.held > 0:
                 self.held -= 1

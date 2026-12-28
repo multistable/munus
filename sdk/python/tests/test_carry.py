@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """A turn's carry across turns, against a server whose clock is held, its calls read through a
-proxy: a task shown after the cursor's stays held when its turn ends, and the next turn, taking
-the carry, shows it again before its attend ends it; a carried task that has since ended, or was
+proxy: a task shown whose report came to no answer, or that the seat took on, stays held when its
+turn ends, and the next turn, taking the carry, shows it again before its attend; a carried task that has since ended, or was
 given back, is given up with nothing raised. A turn whose attend's answers were lost ends by that
 attend alone, settled through its client's `again`, whatever an earlier one raised, or at its next
 end where another client settled it, and then carries as after a clean end, its client keeping
@@ -23,28 +23,36 @@ from munus_client.reasons import NoSuchTurn, TurnEnded
 EVERY = 10**6
 
 
-def test_a_task_shown_past_the_cursor_is_carried_and_ends_at_the_next_turn_s_close(held):
-    """A task shown out of the head's order, after the cursor's, stays held when its turn ends; the
-    next turn, taking the carry, hands it back shown before its cursor and attend end it.
+def test_a_task_whose_report_got_no_answer_is_carried_and_ends_at_the_next_turn_s_close(held):
+    """A turn's end stops reporting at the first report that comes to no answer, and attends: what
+    it did not report stays held, never ended unreported, and the next turn, taking the carry, hands
+    it back shown before its cursors and attend end it.
 
-    Scenario: ana sends bo two tasks, and he takes them; his first turn, through a proxy that loses
-    nothing, pulls the second, then the first, and returns, answering nothing; a second turn at his
-    seat takes the first's carry, ends, then ends again.
+    Scenario: ana sends bo three tasks, and he takes them; his first turn, through a proxy that
+    closes the connection of each cursor of the second, pulls the three, and returns, answering
+    nothing; the proxy then passes every call, and a second turn at his seat takes the first's
+    carry, ends, then ends again.
 
     Expected behavior:
-    - after the first turn, the first task reads completed by attention, the second `taken`, and
-      the carry names the second alone;
-    - the second turn's first end pulls the second and hands it back, with ana's message, making
+    - the first turn ends by the first's cursor, the second's, tried until the client's deadline,
+      and its attend: no cursor of the third;
+    - after it, the first task reads completed by attention, the others `taken`, and the carry names
+      the two;
+    - the second turn's first end pulls the two and hands them back, with ana's messages, making
       no cursor and no attend, and the turn, still open, carries nothing;
-    - its second end reports the cursor through the second and attends; the second reads
-      completed by attention, and that turn carries nothing.
+    - its second end reports a cursor for each and attends; the two read completed by attention, and
+      that turn carries nothing.
     """
-    ana, seat, at, (first, second) = sent(held)
+    ana, seat, at, (first, second, third) = sent(held, taken=3, texts=("first", "second", "third"))
     proxy, bo = through(held, at)
+    proxy.refuses = ('"cursor"', f'"{second}"')
     try:
         with bo.turn(at) as before:
-            before.pull([second])
-            before.pull([first])
+            before.pull([first, second, third])
+            mark = len(proxy.bodies)
+        ending = calls(proxy.bodies[mark:])
+        proxy.refuses = ()
+        found = [ana.read_task(seat, task)["task"] for task in (first, second, third)]
         carry = before.carried()
         after = bo.turn(at, carry=carry)
         mark = len(proxy.bodies)
@@ -56,17 +64,24 @@ def test_a_task_shown_past_the_cursor_is_carried_and_ends_at_the_next_turn_s_clo
         left = after.carried()
     finally:
         proxy.close()
-    ended, held_on = (ana.read_task(seat, task)["task"] for task in (first, second))
+    ended = [ana.read_task(seat, task)["task"] for task in (second, third)]
 
-    assert (ended["ending"], ended["detail"]) == ("completed", "attention")
-    assert carry == [second]
-    assert [(shown["task"], shown["message"]["text"]) for shown in handed] == [(second, "second")]
-    assert calls(proxy.bodies[mark:between]) == [("pull", [second])]
+    assert (ending[0], ending[-1]) == (("cursor", [first]), ("attend", [before.name]))
+    assert set(map(str, ending[1:-1])) == {str(("cursor", [second]))}
+    assert (found[0]["ending"], found[0]["detail"]) == ("completed", "attention")
+    assert [task["position"] for task in found[1:]] == ["taken", "taken"]
+    assert carry == [second, third]
+    assert [(shown["task"], shown["message"]["text"]) for shown in handed] == [(second, "second"), (third, "third")]
+    assert calls(proxy.bodies[mark:between]) == [("pull", [second, third])]
     assert unended == []
     assert again == []
-    assert calls(proxy.bodies[between:last]) == [("cursor", [second]), ("attend", [after.name])]
+    assert calls(proxy.bodies[between:last]) == [
+        ("cursor", [second]),
+        ("cursor", [third]),
+        ("attend", [after.name]),
+    ]
     assert left == []
-    assert (held_on["ending"], held_on["detail"]) == ("completed", "attention")
+    assert [(task["ending"], task["detail"]) for task in ended] == [("completed", "attention")] * 2
 
 
 def test_a_carried_task_that_has_ended_or_was_given_back_is_given_up_quietly(held):
@@ -74,8 +89,8 @@ def test_a_carried_task_that_has_ended_or_was_given_back_is_given_up_quietly(hel
     turn ends with nothing raised and nothing carried.
 
     Scenario: ana sends bo three tasks, and he takes them; his first turn, through a proxy that
-    loses nothing, pulls the second, the third, then the first, and returns, answering nothing;
-    ana then cancels the second, and bo gives the third back to his seat; a second turn takes the
+    loses nothing, pulls the three, takes the second and the third on by a report of work on each,
+    and returns; ana then cancels the second, and bo gives the third back to his seat; a second turn takes the
     first's carry, and returns.
 
     Expected behavior:
@@ -88,8 +103,9 @@ def test_a_carried_task_that_has_ended_or_was_given_back_is_given_up_quietly(hel
     proxy, bo = through(held, at)
     try:
         with bo.turn(at) as before:
-            before.pull([second, third])
-            before.pull([first])
+            before.pull([first, second, third])
+            for task in (second, third):
+                bo.act({"act": "report", "as": {"seat": at}, "declared": [["task", task]]})
         carry = before.carried()
         ana.act({"act": "cancel", "as": {"seat": seat}, "declared": [["task", second]]})
         bo.release(at, task=third)
@@ -118,9 +134,9 @@ def test_a_turn_whose_attend_was_settled_through_again_carries_and_the_next_turn
     ended once `Client.again` has settled that attend, and carries what stays held; a further end
     answers from that record, and the next turn shows the carried task before its attend ends it.
 
-    Scenario: ana sends bo two tasks, and he takes them; his first turn pulls the second, then the
-    first, and ends through a proxy that loses every answer past the client's deadline; with
-    answers passing again, he sends the attend's retry again through his client, reads the turn's
+    Scenario: ana sends bo two tasks, and he takes them; his first turn pulls the two, and ends
+    through a proxy that loses every answer past the client's deadline, the first's cursor's among
+    them, so that the second's is never sent; with answers passing again, he sends the attend's retry again through his client, reads the turn's
     carry, and ends the turn once more; a second turn at his seat takes the carry, ends, then ends
     again.
 
@@ -135,8 +151,7 @@ def test_a_turn_whose_attend_was_settled_through_again_carries_and_the_next_turn
     proxy, bo = through(held, at)
     try:
         before = bo.turn(at)
-        before.pull([second])
-        before.pull([first])
+        before.pull([first, second])
         proxy.lose = EVERY
         with pytest.raises(Unsure) as unsure:
             before.end()
@@ -169,9 +184,9 @@ def test_an_attend_settled_by_its_client_after_an_again_refused_counts_the_turn_
     """An attend left unsure that the turn's client settles counts the turn as ended even where an
     earlier `again` of it raised: the client watches it until a receipt comes.
 
-    Scenario: ana sends bo two tasks, and he takes them; his turn pulls the second, then the first,
-    and ends through a proxy that loses every answer past the client's deadline; with answers
-    passing again, but each call passed on with a token the server did not issue, he sends the
+    Scenario: ana sends bo two tasks, and he takes them; his turn pulls the two, and ends through a
+    proxy that loses every answer past the client's deadline, the first's cursor's among them, so
+    that the second's is never sent; with answers passing again, but each call passed on with a token the server did not issue, he sends the
     attend's retry again through his client; with his own token passing again, he sends it again;
     he reads the turn's carry, and ends the turn once more.
 
@@ -185,8 +200,7 @@ def test_an_attend_settled_by_its_client_after_an_again_refused_counts_the_turn_
     proxy, bo = through(held, at)
     try:
         before = bo.turn(at)
-        before.pull([second])
-        before.pull([first])
+        before.pull([first, second])
         proxy.lose = EVERY
         with pytest.raises(Unsure) as unsure:
             before.end()
@@ -216,9 +230,9 @@ def test_an_attend_another_client_settled_ends_the_turn_at_its_next_end_sent_onc
     """An attend left unsure that another client sends again is not in the turn's client's record:
     the turn counts as ended at its next end, which sends the attend once more, and then carries.
 
-    Scenario: ana sends bo two tasks, and he takes them; his turn pulls the second, then the first,
-    and ends through a proxy that loses every answer past the client's deadline; with answers
-    passing again, another client of his, through the same proxy, sends the attend's retry again;
+    Scenario: ana sends bo two tasks, and he takes them; his turn pulls the two, and ends through a
+    proxy that loses every answer past the client's deadline, the first's cursor's among them, so
+    that the second's is never sent; with answers passing again, another client of his, through the same proxy, sends the attend's retry again;
     he reads the turn's carry, ends the turn once more, and reads its carry again.
 
     Expected behavior:
@@ -233,8 +247,7 @@ def test_an_attend_another_client_settled_ends_the_turn_at_its_next_end_sent_onc
     other = beside(held, proxy, at)
     try:
         before = bo.turn(at)
-        before.pull([second])
-        before.pull([first])
+        before.pull([first, second])
         proxy.lose = EVERY
         with pytest.raises(Unsure) as unsure:
             before.end()

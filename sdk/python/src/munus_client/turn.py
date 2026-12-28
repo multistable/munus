@@ -25,8 +25,10 @@ duty is met once each is answered or given up, and once the turn has ended.
 its caller was never shown, it makes no cursor and no `attend`, and hands those tasks back, now
 shown, for the caller to handle before it ends the turn again. What a duty's pull lists stays on
 the turn until it is handed back, so an `end` that raises on a later pull loses none of it, and
-the next `end` hands it back. Otherwise it reports the cursor through the last task shown, where
-one was, so that the `attend` ends nothing unseen, then attends.
+the next `end` hands it back. Otherwise it reports a cursor for each task shown, in the order
+shown, then attends, which completes each of them that nothing else ended and that its seat has not
+taken on. It stops at the first report that comes to no answer, and attends all the same: the
+`attend` may then end less than it would have, never more.
 A turn past its line, an hour from its first pull, is told to the caller as `TurnEnded`, whether
 the duty found work or not.
 
@@ -45,16 +47,17 @@ back, the turn still open; one whose body raises neither pulls nor attends, and 
 its line, so that a task its runtime cannot get through is counted towards being set aside, never
 completed for an attention it did not get.
 
-**The carry** (`Turn.carried`). The cursor runs through the last task shown, in the order of the
-seat's head, so a task shown out of that order, after the cursor's, stays held and `taken` once the
-turn has ended. Once it has ended, `carried` gives the tasks that stay so: each the turn showed or
-still owed, that it did not see end or give back, and that a read does not find closed, a task
-whose read comes to no answer staying. The run keeps that list, and the next turn at the seat takes
-it as its `carry` and owes each task to its duty, so that its end pulls each again and hands it
-back, shown, before its cursor and `attend` can end it. A carried task that has since ended, or
-been given back, is refused `not_held` and given up, as any owed task is; and a turn whose pulls
-were all refused, which the plane never opened, ends with nothing to attend. A turn that has not
-ended carries nothing; one whose attend was left unsure has ended once that attend is settled.
+**The carry** (`Turn.carried`). A task the turn showed may stay held once the turn has ended: one
+its seat has taken on, one whose report came to no answer or was never made, and any, shown or
+still owed, of a turn that passed its line. `carried` then gives the tasks that stay so: each the
+turn showed or still owed, that it did not see end or give back, and that a read does not find
+closed, a task whose read comes to no answer staying. The run keeps that list, and the next turn at
+the seat takes it as its `carry` and owes each task to its duty, so that its end pulls each again
+and hands it back, shown, before its cursors and `attend` can end it. A carried task that has since
+ended, or been given back, is refused `not_held` and given up, as any owed task is; and a turn
+whose pulls were all refused, which the plane never opened, ends with nothing to attend. A turn
+that has not ended carries nothing; one whose attend was left unsure has ended once that attend is
+settled.
 """
 
 from __future__ import annotations
@@ -191,11 +194,11 @@ class Turn:
         if unseen:
             joined(self.shown, [shown["task"] for shown in unseen])
             return unseen
-        if self.shown:
+        for task in self.shown:
             try:
-                self.client.cursor(self.seat, self.shown[-1])
+                self.client.cursor(self.seat, task)
             except Unreachable:
-                pass
+                break
         return self.attended(lambda: self.client.attend(self.seat, self.name))
 
     def attended(self, attend: Callable[[], Receipt]) -> list[Shown]:
