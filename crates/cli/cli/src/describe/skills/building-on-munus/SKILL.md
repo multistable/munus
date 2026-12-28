@@ -117,7 +117,10 @@ clock, and never sleep. The page is the same.
    minute after the 503, so the test moves the clock there: one second
    less, and no bell comes. A bell that again gets no reply doubles that
    minute, up to an hour: the third bell comes two minutes after the second
-   bell's `counts_until`.
+   bell's `counts_until`. To assert that no bell came, read the door once
+   `moved` has returned, and not `door.rung`, which a bell may still be on
+   its way to: `bo.read("agent/bo", {"door": hold})["door"]["attempt"]` is
+   the attempt munus has reached, as a string.
 3. The second bell names the same task, its `attempt` one more. The reply
    `taken` says that the runtime has the task in hand; what it did follows
    by `answer`. Put your runtime in the place of `bo.answer`, on a thread of
