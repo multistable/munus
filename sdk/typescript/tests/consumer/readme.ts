@@ -5,7 +5,7 @@ import { after, test } from "node:test";
 import { refused } from "@munus/client";
 import { serve } from "@munus/client/serve";
 
-// `munus serve` in development, the program `MUNUS_BIN` names, at a port the system chooses.
+// `munus serve` in development, at a port the system chooses.
 const served = await serve();
 after(() => served.stop());
 
