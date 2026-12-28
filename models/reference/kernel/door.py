@@ -477,8 +477,7 @@ def pull(w, principal, seat, turn, fetch=None, as_seat=None):
     key = ((reg["id"], reg["gen"]), turn)            # a turn's name is its registration's, at its incarnation (§4.6)
     turns = w.__dict__.setdefault("turns", {})
     if key in turns and turns[key]["open"] and w.now >= turns[key]["opened"] + w.counts.get("turn_line", TURN_LINE):
-        turns[key] = dict(open=False, end=None, opened=turns[key]["opened"],
-                          began=turns[key]["began"])   # not attended in time: ends unfinished
+        turns[key] = dict(open=False, end=None, opened=turns[key]["opened"])   # not attended in time: ends unfinished
     if key in turns and not turns[key]["open"]:
         w.refuse("turn_ended", turn=turn)               # a turn that has ended fetches nothing more
 
@@ -489,9 +488,8 @@ def pull(w, principal, seat, turn, fetch=None, as_seat=None):
                 and _covers_seat(w, reg, custody_seat(w, t, c)))
     if not all(held(x) for x in fetch):
         w.refuse("not_held", fetch=list(fetch))        # §4.6: refused whole, so no turn fetches nothing
-    turns.setdefault(key, dict(open=True, end=None, opened=w.now, began=w.now))   # its hour may start again, its opening not
+    turns.setdefault(key, dict(open=True, end=None, opened=w.now))
     at = w.rev                                         # a signal: it takes no revision, and its place is the revision it saw
-    saw = w.entries[-1]["time"]                        # when the latest entry it saw was made (§4.5)
     shown = w.__dict__.setdefault("pulls", {}).setdefault(turn, [])
     head = [ref for kind, ref in w.heads.get(seat, [])]
     place = {ref: i for i, ref in reversed(list(enumerate(head)))}
@@ -505,7 +503,7 @@ def pull(w, principal, seat, turn, fetch=None, as_seat=None):
         if any((r.get("reg"), r.get("turn")) == key for r in _since_offered(t)):
             if c["shown_at"] is None:                  # the same turn fetched it again: counted once, and kept where
                 records.append(record)                 # another custody holds it by then
-            C.fetched(c, turns[key], saw)
+            C.fetched(w, c)
             shown.append(tid)
             continue
         if counts(w, tid)["showings"] >= w.counts.get("showings", SHOWINGS):       # read at each pull, before this turn's showing
@@ -514,7 +512,7 @@ def pull(w, principal, seat, turn, fetch=None, as_seat=None):
         records.append(record)
         if tid not in turns[key].setdefault("fetched", []):   # each task once, though a redrive offered it again
             turns[key]["fetched"].append(tid)          # §10: what a send made in this turn takes as its parent
-        C.fetched(c, turns[key], saw)
+        C.fetched(w, c)
         shown.append(tid)
     return w
 

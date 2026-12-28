@@ -198,38 +198,57 @@ def test_a_task_refused_at_its_doors_has_no_custody_that_ended_with_it():
 
 
 # ---- the time of `shown` (§4.5) ----
-def test_shown_is_the_later_of_the_turn_s_opening_and_of_the_latest_entry_its_pull_saw():
-    """`shown` is when the pull's turn opened, or when the latest entry the pull had seen was made, if that is later.
+def test_shown_is_when_the_first_pull_was_made_whenever_its_turn_opened():
+    """`shown` is when the first pull under the custody was made, and not when that pull's turn opened.
 
     Scenario: the runtime takes ana's first task at 0 and pulls it at 10 in a turn that this opens; it takes the second
     at 20 and pulls it at 30 in the same turn (§4.5).
 
     Expected behavior:
-    - the first was shown at 10, when the turn opened, and the second at 20, when its take was made.
+    - the first was shown at 10, and the second at 30.
     """
     w, b = space(door=False)
     w, t = sent(w)
     w, u = sent(w, "another")
     w = pulled(S.tick(by_act(w, t), 10), t, "main")
     w = pulled(S.tick(by_act(S.tick(w, 10), u), 10), u, "main")
-    assert (custodies(w, t), custodies(w, u)) == ([dict(taken_at=0, shown_at=10)], [dict(taken_at=20, shown_at=20)])
+    assert (custodies(w, t), custodies(w, u)) == ([dict(taken_at=0, shown_at=10)], [dict(taken_at=20, shown_at=30)])
 
 
-def test_an_interruption_that_starts_a_turn_s_hour_again_does_not_move_when_it_opened():
-    """An interruption starts a turn's hour again, and the time of `shown` is still by when the turn opened.
+def test_a_pull_after_an_interruption_is_shown_when_it_was_made():
+    """A pull made after an interruption, in a turn that was open before it, is shown when the pull was made.
 
     Scenario: the runtime takes two of ana's tasks at 0 and pulls the first at 1; the plane is away for 500; it then
     pulls the second in the same turn, with no entry made since (§4.5, §5).
 
     Expected behavior:
-    - both were shown at 1.
+    - the first was shown at 1, and the second at 501.
     """
     w, b = space(door=False)
     w, t = sent(w)
     w, u = sent(w, "another")
     w = pulled(S.tick(by_act(by_act(w, t), u), 1), t, "main")
     w = pulled(S.outage(w, 500), u, "main")
-    assert [custodies(w, x)[0]["shown_at"] for x in (t, u)] == [1, 1]
+    assert [custodies(w, x)[0]["shown_at"] for x in (t, u)] == [1, 501]
+
+
+def test_a_later_pull_in_a_turn_that_opened_earlier_does_not_move_when_a_task_was_shown():
+    """A later pull of a task, in a turn that opened before the first pull's, does not move when the task was shown.
+
+    Scenario: the runtime takes two of ana's tasks at 0; it pulls the second at 10 in the turn `older`, and the first at
+    600 in the turn `newer`; at 900 it pulls the first in `older` too, with no entry made since the takes (§4.5).
+
+    Expected behavior:
+    - the first task reads shown at 600 before that last pull and after it.
+    """
+    w, b = space(door=False)
+    w, t = sent(w)
+    w, u = sent(w, "another")
+    w = pulled(S.tick(by_act(by_act(w, t), u), 10), u, "older")
+    w = pulled(S.tick(w, 590), t, "newer")
+    before = custodies(w, t)
+    w = pulled(S.tick(w, 300), t, "older")
+    assert (before, custodies(w, t)) == ([dict(taken_at=0, shown_at=600)], [dict(taken_at=0, shown_at=600)])
 
 
 def test_a_custody_may_read_shown_after_it_ended_where_its_hold_s_lapse_was_recorded_late():

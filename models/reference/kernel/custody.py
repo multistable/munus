@@ -24,11 +24,11 @@ def ended(w, c, outcome, at=None):
     c["outcome"], c["ended_at"] = outcome, w.now if at is None else at
 
 
-def fetched(c, turn, saw):
-    """§4.5: a pull of `turn` fetches the task under the custody. The first is its milestone `shown`, at the later of
-    when the turn opened and when the latest entry the pull saw was made, which is `saw`."""
+def fetched(w, c):
+    """§4.5: a pull fetches the task under the custody. The first is its milestone `shown`, at the time of the pull:
+    the latest entry it saw is never later, since the model's clock never runs back."""
     if c["shown_at"] is None:
-        c["shown_at"] = max(turn["began"], saw)
+        c["shown_at"] = w.now
 
 
 def read(w, t):
