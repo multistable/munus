@@ -48,7 +48,7 @@ import { delimiter, join, resolve } from "node:path";
 
 import { Client } from "./client.ts";
 import type { ClientOptions } from "./client.ts";
-import { clock } from "./clock.ts";
+import { clock, moved } from "./clock.ts";
 import { isValue } from "./digest.ts";
 import type { Value } from "./digest.ts";
 import type { Json } from "./json.ts";
@@ -102,14 +102,17 @@ export interface Served {
   /** A client of it, as `principal` where given, with `options` beside. */
   client(principal?: string, options?: Partial<Omit<ClientOptions, "server" | "token">>): Client;
   /**
-   * Moves its held clock to `to`, in whole seconds since 1970, once its courier has passed there,
-   * and answers the time it holds; a time it has passed leaves it where it is. Rejects with
-   * `Refused` for a `to` that the server does not take; with `Unreachable` where a server that runs
-   * gives no whole answer; and with an `Error` where the server does not hold its clock, was
-   * stopped, or has ended, saying how.
+   * Moves its held clock forward to `to`, in whole seconds since 1970, and answers the time it
+   * holds, once its courier has passed there. Rejects with `RangeError` where `to` is before the
+   * time it holds, which it leaves as it is; with `Refused` for any other `to` that the server does
+   * not take; with `Unreachable` where a server that runs gives no whole answer; and with an `Error`
+   * where the server does not hold its clock, was stopped, or has ended, saying how.
    */
   moved(to: number): Promise<number>;
-  /** The time its held clock holds, in whole seconds since 1970. Rejects as `moved` does. */
+  /**
+   * The time its held clock holds, in whole seconds since 1970. Rejects as `moved` does, but for its
+   * `RangeError`.
+   */
   now(): Promise<number>;
   /**
    * Stops it, waits for it to end, and removes its folder; stopped already, it does nothing. Its
@@ -198,7 +201,7 @@ export async function serve(options: ServeOptions = {}): Promise<Served> {
         token: () => ready.token,
         ...(principal === undefined ? {} : { principal }),
       }),
-    moved: (to) => clock(clocked, to),
+    moved: (to) => moved(clocked, to),
     now: () => clock(clocked, 0),
     stop,
     [Symbol.asyncDispose]: stop,

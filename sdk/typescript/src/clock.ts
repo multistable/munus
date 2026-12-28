@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The held clock of a server that `./serve` started: the one call that moves it and reads it, and
- * what a call that failed says. It names nothing of Node's, and only `serve.ts` imports it.
+ * The held clock of a server that `./serve` started: the one call that moves it and reads it, what a
+ * move to the past says, and what a call that failed does. It names nothing of Node's, and only
+ * `serve.ts` imports it.
  */
 
-import { NotTheShape, Refused, Unreachable } from "./errors.ts";
+import { NotTheShape, Refused, Unreachable, refused } from "./errors.ts";
 import { WAITS, object } from "./printed.ts";
 import type { Line } from "./printed.ts";
 import type { Problem } from "./wire/problem.ts";
@@ -94,4 +95,31 @@ export async function clock(server: Clocked, to: number): Promise<number> {
     });
   }
   return Number(said["now"]);
+}
+
+/**
+ * Moves `server`'s held clock forward to `to`, and answers the time it holds, which is `to`. Rejects
+ * with `RangeError` where `to` is before the time it holds, which it leaves as it is, and else as
+ * `clock` does. The server's answer tells one from the other, but for a `to` it takes for no time, as
+ * one before 1970: that one is held to the clock, read for it.
+ */
+export async function moved(server: Clocked, to: number): Promise<number> {
+  let now: number;
+  try {
+    now = await clock(server, to);
+  } catch (error) {
+    if (!refused(error)) {
+      throw error;
+    }
+    now = await clock(server, 0);
+    if (!(to < now)) {
+      throw error;
+    }
+  }
+  if (now > to) {
+    throw new RangeError(
+      `the held clock is at ${now} and only moves forward: \`to\` is ${to}, and \`now()\` reads the clock`,
+    );
+  }
+  return now;
 }

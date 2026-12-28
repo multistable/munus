@@ -502,7 +502,7 @@ test("a task still owed when its turn ends is carried", async () => {
   let carry: string[] = [];
   try {
     await assert.rejects(turn.pull([task]));
-    await server().moved((await server().moved(0)) + 3601);
+    await server().moved((await server().now()) + 3601);
     proxy.lose = 0;
     await assert.rejects(turn.end(), (error) => refused(error, "turn_ended"));
     carry = await turn.carried();
