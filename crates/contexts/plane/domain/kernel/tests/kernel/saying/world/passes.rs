@@ -57,15 +57,23 @@ impl World {
     where
         D: Decider<Output = Replied>,
     {
+        let done = self.heard::<D>(said).expect("what is built");
+        self.state = replied(std::mem::take(&mut self.state), &done);
+        done
+    }
+
+    /// Returns what the decider `D` decides of what a door said at the world's time, or where it
+    /// stops as not built; nothing is folded.
+    pub fn heard<D>(&self, said: &D::Happened) -> Result<Replied, NotBuilt>
+    where
+        D: Decider<Output = Replied>,
+    {
         let mut known = Answers::default();
         let mut handed = BTreeMap::new();
         for _ in 0..SAID {
             match decide::<D>(said, self.now, &known).expect("answers that fit") {
-                Asked::Output(done) => {
-                    self.state = replied(std::mem::take(&mut self.state), &done);
-                    return done;
-                }
-                Asked::NotBuilt(what) => panic!("not built: {what:?}"),
+                Asked::Output(done) => return Ok(done),
+                Asked::NotBuilt(what) => return Err(what),
                 Asked::Missed(missed) => panic!("missed: {missed:?}"),
                 Asked::Questions(questions) => {
                     for question in &questions {

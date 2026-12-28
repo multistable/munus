@@ -4,7 +4,7 @@
 //! then also a take refused.
 
 use munus_kernel::acts::rule::Rule;
-use munus_kernel::acts::{Canceling, Stated};
+use munus_kernel::acts::{Canceling, Stated, Taking};
 use munus_kernel::doors::reply::Receive;
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task::{self, Position};
@@ -14,10 +14,11 @@ use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::Replied;
 use munus_kernel::shape::envelope::Said;
 use munus_kernel::shape::hand::{Hands, Outstanding, Reply};
-use munus_kernel::shape::ledger::{Digest, Id, Time};
+use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::parties::Author;
 use munus_kernel::shape::seats::{Breaks, Lease, Seat};
+use munus_kernel::shape::task::{Task, Waiting};
 
 use super::late::{bo, opened};
 use super::waiting::numbered;
@@ -58,15 +59,21 @@ fn hands<'w>(world: &'w World, registration: &Id) -> &'w Hands {
     &world.state.hands[registration]
 }
 
-/// The door's reply `answer` to its one hand out, folded.
-fn replied(world: &mut World, registration: &Id, answer: Reply) -> Replied {
+/// The door's reply `answer` to its one hand out.
+fn replying(world: &World, registration: &Id, answer: Reply) -> Replying {
     let hand = hands(world, registration).outstanding[0].clone();
-    world.replied::<Receive>(&Replying {
+    Replying {
         door: registration.clone(),
         hand: hand.id,
         task: hand.task,
         answer: Some(answer),
-    })
+    }
+}
+
+/// What the door's reply `answer` to its one hand out decides, folded.
+fn replied(world: &mut World, registration: &Id, answer: Reply) -> Replied {
+    let replying = replying(world, registration, answer);
+    world.replied::<Receive>(&replying)
 }
 
 /// What each entry of `replied` states first, on which fact, each the plane's own.
@@ -244,4 +251,48 @@ fn a_reply_once_the_registration_s_lease_has_run_out_moves_no_task() {
         assert_eq!(position(&world, 1), Position::Waiting);
         assert_eq!(out(&world, &door), []);
     }
+}
+
+/// A `taken` for a task the plane set aside stops as not built, as the same take made as an act
+/// does, and takes nothing: the hand runs out at its wait.
+///
+/// Scenario: bo's door, whose wait is 30 seconds, is rung ana's task at 0, and the plane sets the
+/// task aside; the door says `taken` at 2, and the courier passes at 30 and at 90 (§4.5; §8.4, rule
+/// 2).
+///
+/// Expected behavior:
+/// - the reply stops in the words the act stops in;
+/// - the hand is out until the pass at 30, which ends it unanswered; the task stays set aside, and
+///   is not rung again.
+#[test]
+fn a_taken_for_a_task_set_aside_is_not_built_as_its_take_by_an_act_is_not() {
+    let mut world = World::new(&AGENTS, &AGENTS[..2]);
+    let door = opened(&mut world, 30);
+    sent(&mut world, "work", None);
+    passed(&mut world, 0);
+    let Some(Fact::Task(Task::Waiting(waiting))) = world.state.facts.get(&numbered(1)).cloned()
+    else {
+        panic!("the task does not wait");
+    };
+    let aside = Task::Waiting(Waiting {
+        aside: Some(Time(0)),
+        ..waiting
+    });
+    (world.state.facts).insert(numbered(1), Fact::Task(aside));
+    world.now = Time(2);
+
+    let taken = world.heard::<Receive>(&replying(&world, &door, Reply::Taken));
+    let take = Stated::Take(Taking::Task(numbered(1)));
+    let act = world.act("bo", Some(bo()), take);
+    let hands_out = [2, 30, 90].map(|now| {
+        if now > 2 {
+            passed(&mut world, now);
+        }
+        out(&world, &door)
+    });
+
+    assert_eq!(taken.err(), act.err());
+    assert_eq!(hands_out, [vec![numbered(1)], vec![], vec![]]);
+    assert!(hands(&world, &door).unreached);
+    assert_eq!(position(&world, 1), Position::SetAside);
 }
