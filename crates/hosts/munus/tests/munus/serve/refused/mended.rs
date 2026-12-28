@@ -10,7 +10,7 @@ use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::super::missing;
 use super::super::running::Running;
@@ -80,7 +80,8 @@ fn mode(path: &Path, bits: u32) {
     fs::set_permissions(path, Permissions::from_mode(bits)).unwrap();
 }
 
-/// A state that a start refuses: its name, the note's words where the file is `<file>`, and what
+/// A state that a start refuses: its name, the note's words where the file is `<file>`, its cause in
+/// the refusal's details, and what
 /// leaves a directory in it and what mends it, each given the folder that holds the directory and the
 /// file's name.
 struct State {
@@ -88,6 +89,8 @@ struct State {
     name: &'static str,
     /// What the note says, whole, the file's name written `<file>`.
     note: &'static str,
+    /// What the refusal's details give as its `cause`, whole.
+    cause: &'static str,
     /// Leaves the directory in the state.
     left: fn(&Path, &str),
     /// Makes the change that the note names.
@@ -101,29 +104,36 @@ const DATA: &str = "data";
 /// the path and the directory must be.
 const UNWRITTEN: &str = "a file could not be kept in the data directory: this user must be able to search its path, which must lead to a directory that this user owns and can read, write and search, or hold nothing, where this user can make one, on a volume that takes writes and hard links";
 
+/// The cause of a directory that keeps no file, whatever step of keeping one failed.
+const UNKEPT: &str = "A file could not be kept in the data directory, as where its path cannot be searched, leads through a file or to a link whose target is gone, or holds nothing where no directory can be made; where the directory cannot be written, as one that another user owns, or cannot be read and does not yet keep the file that a start locks there, `token` or `lock`; or where its volume takes no writes or no hard links.";
+
 /// The states of a directory, or of the file a start locks there, that a start refuses.
 const STATES: [State; 9] = [
     State {
         name: "shared",
         note: "the data directory lets group or others write to it, so another user could put a `<file>` there: this user must own it, and no other user be able to write to it, as with the mode 0700",
+        cause: "Group or others may write to the data directory.",
         left: |folder, _| mode(&folder.join(DATA), 0o770),
         mended: |folder, _| mode(&folder.join(DATA), 0o700),
     },
     State {
         name: "unwritten",
         note: UNWRITTEN,
+        cause: UNKEPT,
         left: |folder, _| mode(&folder.join(DATA), 0o500),
         mended: |folder, _| mode(&folder.join(DATA), 0o700),
     },
     State {
         name: "unsearched",
         note: UNWRITTEN,
+        cause: UNKEPT,
         left: |folder, _| mode(folder, 0o600),
         mended: |folder, _| mode(folder, 0o700),
     },
     State {
         name: "dangling",
         note: UNWRITTEN,
+        cause: UNKEPT,
         left: |folder, _| {
             fs::rename(folder.join(DATA), folder.join("away")).unwrap();
             symlink(folder.join("gone"), folder.join(DATA)).unwrap();
@@ -133,6 +143,7 @@ const STATES: [State; 9] = [
     State {
         name: "under-a-file",
         note: UNWRITTEN,
+        cause: UNKEPT,
         left: |folder, _| {
             fs::rename(folder, folder.with_extension("away")).unwrap();
             fs::write(folder, "notes\n").unwrap();
@@ -145,6 +156,7 @@ const STATES: [State; 9] = [
     State {
         name: "link",
         note: "the data directory's `<file>` is a link, or was replaced as it was read: remove it, so that a new one is made there",
+        cause: "The file that a start locks in the data directory, `token` or `lock`, is a link, or was replaced as it was read.",
         left: |folder, file| {
             fs::rename(folder.join(DATA).join(file), folder.join("elsewhere")).unwrap();
             symlink(folder.join("elsewhere"), folder.join(DATA).join(file)).unwrap();
@@ -154,6 +166,7 @@ const STATES: [State; 9] = [
     State {
         name: "unusual",
         note: "the data directory's `<file>` is not a regular file: remove it, so that a new one is made there",
+        cause: "The file that a start locks in the data directory, `token` or `lock`, is not a regular file.",
         left: |folder, file| {
             fs::remove_file(folder.join(DATA).join(file)).unwrap();
             fs::create_dir(folder.join(DATA).join(file)).unwrap();
@@ -163,12 +176,14 @@ const STATES: [State; 9] = [
     State {
         name: "exposed",
         note: "the data directory's file `<file>` grants group or others access: make it 0600, or remove it",
+        cause: "The file that a start locks in the data directory, `token` or `lock`, is open to group or others.",
         left: |folder, file| mode(&folder.join(DATA).join(file), 0o644),
         mended: |folder, file| mode(&folder.join(DATA).join(file), 0o600),
     },
     State {
         name: "unreadable",
         note: "this user cannot read the data directory's file `<file>`: make it 0600, or remove it",
+        cause: "The file that a start locks in the data directory, `token` or `lock`, could not be read.",
         left: |folder, file| mode(&folder.join(DATA).join(file), 0o000),
         mended: |folder, file| mode(&folder.join(DATA).join(file), 0o600),
     },
@@ -178,6 +193,7 @@ const STATES: [State; 9] = [
 const SPOILT: State = State {
     name: "spoilt",
     note: "the data directory's file `<file>` holds no development token: remove it, so that a new one is made there",
+    cause: "The data directory's file `token` holds no development token.",
     left: |folder, file| fs::write(folder.join(DATA).join(file), "").unwrap(),
     mended: |folder, file| fs::remove_file(folder.join(DATA).join(file)).unwrap(),
 };
@@ -202,8 +218,8 @@ struct Came {
     state: &'static str,
     /// The code the second start exited with.
     code: Option<i32>,
-    /// Each line it printed: the command it names, its reason and its fix.
-    printed: Vec<[Value; 3]>,
+    /// Each line it printed: the command it names, its reason, its details and its fix.
+    printed: Vec<[Value; 4]>,
     /// What it wrote to standard error, whole.
     err: String,
     /// Whether the third start served; what it wrote to standard error where it did not.
@@ -231,7 +247,7 @@ fn came<'s>(known: Known, states: impl IntoIterator<Item = &'s State>) -> Vec<Ca
 
         let lines = printed.lines().map(|line| {
             let line: Value = serde_json::from_str(line).unwrap_or_else(|_| line.into());
-            ["/command", "/error/reason", "/fix"]
+            ["/command", "/error/reason", "/error/details", "/fix"]
                 .map(|at| line.pointer(at).cloned().unwrap_or_else(|| line.clone()))
         });
         Came {
@@ -252,7 +268,12 @@ fn mended<'s>(known: Known, states: impl IntoIterator<Item = &'s State>) -> Vec<
     let states = states.into_iter().map(|state| Came {
         state: state.name,
         code: Some(1),
-        printed: vec![["serve".into(), "data_unusable".into(), KEEPS.into()]],
+        printed: vec![[
+            "serve".into(),
+            "data_unusable".into(),
+            json!({ "cause": state.cause }),
+            KEEPS.into(),
+        ]],
         err: format!(
             "note: `munus serve` did not start: {}.\n",
             state.note.replace("<file>", known.file())
@@ -289,7 +310,7 @@ fn unlike<'s>(
 ///
 /// Expected behavior:
 /// - each second start prints one line, the refusal `data_unusable` of `serve`, and exits `1`, its
-///   fix that the directory is kept;
+///   details, whole, the state's `cause`, and its fix that the directory is kept;
 /// - its standard error is, whole, one note that names `token` or the directory, and the change;
 /// - each third start serves the same ledger, whose space its anchor holds.
 #[test]
@@ -383,8 +404,8 @@ pub(super) fn ran(known: Known, words: &[&str]) -> (Option<i32>, Value, String) 
 /// made; and the same line again.
 ///
 /// Expected behavior:
-/// - each first restore exits `1` with the refusal `data_unusable` of `restore`, its fix that the
-///   directory is kept;
+/// - each first restore exits `1` with the refusal `data_unusable` of `restore`, its details,
+///   whole, the `cause` a start gives, and its fix that the directory is kept;
 /// - its standard error is, asserted whole, one note that `munus restore` was refused, with what a
 ///   start's note says;
 /// - each second exits `0`, and its standard error is empty.
@@ -411,6 +432,11 @@ fn a_restore_refused_for_its_data_directory_says_why_as_a_start_does() {
             assert_eq!(
                 (code, &refusal["command"], &refusal["error"]["reason"]),
                 (Some(1), &"restore".into(), &"data_unusable".into()),
+                "{case}"
+            );
+            assert_eq!(
+                refusal["error"]["details"],
+                json!({ "cause": state.cause }),
                 "{case}"
             );
             assert_eq!(refusal["fix"], KEEPS, "{case}");

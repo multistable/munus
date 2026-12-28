@@ -8,7 +8,7 @@ Its code is `generic`: a refusal that no other code describes. A command that me
 
 ## Causes
 
-The path that `--data` or `store.data` names holds something that is not a directory; leads nowhere, as through a file or a link whose target is gone; or holds nothing where no directory can be made. Group or others may write to the directory, or another user owns it. The file that a start locks there, its `token`, or its `lock` where calls are known by issuers' tokens, is a link or not a regular file, belongs to another user, is open to group or others, or cannot be read by this user; or its `token` holds no token. The directory cannot be written, or read where it keeps no such file yet; the path to it cannot be searched; or its volume keeps no hard links. Or the start runs on the system's clock while the store keeps a time ahead of it: in the directory, as one served with `--clock held` may, or, where the store is on Postgres, in its database.
+The path that `--data` or `store.data` names holds something that is not a directory. A file could not be kept in the data directory, as where its path cannot be searched, leads through a file or to a link whose target is gone, or holds nothing where no directory can be made; where the directory cannot be written, as one that another user owns, or cannot be read and does not yet keep the file that a start locks there, `token` or `lock`; or where its volume takes no writes or no hard links. Group or others may write to the data directory. Another user owns the data directory. The file that a start locks in the data directory, `token` or `lock`, is a link, or was replaced as it was read. The file that a start locks in the data directory, `token` or `lock`, is not a regular file. The file that a start locks in the data directory, `token` or `lock`, belongs to another user. The file that a start locks in the data directory, `token` or `lock`, is open to group or others. The file that a start locks in the data directory, `token` or `lock`, could not be read. The data directory's file `token` holds no development token. The start runs on the system's clock, and the store keeps a time ahead of it, as one in a directory served with `--clock held` may.
 
 ## What to do
 
@@ -16,7 +16,11 @@ Keep this directory, which may hold what was served: `munus describe data_unusab
 
 ## Details
 
-A refusal for this reason carries no details.
+A refusal for this reason declares no key, and carries these in its `details`:
+
+| Key | What it holds |
+|---|---|
+| `cause` | What the command met: one of the causes that this reason's entry lists, word for word: a text, carried in every such refusal of `munus serve` and of `munus restore`. |
 
 ## See also
 

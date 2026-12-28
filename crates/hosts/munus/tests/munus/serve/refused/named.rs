@@ -11,6 +11,10 @@ use super::super::running::{RULE, Running, act, dev};
 use super::mended::{Known, ran};
 use super::{KEEPS, refused};
 
+/// The `cause` of a path that holds something that is not a directory.
+const HELD: &str =
+    "The path that `--data` or `store.data` names holds something that is not a directory.";
+
 /// What the note says of a path that holds something that is not a directory.
 const NAMED: &str = "the data directory's path holds something that is not a directory: leave it as it is, and name a directory, or a path where nothing is";
 
@@ -21,6 +25,10 @@ fn not_a_directory(path: &Path) {
     assert_eq!(
         (code, &refusal["error"]["reason"], &refusal["fix"]),
         (Some(1), &"data_unusable".into(), &KEEPS.into())
+    );
+    assert_eq!(
+        refusal["error"]["details"],
+        serde_json::json!({ "cause": HELD })
     );
     assert_eq!(
         err,
@@ -112,6 +120,11 @@ fn a_device_or_a_file_named_as_the_data_directory_is_refused_by_a_start_and_a_re
         assert_eq!(
             (code, &refusal["command"], &refusal["error"]["reason"]),
             (Some(1), &"restore".into(), &"data_unusable".into()),
+            "{path}"
+        );
+        assert_eq!(
+            refusal["error"]["details"],
+            serde_json::json!({ "cause": HELD }),
             "{path}"
         );
         assert_eq!(

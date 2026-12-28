@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::sql::Database;
 use super::{READS, emptied, folders, migrated, named, refused, settings};
-use crate::serve::refused::KEEPS;
+use crate::serve::refused::{AHEAD, KEEPS};
 use crate::serve::running::{RULE, Running, act, dev};
 
 /// Returns the settings' folder of a store on Postgres in a schema of the test's own named by
@@ -192,7 +192,8 @@ fn a_start_refused_for_the_store_s_time_leaves_the_mark_as_it_was() {
 /// the system's clock has caught up with it.
 ///
 /// Expected behavior:
-/// - the first exits 1, refused `data_unusable`, its fix, asserted whole, that the directory is
+/// - the first exits 1, refused `data_unusable`, its details, asserted whole, the store's time as
+///   their `cause`, its fix, asserted whole, that the directory is
 ///   kept, and its standard error, asserted whole, that the store keeps a time ahead of the
 ///   system's clock, with the change;
 /// - the second and the third exit 1, refused `settings_refused`, as the fix and the note offer
@@ -224,6 +225,7 @@ fn a_store_on_postgres_ahead_of_the_system_s_clock_is_refused_and_served_again_a
         (Some(1), &json!("data_unusable")),
         "{refusal}"
     );
+    assert_eq!(refusal["error"]["details"], json!({ "cause": AHEAD }));
     assert_eq!(refusal["fix"], KEEPS);
     assert_eq!(
         err,

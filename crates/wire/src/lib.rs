@@ -97,7 +97,7 @@ pub use operator::{
     RestorePlan, SHOWN, UNTRUSTED,
 };
 pub use output::{Outcome, Output};
-pub use reason::{Answers, Reason};
+pub use reason::{Answers, Reason, Unusable};
 pub use refusal::Refusal;
 pub use retry::Retry;
 pub use text::{Name, Natural, Path, Section, Text};
