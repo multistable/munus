@@ -7,7 +7,7 @@ ESM, a pnpm project of its own; it speaks munus's HTTP API, and imports nothing 
 - **Every valid and newer example of the wire's fixtures is a value of its generated type,** so that a type the wire outgrew fails where it is compiled. Held by `tsc` over `tests/examples.ts`, in the stage `typescript`.
 - **Every file is TypeScript that Node runs by removing its types: relative imports name `.ts`, and no syntax needs a transform,** so that the suite runs the files as written and the build only removes types. Held by `erasableSyntaxOnly` and `rewriteRelativeImportExtensions` in `tsconfig.json`, and by the suite, which Node runs with no build.
 - **An act's digest is the wire's, and a number the wire's reader refuses raises its refusal, `malformed`, before anything is sent,** so that a client knows its act's receipt. A whole number is judged on the digits `JSON.stringify` writes for it: one of 64 bits past ±9007199254740991, 2^53 among them, is refused, where Python sends a float. A value `JSON.stringify` would change, a `Date`, a hole, a getter, a lone surrogate, raises `TypeError` naming where it is. Held by `tests/digest.test.ts`, against the wire's `fixtures/digests.json`.
-- **A call fails with one of six errors, each a `MunusError` whose `kind`, `why` and `fix` are fields: `Refused`, the plane's refusal, carrying the problem's fields; `Unsure`, an act that may have landed, with its retry; `Unauthenticated`; `NotTheShape`; `Unreachable`; `Untrusted`. Each kind's predicate, `refused(error, reason?)` among them, knows it from any copy of the package,** so that a caller branches on the kind and the reason, never on the message. What a failure of the client's own says to do next is its row of `crates/wire/fixtures/failures.json`, the Python client's too but for `Untrusted`. Another service's problem is no refusal: `NotTheShape`, or `Unsure` where an act may have landed. A mistake of the caller's, found before anything is sent, is a `RangeError` or a `TypeError` naming it, or the refusal the plane would give (`malformed`, `empty_selection`, `selection_repeats`). Held by `tests/errors.test.ts`, `tests/failures.test.ts` and `tests/refusals.test.ts`.
+- **A call fails with one of six errors, each a `MunusError` whose `kind`, `why` and `fix` are fields: `Refused`, the plane's refusal, carrying the problem's fields; `Unsure`, an act that may have landed, with its retry; `Unauthenticated`; `NotTheShape`; `Unreachable`; `Untrusted`. Each kind's predicate, `refused(error, reason?)` among them, knows it from any copy of the package,** so that a caller branches on the kind and the reason, never on the message. Each `fix` but a refusal's is in `crates/wire/fixtures/failures.json`. Another service's problem is no refusal: `NotTheShape`, or `Unsure` where an act may have landed. A mistake of the caller's, found before anything is sent, is a `RangeError` or a `TypeError` naming it, or the refusal the plane would give (`malformed`, `empty_selection`, `selection_repeats`). Held by `tests/errors.test.ts`, `tests/failures.test.ts` and `tests/refusals.test.ts`.
 - **An act carries the id made before its first attempt, and every attempt sends the bytes its digest was made of; a call that sent nothing is sent again until its deadline, and an act that may have landed and is not answered fails `Unsure` with its `Retry`, kept in the wire's one shape, which `again` sends again, to its own server, space and principal alone,** so that a lost answer never lands an act twice. An attempt that sends nothing throws what stopped it, or leaves the act unsure after one that may have landed; `src/missed.ts` sorts what a failed `fetch` says. The timeout bounds a whole attempt, as `fetch` does not say when it connected. A `Retry-After` is waited, never past the deadline; each attempt of a wait asks for its whole seconds left. Held by `tests/calls.test.ts`, `again`, `retries`, `wait`, `crossed` and `connect`.
 - **A turn's pull owes what it named once an attempt may have reached the plane, a fact in a cell `called` sets (`src/turn.ts`),** so that an `attend` ends only what its runtime saw. Held by `tests/turn.test.ts`, `duty`, `owed` and `carry`.
 - **A door checks as Python's does, in its words, its differences in `src/door.ts`'s header,** so that both admit alike. Held by `tests/door.test.ts` and `came`.
@@ -24,7 +24,7 @@ ESM, a pnpm project of its own; it speaks munus's HTTP API, and imports nothing 
 ## Map
 
 - `gen.ts`: writes `src/wire/`, `src/reasons.ts` and `tests/examples.ts` from the wire.
-- `check.ts`: the package's check; its header says what it judges.
+- `check.ts`: the package's check, as its header says.
 - `src/`: the package: `client.ts`, the calls; `acts.ts`, each act's and signal's shape and checks before sending; `attempt.ts`, an attempt and its verdict, the token; `server.ts`, the server's URL; `missed.ts`, what a failed `fetch` says of an attempt; `retry.ts`, an act left unsure; `turn.ts`, a runtime's turn; `door.ts`, a door; `errors.ts`, the six failures, `UnseenTasks` and `DoorRefused`; `json.ts`, a JSON value; `digest.ts`, an act's digest and a plan's; `index.ts`, the public names alone; `serve.ts`, the entry `@munus/client/serve`; `wire/` and `reasons.ts`, generated.
 - `README.md`: for a user with nothing else; its first screen and its door are `tests/consumer/` files the suite runs.
 - `tests/`: the suite, a file for each module or call family, against a server `served.ts` starts once a file; `proxy.ts`, a loopback proxy that loses, replaces or holds answers; `turns.ts` and `doorway.ts`, helpers; `planted/`, faults held in place for the lint, which nothing imports; `consumer/`, the consumer only `check.ts` compiles, against the packed package, outside the member's compile and lint.
@@ -44,14 +44,14 @@ Reads from below: act, signal, read, turn, cursor, receipt, problem, reason, cod
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile  # the locked tools
-node gen.ts  # writes the generated files again
-node gen.ts --check  # exits 1, naming each stale file
-MUNUS_BIN=<munus> node --test --test-timeout=60000 'tests/*.test.ts'  # the suite, against that program
+node gen.ts  # writes the generated files
+node gen.ts --check  # names each stale file
+MUNUS_BIN=<munus> node --test --test-timeout=60000 'tests/*.test.ts'  # the suite
 pnpm exec tsc -p tsconfig.json  # the types
-pnpm exec oxlint --config .oxlintrc.json --type-aware --deny-warnings .  # the lints, type-aware
+pnpm exec oxlint --config .oxlintrc.json --type-aware --deny-warnings .  # the lints
 pnpm exec prettier --list-different .  # the layout
 node check.ts  # the package as a consumer gets it
-cargo xtask verify  # from the root: all of these, as CI's stages run them
+cargo xtask verify  # from the root: all of these, as CI does
 cargo xtask ci floor  # from the root: the suite on `node-floor`'s Node
 ```
 

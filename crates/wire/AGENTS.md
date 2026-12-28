@@ -53,9 +53,9 @@ Synonyms to avoid: response and reply, for output; status, for exit class; error
 ## Commands
 
 ```sh
-cargo nextest run -p munus-wire     # the schemas, the registry, the compatibility cases, the examples and the digests
+cargo nextest run -p munus-wire     # the crate's tests
 cargo test --doc -p munus-wire      # every public item's example
-cargo xtask gen                     # rewrites the schemas and the registry from the types, and refuses a break
+cargo xtask gen                     # rewrites the schemas and the registry
 cargo package -p munus-wire --list  # what it publishes
 ```
 
@@ -63,5 +63,5 @@ cargo package -p munus-wire --list  # what it publishes
 
 - [`src/reason.rs`](src/reason.rs), the registry of reasons; [`src/text.rs`](src/text.rs), the spelling of each text; [`src/ledger/`](src/ledger/mod.rs), the kernel's words
 - [`schemas/`](schemas/output.v1.json), the committed schemas; [`registry.v1.json`](registry.v1.json), the registry as data
-- [`fixtures/`](fixtures/output/valid.ndjson), the examples that every language reads; [`fixtures/failures.json`](fixtures/failures.json), what the Python and TypeScript clients say to do next on each failure of their own, a row for each, which a test of each client reads and this crate does not
+- [`fixtures/`](fixtures/output/valid.ndjson), the examples that every language reads; [`failures.json`](fixtures/failures.json), the `fix` of each failure of the SDKs' own, read by their tests
 - [`tests/wire/compat.rs`](tests/wire/compat.rs), the rules of the compatibility tests

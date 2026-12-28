@@ -160,9 +160,9 @@ class Untrusted(MunusError):
         "certificate": (
             "Where this Python does not know the authority that issued the server's certificate, name the "
             "authority's bundle in `SSL_CERT_FILE` before the client is made, or give the client a context that "
-            "trusts it (`context=`); where the certificate is for another host or out of its dates, check the server's host, "
-            "or tell whoever runs the server. Never write the server `http://`: the token would cross the network "
-            "in clear."
+            "trusts it (`context=`); where the certificate is for another host or out of its dates, check the "
+            "server's host, or tell whoever runs the server. Never write the server `http://`: the token would "
+            "cross the network in clear."
         ),
         "handshake": (
             "Check the server's port: it answers no TLS that this client takes. A server on this machine or a "
