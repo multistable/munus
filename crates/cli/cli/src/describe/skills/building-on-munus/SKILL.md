@@ -124,9 +124,9 @@ clock, and never sleep. The page is the same.
    `door.rung` does not say so, as a bell may be on its way.
 3. The second bell names the same task, its `attempt` one more. The reply
    `taken` says that the runtime has the task in hand; what it did follows
-   by `answer`. Put your runtime in the place of `bo.answer`, on a thread of
-   its own if it needs one, and let the second bell alone start it: your
-   test then fails where the runtime does not recover.
+   by `answer`. Put your runtime in the place of `bo.answer`, and let the
+   second bell alone start it: your test then fails where the runtime does
+   not recover.
    `wait_task` waits for the task to end. Its `seconds` do not pass on a
    held clock, so the client's own `timeout` ends the wait: here both
    together, six seconds of real time, and then there is no `answer`.
