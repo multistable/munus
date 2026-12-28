@@ -1,5 +1,5 @@
 {
-  "about": "What a Python and a TypeScript client say to do next, `fix`, on each failure of the client's own, named as the TypeScript client's `kind` names it: one text for both, or `fix_in`, one for each, where one would be untrue of the other, Python's by the `cause` of its `Untrusted`. A refusal is not here: its `fix` is the server's.",
+  "about": "What a Python and a TypeScript client say to do next, `fix`, on each failure of the client's own, named as the TypeScript client's `kind` names it: one text for both, or `fix_in`, one for each, where one would be untrue of the other, Python's by the `cause` of its `Untrusted`. A refusal is not here: its `fix` is the server's. Nor is the `NotTheShape` of the held clock of Python's `munus_client.serve`, worded where it is raised.",
   "failures": [
     {
       "failure": "unsure",
@@ -7,7 +7,7 @@
     },
     {
       "failure": "unauthenticated",
-      "fix": "Give the client a token this server issues: it did not take the one the client read twice."
+      "fix": "Give the client a token this server trusts, its own or its issuer's: it did not take the one the client read twice."
     },
     {
       "failure": "not_the_shape",
@@ -15,7 +15,7 @@
     },
     {
       "failure": "unreachable",
-      "fix": "See that munus is serving at the client's server, then make the same call again: it is safe to make twice."
+      "fix": "See that munus is serving at the client's server, then make the same call again: a read changes nothing, and a signal states the same again, a door or a card in place of any stated since."
     },
     {
       "failure": "untrusted",

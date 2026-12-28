@@ -63,5 +63,5 @@ cargo package -p munus-wire --list  # what it publishes
 
 - [`src/reason.rs`](src/reason.rs), the registry of reasons; [`src/text.rs`](src/text.rs), the spelling of each text; [`src/ledger/`](src/ledger/mod.rs), the kernel's words
 - [`schemas/`](schemas/output.v1.json), the committed schemas; [`registry.v1.json`](registry.v1.json), the registry as data
-- [`fixtures/`](fixtures/output/valid.ndjson), the examples that every language reads; [`failures.json`](fixtures/failures.json), the `fix` of each failure of the SDKs' own
+- [`fixtures/`](fixtures/output/valid.ndjson), the examples that every language reads; [`failures.json`](fixtures/failures.json), the `fix` of each kind of failure of the SDKs' own
 - [`tests/wire/compat.rs`](tests/wire/compat.rs), the rules of the compatibility tests

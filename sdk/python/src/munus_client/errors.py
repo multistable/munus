@@ -6,7 +6,8 @@ signal that came to no answer by the client's deadline; a server the client does
 its token; at a door, a bell or a wake's call its checks refuse, each named for what it refuses;
 and a turn whose end found tasks its caller was never shown. Every failure of the client's own says
 what to do next, `fix`, in the words the TypeScript client says it in, but for `Untrusted`, whose
-remedy is Python's; a refusal's `fix` is the server's."""
+remedy is Python's, and for the held clock's `NotTheShape`, worded where `munus_client.serve`
+raises it; a refusal's `fix` is the server's."""
 
 from __future__ import annotations
 
@@ -88,7 +89,10 @@ class Unsure(MunusError):
 class Unauthenticated(MunusError):
     """The server did not let the call in: its token was refused, with nothing more said."""
 
-    fix = "Give the client a token this server issues: it did not take the one the client read twice."
+    fix = (
+        "Give the client a token this server trusts, its own or its issuer's: it did not take the one the "
+        "client read twice."
+    )
 
 
 class NotTheShape(MunusError):
@@ -124,10 +128,13 @@ def list_of(holder: Any, name: str, answer: dict[str, Any]) -> list[Any]:
 
 class Unreachable(MunusError):
     """A read or a signal that came to no whole answer by the client's deadline, or at once from a
-    host whose name has no address or to which no route leads: why. A signal may have landed, and is
-    as safe to make again as a read."""
+    host whose name has no address or to which no route leads: why. A signal may have landed; made
+    again it states the same, a door or a card in place of any stated since."""
 
-    fix = "See that munus is serving at the client's server, then make the same call again: it is safe to make twice."
+    fix = (
+        "See that munus is serving at the client's server, then make the same call again: a read changes "
+        "nothing, and a signal states the same again, a door or a card in place of any stated since."
+    )
 
 
 class Untrusted(MunusError):
