@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The scoreboard's two forms: one line a person reads, and one JSON object an agent reads, which
-//! say the same in the same order. An invariant that counts only in part is never written as if it
-//! were whole: the line gives its part beside its name, wherever it prints the name, and the JSON
-//! gives each part once.
+//! The scoreboard's two forms: one line a person reads, and one JSON object an agent reads, in the
+//! same order. The JSON says what the line says and, beside it, each run, the name of each
+//! invariant not yet counted, and the part of each that counts only in part, counted or not. An
+//! invariant that counts only in part is never written as if it were whole: the line gives its
+//! part beside its name, wherever it prints the name, and the JSON gives each part once.
 
 use serde_json::{Map, Value, json};
 
@@ -66,8 +67,9 @@ impl Scoreboard {
         format!("{}\n", parts.join(" · "))
     }
 
-    /// Returns the JSON object an agent reads, indented, ended by a newline: the same as
-    /// [`Scoreboard::text`], with each run beside it.
+    /// Returns the JSON object an agent reads, indented, ended by a newline: what
+    /// [`Scoreboard::text`] says, and beside it each run, the name of each invariant not yet
+    /// counted, and each part.
     ///
     /// # Errors
     ///
