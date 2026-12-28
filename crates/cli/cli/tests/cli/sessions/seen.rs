@@ -323,7 +323,10 @@ fn a_task_given_back_that_a_later_pull_lists_is_reported_by_no_cursor() -> Resul
     assert_eq!(shown, ["task-2"]);
     assert!(attend["result"]["id"].is_string(), "{attend}");
     let before: Vec<String> = (0..2).map(|_| server.heard().line).collect();
-    assert!(before.iter().all(|line| !line.contains("/acts")), "{before:?}");
+    assert!(
+        before.iter().all(|line| !line.contains("/acts")),
+        "{before:?}"
+    );
     assert_eq!(reported(&server, 2)?, ["task-2", "attend"]);
     Ok(())
 }
