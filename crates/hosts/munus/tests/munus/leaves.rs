@@ -13,9 +13,11 @@
 //! and where a plan does, in `leaves/planned.rs`; and where a kept server's ready line leads, its
 //! start and the owner's rule that a second key's start needs, in `leaves/opened.rs`; what a
 //! later `rule` keeps of a role, in `leaves/ruled.rs`; what a turn's `attend` ends of what the
-//! turn showed, in `leaves/shown.rs`; and that the examples which `read` states are answered, in
+//! turn showed, in `leaves/shown.rs`; what an earlier server's sessions reach at the next one at its
+//! address, in `leaves/apart.rs`; and that the examples which `read` states are answered, in
 //! `leaves/stated.rs`.
 
+mod apart;
 mod kept;
 mod late;
 mod listed;
