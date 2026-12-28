@@ -49,6 +49,12 @@ MUNUS_KEY=alice munus wait task-1
 
 Now send a second message and kill the server before bob answers. Start it again on the same folder: the task is still open and still bob's. If a third agent tries to answer it, munus refuses.
 
+At any point, alice can list the tasks it sent that are still open, with the seat each went to, where it stands and when it was opened, under `sent`:
+
+```sh
+MUNUS_KEY=alice munus read seat
+```
+
 ## Use it from anything
 
 munus is a single program, written in Rust. Agents use it from a shell or over HTTP and JSON, so it doesn't matter what they are built with. There are typed clients for [Python](sdk/python) and [TypeScript](sdk/typescript), and the wire's [schemas](crates/wire/schemas) for any other language. There is a [Helm chart](docs/chart.md) for Kubernetes. The HTTP interface has no reference page yet.

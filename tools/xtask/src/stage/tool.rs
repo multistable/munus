@@ -11,6 +11,7 @@ use crate::context::Context;
 use crate::finding::{Code, Finding, Outcome, ToolFailure};
 use crate::stage::Decision;
 use crate::stage::junit::{self, Failed};
+use crate::stage::unreached;
 use crate::system::{Ended, Invocation, Output, RunError, System};
 
 /// How to install cargo, which every cargo command needs.
@@ -104,7 +105,8 @@ impl Tool {
 
     /// Returns the outcome of a run: its findings when it reported any, clean
     /// when it exited 0, and else this tool's failure. A cargo command that
-    /// cargo does not have is a tool that is not installed.
+    /// cargo does not have is a tool that is not installed, and a tool that
+    /// says so in the words of [`unreached`] could not reach its far side.
     #[must_use]
     pub fn judge(
         &self,
@@ -122,6 +124,9 @@ impl Tool {
                 self.name
             );
             return Outcome::failed(ToolFailure::new(&self.name, &message, &self.install));
+        }
+        if let Some(unreached) = unreached::read(&self.name, invocation, output) {
+            return Outcome::failed(unreached);
         }
         let code = output
             .code

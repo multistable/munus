@@ -6,9 +6,11 @@
 //! A lock that is missing, that does not match the project's `package.json`, or that pnpm wrote
 //! under other settings than the project gives, is the change's finding at the lock. A setting
 //! that pnpm does not read, which it names in a warning and then installs as if the setting were
-//! not there, is a finding at the setting's line. Any other refusal is pnpm's failure, which
-//! quotes pnpm's code and its first cause, and whose fix is the install run in the project, where
-//! pnpm prints its whole message. pnpm and every tool it runs start without the variables of
+//! not there, is a finding at the setting's line. A code by which pnpm says that it worked offline
+//! and lacks a package, or the registry's word of one, or that it made no connection to ask for
+//! that word, is a stage that could not reach its far side ([`unreached`]). Any other refusal is pnpm's failure, which quotes pnpm's code and its
+//! first cause, and whose fix is the install run in the project, where pnpm prints its whole
+//! message. pnpm and every tool it runs start without the variables of
 //! [`NODE_UNSET`], which would preload a module into each run of Node.
 //!
 //! Node and pnpm are pinned in `[package.metadata.pins]` of the tool's manifest, their one home,
@@ -24,6 +26,7 @@ use crate::context::Context;
 use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure};
 use crate::stage::tool::{Tool, at_file};
+use crate::stage::unreached;
 use crate::stages::NODE_UNSET;
 use crate::system::{Invocation, Output, System};
 
@@ -38,6 +41,25 @@ const MISMATCH: &str = "ERR_PNPM_LOCKFILE_CONFIG_MISMATCH";
 
 /// pnpm's code for a project with no lockfile, which a frozen install refuses.
 const NO_LOCKFILE: &str = "ERR_PNPM_NO_LOCKFILE";
+
+/// pnpm's code for a package that its store lacks, where it works offline.
+const NO_TARBALL: &str = "ERR_PNPM_NO_OFFLINE_TARBALL";
+
+/// pnpm's code for the registry's word of a package that it could not get,
+/// for whatever reason it gives.
+const NO_META: &str = "ERR_PNPM_META_FETCH_FAIL";
+
+/// The code that opens the reason of [`NO_META`] where pnpm works offline and
+/// its cache lacks that word.
+const NO_META_KEPT: &str = "ERR_PNPM_NO_OFFLINE_META";
+
+/// The code that opens the reason of [`NO_META`] where asking the registry
+/// failed: no connection was made only where [`REFUSED`] stands there too,
+/// since a registry that answers with an error earns the same code.
+const NO_ANSWER: &str = "ERR_PNPM_RESOLVING_NPM_RESOLVER_NETWORK_ERROR";
+
+/// pnpm's words for a connection that was not made.
+const REFUSED: &str = "client error (Connect)";
 
 /// What pnpm says of the settings of a file that it does not know, before it names them.
 const UNKNOWN: &str = "are not recognized by this version of pnpm and were ignored:";
@@ -112,7 +134,8 @@ pub fn install(
 }
 
 /// What an install that pnpm refused says: a lock that is missing, or that does not match the
-/// manifest or the settings, is the change's finding; anything else is pnpm's failure, which
+/// manifest or the settings, is the change's finding; what pnpm lacks where it works offline or
+/// makes no connection is a far side out of reach; anything else is pnpm's failure, which
 /// quotes pnpm's code and its first cause, and whose fix runs the install where pnpm prints its
 /// whole message.
 fn refused(project: &str, output: &Output, install: &Invocation) -> Outcome {
@@ -154,6 +177,9 @@ fn refused(project: &str, output: &Output, install: &Invocation) -> Outcome {
             ),
         )]);
     }
+    if let Some(words) = lacked(code, reason.as_deref()) {
+        return Outcome::failed(unreached::said("pnpm", install, words, unreached::AGAIN));
+    }
     let ended = output
         .code
         .map_or_else(|| "a signal".to_owned(), |code| format!("code {code}"));
@@ -173,6 +199,20 @@ fn refused(project: &str, output: &Output, install: &Invocation) -> Outcome {
             install.shown()
         ),
     ))
+}
+
+/// pnpm's own words for a far side out of reach, where `code`, its code, and `reason`, its first
+/// cause, say so.
+fn lacked(code: Option<&str>, reason: Option<&str>) -> Option<&'static [&'static str]> {
+    let because = reason.and_then(|line| line.split(':').next());
+    match (code, because) {
+        (Some(NO_TARBALL), _) => Some(&[NO_TARBALL]),
+        (Some(NO_META), Some(NO_META_KEPT)) => Some(&[NO_META_KEPT]),
+        (Some(NO_META), Some(NO_ANSWER)) if reason.is_some_and(|line| line.contains(REFUSED)) => {
+            Some(&[NO_ANSWER, REFUSED])
+        }
+        _ => None,
+    }
 }
 
 /// pnpm's line that opens with its code, `ERR_PNPM_…`, and its reason on a later line, where

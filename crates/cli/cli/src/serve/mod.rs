@@ -210,7 +210,7 @@ pub(crate) fn parameters() -> Value {
                 "maxLength": DIRECTORY
             },
             "port": {
-                "description": "The port listened on, on `127.0.0.1` in development; `0` lets the system choose one.",
+                "description": "The port listened on, on `127.0.0.1` in development; `0` lets the system choose one. Development serves A2A too, at the next port, or at one the system chooses where that is not free or this is `0`, unless the setting `a2a.port` names one.",
                 "type": "integer",
                 "minimum": 0,
                 "maximum": u16::MAX,

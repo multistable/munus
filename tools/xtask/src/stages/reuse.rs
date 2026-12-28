@@ -10,6 +10,16 @@
 //! read would stop it. No other stage writes into the copy, and it holds the
 //! files of a checkout ([`files`]), so the verdict is a checkout's in git and
 //! outside it.
+//!
+//! uv says of a package with an extra only that no version of it is there,
+//! whether it was told to work offline and kept none or there is none. So
+//! where it says that, it is asked again, in the same conditions, for the
+//! package without its extra: of that one it says when it was told to work
+//! offline, and the stage then could not reach its far side. The question
+//! gives uv no switch of its own, under which uv would say so of a version
+//! that does not exist too.
+
+use std::path::Path;
 
 use crate::changed::tracked;
 use crate::context::Context;
@@ -17,12 +27,20 @@ use crate::doctor::package;
 use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::stage::tool::{Tool, at_file};
+use crate::stage::unreached;
 use crate::stage::{Kind, Stage};
 use crate::stages::pnpm;
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, Output, System};
 
 /// The variable that names git's own folder to every git that a program runs.
 const GIT_DIR: &str = "GIT_DIR";
+
+/// The variable, and its value, under which uv prints no colour: it would put
+/// one inside the words that are read ([`unreached`]).
+const NO_COLOR: (&str, &str) = ("NO_COLOR", "1");
+
+/// uv's words where it resolved no version of what it was asked to run.
+const UNRESOLVED: &str = "No solution found when resolving tool dependencies";
 
 /// The licence check.
 #[derive(Clone, Copy, Debug)]
@@ -68,16 +86,33 @@ impl Stage for Reuse {
         // finds the `.jj` above the copy and takes every file for ignored: the stage then reports
         // each licence text as unused, and no file without a licence.
         let invocation = Invocation::new("uvx", &args, &copy)
-            .with_env(GIT_DIR, &copy.join(".git").to_string_lossy());
+            .with_env(GIT_DIR, &copy.join(".git").to_string_lossy())
+            .with_env(NO_COLOR.0, NO_COLOR.1);
         let launched = starter.launch(system, &invocation);
         drop(held);
         match launched {
-            Ok(output) => {
-                Tool::new("reuse", "").judge(&invocation, &output, findings(&output.stdout))
-            }
+            Ok(output) => absent(&output, version, &copy, system).map_or_else(
+                || Tool::new("reuse", "").judge(&invocation, &output, findings(&output.stdout)),
+                Outcome::failed,
+            ),
             Err(failed) => failed,
         }
     }
+}
+
+/// The stage as one that could not reach its far side, where `output` is uv's
+/// that it resolved no version, and uv, asked in the same conditions, in the
+/// folder `copy` too, for `reuse` at `version` without its extra, says that it
+/// lacked the network.
+fn absent(output: &Output, version: &str, copy: &Path, system: &dyn System) -> Option<ToolFailure> {
+    if !output.stderr.contains(UNRESOLVED) {
+        return None;
+    }
+    let plain = format!("reuse=={version}");
+    let args = ["--from", &plain, "reuse", "--version"];
+    let asked = Invocation::new("uvx", &args, copy).with_env(NO_COLOR.0, NO_COLOR.1);
+    let said = system.run(&asked).ok()?;
+    unreached::read("reuse", &asked, &said)
 }
 
 /// Returns every file a checkout would hold, from the root: in git, what git
