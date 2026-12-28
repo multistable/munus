@@ -105,7 +105,7 @@ const DATA: &str = "data";
 const UNWRITTEN: &str = "a file could not be kept in the data directory: this user must be able to search its path, which must lead to a directory that this user owns and can read, write and search, or hold nothing, where this user can make one, on a volume that takes writes and hard links";
 
 /// The cause of a directory that keeps no file, whatever step of keeping one failed.
-const UNKEPT: &str = "A file could not be kept in the data directory, as where its path cannot be searched, leads through a file or to a link whose target is gone, or holds nothing where no directory can be made; where the directory cannot be written, or cannot be read and keeps no `token` or `lock` yet; or where its volume takes no writes or no hard links.";
+const UNKEPT: &str = "A file could not be kept in the data directory, as where its path cannot be searched, leads through a file or to a link whose target is gone, or holds nothing where no directory can be made; where the directory cannot be written, as one that another user owns, or cannot be read and does not yet keep the file that a start locks there, `token` or `lock`; or where its volume takes no writes or no hard links.";
 
 /// The states of a directory, or of the file a start locks there, that a start refuses.
 const STATES: [State; 9] = [
