@@ -75,7 +75,10 @@ export class Proxy {
   held = 0;
   /** How many of the next calls are passed on to nothing and answered nothing while it runs. */
   stalled = 0;
-  /** The texts of a call refused: one whose body holds them all is closed at once; none refuses none. */
+  /**
+   * The texts of a call it refuses: the connection of a call whose body holds them all is closed at
+   * once, and with no text set no call is refused.
+   */
   refuses: readonly string[] = [];
   /** A whole HTTP answer, given in place of each answer lost or held; none closes the connection. */
   instead = "";
