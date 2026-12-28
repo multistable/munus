@@ -302,6 +302,7 @@ REASONS: dict[str, Reason] = {
         "The start cannot serve the data directory that `--data` names, as the directory stands.",
         "Keep this directory, which may hold what was served: `munus describe data_unusable` lists the causes to mend. Or, where the store is a directory, run the command again with `--data` naming another, or a path where nothing is.",
         (),
+        ("cause",),
         answers="operator",
     ),
     "store_unopened": Reason(

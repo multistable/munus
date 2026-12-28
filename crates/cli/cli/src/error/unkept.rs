@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use wire::Refusal;
+use wire::{Refusal, Unusable};
 
 /// The name of the data directory's file that keeps the development token.
 pub(crate) const TOKEN: &str = "token";
@@ -16,11 +16,11 @@ pub(crate) const LOCK: &str = "lock";
 
 /// Why a data directory keeps no development token, or no lock.
 ///
-/// Each is refused `data_unusable`, whose fix says that the directory is kept, but a full volume,
-/// refused `volume_full`. [`Unkept::of`] says what clears it: a change to the directory's owner or
-/// to the one file that a start locks; and, for [`Unkept::NotADirectory`], [`Unkept::Failed`] and
-/// [`Unkept::Shared`], what the path and the directory must be. What it says removes or moves no
-/// file but that one, and so nothing of what was served.
+/// Each is refused `data_unusable`, with its `cause` and a fix that says that the directory is
+/// kept, but a full volume, refused `volume_full`. [`Unkept::of`] says what clears it: a change to
+/// the directory's owner or to the one file that a start locks; and, for [`Unkept::NotADirectory`],
+/// [`Unkept::Failed`] and [`Unkept::Shared`], what the path and the directory must be. What it says
+/// removes or moves no file but that one, and so nothing of what was served.
 ///
 /// # Examples
 ///
@@ -115,22 +115,22 @@ impl Unkept {
     }
 
     /// Returns its refusal: `volume_full` for a volume or a quota with no room, and
-    /// `data_unusable` for every other state.
+    /// `data_unusable` for every other state, which its `cause` says.
     pub(super) fn refusal(self) -> Refusal {
-        match self {
-            Self::Full => Refusal::volume_full(),
-            Self::NotADirectory
-            | Self::Failed
-            | Self::Shared
-            | Self::Foreign
-            | Self::Link
-            | Self::Unusual
-            | Self::Planted
-            | Self::Exposed
-            | Self::Unreadable
-            | Self::Spoilt
-            | Self::Taken => Refusal::data_unusable(),
-        }
+        Refusal::data_unusable_for(match self {
+            Self::Full => return Refusal::volume_full(),
+            Self::NotADirectory => Unusable::NotADirectory,
+            // A path taken is a step that failed too: a start reuses what stands there, or fails so.
+            Self::Failed | Self::Taken => Unusable::Unkept,
+            Self::Shared => Unusable::Shared,
+            Self::Foreign => Unusable::Foreign,
+            Self::Link => Unusable::Link,
+            Self::Unusual => Unusable::Unusual,
+            Self::Planted => Unusable::Planted,
+            Self::Exposed => Unusable::Exposed,
+            Self::Unreadable => Unusable::Unreadable,
+            Self::Spoilt => Unusable::Spoilt,
+        })
     }
 }
 
@@ -142,7 +142,7 @@ impl fmt::Display for Unkept {
 
 #[cfg(test)]
 mod tests {
-    use super::Unkept;
+    use super::{Unkept, Unusable};
     use crate::Error;
 
     /// What another user owns says who should own it, and names the file that the start locks.
@@ -171,6 +171,37 @@ mod tests {
                     "another user owns the data directory's file `{file}`, and may have written it: remove it, so that a new one is made there, or, where that user is trusted, make this user its owner"
                 )
             );
+        }
+    }
+    /// Each state of a data directory that is refused `data_unusable` says its own cause, the same
+    /// whichever file the start locks.
+    ///
+    /// Scenario: every state but a full volume, as a token's error and as a lock's.
+    ///
+    /// Expected behavior:
+    /// - the `cause` of each is its own, a file not kept and a path taken one alike, since a start
+    ///   that finds its path taken reuses what is there or fails as at any other step.
+    #[test]
+    fn each_state_of_a_data_directory_says_its_cause() {
+        let states = [
+            (Unkept::NotADirectory, Unusable::NotADirectory),
+            (Unkept::Failed, Unusable::Unkept),
+            (Unkept::Taken, Unusable::Unkept),
+            (Unkept::Shared, Unusable::Shared),
+            (Unkept::Foreign, Unusable::Foreign),
+            (Unkept::Link, Unusable::Link),
+            (Unkept::Unusual, Unusable::Unusual),
+            (Unkept::Planted, Unusable::Planted),
+            (Unkept::Exposed, Unusable::Exposed),
+            (Unkept::Unreadable, Unusable::Unreadable),
+            (Unkept::Spoilt, Unusable::Spoilt),
+        ];
+
+        for (state, cause) in states {
+            for error in [Error::Kept(state), Error::Locked(state)] {
+                let refusal = error.refusal().unwrap();
+                assert_eq!(refusal.details()["cause"], cause.text(), "{state:?}");
+            }
         }
     }
 }

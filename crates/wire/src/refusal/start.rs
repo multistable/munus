@@ -16,7 +16,7 @@
 //! kept it from standing; an anchor behind its store, the store's head and what the anchor holds;
 //! and a store behind its anchor's era, both eras.
 
-use crate::{Reason, Refusal, Text};
+use crate::{Reason, Refusal, Text, Unusable};
 
 impl Refusal {
     /// Returns the refusal of a start whose server could not listen at the port it names; it
@@ -69,6 +69,23 @@ impl Refusal {
     #[must_use]
     pub fn data_unusable() -> Self {
         Self::new(Reason::DataUnusable, &[])
+    }
+
+    /// Returns the refusal of a start, or of a restore, that cannot serve its data directory as the
+    /// directory stands, for `cause`; it carries `cause`, the member's text, beyond the keys its
+    /// reason declares, which a reader takes as it takes any it does not know.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use munus_wire::{Refusal, Unusable};
+    ///
+    /// let refusal = Refusal::data_unusable_for(Unusable::Shared);
+    /// assert_eq!(refusal.details()["cause"], Unusable::Shared.text());
+    /// ```
+    #[must_use]
+    pub fn data_unusable_for(cause: Unusable) -> Self {
+        Self::data_unusable().carrying("cause", cause.text())
     }
 
     /// Returns the refusal of a start that could not open the store or the anchor its data

@@ -298,7 +298,7 @@ pub(super) const fn causes(reason: Reason) -> &'static str {
         Reason::Busy => call::BUSY,
         Reason::BuiltIn => BUILT_IN,
         Reason::PortTaken => start::PORT_TAKEN,
-        Reason::DataUnusable => start::DATA_UNUSABLE,
+        Reason::DataUnusable => super::unusable::CAUSES,
         Reason::StoreUnopened => start::STORE_UNOPENED,
         Reason::VolumeFull => start::VOLUME_FULL,
         Reason::NoSession => session::NO_SESSION,

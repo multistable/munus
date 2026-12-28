@@ -16,6 +16,7 @@ mod answers;
 mod details;
 mod name;
 mod texts;
+mod unusable;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -23,6 +24,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::Open;
 
 pub use self::answers::Answers;
+pub use self::unusable::Unusable;
 
 /// A refusal that the plane can give, spelt on the wire as its name.
 ///

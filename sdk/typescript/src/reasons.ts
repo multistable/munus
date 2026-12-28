@@ -416,7 +416,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
     message: "The start cannot serve the data directory that `--data` names, as the directory stands.",
     fix: "Keep this directory, which may hold what was served: `munus describe data_unusable` lists the causes to mend. Or, where the store is a directory, run the command again with `--data` naming another, or a path where nothing is.",
     details: [],
-    also: [],
+    also: ["cause"],
     answers: "operator",
   },
   store_unopened: {
