@@ -82,6 +82,7 @@ def test_each_failure_of_the_client_s_own_says_what_to_do_next_as_the_table_does
     Expected behavior:
     - the errors are of every such class, and their kinds are the table's rows, each named once;
     - each one's `fix` is its row's, `Untrusted`'s that of its cause;
+    - `Untrusted` has words and a `fix` for the same causes, and its row has those causes' and no other;
     - the base has an empty one, which a caller's own class made from it has too.
     """
     errors = failures()
@@ -92,4 +93,7 @@ def test_each_failure_of_the_client_s_own_says_what_to_do_next_as_the_table_does
     assert {type(error) for error in errors} == own
     assert sorted(row["failure"] for row in ROWS) == sorted({kind(error) for error in errors})
     assert said == {(type(error).__name__, getattr(error, "cause", None)): row(error) for error in errors}
+    [untrusted] = [found for found in ROWS if found["failure"] == "untrusted"]
+    assert set(Untrusted.WORDS) == set(Untrusted.FIXES)
+    assert untrusted["fix_in"]["python"] == Untrusted.FIXES
     assert MunusError("a caller's own").fix == ""
