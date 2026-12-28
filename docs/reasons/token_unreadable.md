@@ -8,7 +8,7 @@ Its code is `generic`: a refusal that no other code describes. A command that me
 
 ## Causes
 
-No `munus serve --data` has kept a token in the data directory that the session names, as one served in memory keeps none; or its file is another user's, open to group or others, a link, or holds no token.
+No token is kept where the command or its session reads it: no `munus serve --data` has kept one in that data directory; or it is the place kept for a server with no data directory, and one started since at that address with a data directory removed it. Or its file is another user's, open to group or others, a link, or holds no token.
 
 ## What to do
 

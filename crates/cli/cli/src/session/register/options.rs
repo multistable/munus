@@ -9,7 +9,8 @@ use crate::serve::{PORT, SPACE};
 
 /// Returns the schemas of the options by which a leaf reaches a running server as a start does:
 /// `--data`, a development server's data directory, whose token each call reads, with `--port`;
-/// or `--server`, a served munus's URL; and `--space`, with its default.
+/// `--port` alone, for one with none; or `--server`, a served munus's URL; and `--space`, with its
+/// default.
 pub(crate) fn reaching() -> Map<String, Value> {
     let options = json!({
         "data": {
@@ -25,7 +26,7 @@ pub(crate) fn reaching() -> Map<String, Value> {
             "maxLength": ARGUMENT
         },
         "port": {
-            "description": "A development server's port on `127.0.0.1`, with `--data`.",
+            "description": "A development server's port on `127.0.0.1`: with `--data` where it has a data directory; alone, it names the server with none at that port, whatever `MUNUS_SERVER` or the profile names. Not with `--server`.",
             "type": "integer",
             "minimum": 1,
             "maximum": u16::MAX,

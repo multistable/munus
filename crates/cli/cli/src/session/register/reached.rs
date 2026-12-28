@@ -2,6 +2,7 @@
 //! The running server that a leaf reaches as a session's start does ([`Reached`]): the one place
 //! that finds it, for every leaf that takes one, with its space and what lets its calls in.
 
+use std::net::SocketAddrV4;
 use std::path::{Path as FilePath, PathBuf};
 
 use serde_json::{Map, Value};
@@ -12,7 +13,7 @@ use super::super::act::{self, Credential};
 use super::super::file::{Reach, Session, Sessions, state_directory};
 use super::super::key::SESSION;
 use crate::profile::{self, Profile};
-use crate::serve::{FILE, PORT, SPACE, Token};
+use crate::serve::{Address, FILE, LOOPBACK, PORT, SPACE, Token};
 use crate::{Error, World};
 
 /// Returns the space that a start reaches: the line's `--space`, else `MUNUS_SPACE`, else the
@@ -34,15 +35,15 @@ pub(in crate::session) fn spaced(
         .map_or_else(|| SPACE.to_owned(), |(space, _)| space.clone()))
 }
 
-/// A running server that a leaf reaches as a start does: a development server by its line's
-/// `--data` and `--port`, or a served munus by its URL; its space, the sessions of the world's
-/// state directory, and what lets its calls in.
+/// A running server that a leaf reaches as a start does: a development server by its port, and by
+/// its data directory where it has one, or a served munus by its URL; its space, the sessions of
+/// the world's state directory, and what lets its calls in.
 pub(in crate::session) struct Reached {
     /// The server's URL: `http://127.0.0.1:<port>` for a development server.
     pub server: String,
     /// The space it serves.
     pub space: String,
-    /// A development server's data directory; none for a served munus.
+    /// The directory that keeps a development server's token; none for a served munus.
     pub data: Option<PathBuf>,
     /// The sessions of the world's state directory.
     pub sessions: Sessions,
@@ -51,18 +52,78 @@ pub(in crate::session) struct Reached {
     pub credential: Credential,
 }
 
+/// A development server on this machine that a line names, or that a line that names no server is
+/// taken to: where it listens, and the directory that keeps its token.
+pub(in crate::session) struct Local {
+    /// Its URL, `http://127.0.0.1:<port>`.
+    pub server: String,
+    /// The directory that keeps its token: its data directory, or, where the line names none, the
+    /// one the user's state directory keeps for its address ([`Address`]).
+    pub directory: PathBuf,
+    /// Whether the line names no data directory.
+    pub bare: bool,
+}
+
+impl Local {
+    /// Returns the development server that `args` name in `world`: by `--data`, with its port; by
+    /// `--port` alone; or, where the line, `MUNUS_SERVER` and the profile name no server, at the
+    /// port a server listens on where it is told none. None where they name a served munus.
+    ///
+    /// # Errors
+    ///
+    /// [`Stopped::Refused`] with `invalid_setting` where the profile is read and not understood;
+    /// [`Error::Session`] where the state directory is none.
+    pub(in crate::session) fn of(
+        world: &World,
+        args: &Map<String, Value>,
+    ) -> Result<Option<Self>, Stopped> {
+        let given = args.get("port").and_then(Value::as_u64);
+        let port = (given.map_or(Ok(PORT), u16::try_from)).map_err(|_| Error::Json)?;
+        let at = SocketAddrV4::new(LOOPBACK, port);
+        let server = format!("http://{at}");
+        if let Some(data) = args.get("data").and_then(Value::as_str) {
+            return Ok(Some(Self {
+                server,
+                directory: world.resolved(FilePath::new(data)),
+                bare: false,
+            }));
+        }
+        if args.contains_key("server") || (given.is_none() && profiled(world)?.is_some()) {
+            return Ok(None);
+        }
+        let state = state_directory(world).ok_or(Error::Session)?;
+        Ok(Some(Self {
+            server,
+            directory: Address::of(&state, at).directory().to_owned(),
+            bare: true,
+        }))
+    }
+}
+
+/// Returns the served munus that `MUNUS_SERVER`, else the profile's `server`, names, none where
+/// neither does.
+///
+/// # Errors
+///
+/// [`Stopped::Refused`] with `invalid_setting` where the profile is not understood.
+fn profiled(world: &World) -> Result<Option<String>, Stopped> {
+    let profile = Profile::read(&|name| world.variable(name)).map_err(act::unread)?;
+    Ok(profile.server().map(|(server, _)| server.to_string()))
+}
+
 impl Reached {
-    /// Returns the server `args` name in `world`: a development server by `--data`, its token read
-    /// from its data directory; else a served munus by `--server`, `MUNUS_SERVER` or the profile's
-    /// `server`, with the profile's credential. `usage` is the leaf's template.
+    /// Returns the server `args` name in `world`: a development server, as [`Local::of`] finds it,
+    /// with the token its directory keeps; else a served munus by `--server`, `MUNUS_SERVER` or the
+    /// profile's `server`, with the profile's credential. `usage` is the leaf's template.
     ///
     /// # Errors
     ///
     /// [`Stopped::Refused`] with `invalid_usage` where `--server` is given with `--data` or
-    /// `--port`; `token_unreadable`, its path, where a development server's token is missing or
-    /// unreadable to this user; `invalid_setting` where `--server` or the profile is not
-    /// understood; `no_server` where none is named; and the refusals of [`act::got`].
-    /// [`Error::Session`] where the state directory is none or cannot be made.
+    /// `--port`; `token_unreadable`, its path, where a development server's token is unreadable to
+    /// this user, or missing from its data directory; `no_server` where the line names no data
+    /// directory and no token is kept for the address; `invalid_setting` where `--server` or the
+    /// profile is not understood; and the refusals of [`act::got`]. [`Error::Session`] where the
+    /// state directory is none or cannot be made.
     pub(in crate::session) fn by(
         world: &World,
         args: &Map<String, Value>,
@@ -71,32 +132,29 @@ impl Reached {
         let sessions = Sessions::at(&state_directory(world).ok_or(Error::Session)?)?;
         let space = spaced(world, args)?;
         let named = args.get("server").and_then(Value::as_str);
-        let Some(data) = args.get("data").and_then(Value::as_str) else {
-            if args.contains_key("port") && named.is_some() {
-                return Err(Stopped::Refused(Box::new(Refusal::invalid_usage(
-                    &Text::new(usage)?,
-                ))));
-            }
-            return Self::served(world, named, sessions, space);
-        };
-        if named.is_some() {
+        if named.is_some() && (args.contains_key("data") || args.contains_key("port")) {
             return Err(Stopped::Refused(Box::new(Refusal::invalid_usage(
                 &Text::new(usage)?,
             ))));
         }
-        let port = args
-            .get("port")
-            .and_then(Value::as_u64)
-            .unwrap_or(u64::from(PORT));
-        let data = world.resolved(FilePath::new(data));
-        let Some(token) = Token::read_kept(&data, sessions.owner()?) else {
-            let path = Text::new(&crate::bound::cut(&data.join(FILE).to_string_lossy()))?;
-            return Err(Stopped::Refused(Box::new(Refusal::token_unreadable(&path))));
+        let Some(local) = Local::of(world, args)? else {
+            return Self::served(world, named, sessions, space);
+        };
+        let token = match Token::found(&local.directory, sessions.owner()?) {
+            Ok(Some(token)) => token,
+            Ok(None) if local.bare => {
+                return Err(Stopped::Refused(Box::new(Refusal::no_server())));
+            }
+            Ok(None) | Err(_) => {
+                let file = local.directory.join(FILE);
+                let path = Text::new(&crate::bound::cut(&file.to_string_lossy()))?;
+                return Err(Stopped::Refused(Box::new(Refusal::token_unreadable(&path))));
+            }
         };
         Ok(Self {
-            server: format!("http://127.0.0.1:{port}"),
+            server: local.server,
             space,
-            data: Some(data),
+            data: Some(local.directory),
             sessions,
             credential: Credential::Kept(token),
         })
@@ -110,17 +168,17 @@ impl Reached {
         sessions: Sessions,
         space: String,
     ) -> Result<Self, Stopped> {
-        let server = if let Some(url) = named {
-            profile::served("--server", url).map_err(act::unread)?
-        } else {
-            let profile = Profile::read(&|name| world.variable(name)).map_err(act::unread)?;
-            let (server, _) = (profile.server())
-                .ok_or_else(|| Stopped::Refused(Box::new(Refusal::no_server())))?;
-            server.clone()
+        let server = match named {
+            Some(url) => profile::served("--server", url)
+                .map_err(act::unread)?
+                .to_string(),
+            None => {
+                profiled(world)?.ok_or_else(|| Stopped::Refused(Box::new(Refusal::no_server())))?
+            }
         };
         let credential = Credential::Got(act::got(world)?);
         Ok(Self {
-            server: server.to_string(),
+            server,
             space,
             data: None,
             sessions,

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The leaf `register`: a session's start at its key. It reaches a development server by its
-//! `--data`, whose token it reads from that data directory, and takes the seat `<role>/<key>` in
-//! its own name as the principal `<key>`; or a served munus by its URL, `--server`, else
-//! `MUNUS_SERVER`, else the profile's `server`, with the profile's credential, which names the
-//! principal it takes the seat as. It takes it under a new act's id, which starts the registration anew and fences any earlier one at
-//! the key (`spec:276`), or, with `--incarnation`, joins the live one as a replica does; and writes
-//! the session's file: a new turn nonce, no turn named or open,
-//! whether its first pull shows what the registration holds, as a start anew's does and a
-//! replica's does not, and the acts an earlier session at the key left unsure, kept for the next start to settle. A
-//! second start at the same key so repoints the seat to itself. The take's retry is kept before
-//! its first attempt, as every act's is ([`super::act`]). Beside it, `front`, which takes a seat as
-//! it does for a runtime that fronts an agent of another protocol.
+//! `--data`, whose token it reads from that data directory, or, where it has none, by its port, the
+//! default one where the line names no server, whose token it reads from the user's state directory
+//! ([`Reached`]), and takes the seat `<role>/<key>` in its own name as the principal `<key>`; or a
+//! served munus by its URL, `--server`, else `MUNUS_SERVER`, else the profile's `server`, with the
+//! profile's credential, which names the principal it takes the seat as. It takes it under a new
+//! act's id, which starts the registration anew and fences any earlier one at the key (`spec:276`),
+//! or, with `--incarnation`, joins the live one as a replica does; and writes the session's file: a
+//! new turn nonce, no turn named or open, whether its first pull shows what the registration holds,
+//! as a start anew's does and a replica's does not, and the acts an earlier session at the key left
+//! unsure, kept for the next start to settle. A second start at the same key so repoints the seat
+//! to itself. The take's retry is kept before its first attempt, as every act's is
+//! ([`super::act`]). Beside it, `front`, which takes a seat as it does for a runtime that fronts an
+//! agent of another protocol.
 
 pub mod front;
 mod options;
@@ -18,7 +20,7 @@ mod reached;
 mod stranded;
 
 pub(crate) use options::reaching;
-pub(super) use reached::{Reached, spaced};
+pub(super) use reached::{Local, Reached, spaced};
 
 use std::num::NonZeroU32;
 
@@ -80,7 +82,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let mut leaf = Leaf::new(
         Path::new(PATH)?,
         Text::new(
-            "Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names, or at a served munus by its URL.",
+            "Starts a session: takes the seat `<role>/<key>` at a development server, by its `--port` and `--data`, or at a served munus by its URL.",
         )?,
         Text::new(TEMPLATE)?,
         Effect::Act,

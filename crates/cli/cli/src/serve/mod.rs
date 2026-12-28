@@ -21,8 +21,10 @@
 //! made and kept there whole with the mode `0600` when it has none, and
 //! reused only from a directory and a file that the start's user owns and
 //! whose modes let no other user change them, nor read the file
-//! ([`Token::kept`]); with nothing kept otherwise. Its result is the start,
-//! [`Serve`], within the leaf's time limit. [`crate::run`], which serves
+//! ([`Token::kept`]); without it, the token kept in the user's state
+//! directory for the start's address, used again, or a new one that is kept
+//! there once the server listens, unless the port is `0` ([`Address`]). Its
+//! result is the start, [`Serve`], within the leaf's time limit. [`crate::run`], which serves
 //! nothing, prints it as any leaf's result; the program, [`crate::main`],
 //! hands it to its [`Server`] in its place, and prints the server's log: a
 //! run of [`Event`]s, one line each, written by [`crate::Log`] in the line's
@@ -59,6 +61,7 @@ pub(crate) mod store;
 mod token;
 mod warning;
 
+use std::net::SocketAddrV4;
 use std::num::NonZeroU32;
 
 pub use a2a::A2a;
@@ -68,7 +71,8 @@ pub use crate::command::{
     Password, Planned, Postgres, PutBack, Raise, Raised, Restore, Restored, Restoring, Standing,
     Stored,
 };
-pub use data::{FILE, LOCK, locked};
+pub use data::{Address, FILE, LOCK, locked};
+pub(crate) use data::{Settled, settled as settled_address};
 pub use doors::Doors;
 pub use event::{
     ActLanded, ActRefused, Applied, BellUnanswered, Change, Event, Failed, Failure, FrontReady,
@@ -87,6 +91,7 @@ use wire::{Effect, Leaf, Outcome, Path, Reason, Refusal, Text};
 
 use crate::bound::{ARGUMENT, DIRECTORY};
 use crate::command::{Ran, options_alone};
+use crate::session::state_directory;
 use crate::{Answered, Command, Error, Tree, World, answer};
 use settings::{Layers, MODES, Mode, Reading, Settings};
 
@@ -201,7 +206,7 @@ pub(crate) fn parameters() -> Value {
                 "default": Mode::Development.word()
             },
             "data": {
-                "description": "A directory that keeps the token and what is served, made when it is missing; with none, nothing is kept.",
+                "description": "A directory that keeps the token and what is served, made when it is missing; with none, what is served is kept nowhere, and the token in this user's state directory, unless the port is `0`.",
                 "type": "string",
                 "minLength": 1,
                 "maxLength": DIRECTORY
@@ -247,12 +252,23 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
         Err(refusal) => return answer::helped(PATH, Some(args), *refusal),
     };
     let serve = Serve::of(&settings, |storage| match storage {
-        Storage::Memory => Token::made(),
+        Storage::Memory => standing(tree.world(), &settings).map_or_else(Token::made, Ok),
         Storage::Directory(directory) => Token::kept(&tree.world().resolved(directory)),
         Storage::Postgres(postgres) => Token::kept(&tree.world().resolved(&postgres.data)),
     })?;
     let result = json!({ "serve": serve.value() });
     Ok((Outcome::Result { args, result }, Vec::new()))
+}
+
+/// Returns the token that an earlier server with no data directory kept in `world` for the address
+/// that `settings` name, which this start uses again: none at port `0`, which names no address, and
+/// none where [`Address::token`] gives none.
+fn standing(world: &World, settings: &Settings) -> Option<Token> {
+    let at = SocketAddrV4::new(settings.address(), settings.port());
+    if at.port() == 0 {
+        return None;
+    }
+    Address::of(&state_directory(world)?, at).token(&SystemFiles)
 }
 
 /// Returns the settings that the line's `args` give in `world`, over their defaults, the file and

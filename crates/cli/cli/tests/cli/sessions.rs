@@ -8,6 +8,7 @@
 
 mod acts;
 mod attends;
+mod bare;
 mod cards;
 mod doctor;
 mod file;

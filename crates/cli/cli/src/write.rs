@@ -220,7 +220,10 @@ fn served(
         Err(status) => return status,
     };
     let world = tree.as_ref().map(|tree| tree.world().clone());
-    match world.map(|world| crate::session::front::started(&answered, &world)) {
+    match world
+        .clone()
+        .map(|world| crate::session::front::started(&answered, &world))
+    {
         Ok(Ok(Some(start))) => {
             let log = Log::new(answered.form(), out);
             return fronted((front, &start, log), (tree, words, settings), streams);
@@ -238,7 +241,13 @@ fn served(
         Ok(serving) => serving,
         Err(fault) => return faulted(tree, words, settings, streams, fault),
     };
-    let ready = Event::Ready(Ready::new(&start, serving.port(), serving.a2a_port()));
+    let ready = Ready::new(&start, serving.port(), serving.a2a_port());
+    let ready = Event::Ready(
+        match world.map(|world| address(&world, &start, serving.port(), streams)) {
+            Ok(true) => ready.found_by_port(),
+            Ok(false) | Err(_) => ready,
+        },
+    );
     let unchecked = start.identity().unchecked();
     let stopped = (unchecked.into_iter())
         .try_for_each(|prefix| log.event(&Event::IssuerUnchecked(prefix.to_owned())))
@@ -254,6 +263,19 @@ fn served(
         Err(fault) => {
             note(streams, &fault);
             ExitClass::Generic.number()
+        }
+    }
+}
+
+/// Settles what is kept for the address that `start` listens at, at `port`, notes what could not be
+/// done, and returns whether its token is kept there, where a command finds it by its port alone.
+fn address(world: &World, start: &serve::Serve, port: u16, streams: &mut Streams<'_>) -> bool {
+    match serve::settled_address(world, start, port) {
+        serve::Settled::Kept => true,
+        serve::Settled::Unkept => false,
+        serve::Settled::Failed(said) => {
+            let _ = writeln!(streams.stderr.0, "note: {said}.");
+            false
         }
     }
 }

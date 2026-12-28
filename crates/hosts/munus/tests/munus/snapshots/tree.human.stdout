@@ -30,13 +30,13 @@ result:
         description: Checks a space as its owner: the profile, the server, its release, the credential, the store, and what waits, each failure with its fix.
       -
         path: register
-        description: Starts a session: takes the seat `<role>/<key>` at the server whose `--data` it names, or at a served munus by its URL.
+        description: Starts a session: takes the seat `<role>/<key>` at a development server, by its `--port` and `--data`, or at a served munus by its URL.
       -
         path: session
         description: Shows the session at its key, from its file alone: its seat, its server, its turn and its unsure acts.
       -
         path: rule
-        description: Declares a role, as the space's owner, at the server whose `--data` it names or at a served munus: a fleet's setup, before its sessions start.
+        description: Declares a role, as the space's owner, at a development server, by its `--port` and `--data`, or at a served munus: a fleet's setup, before its sessions start.
       -
         path: send
         description: Sends a message to a seat, or to each seat of a list as one selection, naming the open turn unless `--turn none`; `--plan` makes it a plan, applied by `apply`.

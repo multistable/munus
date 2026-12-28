@@ -6,9 +6,9 @@
 /// What `no_server` says.
 pub(super) const NO_SERVER_MESSAGE: &str = "No server is named for the command to reach.";
 /// The usual causes of `no_server`.
-pub(super) const NO_SERVER: &str = "The line gives neither `--data`, for a development server on this machine, nor `--server`; `MUNUS_SERVER` is unset or empty; and the profile names no `server`, or there is no profile where `munus config show` looks for it.";
+pub(super) const NO_SERVER: &str = "The line gives neither `--data` nor `--server`, and no token is kept for the port it looks at: the line's `--port`; or, with none, port 7117, where `MUNUS_SERVER` is unset or empty and the profile names no `server`, or there is no profile where `munus config show` looks for it. A development server with no data directory keeps its token in this user's state directory as it starts, unless its port was given as `0` or the token could not be kept; a server started at that address since with a data directory removes it.";
 /// What to do about `no_server`.
-pub(super) const NO_SERVER_FIX: &str = "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or name a development server's data directory with `--data`.";
+pub(super) const NO_SERVER_FIX: &str = "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or a development server on this machine by its port, `--port`, and its data directory, `--data`, where it has one.";
 /// What `server_untrusted` says.
 pub(super) const SERVER_UNTRUSTED_MESSAGE: &str =
     "The command did not call the server, because it cannot trust the server with the token.";

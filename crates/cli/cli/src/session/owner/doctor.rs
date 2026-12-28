@@ -3,19 +3,19 @@
 //! finding with what is wrong, what mends it, whose move that is and the command that follows.
 //!
 //! It reaches the server as `rule` does, as the space's owner, `--owner`: a development server by
-//! `--data`, its token read from the folder, or a served munus by its URL with the profile's
-//! credential. It makes at most three calls, all reads, as its declared time counts them: whether
-//! the server is ready, once; the space's health, once; and that read again with a renewed
-//! credential where a served munus did not take the first. It never opens a store, served or not.
-//! Where the checks ran, it answers `ok: true`, and `healthy` says whether each holds: an unhealthy
-//! space is an answer, not a refusal.
+//! its port and `--data`, its token read from the folder, or from the one kept for its address
+//! where it has none, or a served munus by its URL with the profile's credential. It makes at most
+//! three calls, all reads, as its declared time counts them: whether the server is ready, once; the
+//! space's health, once; and that read again with a renewed credential where a served munus did not
+//! take the first. It never opens a store, served or not. Where the checks ran, it answers `ok:
+//! true`, and `healthy` says whether each holds: an unhealthy space is an answer, not a refusal.
 //!
 //! A check fails, or waits on another and is unread, as follows. A profile that does not read
 //! leaves every other check waiting on it. Nothing listening at the server's address leaves every
-//! check after it waiting on `server`, but that, with `--data`, `credential` reads whether the folder holds the
-//! development token; a credential the server does not take as the owner's leaves every check
-//! after it waiting on `credential`; and where the store does not answer, what the health call
-//! would have shown waits on `store`.
+//! check after it waiting on `server`, but that, for a development server, `credential` reads
+//! whether that folder holds the development token; a credential the server does not take as the
+//! owner's leaves every check after it waiting on `credential`; and where the store does not
+//! answer, what the health call would have shown waits on `store`.
 
 mod checks;
 mod target;
@@ -244,7 +244,7 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
         Err(Unanswered::Unreached) => {
             found.push(Id::Server, unanswered(&target, args)?);
             let credential = match target.data {
-                Some(_) => folder(target.credential.as_ref()),
+                Some(_) => folder(&target),
                 None => State::waiting_on(Id::Server),
             };
             found.stopped_at(Id::Server, release, credential);
@@ -253,7 +253,7 @@ fn doctored(world: &World, args: &Map<String, Value>) -> Result<(Value, Vec<Next
     };
     found.push(Id::Server, State::Ok);
     let Some(credential) = &target.credential else {
-        found.stopped_at(Id::Credential, release, folder(None));
+        found.stopped_at(Id::Credential, release, folder(&target));
         return Ok(found.written()?);
     };
     let plane = world.plane();
@@ -333,7 +333,7 @@ fn untaken(came: &Unanswered) -> bool {
 }
 
 /// Returns the fix of a credential the server did not take as the owner's, as `refused` says:
-/// where the line reached a development server by `--data`, the folder `data`, and the server
+/// where the line reached a development server, whose token `data` keeps, and the server
 /// took the caller as a principal that is not the owner, `not_holder`, the move is `--owner`, with
 /// the owner the server's `server.ready` line names; else the owner's credential.
 fn owned(refused: &Unanswered, data: Option<&PathBuf>) -> &'static str {

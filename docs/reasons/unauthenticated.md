@@ -8,7 +8,7 @@ Its code is `unauthenticated`: the caller is not authenticated. A command that m
 
 ## Causes
 
-The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart in memory, which makes a new token.
+The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart that made a new token.
 
 ## What to do
 

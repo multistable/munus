@@ -246,7 +246,7 @@
       "code": "unauthenticated",
       "answers": "caller",
       "message": "The server did not let the call in.",
-      "causes": "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart in memory, which makes a new token.",
+      "causes": "The call carried no `authorization` header, one not written `Bearer <token>`, or a token the server did not make: another server's, or one from before a restart that made a new token.",
       "fix": "Send the token from the server's `server.ready` line as `authorization: Bearer <token>`, and make the call again.",
       "details": {}
     },
@@ -454,7 +454,7 @@
       "code": "generic",
       "answers": "operator",
       "message": "The token at the path that the session names is missing, or this user cannot read it.",
-      "causes": "No `munus serve --data` has kept a token in the data directory that the session names, as one served in memory keeps none; or its file is another user's, open to group or others, a link, or holds no token.",
+      "causes": "No token is kept where the command or its session reads it: no `munus serve --data` has kept one in that data directory; or it is the place kept for a server with no data directory, and one started since at that address with a data directory removed it. Or its file is another user's, open to group or others, a link, or holds no token.",
       "fix": "Give the act up, and tell the person who runs munus that the token at that path is missing or unreadable to this user.",
       "details": {
         "path": "The path of the token that the command could not read; never the token."
@@ -1031,8 +1031,8 @@
       "code": "usage",
       "answers": "caller",
       "message": "No server is named for the command to reach.",
-      "causes": "The line gives neither `--data`, for a development server on this machine, nor `--server`; `MUNUS_SERVER` is unset or empty; and the profile names no `server`, or there is no profile where `munus config show` looks for it.",
-      "fix": "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or name a development server's data directory with `--data`.",
+      "causes": "The line gives neither `--data` nor `--server`, and no token is kept for the port it looks at: the line's `--port`; or, with none, port 7117, where `MUNUS_SERVER` is unset or empty and the profile names no `server`, or there is no profile where `munus config show` looks for it. A development server with no data directory keeps its token in this user's state directory as it starts, unless its port was given as `0` or the token could not be kept; a server started at that address since with a data directory removes it.",
+      "fix": "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or a development server on this machine by its port, `--port`, and its data directory, `--data`, where it has one.",
       "details": {}
     },
     {

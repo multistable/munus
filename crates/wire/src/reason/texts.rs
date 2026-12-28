@@ -399,7 +399,7 @@ mod session {
     /// The usual causes of `nothing_to_send_again`.
     pub(super) const NOTHING_TO_SEND_AGAIN: &str = "The act's answer came, a receipt or a refusal, so the session keeps it no longer, as after an `again` that was answered; the id is another session's, whose file keeps its own acts, or a space's owner's, which `--owner` names; a start anew at the key dropped what the session before it left; or it is no act's id, such as a task's or a message's, or is misspelt.";
     /// The usual causes of `token_unreadable`.
-    pub(super) const TOKEN_UNREADABLE: &str = "No `munus serve --data` has kept a token in the data directory that the session names, as one served in memory keeps none; or its file is another user's, open to group or others, a link, or holds no token.";
+    pub(super) const TOKEN_UNREADABLE: &str = "No token is kept where the command or its session reads it: no `munus serve --data` has kept one in that data directory; or it is the place kept for a server with no data directory, and one started since at that address with a data directory removed it. Or its file is another user's, open to group or others, a link, or holds no token.";
     /// The usual causes of `key_unusable`.
     pub(super) const KEY_UNUSABLE: &str = "`MUNUS_KEY` is unset, so the key is the worktree's name, and that name spells a file's name past what the file system holds: many capitals, or many letters beyond ASCII, each written in three characters.";
     /// The usual causes of `unsure`.

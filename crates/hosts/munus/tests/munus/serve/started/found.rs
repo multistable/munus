@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A start of the built program with no data directory, found by its port: it keeps its token in the
+//! user's state directory once its port is bound, the next start at the address uses it again, and
+//! one with a data directory removes it, but a start refused for its port, which keeps and removes
+//! nothing. Each test's state directory is its own, and its port one the system chose, booked for
+//! the program.
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::Value;
+
+use super::super::running::Running;
+use super::doctor::folder;
+use crate::booked::{Booked, booked};
+
+/// Starts `munus serve` at `booked`'s port, then `more`, in `folder`, whose `state` is its state
+/// directory.
+fn served(folder: &Path, booked: &Booked, more: &[&str]) -> Running {
+    let state = folder.join("state").to_string_lossy().into_owned();
+    let port = booked.port().to_string();
+    let words = [&["--port", &port], more].concat();
+    Running::start_with(folder, &words, &[("MUNUS_STATE_DIR", &state)])
+}
+
+/// Returns the file that keeps the token of the server at `booked`'s port in `folder`'s state.
+fn kept(folder: &Path, booked: &Booked) -> PathBuf {
+    folder.join(format!("state/servers/127.0.0.1-{}/token", booked.port()))
+}
+
+/// Returns what the built program answers to `words` as the session at `key`, run in another
+/// directory than the server's, `folder`'s `elsewhere`, with `folder`'s state directory.
+fn leaf(folder: &Path, key: &str, words: &[&str]) -> Value {
+    let elsewhere = folder.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_munus"))
+        .args(words)
+        .current_dir(elsewhere)
+        .env_clear()
+        .env("MUNUS_STATE_DIR", folder.join("state"))
+        .env("MUNUS_KEY", key)
+        .output()
+        .unwrap();
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+/// Returns the token `running`'s ready line gives.
+fn token(running: &Running) -> String {
+    let ready = running.ready();
+    let ready = ready.unwrap_or_else(|| panic!("not ready: {}", running.err()));
+    ready["token"].as_str().unwrap().to_owned()
+}
+
+/// Two agents reach a server with no data directory by its port, from another folder, with no rule,
+/// and one answers the other's message.
+///
+/// Scenario: `munus serve --port <port>`; its ready line's one command, run as printed; then ana and
+/// bo each register at a role of their own with `--port` alone, ana sends bo a message, bo answers
+/// the task and ana reads it.
+///
+/// Expected behavior:
+/// - the ready line offers `munus register --role agent --port <port> --space dev`, which starts a
+///   session as printed;
+/// - each command succeeds, and ana reads the task ended;
+/// - the token's directory is `0700` and its file `0600`, and the server noted nothing.
+#[test]
+fn two_agents_reach_a_server_with_no_folder_by_its_port() {
+    let (folder, booked) = (folder("found-first"), booked());
+    let mut running = served(&folder, &booked, &[]);
+    let port = booked.port().to_string();
+    let offered = running.ready().unwrap()["next_actions"][0]["command"].clone();
+
+    assert_eq!(
+        offered,
+        format!("munus register --role agent --port {port} --space dev")
+    );
+    let words: Vec<&str> = offered.as_str().unwrap().split(' ').skip(1).collect();
+    for (key, words) in [
+        ("cy", words),
+        ("ana", vec!["register", "--role", "ana", "--port", &port]),
+        ("bo", vec!["register", "--role", "bo", "--port", &port]),
+        ("ana", vec!["send", "bo/bo", "--text", "ready?"]),
+        ("bo", vec!["answer", "task-1", "--text", "yes"]),
+    ] {
+        let output = leaf(&folder, key, &words);
+        assert_eq!(output["ok"], true, "{key}: {output}");
+    }
+    let read = leaf(&folder, "ana", &["read", "task", "task-1"]);
+    assert!(read.to_string().contains("completed"), "{read}");
+
+    let file = kept(&folder, &booked);
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!((mode(file.parent().unwrap()), mode(&file)), (0o700, 0o600));
+    assert!(running.signalled("TERM").is_some());
+    assert_eq!(running.err(), "");
+}
+
+/// The token stays after the server stops, the next server with no data directory at the address
+/// uses it again, and one with a data directory removes it.
+///
+/// Scenario: at one port, a server with no data directory, stopped; `munus register` there; the
+/// same server started again, stopped; then one with `--data`; and `munus register` by the port.
+///
+/// Expected behavior:
+/// - once the first has stopped, the start is refused `not_running`;
+/// - the second gives the first's token;
+/// - the third's token is another, what was kept for the address is gone, and the start is refused
+///   `no_server`.
+#[test]
+fn a_token_is_used_again_and_a_server_with_a_folder_removes_it() {
+    let (folder, booked) = (folder("found-again"), booked());
+    let port = booked.port().to_string();
+    let start = ["register", "--role", "ana", "--port", &port];
+    let mut first = served(&folder, &booked, &[]);
+    let given = token(&first);
+    assert!(first.signalled("TERM").is_some());
+
+    let stopped = leaf(&folder, "ana", &start);
+    assert_eq!(stopped["error"]["reason"], "not_running", "{stopped}");
+    let mut second = served(&folder, &booked, &[]);
+    assert_eq!(token(&second), given);
+    assert!(second.signalled("TERM").is_some());
+
+    let third = served(&folder, &booked, &["--data", "data"]);
+    assert_ne!(token(&third), given);
+    assert!(!kept(&folder, &booked).parent().unwrap().exists());
+    let gone = leaf(&folder, "ana", &start);
+    assert_eq!(gone["error"]["reason"], "no_server", "{gone}");
+}
+
+/// A start refused for its port neither removes the token of the server that listens there nor
+/// keeps one for it.
+///
+/// Scenario: a server with no data directory at a port, and a start with `--data` at the same port;
+/// then, at another, a server with `--data`, and a start with none at the same port.
+///
+/// Expected behavior:
+/// - each second start is refused `port_taken`;
+/// - the first server's token stands, and `munus register` reaches it;
+/// - nothing is kept for the other's address.
+#[test]
+fn a_start_refused_for_its_port_neither_removes_nor_keeps_a_token() {
+    let folder = folder("found-taken");
+    let refused = |mut start: Running| {
+        assert!(start.ended().is_some());
+        let line: Value = serde_json::from_str(&start.out_once(|_| false)).unwrap();
+        assert_eq!(line["error"]["reason"], "port_taken", "{line}");
+    };
+    let (bare, kept_there) = (booked(), booked());
+
+    let first = served(&folder, &bare, &[]);
+    let given = token(&first);
+    refused(served(&folder, &bare, &["--data", "other"]));
+    let file = std::fs::read_to_string(kept(&folder, &bare)).unwrap();
+    assert_eq!(file.trim_end(), given);
+    let port = bare.port().to_string();
+    let start = leaf(
+        &folder,
+        "ana",
+        &["register", "--role", "ana", "--port", &port],
+    );
+    assert_eq!(start["ok"], true, "{start}");
+
+    let second = served(&folder, &kept_there, &["--data", "data"]);
+    assert!(second.ready().is_some());
+    refused(served(&folder, &kept_there, &[]));
+    assert!(!kept(&folder, &kept_there).exists());
+}
+
+/// A server that cannot keep its token starts as one that keeps none, and says so; one whose port is
+/// the system's keeps none and says nothing.
+///
+/// Scenario: a start at a port for which a token open to the group is kept; one with no state
+/// directory; one with `--data` where a directory stands in the place of the token it removes; and
+/// one with `--port 0`. Each is stopped.
+///
+/// Expected behavior:
+/// - each is ready, the first with another token than the one kept, which stays as it was;
+/// - the first two and the last offer `munus serve --help`;
+/// - standard error is, whole, a note that names the token's path; one that names the two variables;
+///   one that names the path it could not clear; and nothing.
+#[test]
+fn a_server_that_cannot_keep_its_token_starts_and_says_so() {
+    let folder = folder("found-unkept");
+    let (open, stateless, odd) = (booked(), booked(), booked());
+    let file = kept(&folder, &open);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let planted = "dev_0123456789abcdef0123456789abcdef\n";
+    std::fs::write(&file, planted).unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).unwrap();
+    std::fs::create_dir_all(kept(&folder, &odd)).unwrap();
+    let state = folder.join("state").to_string_lossy().into_owned();
+    let bare = stateless.port().to_string();
+    let help = Value::from("munus serve --help");
+
+    for (mut running, offers_help, said) in [
+        (
+            served(&folder, &open, &[]),
+            true,
+            format!(
+                "note: this server's token could not be kept at {}, so no `munus register` reaches it.\n",
+                file.display()
+            ),
+        ),
+        (
+            Running::start_in(&folder, &["--port", &bare]),
+            true,
+            "note: this server's token is kept nowhere, since neither `XDG_STATE_HOME` nor `HOME` names a state directory, so no `munus register` reaches it.\n".to_owned(),
+        ),
+        (
+            served(&folder, &odd, &["--data", "data"]),
+            false,
+            format!(
+                "note: what is at {}, where the token of a server with no data directory is kept, could not be removed.\n",
+                kept(&folder, &odd).display()
+            ),
+        ),
+        (
+            Running::start_with(&folder, &["--port", "0"], &[("MUNUS_STATE_DIR", &state)]),
+            true,
+            String::new(),
+        ),
+    ] {
+        assert_ne!(token(&running), planted.trim_end());
+        let ready = running.ready().unwrap();
+        assert_eq!(ready["next_actions"][0]["command"] == help, offers_help, "{ready}");
+        assert!(running.signalled("TERM").is_some());
+        assert_eq!(running.err(), said);
+    }
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), planted);
+    let servers = std::fs::read_dir(folder.join("state/servers")).unwrap();
+    assert_eq!(servers.count(), 2);
+}

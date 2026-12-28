@@ -934,7 +934,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   no_server: {
     code: "usage",
     message: "No server is named for the command to reach.",
-    fix: "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or name a development server's data directory with `--data`.",
+    fix: "Name the server's URL with `--server`, with `MUNUS_SERVER`, or as `server` in the profile; or a development server on this machine by its port, `--port`, and its data directory, `--data`, where it has one.",
     details: [],
     also: [],
     answers: "caller",
