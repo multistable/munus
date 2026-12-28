@@ -10,6 +10,12 @@
 //! read would stop it. No other stage writes into the copy, and it holds the
 //! files of a checkout ([`files`]), so the verdict is a checkout's in git and
 //! outside it.
+//!
+//! uv says of a package with an extra only that no version of it is there,
+//! whether it was told to work offline and kept none or there is none. So
+//! where it says that, it is asked again, offline, for the package without
+//! its extra: of that one it says when it lacked the network, and the check
+//! then could not reach its far side.
 
 use crate::changed::tracked;
 use crate::context::Context;
@@ -17,12 +23,16 @@ use crate::doctor::package;
 use crate::finding::lints::Staged;
 use crate::finding::{Finding, Outcome, ToolFailure, relative};
 use crate::stage::tool::{Tool, at_file};
+use crate::stage::unreached;
 use crate::stage::{Kind, Stage};
 use crate::stages::pnpm;
-use crate::system::{Invocation, System};
+use crate::system::{Invocation, Output, System};
 
 /// The variable that names git's own folder to every git that a program runs.
 const GIT_DIR: &str = "GIT_DIR";
+
+/// uv's words where it resolved no version of what it was asked to run.
+const UNRESOLVED: &str = "No solution found when resolving tool dependencies";
 
 /// The licence check.
 #[derive(Clone, Copy, Debug)]
@@ -72,12 +82,32 @@ impl Stage for Reuse {
         let launched = starter.launch(system, &invocation);
         drop(held);
         match launched {
-            Ok(output) => {
-                Tool::new("reuse", "").judge(&invocation, &output, findings(&output.stdout))
-            }
+            Ok(output) => absent(&output, version, context, system).map_or_else(
+                || Tool::new("reuse", "").judge(&invocation, &output, findings(&output.stdout)),
+                Outcome::failed,
+            ),
             Err(failed) => failed,
         }
     }
+}
+
+/// The check as one that could not reach its far side, where `output` is uv's
+/// that it resolved no version, and uv, asked offline for `reuse` at `version`
+/// without its extra, says that it lacked the network.
+fn absent(
+    output: &Output,
+    version: &str,
+    context: &Context,
+    system: &dyn System,
+) -> Option<ToolFailure> {
+    if !output.stderr.contains(UNRESOLVED) {
+        return None;
+    }
+    let plain = format!("reuse=={version}");
+    let args = ["--offline", "--from", &plain, "reuse", "--version"];
+    let asked = Invocation::new("uvx", &args, &context.root);
+    let said = system.run(&asked).ok()?;
+    unreached::read("reuse", &asked, &said)
 }
 
 /// Returns every file a checkout would hold, from the root: in git, what git

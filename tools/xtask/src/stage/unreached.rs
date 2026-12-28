@@ -35,8 +35,8 @@ struct Listed {
     fix: &'static str,
 }
 
-/// Every tool that says so, and its words: uv's under its offline switch and
-/// where no connection is made, and cargo's in the two checks that ask it for
+/// Every tool that says so, and its words: uv's under its offline switch,
+/// which the stage `reuse` asks it for, and where no connection is made, and cargo's in the two checks that ask it for
 /// every crate of the lockfile, another platform's too.
 const LISTED: [Listed; 4] = [
     Listed {

@@ -13,13 +13,20 @@ use xtask::finding::Exit;
 
 use crate::fake::{Answer, Fake, exits, run, tool_lines};
 
-/// What uv prints where it is told to work offline and keeps no package.
+/// What uv prints of the package that the licence stage runs, with its extra,
+/// where it resolves no version: offline with nothing kept, and the same where
+/// there is no such version.
+const UV_UNRESOLVED: &str = "error: No solution found when resolving tool dependencies\n  cause: Because there is no version of reuse[charset-normalizer]==6.3.0 and you require reuse[charset-normalizer]==6.3.0, we can conclude that your requirements are unsatisfiable.\n";
+
+/// What uv prints of the package without its extra, where it is told to work
+/// offline and keeps no package.
 const UV_OFFLINE: &str = "error: No solution found when resolving tool dependencies\n  cause: Because reuse was not found in the cache and you require reuse==6.3.0, we can conclude that your requirements are unsatisfiable.\n\nhint: Packages were unavailable because the network was disabled. When the network is disabled, registry packages may only be read from the cache.\n";
 
 /// What uv prints where the index refuses the connection.
 const UV_REFUSED: &str = "error: Failed to fetch: https://pypi.org/simple/reuse/\n  cause: error sending request for url (https://pypi.org/simple/reuse/)\n  cause: client error (Connect)\n  cause: tunnel error: failed to create underlying connection\n  cause: tcp connect error\n  cause: Connection refused (os error 61)\n";
 
-/// What uv prints where the index answers, and holds no such version.
+/// What uv prints of the package without its extra, offline, where it keeps
+/// the index and the index holds no such version.
 const UV_NO_VERSION: &str = "error: No solution found when resolving tool dependencies\n  cause: Because there is no version of reuse==99.99.99 and you require reuse==99.99.99, we can conclude that your requirements are unsatisfiable.\n";
 
 /// What cargo-deny prints where a crate is not on the machine.
@@ -48,12 +55,29 @@ const PNPM_NO_PACKAGE: &str = "Error: ERR_PNPM_META_FETCH_FAIL\n\n  × installin
 /// The licence stage's command line.
 const REUSE: &str = "uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . lint --lines";
 
+/// What the licence stage asks uv where uv resolved no version.
+const ASKED: &str = "uvx --offline --from reuse==6.3.0 reuse --version";
+
 /// The line of the licence stage where uv was told to work offline.
-const REUSE_LINE: &str = "check `reuse` could not reach its far side: `uvx --from reuse[charset-normalizer]==6.3.0 reuse --root . lint --lines` says \"Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.";
+const REUSE_LINE: &str = "check `reuse` could not reach its far side: `uvx --offline --from reuse==6.3.0 reuse --version` says \"Packages were unavailable because the network was disabled\". Nothing it checks was judged. — fix: Run `cargo xtask verify --fast` again with the network.";
 
 /// A program that ends with `code`, having printed on standard error.
 fn stopped(code: i32, printed: &str) -> Answer {
     Answer::Exits(code, String::new(), printed.to_owned())
+}
+
+/// The clean machine, on which `command` ends with `code`, having printed on
+/// standard error.
+fn ending(command: &str, code: i32, printed: &str) -> Fake {
+    Fake::clean().answering(command, stopped(code, printed))
+}
+
+/// The clean machine, on which uv resolves no version of `reuse`, and says
+/// `asked` where it is asked offline for the package without its extra.
+fn unresolved(asked: &str) -> Fake {
+    Fake::clean()
+        .answering(REUSE, stopped(1, UV_UNRESOLVED))
+        .answering(ASKED, stopped(1, asked))
 }
 
 /// The lines of `err` that say a check could not reach its far side.
@@ -90,52 +114,52 @@ fn a_check_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exi
     let offline = "\"attempting to make an HTTP request, but --offline was specified\"";
     let disabled = "\"Packages were unavailable because the network was disabled\"";
     let cases = [
-        ("reuse", REUSE, stopped(1, UV_OFFLINE), disabled, again),
+        ("reuse", ASKED, unresolved(UV_OFFLINE), disabled, again),
         (
             "reuse",
             REUSE,
-            stopped(2, UV_REFUSED),
+            ending(REUSE, 2, UV_REFUSED),
             "\"Failed to fetch\" and \"client error (Connect)\"",
             again,
         ),
         (
             "deny",
             "cargo deny --offline --format json --config deny.toml check licenses bans sources",
-            stopped(1, DENY_OFFLINE),
+            ending("cargo deny", 1, DENY_OFFLINE),
             offline,
             fetched,
         ),
         (
             "shear",
             "cargo shear --offline --format json --locked",
-            stopped(2, SHEAR_OFFLINE),
+            ending("cargo shear", 2, SHEAR_OFFLINE),
             offline,
             fetched,
         ),
         (
             "site",
             install,
-            stopped(1, PNPM_NO_TARBALL),
+            ending(install, 1, PNPM_NO_TARBALL),
             "\"ERR_PNPM_NO_OFFLINE_TARBALL\"",
             again,
         ),
         (
             "site",
             install,
-            stopped(1, PNPM_NO_META),
+            ending(install, 1, PNPM_NO_META),
             "\"ERR_PNPM_NO_OFFLINE_META\"",
             again,
         ),
         (
             "site",
             install,
-            stopped(1, PNPM_REFUSED),
+            ending(install, 1, PNPM_REFUSED),
             "\"ERR_PNPM_RESOLVING_NPM_RESOLVER_NETWORK_ERROR\" and \"client error (Connect)\"",
             again,
         ),
     ];
-    for (stage, command, answer, says, fix) in cases {
-        let run = run("verify --fast", &Fake::clean().answering(command, answer));
+    for (stage, command, machine, says, fix) in cases {
+        let run = run("verify --fast", &machine);
 
         assert_eq!(run.exit, Exit::Unanswered, "{stage}: {:#?}", run.err);
         assert_eq!(run.exit.code(), 3);
@@ -171,11 +195,7 @@ fn a_check_that_could_not_reach_its_far_side_says_so_by_its_name_and_the_run_exi
 /// - the first prints no finding, and the second one, at `crates/a.rs`.
 #[test]
 fn a_failed_tool_outranks_a_check_not_reached_and_a_finding_outranks_both() {
-    let failed = || {
-        Fake::clean()
-            .answering(REUSE, stopped(1, UV_OFFLINE))
-            .answering("pnpm", Answer::Missing)
-    };
+    let failed = || unresolved(UV_OFFLINE).answering("pnpm", Answer::Missing);
     let found = failed().answering("cargo fmt", exits(1, "Diff in /r/crates/a.rs:3:\n"));
 
     let (failed, found) = (
@@ -201,8 +221,9 @@ fn a_failed_tool_outranks_a_check_not_reached_and_a_finding_outranks_both() {
 
 /// What only looks like a far side out of reach is a failed tool.
 ///
-/// Scenario: outside git, a machine for each: `reuse`, whose index answers
-/// that it holds no such version; `site`, whose registry answers that it
+/// Scenario: outside git, a machine for each: `reuse`, of which uv resolves
+/// no version, and says of the index it keeps, asked offline, that it holds
+/// none; `site`, whose registry answers that it
 /// holds no such package; `shear`, to which cargo says that the lockfile
 /// holds another checksum of a crate; and `site` again, whose own build ends
 /// with code 1 and prints uv's words of a network turned off.
@@ -214,13 +235,13 @@ fn a_failed_tool_outranks_a_check_not_reached_and_a_finding_outranks_both() {
 #[test]
 fn what_only_looks_like_a_far_side_out_of_reach_is_a_failed_tool() {
     let cases = [
-        ("reuse", REUSE, stopped(1, UV_NO_VERSION)),
-        ("pnpm", "pnpm install", stopped(1, PNPM_NO_PACKAGE)),
-        ("cargo-shear", "cargo shear", stopped(2, CHECKSUM)),
-        ("docusaurus", "pnpm run build", stopped(1, UV_OFFLINE)),
+        ("reuse", unresolved(UV_NO_VERSION)),
+        ("pnpm", ending("pnpm install", 1, PNPM_NO_PACKAGE)),
+        ("cargo-shear", ending("cargo shear", 2, CHECKSUM)),
+        ("docusaurus", ending("pnpm run build", 1, UV_OFFLINE)),
     ];
-    for (tool, command, answer) in cases {
-        let run = run("verify --fast", &Fake::clean().answering(command, answer));
+    for (tool, machine) in cases {
+        let run = run("verify --fast", &machine);
 
         assert_eq!(run.exit, Exit::ToolFailed, "{tool}");
         let tools = tool_lines(&run.err);
