@@ -23,8 +23,9 @@
 //!   pnpm's offline switches set, and with rustup told to install no
 //!   toolchain ([`SWITCHES`]). Each of the four is told, and none is held:
 //!   a program that reads no switch of these, as a build script may be, is
-//!   not bound by them. A tool or a package that is not on the machine is
-//!   then a failed tool, which `verify` says in its own line.
+//!   not bound by them. A tool that is not on the machine is then a failed
+//!   tool, and a check whose package is not there could not reach its far
+//!   side: `verify` says each in its own line.
 //! - **One build folder.** The program starts with `CARGO_TARGET_DIR` set
 //!   to the checkout's own `target`, whatever the session names: the tool
 //!   that answers the hooks is built there, and the stop's two files, its
@@ -37,10 +38,13 @@
 //! printed) are one more round for the agent, every finding a line; so is
 //! cargo's stop at a `Cargo.lock` that does not fit (exit 101, and
 //! [`lockfile::STOPPED`]), which the change made: one round, as `PIN-002`.
-//! Any other exit but 0, the limit and a program that did not start are one
-//! line for the person, and the turn ends; a green tree with work to commit
-//! or to land is told so, once. A tree is remembered as judged only when
-//! `verify` answered that it is clean or has findings.
+//! A green tree with work to commit or to land is told so, once. So is a
+//! tree of which a check could not reach its far side (exit 3, and such a
+//! check named), with the checks: the rest was judged, and CI, green on exit
+//! 0 alone, judges those with its network. Any other exit, the limit and a
+//! program that did not start are one line for the person, and the turn
+//! ends. A tree is remembered as judged only when `verify` judged it: it is
+//! clean, has findings, or lacks such checks alone.
 
 pub mod judged;
 pub mod next;
@@ -144,7 +148,8 @@ pub fn answer(system: &dyn System, root: &Path, host: Host) -> Reply {
 }
 
 /// Returns the reply to what `verify` answered, and what to remember of
-/// the tree: nothing for a failed tool, since the tree was not judged.
+/// the tree: nothing for a failed tool, since the tree was not judged. An
+/// exit of 3 that names no check, or names a failed tool, is no judgement.
 fn judge(
     system: &dyn System,
     root: &Path,
@@ -161,17 +166,38 @@ fn judge(
         .lines()
         .filter(|line| ToolFailure::prints(line))
         .collect();
+    let unreached: Vec<&str> = output
+        .stderr
+        .lines()
+        .filter_map(ToolFailure::names_unreached)
+        .collect();
     match (output.code, findings.is_empty()) {
-        (Some(0), _) => match next::step(system, root, branch) {
+        (Some(0), _) => match next::step(system, root, branch, &[]) {
             Some((said, words)) => (Reply::Agent(words), Some(said.to_owned())),
             None => (Reply::Pass, Some("green".to_owned())),
         },
+        (Some(3), true) if failed.is_empty() && !unreached.is_empty() => {
+            match next::step(system, root, branch, &unreached) {
+                Some((said, words)) => (Reply::Agent(words), Some(said.to_owned())),
+                None => (
+                    Reply::Person(format!(
+                        "munus: the stop's `{COMMAND}` found nothing in what ran. {}",
+                        next::unreached(&unreached)
+                    )),
+                    Some("unreached".to_owned()),
+                ),
+            }
+        }
         (Some(1), false) => (
-            Reply::Agent(red(&findings, &failed)),
+            Reply::Agent(red(&findings, &failed, &unreached)),
             Some(format!("red {}", findings.len())),
         ),
         (Some(101), _) if output.stderr.contains(lockfile::STOPPED) => (
-            Reply::Agent(red(&[&lockfile::found(&output.stderr).to_string()], &[])),
+            Reply::Agent(red(
+                &[&lockfile::found(&output.stderr).to_string()],
+                &[],
+                &[],
+            )),
             Some("red 1".to_owned()),
         ),
         (Some(_) | None, _) => {
@@ -191,9 +217,9 @@ fn judge(
 }
 
 /// Returns the round that carries the findings: what to do, each finding
-/// on a line of its own up to the most one round carries, and the tools
-/// that failed beside them.
-fn red(findings: &[&str], failed: &[&str]) -> String {
+/// on a line of its own up to the most one round carries, the tools that
+/// failed beside them, and the checks that could not reach their far side.
+fn red(findings: &[&str], failed: &[&str], unreached: &[&str]) -> String {
     let mut lines = vec![format!(
         "`{COMMAND}` found {} finding(s) in what this branch changes. Mend each as its `fix:` says, then run `{COMMAND}` yourself: the next stop of this turn judges nothing.",
         findings.len()
@@ -216,6 +242,9 @@ fn red(findings: &[&str], failed: &[&str]) -> String {
             failed.len(),
             failed.join(" ")
         ));
+    }
+    if !unreached.is_empty() {
+        lines.push(next::unreached(unreached));
     }
     lines.join("\n")
 }
