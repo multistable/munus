@@ -73,7 +73,7 @@ pub const LIMIT: Duration = Duration::from_secs(90);
 pub const SWITCHES: [(&str, &str); 4] = [
     ("CARGO_NET_OFFLINE", "true"),
     ("UV_OFFLINE", "1"),
-    ("npm_config_offline", "true"),
+    ("pnpm_config_offline", "true"),
     ("RUSTUP_AUTO_INSTALL", "0"),
 ];
 

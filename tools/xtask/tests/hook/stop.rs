@@ -204,7 +204,7 @@ fn findings_are_one_more_round_and_the_same_tree_is_not_judged_again() {
     for (name, value) in [
         ("CARGO_NET_OFFLINE", "true"),
         ("UV_OFFLINE", "1"),
-        ("npm_config_offline", "true"),
+        ("pnpm_config_offline", "true"),
         ("RUSTUP_AUTO_INSTALL", "0"),
         ("CARGO_TARGET_DIR", target.as_str()),
     ] {
