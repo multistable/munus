@@ -7,7 +7,7 @@ A send may ask for several copies at a seat, and may carry a line that closes th
 """
 import inspect
 
-from . import guards as G
+from . import custody as C, guards as G
 from .entry import _kind
 from .holds import acts_as, admitted, apply_due, attends, work
 from .world import PLANE, Refused, OWNER
@@ -972,7 +972,7 @@ def take_task(w, principal, tid, via="door", as_seat=None):
     if _is_custodian(w, t, c, principal):
         return admitted(w)                             # a repeated hand: taken once
     if c and principal in t.get("offers", ()):         # §3.3 rule 1: a transfer's offer, landed by its taker's take
-        c["outcome"] = "handed"
+        C.ended(w, c, "handed")
         t["offers"].discard(principal)
         seat = None
         if b is None:                                  # no place at the task's seat: held as the seat it names,
@@ -980,8 +980,7 @@ def take_task(w, principal, tid, via="door", as_seat=None):
             b = _binding(w, principal, as_seat)
         w.entry(seat or t["to"], ("take", tid, principal))   # made as the seat it names, which holds the custody
         _settled(w, b["id"], tid)
-        t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=c["taken_on"], outcome=None,
-                                 seat=seat))
+        C.begun(w, t, principal, b["id"], c["taken_on"], seat=seat)
         _void_records(w, t, principal)
         return w
     if c:
@@ -990,7 +989,7 @@ def take_task(w, principal, tid, via="door", as_seat=None):
     w.entry(t["to"], ("take", tid, principal))
     _settled(w, b["id"], tid)
     on = via == "agent" and not isinstance(b["holder"], str)   # §4.4: only a take at a seat that parties hold takes on
-    t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=on, outcome=None))
+    C.begun(w, t, principal, b["id"], on)
     _void_records(w, t, principal)
     if on:
         t["attended"] = True
@@ -1019,7 +1018,7 @@ def _landed(w, t, principal):
     w.entry(t["to"], ("take", t["id"], principal))
     _settled(w, b["id"], t["id"])
     on = not isinstance(b["holder"], str)             # §4.4: at a seat that parties hold, its holder's act takes it on
-    t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=on, outcome=None))
+    C.begun(w, t, principal, b["id"], on)
     if on:
         t["attended"] = True                          # and from then the task is open in the seat's name, as any take's
     _void_records(w, t, principal)
@@ -1100,7 +1099,7 @@ def answer(w, principal, ref, kind="answer", as_seat=None):
     e = w.entry(_recorded_as(t, principal), ("answer", ref, kind))
     _acted(w, t, principal)
     work(w, c["binding"])
-    c["outcome"] = "answered"
+    C.ended(w, c, "answered")
     t["attended"] = True
     said_as = e["author"]["seat"] or t["to"]           # §4.1: its author is the seat it was said as, as the entry's
     mid = _say(w, said_as, t["sender"], ref, kind)
@@ -1148,7 +1147,7 @@ def complete(w, principal, tid, as_seat=None):
     c = _landed(w, t, principal)
     if c is None:
         w.refuse("not_custodian", task=tid)           # neither its custodian nor a holder of its seat
-    c["outcome"] = "reported"                         # §4.5: a completion report completes, taken on or not
+    C.ended(w, c, "reported")                         # §4.5: a completion report completes, taken on or not
     c["taken_on"] = True
     w.entry(_recorded_as(t, principal), ("complete", tid, "report"))
     _acted(w, t, principal)
@@ -1165,7 +1164,7 @@ def release_task(w, principal, tid):
         w.refuse("not_custodian", task=tid)           # neither its custodian nor a holder of its seat
     t["releases"] = t.get("releases", 0) + 1         # §4.5: counted towards the line of 12, however it is made
     if True:
-        c["outcome"] = "released"                      # the task is back at its seat, with the plane
+        C.ended(w, c, "released")                      # the task is back at its seat, with the plane
         w.entry(_recorded_as(t, principal), ("release", tid))
         _acted(w, t, principal)
         work(w, c["binding"])
@@ -1187,7 +1186,7 @@ def refuse_task(w, principal, tid, reason="declined", via="act"):
             _one_copy_each(w, t, principal)           # §4.7: however its take lands
             w.entry(t["to"], ("take", tid, principal))
             _settled(w, b["id"], tid)
-            t["custody"].append(dict(principal=principal, binding=b["id"], shown=False, taken_on=False, outcome=None))
+            C.begun(w, t, principal, b["id"], False)
         if via == "act":                              # §3.2: an act under the custody is work under its hold
             work(w, (c or t["custody"][-1])["binding"])
         _end(w, t, "refused", reason, _recorded_as(t, principal) if via == "act" else PLANE)   # §8.4: a door's reply is no act
@@ -1238,7 +1237,7 @@ def return_custody(w, bid):
     for t in w.tasks.values():
         c = _custodian(t)
         if c and c["binding"] == bid:
-            c["outcome"] = "returned"
+            C.ended(w, c, "returned", w.bindings[bid]["ended_at"])
 
 
 def tasks_due(w, names=None):
@@ -1291,7 +1290,7 @@ def _end(w, t, ending, by, author, due=None, tell=True):
     t["ended_at"] = w.now
     c = _custodian(t)
     if c:
-        c["outcome"] = "closed"
+        C.ended(w, c, "closed", due)
     for d in getattr(w, "doors", {}).values():         # §8.4 rule 5: noticed at every door at which it was handed
         if d["principal"] in t.get("hands", {}):
             d.setdefault("notices", []).append(t["id"])

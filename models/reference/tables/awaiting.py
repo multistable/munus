@@ -29,7 +29,7 @@ RULES = [
     ("an ask's kind of answer that counts and its stopping kind", "§4.7", "saying and owing",
      ["It also adds the kind of answer that counts", "`completed`, by its stop kind |", "Only answers of the kind that counts are counted."]),
     ("`proceed` on silence by the members' cursors", "§4.7", "saying and owing", ["`proceed` on silence applies"]),
-    ("milestones", "§4.5", "saying and owing", ["Each custody keeps the first time", "What a runtime cannot evidence"]),
+    ("milestones", "§4.5", "saying and owing", ["What a runtime cannot evidence"]),
     ("a fixed window's bounds, the kinds of measure taken over a window, and a ratio over no entries", "§1.4",
      "the ledger", ["A fixed window runs from its start", "Over a window, a measure is taken", "A ratio over no entries"]),
     ("a revoked principal restored", "§10", "the acts", ["A party with the power may restore it."]),

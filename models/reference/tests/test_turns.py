@@ -190,14 +190,14 @@ def test_a_pull_is_a_signal_and_counts_only_for_the_custodian():
     assert D.counts(w, t)["showings"] == 0
 
 
-def test_a_pull_is_a_signal_and_is_not_the_milestone_shown():
+def test_a_pull_is_a_signal_and_reports_no_cursor():
     w, b = space()
     w, t = T.send(w, "ana", ANA, RUN, "fetched", deadline=10_000)
     w = take_all(w, b, [t])
     rev = w.rev
     w = D.pull(w, "runtime", RUN, turn="one", fetch=[t])
     assert w.rev == rev and t in D.shown_in(w, "one")                   # no revision: a signal (§4.6)
-    assert T._custodian(w.tasks[t])["shown"] is False                  # `shown` stays the cursor's, after the showing
+    assert T._custodian(w.tasks[t])["shown"] is False                  # what was seen is the cursor's to say, after the showing
 
 
 def test_a_runtime_that_fetches_one_task_a_turn_from_its_backlog_has_none_set_aside():
