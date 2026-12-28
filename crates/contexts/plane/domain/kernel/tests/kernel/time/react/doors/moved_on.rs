@@ -3,10 +3,12 @@
 //! the hand, moves no task, and is recorded as the plane's `hand` that states it, and a `taken` is
 //! then also a take refused.
 
+use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Canceling, Stated};
 use munus_kernel::doors::reply::Receive;
 use munus_kernel::saying::send::Send;
 use munus_kernel::saying::task::{self, Position};
+use munus_kernel::seats::declare::Declaration;
 use munus_kernel::seats::door::Replying;
 use munus_kernel::shape::act::Act;
 use munus_kernel::shape::ask::Replied;
@@ -15,13 +17,13 @@ use munus_kernel::shape::hand::{Hands, Outstanding, Reply};
 use munus_kernel::shape::ledger::{Digest, Id, Time};
 use munus_kernel::shape::machine::Reaction;
 use munus_kernel::shape::parties::Author;
-use munus_kernel::shape::seats::Seat;
+use munus_kernel::shape::seats::{Breaks, Lease, Seat};
 
 use super::late::{bo, opened};
 use super::waiting::numbered;
 use crate::saying::acts::{AGENTS, bare, refusal, send};
 use crate::saying::world::World;
-use crate::talk::seat;
+use crate::talk::{declaration, name, seat};
 
 /// Each reply a door may make, with the code its take is refused with where the task has ended.
 const REPLIES: [(Reply, &str, Option<&str>); 3] = [
@@ -196,6 +198,50 @@ fn a_reply_that_moves_no_task_shows_an_unreached_door_present() {
             [(bare("present"), door.clone()), (bare(word), numbered(1))]
         );
         assert_eq!([unreached, hands(&world, &door).unreached], [true, false]);
+        assert_eq!(out(&world, &door), []);
+    }
+}
+
+/// A reply once the registration's lease has run out moves no task, though no pass has recorded the
+/// registration's end.
+///
+/// Scenario: the owner gives the role `agent` a lease of 60 seconds that work breaks; bo's door,
+/// whose wait is 300 seconds, is rung ana's task at 0, and bo does nothing under his registration;
+/// at 70, with no pass since, the door replies `taken`, `refused` or `gone` (§3.2; §8.1, step 4).
+///
+/// Expected behavior:
+/// - the reply records the plane's `hand` alone, and the door has no hand out; `taken` is refused
+///   `not_holder`;
+/// - the task is as it was, waiting.
+#[test]
+fn a_reply_once_the_registration_s_lease_has_run_out_moves_no_task() {
+    for (answer, word, closed) in REPLIES {
+        let mut world = World::new(&AGENTS, &AGENTS[..2]);
+        let declaration = Declaration {
+            lease: Some(Lease {
+                silence: Time(60),
+                breaks: Breaks::Work,
+            }),
+            ..declaration()
+        };
+        let rule = Rule::Role {
+            name: name("agent"),
+            declaration,
+        };
+        world.must("owner", None, Stated::Rule(rule));
+        let door = opened(&mut world, 300);
+        sent(&mut world, "work", None);
+        passed(&mut world, 0);
+        let before = world.task(&numbered(1)).cloned();
+        world.now = Time(70);
+
+        let came = replied(&mut world, &door, answer);
+
+        assert_eq!(said(&came), [(bare(word), numbered(1))]);
+        let refused = closed.map(|_| refusal("not_holder"));
+        assert_eq!(came.refused, refused, "{word}");
+        assert_eq!(world.task(&numbered(1)).cloned(), before);
+        assert_eq!(position(&world, 1), Position::Waiting);
         assert_eq!(out(&world, &door), []);
     }
 }
