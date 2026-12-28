@@ -27,8 +27,14 @@
  * its caller was never shown, it makes no cursor and no `attend`, and hands those tasks back, now
  * shown, for the caller to handle before it ends the turn again. What a duty's pull lists stays on
  * the turn until it is handed back, so an `end` that throws on a later pull loses none of it.
- * Otherwise it reports the cursor through the last task shown, where one was, then attends. A turn
- * past its line, an hour from its first pull, is refused `turn_ended`.
+ * Otherwise it reports, then attends. A cursor is reported for each task the turn showed, in the
+ * order shown, but for one it answered, refused or gave back itself, or may have, and has not taken
+ * again; the attend then completes each task so reported that its seat still holds and has not
+ * taken on. It may have where that act was left unsure (`Unsure`), and the task may be another's
+ * since: only a take of it that lands has it reported again. The first report that comes to no
+ * answer is the last, and the turn is attended all the same: the `attend` may then end less than it
+ * would have, never more. A turn past its line, an hour from its first pull, is refused
+ * `turn_ended`.
  *
  * **An attend left unsure.** An `attend` whose answers are lost throws `Unsure`, and the turn keeps
  * its retry: it ends by that attend alone, never by a new one. Its client watches that attend
@@ -42,12 +48,13 @@
  * unfinished at its line, so that a task its runtime cannot get through is counted towards being
  * set aside, never completed for an attention it did not get.
  *
- * **The carry** (`carried`). The cursor runs through the last task shown, in the order of the
- * seat's head, so a task shown out of that order stays held and `taken` once the turn has ended.
- * `carried` gives the tasks that stay so: each the turn showed or still owed, that it did not see
- * end or give back, and that a read does not find closed. The next turn at the seat takes it as its
- * `carry` and owes each task to its duty, so that its end pulls each again and hands it back,
- * shown, before its cursor and `attend` can end it. A turn that has not ended carries nothing.
+ * **The carry** (`carried`). A task the turn showed may stay held once the turn has ended: one its
+ * seat has taken on, one whose report came to no answer or was never made, and any, shown or still
+ * owed, of a turn that passed its line. `carried` then gives the tasks that stay so: each the turn
+ * showed or still owed, that it did not see end or give back, and that a read does not find closed.
+ * The next turn at the seat takes it as its `carry` and owes each task to its duty, so that its end
+ * pulls each again and hands it back, shown, before its cursors and `attend` can end it. A turn
+ * that has not ended carries nothing.
  */
 
 import { pulled } from "./client.ts";
@@ -82,6 +89,12 @@ export class Turn {
   readonly #shown: string[] = [];
   /** Each task the turn saw end, or gave back, by its own act. */
   readonly #left = new Set<string>();
+  /**
+   * Each task whose answer, refusal or give-back by the turn was left unsure, or that the turn gave
+   * back and may not have taken again, until a take of it lands: the turn may hold it no more, and
+   * reports it by no cursor.
+   */
+  readonly #doubted = new Set<string>();
   /** What the duty's pulls listed and `end` has not yet handed back, in the order listed. */
   #listed: Shown[] = [];
   /** Whether the turn has ended, by `attend` or at its line. */
@@ -145,7 +158,11 @@ export class Turn {
 
   /** Answers `task` with `content`, which completes it. */
   async answer(task: string, content: Value, options: ActOptions = {}): Promise<Receipt> {
-    return this.#leaving(task, await this.client.answer(this.seat, task, content, options));
+    const receipt = await this.#leaving(
+      task,
+      this.client.answer(this.seat, task, content, options),
+    );
+    return receipt;
   }
 
   /** Refuses `task`, giving `options.reason` where given. */
@@ -153,17 +170,20 @@ export class Turn {
     task: string,
     options: ActOptions & { readonly reason?: "declined" | "failed" | "gone" } = {},
   ): Promise<Receipt> {
-    return this.#leaving(task, await this.client.refuse(this.seat, task, options));
+    const receipt = await this.#leaving(task, this.client.refuse(this.seat, task, options));
+    return receipt;
   }
 
   /** Gives `task` back to its seat, to be handed again. */
   async release(task: string, options: ActOptions = {}): Promise<Receipt> {
-    return this.#leaving(task, await this.client.release(this.seat, { task }, options));
+    const receipt = await this.#leaving(task, this.client.release(this.seat, { task }, options));
+    return receipt;
   }
 
   /**
    * Takes `task` into custody, again where the turn may have fetched it: then it is owed to the
-   * duty before `attend`, and so it is where the take was left unsure.
+   * duty before `attend`, and so it is where the take was left unsure. A task the turn gave back
+   * is its own again only by a take that lands: one left unsure may not have.
    */
   async take(task: string, options: ActOptions = {}): Promise<Receipt> {
     let receipt: Receipt;
@@ -171,10 +191,14 @@ export class Turn {
       receipt = await this.client.take(this.seat, task, options);
     } catch (error) {
       if (unsure(error)) {
+        if (this.#left.has(task)) {
+          this.#doubted.add(task);
+        }
         this.#holding(task);
       }
       throw error;
     }
+    this.#doubted.delete(task);
     this.#holding(task);
     return receipt;
   }
@@ -206,14 +230,18 @@ export class Turn {
       );
       return unseen;
     }
-    const last = this.#shown.at(-1);
-    if (last !== undefined) {
+    const reported = this.#shown.filter(
+      (task) => !this.#left.has(task) && !this.#doubted.has(task),
+    );
+    for (const task of reported) {
       try {
-        await this.client.cursor(this.seat, last, options);
+        // oxlint-disable-next-line no-await-in-loop -- the reports are made in the order shown
+        await this.client.cursor(this.seat, task, options);
       } catch (error) {
         if (!unreachable(error)) {
           throw error;
         }
+        break;
       }
     }
     return this.#attended(async () => {
@@ -275,8 +303,20 @@ export class Turn {
     }
   }
 
-  /** Notes that `task` has ended, or was given back, by the act `receipt` records. */
-  #leaving(task: string, receipt: Receipt): Receipt {
+  /**
+   * Awaits `act`, and notes that `task` has ended, or was given back, by it; or, where the act was
+   * left unsure, that it may have.
+   */
+  async #leaving(task: string, act: Promise<Receipt>): Promise<Receipt> {
+    let receipt: Receipt;
+    try {
+      receipt = await act;
+    } catch (error) {
+      if (unsure(error)) {
+        this.#doubted.add(task);
+      }
+      throw error;
+    }
     this.#left.add(task);
     return receipt;
   }

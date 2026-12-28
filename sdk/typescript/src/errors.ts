@@ -140,7 +140,7 @@ export class Unsure extends MunusError {
 export class Unauthenticated extends MunusError {
   readonly kind = "unauthenticated";
   readonly fix: string =
-    "Give the client a token this server issues: it did not take the one the client read twice.";
+    "Give the client a token this server trusts, its own or its issuer's: it did not take the one the client read twice.";
 
   constructor(why: string) {
     super(why, why);
@@ -178,13 +178,14 @@ export function listOf<T>(list: readonly T[], answer: unknown): readonly T[] {
 
 /**
  * A read or a signal that came to no whole answer by the client's deadline, or at once from a host
- * that cannot be reached. A read or a signal changes nothing, so it is safe to make again. `cause`
- * is the caller's reason where the caller aborted the call.
+ * that cannot be reached. A read changes nothing; a signal may have landed, and made again it
+ * states the same, a door or a card in place of any stated since. `cause` is the caller's reason
+ * where the caller aborted the call.
  */
 export class Unreachable extends MunusError {
   readonly kind = "unreachable";
   readonly fix: string =
-    "See that munus is serving at the client's server, then make the call again: it changes nothing.";
+    "See that munus is serving at the client's server, then make the same call again: a read changes nothing, and a signal states the same again, a door or a card in place of any stated since.";
 
   constructor(why: string, options?: ErrorOptions) {
     super(why, why, options);

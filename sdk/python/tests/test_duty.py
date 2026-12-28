@@ -33,8 +33,7 @@ def test_a_task_an_unanswered_pull_fetched_is_handed_back_before_any_cursor_or_a
     Expected behavior:
     - the first end pulls the task again and hands it back, with ana's message, making no cursor
       and no attend;
-    - after the answer, the second end reports the cursor through it and attends, handing back
-      nothing.
+    - after the answer, the second end attends, reporting no cursor, and hands back nothing.
     """
     _, _, at, (task, _) = sent(held)
     proxy, bo = through(held, at, lose=1_000_000)
@@ -54,7 +53,7 @@ def test_a_task_an_unanswered_pull_fetched_is_handed_back_before_any_cursor_or_a
     assert [(shown["task"], shown["message"]["text"]) for shown in handed] == [(task, "first")]
     assert calls(proxy.bodies[mark:between]) == [("pull", [task])]
     assert again == []
-    assert calls(proxy.bodies[between:]) == [("answer", [task]), ("cursor", [task]), ("attend", [turn.name])]
+    assert calls(proxy.bodies[between:]) == [("answer", [task]), ("attend", [turn.name])]
 
 
 def test_a_turn_as_a_context_raises_unseen_tasks_and_stays_open(held):
@@ -117,15 +116,16 @@ def test_a_turn_that_took_again_a_task_it_fetched_pulls_it_again_before_it_atten
 
 def test_a_take_again_whose_answer_was_lost_is_owed_to_the_duty(held):
     """A take of a fetched task whose answer was lost counts as held, and is pulled again before
-    `attend`.
+    `attend`; given back before that take, it is reported by no cursor, as the take may not have
+    landed.
 
     Scenario: bo's turn pulls the first task and releases it; its take of it again goes through a
     proxy that loses every answer, so the take raises `Unsure`; the proxy then passes answers, and
     the body returns.
 
     Expected behavior:
-    - after the proxy passes answers, the calls are a pull of the task again, the cursor through
-      it, and the attend.
+    - after the proxy passes answers, the calls are a pull of the task again and the attend: no
+      cursor of the task.
     """
     _, _, at, (task, _) = sent(held)
     proxy, bo = through(held, at)
@@ -141,7 +141,7 @@ def test_a_take_again_whose_answer_was_lost_is_owed_to_the_duty(held):
     finally:
         proxy.close()
 
-    assert calls(proxy.bodies[mark:]) == [("pull", [task]), ("cursor", [task]), ("attend", [turn.name])]
+    assert calls(proxy.bodies[mark:]) == [("pull", [task]), ("attend", [turn.name])]
 
 
 def test_the_duty_gives_up_each_task_no_longer_held_a_task_at_a_time(held):

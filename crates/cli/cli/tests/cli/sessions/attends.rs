@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An attend, once the duty before it is met from the session's file: a pull whose answer was lost
-//! is pulled again, a take whose answer was lost is settled through `again`, the cursor is
-//! reported through the last task shown, and eight pulls unanswered in a row give the attend up.
+//! is pulled again, a take whose answer was lost is settled through `again`, a cursor is
+//! reported for each task shown while the run's time leaves the attend its own, and eight pulls
+//! unanswered in a row give the attend up.
 //! And two rules of an act's retry: a different line is a new act, and a plane's refusal after a
 //! lost attempt keeps the retry; and what follows a guard's refusal that says when it admits the
 //! act again.
+
+use std::sync::Arc;
 
 use munus_cli::session::{DUTY, STATE_DIR, Sessions};
 use munus_cli::{SystemPlane, SystemRandom, World};
@@ -12,6 +15,7 @@ use serde_json::{Value, json};
 use wire::{Natural, Text};
 
 use super::acts::scripted;
+use super::plane::Shared;
 use super::{Failed, KEY, Place, answered};
 
 /// Returns the reason a line refused with; null for a result.
@@ -35,7 +39,7 @@ fn reason(line: &Value) -> Value {
 /// - the pull answers `unavailable`, and the file keeps the turn open, owing `task-flaky`;
 /// - the first attend answers as a pull would, showing `task-flaky`, and the plane is given only
 ///   the take, the pull and the pull again: no cursor, no attend;
-/// - the second attend prints the attend's receipt, after the cursor through `task-flaky`, now
+/// - the second attend prints the attend's receipt, after the cursor of `task-flaky`, now
 ///   printed; the `attend` names `<nonce>-1`;
 /// - the file keeps no turn open after it.
 #[test]
@@ -127,6 +131,63 @@ fn eight_unanswered_pulls_give_the_attend_up() -> Result<(), Failed> {
     assert_eq!(place.plane.order(), pulls);
     let kept = place.kept(KEY)?.ok_or("ana's session")?;
     assert_eq!(kept.owed(), ["task-dropped"]);
+    Ok(())
+}
+
+/// Against a slow server, the reports of an attend stop once the run's time left is what the attend
+/// is kept, and the attend is made: however many tasks the turn showed, a run ends the turn.
+///
+/// Scenario: a session in its open turn, which printed twenty tasks, at a plane each of whose calls
+/// takes 4 seconds of the world's clock; `munus attend`. The same where each call takes 12 seconds
+/// and the turn owes a pull of the first task, which is made before the reports.
+///
+/// Expected behavior:
+/// - each attend prints its receipt;
+/// - in the first, the plane is given a cursor at 0, at 4 and at 8 seconds, then the attend;
+/// - in the second, the pull, then the attend: its time was gone before a cursor;
+/// - no turn is open after it, and each task is still named for the next pull.
+#[test]
+fn an_attend_is_made_though_the_time_left_ends_its_reports() -> Result<(), Failed> {
+    let tasks: Vec<String> = (1..=20).map(|n| format!("task-{n}")).collect();
+    for (name, takes, owes, calls) in [
+        (
+            "slow",
+            4,
+            0,
+            &["cursor", "cursor", "cursor", "act attend"][..],
+        ),
+        ("slower", 12, 1, &["pull", "act attend"]),
+    ] {
+        let place = Place::new(name)?;
+        let mut session = place.session(KEY);
+        session.count = 1;
+        session.open = Some(format!("{}-1", session.nonce));
+        session.named.clone_from(&tasks);
+        session.taken.clone_from(&tasks);
+        session.shown.clone_from(&tasks);
+        session.pulled.clone_from(&tasks);
+        session.owed = tasks[..owes].to_vec();
+        Sessions::at(&place.state())?.write(&session, &SystemRandom)?;
+        let (state, clock) = (place.state(), Arc::clone(&place.plane));
+        let tree = munus_cli::tree_in(World::timed(
+            move |name| match name {
+                STATE_DIR => Some(state.clone().into_os_string()),
+                "MUNUS_KEY" => Some(KEY.into()),
+                _ => None,
+            },
+            Some(place.root().to_path_buf()),
+            SystemRandom,
+            Shared(Arc::clone(&place.plane)),
+            move || 1_800_000_000 + takes * clock.order().len() as u64,
+        ))?;
+
+        let attended = answered(&tree, &["attend"])?;
+
+        assert!(attended["result"]["id"].is_string(), "{attended}");
+        assert_eq!(place.plane.order(), calls, "{name}");
+        let kept = place.kept(KEY)?.ok_or("ana's session")?;
+        assert_eq!((kept.open, kept.named), (None, tasks.clone()));
+    }
     Ok(())
 }
 
