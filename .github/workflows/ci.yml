@@ -411,7 +411,7 @@ jobs:
             elif [ "$SECRETS" = failure ]; then
               echo "The secret scan failed: its annotation says whether the scanner missed its canary, or found a secret, redacted, in the change."
             elif [[ "$VERIFY" == *failure* ]]; then
-              echo "\`cargo xtask verify\` failed. Its findings, one a line (exit 1), or the failed tool on standard error (exit 2), in the step's log:"
+              echo "\`cargo xtask verify\` failed. Its findings, one a line (exit 1), or on standard error the failed tool (exit 2) or the stage that could not reach its far side (exit 3), in the step's log:"
               echo '```'
               cat "$RUNNER_TEMP/findings" 2>/dev/null || true
               echo '```'
