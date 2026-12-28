@@ -88,8 +88,7 @@ impl Bell {
 }
 
 /// A door's reply to a bell (§8.4, rule 2): `taken`, the runtime takes the task; `refused`, it
-/// declines it; `gone`, the task's key is gone at that door, which is never rung for it again
-/// while the registration lives.
+/// declines it; `gone`, the task's key is gone at that door.
 ///
 /// # Examples
 ///

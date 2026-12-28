@@ -20,8 +20,8 @@ whatever server it runs; this module reads what came and writes what goes back, 
 A door that a check refuses answers the refusal's `status`, which munus reads as no reply, and does
 nothing the bell asks; munus rings again on its schedule. A bell that passes is answered with
 status 200 and `reply(...)`: `taken`, the runtime has the task in hand and will pull it in a turn;
-`refused`, it declines it; or `gone`, its key is gone at this door for the registration's life. A
-bell carries nothing the task says: the runtime reads that with its own credential, by a pull.
+`refused`, it declines it; or `gone`, the task's key is gone at this door. A bell carries
+nothing the task says: the runtime reads that with its own credential, by a pull.
 
 **A wake's call** (§8.4, rule 7) is checked as a bell is, raising the call's own refusals
 (`errors.CallRefused`: `CallUnsigned`, `CallAltered`, `CallMalformed` and `CallStale`): its token,

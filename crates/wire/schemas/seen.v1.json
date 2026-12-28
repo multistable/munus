@@ -1057,7 +1057,7 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
-          "description": "How many tasks wait under its registration to be handed at a key it still serves, its hands outstanding among them, those set aside and those at a key where it said `gone` not (§8.4, rules 2 and 4)."
+          "description": "How many tasks wait under its registration to be handed, its hands outstanding among them, those set aside not (§8.4, rule 4)."
         },
         "oldest": {
           "type": "string",

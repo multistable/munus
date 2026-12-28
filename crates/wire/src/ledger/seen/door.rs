@@ -39,7 +39,7 @@ pub struct DoorSeen {
     pub wait: Natural,
     /// Whether its hands carry the task's content: true for a push, false for a bell (§8.4, rule 1).
     pub push: bool,
-    /// How many tasks wait under its registration to be handed at a key it still serves, its hands outstanding among them, those set aside and those at a key where it said `gone` not (§8.4, rules 2 and 4).
+    /// How many tasks wait under its registration to be handed, its hands outstanding among them, those set aside not (§8.4, rule 4).
     pub waiting: Natural,
     /// How many seconds, by the store's clock, the oldest of those has been open; absent where none waits (§4.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
