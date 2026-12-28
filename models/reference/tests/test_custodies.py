@@ -271,6 +271,46 @@ def test_a_pull_is_under_the_custody_that_held_the_task_at_the_revision_it_saw(p
     assert ends(w, t) == [("released", shown[0]), (None, shown[1])]
 
 
+@pytest.mark.parametrize("take", ["by_act", "at_the_door"])
+@pytest.mark.parametrize("again", [False, True])
+def test_a_pull_before_the_one_take_of_its_second_is_under_the_custody_before_it(take, again):
+    """A pull made in the second of a task's next take, but before that take, is under the custody it was pulled in.
+
+    Scenario: the runtime takes ana's task at 5; at 10 ana sends herself a note, which is the entry the runtime's pull
+    then sees, and the runtime gives the task back and takes it again, the one take of that second. What varies is
+    whether it takes by its own act or at its door, and whether it pulls the task again at 50, in another turn (§4.5).
+
+    Expected behavior:
+    - the first custody reads shown at 10, and the second shown at 50 where it was pulled again, or not at all.
+    """
+    w, b = space()
+    w, t = sent(S.tick(w, 5))
+    taken = by_act if take == "by_act" else lambda w, t: at_the_door(w, b, t)
+    w = S.tick(taken(w, t), 5)
+    w, _ = sent(w, "note", to=ANA)
+    w = taken(released(pulled(w, t, "one"), t), t)
+    if again:
+        w = pulled(S.tick(w, 40), t, "two")
+    assert ends(w, t) == [("released", 10), (None, 50 if again else None)]
+
+
+def test_a_take_of_an_amendment_begins_no_custody_and_moves_no_pull():
+    """A take of the amendment offered of a task begins no custody, so the pull before it stays under the one it was in.
+
+    Scenario: in one second the runtime takes ana's task, gives it back, takes it again and pulls it; ana offers an
+    earlier deadline, and the runtime takes that amendment (§4.4, §7).
+
+    Expected behavior:
+    - the task has had two custodies, and the second reads shown: the take of the amendment is none of its takes.
+    """
+    w, b = space(door=False)
+    w, t = sent(S.tick(w, 5))
+    w = pulled(by_act(released(by_act(w, t), t), t), t, "main")
+    w = S.amend(w, "ana", t, 20 * DAY, as_seat=ANA)
+    w, _ = S.take(w, "runtime", t, as_seat=RUN, amend=True)
+    assert ends(w, t) == [("released", None), (None, 5)]
+
+
 def test_a_successor_s_custody_is_not_shown_by_the_pull_of_the_one_it_succeeded():
     """A pull by a custodian that then transferred the task shows nothing under its successor's custody.
 
