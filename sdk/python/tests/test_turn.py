@@ -296,6 +296,37 @@ def test_a_give_back_the_caller_s_alarm_cut_short_stays_the_replica_s_that_took_
     assert (waited["waited"], waited["answer"]["text"]) == ("ended", "the real answer")
 
 
+def test_a_task_whose_take_again_the_caller_s_alarm_cut_short_is_carried(held, monkeypatch):
+    """A task given back whose take again landed, its call ended by an exception that is not the
+    client's own, is still held once the turn has ended, and is carried to the next turn.
+
+    Scenario: ana sends bo a task, and he takes it; his turn pulls it, gives it back and takes it
+    again, by a call that lands and that the caller's own alarm then ends, which the body catches;
+    the turn returns.
+
+    Expected behavior:
+    - the take raises the alarm;
+    - after the turn, the task reads `taken`, and is what the turn carries.
+    """
+    ana, seat, at, (task, _) = sent(held)
+    bo = held.client(at.removeprefix("agent/"))
+    take = bo.take
+
+    def cut_short(*args, **kwargs):
+        take(*args, **kwargs)
+        raise Alarm
+
+    with bo.turn(at) as turn:
+        turn.pull([task])
+        turn.release(task)
+        monkeypatch.setattr(bo, "take", cut_short)
+        with pytest.raises(Alarm):
+            turn.take(task)
+    found = ana.read_task(seat, task)["task"]["position"]
+
+    assert (found, turn.carried()) == ("taken", [task])
+
+
 def test_an_answer_that_never_arrived_still_lands_after_its_turn(held):
     """A task whose answer came to no answer is not ended for attention by the turn's attend, so
     that answer, sent again, still completes it.

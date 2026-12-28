@@ -164,15 +164,16 @@ class Turn:
 
     def take(self, task: str) -> Receipt:
         """Takes `task` into custody, again where the turn may have fetched it: then it is owed to
-        the duty before `attend`, and so it is where the take's answer was lost. A task the turn
-        gave back is its own again only by a take that lands: one whose answer was lost may not
-        have."""
+        the duty before `attend`, and so it is where the take may have landed: its answer was lost,
+        or anything but a failure of the client's own ended the call, as in `leaving`. A task the
+        turn gave back is its own again only by a take known to have landed."""
         try:
             receipt = self.client.take(self.seat, task)
-        except Unsure:
-            if task in self.left:
-                self.doubted.add(task)
-            self.holding(task)
+        except BaseException as error:
+            if isinstance(error, Unsure) or not isinstance(error, MunusError):
+                if task in self.left:
+                    self.doubted.add(task)
+                self.holding(task)
             raise
         self.doubted.discard(task)
         self.holding(task)
