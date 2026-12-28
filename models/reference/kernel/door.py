@@ -350,7 +350,10 @@ def reply(w, bid, tid, answer):
     waits = _waits(w, bid, tid)
     if answer == "taken":                              # the runtime's take, made as the seat its door is on (§2)
         try:
-            return _taken(w, bid, tid)
+            taken = _taken(w, bid, tid)
+            if waits:
+                return taken
+            w.refuse("taken", by=_custodian(w.tasks[tid])["principal"])   # a reply lands no transfer: its taker's act does
         except Refused as r:
             if not waits:                              # the take is refused, and its hand has ended all the same
                 r.world = _said(r.world or w, tid, answer)
