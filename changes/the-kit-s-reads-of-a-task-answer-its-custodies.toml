@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["kit", "specification"]
+text = "The kit's vectors are recorded again, since the read of a task now answers `custodies`: an implementation that does not fails at the first read of a task."
