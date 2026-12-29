@@ -54,6 +54,7 @@ macro_rules! words {
 
 words! {
     "plane" => parties::Plane,
+    "act" => act::Act,
     "installation" => rules::Installation,
     "compartment" => rules::Compartment,
     "enactment" => rules::Enactment,

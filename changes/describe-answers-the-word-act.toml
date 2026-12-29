@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "added"
+breaks = false
+surfaces = ["specification", "munus describe"]
+text = "The specification's table of words defines `act`, and `munus describe act` answers with its meaning."
