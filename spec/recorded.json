@@ -1275,11 +1275,6 @@
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
  },
  {
-  "test": "tests/test_deliberate_mistakes.py::test_a_deliberate_mistake_is_caught[a_fold_from_the_couriers_first_pass]",
-  "status": "excluded",
-  "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
- },
- {
   "test": "tests/test_deliberate_mistakes.py::test_a_deliberate_mistake_is_caught[a_gated_message_no_repeat]",
   "status": "excluded",
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
@@ -1395,6 +1390,11 @@
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
  },
  {
+  "test": "tests/test_deliberate_mistakes.py::test_a_deliberate_mistake_is_caught[a_wake_that_never_lapses]",
+  "status": "excluded",
+  "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
+ },
+ {
   "test": "tests/test_deliberate_mistakes.py::test_a_deliberate_mistake_is_caught[an_agent_open_to_any_principal_by_default]",
   "status": "excluded",
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
@@ -1406,6 +1406,11 @@
  },
  {
   "test": "tests/test_deliberate_mistakes.py::test_a_deliberate_mistake_is_caught[an_ended_tasks_open_child_released_above]",
+  "status": "excluded",
+  "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
+ },
+ {
+  "test": "tests/test_deliberate_mistakes.py::test_a_deliberate_mistake_is_caught[an_ok_after_its_time_counted]",
   "status": "excluded",
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
  },
@@ -1545,13 +1550,6 @@
   "status": "recorded",
   "vectors": {
    "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_cost_counted_only_against_its_own_task_": 10
-  }
- },
- {
-  "test": "tests/test_deliberate_mistakes.py::test_the_same_scenario_without_the_mistake_is_clean[a_fold_from_the_couriers_first_pass]",
-  "status": "recorded",
-  "vectors": {
-   "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_fold_from_the_couriers_first_pass_": 10
   }
  },
  {
@@ -1720,6 +1718,13 @@
   }
  },
  {
+  "test": "tests/test_deliberate_mistakes.py::test_the_same_scenario_without_the_mistake_is_clean[a_wake_that_never_lapses]",
+  "status": "recorded",
+  "vectors": {
+   "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_wake_that_never_lapses_": 10
+  }
+ },
+ {
   "test": "tests/test_deliberate_mistakes.py::test_the_same_scenario_without_the_mistake_is_clean[an_agent_open_to_any_principal_by_default]",
   "status": "unrecordable",
   "reason": "step 1 (holds.declare) answers otherwise through the surface (not_holder against ('ok', None))",
@@ -1739,6 +1744,13 @@
   "status": "recorded",
   "vectors": {
    "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_an_ended_tasks_open_child_released_above_": 13
+  }
+ },
+ {
+  "test": "tests/test_deliberate_mistakes.py::test_the_same_scenario_without_the_mistake_is_clean[an_ok_after_its_time_counted]",
+  "status": "recorded",
+  "vectors": {
+   "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_an_ok_after_its_time_counted_": 9
   }
  },
  {
@@ -2581,11 +2593,11 @@
   "test": "tests/test_grants.py::test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes",
   "status": "recorded",
   "vectors": {
-   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.1": 11,
-   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.2": 11,
-   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.3": 11,
-   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.4": 11,
-   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.5": 12
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.1": 16,
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.2": 16,
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.3": 16,
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.4": 14,
+   "test_grants__test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes.5": 17
   }
  },
  {
@@ -2699,7 +2711,7 @@
   "test": "tests/test_guards.py::test_a_wake_counts_as_the_send_that_asked_for_it_was_counted",
   "status": "recorded",
   "vectors": {
-   "test_guards__test_a_wake_counts_as_the_send_that_asked_for_it_was_counted": 25
+   "test_guards__test_a_wake_counts_as_the_send_that_asked_for_it_was_counted": 44
   }
  },
  {
@@ -6469,6 +6481,13 @@
   }
  },
  {
+  "test": "tests/test_receipts.py::test_a_take_of_a_task_whose_send_owed_a_wake_answers_with_no_wake",
+  "status": "recorded",
+  "vectors": {
+   "test_receipts__test_a_take_of_a_task_whose_send_owed_a_wake_answers_with_no_wake": 9
+  }
+ },
+ {
   "test": "tests/test_receipts.py::test_an_apply_of_a_plan_to_three_seats_names_its_message",
   "status": "recorded",
   "vectors": {
@@ -7874,10 +7893,10 @@
   }
  },
  {
-  "test": "tests/test_small_rules.py::test_a_wake_asked_exactly_one_fold_after_a_granted_one_is_granted",
+  "test": "tests/test_small_rules.py::test_a_wake_asked_exactly_one_fold_after_the_doors_ok_is_granted",
   "status": "recorded",
   "vectors": {
-   "test_small_rules__test_a_wake_asked_exactly_one_fold_after_a_granted_one_is_granted": 7
+   "test_small_rules__test_a_wake_asked_exactly_one_fold_after_the_doors_ok_is_granted": 10
   }
  },
  {
@@ -10086,17 +10105,42 @@
   }
  },
  {
-  "test": "tests/test_wakes.py::test_a_card_that_may_not_be_woken_is_reported_as_deferred_by_the_card",
+  "test": "tests/test_wake_walks.py::test_every_ok_that_ends_a_request_is_counted_once_to_one_who_asked",
+  "status": "excluded",
+  "reason": "holds a property over walks drawn from a seed: it is no scenario"
+ },
+ {
+  "test": "tests/test_wake_walks.py::test_no_two_calls_are_made_at_an_address_within_a_doors_wait_unless_an_ok_came_between",
+  "status": "excluded",
+  "reason": "holds a property over walks drawn from a seed: it is no scenario"
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_call_that_waits_for_its_retry_is_not_due_though_its_door_is_opened_again",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_a_card_that_may_not_be_woken_is_reported_as_deferred_by_the_card": 6
+   "test_wakes__test_a_call_that_waits_for_its_retry_is_not_due_though_its_door_is_opened_again.1": 11,
+   "test_wakes__test_a_call_that_waits_for_its_retry_is_not_due_though_its_door_is_opened_again.2": 8
   }
  },
  {
-  "test": "tests/test_wakes.py::test_a_granted_wake_is_called_once_though_the_courier_comes_after_its_fold",
+  "test": "tests/test_wakes.py::test_a_card_that_lets_it_be_woken_again_has_what_is_owed_called_for_as_its_retry",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_a_granted_wake_is_called_once_though_the_courier_comes_after_its_fold": 10
+   "test_wakes__test_a_card_that_lets_it_be_woken_again_has_what_is_owed_called_for_as_its_retry": 13
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_card_that_may_not_be_woken_is_reported_as_deferred_by_the_card",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_card_that_may_not_be_woken_is_reported_as_deferred_by_the_card": 8
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_door_opened_again_is_called_for_what_it_did_not_answer_no_sooner_than_its_retry",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_door_opened_again_is_called_for_what_it_did_not_answer_no_sooner_than_its_retry": 35
   }
  },
  {
@@ -10117,6 +10161,13 @@
   }
  },
  {
+  "test": "tests/test_wakes.py::test_a_raised_line_on_wakes_frees_what_waits_for_it_at_the_next_pass",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_raised_line_on_wakes_frees_what_waits_for_it_at_the_next_pass": 14
+  }
+ },
+ {
   "test": "tests/test_wakes.py::test_a_receiver_that_declares_arrivals_wake_it_is_woken_by_a_quiet_send",
   "status": "recorded",
   "vectors": {
@@ -10131,6 +10182,64 @@
   }
  },
  {
+  "test": "tests/test_wakes.py::test_a_registration_that_starts_anew_leaves_the_call_made_at_it_outstanding_and_its_ok_counts",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_registration_that_starts_anew_leaves_the_call_made_at_it_outstanding_and_its_ok_counts": 13
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_request_folded_after_the_doors_ok_is_called_for_once_the_fold_ends",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_request_folded_after_the_doors_ok_is_called_for_once_the_fold_ends": 14
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_request_for_a_task_gated_at_a_cap_waits_until_the_task_starts",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_request_for_a_task_gated_at_a_cap_waits_until_the_task_starts": 14
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_request_made_in_an_open_turn_is_met_by_a_second_fetch_in_it_and_not_by_the_first",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_request_made_in_an_open_turn_is_met_by_a_second_fetch_in_it_and_not_by_the_first.1": 14,
+   "test_wakes__test_a_request_made_in_an_open_turn_is_met_by_a_second_fetch_in_it_and_not_by_the_first.2": 13
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_request_past_its_share_waits_for_it_and_another_principals_is_called_at_once",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_request_past_its_share_waits_for_it_and_another_principals_is_called_at_once": 22
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_request_the_day_has_no_room_for_is_called_for_once_it_has",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_request_the_day_has_no_room_for_is_called_for_once_it_has": 16
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_request_the_guard_allows_does_not_wait_for_a_retry_and_starts_the_schedule_again",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_request_the_guard_allows_does_not_wait_for_a_retry_and_starts_the_schedule_again": 35
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_request_whose_task_ended_or_was_fetched_is_called_for_no_more",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_request_whose_task_ended_or_was_fetched_is_called_for_no_more.1": 13,
+   "test_wakes__test_a_request_whose_task_ended_or_was_fetched_is_called_for_no_more.2": 14
+  }
+ },
+ {
   "test": "tests/test_wakes.py::test_a_send_that_asks_owes_one_wake",
   "status": "recorded",
   "vectors": {
@@ -10141,7 +10250,7 @@
   "test": "tests/test_wakes.py::test_a_senders_share_of_the_wakes_of_a_day_is_compared_exactly_with_no_rounding",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_a_senders_share_of_the_wakes_of_a_day_is_compared_exactly_with_no_rounding": 22
+   "test_wakes__test_a_senders_share_of_the_wakes_of_a_day_is_compared_exactly_with_no_rounding": 38
   }
  },
  {
@@ -10166,24 +10275,41 @@
   }
  },
  {
+  "test": "tests/test_wakes.py::test_a_wake_is_counted_to_whoever_asked_first_among_those_the_guard_allows",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_wake_is_counted_to_whoever_asked_first_among_those_the_guard_allows": 21
+  }
+ },
+ {
   "test": "tests/test_wakes.py::test_a_wake_is_counted_with_itself_against_a_line_of_wakes_that_is_not_whole",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_a_wake_is_counted_with_itself_against_a_line_of_wakes_that_is_not_whole": 12
+   "test_wakes__test_a_wake_is_counted_with_itself_against_a_line_of_wakes_that_is_not_whole": 18
   }
  },
  {
   "test": "tests/test_wakes.py::test_a_wake_is_counted_with_itself_against_a_share_that_is_not_whole",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_a_wake_is_counted_with_itself_against_a_share_that_is_not_whole": 22
+   "test_wakes__test_a_wake_is_counted_with_itself_against_a_share_that_is_not_whole": 37
   }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_wake_past_the_spend_line_is_deferred_by_it_in_a_fold_too_and_nothing_is_owed",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_wake_past_the_spend_line_is_deferred_by_it_in_a_fold_too_and_nothing_is_owed": 5
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 6: step 6 sets a line with no entry, which no input of the text makes (the text's input is the owner's `rule` of a `limit`)"
+  ]
  },
  {
   "test": "tests/test_wakes.py::test_a_wake_share_of_0_fills_none_of_the_wakes",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_a_wake_share_of_0_fills_none_of_the_wakes": 7
+   "test_wakes__test_a_wake_share_of_0_fills_none_of_the_wakes": 9
   }
  },
  {
@@ -10200,49 +10326,158 @@
   "test": "tests/test_wakes.py::test_a_wake_whose_estimate_reaches_the_line_for_one_wake_exactly_is_granted",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_a_wake_whose_estimate_reaches_the_line_for_one_wake_exactly_is_granted": 11
+   "test_wakes__test_a_wake_whose_estimate_reaches_the_line_for_one_wake_exactly_is_granted": 15
   }
  },
  {
-  "test": "tests/test_wakes.py::test_after_an_interruption_a_wakes_unanswered_call_is_retried_in_its_fold_started_again",
+  "test": "tests/test_wakes.py::test_a_wakes_cost_counts_at_the_ok_whatever_its_receipt_said_and_with_no_ok_not_at_all",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_after_an_interruption_a_wakes_unanswered_call_is_retried_in_its_fold_started_again": 88
+   "test_wakes__test_a_wakes_cost_counts_at_the_ok_whatever_its_receipt_said_and_with_no_ok_not_at_all": 5
+  },
+  "left_out": [
+   "path 1 of 1: cut before its step 6: step 6 sets a line with no entry, which no input of the text makes (the text's input is the owner's `rule` of a `limit`)"
+  ]
+ },
+ {
+  "test": "tests/test_wakes.py::test_after_an_interruption_a_wakes_unanswered_call_is_made_again_on_its_schedule",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_after_an_interruption_a_wakes_unanswered_call_is_made_again_on_its_schedule": 13
   }
  },
  {
-  "test": "tests/test_wakes.py::test_an_unanswered_wake_is_retried_on_the_doors_schedule_within_its_fold_and_spends_the_budget_once",
+  "test": "tests/test_wakes.py::test_an_ok_counts_by_its_time_and_after_it_ends_nothing_counts_nothing_and_starts_no_fold[0-counted0]",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_an_unanswered_wake_is_retried_on_the_doors_schedule_within_its_fold_and_spends_the_budget_once": 406
+   "test_wakes__test_an_ok_counts_by_its_time_and_after_it_ends_nothing_counts_nothing_and_starts_no_fold_0-counted0_": 10
   }
  },
  {
-  "test": "tests/test_wakes.py::test_arrivals_inside_the_fold_are_folded_into_the_wake_already_granted",
+  "test": "tests/test_wakes.py::test_an_ok_counts_by_its_time_and_after_it_ends_nothing_counts_nothing_and_starts_no_fold[1-counted1]",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_arrivals_inside_the_fold_are_folded_into_the_wake_already_granted": 10
+   "test_wakes__test_an_ok_counts_by_its_time_and_after_it_ends_nothing_counts_nothing_and_starts_no_fold_1-counted1_": 12
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_an_ok_counts_by_its_time_and_after_it_ends_nothing_counts_nothing_and_starts_no_fold[10-counted2]",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_an_ok_counts_by_its_time_and_after_it_ends_nothing_counts_nothing_and_starts_no_fold_10-counted2_": 12
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_an_ok_ends_all_its_call_was_made_for_though_the_one_it_names_no_longer_stands",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_an_ok_ends_all_its_call_was_made_for_though_the_one_it_names_no_longer_stands": 14
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_an_ok_from_a_registration_that_ended_counts_and_the_next_holder_is_not_called_for_it",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_an_ok_from_a_registration_that_ended_counts_and_the_next_holder_is_not_called_for_it": 17
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_an_ok_in_the_last_second_a_reply_counts_is_one_though_another_request_waits[29-True]",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_an_ok_in_the_last_second_a_reply_counts_is_one_though_another_request_waits_29-True_": 18
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_an_ok_in_the_last_second_a_reply_counts_is_one_though_another_request_waits[30-True]",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_an_ok_in_the_last_second_a_reply_counts_is_one_though_another_request_waits_30-True_": 18
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_an_ok_in_the_last_second_a_reply_counts_is_one_though_another_request_waits[31-False]",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_an_ok_in_the_last_second_a_reply_counts_is_one_though_another_request_waits_31-False_": 18
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_an_unanswered_wake_is_called_again_on_the_doors_schedule_and_spends_none_of_the_budget",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_an_unanswered_wake_is_called_again_on_the_doors_schedule_and_spends_none_of_the_budget": 406
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_an_unanswered_wake_is_called_however_late_the_courier_and_no_more_once_it_is_a_day_old",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_an_unanswered_wake_is_called_however_late_the_courier_and_no_more_once_it_is_a_day_old": 14
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_arrivals_inside_the_fold_wait_for_its_end_and_share_one_call",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_arrivals_inside_the_fold_wait_for_its_end_and_share_one_call": 22
   }
  },
  {
   "test": "tests/test_wakes.py::test_each_sender_has_a_half_share_of_the_day_and_the_seat_twelve",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_each_sender_has_a_half_share_of_the_day_and_the_seat_twelve": 35
+   "test_wakes__test_each_sender_has_a_half_share_of_the_day_and_the_seat_twelve": 62
   }
  },
  {
-  "test": "tests/test_wakes.py::test_the_fold_is_counted_from_the_grant_and_not_from_the_courier_s_first_pass",
+  "test": "tests/test_wakes.py::test_no_call_is_made_while_one_is_outstanding_which_it_is_to_the_time_by_which_a_reply_counts",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_the_fold_is_counted_from_the_grant_and_not_from_the_courier_s_first_pass": 10
+   "test_wakes__test_no_call_is_made_while_one_is_outstanding_which_it_is_to_the_time_by_which_a_reply_counts": 17
   }
  },
  {
-  "test": "tests/test_wakes.py::test_the_line_for_a_space_in_a_day_counts_the_estimates_of_the_wakes_granted",
+  "test": "tests/test_wakes.py::test_the_attempt_counts_the_calls_at_the_address_whoever_asked_until_the_guard_allows_a_new_request",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_the_line_for_a_space_in_a_day_counts_the_estimates_of_the_wakes_granted": 5
+   "test_wakes__test_the_attempt_counts_the_calls_at_the_address_whoever_asked_until_the_guard_allows_a_new_request": 24
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_the_day_of_a_request_whose_task_waits_at_a_cap_runs_from_when_it_was_asked[23-True]",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_the_day_of_a_request_whose_task_waits_at_a_cap_runs_from_when_it_was_asked_23-True_": 14
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_the_day_of_a_request_whose_task_waits_at_a_cap_runs_from_when_it_was_asked[25-False]",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_the_day_of_a_request_whose_task_waits_at_a_cap_runs_from_when_it_was_asked_25-False_": 14
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_the_entries_of_a_joined_messages_wake_name_its_task_and_its_call_the_message",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_the_entries_of_a_joined_messages_wake_name_its_task_and_its_call_the_message": 9
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_the_fold_is_counted_from_the_doors_ok_and_not_from_the_send_nor_the_call",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_the_fold_is_counted_from_the_doors_ok_and_not_from_the_send_nor_the_call.1": 13,
+   "test_wakes__test_the_fold_is_counted_from_the_doors_ok_and_not_from_the_send_nor_the_call.2": 14
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_the_line_for_a_space_in_a_day_counts_the_estimates_of_the_wakes_answered",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_the_line_for_a_space_in_a_day_counts_the_estimates_of_the_wakes_answered": 5
   },
   "left_out": [
    "path 1 of 1: cut before its step 6: step 6 sets a line with no entry, which no input of the text makes (the text's input is the owner's `rule` of a `limit`)"
@@ -10252,7 +10487,7 @@
   "test": "tests/test_wakes.py::test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted",
   "status": "recorded",
   "vectors": {
-   "test_wakes__test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted": 14
+   "test_wakes__test_wakes_whose_estimates_reach_the_line_for_a_day_exactly_are_granted": 22
   }
  },
  {
