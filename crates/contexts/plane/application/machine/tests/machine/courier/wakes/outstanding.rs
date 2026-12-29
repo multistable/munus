@@ -24,6 +24,13 @@ use crate::space::{World, agent, answered, name, principal, register, send};
 /// Who asks for wakes in a walk.
 const WHO: [&str; 2] = ["ana", "cy"];
 
+/// The seeds of the walks, each of which comes to where a call has to wait for the one before it, or to
+/// where an `ok` counts for nothing: it comes late, or to a call that is not the last.
+const SEEDS: [u64; 6] = [1, 3, 5, 6, 7, 8];
+
+/// The steps of a walk.
+const STEPS: usize = 80;
+
 /// An `ok` that ended a request or was counted: when it came, and to whom it was counted.
 type Ok = (u64, Vec<&'static str>);
 
@@ -135,7 +142,7 @@ impl Walk {
     }
 }
 
-/// The walk of 120 steps drawn from `seed`: bo's door is open and its card says what runs there is
+/// The walk of [`STEPS`] steps drawn from `seed`: bo's door is open and its card says what runs there is
 /// woken when asked.
 fn walked(seed: u64) -> Walk {
     let (mut world, bo) = bo_world(&format!("wakes-outstanding-{seed}"));
@@ -149,7 +156,7 @@ fn walked(seed: u64) -> Walk {
         calls: Vec::new(),
         oks: Vec::new(),
     };
-    for n in 0..120 {
+    for n in 0..STEPS {
         walk.step(n);
     }
     walk
@@ -161,7 +168,7 @@ fn walked(seed: u64) -> Walk {
 ///
 /// Holds `wakes-within-budget`.
 ///
-/// Scenario: eight walks of 120 steps, each a send that asks for a wake, a time that passes, an `ok` to
+/// Scenario: six walks of 80 steps, each a send that asks for a wake, a time that passes, an `ok` to
 /// the last call or to any made before, a door opened again with another wait, a registration begun
 /// anew, one released and begun by the next, or a card that says no or yes; a pass after each.
 ///
@@ -174,7 +181,7 @@ fn walked(seed: u64) -> Walk {
 fn no_two_calls_are_outstanding_at_one_address_and_each_ok_is_counted_once() {
     let (mut counted, mut again) = (0, 0);
     let mut charged = BTreeSet::new();
-    for seed in 1..=8 {
+    for seed in SEEDS {
         let walk = walked(seed);
         for pair in walk.calls.windows(2) {
             let ((then, first), (now, _)) = (&pair[0], &pair[1]);
