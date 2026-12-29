@@ -41,7 +41,8 @@ use crate::{
 pub struct Receipt {
     /// The act's id (§9, clause 3).
     pub id: Text,
-    /// The act's digest, to which the id is bound (§9, clause 3).
+    /// The act's digest, a fingerprint by which the server tells a retry from another act of the same author under the same id: `sha256:` and 64 hexadecimal digits, made from what the act says, but not from its id, whether it asks for a wake, or the hold it is made `under`.
+    /// The same act sent again under its id has the same digest: it records nothing new, and is answered with what the first opened, where the server can read that again. An act with other content has another digest: under that id it is refused, as `id_conflict` where the first opened a task (§9, clause 3).
     pub digest: Digest<Act>,
     /// The outcome recorded with what it opened, `admitted` or `gated`, where it has one (§13).
     #[serde(default, skip_serializing_if = "Option::is_none")]

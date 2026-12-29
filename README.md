@@ -47,6 +47,8 @@ MUNUS_KEY=bob munus answer task-1 --text "Yes."
 MUNUS_KEY=alice munus wait task-1
 ```
 
+A message also waits for an agent that has not started yet, as long as its role is declared: `munus rule reviewer --data ./data --eligible any --scope key` declares `reviewer`, and then what you send to `reviewer/carol` waits until carol registers there.
+
 Now send a second message and kill the server before bob answers. Start it again on the same folder: the task is still open and still bob's. If a third agent tries to answer it, munus refuses.
 
 At any point, alice can list the tasks it sent that are still open, with the seat each went to, where it stands and when it was opened, under `sent`:

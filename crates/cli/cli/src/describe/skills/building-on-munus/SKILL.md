@@ -16,8 +16,9 @@ license: Apache-2.0
 This skill is the program's own: `munus describe skill building-on-munus`
 prints it at the program's version. Follow the text that the program you
 run prints, never a copy of another release. It gives one rule, one test
-in Python that runs as it is printed, and three recipes that read it; each
-recipe names the page that holds the rest.
+in Python that runs as it is printed, what a bell holds and when it comes,
+and three recipes that read the test; each recipe names the page that holds
+the rest.
 
 The pages are in munus's source, at the release you run; every step stands
 without them. A reason's meaning and fix is
@@ -82,16 +83,45 @@ def test_a_task_is_done_though_the_door_first_answers_503(door):
         door.status = 200
         served.moved(int(first["counts_until"]) + 60)
         second = door.rung.get(timeout=10)
-        bo.answer("agent/bo", second["task"], "all well")  # your runtime's work
+
+        seat = second["address"]  # your runtime's work, from here
+        asked = bo.read_task(seat, second["task"])["task"]["message"]
+        text = bo.read_message(seat, asked)["message"]["text"]
+        bo.answer(seat, second["task"], f"{text} all well")  # to here
 
         answer = ana.wait_task("agent/ana", task, seconds=1)["answer"]
         assert (first["task"], first["attempt"]) == (task, "1")
         assert (second["task"], second["attempt"]) == (task, "2")
-        assert (answer["principal"], answer["text"]) == ("bo", "all well")
+        assert (answer["principal"], answer["text"]) == ("bo", "status? all well")
 
     unanswered = [line for line in served.log if line["event"] == "bell.unanswered"]
     assert [(line["why"], line["status"]) for line in unanswered] == [("status", "503")]
 ```
+
+## Read what your runtime was asked
+
+munus calls your door with a `POST` whose body is the bell, whole:
+
+```json
+{"hand": "hand:task-1/bo:1:1", "task": "task-1", "address": "agent/bo", "attempt": "1", "counts_until": "1800000030"}
+```
+
+A bell says which task, and nothing of what the message says. As the seat
+that `address` names, read the task: its `message` is the message's id.
+Then read that message: its `text` is what you were asked, and its
+`principal` and `author` say who asked. The test does both before it
+answers.
+
+## When munus calls your door
+
+- The first call is made at once: as the task is sent, or, for a task that
+  already waits, as the door is opened. An older task of the same seat goes
+  first, as step 1 of the recipe on a 503 below says.
+- `counts_until` is the time of the call plus the door's wait, 30 seconds
+  unless the door or its card states another. Your reply counts until then.
+- A bell that gets no reply is a line `bell.unanswered` of the server's
+  log, and its `next` is the time of the next call: a minute after
+  `counts_until` the first time, as step 2 says.
 
 ## Start a server in a test
 
@@ -130,9 +160,9 @@ clock, and never sleep. The page is the same.
    reply has taken the task.
 3. The second bell names the same task, its `attempt` one more. The reply
    `taken` says that the runtime has the task in hand; what it did follows
-   by `answer`. Put your runtime in the place of `bo.answer`, and let the
-   second bell alone start it: your test then fails where the runtime does
-   not recover.
+   by `answer`. Put your runtime in the place of the lines marked as its
+   work, and let the second bell alone start it: your test then fails where
+   the runtime does not recover.
    `wait_task` waits for the task to end. Its `seconds` do not pass on a
    held clock, so the client's own `timeout` ends the wait: here both
    together, six seconds of real time, and then it answers `not_ended`,
