@@ -234,7 +234,7 @@ class BellStale(BellRefused):
 
 class CallRefused(DoorRefused):
     """A wake's call that a door's checks refuse (`door.Door.call`): the plane reads the refusal as
-    no answer, and calls again on its schedule until the wake's fold ends."""
+    no answer, and calls again on its schedule, for 24 hours at most after a wake was asked."""
 
 
 class CallUnsigned(CallRefused):

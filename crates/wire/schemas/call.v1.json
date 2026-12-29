@@ -4,7 +4,7 @@
     "wake": {
       "type": "string",
       "minLength": 1,
-      "description": "The wake, by what arrived and owed it, the task a send opened or the message that joined one, which a call made again names again."
+      "description": "The last arrival the call is for, of those that owed a wake there: the task a send opened, or the message that joined one. A repeated call may name another, which arrived since."
     },
     "address": {
       "type": "string",
@@ -15,7 +15,7 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]*)$",
       "maxLength": 20,
-      "description": "The count of the wake's calls, from 1."
+      "description": "The count of the calls at the address since its schedule of retries last started, from 1."
     },
     "counts_until": {
       "type": "string",

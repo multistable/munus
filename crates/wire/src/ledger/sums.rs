@@ -280,7 +280,8 @@ impl FactKind {
 pub enum WakeDecision {
     /// The wake is granted.
     Granted,
-    /// The wake is folded into one granted at that address less than the fold before (§6.7).
+    /// A fold runs at the address, or a call there is outstanding or already due: the wake is owed,
+    /// and its call is made later (§6.7).
     Folded,
     /// The wake is deferred.
     Deferred,

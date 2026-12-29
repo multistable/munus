@@ -30,7 +30,7 @@ door that serves both catches `errors.DoorRefused`, the base of either. One that
 with status 200 and `called()`, `ok`: a turn will run at the address. A wake is owed only where the
 runtime's own card says it may be woken (`Client.card(wakeable=True)`), so a door that answers bells
 alone must not declare it: a call it reads as a bell fails the bell's shape, and munus reads its
-refusal as no answer and calls again until the wake's fold ends.
+refusal as no answer and calls again on its schedule, for 24 hours at most after a wake was asked.
 
 **Which to use.** A door that serves one kind reads it with `Door.bell` or `Door.call`. A door that
 serves both, at one URL, reads what came with `Door.came` and matches the case it returns, `BellCame`
