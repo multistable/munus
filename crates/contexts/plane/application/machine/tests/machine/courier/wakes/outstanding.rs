@@ -14,8 +14,10 @@ use kernel::seats::door::{Opening, Woke};
 use kernel::seats::end::Release;
 use kernel::shape::hand::{Call, Carries};
 use kernel::shape::ledger::{Id, Time};
+use kernel::shape::machine::Decision;
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::Waking;
+use munus_machine::Admission;
 
 use super::super::doors::registered;
 use super::{bo_world, carded, carded_as, opened, read};
@@ -24,8 +26,8 @@ use crate::space::{World, agent, answered, name, principal, register, send};
 /// Who asks for wakes in a walk.
 const WHO: [&str; 2] = ["ana", "cy"];
 
-/// The seeds of the walks, each of which comes to where a call has to wait for the one before it, or to
-/// where an `ok` counts for nothing: it comes late, or to a call that is not the last.
+/// The seeds of the walks, in each of which a wake is asked while a call is outstanding, and has to wait
+/// for it, and an `ok` comes too late to count.
 const SEEDS: [u64; 6] = [1, 3, 5, 6, 7, 8];
 
 /// The steps of a walk.
@@ -43,6 +45,10 @@ struct Walk {
     /// Each call made, with when.
     calls: Vec<(u64, Call)>,
     oks: Vec<Ok>,
+    /// How many wakes were asked while a call was outstanding, and folded into it.
+    waited: usize,
+    /// How many `ok`s came after the time by which a reply to their call counts.
+    late: usize,
 }
 
 impl Walk {
@@ -114,7 +120,18 @@ impl Walk {
         };
         stated.wake = true;
         let sent = (self.world).act(who, Some(agent(who)), Stated::Send(stated));
-        assert!(sent.is_ok(), "{sent:?}");
+        let Ok(Admission::Landed { verdict, .. }) = sent else {
+            panic!("the send did not land: {sent:?}");
+        };
+        let wake = verdict.receipt.and_then(|receipt| receipt.wake);
+        self.waited += usize::from(self.outstanding() && wake == Some(Decision::Folded));
+    }
+
+    /// Whether the last call made is outstanding: a reply to it counts still, and no `ok` came since.
+    fn outstanding(&self) -> bool {
+        self.calls.last().is_some_and(|(then, call)| {
+            self.now <= call.counts_until.0 && self.oks.iter().all(|(at, _)| at < then)
+        })
     }
 
     /// Has the door of one of the last `among` calls made answer it `ok`.
@@ -138,6 +155,8 @@ impl Walk {
         if read(&self.world) != before || !replied.measures.is_empty() {
             assert!(self.now <= call.counts_until.0, "late: {woke:?}");
             self.oks.push((self.now, to));
+        } else if self.now > call.counts_until.0 {
+            self.late += 1;
         }
     }
 }
@@ -155,6 +174,8 @@ fn walked(seed: u64) -> Walk {
         now: 0,
         calls: Vec::new(),
         oks: Vec::new(),
+        waited: 0,
+        late: 0,
     };
     for n in 0..STEPS {
         walk.step(n);
@@ -176,6 +197,7 @@ fn walked(seed: u64) -> Walk {
 /// - each call begins after the last second at which a reply to the one before it counts, or an `ok`
 ///   came since;
 /// - each `ok` that ends a request is counted to exactly one of ana and cy;
+/// - in each walk a wake is asked while a call is outstanding, and an `ok` comes too late to count;
 /// - over the walks both an `ok` that counts, and two calls with none between, come often.
 #[test]
 fn no_two_calls_are_outstanding_at_one_address_and_each_ok_is_counted_once() {
@@ -196,6 +218,12 @@ fn no_two_calls_are_outstanding_at_one_address_and_each_ok_is_counted_once() {
             assert_eq!(to.len(), 1, "walk {seed}: the `ok` at {at}");
             charged.extend(to.iter().copied());
         }
+        assert!(
+            walk.waited > 0 && walk.late > 0,
+            "walk {seed}: {} asked while a call was outstanding, and {} late",
+            walk.waited,
+            walk.late
+        );
         counted += walk.oks.len();
     }
 
