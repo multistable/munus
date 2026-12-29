@@ -2,4 +2,4 @@
 kind = "added"
 breaks = false
 surfaces = ["specification", "munus describe"]
-text = "The specification's table of words defines `act`, and `munus describe act` answers with its meaning."
+text = "The specification's table of words defines `act`. `munus describe act` and `munus describe word act` answer with its meaning; the entry of the output named `act`, which `munus describe act` answered before, is under `munus describe output act`."
