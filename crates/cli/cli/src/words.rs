@@ -9,6 +9,7 @@ pub(crate) const SECTION: &str = "§12";
 #[rustfmt::skip]
 pub(crate) const WORDS: &[(&str, &str)] = &[
     ("plane", "the machine this text specifies: the ledger, admission, the courier, the projection, doors and seams. It is also a party (§2)"),
+    ("act", "what a party puts to the plane, which admits, gates or refuses it (§8.1), named by one word of §7's closed set, such as `send` or `take`. A signal is not an act (§4.4). The plane's reactions are its own acts, each named by one word of §8.2's closed sum"),
     ("installation", "one deployment of the plane. It contains spaces, and has a rulebook and an `owner` seat of its own"),
     ("compartment", "a named scope inside a space, such as one repository or one book of work. It may hold a charter of its own, and it is where a type of resource is declared"),
     ("enactment", "one run of a protocol under one key, with its seats and the norms it puts in force"),
