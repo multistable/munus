@@ -7,12 +7,13 @@
 mod alone;
 mod due;
 
+use kernel::react::apart::Part;
 use kernel::shape::ledger::Id;
 
 use crate::converse::ROUNDS;
 use crate::machine::Pass;
 use crate::tests::ready;
-use due::{DAY_ON, Due, RAN_OUT};
+use due::{DAY_ON, Due, RAN_OUT, at};
 
 /// `count` registrations with a door each, `each` tasks waiting at the key of each.
 fn doors(count: usize, each: usize) -> Due {
@@ -439,4 +440,23 @@ fn a_pass_that_met_the_cap_is_not_made_again_while_the_head_stands() {
     assert_eq!(at_last, words(&format!("the task `{}`", third.0)));
     assert_eq!(asked, Some(3));
     assert_eq!((stands, moved), (0, 1));
+}
+
+/// A fault that says an address was passed over names it by its role alone, since its key may say whose
+/// it is, as the log's other lines do.
+///
+/// Scenario: a pass over what is owed of wakes at `agent/r0/k` alone could not be decided (§8.4, rule 7).
+///
+/// Expected behavior:
+/// - what the log says of it names `agent`, and nothing of the key.
+#[test]
+fn a_fault_names_an_address_passed_over_by_its_role_alone() {
+    let due = Due::new(None, None);
+    let over = (Part::Wakes(at("r0/k")), "it gave no output".to_owned());
+
+    let words = due.machine.passed_over(&[&over]);
+
+    let words = words.expect("what was passed over");
+    assert!(words.contains("a seat of `agent`"), "{words}");
+    assert!(!words.contains("r0"), "{words}");
 }

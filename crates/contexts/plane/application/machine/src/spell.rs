@@ -179,6 +179,7 @@ pub fn fact(fact: &Fact, keys: Keys) -> Result<store::Fact, NotSpelled> {
         ),
         Fact::Gated(gated) => (gated::id(gated).clone(), "gated", gated.put()),
         Fact::PlanIndex(index) => (plan(&index.seat, &index.digest), "plan", index.put()),
+        Fact::Wakes(wakes) => (wakes.id.clone(), "wakes", wakes.put()),
         Fact::Offer(_) => return Err(NotSpelled("an offer")),
         Fact::Set(_) => return Err(NotSpelled("a set")),
     };
@@ -251,6 +252,9 @@ pub(crate) fn fact_in(object: &Map<String, Value>) -> Result<Fact, Unread> {
     }
     if let Some(index) = object.get("plan") {
         return Spelling::get(index).map(Fact::PlanIndex);
+    }
+    if let Some(wakes) = object.get("wakes") {
+        return Spelling::get(wakes).map(Fact::Wakes);
     }
     Err(Unread("a fact of no kind the machine spells".to_owned()))
 }

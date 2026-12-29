@@ -17,7 +17,9 @@
 //! too for each fact whose signal's value it rests on, and holds until it commits: a value read as
 //! none is held by no row, and a statement that waited on a row does not read the fact again, so
 //! that without the lock a keep could find the fact unmoved after a step that rested on the value
-//! ended it. With it, the second of the two reads what the first wrote. A count inserts its first
+//! ended it. With it, the second of the two reads what the first wrote. Many kept together are one such
+//! transaction, the locks taken at once and in order, and a statement for each, in the order a step
+//! writes facts ([`ordered`]). A count inserts its first
 //! refusal or adds one to it in the statement that returns the count, so that writers at once lose
 //! none and count none twice; the counts are read back summed by code in the one statement, where
 //! the sum of `bigint`s is an exact `numeric`, so that one row a code is sent and not every row of
@@ -27,7 +29,7 @@ use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 use store::kept::keys::{self, natural, number};
-use store::{Beside, Error, Keep, Kept, Turn};
+use store::{Beside, Error, Keep, Kept, Turn, ValueOver};
 use tokio_postgres::Row;
 use tokio_postgres::types::{ToSql, Type};
 
@@ -132,35 +134,22 @@ impl Beside for Postgres {
     ) -> Result<Keep, Error> {
         // jscpd:ignore-end
         let keeping = Keeping::of(named(space, signal, about), kept, decided)?;
-        let mut parameters = keeping.parameters();
-        let template = match &read {
-            Some(bytes) => {
-                parameters.push((bytes, Type::BYTEA));
-                KEEP_OVER
-            }
-            None => KEEP_FIRST,
-        };
-        let [space, _, about] = &keeping.named;
-        let abouts = vec![about.clone()];
-        let locking = self.locking(space, &abouts);
-        let text = self.sql(&spelled(template));
-        let client = self.client().await?;
-        let mut open = client.open();
-        let flight = vec![
-            client.fixed(BEGIN),
-            client.typed(LOCKED, &locking),
-            client.typed(&text, &parameters),
-            client.fixed("COMMIT"),
-        ];
-        let answers = all(flight).await;
-        open.ended();
-        let answers = answers
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(fault)?;
-        let answered = answers.get(2).and_then(|rows| rows.first());
-        let kept: bool = column(answered.ok_or(Error::Unreadable)?, 0)?;
-        Ok(if kept { Keep::Kept } else { Keep::Moved })
+        self.kept(space, &[(keeping, read)]).await
+    }
+
+    async fn keep_each(
+        &self,
+        space: &Space,
+        kept: Vec<(ValueOver, Kept)>,
+        decided: Bookmark,
+    ) -> Result<Keep, Error> {
+        let mut keeping = Vec::new();
+        for (over, kept) in &kept {
+            let named = named(space, over.signal, &over.about);
+            let kept = Keeping::of(named, kept.clone(), decided)?;
+            keeping.push((kept, over.read.as_deref()));
+        }
+        self.kept(space, &ordered(keeping)).await
     }
 
     async fn signal(
@@ -290,6 +279,17 @@ pub(crate) fn spelled(template: &str) -> String {
         .replace("{SINCE}", SINCE)
 }
 
+/// Returns `keeping` in the order of the ids of the facts they name, by their bytes, as a step writes the
+/// facts it moves (`commit::written`). A step that rests on none of the values takes no lock they take, and
+/// may write several of the same rows: in one order, neither waits on the other in turn.
+fn ordered(mut keeping: Vec<(Keeping, Option<&[u8]>)>) -> Vec<(Keeping, Option<&[u8]>)> {
+    keeping.sort_by(|(one, _), (other, _)| {
+        let ([_, _, one], [_, _, other]) = (&one.named, &other.named);
+        one.cmp(other)
+    });
+    keeping
+}
+
 /// Returns a signal's keys as the statements take them: its space, its word and what it names.
 fn named(space: &Space, signal: Signal, about: &Id) -> [Vec<u8>; 3] {
     [
@@ -300,6 +300,55 @@ fn named(space: &Space, signal: Signal, about: &Id) -> [Vec<u8>; 3] {
 }
 
 impl Postgres {
+    /// Keeps each of `keeping` over the bytes beside it, or where none stands, in one transaction of a
+    /// single flight, after the lock keyed by each fact they name, and says whether every one was kept.
+    async fn kept(
+        &self,
+        space: &Space,
+        keeping: &[(Keeping, Option<&[u8]>)],
+    ) -> Result<Keep, Error> {
+        let space = keys::space(space).as_bytes();
+        let abouts = (keeping.iter())
+            .map(|(keeping, _)| {
+                let [_, _, about] = &keeping.named;
+                about.clone()
+            })
+            .collect();
+        let locking = self.locking(&space, &abouts);
+        let (over, first) = (
+            self.sql(&spelled(KEEP_OVER)),
+            self.sql(&spelled(KEEP_FIRST)),
+        );
+        let puts: Vec<_> = (keeping.iter())
+            .map(|(keeping, read)| {
+                let mut parameters = keeping.parameters();
+                let Some(bytes) = read else {
+                    return (&first, parameters);
+                };
+                parameters.push((bytes, Type::BYTEA));
+                (&over, parameters)
+            })
+            .collect();
+        let client = self.client().await?;
+        let mut open = client.open();
+        let mut flight = vec![client.fixed(BEGIN), client.typed(LOCKED, &locking)];
+        flight.extend((puts.iter()).map(|(text, parameters)| client.typed(text, parameters)));
+        flight.push(client.fixed("COMMIT"));
+        let answers = all(flight).await;
+        open.ended();
+        let answers = answers
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(fault)?;
+        for rows in answers.iter().skip(2).take(puts.len()) {
+            let kept: bool = column(rows.first().ok_or(Error::Unreadable)?, 0)?;
+            if !kept {
+                return Ok(Keep::Moved);
+            }
+        }
+        Ok(Keep::Kept)
+    }
+
     /// Runs one statement of the template given, which commits alone.
     async fn statement(
         &self,
@@ -329,3 +378,6 @@ impl Postgres {
             .map_err(fault)
     }
 }
+
+#[cfg(test)]
+mod tests;

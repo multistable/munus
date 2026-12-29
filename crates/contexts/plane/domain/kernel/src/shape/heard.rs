@@ -6,8 +6,9 @@
 use alloc::vec::Vec;
 
 use crate::shape::hand::{Call, Ended, Hands};
-use crate::shape::ledger::{Carried, Entry, Fact, Id, Signalled};
+use crate::shape::ledger::{Appended, Carried, Entry, Fact, Id, Signalled};
 use crate::shape::machine::Refusal;
+use crate::shape::seats::wakes::Looked;
 use crate::shape::turn::Served;
 
 /// **heard**: what a decider of a signal decided: what the plane kept of the signal, or its
@@ -54,6 +55,9 @@ pub struct Reacted {
     /// Each wake's call they record, to be made at its door, in the order of their entries
     /// (§8.4, rule 7).
     pub calls: Vec<Call>,
+    /// What a pass that records nothing puts off, by its id, with when it falls due next: an address
+    /// whose wakes it looked at and called for none of (§8.4, rule 7).
+    pub later: Vec<(Id, Looked)>,
     /// Each fact the pass held, in the order it met them: nothing is recorded of it, and the rest
     /// of the pass was decided without it.
     pub held: Vec<Held>,
@@ -61,7 +65,8 @@ pub struct Reacted {
 
 /// A fact that fell due, held by the courier's pass at a reaction the kernel has not built: the
 /// pass records nothing of it and decides the rest without it, so that one fact never stops a
-/// whole space. It stays due as it stood, and the next pass meets it again (§8.2, §13).
+/// whole space. It stays due as it stood, and the next pass meets it again (§8.2, §13); but an address
+/// whose wake is held is looked at next when its door, its card or what serves it changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Held {
     /// The fact held: a hold, a task, a gated act or a set; for a hand whose wait ran out, its
@@ -95,4 +100,6 @@ pub struct Replied {
     pub doors: Vec<(Id, Hands)>,
     /// The hand it ends, the last at its key, where it ends one.
     pub ended: Option<Ended>,
+    /// What it appends to the measures: a wake it answers, counted (§6.7).
+    pub measures: Vec<Appended>,
 }

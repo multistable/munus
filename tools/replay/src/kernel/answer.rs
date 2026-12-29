@@ -129,6 +129,9 @@ fn answered(
         | Question::Under(_)
         | Question::Capped(_)
         | Question::Owed(_)
+        | Question::Wakes(_)
+        | Question::Waking(_)
+        | Question::Looked(_)
         | Question::RunOut(_)
         | Question::Doors(()) => doors::answer(space, question, into),
         Question::Revision(()) => into.put::<kind::Revision>((), head(space)),

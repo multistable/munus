@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of what rests on what was read beside the ledger: a step's turn, written only over
 //! the turn it read; a signal's last value, kept over the value read and rested on by its bytes;
-//! and one that states a due time, kept only where the fact it names has not moved since.
+//! one that states a due time, kept only where the fact it names has not moved since; and several kept
+//! at once, each apart.
 
 use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Signal, Space, Time};
 use store::{Beside, Era, Keep, Kept, Keys, Ledger, Step, Turns, ValueOver};
@@ -294,6 +295,77 @@ where
             )
             .await?;
             due_by(&store, &a, 250).await?;
+            Ok(Ran::Held)
+        }
+        .await,
+    )
+}
+
+/// Holds that several values kept at once, each over the value read, are each kept as one kept alone is
+/// ([`Beside::keep_each`]): one that was not read as it stands, and one whose fact moved since, are not
+/// kept, and keep none of the rest out; the answer says whether every one was (§1.3).
+///
+/// In the space `a`, a step writes the fact `h`, due at 100, at (1, 1). Two heartbeats kept at once and
+/// decided there, about `h` over none, due at 150, and about `ghost`, which no fact is, over none, are
+/// both kept, and `h` falls due by 150. A second step moves `h` to 200 at (1, 2). Three kept at once and
+/// decided at (1, 1), about `h` over the first, about `ghost` over the first and about `other` over
+/// bytes it never held, find that some moved: the one about `ghost` is kept, those about `h` and `other`
+/// are not, and `h` falls due by 200. None kept at once answers that every one was kept.
+///
+/// # Errors
+///
+/// [`Broken`] when the store does not hold it.
+pub async fn several_values_kept_at_once_each_stand_apart<F: Factory>(
+    factory: &F,
+) -> Result<Ran, Broken>
+where
+    F::Opened: Ledger + Beside,
+{
+    let clause = Clause::SeveralValuesKeptAtOnceEachStandApart;
+    clause.judged(
+        async {
+            let (_place, store, a, era) = opened(factory).await?;
+            let over = |about: &str, read: Option<&[u8]>| ValueOver {
+                signal: Signal::Heartbeat,
+                about: Id(about.to_owned()),
+                read: read.map(<[u8]>::to_vec),
+            };
+            let one = holding(&a, era, EMPTY, "one", 100);
+            judge::landed(&commit(&store, one).await, at(1, 1))?;
+            let first = vec![
+                (over("h", None), came(10, Some(150))),
+                (over("ghost", None), came(10, None)),
+            ];
+            let answer = store.keep_each(&a, first, at(1, 1)).await;
+            let answer = answered("keep_each", answer)?;
+            judge::equal("the first two", &answer, &Keep::Kept)?;
+            due_by(&store, &a, 150).await?;
+            let two = holding(&a, era, at(1, 1), "two", 200);
+            judge::landed(&commit(&store, two).await, at(1, 2))?;
+            let next = vec![
+                (over("h", Some(b"10")), came(20, Some(300))),
+                (over("ghost", Some(b"10")), came(20, None)),
+                (over("other", Some(b"10")), came(20, None)),
+            ];
+            let answer = store.keep_each(&a, next, at(1, 1)).await;
+            let answer = answered("keep_each", answer)?;
+            judge::equal("the next three", &answer, &Keep::Moved)?;
+            let stand = [
+                ("h", Some(came(10, Some(150)))),
+                ("ghost", Some(came(20, None))),
+                ("other", None),
+            ];
+            for (about, kept) in stand {
+                let last = store
+                    .signal(&a, Signal::Heartbeat, &Id(about.to_owned()))
+                    .await;
+                let what = format!("the value kept about `{about}`");
+                judge::equal(&what, &answered("signal", last)?, &kept)?;
+            }
+            due_by(&store, &a, 200).await?;
+            let answer = store.keep_each(&a, Vec::new(), at(1, 1)).await;
+            let answer = answered("keep_each", answer)?;
+            judge::equal("none at once", &answer, &Keep::Kept)?;
             Ok(Ran::Held)
         }
         .await,

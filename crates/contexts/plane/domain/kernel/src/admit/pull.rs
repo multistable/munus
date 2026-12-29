@@ -20,7 +20,7 @@ use crate::saying::task as read;
 use crate::saying::turn::{self, Named, Pull, Pulling};
 use crate::seats::region;
 use crate::shape::ask::{Decider, Fault, Heard, Round, Stop, kind};
-use crate::shape::ledger::{Entry, Fact, Generation, Id, Kept, Name, Signalled, Time};
+use crate::shape::ledger::{Entry, Fact, Generation, Id, Kept, Name, Revision, Signalled, Time};
 use crate::shape::machine::{Reaction, Refusal, Values};
 use crate::shape::parties::Principal;
 use crate::shape::seats::{Live, Seat};
@@ -109,6 +109,7 @@ impl Decider for Fetch {
                     counted: (round.need::<kind::Shown>(id.clone())?.iter())
                         .any(|shown| turn::key(shown) == key),
                     showings: turn::read_showings(task, now, round)?,
+                    asked: asked(task, round)?,
                 },
                 Some(_) | None => Named {
                     task: id.clone(),
@@ -116,6 +117,7 @@ impl Decider for Fetch {
                     taken: None,
                     counted: false,
                     showings: 0,
+                    asked: None,
                 },
             };
             fetch.push(named);
@@ -156,6 +158,19 @@ impl Decider for Fetch {
         }
         Ok(outcome)
     }
+}
+
+/// Returns when the newest request for a wake that names `task` came at its seat, where one is owed.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where what is owed there is not known.
+fn asked(task: &Task, round: &mut Round<'_>) -> Result<Option<Revision>, Stop> {
+    let owed = round.need::<kind::Wakes>(read::to(task).clone())?;
+    Ok((owed.iter().flat_map(|wakes| &wakes.requests))
+        .filter(|request| request.task == *read::id(task))
+        .filter_map(|request| request.came)
+        .max())
 }
 
 /// Returns what setting `found` aside at `now` records in the step of the pull that met its line

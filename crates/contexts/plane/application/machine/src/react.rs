@@ -11,9 +11,11 @@
 //! question of `React` asks after.
 
 mod restored;
+mod started;
 
 use kernel::react::apart::{Apart, Part, Parts};
 use kernel::react::{Alone, React};
+use kernel::rules::wakes;
 use kernel::shape::ask::{Answers, Reacted};
 use kernel::shape::ledger::{Bookmark, Id};
 use store::{Anchor, Beside, Ledger, Step};
@@ -29,6 +31,7 @@ pub use restored::Found;
 fn row(part: &Part) -> Id {
     match part {
         Part::Hold(id) | Part::Gated(id) | Part::Task(id) | Part::Set(id) => id.clone(),
+        Part::Wakes(to) => wakes::key(to),
         Part::Door(registration) => spell::door::hands_key(registration),
     }
 }
@@ -164,7 +167,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Returns what the log says of `over`, each due thing passed over beside why its pass alone
-    /// could not be decided: the first, by its kind and its id, and how many more; none where
+    /// could not be decided: the first, by its kind and its id, an address by its role alone, and how many more; none where
     /// nothing was. It names no revision, so that the same words come again at each head and are
     /// counted, never a line for each.
     fn passed_over(&self, over: &[&(Part, String)]) -> Option<String> {
@@ -175,6 +178,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Part::Task(id) => format!("the task `{}`", id.0),
             Part::Set(id) => format!("the set `{}`", id.0),
             Part::Door(id) => format!("the door of `{}`", id.0),
+            Part::Wakes(to) => format!("what is owed of wakes at a seat of `{}`", to.role.0),
         };
         let more = match over.len().saturating_sub(1) {
             0 => String::new(),
@@ -224,6 +228,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         known: &Answers,
     ) -> Result<Pass, Halt> {
         if reacted.due.is_empty() {
+            self.keep_looked(asking, &reacted.later).await?;
             return Ok(if reacted.held.is_empty() {
                 Pass::Quiet
             } else {

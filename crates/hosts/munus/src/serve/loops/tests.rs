@@ -428,10 +428,10 @@ fn what_a_pass_held_is_said_a_line_for_each_reaction_not_built() {
         said,
         [
             line(format!(
-                "the pass held `t1` and 2 more at what is not built, left due, and went on: {pool}"
+                "the pass held `t1` and 2 more at what is not built, left undone, and went on: {pool}"
             )),
             line(format!(
-                "the pass held `h1` at what is not built, left due, and went on: {source}"
+                "the pass held `h1` at what is not built, left undone, and went on: {source}"
             )),
         ]
     );

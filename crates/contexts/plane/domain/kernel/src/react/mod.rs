@@ -31,7 +31,8 @@
 //! A fact whose reaction is not built is held ([`Held`]): the pass records nothing of it, decides
 //! the rest without it, and names it in its output, so that one fact never stops a whole space and
 //! a pass never records a reaction in part. It stays due as it stood, and every later pass meets it
-//! again. So are held the end of a hold's source, which the model does not record; a set's deadline
+//! again; but an address whose wake is held is looked at next when its door, its card or what serves it
+//! changes. So are held the end of a hold's source, which the model does not record; a set's deadline
 //! and a copy under it (steps 5 and 6); a gated task, where the clauses that bound its start hold a
 //! line not built; a task several doors serve, and one at a door that pushes; and a hand whose wait
 //! ran out at a door whose registration covers no seat with a head.
@@ -43,10 +44,11 @@ mod expired;
 mod gated;
 mod holds;
 pub mod restore;
+pub mod start;
 mod tasks;
 mod unfetched;
 mod waiting;
-mod wakes;
+pub(crate) mod wakes;
 
 pub use doors::HANDS;
 
@@ -59,9 +61,10 @@ use crate::saying::task;
 use crate::seats::door;
 use crate::shape::act::Gated;
 use crate::shape::ask::{Decider, Fault, Held, Reacted, Round, Stop, kind};
-use crate::shape::ledger::{Fact, Space, Time};
+use crate::shape::ledger::{Bookmark, Fact, Space, Time};
 use crate::shape::saying::Set;
-use crate::shape::seats::Hold;
+use crate::shape::seats::wakes::Wakes;
+use crate::shape::seats::{Hold, Region};
 use crate::shape::task::Task;
 
 /// The decider of one pass of the courier over a space (§8.2).
@@ -110,7 +113,7 @@ impl Decider for React {
             return;
         };
         doors::reads(due, now, round);
-        wakes::reads(due, now, round);
+        wakes::reads(due, space, now, round);
         unfetched::reads(due, round);
         gated::reads(due, space, now, round);
         for fact in due {
@@ -126,7 +129,8 @@ impl Decider for React {
                 | Fact::Offer(_)
                 | Fact::Set(_)
                 | Fact::Clause(_)
-                | Fact::PlanIndex(_) => {}
+                | Fact::PlanIndex(_)
+                | Fact::Wakes(_) => {}
                 Fact::Task(found) => {
                     tasks::reads(found, round);
                     if task::unattended(found) && crate::time::deadline::come(found, now).is_some()
@@ -169,6 +173,7 @@ fn passed(space: &Space, now: Time, reach: Reach, round: &mut Round<'_>) -> Resu
             | Fact::Offer(_)
             | Fact::Clause(_)
             | Fact::PlanIndex(_) => return Err(no_time()),
+            Fact::Wakes(_) => {}
             Fact::Task(found) => owed.push(found),
             Fact::Gated(Gated::Waiting(found)) => waiting.push(found),
             Fact::Set(Set::Open(open)) => held.push(Held {
@@ -206,14 +211,47 @@ fn passed(space: &Space, now: Time, reach: Reach, round: &mut Round<'_>) -> Resu
         Reach::Alone if rung.recorded(at) => Calls::Awaited,
         Reach::Alone | Reach::Whole => Calls::Every,
     };
-    let rung = wakes::called(rung, (&placed, &started.slept, &closed), calls, round)?;
-    let mut reacted = fallen.reacted();
+    let mut rung = rung;
+    for wakes in &started.wakes {
+        rung.put_wakes(wakes.clone());
+    }
+    let met = (
+        placed.as_slice(),
+        started.slept.as_slice(),
+        closed.as_slice(),
+    );
+    let reacted = fallen.reacted();
+    let regions = wakes::changed(&reacted.facts, round)?;
+    let rung = wakes::called(rung, met, (calls, space, &regions), round)?;
+    held.extend(rung.held());
+    let mut reacted = settled(reacted, started, rung, (at, now, &regions), round)?;
+    reacted.held = held;
+    Ok(reacted)
+}
+
+/// Returns `reacted`, what the steps of a pass over `at` at `now` that end things came to, with what
+/// step 7 `started` and what the `rung` holds; and, where it records anything, with each address under
+/// `regions` at which a wake is owed due.
+///
+/// # Errors
+///
+/// As `rules::wakes::due`.
+fn settled(
+    mut reacted: Reacted,
+    started: gated::Started,
+    mut rung: doors::Rung,
+    (at, now, regions): (Bookmark, Time, &[Region]),
+    round: &mut Round<'_>,
+) -> Result<Reacted, Stop> {
     reacted.due.extend(started.entries);
     (reacted.facts).extend(started.tasks.into_iter().map(Fact::Task));
     (reacted.facts).extend(started.slept.into_iter().map(Fact::Task));
     reacted.heads.extend(started.served);
     reacted.due.extend(rung.entries());
     reacted.heads.extend(rung.heads());
+    if !reacted.due.is_empty() {
+        rung = rung.kept();
+    }
     let moved = rung.facts();
     reacted
         .facts
@@ -222,8 +260,14 @@ fn passed(space: &Space, now: Time, reach: Reach, round: &mut Round<'_>) -> Resu
     reacted.doors = rung.doors();
     reacted.ended = rung.ended();
     reacted.calls = rung.calls();
-    held.extend(rung.held());
-    reacted.held = held;
+    if reacted.due.is_empty() {
+        reacted.later = rung.later();
+    } else {
+        let at = (reacted.due.last()).map_or(at.revision, |fell| fell.revision);
+        let wakes = rung.wakes().into_iter();
+        (reacted.facts).extend(wakes.map(|wakes| Fact::Wakes(Wakes { moved: at, ..wakes })));
+        reacted.facts = crate::rules::wakes::due(reacted.facts, regions, (at, now), round)?;
+    }
     Ok(reacted)
 }
 

@@ -22,15 +22,17 @@
 //! test sets it is `twist`'s; the anchor two machines share is `shared`'s.
 
 mod again;
+mod feeding;
 mod followers;
 mod shared;
 mod twist;
 
+use feeding::Feeding;
 pub use shared::Shared;
 pub use twist::{Fed, Twist};
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
 use kernel::shape::ledger::{Bookmark, Grouped, Id, Measure, Name, Signal, Space, Time, Window};
 use kernel::shape::machine::Refusal;
@@ -38,7 +40,7 @@ use kernel::shape::parties::Author;
 use kernel::shape::seats::{Region, Seat};
 use store::{
     Begun, Beside, By, Commit, Contents, Counted, Courier, Due, Error, Keep, Kept, Ledger, Read,
-    SeatHead, Step, Summed, Turn, TurnBy, Turns, Work,
+    SeatHead, Step, Summed, Turn, TurnBy, Turns, ValueOver, Work,
 };
 
 /// Where the other writer comes in.
@@ -114,23 +116,6 @@ pub struct Moving<S> {
     twist: Twist,
 }
 
-/// What the feed and the time answer: the pages asked for, the most entries a page gives where
-/// not none, the next pages to answer too old, the page to fail, and the next calls of the time to
-/// fail.
-#[derive(Default)]
-struct Feeding {
-    /// The pages of the feed asked for.
-    pages: AtomicUsize,
-    /// The most entries a page gives, where not none.
-    short: AtomicUsize,
-    /// The next pages to answer that the place is too old.
-    too_old: AtomicUsize,
-    /// Which page from here on to fail, unavailable, where not none.
-    unfed: AtomicUsize,
-    /// The next calls of the time to fail, unavailable.
-    failing: Arc<AtomicUsize>,
-}
-
 impl<S> Moving<S> {
     /// Returns the store wrapped, with nothing armed.
     pub fn new(store: S) -> Self {
@@ -145,13 +130,7 @@ impl<S> Moving<S> {
             reads: AtomicUsize::new(0),
             rows: AtomicUsize::new(0),
             heads: AtomicUsize::new(0),
-            feeding: Feeding {
-                pages: AtomicUsize::new(0),
-                short: AtomicUsize::new(0),
-                too_old: AtomicUsize::new(0),
-                unfed: AtomicUsize::new(0),
-                failing: Arc::default(),
-            },
+            feeding: Feeding::default(),
             times: AtomicUsize::new(0),
             refusals: AtomicUsize::new(0),
             twist: Twist::new(),
@@ -443,6 +422,16 @@ impl<S: Beside> Beside for Moving<S> {
         self.reach(Call::Keep);
         self.store
             .keep_over(space, (signal, about), kept, decided, read)
+    }
+
+    fn keep_each(
+        &self,
+        space: &Space,
+        kept: Vec<(ValueOver, Kept)>,
+        decided: Bookmark,
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
+        self.reach(Call::Keep);
+        self.store.keep_each(space, kept, decided)
     }
 
     fn signal(

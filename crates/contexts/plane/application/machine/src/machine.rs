@@ -293,7 +293,8 @@ pub enum Pass {
     /// and what is due standing since: nothing was written.
     Quiet,
     /// What had fallen due was held, each fact at a reaction the kernel has not built: nothing was
-    /// written, and each stays due for the next pass.
+    /// written, and each stays due for the next pass, but an address whose wake is held, which is
+    /// looked at next when its door, its card or what serves it changes.
     Held(Vec<Held>),
     /// What had fallen due landed: its step is durable, and this is the space's head after it.
     /// What it held, where it held anything, is among what the kernel recorded.
@@ -307,7 +308,7 @@ pub enum Pass {
 
 impl Pass {
     /// Returns each fact the pass held at a reaction the kernel has not built, in the order it met
-    /// them: left out of what it wrote, each stays due as it stood.
+    /// them: left out of what it wrote, each stays due as it stood, but such an address.
     #[must_use]
     pub fn held(&self) -> &[Held] {
         match self {

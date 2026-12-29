@@ -13,7 +13,8 @@ use super::sixth::read_again;
 /// Scenario: every line of `spell/spelling-7.txt`, the round trip's values as the build that spelled
 /// them wrote them, read by the reader of its kind and written again; beside the same lines of
 /// `spell/spelling-8.txt`, where the first of each turn's two pulls was made at 4 and the second keeps
-/// no time.
+/// no time; the three lines after them hold what is owed of wakes at an address, which spelling 7 never
+/// kept there.
 ///
 /// Expected behavior:
 /// - each of the 48 lines reads, and written again is the line of spelling 8 in its place, but each of
@@ -22,7 +23,9 @@ use super::sixth::read_again;
 #[test]
 fn spelling_seven_s_pinned_bytes_read_as_what_they_were_written_from() {
     let seventh: Vec<&str> = include_str!("spelling-7.txt").lines().collect();
-    let eighth: Vec<&str> = include_str!("spelling-8.txt").lines().collect();
+    let eighth: Vec<&str> = (include_str!("spelling-8.txt").lines())
+        .take(seventh.len())
+        .collect();
 
     let again: Vec<Result<String, Unread>> = seventh.iter().map(|line| read_again(line)).collect();
     let untimed: Vec<Result<String, Unread>> = (eighth.iter())

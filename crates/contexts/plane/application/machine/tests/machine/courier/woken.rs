@@ -290,7 +290,7 @@ fn one_step_s_nudge_reaches_both_the_follower_and_the_loop() {
 /// Each time round, the loop passes each space once, its calls read on from where each stopped,
 /// though the items a space's pass holds stand both before and after where the first call stopped.
 ///
-/// Scenario: two wakes are owed in `play` from 3, at a pool, whose wake is not built, and its task is
+/// Scenario: two tasks wait in `play` from 3, at a pool, whose hand is not built, and its task is
 /// due at 8; `work`'s task is due at 7; and as many spaces as fill a call of the loop with
 /// `play` (`courier::SPACES` less one) each hold one registration, taken at 3, whose term ends it at
 /// 6; the loop runs over every space's machine, from 10, on the tests' seam (§8.2).
@@ -343,7 +343,7 @@ fn each_time_round_the_loop_passes_each_space_once() {
 /// for what falls due after the time it began, not for what the space's pass still holds: a held
 /// fact is never passed again in a loop of its own.
 ///
-/// Scenario: two wakes are owed in `play` from 3, at a pool, whose wake is not built, and its task is
+/// Scenario: two tasks wait in `play` from 3, at a pool, whose hand is not built, and its task is
 /// due at 8; `work`'s task is due at 5; the loop runs over the two spaces from 4
 /// on the tests' seam; then the clock moves to 5 (§8.2).
 ///
@@ -377,7 +377,7 @@ fn a_stuck_space_is_passed_once_each_time_round_and_the_loop_waits_for_what_come
 /// A space whose pass holds an item due exactly at the time a round began is passed once, and the
 /// loop waits for what falls due after that time rather than going round again at once.
 ///
-/// Scenario: two wakes are owed in `play` from 3, at a pool, whose wake is not built, and its task is
+/// Scenario: two tasks wait in `play` from 3, at a pool, whose hand is not built, and its task is
 /// due at 8; `work`'s task is due at 5; the loop runs over the two spaces from 3, on the tests' seam; then the clock moves to 4, and to 5
 /// (§8.2).
 ///

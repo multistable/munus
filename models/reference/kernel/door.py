@@ -308,33 +308,46 @@ def react(w):
                 continue                               # a push is repeated only where the card says that is safe
             if len(d["out"]) < d["at_once"] and t["to"] not in d["out"] and (due is None or w.now >= due):
                 _hand(w, bid, t)
-    from .wakes import _wk, FOLD
-    k = _wk(w)
-    inflight = k.setdefault("inflight", {})
-    for seat, ref in list(k["owed"]):
-        f = inflight.setdefault(ref, dict(seat=seat, granted=w.now, n=0, next=w.now))
-        if w.now >= f["granted"] + w.counts.get("fold", FOLD) and f["n"] > 0:   # called at least once, however late; then only in its fold
-            k["owed"].remove((seat, ref))
+    from . import wakes as W
+    k = W._wk(w)
+    for seat in dict.fromkeys(s for s, _ in k["owed"]):    # §8.4 rule 7: one call at an address for all that is owed there
+        for r in [r for s, r in k["owed"] if s == seat and W.over(w, r)]:
+            W.forget(w, r)
+        may = W.comes(w, seat)
+        if not any(at <= w.now for at, _, _ in may):
             continue
-        if w.now < f["next"]:
-            continue
-        for bid in doors_at(w, seat):
+        last = k["calls"].get(seat)
+        anew = last is None or any(m <= w.now and f["rev"] > last["rev"] for _, m, f in may)
+        newest, attempt = may[-1][2], 1 if anew else last["n"] + 1   # the schedule starts again only for a new request
+        named, ref, doors = newest["ref"], W.about(w, newest["ref"]), W.doors(w, seat)
+        for bid in doors:
             d = w.doors[bid]
-            f["n"] += 1
-            w.entry(PLANE, ("wake", seat, ref, f["n"]))   # recorded before the call, as a hand is
-            call(w, bid, "wake", dict(wake=ref, address=seat, attempt=f["n"], reply_by=w.now + d["wait"]))
-            first, cap = d["schedule"]
-            f["next"] = w.now + d["wait"] + min(first * 2 ** (f["n"] - 1), cap)
+            w.entry(PLANE, ("wake", seat, ref, attempt))   # recorded before the call, as a hand is
+            call(w, bid, "wake", dict(wake=named, address=seat, attempt=attempt, reply_by=w.now + d["wait"]))
+        first, cap = w.doors[doors[0]]["schedule"]
+        until = w.now + max(w.doors[b]["wait"] for b in doors)
+        k["calls"][seat] = dict(ref=named, rev=newest["rev"], n=attempt, until=until, at=doors,
+                                again=until + min(first * 2 ** (attempt - 1), cap),
+                                pays=next(f["units"] for _, m, f in may if m <= w.now),   # the first the guard allows
+                                cost=dict(w.bindings[doors[0]]["card"].get("wake_cost") or {}))
     return w
 
 
 def wake_reply(w, bid, ref, answer):
-    """`ok`: the runtime will take a turn. Anything else is no answer, and the wake is tried again within its fold."""
-    from .wakes import _wk
+    """`ok`: the runtime will take a turn, which answers what was asked at the address before the call, whatever became of the
+    registration it was made at. Anything else, or an `ok` after the time by which a reply counts, is no answer, and the wake
+    is called again on the door's schedule until it is a day old."""
+    from . import wakes as W
     w = w.clone()
-    k = _wk(w)
-    if answer == "ok":
-        k["owed"] = [(s, r) for s, r in k["owed"] if r != ref]
+    k = W._wk(w)
+    seat = next((s for s, c in k["calls"].items() if c["ref"] == ref and bid in c["at"]), None)
+    if answer == "ok" and seat is not None and W.outstanding(w, seat):   # after its time a reply counts for nothing
+        made = k["calls"].pop(seat)
+        k["granted"].append((seat, w.now, made["pays"]))
+        k["estimates"].append((made["cost"], w.now))   # its cost counts where the wake does (§6.7)
+        for r in [r for r, f in k["inflight"].items() if f["seat"] == seat and not W.unstarted(w, r) and f["rev"] <= made["rev"]]:
+            W.forget(w, r)
+        ref = W.about(w, ref)
         w.entry(PLANE, ("wake", ref, "ok"))
     return w
 
@@ -461,6 +474,7 @@ def pull(w, principal, seat, turn, fetch=None, as_seat=None):
     as_seat = seat if as_seat is None else as_seat
     if not fetch:
         w.refuse("fetch_unnamed")                      # a pull that names no task, an empty list included
+    from . import wakes as W
     from .tasks import _binding, custody_seat
     from .holds import _covers_seat
     reg = _binding(w, principal, as_seat)
@@ -493,8 +507,9 @@ def pull(w, principal, seat, turn, fetch=None, as_seat=None):
         records = t.setdefault("shown_turns", [])
         record = dict(turn=turn, rev=at, time=w.now, reg=(reg["id"], reg["gen"]))
         if any((r.get("reg"), r.get("turn")) == key for r in _since_offered(t)):
-            if c["shown_at"] is None:                  # the same turn fetched it again: counted once, and kept where
-                records.append(record)                 # another custody holds it by then
+            last = max(r["rev"] for r in records if (r.get("reg"), r.get("turn")) == key)
+            if c["shown_at"] is None or W.asked_since(w, tid, last):   # the same turn fetched it again: counted once, and
+                records.append(record)                 # kept where another custody holds it by then, or a wake was asked since
             C.fetched(w, c)
             shown.append(tid)
             continue

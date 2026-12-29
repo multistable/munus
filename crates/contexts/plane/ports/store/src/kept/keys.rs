@@ -194,6 +194,7 @@ pub const fn signal(signal: Signal) -> &'static str {
         Signal::Wait => "wait",
         Signal::Door => "door",
         Signal::Card => "card",
+        Signal::Looked => "looked",
     }
 }
 

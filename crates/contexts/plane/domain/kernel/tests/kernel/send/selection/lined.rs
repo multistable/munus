@@ -178,7 +178,8 @@ fn set(world: &World) -> Set {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_),
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_),
         )
         | None => panic!("no set"),
     }

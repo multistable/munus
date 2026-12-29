@@ -18,7 +18,7 @@ ID_KIND = [("tid", "task"), ('t["id"]', "task"), ("ref", "task or set"), ("about
 NAMES = {'v["to"]': "to", "to": "to", "deadline": "deadline", "kind": "kind", "turn": "turn", "principal": "principal",
          "taker": "taker", "name": "role", "region": "region", "ending": "ending", "how": "how", "why": "why",
          "r.code": "code", "meter": "meter", "gated": "line", "reader": "reader", "seat": "seat", 'd["principal"]': "principal",
-         'd["decision"]': "decision", 'f["n"]': "attempt", "since": "since", "grantee": "grantee", "digest": "digest",
+         'd["decision"]': "decision", "since": "since", "grantee": "grantee", "digest": "digest",
          "clause": "clause", "attr": "attribute", "w.G": "generation", 'n["epoch"]': "epoch"}
 
 

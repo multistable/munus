@@ -368,13 +368,10 @@ fn decided(
     let mut verdict = doors::handed(verdict, &served, now);
     verdict.measures = messages::counted(&counting);
     verdict.worked = lent::worked(&lent, now, round)?;
-    let first = (served.iter())
-        .any(|(at, _)| Some(at) == owing.to())
-        .then_some(now);
+    let served = (served.iter()).any(|(at, _)| Some(at) == owing.to());
     wake::decided(
         verdict,
-        owing,
-        first,
+        (owing, served),
         (rules, counting.principal),
         now,
         round,

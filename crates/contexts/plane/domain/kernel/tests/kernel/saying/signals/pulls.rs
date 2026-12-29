@@ -70,7 +70,8 @@ fn registration(world: &World, who: &str, at: &Seat) -> Id {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => None,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
         })
         .expect("a registration")
 }

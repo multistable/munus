@@ -28,6 +28,18 @@ pub fn answer(space: &Kernel, question: &Question, into: &mut Answers) {
     } else if let Question::Owed(region) = question {
         let owed = kernel::seats::door::owed(state.facts.values(), region);
         into.put::<kind::Owed>(region.clone(), owed);
+    } else if let Question::Wakes(seat) = question {
+        let kept = state.facts.get(&kernel::rules::wakes::key(seat));
+        into.put::<kind::Wakes>(
+            seat.clone(),
+            kept.and_then(kernel::rules::wakes::of).cloned(),
+        );
+    } else if let Question::Waking(region) = question {
+        let waking = (state.facts.values().filter_map(kernel::rules::wakes::of))
+            .filter(|wakes| kernel::seats::region::covers(region, &wakes.to));
+        into.put::<kind::Waking>(region.clone(), waking.cloned().collect());
+    } else if let Question::Looked(address) = question {
+        into.put::<kind::Looked>(address.clone(), state.looked.get(address).copied());
     } else if let Question::Capped(region) = question {
         let capped = kernel::rules::room::capped(state.facts.values(), region);
         into.put::<kind::Capped>(region.clone(), capped);

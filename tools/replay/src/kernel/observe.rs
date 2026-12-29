@@ -258,7 +258,8 @@ fn kind_of(fact: &Fact, id: &kernel::shape::ledger::Id) -> Option<&'static str> 
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     }
 }
 

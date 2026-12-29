@@ -102,6 +102,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Under(region) => self.within(asking, Within::Under, region, known).await?,
             Question::Capped(region) => self.within(asking, Within::Capped, region, known).await?,
             Question::Owed(region) => self.within(asking, Within::Owed, region, known).await?,
+            Question::Wakes(seat) => {
+                let id = kernel::rules::wakes::key(seat);
+                let kept = self.fact(asking, &id).await?.and_then(as_wakes);
+                known.put::<kind::Wakes>(seat.clone(), kept);
+            }
+            Question::Waking(region) => self.waking(asking, region, known).await?,
+            Question::Looked(address) => self.looked_at(asking, address, known).await?,
             Question::Signal(key) => self.last_value(asking, key, known).await?,
             Question::Worked(id) => self.worked(asking, id, known).await?,
             Question::Revision(()) => self.revision(asking, known).await?,
@@ -362,7 +369,8 @@ pub(crate) fn as_hold(fact: Fact) -> Option<Hold> {
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     }
 }
 
@@ -377,7 +385,8 @@ pub(crate) fn as_role(fact: Fact) -> Option<Role> {
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     }
 }
 
@@ -392,7 +401,8 @@ pub(crate) fn as_message(fact: Fact) -> Option<Message> {
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     }
 }
 
@@ -404,6 +414,23 @@ fn as_gated(fact: Fact) -> Option<Gated> {
         | Fact::Hold(_)
         | Fact::Message(_)
         | Fact::Task(_)
+        | Fact::Offer(_)
+        | Fact::Set(_)
+        | Fact::Clause(_)
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
+    }
+}
+
+/// What is owed of wakes at an address, where a fact is that.
+pub(crate) fn as_wakes(fact: Fact) -> Option<kernel::shape::seats::wakes::Wakes> {
+    match fact {
+        Fact::Wakes(wakes) => Some(wakes),
+        Fact::Role(_)
+        | Fact::Hold(_)
+        | Fact::Message(_)
+        | Fact::Task(_)
+        | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
@@ -422,7 +449,8 @@ pub(crate) fn as_clause(fact: Fact) -> Option<Clause> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Set(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     }
 }
 // jscpd:ignore-end

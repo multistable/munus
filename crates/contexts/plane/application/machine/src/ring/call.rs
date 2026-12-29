@@ -6,8 +6,8 @@
 //!
 //! The port carries a call's bytes as it carries a bell's, by the bell's stopgap transport: a
 //! POST of JSON, answered `200` with a body. A call is recorded, then made, so a call that fails,
-//! or a door that gives no answer, leaves the wake owed, to be called again at its next attempt
-//! within its fold, which the courier records. A call whose time has passed by the store's clock
+//! or a door that gives no answer, leaves what it was made for owed, to be called for again at the
+//! next attempt, which the courier records. A call whose time has passed by the store's clock
 //! is not made. The call decides nothing: whether an `ok` counts, and what it makes, are the
 //! kernel's.
 //!
@@ -59,7 +59,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         };
         let woke = Woke {
             door: call.door.registration.clone(),
-            of: call.of.clone(),
+            to: call.key.clone(),
+            call: call.id.clone(),
         };
         Ok(Called::Woke(Box::new(self.woke(&woke).await?)))
     }

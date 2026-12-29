@@ -24,7 +24,8 @@ use munus_kernel::shape::task::Stamp;
 const ROUNDS: usize = 16;
 
 /// Calls `D` until it returns its output or stops as not built, answering each round's
-/// questions from `world`; returns what it gave and the questions of each round.
+/// questions from `world`, in which no wake is owed where it does not say what is; returns what it
+/// gave and the questions of each round.
 pub fn converse<D: Decider>(
     happened: &D::Happened,
     world: &Answers,
@@ -38,10 +39,13 @@ pub fn converse<D: Decider>(
             Asked::Missed(missed) => return (Err(missed.stop), rounds),
             Asked::Questions(questions) => {
                 for question in &questions {
-                    assert!(
-                        known.fill(question, world),
-                        "the world holds no answer to {question:?}"
-                    );
+                    if known.fill(question, world) {
+                        continue;
+                    }
+                    let Question::Waking(region) = question else {
+                        panic!("the world holds no answer to {question:?}");
+                    };
+                    known.put::<kind::Waking>(region.clone(), Vec::new());
                 }
                 rounds.push(questions);
             }
@@ -323,7 +327,8 @@ pub fn live_hold(fact: &Fact) -> Option<Id> {
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     }
 }
 

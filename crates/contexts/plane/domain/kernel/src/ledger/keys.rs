@@ -57,13 +57,23 @@ pub struct With<'a> {
 ///   alone, since only its author sees a plan until it passes (§5); while it waits, due at its
 ///   expiry, and what it counts in, by [`guards::counts_waiting`];
 /// - an offer, the seat it offers;
-/// - a set, its sender; due at its deadline while it is open.
+/// - a set, its sender; due at its deadline while it is open;
+/// - what is owed of wakes at an address, found within it while anything is; due when the plane looks
+///   at it next.
 ///
 /// An ended fact counts in nothing and falls due at no time.
 #[must_use]
 pub fn of(fact: &Fact, with: &With<'_>) -> Keys {
     match fact {
         Fact::Role(_) | Fact::Clause(_) | Fact::PlanIndex(_) => Keys::default(),
+        Fact::Wakes(wakes) => Keys {
+            within: (wakes.requests.first())
+                .map(|_| Region::Seat(wakes.to.clone()))
+                .into_iter()
+                .collect(),
+            due: Some(wakes.next),
+            ..Keys::default()
+        },
         Fact::Hold(hold) => held(hold, with.role),
         Fact::Message(message) => Keys {
             parties: parties(&message.envelope),
@@ -216,8 +226,8 @@ fn owed(task: &Task, message: Option<&Message>) -> Keys {
         Task::Gated(gated) => vec![Region::Seat(gated.to.clone())],
         Task::Waiting(_) | Task::Taken(_) | Task::Working(_) | Task::Closed(_) => Vec::new(),
     };
-    for (_, _, owed) in door::owes(task) {
-        let region = Region::Seat(owed.to.clone());
+    for (_, granted) in door::owes(task) {
+        let region = Region::Seat(granted.owed.to.clone());
         if !within.contains(&region) {
             within.push(region);
         }

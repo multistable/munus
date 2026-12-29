@@ -21,8 +21,10 @@ use kernel::shape::seats::{
 use store::Keys;
 
 mod tasks;
+mod wakes;
 
 pub use tasks::tasks;
+pub use wakes::{looked, wakes};
 
 /// Keys a fact is found by, which the machine passes as it is given them.
 pub fn keys() -> Keys {

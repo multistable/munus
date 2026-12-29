@@ -3,7 +3,7 @@
 that the charter names; a task counts as the act that opened it, and a wake as the send that asked for it."""
 import pytest
 
-from kernel import holds as H, rules as R, surface as S, tasks as T, wakes as W
+from kernel import door as D, holds as H, rules as R, surface as S, tasks as T, wakes as W
 from kernel.props import check
 from kernel.world import Refused, World
 
@@ -154,10 +154,11 @@ def test_the_tasks_of_a_selection_count_as_their_author_was_counted():
 def test_a_wake_counts_as_the_send_that_asked_for_it_was_counted():
     w = two_services(cap=None, share=None)
     bo = next(i for i, b in w.bindings.items() if b["principal"] == "bo")
-    w = W.card(w, "bo", bo, wakeable=True)
+    w = D.open_door(W.card(w, "bo", bo, wakeable=True), "bo", bo)
 
     def woken(w, principal, run, text):
         w, ref = W.send(w, principal, ("workflow", "run/" + run), ("agent", "bo"), text, wake=True, asserted={"run": run})
+        w = D.wake_reply(D.react(w), bo, ref, "ok")
         return H.tick(w, W.FOLD + 1), w.receipts[ref]["wake"]
 
     for i in range(6):                                                # a half share of twelve a day

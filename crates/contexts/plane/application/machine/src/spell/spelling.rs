@@ -131,6 +131,7 @@ mod saying;
 mod seats;
 mod task;
 mod turn;
+mod wakes;
 
 use serde_json::{Map, Value};
 

@@ -6,8 +6,10 @@
 //! (`carried`).
 //!
 //! A fact the step names twice is written once, at its last state in the step, with the rows by
-//! party and by region of that state alone, as a store that writes each in turn leaves it. A
-//! statement whose arrays are empty is not sent.
+//! party and by region of that state alone, as a store that writes each in turn leaves it. The
+//! facts are written in the order of their ids, by their bytes, as values kept together write
+//! theirs (`beside`), so that the two never wait on each other in turn. A statement whose arrays
+//! are empty is not sent.
 
 use std::collections::BTreeMap;
 

@@ -459,13 +459,14 @@ def test_attend_completes_only_what_the_seat_has_not_taken_on():
     assert w.tasks[t]["open"]
 
 
-def test_a_wake_asked_exactly_one_fold_after_a_granted_one_is_granted():
+def test_a_wake_asked_exactly_one_fold_after_the_doors_ok_is_granted():
     w = World()
     w = S.rule(w, "owner", "role", "agent", scope="key", eligible="any")
     w, _ = H.take(w, "ana", "agent", "ana")
     w, b = H.take(w, "runtime", "agent", "run")
     w = W.card(w, "runtime", b, wakeable=True)
-    w, _ = W.send(w, "ana", ANA, ("agent", "run"), "one", wake=True)
+    w, t = W.send(D.open_door(w, "runtime", b), "ana", ANA, ("agent", "run"), "one", wake=True)
+    w = D.wake_reply(D.react(w), b, t, "ok")
     w = H.tick(w, 900)
     w, t = W.send(w, "ana", ANA, ("agent", "run"), "two", wake=True)
     assert w.receipts[t]["wake"]["decision"] == "granted"

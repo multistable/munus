@@ -271,7 +271,8 @@ pub const fn of(fact: &Fact) -> Option<&Set> {
         | Fact::Gated(_)
         | Fact::Offer(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     }
 }
 

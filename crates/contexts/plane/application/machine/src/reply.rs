@@ -3,8 +3,8 @@
 //! and 7): the store's time, a conversation with the kernel's decider of each at one head, and
 //! what it records committed as one step, with what it moves at the door beside its facts
 //! (`spell::door`). The machine decides nothing: whether the reply counts, and what it makes of
-//! it, are the kernel's. A reply that counts for nothing and an `ok` to a task owed no wake commit
-//! nothing; a `taken` refused because its task has moved on commits the end of its hand (§1.1).
+//! it, are the kernel's. A reply that counts for nothing and an `ok` to a call that is not the last at its
+//! address, or that comes after its time, commit nothing; a `taken` refused because its task has moved on commits the end of its hand (§1.1).
 //!
 //! Neither acts for a principal: its conversation is read as the space's owner, whom no question
 //! of the deciders asks after. One that loses its race with another step is decided again from the
@@ -17,7 +17,7 @@ use kernel::seats::door::{Replying, Woke};
 use kernel::shape::ask::{Answers, Decider, Replied};
 use store::{Anchor, Beside, Ledger};
 
-use crate::admit::step::{not_built, recorded, rests};
+use crate::admit::step::{measures, not_built, recorded, rests};
 use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine, Writing};
 use crate::spell::door::rows;
@@ -102,6 +102,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         step.entries = (replied.entries.iter())
             .map(|entry| recorded(entry, &[]))
             .collect();
+        step.measures = measures(&replied.measures);
         step.heads.clone_from(&replied.heads);
         step.values = rests(known, &asking.stood);
         step.facts

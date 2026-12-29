@@ -352,6 +352,7 @@ fn read_by(question: &Question) -> Option<ById> {
         Question::OpenTurn((registration, _)) => Some(ById::Fact(registration.clone())),
         Question::Role(name) => Some(ById::Fact(spell::role(name))),
         Question::Plan((seat, digest)) => Some(ById::Fact(spell::plan(seat, digest))),
+        Question::Wakes(seat) => Some(ById::Fact(kernel::rules::wakes::key(seat))),
         Question::Hands(registration) => Some(ById::Fact(spell::door::hands_key(registration))),
         Question::Keyed((registration, seat)) => {
             Some(ById::Fact(spell::door::ended_key(registration, seat)))
@@ -381,6 +382,8 @@ fn read_by(question: &Question) -> Option<ById> {
         | Question::Under(_)
         | Question::Capped(_)
         | Question::Owed(_)
+        | Question::Waking(_)
+        | Question::Looked(_)
         | Question::Signal(_)
         | Question::Worked(_)
         | Question::Revision(())

@@ -43,6 +43,7 @@ pub fn taking(role: Option<Role>, holders: Vec<Hold>, begun: u64) -> Answers {
     for hold in &holders {
         world.put::<kind::Sourced>(crate::talk::held(hold).clone(), Vec::new());
         world.put::<kind::Worked>(crate::talk::held(hold).clone(), None);
+        world.put::<kind::Hold>(crate::talk::held(hold).clone(), Some(hold.clone()));
     }
     world.put::<kind::Overlapping>(Region::Seat(ana.clone()), holders);
     world.put::<kind::Revoked>((principal("ana"), scope()), false);
@@ -60,7 +61,7 @@ pub fn agent_with(change: impl FnOnce(&mut Role)) -> Role {
     role
 }
 
-/// A take of an agent's free seat is admitted in four rounds, and begins a registration of one
+/// A take of an agent's free seat is admitted in five rounds, and begins a registration of one
 /// place whose token is the revision of its entry.
 ///
 /// Scenario: ana takes `agent/ana` in her own name at time 0, in a world where `agent` is
@@ -70,7 +71,7 @@ pub fn agent_with(change: impl FnOnce(&mut Role)) -> Role {
 /// Expected behavior:
 /// - its rounds are, by kind, `Principal`, then `Entry`, then `Role`, `Revoked`, `Revision` and
 ///   `Made`, then, the region its role's `match` makes of the seat being known, `Overlapping`
-///   and `Begun`;
+///   and `Begun`, then, where it begins a registration, `Waking`, the wakes owed under it;
 /// - its entry is admitted at revision 2, by ana as `agent/ana`, whose effect is `hold-1`;
 /// - it begins `hold-1`, ana's live registration of `agent/ana`, of one unit, at generation
 ///   1, whose token is the space's generation 1 with the revision 2;
@@ -86,7 +87,8 @@ fn a_take_of_a_free_seat_is_admitted_and_begins_a_registration_whose_token_is_it
             "Principal",
             "Entry",
             "Role Revoked Revision Made",
-            "Overlapping Begun"
+            "Overlapping Begun",
+            "Waking"
         ]
     );
     let entry = verdict.act.clone().unwrap();

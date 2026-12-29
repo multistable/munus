@@ -40,7 +40,7 @@ pub fn step(
             Err(what) => return Ok(Built::NotBuilt(format!("card: {what}"))),
         },
         _ if input.contains_key("wake") => {
-            let woke = match door::waking(input) {
+            let woke = match door::waking(input, &space.folded.state) {
                 Ok(Some(woke)) => woke,
                 Ok(None) => return Ok(Built::Answered((space, observe::nothing()))),
                 Err(what) => return Ok(Built::NotBuilt(format!("reply: {what}"))),

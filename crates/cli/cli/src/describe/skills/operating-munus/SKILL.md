@@ -204,8 +204,8 @@ and again.
 2. The log's lines `courier.failed` say why its passes failed: with
    `kind` `store`, the `note` says the store or the anchor could not be
    reached, did not answer, or was busy. A line `courier.held` (level
-   `error`) says a reaction the program does not build yet stays due:
-   that move is a later release of munus
+   `error`) says a reaction the program does not build yet stays due, a
+   wake for 24 hours at most: that move is a later release of munus
    (`munus describe event courier.held`).
 3. **Your move**, as the check's `fix` says: the server is short of time,
    or its store is slow: give it more processor time, or a faster store.

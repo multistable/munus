@@ -12,6 +12,7 @@
 use kernel::seats::door::due;
 use kernel::shape::hand::{Ended, Hands};
 use kernel::shape::ledger::{Fact, Id};
+use kernel::shape::seats::wakes::Looked;
 use kernel::shape::seats::{Card, Door, Seat};
 use store::Keys;
 
@@ -71,6 +72,22 @@ pub fn read_carded(bytes: &[u8]) -> Result<(Card, Option<String>), Unread> {
         .get("card")
         .ok_or_else(|| Unread("bytes that hold no card".to_owned()))?;
     Spelling::get(card).map(|card| (card, None))
+}
+
+/// Returns the bytes of what happened at an address where a wake is owed, `looked`, the value its
+/// signal keeps.
+#[must_use]
+pub fn looked(looked: Looked) -> Vec<u8> {
+    written("looked", looked.put())
+}
+
+/// Reads back what the bytes [`looked()`] wrote say.
+///
+/// # Errors
+///
+/// An [`Unread`] where the bytes are no such value.
+pub fn read_looked(bytes: &[u8]) -> Result<Looked, Unread> {
+    one(bytes, "looked")
 }
 
 /// What the key of every door's hands begins with.

@@ -216,7 +216,7 @@ pub(crate) const REGISTERED: [Registered; 24] = [
     Registered {
         name: "courier.held",
         level: Level::Error,
-        meaning: "The courier's pass of a space met a reaction the program does not build yet, which stays due until a release builds it, and went on without it. The line's `note` names the reaction; the move is a later release of munus that builds it.",
+        meaning: "The courier's pass of a space met a reaction the program does not build yet, which stays due until a release builds it, a wake for 24 hours at most, and went on without it. The line's `note` names the reaction; the move is a later release of munus that builds it.",
         fields: &FAILED,
     },
     Registered {

@@ -31,7 +31,8 @@ fn tasks(state: &State) -> Vec<(&Id, &Task, bool, usize)> {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => None,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
         })
         .map(|(id, found)| {
             let (open, custodians) = match found {
@@ -195,7 +196,8 @@ fn messages(state: &State) -> Vec<(&Id, &Message)> {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => None,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
         })
         .collect()
 }

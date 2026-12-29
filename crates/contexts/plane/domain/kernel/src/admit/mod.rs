@@ -164,7 +164,8 @@ impl Decider for Admit {
 
 /// Returns `verdict`, of an act made in `space`, with each task gated at an address where the act
 /// frees a place, which had none, woken, and, where it puts a clause, each gated in the space
-/// (`rules::room`).
+/// (`rules::room`); and, where a registration begins, begins anew or ends, on the way of a refused act
+/// too, each address it covers where a wake is owed due (§8.4, rule 7).
 ///
 /// # Errors
 ///
@@ -175,12 +176,18 @@ fn woken(
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<Verdict, Stop> {
-    if verdict.act.is_err() || verdict.retried {
-        return Ok(verdict);
+    let at = match (&verdict.act, verdict.due.last()) {
+        (Ok(entry), _) if !verdict.retried => entry.revision,
+        (Err(_), Some(fell)) => fell.revision,
+        (Ok(_), _) | (Err(_), None) => return Ok(verdict),
+    };
+    if verdict.act.is_ok() {
+        let freed = crate::rules::room::freed(&verdict.facts, round)?;
+        verdict.facts = crate::rules::room::woken(&freed, verdict.facts, now, round)?;
+        verdict.facts = crate::rules::room::ruled(verdict.facts, space, (at, now), round)?;
     }
-    let freed = crate::rules::room::freed(&verdict.facts, round)?;
-    verdict.facts = crate::rules::room::woken(&freed, verdict.facts, now, round)?;
-    verdict.facts = crate::rules::room::ruled(verdict.facts, space, now, round)?;
+    let regions = crate::react::wakes::changed(&verdict.facts, round)?;
+    verdict.facts = crate::rules::wakes::due(verdict.facts, &regions, (at, now), round)?;
     Ok(verdict)
 }
 

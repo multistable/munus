@@ -46,7 +46,8 @@ fn keyed(world: &World, id: &str) -> Keys {
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     };
     let message =
         task::of(fact).and_then(|found| match world.state.facts.get(task::message(found)) {
@@ -59,7 +60,8 @@ fn keyed(world: &World, id: &str) -> Keys {
                 | Fact::Offer(_)
                 | Fact::Set(_)
                 | Fact::Clause(_)
-                | Fact::PlanIndex(_),
+                | Fact::PlanIndex(_)
+                | Fact::Wakes(_),
             )
             | None => None,
         });
@@ -151,7 +153,8 @@ fn ended(world: &World, id: &Id) -> bool {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_),
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_),
         )
         | None => false,
     }

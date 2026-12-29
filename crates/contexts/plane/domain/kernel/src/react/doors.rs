@@ -27,9 +27,12 @@ use crate::shape::envelope::{Declared, Said};
 use crate::shape::hand::{Call, Carries, Ended, Hands, Outstanding};
 use crate::shape::ledger::{Bookmark, Entry, Fact, Id, Name, Outcome, Time};
 use crate::shape::parties::Principal;
+use crate::shape::seats::wakes::{Looked, Wakes};
 use crate::shape::seats::{Door, Hold, Holder, Seat};
 use crate::shape::task::Task;
 use crate::shape::turn::{Item, Served};
+
+pub(super) mod later;
 
 /// The stop of a pass at a task that several live doors serve.
 const POOL: &str = "a task whose seat several live doors serve, a pool (§8.4, rule 2)";
@@ -71,6 +74,15 @@ pub struct Rung {
     /// Each key at a door, by its registration, where what stands changed: each is keyed again
     /// (`queue::requeue`).
     keys: Vec<(Id, Seat)>,
+    /// What is owed of wakes at each address it moved, at its new value.
+    wakes: Vec<Wakes>,
+    /// Each address it puts off where it records nothing, with when it is looked at next.
+    later: Vec<(Id, Looked)>,
+    /// Each task on which it puts off a wake that a store kept, without what it put off, and the soonest
+    /// that is looked at next.
+    asleep: BTreeMap<Id, (Task, Time)>,
+    /// What it put off that a store kept on its tasks, as its address keeps it where it records anything.
+    older: Vec<(Wakes, Vec<later::Older>)>,
     /// Each fact it held at what is not built, in order.
     held: Vec<Held>,
 }
@@ -92,6 +104,10 @@ impl Rung {
             served: Vec::new(),
             touched: Vec::new(),
             keys: Vec::new(),
+            wakes: Vec::new(),
+            later: Vec::new(),
+            asleep: BTreeMap::new(),
+            older: Vec::new(),
             held: Vec::new(),
         }
     }
@@ -199,6 +215,18 @@ impl Rung {
     /// Puts a wake's call it recorded.
     pub(super) fn call(&mut self, call: Call) {
         self.calls.push(call);
+    }
+
+    /// Returns what is owed of wakes at each address it moved, at its new value.
+    #[must_use]
+    pub fn wakes(&self) -> Vec<Wakes> {
+        self.wakes.clone()
+    }
+
+    /// Puts what is owed of wakes at an address at its new value.
+    pub(super) fn put_wakes(&mut self, wakes: Wakes) {
+        self.wakes.retain(|was| was.to != wakes.to);
+        self.wakes.push(wakes);
     }
 
     /// Returns what it serves to each seat's head, in order.

@@ -9,6 +9,7 @@ use crate::shape::seats::Seat;
 pub use crate::shape::task::Position;
 use crate::shape::task::{Custody, History, Task};
 
+// jscpd:ignore-start: a projection of the closed sum of facts, matched in full as the workspace asks
 /// Returns the task a fact is, where it is one.
 #[must_use]
 pub const fn of(fact: &Fact) -> Option<&Task> {
@@ -21,9 +22,11 @@ pub const fn of(fact: &Fact) -> Option<&Task> {
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     }
 }
+// jscpd:ignore-end
 
 /// Returns the position a task reads as (§4.5): `set aside` in place of `waiting` while the plane
 /// holds it at one of its lines; else `input-required` in place of `waiting`, `taken` or

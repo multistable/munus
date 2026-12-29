@@ -331,7 +331,8 @@ pub const fn message_of(fact: &Fact) -> Option<&Message> {
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
         // jscpd:ignore-end
     }
 }

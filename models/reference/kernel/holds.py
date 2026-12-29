@@ -531,11 +531,6 @@ def outage(w, n):
     for d in getattr(w, "doors", {}).values():        # §5: a hand outstanding across an interruption is the door's
         for o in d["out"].values():
             o["interrupted"] = True
-    if hasattr(w, "wakes"):                           # §8.4 rule 7: a wake's fold that had not ended starts again
-        from .wakes import FOLD
-        for f in w.wakes.get("inflight", {}).values():
-            if before < f["granted"] + FOLD:
-                f["granted"] = w.now
     return w
 
 

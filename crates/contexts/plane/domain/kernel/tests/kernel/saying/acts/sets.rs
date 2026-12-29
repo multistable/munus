@@ -81,7 +81,8 @@ pub fn set(world: &World, id: &Id) -> Option<Set> {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_),
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_),
         )
         | None => None,
     }

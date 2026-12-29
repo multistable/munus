@@ -10,6 +10,7 @@ use munus_machine::{Acted, Failed, Standing};
 
 use super::signals::{ANA, BO, RULE, kept, signalled};
 use super::spoken;
+use crate::courier::wakes::passed;
 use crate::space::{World, lines, name};
 
 /// Carl's registration, which begins `hold-3`.
@@ -138,9 +139,10 @@ fn a_card_s_flags_say_whether_arrivals_or_asks_wake_its_runtime() {
 /// guard and the card.
 ///
 /// Scenario: 2 wakes at an address a day, a fold of 900 seconds and a share of one half; bo's
-/// card says it may be woken, and carl has none. Each send asks for a wake: ana's to bo at 0 and
-/// at 10, and again at 900; carl's to bo at 900; dan's to bo at 1800; and ana's to carl at 1800
-/// (§13, `{receipt}` `wake`; §6.7, the row `wakes`).
+/// card says it may be woken, and carl has none. Bo's door is open, and answers each call `ok` at once;
+/// the courier passes after each send. Each send asks for a wake: ana's to bo at 0 and at 10, and
+/// again at 900; carl's to bo at 900; dan's to bo at 1800; and ana's to carl at 1800 (§13, `{receipt}`
+/// `wake`; §6.7, the row `wakes`).
 ///
 /// Expected behavior:
 /// - ana's at 0 is granted, with no reason;
@@ -153,6 +155,8 @@ fn a_card_s_flags_say_whether_arrivals_or_asks_wake_its_runtime() {
 fn a_send_s_receipt_says_its_wake_in_each_shape_the_specification_gives() {
     let world = registered("wakes-receipts", wakes(2));
     kept(signalled(&world, "bo", &card(r#","wakeable":true"#)));
+    let door = r#"{"door":{"registration":"hold-1","url":"http://door.example/bell"}}"#;
+    kept(signalled(&world, "bo", door));
 
     let mut said = Vec::new();
     for (now, by, id, to) in [
@@ -165,6 +169,7 @@ fn a_send_s_receipt_says_its_wake_in_each_shape_the_specification_gives() {
     ] {
         world.at(now);
         said.push(decided(&world, (by, id), to, Asks::Wake).unwrap_or_default());
+        passed(&world.machine);
     }
 
     assert_eq!(

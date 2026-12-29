@@ -139,35 +139,6 @@ pub fn moved(mut verdict: Verdict, now: Time, round: &mut Round<'_>) -> Result<V
     Ok(verdict)
 }
 
-/// Returns the one door that serves the seat of `found`, by its registration, with its hands as
-/// they stand once `found`, a task a step that is no act writes again and leaves waiting, is keyed
-/// again there, and each task whose due time that moved; none where `found` does not wait, or where
-/// no door or several serve its seat ([`moved`]).
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the holders of its seat, a door, its hands, or what `requeue` rests on is
-/// not known.
-pub(crate) fn kept(
-    found: &Task,
-    now: Time,
-    round: &mut Round<'_>,
-) -> Result<Option<(Id, Requeued)>, Stop> {
-    let key = task::to(found).clone();
-    if !waits_at(found, &key) {
-        return Ok(None);
-    }
-    let keys = [key];
-    let doors = serving(&keys, round)?;
-    let [(registration, _)] = doors.as_slice() else {
-        return Ok(None);
-    };
-    let hands = round.need::<kind::Hands>(registration.clone())?.clone();
-    let stepped = (core::slice::from_ref(found), [].as_slice());
-    let requeued = requeue(registration, (hands, &[]), &keys, stepped, now, round)?;
-    Ok(Some((registration.clone(), requeued)))
-}
-
 /// Names the reads [`moved`] rests on that `verdict` shows already: each task the act takes out of
 /// waiting, as it stood, and the holders of its seat and of each it leaves waiting; so that an act
 /// asks them beside its own last reads, before a door's hands it ends a hand at.

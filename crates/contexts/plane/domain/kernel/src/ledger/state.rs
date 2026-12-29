@@ -13,10 +13,11 @@ use crate::seats::door;
 use crate::shape::ask::{Heard, Reacted, Replied, Verdict};
 use crate::shape::hand::{Ended, Hands};
 use crate::shape::ledger::{
-    Carried, Digest, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name, Signal,
-    Signalled, Time, Window,
+    Appended, Carried, Digest, Entry, Fact, Generation, Grouped, Id, Kept, Measure, Meter, Name,
+    Signal, Signalled, Time, Window,
 };
 use crate::shape::rules::{Clause, Scope};
+use crate::shape::seats::wakes::Looked;
 use crate::shape::seats::{Card, Door, Hold, Offer, Role, Seat};
 use crate::shape::turn::{Head, Served, Turn};
 
@@ -67,6 +68,8 @@ pub struct State {
     /// The last hand that ended at each door's key, by its registration and the key (§8.4, rules
     /// 2 and 9): no fact.
     pub keyed: BTreeMap<(Id, Seat), Ended>,
+    /// What happened at each address where a wake is owed, and when it is looked at next (§8.4, rule 7).
+    pub looked: BTreeMap<Id, Looked>,
     /// The plan each seat last made under each digest, by the seat and the digest: the id the
     /// plane made for its gated act (§5).
     pub plans: BTreeMap<(Seat, Digest), Id>,
@@ -87,13 +90,7 @@ pub fn apply(mut state: State, verdict: &Verdict) -> State {
     state = stated(state, &verdict.facts);
     state = carried(state, &verdict.budgets);
     if let Some(at) = stepped {
-        for appended in &verdict.measures {
-            state
-                .measures
-                .entry((appended.measure.clone(), appended.group.clone()))
-                .or_default()
-                .push((at, appended.amount));
-        }
+        state = measured(state, at, &verdict.measures);
     }
     for served in &verdict.heads {
         state
@@ -146,6 +143,7 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
             Signalled::Door {
                 door: open,
                 wakes,
+                addresses,
                 hands: _,
                 kept: _,
             } => {
@@ -154,18 +152,17 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
                     let hands = door::reopened(hands, open);
                     state.hands.insert(open.registration.clone(), hands);
                 }
-                for (task, at) in wakes {
-                    if state.dues.contains_key(task) {
-                        state.dues.insert(task.clone(), *at);
-                    }
-                }
+                state = put_off(state, wakes.iter().cloned());
+                state = looked(state, addresses);
             }
             Signalled::Card {
                 registration,
                 card,
+                addresses,
                 kept: _,
             } => {
                 state.cards.insert(registration.clone(), *card);
+                state = looked(state, addresses);
             }
         }
     }
@@ -180,7 +177,27 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
 pub fn reacted(mut state: State, reacted: &Reacted) -> State {
     state = followed(state, &reacted.due, &reacted.facts, &reacted.heads);
     state = rung(state, &reacted.doors, &reacted.ended);
+    state = looked(state, &reacted.later);
     carried(state, &reacted.budgets)
+}
+
+/// Returns `state` with what each of `kept` says kept of the address or the task it names, due then.
+fn looked(mut state: State, kept: &[(Id, Looked)]) -> State {
+    state.looked.extend(kept.iter().cloned());
+    put_off(
+        state,
+        kept.iter().map(|(id, looked)| (id.clone(), looked.next)),
+    )
+}
+
+/// Returns `state` with each fact named due when it says, where it falls due at any time.
+fn put_off(mut state: State, dues: impl Iterator<Item = (Id, Time)>) -> State {
+    for (id, at) in dues {
+        if let Some(due) = state.dues.get_mut(&id) {
+            *due = at;
+        }
+    }
+    state
 }
 
 /// Returns `state` with what the decider of a door's reply decided folded in, as a pass's is
@@ -192,7 +209,21 @@ pub fn reacted(mut state: State, reacted: &Reacted) -> State {
 pub fn replied(mut state: State, replied: &Replied) -> State {
     state = followed(state, &replied.entries, &replied.facts, &replied.heads);
     state = rung(state, &replied.doors, replied.ended.as_slice());
+    if let Some(at) = replied.entries.last().map(|entry| entry.time) {
+        state = measured(state, at, &replied.measures);
+    }
     carried(state, &replied.budgets)
+}
+
+/// Returns `state` with each of `measures` appended at `at`.
+fn measured(mut state: State, at: Time, measures: &[Appended]) -> State {
+    for appended in measures {
+        (state.measures)
+            .entry((appended.measure.clone(), appended.group.clone()))
+            .or_default()
+            .push((at, appended.amount));
+    }
+    state
 }
 
 /// Returns `state` with each door's hands of `doors` put at their new value, and each hand of
@@ -279,6 +310,7 @@ pub fn id(fact: &Fact) -> Option<&Id> {
         Fact::Task(found) => Some(task::id(found)),
         Fact::Gated(gated) => Some(crate::time::gated::id(gated)),
         Fact::Set(set) => Some(crate::saying::set::id(set)),
+        Fact::Wakes(wakes) => Some(&wakes.id),
         Fact::Role(_) | Fact::Offer(_) | Fact::Clause(_) | Fact::PlanIndex(_) => None,
     }
 }
@@ -317,6 +349,9 @@ fn put(mut state: State, fact: &Fact) -> State {
             state
                 .clauses
                 .insert((clause.scope.clone(), clause.name.clone()), clause.clone());
+        }
+        Fact::Wakes(wakes) => {
+            state.facts.insert(wakes.id.clone(), fact.clone());
         }
         Fact::PlanIndex(index) => {
             state.plans.insert(

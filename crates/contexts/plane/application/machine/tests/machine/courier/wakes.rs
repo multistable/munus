@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A wake owed whatever becomes of its task, through the machine (§8.2, step 11; §8.4, rule 7):
-//! a wake granted is called at least once, then within its fold, though its task is canceled
-//! before the courier's first pass, taken before any door serves its address, or closed before
-//! one does; a door opened over its address brings it due at once. A wake's call made at its door
+//! A wake owed until it is met, answered or a day old, through the machine (§8.2, step 11; §8.4, rule
+//! 7): one whose task is taken before any door serves its address is called once one opens, which
+//! brings it due at once, and one whose task was canceled is called for no more. A wake's call made at its door
 //! through the door's port, a door the test scripts, and the door's `ok` taken; and the default
 //! lines on wakes, which a space served under none meets once served again. In `serving`, the
 //! registration a wake is decided and called by.
 
+mod brought;
 mod joined;
+mod older;
+mod outstanding;
 mod serving;
+mod started;
 
 use std::time::Duration;
 
@@ -26,11 +29,14 @@ use kernel::shape::parties::Credential;
 use kernel::shape::rules::{Bound, Line, Share};
 use kernel::shape::seats::{Card, Seat, Waking};
 use kernel::shape::task::Deferral;
-use munus_machine::{Admission, Called, Pass, Standing, Unreplied};
+use munus_machine::{Admission, Called, Machine, Pass, Standing, Unreplied};
 
 use super::doors::registered;
 use super::rung::Scripted;
-use crate::space::{World, agent, answered, declare, lines, name, principal, register, send, take};
+use crate::moving::Shared;
+use crate::space::{
+    Store, World, agent, answered, declare, lines, name, principal, register, send, take,
+};
 
 /// The lines of a world: `repeats`, then 12 wakes a day, a fold of 900 seconds and a share of
 /// one half (§6.7, the row `wakes`).
@@ -147,97 +153,86 @@ fn read(world: &World) -> Seen {
         .unwrap()
 }
 
-/// Has ana send bo a quiet task at `now`, asking no wake, which bo's door is rung for at the next
-/// pass: an entry that the pass records beside any wake.
-fn quiet(world: &mut World, now: u64, content: &str) {
-    world.at(now);
-    let landed = world.act("ana", Some(agent("ana")), send(agent("bo"), content));
-    assert!(matches!(landed, Ok(Admission::Landed { .. })), "{landed:?}");
+/// Passes over `machine`'s space once, and has the door of each wake's call that the pass records answer
+/// `ok` at once: how many it recorded.
+pub fn passed(machine: &Machine<Store, Shared>) -> usize {
+    let pass = answered(machine.react()).unwrap();
+    for call in pass.calls() {
+        let door = Scripted::answering(r#"{"reply":"ok"}"#);
+        let came = answered(machine.call(&door, call)).unwrap();
+        assert!(matches!(came, Called::Woke(_)), "{came:?}");
+    }
+    pass.calls().len()
 }
 
-/// What ana's send of a task asking for a wake comes to in a world in which bo's door is open:
-/// the task, canceled at once, and the decision its receipt says.
-fn canceled(world: &mut World, bo: &Id) -> (Id, Option<Decision>) {
-    opened(world, "bo", bo);
-    let (task, decision) = asked(world, agent("bo"), "canceled");
-    let cancel = Stated::Cancel(Canceling::Task(task.clone()));
-    world.act("ana", Some(agent("ana")), cancel).unwrap();
-    (task, decision)
-}
-
-/// A wake owed to a task canceled before the courier's first pass is called all the same, again
-/// within its fold, and read as owed until the pass that ends its fold.
+/// A wake owed to a task canceled before the courier's first pass is called for no more, and read as
+/// owed no more.
 ///
-/// Scenario: bo's door, a wait of 30 seconds, is open; ana sends bo a task asking for a wake at
-/// 0, and cancels it at once; the courier passes at 0, 89, 90, 240 and 510, and no door answers
-/// (§8.4, rule 7: "called at least once, however late the courier is"); at 1020 ana sends bo a
-/// quiet task, and the courier passes, ringing bo's door for it.
+/// Scenario: bo's door, a wait of 30 seconds, is open; ana sends bo a task asking for a wake at 0, and
+/// cancels it at once; the courier passes at 0 and at 90 (§8.4, rule 7: "A request at the task's own
+/// seat is met once the task has ended").
 ///
 /// Expected behavior:
-/// - the wake is granted; calls 1 at 0, 2 at 90, 3 at 240 and 4 at 510 are recorded, none at 89
-///   or at 1020;
-/// - bo reads the task as owed a wake before 1020, and nothing after the pass at 1020 lands.
+/// - the wake is granted, and bo reads none owed once the task is canceled;
+/// - neither pass records a call.
 #[test]
-fn a_wake_owed_to_a_task_canceled_before_the_first_pass_is_called_in_its_fold() {
+fn a_wake_owed_to_a_task_canceled_before_the_first_pass_is_called_for_no_more() {
     let (mut world, bo) = bo_world("wakes-canceled");
-    let (task, decision) = canceled(&mut world, &bo);
+    opened(&world, "bo", &bo);
+    let (task, decision) = asked(&mut world, agent("bo"), "canceled");
+    let cancel = Stated::Cancel(Canceling::Task(task));
+    world.act("ana", Some(agent("ana")), cancel).unwrap();
 
-    let made = calls(&world, &[0, 89, 90, 240, 510]);
     let owed = read(&world);
-    quiet(&mut world, 1020, "after the fold");
-    let ended = calls(&world, &[1020]);
-    let after = read(&world);
+    let made = calls(&world, &[0, 90]);
 
     assert_eq!(decision, Some(Decision::Granted));
-    assert_eq!(made, [Some(1), None, Some(2), Some(3), Some(4)]);
-    assert_eq!(owed, Seen::Wakes(vec![task]));
-    assert_eq!(ended, [None]);
-    assert_eq!(after, Seen::Wakes(Vec::new()));
+    assert_eq!(owed, Seen::Wakes(Vec::new()));
+    assert_eq!(made, [None, None]);
 }
 
-/// A fold that ends at a pass recording nothing else stays in the machine's read until a pass in
-/// the space lands: the kernel drops the wake and records nothing, as the model's courier does,
-/// and the store writes no step without an entry (row 237, "a pass that only moves facts records
-/// no entry"). When that row lands, the read after the quiet pass is empty, and this test flips.
+/// A wake a day old is owed no more, though no act and no pass has written anything of it since: the
+/// read says so by its own time, and the pass that meets it records nothing.
 ///
-/// Scenario: as above, bo's door open and the task canceled, called at 0, 90, 240 and 510; the
-/// courier passes at 1020 with nothing else to record, and bo reads; then ana sends bo a quiet
-/// task at 1030, the courier passes, and bo reads.
+/// Scenario: bo has no door; ana sends bo a task asking for a wake at 0; bo reads the wakes at its seat
+/// at 86399 and at 86400, and the courier passes then (§8.4, rule 7: "until 24 hours have passed since it
+/// was asked").
 ///
 /// Expected behavior:
-/// - the pass at 1020 is quiet, and bo still reads the task as owed a wake;
-/// - the pass at 1030 lands, and bo reads nothing owed.
+/// - bo reads the task as owed a wake at 86399, and none at 86400;
+/// - the pass at 86400 is quiet, and bo reads none after it.
 #[test]
-fn a_fold_that_ends_at_a_pass_recording_nothing_else_is_read_until_a_pass_lands() {
-    let (mut world, bo) = bo_world("wakes-quiet-fold");
-    let (task, _) = canceled(&mut world, &bo);
-    calls(&world, &[0, 90, 240, 510]);
+fn a_wake_a_day_old_is_read_as_owed_no_more_before_any_pass_lands() {
+    let (mut world, _) = bo_world("wakes-day-old");
+    let (task, _) = asked(&mut world, agent("bo"), "never called");
 
-    world.at(1020);
-    let ending = world.react().unwrap();
-    let stale = read(&world);
-    quiet(&mut world, 1030, "after the fold");
-    let landing = world.react().unwrap();
+    world.at(86_399);
+    let owed = read(&world);
+    world.at(86_400);
+    let over = read(&world);
+    let pass = world.react().unwrap();
     let after = read(&world);
 
-    assert_eq!(ending, Pass::Quiet);
-    assert_eq!(stale, Seen::Wakes(vec![task]));
-    assert!(matches!(landing, Pass::Landed { .. }), "{landing:?}");
+    assert_eq!(owed, Seen::Wakes(vec![task]));
+    assert_eq!(over, Seen::Wakes(Vec::new()));
+    assert_eq!(pass, Pass::Quiet);
     assert_eq!(after, Seen::Wakes(Vec::new()));
 }
 
 /// A wake owed where no door serves the address is called at the first pass after a door opens
-/// over it, whatever became of its task meanwhile: still waiting, taken by its seat's holder, or
-/// canceled.
+/// over it where its task still waits, or was taken by its seat's holder and not fetched; and is called
+/// for no more where the task was canceled.
 ///
 /// Scenario: in three worlds, bo has no door; ana sends bo a task asking for a wake at 0, and the
 /// courier passes at 0; then the task is left waiting, bo takes it, or ana cancels it; the courier
-/// passes at 50; bo opens its door at 100, and the courier passes at 100 (§8.4, rules 2 and 7).
+/// passes at 50; bo opens its door at 100, and the courier passes at 100 (§8.4, rules 2 and 7: "met
+/// once the task has ended, or once a turn has fetched the task").
 ///
 /// Expected behavior:
-/// - in each, nothing is called at 0 or 50, and call 1 is recorded at 100.
+/// - in each, nothing is called at 0 or 50;
+/// - call 1 is recorded at 100 where the task waits or was taken, and none where it was canceled.
 #[test]
-fn a_wake_that_waits_for_a_door_is_called_once_one_opens_whatever_became_of_its_task() {
+fn a_wake_that_waits_for_a_door_is_called_once_one_opens_unless_its_task_has_ended() {
     let made = ["waiting", "taken", "canceled"].map(|became| {
         let (mut world, bo) = bo_world(&format!("wakes-door-{became}"));
         let (task, _) = asked(&mut world, agent("bo"), became);
@@ -258,7 +253,8 @@ fn a_wake_that_waits_for_a_door_is_called_once_one_opens_whatever_became_of_its_
         [before, between, calls(&world, &[100])].concat()
     });
 
-    assert_eq!(made, [[None, None, Some(1)]; 3]);
+    let called = [None, None, Some(1)];
+    assert_eq!(made, [called, called, [None; 3]]);
 }
 
 /// What bo's world comes to once its door, a wait of 30 seconds, is open and ana's send asking a
@@ -394,16 +390,16 @@ fn a_call_with_no_ok_leaves_its_wake_owed_and_a_late_call_is_not_made() {
 /// Scenario: a space served under `repeats` alone, in which the owner declared `agent`; ana, bo,
 /// carl and dan registered; and bo's card says what runs there is woken when asked. Then a machine
 /// over the same store and anchor, its setting made as a server's start makes it
-/// (`Setting::new`), serves it, and each send asks bo for a wake: ana's at 0 and at 10, then every
-/// 900 seconds until her seventh; carl's every 900 seconds from 5400, six of them; and dan's at
-/// 10800 (§6.7, the row `wakes`: "12 a day; a fold of 15 minutes", and "Each principal has a share
-/// of one half").
+/// (`Setting::new`), serves it, and each send asks bo for a wake, the courier passing after each and
+/// bo's door answering each call `ok` at once: ana's at 0, then every 900 seconds until her seventh;
+/// carl's every 900 seconds from 5400, six of them; and dan's at 9910 and at 10800 (§6.7, the row
+/// `wakes`: "12 a day; a fold of 15 minutes", and "Each principal has a share of one half").
 ///
 /// Expected behavior:
-/// - ana's first is granted, and the one at 10 folded into it;
-/// - her next five are granted, and her seventh, past her half of 12, deferred by the share;
+/// - ana's first six are granted, and her seventh, past her half of 12, deferred by the share;
 /// - carl's six are granted, the address's twelfth among them;
-/// - dan's, the thirteenth of the day, is deferred by the guard.
+/// - dan's at 9910, inside the fold, is folded; the one at 10800, the thirteenth of the day, is deferred
+///   by the guard.
 #[test]
 fn a_space_served_under_no_wake_lines_meets_their_defaults_once_served_again() {
     let mut world = World::new("wakes-defaults", lines());
@@ -413,6 +409,7 @@ fn a_space_served_under_no_wake_lines_meets_their_defaults_once_served_again() {
     }
     let bo = registered(world.act("bo", None, register("bo")));
     carded(&world, "bo", &bo);
+    opened(&world, "bo", &bo);
     let restarted = world.restarted();
     let mut ask = |who: &str, now: u64| {
         world.at(now);
@@ -420,29 +417,28 @@ fn a_space_served_under_no_wake_lines_meets_their_defaults_once_served_again() {
             panic!("a send");
         };
         stated.wake = true;
-        match world.act_in(
+        let landed = world.act_in(
             &restarted,
             "work",
             who,
             Some(agent(who)),
             Stated::Send(stated),
-        ) {
-            Ok(Admission::Landed { verdict, .. }) => {
-                verdict.receipt.and_then(|receipt| receipt.wake)
-            }
-            other => panic!("the send did not land: {other:?}"),
-        }
+        );
+        let Ok(Admission::Landed { verdict, .. }) = landed else {
+            panic!("the send did not land: {landed:?}");
+        };
+        passed(&restarted);
+        verdict.receipt.and_then(|receipt| receipt.wake)
     };
 
-    let first = [ask("ana", 0), ask("ana", 10)];
-    let ana: Vec<_> = (1..=6).map(|n| ask("ana", 900 * n)).collect();
+    let ana: Vec<_> = (0..=6).map(|n| ask("ana", 900 * n)).collect();
     let carl: Vec<_> = (6..=11).map(|n| ask("carl", 900 * n)).collect();
-    let dan = ask("dan", 10_800);
+    let dan = [ask("dan", 9_910), ask("dan", 10_800)];
 
     let granted = Some(Decision::Granted);
-    assert_eq!(first, [granted, Some(Decision::Folded)]);
-    assert_eq!(ana[..5], [granted; 5]);
-    assert_eq!(ana[5], Some(Decision::Deferred(Deferral::Share)));
+    let deferred = |why| Some(Decision::Deferred(why));
+    assert_eq!(ana[..6], [granted; 6]);
+    assert_eq!(ana[6], deferred(Deferral::Share));
     assert_eq!(carl, [granted; 6]);
-    assert_eq!(dan, Some(Decision::Deferred(Deferral::Guard)));
+    assert_eq!(dan, [Some(Decision::Folded), deferred(Deferral::Guard)]);
 }

@@ -5,8 +5,8 @@
 //! 7). Until its next version settles that, munus calls a door as it rings one: a `POST` to the
 //! door's URL whose body is a [`Call`] as JSON, and it takes as the door's answer the body of an
 //! answer of status 200 that reads as [`Called`]. Any other answer, or none, is none
-//! ([`Called::read`]), and the wake is called again on the door's schedule until its fold ends. A
-//! call is no [`Bell`](crate::Bell): a door that answers bells alone reads one as no bell, and
+//! ([`Called::read`]), and the address is called again on the door's schedule, for 24 hours at most
+//! after a wake was asked. A call is no [`Bell`](crate::Bell): a door that answers bells alone reads one as no bell, and
 //! answers none. Both shapes are munus's own, outside what the specification's conformance covers.
 
 use schemars::JsonSchema;
@@ -17,11 +17,12 @@ use crate::{Natural, Text, expect};
 /// A wake's call: what munus makes at a door to wake what runs there for what arrived at its
 /// address, which carries nothing that was said (§8.4, rule 7).
 ///
-/// It names the wake, by what arrived and owed it: the task a send opened, or a message that
-/// joined a task, its sender's or its holder's; a door may take it as the call's own id, since a
-/// call made again for one wake names it again. Then the address, the seat `<role>/<key>` it came
-/// to; the attempt, the count of the wake's calls, from 1; and the time by which an answer counts,
-/// in the store's seconds, past which the plane counts it for nothing. The two numbers travel as a
+/// It names the last arrival the call is for, of those that owed a wake there: the task a send
+/// opened, or a message that joined a task, its sender's or its holder's; a door does not take it as
+/// the call's own id, since a repeated call may carry another name, that of what arrived since. Then
+/// the address, the seat `<role>/<key>` it came to; the attempt, the count of the calls at that
+/// address since its schedule of retries last started, from 1; and the time by which an answer
+/// counts, in the store's seconds, past which the plane counts it for nothing. The two numbers travel as a
 /// [`Natural`], a string.
 ///
 /// # Examples
@@ -39,12 +40,12 @@ use crate::{Natural, Text, expect};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Call {
-    /// The wake, by what arrived and owed it, the task a send opened or the message that joined
-    /// one, which a call made again names again.
+    /// The last arrival the call is for, of those that owed a wake there: the task a send opened, or
+    /// the message that joined one. A repeated call may name another, which arrived since.
     pub wake: Text,
     /// The seat what owed the wake came to, `<role>/<key>`.
     pub address: Text,
-    /// The count of the wake's calls, from 1.
+    /// The count of the calls at the address since its schedule of retries last started, from 1.
     pub attempt: Natural,
     /// The time by which an answer counts, in the store's seconds.
     pub counts_until: Natural,

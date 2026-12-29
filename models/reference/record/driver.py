@@ -490,8 +490,9 @@ def _do(w, s):
     raise ValueError("no such step: %s" % k)
 
 
-def receipt(w, result):
-    """What an act answers its author: what it opened or holds, and a wake's decision."""
+def receipt(w, result, sent=True):
+    """What an act answers its author: what it opened or holds, and, of a send, its wake's decision (§8.4, rule 7): an
+    act that is not one, as a take of the task a send opened, answers none."""
     if result is None:
         return None
     if isinstance(result, bool):
@@ -502,7 +503,7 @@ def receipt(w, result):
     out = {"ref": tr(w, result)}
     rr = _receipt_read(w, result)
     if rr:                                              # §8.1 step 2: the outcome recorded with the act, and its wake
-        for k in ("outcome", "wake"):
+        for k in ("outcome", "wake") if sent else ("outcome",):
             if rr.get(k) is not None:
                 out[k] = dict(rr[k]) if isinstance(rr[k], dict) else rr[k]
     return out
@@ -563,7 +564,7 @@ def step(w, s):
     else:
         outcome = "ok"
     obs = {"outcome": outcome, "entries": entries}
-    rc = receipt(w2, result)
+    rc = receipt(w2, result, sent=s.get("act") == "send")
     if rc is not None:
         obs["receipt"] = rc
     return w2, obs
@@ -686,7 +687,7 @@ def _normal(state):
         if k == "entries":
             v = [dict(e, author="plane" if e.get("author") == "plane" else "party") for e in v]
         if k == "wakes" and isinstance(v, dict):
-            v = {wk: wv for wk, wv in v.items() if not (wk == "inflight" and not wv)}
+            v = {wk: wv for wk, wv in v.items() if not (wk in ("inflight", "calls") and not wv)}
         if k in LAZY and _canon(v) == _canon(LAZY[k]()):
             continue
         if k == "outside" and "backup" in v:

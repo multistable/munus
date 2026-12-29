@@ -12,7 +12,7 @@
 //! |---|---|
 //! | `kept` | what steps and pulls keep, read by each key; a turn named twice; a pull over the turn it read; the bound |
 //! | `across` | the turns across an export and an import, and across a restore |
-//! | `over` | a step's turn over the turn it read; a signal's value kept and rested on as read, and one stating a due time kept only where its fact has not moved |
+//! | `over` | a step's turn over the turn it read; a signal's value kept and rested on as read, and one stating a due time kept only where its fact has not moved; several kept at once |
 
 mod across;
 mod kept;
@@ -31,6 +31,7 @@ pub use over::{
     a_step_s_turn_lands_only_over_the_turn_it_read,
     a_value_is_kept_and_rested_on_only_as_it_was_read,
     a_value_that_states_a_due_time_is_kept_only_where_its_fact_has_not_moved,
+    several_values_kept_at_once_each_stand_apart,
 };
 
 use kernel::shape::ledger::{Generation, Id, Name, Revision, Space};
@@ -50,7 +51,7 @@ use crate::{Broken, Factory, Ran, Run};
 ///     Clause::AnExportAndAnImportKeepTheTurns.name(),
 ///     "an_export_and_an_import_keep_the_turns"
 /// );
-/// assert_eq!(Clause::ALL.len(), 9);
+/// assert_eq!(Clause::ALL.len(), 10);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Clause {
@@ -72,6 +73,8 @@ pub enum Clause {
     AValueIsKeptAndRestedOnOnlyAsItWasRead,
     /// [`a_value_that_states_a_due_time_is_kept_only_where_its_fact_has_not_moved`].
     AValueThatStatesADueTimeIsKeptOnlyWhereItsFactHasNotMoved,
+    /// [`several_values_kept_at_once_each_stand_apart`].
+    SeveralValuesKeptAtOnceEachStandApart,
 }
 
 impl Clause {
@@ -86,6 +89,7 @@ impl Clause {
         Self::AStepSTurnLandsOnlyOverTheTurnItRead,
         Self::AValueIsKeptAndRestedOnOnlyAsItWasRead,
         Self::AValueThatStatesADueTimeIsKeptOnlyWhereItsFactHasNotMoved,
+        Self::SeveralValuesKeptAtOnceEachStandApart,
     ];
 
     /// Returns the clause's name, which is its function's.
@@ -116,6 +120,9 @@ impl Clause {
             }
             Self::AValueThatStatesADueTimeIsKeptOnlyWhereItsFactHasNotMoved => {
                 "a_value_that_states_a_due_time_is_kept_only_where_its_fact_has_not_moved"
+            }
+            Self::SeveralValuesKeptAtOnceEachStandApart => {
+                "several_values_kept_at_once_each_stand_apart"
             }
         }
     }
@@ -164,6 +171,10 @@ impl Clause {
                  fact's due time, only where no step moved the fact after the place it was decided \
                  at; else nothing is written (§1.3, §3.2)"
             }
+            Self::SeveralValuesKeptAtOnceEachStandApart => {
+                "several values kept at once are each kept over the value read, or not, as one \
+                 kept alone is, whatever becomes of the rest (§1.3)"
+            }
         }
     }
 
@@ -208,6 +219,9 @@ where
         }
         Clause::AValueThatStatesADueTimeIsKeptOnlyWhereItsFactHasNotMoved => {
             a_value_that_states_a_due_time_is_kept_only_where_its_fact_has_not_moved(factory).await
+        }
+        Clause::SeveralValuesKeptAtOnceEachStandApart => {
+            several_values_kept_at_once_each_stand_apart(factory).await
         }
         Clause::AValueIsKeptAndRestedOnOnlyAsItWasRead => {
             a_value_is_kept_and_rested_on_only_as_it_was_read(factory).await

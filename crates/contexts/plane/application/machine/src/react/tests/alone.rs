@@ -10,7 +10,7 @@ use kernel::shape::ledger::{Fact, Id, Time};
 use kernel::shape::machine::Reaction;
 use kernel::shape::task::{Ending, Task};
 
-use super::due::{Due, Passed, RAN_OUT};
+use super::due::{Due, Passed, RAN_OUT, at};
 use crate::converse::ROUNDS;
 use crate::machine::{Failed, Pass};
 use crate::tests::ready;
@@ -123,8 +123,8 @@ fn the_rounds_of_a_pass_over_one_end_do_not_grow_with_its_door_s_queue() {
 /// its expiry (2); a question at the time to reply it names (3); a task at its deadline (4); a task
 /// gated at a cap the owner then raised (7); two doors whose bells ran out (8); a task taken at a
 /// door a day ago and never fetched (9); a task whose key is tried again at a door, and a door that
-/// has rung no bell yet, at which a task waits (10); and two tasks due for the wake each is owed
-/// alone, one taken, one waiting, its bell the second that ran out (11). They are made in another
+/// has rung no bell yet, at which a task waits (10); and two addresses at which a wake is owed, one for
+/// a task taken, one for a task waiting, whose bell is the second that ran out (11). They are made in another
 /// order than they are due in.
 ///
 /// Expected behavior:
@@ -148,7 +148,7 @@ fn what_is_due_is_taken_one_thing_at_a_time_in_the_order_of_the_steps() {
     let silent = due.doored("silent");
     due.sent("silent", None);
     let waking = due.waking("woken");
-    let rung = due.waking("woken/rung");
+    due.waking("woken/rung");
     for bell in due.passed(89_240).bells() {
         if bell.task == waking {
             due.replied(&bell);
@@ -186,8 +186,8 @@ fn what_is_due_is_taken_one_thing_at_a_time_in_the_order_of_the_steps() {
             Part::Task(unfetched),
             Part::Task(again),
             Part::Door(fresh),
-            Part::Task(waking),
-            Part::Task(rung),
+            Part::Wakes(at("woken")),
+            Part::Wakes(at("woken/rung")),
         ]
     );
 }

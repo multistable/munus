@@ -62,7 +62,8 @@ fn binding(world: &World) -> Id {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => None,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
         })
         .expect("bo's binding")
 }
@@ -297,7 +298,8 @@ fn bound(world: &mut World, point: &str) -> Id {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => None,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
         })
         .expect("bo's hold")
 }
@@ -329,7 +331,8 @@ fn selection(world: &mut World, seats: Vec<Seat>) -> Id {
             | Fact::Gated(_)
             | Fact::Offer(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => None,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
         })
         .expect("the set")
 }

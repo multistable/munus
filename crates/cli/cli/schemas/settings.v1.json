@@ -435,7 +435,7 @@
                 {
                   "type": "string",
                   "pattern": "^(0|[1-9][0-9]{0,8})$",
-                  "description": "How often a sleeping agent is started, counted over the 24 hours before the decision (§6.7); its value is a count, as `20`, by default `12`."
+                  "description": "How often a sleeping agent is started, counted over the 24 hours before the call (§6.7); its value is a count, as `20`, by default `12`."
                 },
                 {
                   "type": "integer",
@@ -443,12 +443,12 @@
                   "maximum": 999999999
                 }
               ],
-              "description": "How often a sleeping agent is started, counted over the 24 hours before the decision (§6.7); its value is a count, as `20`, by default `12`."
+              "description": "How often a sleeping agent is started, counted over the 24 hours before the call (§6.7); its value is a count, as `20`, by default `12`."
             },
             "fold": {
               "type": "string",
               "pattern": "^[1-9][0-9]{0,8}[smhd]$",
-              "description": "How close together arrivals fold into one wake: a wake asked less than the fold after one granted at that address is `folded` into it (§6.7); its value is a length, as `24h`, by default `15m`."
+              "description": "How long after a door's `ok` the next call at that address waits: arrivals inside a fold share one call, and a wake asked within it is `folded` (§6.7); its value is a length, as `24h`, by default `15m`."
             },
             "wakes share": {
               "type": "string",

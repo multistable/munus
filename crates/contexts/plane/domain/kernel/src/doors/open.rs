@@ -11,12 +11,14 @@
 //! builds its queue there once, and writes each woken task again, so that it falls due by its own
 //! clock from then on (`react::waiting`). A door opened wakes, by a second read of its region,
 //! each task there owed a wake that waits for a door, whatever its position, a closed task's
-//! included: it falls due at once, and the next pass calls its wake (rule 7). A door opened again
+//! included: it falls due at once, and the next pass calls its wake (rule 7); and it brings each address there where a wake is owed, as does each time a card there says
+//! that what runs there may be woken. A door opened again
 //! keeps the hands outstanding at it, and has as many at once as it says now: its hands fall due by
 //! that from the opening on (`seats::door::reopened`; rule 4).
 
 use alloc::vec::Vec;
 
+use crate::rules::wakes::lapsed;
 use crate::saying::task;
 use crate::seats::door::{self, Carding, Opening};
 use crate::shape::ask::{Decider, Heard, NotBuilt, Round, Stop, kind};
@@ -24,7 +26,8 @@ use crate::shape::hand::{Carries, Hands};
 use crate::shape::ledger::{Id, Name, Signalled, Time};
 use crate::shape::machine::{Refusal, Values};
 use crate::shape::parties::Credential;
-use crate::shape::seats::{Door, Hold, Holder};
+use crate::shape::seats::wakes::{Looked, Wakes};
+use crate::shape::seats::{Door, Hold, Holder, Region};
 
 /// The decider of a door opened on a registration (§3.4, §8.4).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,6 +50,7 @@ impl Decider for Open {
         if let Some(Some(Hold::Live(live))) = round.read::<kind::Hold>(opening.registration.clone())
         {
             round.read::<kind::Owed>(live.region.clone());
+            round.read::<kind::Waking>(live.region.clone());
             if let Some(waiting) = round.read::<kind::Under>(live.region.clone()) {
                 for found in waiting {
                     let key = (opening.registration.clone(), task::to(found).clone());
@@ -71,7 +75,8 @@ impl Decider for Open {
         let hands = door::reopened(before.clone(), &door);
         let wakes = wakes(&door, &hands, now, round)?;
         let fall = door::due(&hands).filter(|due| door::due(before) != Some(*due));
-        Ok(heard(Ok(door::opened(door, wakes, fall, now))))
+        let addresses = addresses(&opening.registration, now, round)?;
+        Ok(heard(Ok(door::opened(door, (wakes, addresses), fall, now))))
     }
 }
 
@@ -87,7 +92,12 @@ impl Decider for Describe {
         if let Err(refusal) = registrant(&carding.credential, &carding.registration, round)? {
             return Ok(heard(Err(refusal)));
         }
-        Ok(heard(Ok(door::described(carding, now))))
+        let addresses = if door::wakeable(&carding.card) {
+            addresses(&carding.registration, now, round)?
+        } else {
+            Vec::new()
+        };
+        Ok(heard(Ok(door::described(carding, addresses, now))))
     }
 }
 
@@ -130,11 +140,65 @@ fn wakes(
         }
     }
     let awaiting = round.need::<kind::Owed>(live.region.clone())?;
-    for found in (awaiting.iter()).filter(|found| door::awaits(found, &live.region)) {
+    for found in (awaiting.iter()).filter(|found| door::awaits(found, &live.region, now)) {
         wakes.retain(|(id, _)| id != task::id(found));
         wakes.push((task::id(found).clone(), now));
     }
     Ok(wakes)
+}
+
+/// Returns each address under the region of `registration` at which a wake is owed, as [`owed`].
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the registration, or what is owed under it, is not known.
+fn addresses(
+    registration: &Id,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Vec<(Id, Looked)>, Stop> {
+    match round.need::<kind::Hold>(registration.clone())? {
+        Some(Hold::Live(live)) => owed(core::slice::from_ref(&live.region), now, round),
+        Some(Hold::Ended(_)) | None => Ok(Vec::new()),
+    }
+}
+
+/// Returns each address under one of `regions` at which a wake asked less than a day before `now` is
+/// owed, by what is kept of it, found by one read of each by overlap of regions: each is looked at at
+/// once (§8.4, rule 7).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where what is owed there, or what happened there, is not known.
+pub(crate) fn owed(
+    regions: &[Region],
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<Vec<(Id, Looked)>, Stop> {
+    for region in regions {
+        round.read::<kind::Waking>(region.clone());
+    }
+    let mut owed = Vec::new();
+    for region in regions {
+        let waking = round.need::<kind::Waking>(region.clone())?;
+        let stands = |wakes: &&Wakes| !(wakes.requests.iter()).all(|request| lapsed(request, now));
+        owed.extend(waking.iter().filter(stands));
+    }
+    for wakes in &owed {
+        round.read::<kind::Looked>(wakes.id.clone());
+    }
+    let mut addresses = Vec::new();
+    for wakes in owed {
+        let was = *round.need::<kind::Looked>(wakes.id.clone())?;
+        let brought = was.map_or(0, |was| was.brought).saturating_add(1);
+        let looked = Looked {
+            brought,
+            over: wakes.moved,
+            next: now,
+        };
+        addresses.push((wakes.id.clone(), looked));
+    }
+    Ok(addresses)
 }
 
 /// Names the reads whose registrant a signal on `registration` checks, and says whether the hold

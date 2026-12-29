@@ -140,6 +140,7 @@ fn chained(binding: &Live, registration: &Live) -> Token {
     }
 }
 
+// jscpd:ignore-start: a projection of the closed sum of facts, matched in full as the workspace asks
 /// Returns the hold a fact is, where it is one.
 #[must_use]
 pub const fn hold(fact: &Fact) -> Option<&Hold> {
@@ -152,6 +153,8 @@ pub const fn hold(fact: &Fact) -> Option<&Hold> {
         | Fact::Offer(_)
         | Fact::Set(_)
         | Fact::Clause(_)
-        | Fact::PlanIndex(_) => None,
+        | Fact::PlanIndex(_)
+        | Fact::Wakes(_) => None,
     }
 }
+// jscpd:ignore-end

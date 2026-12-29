@@ -14,15 +14,18 @@ use munus_kernel::saying::task;
 use munus_kernel::shape::ask::NotBuilt;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
 use munus_kernel::shape::machine::Decision;
+use munus_kernel::shape::parties::Principal;
 use munus_kernel::shape::rules::{
     self, Bound, Clause, Gate, Layer, Modal, Reads, RolloutState, Share,
 };
+use munus_kernel::shape::seats::wakes::Request;
 use munus_kernel::shape::seats::{Card, Hold, Holder, Region, Seat, Waking};
-use munus_kernel::shape::task::{Deferral, Granted, Owed, Wake};
+use munus_kernel::shape::task::{Deferral, Wake};
 
 use crate::saying::acts::{AGENTS, by, one, send};
 use crate::saying::world::World;
 use crate::talk::{lined, name, scope, seat};
+use crate::time::react::wakes::{answered, answering, calls};
 
 /// bo's agent's seat, the address of every send here.
 fn bo() -> Seat {
@@ -34,6 +37,16 @@ fn bo() -> Seat {
 pub fn first_wake(world: &World) -> Option<Wake> {
     let found = world.task(&one()).expect("task-1");
     (task::history(found).wakes.first()).map(|arrival| arrival.wake.clone())
+}
+
+/// Each wake that is owed in `world`, by what arrived and owed it, with the address it is owed at.
+pub fn owing(world: &World) -> Vec<(Id, Seat)> {
+    (world.state.facts.values())
+        .filter_map(munus_kernel::rules::wakes::of)
+        .flat_map(|wakes| {
+            (wakes.requests.iter()).map(|request| (request.of.clone(), wakes.to.clone()))
+        })
+        .collect()
 }
 
 /// The id of `who`'s registration of its own agent's seat in `world`.
@@ -55,7 +68,8 @@ pub fn registration(world: &World, who: &str) -> Id {
             | Fact::Set(_)
             | Fact::Offer(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => None,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
         })
         .unwrap_or_else(|| panic!("no registration of {at:?}"))
 }
@@ -108,36 +122,65 @@ fn told(world: &mut World, who: &str, mut stated: Send, now: u64) -> Option<Deci
     }
 }
 
+/// Has the courier pass over `world` at its time, and bo's door answer `ok` at once to the call that
+/// pass makes, where it makes one; whether it made one.
+fn passed(world: &mut World) -> bool {
+    let now = world.now.0;
+    let [made] = calls(world, &[now])[..] else {
+        panic!("one pass");
+    };
+    let bo = registration(world, "bo");
+    if let Some(woke) = made.and_then(|_| answering(world, &bo)) {
+        answered(world, &woke);
+    }
+    made.is_some()
+}
+
+/// The world of `woken` where a door serves bo.
+fn doored(wakes: u32, fold: u64) -> World {
+    let mut world = woken(Waking::WhenAsked, wakes, fold);
+    let door = registration(&world, "bo");
+    world.doors.push(door);
+    world
+}
+
 /// A send that asks for a wake, at an address whose card says it may be woken, is granted one: its
-/// receipt says so, and the task it opens keeps it, owed from its grant to the end of its fold.
+/// receipt says so, and the address keeps it, a request asked as the send was admitted.
 ///
 /// Scenario: bo's card says bo may be woken when asked; ana sends to bo at 100 asking for a wake,
-/// under 12 wakes a day and a fold of 900 seconds; no door serves bo (§6.7; §8.4, rule 7).
+/// under 12 wakes a day and a fold of 900 seconds; no door serves bo (§8.4, rule 7: "A wake that is
+/// owed is a request, asked as what owes it arrives").
 ///
 /// Expected behavior:
-/// - the receipt's wake is granted;
-/// - `task-1` keeps the wake granted at 100, its fold ending at 1000, owed and not yet called,
-///   with no next call while no door serves bo.
+/// - the receipt's wake is granted, and `task-1` keeps that and no more of it;
+/// - bo's address keeps one request, `task-1`'s, asked at 100 and counted as ana, for which no call
+///   was made.
 #[test]
-fn a_send_that_asks_is_granted_one_wake_which_its_task_keeps() {
+fn a_send_that_asks_is_granted_a_wake_which_its_address_keeps() {
     let mut world = woken(Waking::WhenAsked, 12, 900);
 
     let decided = told(&mut world, "ana", asking(), 100);
 
     assert_eq!(decided, Some(Decision::Granted));
-    let kept = first_wake(&world);
-    assert_eq!(
-        kept,
-        Some(Wake::Granted(Granted {
-            at: Time(100),
-            ends: Time(1000),
-            owed: Owed {
-                to: bo(),
-                calls: 0,
-                next: None,
-            },
-        }))
-    );
+    assert_eq!(first_wake(&world), Some(Wake::Ended));
+    let kept: Vec<_> = (world.state.facts.values())
+        .filter_map(munus_kernel::rules::wakes::of)
+        .collect();
+    let [wakes] = kept[..] else {
+        panic!("{kept:?}");
+    };
+    assert_eq!((&wakes.to, &wakes.called), (&bo(), &None));
+    let [request] = &wakes.requests[..] else {
+        panic!("{wakes:?}");
+    };
+    let asked = Request {
+        of: one(),
+        task: one(),
+        asked: Time(100),
+        came: Some(wakes.moved),
+        by: Some(Principal(name("ana"))),
+    };
+    assert_eq!(request, &asked);
 }
 
 /// Quiet is the default: a send that asks for nothing owes no wake, unless the card at its address
@@ -192,59 +235,82 @@ fn a_card_that_may_not_be_woken_defers_the_wake_by_the_card() {
     assert_eq!(after, Some(Decision::Granted));
 }
 
-/// A wake asked less than a fold after one granted at its address is folded into it; one asked a
-/// whole fold after is granted, the fold counted from the grant.
+/// A wake asked less than a fold after the door's `ok` at its address is folded; one asked a whole fold
+/// after is granted, unless a call there is already due, for one that waited for the fold's end.
 ///
-/// Scenario: under a fold of 900 seconds, ana asks bo for a wake at 0, cy at 899 and di at 900
-/// (§6.7: "a wake asked less than the fold after one granted at that address is folded into it").
+/// Scenario: under a fold of 900 seconds, ana asks bo for a wake at 0, the courier calls bo's door at
+/// 10, and it answers `ok` then. In one space cy asks at 909, in a second at 910; in a third cy asks at
+/// 909 and di at 910, before any pass (§6.7: "a wake asked less than the fold after the door's `ok` at
+/// that address, or while a call there is outstanding or already due (§8.4, rule 7), is `folded`").
 ///
 /// Expected behavior:
-/// - the first is granted, the second folded, the third granted.
+/// - the first is granted; the one at 909 is folded, and the one at 910 granted;
+/// - the one at 910 is folded where cy's call is already due.
 #[test]
 fn a_wake_inside_the_fold_is_folded_and_one_a_whole_fold_after_is_granted() {
-    let mut world = woken(Waking::WhenAsked, 12, 900);
+    let (granted, folded) = (Some(Decision::Granted), Some(Decision::Folded));
+    let cases = [
+        (vec![("cy", 909)], vec![folded]),
+        (vec![("cy", 910)], vec![granted]),
+        (vec![("cy", 909), ("di", 910)], vec![folded, folded]),
+    ];
+    for (asked, expected) in cases {
+        let mut world = doored(12, 900);
+        let first = told(&mut world, "ana", asking(), 0);
+        world.now = Time(10);
+        let woke = passed(&mut world);
 
-    let decided = [("ana", 0), ("cy", 899), ("di", 900)]
-        .map(|(who, now)| told(&mut world, who, asking(), now));
+        let decided: Vec<_> = (asked.iter())
+            .map(|(who, now)| told(&mut world, who, asking(), *now))
+            .collect();
 
-    assert_eq!(
-        decided,
-        [Decision::Granted, Decision::Folded, Decision::Granted].map(Some)
-    );
+        assert_eq!((first, woke), (granted, true));
+        assert_eq!(decided, expected, "{asked:?}");
+    }
 }
 
-/// The guard counts the wake asked with those of the day before it, and each principal's share is
-/// compared exactly, with no rounding.
+/// The guard counts the wake asked with those a door answered `ok` in the day before it, and each
+/// principal's share is compared exactly, with no rounding.
 ///
 /// Scenario: with no fold, under a line of three wakes a day and a share of one half, so one and a
 /// half wakes each: ana asks bo for a wake at 0, ana again at 1, cy at 2, di at 3 and 4, and di
-/// again at 86404, a day after 4 (§6.2; §6.7).
+/// again at 86404, a day after 4; after each the courier passes, and bo's door answers each call `ok`
+/// at once (§6.2; §6.7: "counted over the 24 hours before the call").
 ///
 /// Expected behavior:
-/// - ana's first is granted; her second is deferred by the share, two being past one and a half;
+/// - ana's first is granted; her second is deferred by the share, two being past one and a half, and no
+///   call is made for it;
 /// - cy's and di's first are granted, the third wake of the day within the line; di's second is
 ///   deferred by the guard, a fourth counted with itself past it;
 /// - a day after the last of them, none counts, and di's is granted.
 #[test]
 fn the_guard_counts_a_wake_with_itself_and_a_share_is_compared_exactly() {
-    let mut world = woken(Waking::WhenAsked, 3, 0);
+    let mut world = doored(3, 0);
 
-    let decided = [("ana", 0), ("ana", 1), ("cy", 2), ("di", 3), ("di", 4)]
-        .map(|(who, now)| told(&mut world, who, asking(), now));
-    let later = told(&mut world, "di", asking(), 86_404);
+    let came = [
+        ("ana", 0),
+        ("ana", 1),
+        ("cy", 2),
+        ("di", 3),
+        ("di", 4),
+        ("di", 86_404),
+    ]
+    .map(|(who, now)| {
+        let decided = told(&mut world, who, asking(), now);
+        (decided, passed(&mut world))
+    });
 
     assert_eq!(
-        decided,
+        came,
         [
-            Decision::Granted,
-            Decision::Deferred(Deferral::Share),
-            Decision::Granted,
-            Decision::Granted,
-            Decision::Deferred(Deferral::Guard),
+            (Some(Decision::Granted), true),
+            (Some(Decision::Deferred(Deferral::Share)), false),
+            (Some(Decision::Granted), true),
+            (Some(Decision::Granted), true),
+            (Some(Decision::Deferred(Deferral::Guard)), false),
+            (Some(Decision::Granted), true),
         ]
-        .map(Some)
     );
-    assert_eq!(later, Some(Decision::Granted));
 }
 
 /// A gated send that asks for a wake decides nothing while it waits: its receipt says the wake is
