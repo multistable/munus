@@ -247,10 +247,10 @@ pub(crate) fn over(turned: &Turn, stood: &Stood) -> TurnOver {
 
 /// Each signal's last value the decision was answered, as the values a step rests on, by the bytes
 /// the conversation read, or none where none was kept: each cursor shown through, each heartbeat
-/// about a hold, each registration's door, and what happened at each address where a wake is
-/// owed. So a cursor, a heartbeat or a door kept between the
-/// reads and the commit moves the step, and it is decided again: a pass never lapses a hold that a
-/// heartbeat kept meanwhile renewed, nor writes a door's hands due by the room the door had before.
+/// about a hold, each registration's door, and what happened at each address where a wake is owed. So
+/// a cursor, a heartbeat or a door kept between the reads and the commit moves the step, and it is
+/// decided again: a pass never lapses a hold that a heartbeat kept meanwhile renewed, nor writes a
+/// door's hands due by the room the door had before.
 pub(crate) fn rests(known: &Answers, stood: &Stood) -> Vec<ValueOver> {
     let cursors = (known.cursor.keys())
         .map(|(registration, seat)| (Signal::Cursor, spell::cursor(registration, seat)));

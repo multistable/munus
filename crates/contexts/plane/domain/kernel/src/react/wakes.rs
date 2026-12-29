@@ -25,7 +25,8 @@
 //! registration over its address does, are held.
 //!
 //! A wake a store kept on its task, before an address kept what is owed at it, is due with its task,
-//! at its own retry, once that has started, and is kept by its address from the first call made for it.
+//! at its own retry, once that has started, and is kept by its address from the first pass that looks at
+//! it and records anything.
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec;
@@ -34,6 +35,7 @@ use alloc::vec::Vec;
 use crate::admit::entry::named;
 use crate::ledger::keys;
 use crate::parties::acting;
+use crate::react::doors::later::Older;
 use crate::react::doors::{PUSH, Rung};
 use crate::rules::wakes;
 use crate::saying::task;
@@ -49,7 +51,7 @@ use crate::shape::parties::Principal;
 use crate::shape::rules::Scope;
 use crate::shape::seats::wakes::{Called, Request, Wakes};
 use crate::shape::seats::{Door, Hold, Holder, Region, Seat};
-use crate::shape::task::{Granted, Task, Wake};
+use crate::shape::task::Task;
 
 /// The stop of a wake called at an address that the registrations of several principals serve.
 const POOL: &str = "a wake called at an address that the registrations of several principals \
@@ -156,9 +158,6 @@ pub enum Calls {
     /// brings due again. The rest fall due by their own, and are left to a pass of their own.
     Awaited,
 }
-
-/// A wake a store kept on its task: the task, what names it and its grant.
-type Older = (Task, Id, Granted);
 
 /// Returns `rung` with step 11 recorded after what it holds: each address due, of those `calls` says,
 /// looked at, in the order of the first request at each; an older store's wakes are those of the tasks
@@ -317,22 +316,9 @@ fn looked(
     );
     wakes.next = called.again.min(latest);
     wakes.called = Some(called);
-    ended(rung, older);
+    rung.handed_over(older);
     rung.put_wakes(wakes);
     Ok(())
-}
-
-/// Ends each of `older` on its task: its address keeps what is owed there from its call on.
-fn ended(rung: &mut Rung, older: &[Older]) {
-    for (found, of, _) in older {
-        let mut found = rung.task(task::id(found)).unwrap_or(found).clone();
-        for arrival in &mut task::parts_mut(&mut found).1.wakes {
-            if arrival.of == *of {
-                arrival.wake = Wake::Ended;
-            }
-        }
-        rung.moved(found);
-    }
 }
 
 /// Adds to `wakes` each of `older`, as one asked at its grant, before every other.

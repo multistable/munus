@@ -12,20 +12,21 @@ use crate::saying::task;
 use crate::seats::door;
 use crate::shape::ledger::{Id, Revision, Time};
 use crate::shape::seats::wakes::{Looked, Wakes};
-use crate::shape::task::{Granted, Task};
+use crate::shape::task::{Granted, Task, Wake};
+
+/// A wake a store kept on its task: the task, what names it and its grant.
+pub(in crate::react) type Older = (Task, Id, Granted);
 
 impl Rung {
     /// Puts what is owed of wakes at an address off until its next time, where a door or a card had
     /// `brought` it, with the tasks of `older`, what a store kept there on its tasks, each no later
     /// than its own clock says.
-    pub(in crate::react) fn put_off(
-        &mut self,
-        mut wakes: Wakes,
-        brought: u32,
-        older: &[(Task, Id, Granted)],
-    ) {
+    pub(in crate::react) fn put_off(&mut self, mut wakes: Wakes, brought: u32, older: &[Older]) {
         for (found, _, _) in older {
             self.sleep(found, wakes.next);
+        }
+        if !older.is_empty() {
+            self.older.push((wakes.clone(), older.to_vec()));
         }
         (wakes.requests).retain(|request| older.iter().all(|(_, of, _)| *of != request.of));
         wakes.called.take_if(|called| called.id == called.of);
@@ -37,6 +38,29 @@ impl Rung {
             };
             self.later.push((wakes.id.clone(), looked));
             self.put_wakes(wakes);
+        }
+    }
+
+    /// Returns what the pass holds where it records anything: what it put off that a store kept on its
+    /// tasks is kept by its address from then on, since a task it moved no longer says when to look.
+    pub(in crate::react) fn kept(mut self) -> Self {
+        for (wakes, older) in core::mem::take(&mut self.older) {
+            self.handed_over(&older);
+            self.put_wakes(wakes);
+        }
+        self
+    }
+
+    /// Ends each of `older` on its task: its address keeps what is owed there from then on.
+    pub(in crate::react) fn handed_over(&mut self, older: &[Older]) {
+        for (found, of, _) in older {
+            let mut found = self.task(task::id(found)).unwrap_or(found).clone();
+            for arrival in &mut task::parts_mut(&mut found).1.wakes {
+                if arrival.of == *of {
+                    arrival.wake = Wake::Ended;
+                }
+            }
+            self.moved(found);
         }
     }
 

@@ -223,8 +223,8 @@ fn passed(space: &Space, now: Time, reach: Reach, round: &mut Round<'_>) -> Resu
     let reacted = fallen.reacted();
     let regions = wakes::changed(&reacted.facts, round)?;
     let rung = wakes::called(rung, met, (calls, space, &regions), round)?;
-    let mut reacted = settled(reacted, started, &rung, (at, now, &regions), round)?;
     held.extend(rung.held());
+    let mut reacted = settled(reacted, started, rung, (at, now, &regions), round)?;
     reacted.held = held;
     Ok(reacted)
 }
@@ -239,7 +239,7 @@ fn passed(space: &Space, now: Time, reach: Reach, round: &mut Round<'_>) -> Resu
 fn settled(
     mut reacted: Reacted,
     started: gated::Started,
-    rung: &doors::Rung,
+    mut rung: doors::Rung,
     (at, now, regions): (Bookmark, Time, &[Region]),
     round: &mut Round<'_>,
 ) -> Result<Reacted, Stop> {
@@ -249,6 +249,9 @@ fn settled(
     reacted.heads.extend(started.served);
     reacted.due.extend(rung.entries());
     reacted.heads.extend(rung.heads());
+    if !reacted.due.is_empty() {
+        rung = rung.kept();
+    }
     let moved = rung.facts();
     reacted
         .facts

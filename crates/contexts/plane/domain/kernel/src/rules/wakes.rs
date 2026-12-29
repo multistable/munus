@@ -133,14 +133,14 @@ pub fn decide(
     Ok((wake, folds.max(guard).max(share).max(now)))
 }
 
-/// Returns when a fold that runs at `to` at `now` ends, under `lines`: `now` where none does.
-///
-/// # Errors
-///
-/// [`Stop::Ask`] where the sum of the wakes counted there is not known.
-fn folded(lines: &Lines, to: &Seat, now: Time, round: &mut Round<'_>) -> Result<Time, Stop> {
-    let day = times(round.need::<kind::Sum>(day(to, now)))?;
-    Ok(ends(&day, lines, now).max(now))
+/// Returns when a fold begun after `asked` ends, `day` being the times of the wakes counted at an
+/// address: `now` where none runs. An older store counted each wake at its grant, when nobody was
+/// woken yet, so a wake it kept waits for no fold of its own grant.
+fn since(day: &[Time], asked: Time, lines: &Lines, now: Time) -> Time {
+    if day.last().is_none_or(|last| *last <= asked) {
+        return now;
+    }
+    ends(day, lines, now).max(now)
 }
 
 /// Returns when the fold after the last of `day`, the times of the wakes counted at an address, ends.
@@ -235,7 +235,7 @@ pub struct Coming {
 /// Returns what the next call at `wakes` waits for at `now`, by the guard on wakes under `lines` and by
 /// the last call there: each of its requests stands, and none is outstanding; none where the task of
 /// none of them has started. A request that says nobody who asked, an older store's, was let and
-/// counted as it was granted: it waits for its retry, and for a fold that runs there, alone.
+/// counted as it was granted: it waits for its retry, and for a fold begun since, alone.
 ///
 /// # Errors
 ///
@@ -261,12 +261,13 @@ pub fn coming(
     if asks {
         return Err(Stop::Ask);
     }
-    let folded = folded(lines, &wakes.to, now, round)?;
+    let day = times(round.need::<kind::Sum>(day(&wakes.to, now)))?;
     let mut coming: Option<Coming> = None;
     for request in &wakes.requests {
         let Some(came) = request.came else { continue };
         let by = request.by.as_ref();
-        let lets = *by.and_then(|by| allowed.get(by)).unwrap_or(&folded);
+        let lets = (by.and_then(|by| allowed.get(by)).copied())
+            .unwrap_or_else(|| since(&day, request.asked, lines, now));
         let retry = (wakes.called.as_ref())
             .filter(|called| came <= called.through)
             .map(|called| called.again);

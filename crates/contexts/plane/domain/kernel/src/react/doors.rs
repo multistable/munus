@@ -16,8 +16,6 @@
 //! seat with a head are held: none is built.
 
 use alloc::collections::BTreeMap;
-mod later;
-
 use alloc::vec::Vec;
 
 use crate::admit::task::Order;
@@ -33,6 +31,8 @@ use crate::shape::seats::wakes::{Looked, Wakes};
 use crate::shape::seats::{Door, Hold, Holder, Seat};
 use crate::shape::task::Task;
 use crate::shape::turn::{Item, Served};
+
+pub(super) mod later;
 
 /// The stop of a pass at a task that several live doors serve.
 const POOL: &str = "a task whose seat several live doors serve, a pool (§8.4, rule 2)";
@@ -78,6 +78,8 @@ pub struct Rung {
     wakes: Vec<Wakes>,
     /// Each address and task it puts off where it records nothing, with when it is looked at next.
     later: Vec<(Id, Looked)>,
+    /// What it put off that a store kept on its tasks, as its address keeps it where it records anything.
+    older: Vec<(Wakes, Vec<later::Older>)>,
     /// Each fact it held at what is not built, in order.
     held: Vec<Held>,
 }
@@ -101,6 +103,7 @@ impl Rung {
             keys: Vec::new(),
             wakes: Vec::new(),
             later: Vec::new(),
+            older: Vec::new(),
             held: Vec::new(),
         }
     }

@@ -24,6 +24,7 @@ use crate::talk::{made, seat};
 
 mod joined;
 mod kept;
+mod older;
 
 /// The world of `woken` where bo's registration has a door that waits 30 seconds, in which ana
 /// asked bo for a wake at 0, under a fold of `fold` seconds.

@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an address keeps of the wakes owed at it (§8.4, rule 7): what stands there alone, however many
 //! came; the time it is looked at next, which nothing that leaves its requests as they are moves; what
-//! a receipt says is already due; what an `ok` in the last second leaves; and the wakes a store kept on their tasks before an address kept them.
+//! a receipt says is already due; and what an `ok` in the last second leaves.
 
 use munus_kernel::acts::{Canceling, Stated, Taking};
 use munus_kernel::doors::open::{Describe, Open};
 use munus_kernel::ledger::keys::{self, With};
-use munus_kernel::project::Seen;
 use munus_kernel::saying::send::{Send, Topic};
-use munus_kernel::saying::task;
 use munus_kernel::seats::door::{Carding, Opening};
 use munus_kernel::shape::hand::Carries;
 use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
@@ -17,25 +15,26 @@ use munus_kernel::shape::parties::Credential;
 use munus_kernel::shape::rules::Bound;
 use munus_kernel::shape::seats::wakes::Wakes;
 use munus_kernel::shape::seats::{Seat, Waking};
-use munus_kernel::shape::task::{Deferral, Granted, Owed, Wake};
+use munus_kernel::shape::task::Deferral;
 
-use super::{answered, calls, read, to_the_call};
+use super::older::older;
+use super::{answered, calls, to_the_call};
 use crate::saying::acts::{one, send};
 use crate::saying::world::World;
 use crate::send::wakes::{card, registration, woken};
 use crate::talk::{lined, seat};
 
 /// The seconds of a day.
-const DAY: u64 = 86_400;
+pub(super) const DAY: u64 = 86_400;
 
 /// bo's agent's seat, the address of every wake here.
-fn bo() -> Seat {
+pub(super) fn bo() -> Seat {
     seat("agent", "bo")
 }
 
 /// The world of `woken`, bo's card saying it may be woken when asked, under a fold of 900 seconds,
 /// where bo's registration has no door.
-fn doorless() -> World {
+pub(super) fn doorless() -> World {
     woken(Waking::WhenAsked, 1000, 900)
 }
 
@@ -63,7 +62,7 @@ fn says(
 }
 
 /// Has ana ask bo at `now`, by a task that says `content`, for a wake: the task, and its decision.
-fn asks(world: &mut World, now: u64, content: &str) -> (Id, Option<Decision>) {
+pub(super) fn asks(world: &mut World, now: u64, content: &str) -> (Id, Option<Decision>) {
     says(world, now, (content, true), None)
 }
 
@@ -97,7 +96,7 @@ pub fn opens(world: &mut World, now: u64) {
 }
 
 /// Has bo's registration give a card at `now` that says what runs at its door is woken as `waking` says.
-fn says_of_wakes(world: &mut World, now: u64, waking: Waking) {
+pub(super) fn says_of_wakes(world: &mut World, now: u64, waking: Waking) {
     world.now = Time(now);
     let carding = Carding {
         credential: Credential("bo".to_owned()),
@@ -123,32 +122,6 @@ fn requests(world: &World) -> Vec<Id> {
             .map(|request| request.of.clone())
             .collect()
     })
-}
-
-/// Has the wake `task` was sent with kept as a store kept it on its task before an address kept what is
-/// owed at it: granted at `at`, called `calls` times, and called again at `next`.
-fn older(world: &mut World, task: &Id, (at, calls, next): (u64, u32, Option<u64>)) {
-    (world.state.facts).retain(|_, fact| munus_kernel::rules::wakes::of(fact).is_none());
-    world
-        .state
-        .dues
-        .remove(&munus_kernel::rules::wakes::key(&bo()));
-    let mut found = world.task(task).cloned().expect("the task");
-    for arrival in &mut task::parts_mut(&mut found).1.wakes {
-        arrival.wake = Wake::Granted(Granted {
-            at: Time(at),
-            ends: Time(at + 900),
-            owed: Owed {
-                to: bo(),
-                calls,
-                next: next.map(Time),
-            },
-        });
-    }
-    if let Some(due) = keys::due(&found) {
-        world.state.dues.insert(task.clone(), due);
-    }
-    world.state.facts.insert(task.clone(), Fact::Task(found));
 }
 
 /// An address keeps what stands there, however many came: one whose agent fetches by itself, and that
@@ -227,8 +200,9 @@ fn an_address_at_which_nothing_stands_is_found_within_no_seat() {
 ///
 /// Expected behavior:
 /// - the third's wake is deferred by the card, and the message's is folded;
-/// - no pass calls before 900, the fold's end, and the pass then does: so too where the third's wake is
-///   an older store's, granted at 20 and never called.
+/// - no pass calls before 900, the fold's end, and the pass then does;
+/// - where the third's wake is an older store's, granted at 20 and never called, the pass at 500 calls,
+///   since its task has started, and again on the schedule of retries.
 #[test]
 fn a_task_that_starts_leaves_its_address_looked_at_when_it_was() {
     for kept_on_its_task in [false, true] {
@@ -262,7 +236,11 @@ fn a_task_that_starts_leaves_its_address_looked_at_when_it_was() {
         assert_eq!(deferred, Some(Decision::Deferred(Deferral::Card)));
         assert_eq!(folded, Some(Decision::Folded));
         assert_eq!((before, looked), (vec![None], vec![None]));
-        assert_eq!(after, [None, None, Some(1)], "{kept_on_its_task}");
+        if kept_on_its_task {
+            assert_eq!(after, [Some(1), Some(2), None]);
+        } else {
+            assert_eq!(after, [None, None, Some(1)]);
+        }
     }
 }
 
@@ -374,102 +352,4 @@ fn a_receipt_says_folded_only_where_a_call_may_be_made() {
     assert_eq!(alone, Some(Decision::Granted));
     assert_eq!(passed, [None]);
     assert_eq!(refused, Some(Decision::Deferred(Deferral::Share)));
-}
-
-/// A wake a store kept on its task with a time to call it again, which came while no door served its
-/// address, is called once a door opens there, whatever its task stands at.
-///
-/// Scenario: ana's task for bo, which bo has taken, keeps a wake granted at 0 and called once, to be
-/// called again at 90; no door serves bo, and the courier passes at 90; bo's door opens at 200, and the
-/// courier passes (§8.4, rule 7).
-///
-/// Expected behavior:
-/// - nothing is called at 90, and call 2 is recorded at 200.
-#[test]
-fn a_wake_kept_on_its_task_whose_retry_met_no_door_is_called_once_one_opens() {
-    let mut world = doorless();
-    let (task, _) = asks(&mut world, 0, "one");
-    let taking = Stated::Take(Taking::Task(task.clone()));
-    world.must("bo", Some(bo()), taking);
-    older(&mut world, &task, (0, 1, Some(90)));
-
-    let before = calls(&mut world, &[90]);
-    opens(&mut world, 200);
-    let after = calls(&mut world, &[200]);
-
-    assert_eq!((before, after), (vec![None], vec![Some(2)]));
-}
-
-/// A wake a store kept on its task is under the fold as any other is: it is not called inside one, and
-/// the `ok` to a call made for it alone starts one.
-///
-/// Scenario: ana's task for bo keeps a wake granted at 0 and called once, to be called again at 500, and
-/// bo's door is open. In one world ana asks for another at 100, which is called for and answered `ok`
-/// then. In the other nothing more is asked, and the call at 500 is answered `ok` (§6.7; §8.4, rule 7).
-///
-/// Expected behavior:
-/// - in the first, nothing is called at 500 nor at 999, and a call is recorded at 1000, the fold's end;
-/// - in the second, call 2 is recorded at 500, and what ana asks at 510 is folded.
-#[test]
-fn a_wake_kept_on_its_task_is_called_after_a_fold_and_its_ok_starts_one() {
-    let begun = || {
-        let mut world = doorless();
-        opens(&mut world, 0);
-        let (task, _) = asks(&mut world, 0, "one");
-        older(&mut world, &task, (0, 1, Some(500)));
-        (world, task)
-    };
-
-    let (mut folded, _) = begun();
-    let (second, _) = asks(&mut folded, 100, "two");
-    let asked = calls(&mut folded, &[100]);
-    let woke = to_the_call(&folded, "bo", &second);
-    answered(&mut folded, &woke);
-    let made = calls(&mut folded, &[500, 999, 1000]);
-    let (mut alone, task) = begun();
-    let retried = calls(&mut alone, &[500]);
-    let woke = to_the_call(&alone, "bo", &task);
-    answered(&mut alone, &woke);
-    let (_, came) = asks(&mut alone, 510, "two");
-
-    assert_eq!(asked, [Some(1)]);
-    assert_eq!(
-        made.iter().map(Option::is_some).collect::<Vec<_>>(),
-        [false, false, true],
-        "{made:?}"
-    );
-    assert_eq!(retried, [Some(2)]);
-    assert_eq!(came, Some(Decision::Folded));
-}
-
-/// A read of the wakes owed at a seat lists one a store kept on its task only while it stands: not once
-/// its task has ended, and not once a day has passed since it was granted.
-///
-/// Scenario: ana's task for bo keeps a wake granted at 0, and no door serves bo; bo reads the wakes at its
-/// seat at 86399 and at 86400; in a second world, ana cancels the task at 10, and bo reads them (§8.4,
-/// rule 7; §13, `{wakes}`).
-///
-/// Expected behavior:
-/// - bo reads the task at 86399, and nothing at 86400, nor once the task is canceled.
-#[test]
-fn a_read_lists_a_wake_kept_on_its_task_while_it_stands_alone() {
-    let begun = || {
-        let mut world = doorless();
-        let (task, _) = asks(&mut world, 0, "one");
-        older(&mut world, &task, (0, 0, None));
-        (world, task)
-    };
-
-    let (mut aged, task) = begun();
-    let seen = [DAY - 1, DAY].map(|now| {
-        aged.now = Time(now);
-        read(&aged)
-    });
-    let (mut ended, canceled) = begun();
-    ended.now = Time(10);
-    let ends = Stated::Cancel(Canceling::Task(canceled));
-    ended.must("ana", Some(seat("agent", "ana")), ends);
-
-    assert_eq!(seen, [Seen::Wakes(vec![task]), Seen::Wakes(Vec::new())]);
-    assert_eq!(read(&ended), Seen::Wakes(Vec::new()));
 }
