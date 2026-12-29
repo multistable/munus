@@ -63,7 +63,7 @@ pub const SCOPES: &[Told] = &[
     ),
     (
         "none",
-        "The role's `rule` states no scope, so the role is declared with none.",
+        "The role's `rule` states no scope, so the role is declared with none: a message to `<role>/<key>` is accepted and waits, but `munus register` there is refused `not_eligible` until the role is declared with `key`.",
     ),
 ];
 

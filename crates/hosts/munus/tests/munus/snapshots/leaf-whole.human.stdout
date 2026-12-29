@@ -35,7 +35,7 @@ result:
         digest:
           type: string
           pattern: ^sha256:[0-9a-f]{64}$
-          description: The act's digest, to which the id is bound (§9, clause 3).
+          description: The act's digest: a fingerprint of what the act says, `sha256:` and 64 hexadecimal digits, by which the server tells the same act sent again under its id from another act under that id. It is not made from the id, from whether the act asks for a wake, or from the registration the act is made `under`. The same act sent again under its id has the same digest and records nothing new. Another act of the same author under that id has another digest and is refused (§9, clause 3).
         outcome:
           $ref: #/$defs/OpenActOutcome
           description: The outcome recorded with what it opened, `admitted` or `gated`, where it has one (§13).

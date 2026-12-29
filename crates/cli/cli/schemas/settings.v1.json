@@ -304,7 +304,7 @@
                   },
                   {
                     "const": "none",
-                    "description": "The role's `rule` states no scope, so the role is declared with none."
+                    "description": "The role's `rule` states no scope, so the role is declared with none: a message to `<role>/<key>` is accepted and waits, but `munus register` there is refused `not_eligible` until the role is declared with `key`."
                   }
                 ],
                 "description": "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`; or `none`, where the role's `rule` states no scope, so the role is declared with none."

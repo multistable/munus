@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = false
+surfaces = ["munus describe", "munus rule", "munus serve", "munus-wire", "receipt.v1", "skills"]
+text = "`munus describe` says of `munus rule`'s `--scope`, and of the scope `none` in the setting `charter.roles`, what a role declared with no scope is: a message to it waits, and no session can register at it; and of a receipt's `digest` what it is made from and what becomes of a second act under the same id. The README says what makes a message wait for an agent that has not started yet, and the skill `building-on-munus` shows a whole bell, reads the message a bell is about, and says when each call at a door is made. What the commands do is unchanged."
