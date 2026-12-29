@@ -5,10 +5,11 @@
 //! the store refuses it where the id already names a fact, and moved otherwise; what it appends
 //! to each measure; what it serves; the work it is; the turns it opens, moves
 //! or ends, each spelled with what the store finds it by and over the turn read under its key; and
-//! the signals it rests on, by the time of each the kernel names and by the bytes of each cursor
-//! and each heartbeat the conversation read. Before the step is committed, the ids the
-//! conversation handed are claimed, and the anchor moves a block ahead where the step passes a
-//! mark (§1.1; §9, clause 3; `machine/block.rs`).
+//! the signals it rests on, by the time of each the kernel names and by the bytes of each cursor,
+//! heartbeat, door and card the conversation read, and of what it read of when an address is looked
+//! at next. Before the step is committed, the ids the conversation handed are claimed, and the
+//! anchor moves a block ahead where the step passes a mark (§1.1; §9, clause 3;
+//! `machine/block.rs`).
 
 use kernel::ledger::keys::{self, With};
 use kernel::saying::{task, turn};
@@ -247,10 +248,11 @@ pub(crate) fn over(turned: &Turn, stood: &Stood) -> TurnOver {
 
 /// Each signal's last value the decision was answered, as the values a step rests on, by the bytes
 /// the conversation read, or none where none was kept: each cursor shown through, each heartbeat
-/// about a hold, each registration's door, and what happened at each address where a wake is owed. So
-/// a cursor, a heartbeat or a door kept between the reads and the commit moves the step, and it is
-/// decided again: a pass never lapses a hold that a heartbeat kept meanwhile renewed, nor writes a
-/// door's hands due by the room the door had before.
+/// about a hold, each registration's door and card, and what happened at each address where a wake
+/// is owed. So a cursor, a heartbeat, a door or a card kept between the reads and the commit moves
+/// the step, and it is decided again: a pass never lapses a hold that a heartbeat kept meanwhile
+/// renewed, nor writes a door's hands due by the room the door had before, and no send owes a wake
+/// under a card that said yes and says no now.
 pub(crate) fn rests(known: &Answers, stood: &Stood) -> Vec<ValueOver> {
     let cursors = (known.cursor.keys())
         .map(|(registration, seat)| (Signal::Cursor, spell::cursor(registration, seat)));
@@ -258,8 +260,9 @@ pub(crate) fn rests(known: &Answers, stood: &Stood) -> Vec<ValueOver> {
         .filter(|(signal, _)| *signal == Signal::Heartbeat)
         .cloned();
     let doors = (known.door.keys()).map(|registration| (Signal::Door, registration.clone()));
+    let cards = (known.card.keys()).map(|registration| (Signal::Card, registration.clone()));
     let looked = (known.looked.keys()).map(|address| (Signal::Looked, address.clone()));
-    (cursors.chain(beats).chain(doors).chain(looked))
+    (cursors.chain(beats).chain(doors).chain(cards).chain(looked))
         .map(|value| {
             let read = stood.values.get(&value).cloned().flatten();
             let (signal, about) = value;

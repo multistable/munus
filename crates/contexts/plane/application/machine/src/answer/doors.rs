@@ -21,8 +21,8 @@ use crate::machine::{Failed, Machine};
 use crate::spell::{self, door::Row};
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Answers a registration's door, or its card, from its signal's last value, a door's bytes
-    /// kept as read (`Stood`): a step that rests on them is not written over a door opened since.
+    /// Answers a registration's door, or its card, from its signal's last value, its bytes kept as
+    /// read (`Stood`): a step that rests on them is not written over a door or a card kept since.
     pub(super) async fn door_value(
         &self,
         asking: &mut Asking<'_>,
@@ -36,8 +36,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let unread = |spell::Unread(what)| Halt::fault(format!("a door's value reads as {what}"));
         match signal {
             Signal::Card => {
-                let card = kept.map(|kept| spell::door::read_card(&kept.value));
+                let card = (kept.as_ref()).map(|kept| spell::door::read_card(&kept.value));
                 known.put::<kind::Card>(registration.clone(), card.transpose().map_err(unread)?);
+                let read = kept.map(|kept| kept.value);
+                (asking.stood.values).insert((Signal::Card, registration.clone()), read);
             }
             Signal::Door
             | Signal::Looked

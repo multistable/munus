@@ -133,7 +133,8 @@ pub(crate) struct Asking<'a> {
     /// The entries recorded under each id the conversation read them by, at its one head, the bytes
     /// of each in the order of their revisions.
     pub(crate) recorded: BTreeMap<Id, Vec<Vec<u8>>>,
-    /// The bytes it read of each turn, cursor and heartbeat it answered.
+    /// The bytes it read of each turn, cursor, heartbeat, door and card it answered, and of when each
+    /// address it answered is looked at next.
     pub(crate) stood: Stood,
     /// What it tells where its first read finds the store or the anchor put back.
     pub(crate) put_back: PutBackTold,
@@ -144,7 +145,7 @@ pub(crate) struct Asking<'a> {
 }
 
 /// The bytes a conversation read of each turn and each signal's last value it answered, or none
-/// where none stood, by what each is found by. A pull, a cursor and a heartbeat take no revision, so
+/// where none stood, by what each is found by. A pull and every other signal take no revision, so
 /// what is written over one, or rests on one, says which one it was read at, and the store compares
 /// bytes: those it holds, never the value spelled again, which a release that writes a later
 /// spelling spells otherwise than the one that wrote them.

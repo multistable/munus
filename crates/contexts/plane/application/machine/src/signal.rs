@@ -32,8 +32,12 @@
 //! from the store's time, which never runs back. What it keeps of a door and of a card is the
 //! value, spelled (`spell::door`), under the registration's id, over the value it found kept, as a
 //! cursor's is, and the courier's loop is nudged in process, as a step that lands nudges it, so
-//! that what the door made due is rung at once. A refusal is answered and not counted: the kernel
-//! names no author of a signal.
+//! that what the door made due is rung at once. Where another value stood, or none, the head
+//! is read once this one is kept, and where a step has landed since the decider's reads the signal
+//! is decided again: a step decided from what stood, as a send that found no door, landed before
+//! this one was kept, or is itself decided again (`admit::step::rests`), so that what it left is
+//! found by the second decision. A refusal is answered and not counted: the kernel names no author
+//! of a signal.
 
 use kernel::saying::turn;
 use kernel::shape::ask::{Answers, Decider, Heard};
@@ -41,7 +45,7 @@ use kernel::shape::ledger::{Id, Signal, Signalled};
 use kernel::shape::parties::Principal;
 use kernel::shape::seats::Seat;
 use kernel::shape::turn::Head;
-use store::{Anchor, Beside, Keep, Ledger};
+use store::{Anchor, Beside, By, Keep, Ledger};
 
 use crate::admit::step::{over, recorded};
 use crate::converse::{AGAIN, Asking, Conversed, Halt, UNASSERTED, overtaken};
@@ -58,7 +62,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only what
     /// the machine has not built; a fault, where its answers do not fit together; the store's
     /// error, where a call fails, and its `unavailable` where what it rests on moves under 64
-    /// decisions in a row; and unsure, where a keep or a commit was made and not answered.
+    /// decisions in a row; and unsure, where a keep or a commit was made and not answered. Where the
+    /// read that follows the keep of a door or a card fails, it is the store's error though the door
+    /// or the card is kept, and the same call made again finds what is owed.
     pub async fn signal<D: Decider<Output = Heard>>(
         &self,
         acting: &Principal,
@@ -144,7 +150,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let (about, kept) = ((Signal::Card, registration), *kept);
         let value = spell::door::carded(card, says);
         let mut asking = decided.asking;
-        self.keep_door(&mut asking, about, kept, value).await?;
+        self.keep_said(&mut asking, about, kept, value).await?;
         self.keep_looked(&mut asking, addresses).await?;
         self.follow(writing, &decided.heard, &mut asking, &decided.known)
             .await?;
@@ -198,7 +204,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                     self.keep_door(asking, (Signal::Door, about), moved, value.clone())
                         .await?;
                 }
-                self.keep_door(asking, (Signal::Door, &door.registration), *kept, value)
+                self.keep_said(asking, (Signal::Door, &door.registration), *kept, value)
                     .await?;
                 self.keep_looked(asking, addresses).await?;
                 // What waits under the door is due once it is kept: the courier's loop is woken in
@@ -213,7 +219,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 kept,
             } => {
                 let value = spell::door::card(card);
-                self.keep_door(asking, (Signal::Card, registration), *kept, value)
+                self.keep_said(asking, (Signal::Card, registration), *kept, value)
                     .await?;
                 return self.keep_looked(asking, addresses).await;
             }
@@ -303,21 +309,43 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
-    /// Keeps a door or a card on a registration, `value`, over the value it found kept: one kept
-    /// over a value another door or card moved since is decided again.
+    /// Keeps a registration's door or its card, `value`, as [`Machine::keep_door`] does, and decides
+    /// it again where it is not the one that stood and a step has landed since its reads. A step that
+    /// found another there, or none, landed before this one was kept, or is decided again
+    /// (`admit::step::rests`): what one that landed left, as a wake with no door to be called at, is
+    /// found by the second decision, which finds this one standing.
+    async fn keep_said(
+        &self,
+        asking: &mut Asking<'_>,
+        about: (Signal, &Id),
+        kept: kernel::shape::ledger::Kept,
+        value: Vec<u8>,
+    ) -> Result<(), Halt> {
+        if self.keep_door(asking, about, kept, value).await? {
+            // A read of no fact, which says whether the head has moved.
+            self.rows(asking, By::Facts(Vec::new())).await?;
+        }
+        Ok(())
+    }
+
+    /// Keeps a door or a card on a registration, `value`, over the value it found kept, and says
+    /// whether that was another: one kept over a value another door or card moved since is decided
+    /// again.
     async fn keep_door(
         &self,
         asking: &mut Asking<'_>,
         (signal, about): (Signal, &Id),
         kept: kernel::shape::ledger::Kept,
         value: Vec<u8>,
-    ) -> Result<(), Halt> {
+    ) -> Result<bool, Halt> {
         let standing = self
             .store
             .signal(&self.setting.space, signal, about)
             .await?;
+        let another = (standing.as_ref()).is_none_or(|standing| standing.value != value);
         self.keep_over(asking, (signal, about), (kept, value), standing.as_ref())
-            .await
+            .await?;
+        Ok(another)
     }
 
     /// Keeps a cursor shown through, the registration's at the seat, at the place in the order the

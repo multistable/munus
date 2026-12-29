@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus serve", "munus-machine"]
+text = "Where two servers serve one store, a send that one of them admits in the instant the other opens the only door of its address is rung there at once, and the wake it asks for is called. Until now the send could find no door while the opening found nothing that waited, and the task and its wake then waited until something else happened at the address, as its door opened again. The same held for a wake that one server put off, by a card that said the runtime may not be woken, in the instant the other kept a card that said it may: it is now called under the card that stands. And a send that asks for a wake while the card changes is decided by the card that stands, which its receipt says. A server that has its store to itself did not meet this."
