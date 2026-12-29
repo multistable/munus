@@ -1275,6 +1275,16 @@
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
  },
  {
+  "test": "tests/test_deliberate_mistakes.py::test_a_deliberate_mistake_is_caught[a_fold_from_a_call_with_no_answer]",
+  "status": "excluded",
+  "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
+ },
+ {
+  "test": "tests/test_deliberate_mistakes.py::test_a_deliberate_mistake_is_caught[a_fold_from_the_grant]",
+  "status": "excluded",
+  "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
+ },
+ {
   "test": "tests/test_deliberate_mistakes.py::test_a_deliberate_mistake_is_caught[a_gated_message_no_repeat]",
   "status": "excluded",
   "reason": "makes a deliberate mistake in the model (monkeypatch): it tests a checker, not the model"
@@ -1550,6 +1560,20 @@
   "status": "recorded",
   "vectors": {
    "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_cost_counted_only_against_its_own_task_": 10
+  }
+ },
+ {
+  "test": "tests/test_deliberate_mistakes.py::test_the_same_scenario_without_the_mistake_is_clean[a_fold_from_a_call_with_no_answer]",
+  "status": "recorded",
+  "vectors": {
+   "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_fold_from_a_call_with_no_answer_": 9
+  }
+ },
+ {
+  "test": "tests/test_deliberate_mistakes.py::test_the_same_scenario_without_the_mistake_is_clean[a_fold_from_the_grant]",
+  "status": "recorded",
+  "vectors": {
+   "test_deliberate_mistakes__test_the_same_scenario_without_the_mistake_is_clean_a_fold_from_the_grant_": 7
   }
  },
  {
@@ -10123,6 +10147,13 @@
   }
  },
  {
+  "test": "tests/test_wakes.py::test_a_card_that_comes_to_say_yes_brings_forward_no_call_that_waits_for_its_retry",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_card_that_comes_to_say_yes_brings_forward_no_call_that_waits_for_its_retry": 18
+  }
+ },
+ {
   "test": "tests/test_wakes.py::test_a_card_that_lets_it_be_woken_again_has_what_is_owed_called_for_as_its_retry",
   "status": "recorded",
   "vectors": {
@@ -10179,6 +10210,14 @@
   "status": "recorded",
   "vectors": {
    "test_wakes__test_a_receiver_whose_card_says_it_may_not_be_woken_is_never_owed_a_wake": 6
+  }
+ },
+ {
+  "test": "tests/test_wakes.py::test_a_registration_that_begins_brings_forward_no_call_that_waits_for_its_retry",
+  "status": "recorded",
+  "vectors": {
+   "test_wakes__test_a_registration_that_begins_brings_forward_no_call_that_waits_for_its_retry.1": 15,
+   "test_wakes__test_a_registration_that_begins_brings_forward_no_call_that_waits_for_its_retry.2": 18
   }
  },
  {
