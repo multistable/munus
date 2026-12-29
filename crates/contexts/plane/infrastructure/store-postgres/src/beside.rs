@@ -18,7 +18,8 @@
 //! none is held by no row, and a statement that waited on a row does not read the fact again, so
 //! that without the lock a keep could find the fact unmoved after a step that rested on the value
 //! ended it. With it, the second of the two reads what the first wrote. Many kept together are one such
-//! transaction, the locks taken at once and in order, and a statement for each. A count inserts its first
+//! transaction, the locks taken at once and in order, and a statement for each, in the order a step
+//! writes facts ([`ordered`]). A count inserts its first
 //! refusal or adds one to it in the statement that returns the count, so that writers at once lose
 //! none and count none twice; the counts are read back summed by code in the one statement, where
 //! the sum of `bigint`s is an exact `numeric`, so that one row a code is sent and not every row of
@@ -148,7 +149,7 @@ impl Beside for Postgres {
             let kept = Keeping::of(named, kept.clone(), decided)?;
             keeping.push((kept, over.read.as_deref()));
         }
-        self.kept(space, &keeping).await
+        self.kept(space, &ordered(keeping)).await
     }
 
     async fn signal(
@@ -278,6 +279,17 @@ pub(crate) fn spelled(template: &str) -> String {
         .replace("{SINCE}", SINCE)
 }
 
+/// Returns `keeping` in the order of the ids of the facts they name, by their bytes, as a step writes the
+/// facts it moves (`commit::written`). A step that rests on none of the values takes no lock they take, and
+/// may write several of the same rows: in one order, neither waits on the other in turn.
+fn ordered(mut keeping: Vec<(Keeping, Option<&[u8]>)>) -> Vec<(Keeping, Option<&[u8]>)> {
+    keeping.sort_by(|(one, _), (other, _)| {
+        let ([_, _, one], [_, _, other]) = (&one.named, &other.named);
+        one.cmp(other)
+    });
+    keeping
+}
+
 /// Returns a signal's keys as the statements take them: its space, its word and what it names.
 fn named(space: &Space, signal: Signal, about: &Id) -> [Vec<u8>; 3] {
     [
@@ -366,3 +378,6 @@ impl Postgres {
             .map_err(fault)
     }
 }
+
+#[cfg(test)]
+mod tests;
