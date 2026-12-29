@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The wakes the courier calls (§8.2, step 11; §8.4, rules 7 and 9): a wake that is owed is recorded
 //! before its call, called at the first pass that finds a door at its address, however late, and
-//! called again on the door's schedule until a door answers `ok`, its task has ended or been fetched,
-//! or a day has passed since it was asked; a door's `ok` ends it; the wakes a seat's party reads; and,
-//! over many sends, no call made within a fold of a door's `ok`.
+//! called again on the door's schedule until a door answers `ok` or a day has passed since it was
+//! asked, and one at its task's own seat no longer than until the task has ended or been fetched; a
+//! door's `ok` ends it; the wakes a seat's party reads; and, over many sends, no call made within a
+//! fold of a door's `ok`.
 
 use munus_kernel::acts::{Canceling, Stated};
 use munus_kernel::doors::woke::Woken;
@@ -315,7 +316,8 @@ fn a_wake_at_an_address_no_door_serves_waits_for_one() {
     assert_eq!(read(&never), Seen::Wakes(Vec::new()));
 }
 
-/// A wake owed by a task that has ended is called for no more, whether a call was made for it or not.
+/// A wake owed at its task's own seat is called for no more once the task has ended, whether a call was
+/// made for it or not.
 ///
 /// Scenario: ana asked bo for a wake at 0, and bo's door waits 30 seconds. In one space ana cancels the
 /// task at 0, before any pass; in another the courier passes at 0 and she cancels it at 10. In each the

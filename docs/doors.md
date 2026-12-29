@@ -155,7 +155,7 @@ The call carries nothing that was said. The door answers status 200 with a body 
 {"reply": "ok"}
 ```
 
-`ok` says a turn will run at the address, and answers for every wake the call was made for. It counts as one wake of the guard, and starts a fold there, 900 seconds by default, within which no other call is made. Anything else is no answer, as for a bell: another call is made on the door's schedule, a minute after the wait, doubling to an hour, until 24 hours after the wake was asked, and it counts for nothing in the guard. A wake whose task a turn has fetched since, or whose task has ended, is called for no more. A call refused before it leaves, as a bell can be, is never sent: the server's log says it as `wake.refused`, naming the door's registration, its URL and why, never the token, and the wake is called again on its schedule.
+`ok` says a turn will run at the address, and answers for every wake the call was made for. It counts as one wake of the guard, and starts a fold there, 900 seconds by default, within which no other call is made. Anything else is no answer, as for a bell: another call is made on the door's schedule, a minute after the wait, doubling to an hour, until 24 hours after the wake was asked, and it counts for nothing in the guard. A wake at its task's own address is called for no more once a turn has fetched the task since, or the task has ended; one at another address, the sender's for the holder's message, is called for whatever becomes of the task. A call refused before it leaves, as a bell can be, is never sent: the server's log says it as `wake.refused`, naming the door's registration, its URL and why, never the token, and the wake is called again on its schedule.
 
 ## However many doors are due
 
