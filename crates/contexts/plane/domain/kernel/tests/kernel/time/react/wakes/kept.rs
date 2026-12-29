@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an address keeps of the wakes owed at it (§8.4, rule 7): what stands there alone, however many
 //! came; the time it is looked at next, which nothing that leaves its requests as they are moves; what
-//! a receipt says is already due; and what an `ok` in the last second leaves.
+//! a receipt says is already due; what an `ok` in the last second leaves; and that no call begins in it.
 
 use munus_kernel::acts::{Canceling, Stated, Taking};
 use munus_kernel::doors::open::{Describe, Open};
@@ -293,6 +293,45 @@ fn an_ok_in_the_last_second_a_reply_counts_is_one_though_another_request_waits()
             assert_eq!((before, replied, owed), (vec![Some(1)], 0, both), "{at}");
         }
     }
+}
+
+/// No call begins in the last second a reply to the one before it counts, though something brings the
+/// address due in that very second; the next begins in the second after.
+///
+/// Holds `wakes-within-budget`.
+///
+/// Scenario: bo's door is called at 0 for ana's first task, and a reply counts for 30 seconds. In one
+/// world ana asks for a second at 30; in the other she asks for it at 10, and bo's door opens again at 30.
+/// In each the courier passes at 30 and at 31, and no door answers (§8.4, rule 7: "A call is outstanding
+/// until its `ok`, or until the time by which a reply counts").
+///
+/// Expected behavior:
+/// - the second is folded, whether asked at 30 or at 10, since the first call is outstanding;
+/// - in each, the pass at 30 calls nobody, and the pass at 31 makes call 1 of a schedule started again.
+#[test]
+fn no_call_begins_in_the_last_second_a_reply_to_the_one_before_counts() {
+    let begun = || {
+        let mut world = doorless();
+        opens(&mut world, 0);
+        asks(&mut world, 0, "first");
+        assert_eq!(calls(&mut world, &[0]), [Some(1)]);
+        world
+    };
+
+    let mut sent = begun();
+    let (_, at_the_last) = asks(&mut sent, 30, "second");
+    let by_a_send = calls(&mut sent, &[30, 31]);
+    let mut opened = begun();
+    let (_, before) = asks(&mut opened, 10, "second");
+    opens(&mut opened, 30);
+    let by_a_door = calls(&mut opened, &[30, 31]);
+
+    assert_eq!(by_a_send, [None, Some(1)]);
+    assert_eq!(by_a_door, [None, Some(1)]);
+    assert_eq!(
+        (at_the_last, before),
+        (Some(Decision::Folded), Some(Decision::Folded))
+    );
 }
 
 /// A send that asks while a retry waits is granted, though the door has opened again since: the retry
