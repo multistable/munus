@@ -11,9 +11,9 @@ use crate::shape::saying::{ClosingRule, Rest, SetDefault};
 use crate::shape::seats::Seat;
 use crate::shape::task::Stamp;
 
-/// **act**: what a party puts to the plane (§12), one of the closed set (§7), as an entry names
-/// it; what its author stated is the entry's `declared`. The five signals complete the set, and
-/// make no entry (§1.3).
+/// **act**: what a party puts to the plane (§12), one of §7's closed set, or a reaction of the
+/// plane, one of §8.2's, as an entry names it; what its author stated is the entry's `declared`.
+/// A signal is not an act (§4.4), and makes no entry (§1.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Act {
     /// Begins a hold or takes a task: `register`, `claim take` and `seat take` are this one act.
