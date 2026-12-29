@@ -5,10 +5,11 @@
 //! the store refuses it where the id already names a fact, and moved otherwise; what it appends
 //! to each measure; what it serves; the work it is; the turns it opens, moves
 //! or ends, each spelled with what the store finds it by and over the turn read under its key; and
-//! the signals it rests on, by the time of each the kernel names and by the bytes of each cursor
-//! and each heartbeat the conversation read. Before the step is committed, the ids the
-//! conversation handed are claimed, and the anchor moves a block ahead where the step passes a
-//! mark (§1.1; §9, clause 3; `machine/block.rs`).
+//! the signals it rests on, by the time of each the kernel names and by the bytes of each cursor,
+//! heartbeat, door and card the conversation read, and of what it read of when an address is looked
+//! at next. Before the step is committed, the ids the conversation handed are claimed, and the
+//! anchor moves a block ahead where the step passes a mark (§1.1; §9, clause 3;
+//! `machine/block.rs`).
 
 use kernel::ledger::keys::{self, With};
 use kernel::saying::{task, turn};

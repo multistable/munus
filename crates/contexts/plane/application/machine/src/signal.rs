@@ -32,8 +32,12 @@
 //! from the store's time, which never runs back. What it keeps of a door and of a card is the
 //! value, spelled (`spell::door`), under the registration's id, over the value it found kept, as a
 //! cursor's is, and the courier's loop is nudged in process, as a step that lands nudges it, so
-//! that what the door made due is rung at once. A refusal is answered and not counted: the kernel
-//! names no author of a signal.
+//! that what the door made due is rung at once. Where another value stood, or none, the head
+//! is read once this one is kept, and where a step has landed since the decider's reads the signal
+//! is decided again: a step decided from what stood, as a send that found no door, landed before
+//! this one was kept, or is itself decided again (`admit::step::rests`), so that what it left is
+//! found by the second decision. A refusal is answered and not counted: the kernel names no author
+//! of a signal.
 
 use kernel::saying::turn;
 use kernel::shape::ask::{Answers, Decider, Heard};
@@ -58,7 +62,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// A [`Failed`]: not built, where the kernel stops at a check it has not built, asks only what
     /// the machine has not built; a fault, where its answers do not fit together; the store's
     /// error, where a call fails, and its `unavailable` where what it rests on moves under 64
-    /// decisions in a row; and unsure, where a keep or a commit was made and not answered.
+    /// decisions in a row; and unsure, where a keep or a commit was made and not answered. Where the
+    /// read that follows the keep of a door or a card fails, it is the store's error though the door
+    /// or the card is kept, and the same call made again finds what is owed.
     pub async fn signal<D: Decider<Output = Heard>>(
         &self,
         acting: &Principal,
