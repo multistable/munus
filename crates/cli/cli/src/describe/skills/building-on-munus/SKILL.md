@@ -118,6 +118,12 @@ answers.
 - The first call is made at once: as the task is sent, or, for a task that
   already waits, as the door is opened. An older task of the same seat goes
   first, as step 1 of the recipe on a 503 below says.
+- A door has room for as many bells at a time as its `at_once` states, one
+  where it states none, and a task behind them waits its turn. A reply in
+  time makes room for the next bell, and so does your runtime taking,
+  answering or refusing the bell's task. With neither, the room comes back
+  at the bell's `counts_until`, for a task of another seat; the same seat
+  waits until the time that step 2 gives. A 503 is no reply.
 - `counts_until` is the time of the call plus the door's wait, 30 seconds
   unless the door or its card states another. Your reply counts until then.
 - For each bell with no reply, the server's log has a line
