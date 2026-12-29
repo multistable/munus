@@ -2,16 +2,21 @@
 //! The machine speaks the wire for wakes (§8.4, rule 7): a card's two flags, what runs at its door
 //! woken on each arrival, when a send asks, or never, and the one pair the kernel's card cannot
 //! say, arrivals that wake a runtime that may not be woken, stopped as not built; and a send's
-//! receipt, which says the wake it decided in each shape of the specification's `{receipt}` row.
+//! receipt, which says the wake it decided in each shape of the specification's `{receipt}` row. A
+//! card with words, kept while another machine on the store writes, brings due what that one put off.
+
+use std::collections::BTreeMap;
 
 use kernel::shape::ledger::Time;
 use kernel::shape::rules::{Bound, Line, Share};
 use munus_machine::{Acted, Failed, Standing};
+use wire::Signal;
 
 use super::signals::{ANA, BO, RULE, kept, signalled};
-use super::spoken;
+use super::{act, spoken, who};
 use crate::courier::wakes::passed;
-use crate::space::{World, lines, name};
+use crate::moving::Point;
+use crate::space::{World, answered, lines, name};
 
 /// Carl's registration, which begins `hold-3`.
 const CARL: &str =
@@ -225,4 +230,43 @@ fn what_a_card_says_changes_nothing_it_decides() {
     }
 
     assert_eq!(each, [2, 1, 0]);
+}
+
+/// A wake owed, and put off by a card that says no, between the reads and the keep of a card that says
+/// what its address is for, is brought due by that card.
+///
+/// Holds `nothing-lost`.
+///
+/// Scenario: bo's door is open and his card says he may be woken; he says so again at 0, with a
+/// summary, and before that card reads the one that stands, another machine on the same store lands
+/// ana's send to him, which asks for a wake, keeps a card of his that says he may not be woken, and
+/// passes; then the courier passes at 0.
+///
+/// Expected behavior:
+/// - the send lands, and the pass between calls nothing;
+/// - the pass at 0 calls bo's door.
+#[test]
+fn a_wake_put_off_between_the_reads_and_the_keep_of_a_card_with_words_is_called_under_it() {
+    let world = registered("wakes-raced-says", wakes(12));
+    kept(signalled(&world, "bo", &card(r#","wakeable":true"#)));
+    let door = r#"{"door":{"registration":"hold-1","url":"http://door.example/bell"}}"#;
+    kept(signalled(&world, "bo", door));
+    let another = world.another();
+    let (told, heard) = std::sync::mpsc::channel();
+    world.machine.store().arm(Point::Signal, move || {
+        let line = r#"{"id":"a1","act":"send","as":{"seat":"agent/ana"},"declared":["agent/bo"],"content":"are you there?","wake":true}"#;
+        let sent = answered(another.act(&who("ana"), &BTreeMap::new(), &act(line)));
+        assert!(matches!(sent, Ok(Acted::Receipt(_))), "{sent:?}");
+        let no: Signal = serde_json::from_str(&card("")).unwrap();
+        kept(answered(another.heard(&who("bo"), &no)));
+        told.send(answered(another.react()).unwrap()).unwrap();
+    });
+
+    let says = r#","wakeable":true,"summary":"Answers.""#;
+    kept(signalled(&world, "bo", &card(says)));
+    let between = heard.recv().unwrap();
+    let pass = world.react().unwrap();
+
+    assert_eq!(between.calls(), [], "{between:?}");
+    assert_eq!(pass.calls().len(), 1, "{pass:?}");
 }
