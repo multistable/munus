@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A wake asked while a door is opened over its address, or while a card there changes, through two
 //! machines on one store (§8.4, rule 7): what one decided from no door, or from a card, never waits
-//! past the door or the card that the other keeps meanwhile. Each journey's test names the
-//! invariants it holds, in the kit's words.
+//! past the door or the card that the other keeps meanwhile; what is answered where the registration
+//! ends there meanwhile; and what the look after a door or a card costs. Each journey's test names
+//! the invariants it holds, in the kit's words.
 
-use kernel::acts::Stated;
-use kernel::doors::open::Describe;
-use kernel::seats::door::Carding;
-use kernel::shape::ledger::Id;
+use kernel::acts::{Releasing, Stated};
+use kernel::doors::open::{Describe, Open};
+use kernel::seats::door::{Carding, Opening};
+use kernel::seats::end::Release;
+use kernel::shape::hand::Carries;
+use kernel::shape::ledger::{Id, Signal, Time};
 use kernel::shape::machine::Decision;
 use kernel::shape::parties::Credential;
 use kernel::shape::seats::{Card, Waking};
 use kernel::shape::task::Deferral;
 use munus_machine::Admission;
+use store::Beside;
 
-use super::{asked, bo_world, calls, carded, opened};
+use super::super::doors::registered;
+use super::{asked, bo_world, calls, carded, carded_as, opened};
 use crate::moving::Point;
-use crate::space::{agent, answered, made, principal, send};
+use crate::space::{World, agent, answered, made, name, principal, register, send, space};
 
 /// The card of `bo`'s `registration` that says what runs at its door is woken as `waking` says.
 fn card_of(registration: &Id, waking: Waking) -> Carding {
@@ -29,6 +34,18 @@ fn card_of(registration: &Id, waking: Waking) -> Carding {
             wait: None,
             waking,
         },
+    }
+}
+
+/// The opening of a door on `bo`'s `registration`, with a wait of `wait` seconds.
+fn door_of(registration: &Id, wait: u64) -> Opening {
+    Opening {
+        credential: Credential("bo".to_owned()),
+        registration: registration.clone(),
+        address: name("http://127.0.0.1/door"),
+        carries: Carries::Bell,
+        wait: Some(Time(wait)),
+        at_once: None,
     }
 }
 
@@ -133,4 +150,84 @@ fn a_wake_asked_while_its_card_changes_is_decided_by_the_card_that_stands() {
     let (_, decision) = asked(&mut world, agent("bo"), "are you there?");
 
     assert_eq!(decision, Some(Decision::Deferred(Deferral::Card)));
+}
+
+/// A door opened, or a card kept, as its registration ends on another machine is refused as one of a
+/// registration that has ended, though the value is kept: it was kept before the second decision,
+/// which finds the registration ended.
+///
+/// Scenario: bo's registration has no door and says it may be woken; bo opens its door in one world, and
+/// in another says it may not be woken; before the value is kept, another machine on the same store lands
+/// bo's release of the registration.
+///
+/// Expected behavior:
+/// - each is refused `not_holder`;
+/// - the door stands kept, and the card is the one said last.
+#[test]
+fn a_door_or_a_card_kept_as_its_registration_ends_elsewhere_is_refused_though_it_stands() {
+    let ending = |place: &str| {
+        let (world, bo) = bo_world(place);
+        let (another, hold) = (world.another(), bo.clone());
+        world.machine.store().arm(Point::Keep, move || {
+            let ended = Stated::Release(Releasing::Hold(Release { hold }));
+            let ending = made("bo", Some(agent("bo")), "another's release", ended);
+            let came = answered(another.admit(&principal("bo"), &ending, b""));
+            assert!(matches!(came, Ok(Admission::Landed { .. })), "{came:?}");
+        });
+        (world, bo)
+    };
+    let stands = |world: &World, signal, about: &Id| {
+        answered(world.machine.store().signal(&space(), signal, about)).unwrap()
+    };
+
+    let (doored, bo) = ending("wakes-raced-ended-door");
+    let opening = door_of(&bo, 30);
+    let opened = answered(doored.machine.signal::<Open>(&principal("bo"), &opening)).unwrap();
+    let door = stands(&doored, Signal::Door, &bo);
+    let (carded, bo) = ending("wakes-raced-ended-card");
+    let before = stands(&carded, Signal::Card, &bo);
+    let no = card_of(&bo, Waking::Not);
+    let said = answered(carded.machine.signal::<Describe>(&principal("bo"), &no)).unwrap();
+    let after = stands(&carded, Signal::Card, &bo);
+
+    let codes = [opened.kept, said.kept].map(|kept| kept.map(|_| ()).map_err(|why| why.code.0));
+    assert_eq!(codes, [(); 2].map(|()| Err("not_holder".to_owned())));
+    assert!(door.is_some());
+    assert_ne!(before.map(|kept| kept.value), after.map(|kept| kept.value));
+}
+
+/// A door or a card that is not the one that stood pays one read of the store more than one said again as
+/// it stands, which pays for no look after it.
+///
+/// Scenario: cy's registration, which has neither, opens a door, opens it again as it stands, and opens it
+/// with another wait; and it gives a card that says it is woken when asked, gives it again, and gives one
+/// that says each arrival wakes it.
+///
+/// Expected behavior:
+/// - of the three, the first and the last each read the store once more than the second.
+#[test]
+fn a_door_or_a_card_said_again_as_it_stands_pays_for_no_look_after_it() {
+    let (mut world, _) = bo_world("wakes-raced-reads");
+    let cy = registered(world.act("cy", None, register("cy")));
+    let reads = |saying: &dyn Fn()| {
+        let before = world.machine.store().reads();
+        saying();
+        world.machine.store().reads() - before
+    };
+    let opens = |wait| {
+        let opening = Opening {
+            credential: Credential("cy".to_owned()),
+            ..door_of(&cy, wait)
+        };
+        let heard = answered(world.machine.signal::<Open>(&principal("cy"), &opening));
+        assert!(matches!(heard.map(|heard| heard.kept), Ok(Ok(Some(_)))));
+    };
+
+    let doors = [30, 30, 60].map(|wait| reads(&|| opens(wait)));
+    let cards = [Waking::WhenAsked, Waking::WhenAsked, Waking::OnArrival]
+        .map(|waking| reads(&|| carded_as(&world, "cy", &cy, waking)));
+
+    for [first, again, changed] in [doors, cards] {
+        assert_eq!([first, changed], [again + 1; 2], "{doors:?}, {cards:?}");
+    }
 }
