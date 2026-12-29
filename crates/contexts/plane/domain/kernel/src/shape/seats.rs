@@ -7,6 +7,8 @@ use alloc::vec::Vec;
 use crate::shape::ledger::{Generation, Id, Name, Revision, Space, Time};
 use crate::shape::parties::{Party, Principal};
 
+pub mod wakes;
+
 /// A role at one point of its scope: an address, `<space>/<role>/<point>` (§3.1). It exists
 /// from the moment its role is declared.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

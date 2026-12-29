@@ -229,6 +229,21 @@ impl World {
                 let owed = munus_kernel::seats::door::owed(state.facts.values(), region);
                 known.put::<kind::Owed>(region.clone(), owed);
             }
+            Question::Wakes(at) => {
+                let kept = state.facts.get(&munus_kernel::rules::wakes::key(at));
+                let kept = kept.and_then(munus_kernel::rules::wakes::of).cloned();
+                known.put::<kind::Wakes>(at.clone(), kept);
+            }
+            Question::Waking(region) => {
+                let waking = (state.facts.values())
+                    .filter_map(munus_kernel::rules::wakes::of)
+                    .filter(|wakes| munus_kernel::seats::region::covers(region, &wakes.to));
+                known.put::<kind::Waking>(region.clone(), waking.cloned().collect());
+            }
+            Question::Looked(address) => {
+                let looked = state.looked.get(address).copied();
+                known.put::<kind::Looked>(address.clone(), looked);
+            }
             Question::RunOut(at) => {
                 known.put::<kind::RunOut>(*at, munus_kernel::ledger::state::run_out(state, *at));
             }

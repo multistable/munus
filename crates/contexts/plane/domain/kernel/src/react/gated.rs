@@ -24,10 +24,11 @@ use crate::saying::{send, task};
 use crate::shape::act::Act;
 use crate::shape::ask::{Held, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::Declared;
-use crate::shape::ledger::{Entry, Fact, Grouped, Id, Space, Time};
+use crate::shape::ledger::{Entry, Fact, Grouped, Id, Revision, Space, Time};
 use crate::shape::machine::Reaction;
 use crate::shape::rules::Scope;
 use crate::shape::seats::Seat;
+use crate::shape::seats::wakes::{Request, Wakes};
 use crate::shape::task::Task;
 use crate::shape::turn::{Item, Served};
 
@@ -46,6 +47,9 @@ pub struct Started {
     pub served: Vec<Served>,
     /// Each task it met gated and did not start, still gated, asleep until room comes for it.
     pub slept: Vec<Task>,
+    /// What is owed of wakes at the address of each it started that asked for one, which waited for its
+    /// start.
+    pub wakes: Vec<Wakes>,
 }
 
 /// Returns whether `found` waits gated at a cap of its address at `now`, which only step 7 moves:
@@ -132,6 +136,7 @@ pub fn started(
         tasks: Vec::new(),
         served: Vec::new(),
         slept: Vec::new(),
+        wakes: Vec::new(),
     };
     if capped.is_empty() {
         return Ok(step);
@@ -164,6 +169,11 @@ pub fn started(
         waiting.push((super::tasks::made(found, round)?, found));
     }
     waiting.sort_by_key(|(place, _)| *place);
+    for (_, found) in &waiting {
+        if !task::history(found).wakes.is_empty() {
+            round.read::<kind::Wakes>(task::to(found).clone());
+        }
+    }
     for (_, found) in waiting {
         let mut groups = groups(found).into_iter();
         let at = groups.next().unwrap_or_default();
@@ -181,6 +191,7 @@ pub fn started(
         }
         let id = task::id(found).clone();
         let place = step.order.next();
+        begun(&mut step.wakes, found, place.revision, now, round)?;
         (step.entries).push(reaction(
             Reaction::Pass,
             Declared::default(),
@@ -197,6 +208,46 @@ pub fn started(
         });
     }
     Ok(step)
+}
+
+/// Has each request for a wake that waited for `found` to start stand, in `wakes`, from its start at
+/// `came`: a call that began before it was made for none of them, and its address is looked at now. A day
+/// still runs from when each was asked. Where none waited for it, what is kept there is left as it is,
+/// with when it is looked at next.
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where what is owed at its address is not known.
+fn begun(
+    wakes: &mut Vec<Wakes>,
+    found: &Task,
+    came: Revision,
+    now: Time,
+    round: &mut Round<'_>,
+) -> Result<(), Stop> {
+    let to = task::to(found);
+    let waited = |kept: &Wakes| {
+        let of = |request: &Request| request.task == *task::id(found) && request.came.is_none();
+        kept.to == *to && kept.requests.iter().any(of)
+    };
+    if task::history(found).wakes.is_empty() {
+        return Ok(());
+    }
+    if !wakes.iter().any(|kept| kept.to == *to) {
+        let kept = round.need::<kind::Wakes>(to.clone())?.clone();
+        wakes.extend(kept.filter(waited));
+    }
+    if let Some(kept) = (wakes.iter_mut()).find(|kept| waited(kept)) {
+        for request in &mut kept.requests {
+            if request.task == *task::id(found) && request.came.is_none() {
+                request.came = Some(came);
+            }
+        }
+        (kept.next, kept.moved) = (now, came);
+        kept.requests
+            .sort_by_key(|request| (request.came.is_none(), request.came));
+    }
+    Ok(())
 }
 
 /// Returns `step` with each of the tasks `due` that it met and did not start asleep: still gated,

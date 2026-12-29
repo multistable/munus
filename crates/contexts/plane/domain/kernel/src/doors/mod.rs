@@ -8,8 +8,8 @@
 //! `taken` would ([`taken`]); and an act that takes a task waiting at a key out of its key's queue
 //! makes what waits there due again, as one that leaves a task waiting (`returned`) makes it due at
 //! the door there ([`queue`]). A door whose registration ends hands nothing more, and what
-//! waits under it falls due otherwise ([`released`]). A door's `ok` to a wake ends the wake owed
-//! ([`woke`]). What the courier records at a door, the hands and their run-outs and the wakes it
+//! waits under it falls due otherwise ([`released`]). A door's `ok` to a wake's call ends every wake
+//! the call was for ([`woke`]). What the courier records at a door, the hands and their run-outs and the wakes it
 //! calls, is the courier's (`react`'s `doors` and `wakes`).
 //!
 //! What a door's hands are, and when a key is tried again, are §8.4's clauses, in `seats::door`.

@@ -47,7 +47,7 @@ pub fn step(
             Ok(carding) => signal::heard::<Describe>(space, &carding, "card"),
             Err(what) => Ok(Built::NotBuilt(format!("card: {what}"))),
         },
-        "reply" if step.contains_key("wake") => match waking(step) {
+        "reply" if step.contains_key("wake") => match waking(step, &space.state) {
             Ok(Some(woke)) => replied::<Woken>(space, &woke),
             Ok(None) => Ok(Built::Answered((space.clone(), observe::nothing()))),
             Err(what) => Ok(Built::NotBuilt(format!("reply: {what}"))),
@@ -180,19 +180,24 @@ pub fn carding(step: &Map<String, Value>) -> Result<Carding, String> {
     })
 }
 
-/// A door's reply to a wake, in the kernel's words: its `ok`; none for any other answer, which
-/// decides nothing.
+/// A door's reply to a wake, in the kernel's words: its `ok`, at the address whose last call in
+/// `state` names the wake; none for any other answer, or where none does, which decides nothing.
 ///
 /// # Errors
 ///
 /// As [`opening`].
-pub fn waking(step: &Map<String, Value>) -> Result<Option<Woke>, String> {
+pub fn waking(step: &Map<String, Value>, state: &State) -> Result<Option<Woke>, String> {
     beyond(step, &["do"], &["door", "wake", "answer"])?;
-    let woke = Woke {
-        door: Id(text(step, "door")?),
-        of: Id(text(step, "wake")?),
-    };
-    Ok((step.get("answer").and_then(Value::as_str) == Some("ok")).then_some(woke))
+    let (door, of) = (Id(text(step, "door")?), Id(text(step, "wake")?));
+    let made = (state.facts.values().filter_map(kernel::rules::wakes::of))
+        .filter_map(|wakes| Some((wakes.to.clone(), wakes.called.as_ref()?)))
+        .find(|(_, called)| called.of == of);
+    let ok = step.get("answer").and_then(Value::as_str) == Some("ok");
+    Ok(made.filter(|_| ok).map(|(to, called)| Woke {
+        door,
+        to,
+        call: called.id.clone(),
+    }))
 }
 
 /// A door's reply to a hand, in the kernel's words: `taken`, `refused` or `gone`, and any other

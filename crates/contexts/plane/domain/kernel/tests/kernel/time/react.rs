@@ -13,7 +13,7 @@ mod holds;
 mod restore;
 mod stops;
 mod tasks;
-mod wakes;
+pub(crate) mod wakes;
 
 use munus_kernel::acts::rule::Rule;
 use munus_kernel::acts::{Stated, Taking};

@@ -81,7 +81,8 @@ impl Walk {
                 | Fact::Offer(_)
                 | Fact::Set(_)
                 | Fact::Clause(_)
-                | Fact::PlanIndex(_) => None,
+                | Fact::PlanIndex(_)
+                | Fact::Wakes(_) => None,
             })
             .collect()
     }
@@ -174,7 +175,8 @@ impl Walk {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => None,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
         })
     }
 
@@ -230,7 +232,8 @@ impl Walk {
                 | Fact::Offer(_)
                 | Fact::Set(_)
                 | Fact::Clause(_)
-                | Fact::PlanIndex(_) => None,
+                | Fact::PlanIndex(_)
+                | Fact::Wakes(_) => None,
             })
             .filter(|found| {
                 munus_kernel::saying::task::custody(found).is_some_and(|held| held.source == *id)
@@ -251,7 +254,8 @@ impl Walk {
                 | Fact::Offer(_)
                 | Fact::Set(_)
                 | Fact::Clause(_)
-                | Fact::PlanIndex(_),
+                | Fact::PlanIndex(_)
+                | Fact::Wakes(_),
             )
             | None => None,
         }
@@ -275,6 +279,11 @@ impl Walk {
     fn declarers(&self) -> Vec<Principal> {
         let roles = self.state.roles.values();
         roles.map(|role| role.declarer.clone()).collect()
+    }
+
+    /// The `n`th id the space makes next of what is named `word`.
+    fn made(&self, (word, n): &(Name, u32)) -> Id {
+        Id::made(word, self.holds + u64::from(*n))
     }
 
     /// Puts the answer to `question`, read from the space, into `known`.
@@ -311,13 +320,11 @@ impl Walk {
             Question::Roles(()) => known.put::<kind::Roles>((), self.roles()),
             Question::Declarers(()) => known.put::<kind::Declarers>((), self.declarers()),
             Question::Signal(key) => known.put::<kind::Signal>(key.clone(), None),
+            Question::Waking(place) => known.put::<kind::Waking>(place.clone(), Vec::new()),
             Question::Worked(key) => known.put::<kind::Worked>(key.clone(), None),
             Question::Sourced(id) => known.put::<kind::Sourced>(id.clone(), self.sourced(id)),
             Question::Revision(()) => known.put::<kind::Revision>((), self.head()),
-            Question::Made((word, n)) => known.put::<kind::Made>(
-                (word.clone(), *n),
-                Id::made(word, self.holds + u64::from(*n)),
-            ),
+            Question::Made(key) => known.put::<kind::Made>(key.clone(), self.made(key)),
             Question::Epochs(_)
             | Question::Authorization(_)
             | Question::Held(_)
@@ -339,6 +346,8 @@ impl Walk {
             | Question::Turn(_)
             | Question::OpenTurn(_)
             | Question::Shown(_)
+            | Question::Wakes(_)
+            | Question::Looked(_)
             | Question::Cursor(_)
             | Question::Due(_)
             | Question::Entries(_)

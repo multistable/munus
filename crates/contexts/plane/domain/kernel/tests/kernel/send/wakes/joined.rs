@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A message that joins a task owes a wake as a send does (§4.3; §8.4, rule 7): where it asks for
 //! one, or where the card at the seat it is sent to says arrivals wake it; decided as it is
-//! admitted, by the guard on wakes at that seat; kept by the task beside its send's, named by the
+//! admitted, by the guard on wakes at that seat; owed at that seat beside its send's, named by the
 //! message; and said again by a retry of it.
 
 use munus_kernel::acts::{Made, Stated, Taking};
@@ -13,7 +13,7 @@ use munus_kernel::shape::rules::Bound;
 use munus_kernel::shape::seats::{Seat, Waking};
 use munus_kernel::shape::task::{Deferral, Wake};
 
-use super::{card, registration, woken};
+use super::{card, owing, passed, registration, woken};
 use crate::saying::acts::{one, send};
 use crate::saying::world::World;
 use crate::talk::{lined, made, seat};
@@ -61,15 +61,15 @@ const fn told(wake: &Wake) -> Decision {
 }
 
 /// The wakes `task-1` keeps, in the order they came: what names each, what was decided of it, and
-/// the seat it is owed at while it is owed.
+/// the seat it is owed at while it is owed, which that address keeps.
 fn kept(world: &World) -> Vec<(Id, Decision, Option<Seat>)> {
+    let owing = owing(world);
     let found = world.task(&one()).expect("task-1");
     (task::history(found).wakes.iter())
         .map(|arrival| {
-            let owed = match &arrival.wake {
-                Wake::Granted(granted) => Some(granted.owed.to.clone()),
-                Wake::Ended | Wake::Folded | Wake::Deferred(_) => None,
-            };
+            let owed = (owing.iter())
+                .find(|(of, _)| *of == arrival.of)
+                .map(|(_, to)| to.clone());
             (arrival.of.clone(), told(&arrival.wake), owed)
         })
         .collect()
@@ -82,22 +82,25 @@ fn joined(world: &World) -> Vec<Id> {
         .clone()
 }
 
-/// Each message that joins a task owes a wake of its own, decided as a send's is, kept by the task
-/// beside its send's and named by the message; a retry of each says what was decided for it.
+/// Each message that joins a task owes a wake of its own, decided as a send's is, owed at the seat it
+/// is sent to and named by the message; a retry of each says what was decided for it.
 ///
-/// Scenario: bo's card says arrivals wake bo, under 12 wakes a day and a fold of 900 seconds. ana
-/// sends bo `task-1` at 0 under `s1`; at 100, inside the fold of the wake granted at 0, she says on
-/// it under `a1`; at 1000, past that fold, under `a2`. Then each of the three is sent again, the
-/// last first (§4.3; §8.1, step 2; §8.4, rule 7).
+/// Scenario: bo's card says arrivals wake bo, a door serves bo, under 12 wakes a day and a fold of 900
+/// seconds. ana sends bo `task-1` at 0 under `s1`, which bo's door answers `ok` at 10; at 100, inside
+/// the fold, she says on it under `a1`, whose call is answered at 910, the fold's end; at 1810, a whole
+/// fold after that, under `a2`. Then each of the three is sent again, the last first (§4.3; §8.1, step
+/// 2; §8.4, rule 7).
 ///
 /// Expected behavior:
 /// - the receipts say granted, folded and granted;
-/// - `task-1` keeps three wakes, named by `task-1` and by each message that joined it, granted and
-///   owed at bo, folded, and granted and owed at bo;
+/// - `task-1` keeps three decisions, named by `task-1` and by each message that joined it, and `a2`'s
+///   wake alone is owed still, at bo;
 /// - each retry says again what was decided for its own, and changes nothing.
 #[test]
 fn each_message_that_joins_a_task_owes_a_wake_of_its_own_which_a_retry_says_again() {
     let mut world = woken(Waking::OnArrival, 12, 900);
+    let door = registration(&world, "bo");
+    world.doors.push(door);
     let sent = act(
         "ana",
         "s1",
@@ -105,28 +108,34 @@ fn each_message_that_joins_a_task_owes_a_wake_of_its_own_which_a_retry_says_agai
     );
     let said = [says("ana", "bo", "a1"), says("ana", "bo", "a2")];
 
-    let first = [
-        decided(&mut world, &sent, 0),
-        decided(&mut world, &said[0], 100),
-        decided(&mut world, &said[1], 1000),
-    ];
+    let opened = decided(&mut world, &sent, 0);
+    world.now = Time(10);
+    let first = passed(&mut world);
+    let inside = decided(&mut world, &said[0], 100);
+    world.now = Time(910);
+    let second = passed(&mut world);
+    let after = decided(&mut world, &said[1], 1810);
     let before = world.state.clone();
     let again = [
-        decided(&mut world, &said[1], 1100),
-        decided(&mut world, &said[0], 1100),
-        decided(&mut world, &sent, 1100),
+        decided(&mut world, &said[1], 1820),
+        decided(&mut world, &said[0], 1820),
+        decided(&mut world, &sent, 1820),
     ];
 
     let (granted, folded) = (Some(Decision::Granted), Some(Decision::Folded));
-    assert_eq!(first, [granted, folded, granted]);
+    assert_eq!((first, second), (true, true));
+    assert_eq!([opened, inside, after], [granted, folded, granted]);
     let messages = joined(&world);
-    let bo = Some(seat("agent", "bo"));
     assert_eq!(
         kept(&world),
         [
-            (one(), Decision::Granted, bo.clone()),
+            (one(), Decision::Granted, None),
             (messages[0].clone(), Decision::Folded, None),
-            (messages[1].clone(), Decision::Granted, bo),
+            (
+                messages[1].clone(),
+                Decision::Granted,
+                Some(seat("agent", "bo"))
+            ),
         ]
     );
     assert_eq!(again, [granted, folded, granted]);
@@ -215,10 +224,11 @@ fn a_message_that_joins_and_asks_where_the_card_forbids_is_deferred_by_the_card(
     assert_eq!(kept(&world), [(joined(&world)[0].clone(), card, None)]);
 }
 
-/// A message's wake counts against the guard on wakes as a send's does: against the line on an
-/// address's wakes of a day, and against its author's share of that line.
+/// A message's wake counts against the guard on wakes as a send's does, once a door answers its call:
+/// against the line on an address's wakes of a day, and against its author's share of that line.
 ///
-/// Scenario: bo's card says bo may be woken when asked, under no fold. In the first world, under a
+/// Scenario: bo's card says bo may be woken when asked, under no fold, and bo's door answers each call
+/// `ok` at once. In the first world, under a
 /// line of 2 wakes a day and no share, ana sends bo `task-1` asking for a wake, says on it asking
 /// for one too, and then cy sends bo a task asking for one. In the second, under a line of 4 and a
 /// share of one half, ana sends bo `task-1` asking for a wake, says on it asking for one, and sends
@@ -243,17 +253,19 @@ fn a_message_s_wake_counts_against_the_line_on_wakes_and_its_author_s_share() {
         lined("fold", Bound::Length(Time(0))),
     ];
     let mut shared = woken(Waking::WhenAsked, 4, 0);
+    let answered = |world: &mut World, last: Made| {
+        let door = registration(world, "bo");
+        world.doors.push(door);
+        let acts = [sent("ana", "s1"), asking(says("ana", "bo", "a1")), last];
+        [0, 1, 2].map(|n| {
+            let came = decided(world, &acts[n], 10 * n as u64);
+            passed(world);
+            came
+        })
+    };
 
-    let line = [
-        decided(&mut lined_alone, &sent("ana", "s1"), 0),
-        decided(&mut lined_alone, &asking(says("ana", "bo", "a1")), 10),
-        decided(&mut lined_alone, &sent("cy", "c1"), 20),
-    ];
-    let share = [
-        decided(&mut shared, &sent("ana", "s1"), 0),
-        decided(&mut shared, &asking(says("ana", "bo", "a1")), 10),
-        decided(&mut shared, &sent("ana", "s2"), 20),
-    ];
+    let line = answered(&mut lined_alone, sent("cy", "c1"));
+    let share = answered(&mut shared, sent("ana", "s2"));
 
     let granted = Some(Decision::Granted);
     let by = |why| Some(Decision::Deferred(why));

@@ -258,6 +258,13 @@ questions! {
     /// Each task at a seat a region covers to which a wake is owed, whatever its position, found
     /// within its seat, as the store's read by overlap of regions finds it (§8.4, rule 7).
     Owed, owed: crate::shape::seats::Region => alloc::vec::Vec<crate::shape::task::Task>;
+    /// What is owed of wakes at a seat, where the plane keeps any (§8.4, rule 7).
+    Wakes, wakes: crate::shape::seats::Seat => Option<crate::shape::seats::wakes::Wakes>;
+    /// What is owed of wakes at each seat a region covers, found within it (§8.4, rule 7).
+    Waking, waking: crate::shape::seats::Region => alloc::vec::Vec<crate::shape::seats::wakes::Wakes>;
+    /// What happened at an address where a wake is owed, by the id what is owed there is kept under,
+    /// and when it is looked at next (§8.4, rule 7).
+    Looked, looked: crate::shape::ledger::Id => Option<crate::shape::seats::wakes::Looked>;
     /// Each task gated at a cap of a seat a region covers, found within its seat, as the store's
     /// read by overlap of regions finds it: what a step that frees a place there, or puts a line
     /// that may bring room, wakes (§6.7; §8.2, step 7).

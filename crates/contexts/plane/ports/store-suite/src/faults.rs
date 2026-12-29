@@ -25,7 +25,7 @@ use kernel::shape::seats::{Region, Seat};
 use store::{
     Backed, Begun, Beside, By, Capability, Commit, Contents, Counted, Courier, Due, Era, Error,
     Feed, Followers, Keep, Kept, Ledger, Operator, Read, SeatHead, Sink, Step, Store, Summed,
-    Supply, Turn, TurnBy, Turns, Work,
+    Supply, Turn, TurnBy, Turns, ValueOver, Work,
 };
 
 /// Names where the wrapper injects a fault into a commit or a keep.
@@ -211,6 +211,17 @@ impl<S: Beside + Sync> Beside for Faults<S> {
         })
     }
     // jscpd:ignore-end
+
+    fn keep_each(
+        &self,
+        space: &Space,
+        kept: Vec<(ValueOver, Kept)>,
+        decided: Bookmark,
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
+        at(self.take(), move || {
+            self.store.keep_each(space, kept, decided)
+        })
+    }
 
     fn signal(
         &self,

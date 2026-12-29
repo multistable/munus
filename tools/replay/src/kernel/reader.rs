@@ -7,6 +7,7 @@
 
 use kernel::project::{Reader, Thing};
 use kernel::saying::task;
+use kernel::shape::act::Gated;
 use kernel::shape::ledger::Fact;
 use kernel::shape::parties::{Author, Capacity, Credential, Party};
 use kernel::shape::seats::{Holder, Region, Seat};
@@ -43,58 +44,62 @@ pub fn reader(space: &Kernel, thing: &Thing) -> Option<Reader> {
         | Thing::Message(id)
         | Thing::Budget(id, _)
         | Thing::Gated(id)
-        | Thing::Set(id) => {
-            match space.state.facts.get(id)? {
-                Fact::Task(found) => sender(task::envelope(found)),
-                Fact::Message(message) => sender(&message.envelope),
-                Fact::Hold(hold) => {
-                    let (holder, region) = kernel::seats::read::held(hold);
-                    match (holder, region) {
-                        (Holder::Principal(principal), Region::Seat(seat)) => Some(Reader {
-                            credential: Credential(principal.0.0.clone()),
-                            seat: seat.clone(),
-                            capacity: None,
-                        }),
-                        (
-                            Holder::Principal(principal),
-                            Region::Prefix {
-                                space,
-                                role,
-                                prefix,
-                            },
-                        ) => Some(Reader {
-                            credential: Credential(principal.0.0.clone()),
-                            seat: Seat {
-                                space: space.clone(),
-                                role: role.clone(),
-                                point: prefix.clone(),
-                            },
-                            capacity: None,
-                        }),
-                        (Holder::Seat(seat), _) => as_seat(seat),
-                        (Holder::Principal(_), Region::Interval { .. } | Region::All { .. }) => {
-                            None
-                        }
-                    }
-                }
-                // Only its author and those whose record would let it pass see a gated act (§5):
-                // its author reads it, and the draw it holds, as the seat it acted as.
-                Fact::Gated(gated) => match kernel::time::gated::author(gated) {
-                    Author::Principal {
-                        principal,
-                        seat,
-                        capacity: _,
-                        chain: _,
-                    } => Some(Reader {
+        | Thing::Set(id) => match space.state.facts.get(id)? {
+            Fact::Task(found) => sender(task::envelope(found)),
+            Fact::Message(message) => sender(&message.envelope),
+            Fact::Hold(hold) => {
+                let (holder, region) = kernel::seats::read::held(hold);
+                match (holder, region) {
+                    (Holder::Principal(principal), Region::Seat(seat)) => Some(Reader {
                         credential: Credential(principal.0.0.clone()),
                         seat: seat.clone(),
                         capacity: None,
                     }),
-                    Author::Owner(_) | Author::Plane(_) => None,
-                },
-                Fact::Set(found) => as_seat(kernel::saying::set::sender(found).0),
-                Fact::Role(_) | Fact::Offer(_) | Fact::Clause(_) | Fact::PlanIndex(_) => None,
+                    (
+                        Holder::Principal(principal),
+                        Region::Prefix {
+                            space,
+                            role,
+                            prefix,
+                        },
+                    ) => Some(Reader {
+                        credential: Credential(principal.0.0.clone()),
+                        seat: Seat {
+                            space: space.clone(),
+                            role: role.clone(),
+                            point: prefix.clone(),
+                        },
+                        capacity: None,
+                    }),
+                    (Holder::Seat(seat), _) => as_seat(seat),
+                    (Holder::Principal(_), Region::Interval { .. } | Region::All { .. }) => None,
+                }
             }
-        }
+            Fact::Gated(gated) => author(gated),
+            Fact::Set(found) => as_seat(kernel::saying::set::sender(found).0),
+            Fact::Role(_)
+            | Fact::Offer(_)
+            | Fact::Clause(_)
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
+        },
+    }
+}
+
+/// The reader of `gated`. Only its author and those whose record would let it pass see a gated act
+/// (§5): its author reads it, and the draw it holds, as the seat it acted as.
+fn author(gated: &Gated) -> Option<Reader> {
+    match kernel::time::gated::author(gated) {
+        Author::Principal {
+            principal,
+            seat,
+            capacity: _,
+            chain: _,
+        } => Some(Reader {
+            credential: Credential(principal.0.0.clone()),
+            seat: seat.clone(),
+            capacity: None,
+        }),
+        Author::Owner(_) | Author::Plane(_) => None,
     }
 }

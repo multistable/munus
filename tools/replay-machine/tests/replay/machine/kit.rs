@@ -46,17 +46,8 @@ const MUST_PASS: [&str; 1] = [
 ];
 
 /// The vectors that fail through the machine, each at its line, for the reason it gives, as the
-/// test that holds them says. A vector that passes here leaves this list.
-///
-/// - The unanswered wake's: the reference model's courier ends a wake at its fold's end with no
-///   entry, and the store writes no step without one, so that the machine writes that end only
-///   with the space's next pass that lands, and the read just after still finds the wake (row 237,
-///   "a pass that only moves facts records no entry"; `machine/tests/machine/courier/wakes.rs`).
-const KNOWN: [(&str, usize, &str); 1] = [(
-    "test_wakes__test_an_unanswered_wake_is_retried_on_the_doors_schedule_within_its_fold_and_spends_the_budget_once",
-    187,
-    r#"expected 0 items, got ["task-1"]"#,
-)];
+/// test that holds them says. A vector that passes here leaves this list: none fails now.
+const KNOWN: [(&str, usize, &str); 0] = [];
 
 /// The vectors of the floor too long to replay through the machine within the time a test may
 /// take, each with its steps: the kernel's floor holds them, and the machine's own tests run their

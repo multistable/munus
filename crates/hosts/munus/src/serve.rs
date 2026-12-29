@@ -397,7 +397,7 @@ fn made<S: Kept, A: Anchor + Send + Sync + 'static>(
         return Err(ahead(holds));
     }
     runtime.block_on(machine.make()).map_err(failed)?;
-    let found = runtime.block_on(machine.restored()).map_err(failed)?;
+    let found = runtime.block_on(machine.started()).map_err(failed)?;
     kept::behind(&found, start.space())?;
     let mut told: Vec<Event> = (kept::recorded(&found, start.space()).into_iter())
         .map(Event::RestoreRecorded)

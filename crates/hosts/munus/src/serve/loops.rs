@@ -123,7 +123,7 @@ fn holds(space: &str, pass: &Pass) -> Vec<Said> {
                 space: space.to_owned(),
                 kind: Failure::NotBuilt,
                 note: format!(
-                    "the pass held `{first}`{more} at what is not built, left due, and went on: \
+                    "the pass held `{first}`{more} at what is not built, left undone, and went on: \
                      {words}"
                 ),
                 repeated: 0,

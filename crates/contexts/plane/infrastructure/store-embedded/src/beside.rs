@@ -7,7 +7,7 @@
 //! whatever its time, or, kept over a value read, only where that value still stands and, where it
 //! states a due time, the fact it names has not moved since it was decided (`courier::MOVED`); and,
 //! where it states a due time, the fact it names has its due time moved to it as `courier::MOVES`
-//! allows. A pull's keep is `turns`' own transaction. Each other call is one
+//! allows. Many kept together are one transaction, each put as one alone is. A pull's keep is `turns`' own transaction. Each other call is one
 //! statement, in a transaction of its own: a
 //! count inserts its first refusal or adds one to it in the statement that returns the count, so
 //! that writers at once lose none and count none twice; the counts are read back by the space's
@@ -19,8 +19,8 @@ use std::collections::BTreeMap;
 use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use store::{Beside, Error, Keep, Kept, Turn};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
+use store::{Beside, Error, Keep, Kept, Turn, ValueOver};
 
 use crate::courier::{MOVED, MOVES};
 use crate::fault::fault;
@@ -66,6 +66,26 @@ impl<C: Clock> Beside for Embedded<C> {
             (kept, decided),
             over,
         )
+    }
+
+    async fn keep_each(
+        &self,
+        space: &Space,
+        kept: Vec<(ValueOver, Kept)>,
+        decided: Bookmark,
+    ) -> Result<Keep, Error> {
+        let mut connection = self.connection();
+        let keeping = begun(&mut connection)?;
+        let mut all = Keep::Kept;
+        for (over, kept) in kept {
+            let (about, read) = ((space, over.signal, &over.about), over.read.as_deref());
+            match put(&keeping, about, (kept, decided), Over::Read(read))? {
+                Keep::Kept => {}
+                Keep::Moved => all = Keep::Moved,
+            }
+        }
+        keeping.commit().map_err(fault)?;
+        Ok(all)
     }
 
     async fn pull(&self, space: &Space, turn: Turn, read: Option<&[u8]>) -> Result<Keep, Error> {
@@ -171,12 +191,29 @@ enum Over<'a> {
     Read(Option<&'a [u8]>),
 }
 
-/// Keeps a signal's last value in one `BEGIN IMMEDIATE` transaction, in place of the one before,
-/// and moves the due time of what it names as `courier::MOVES` allows; over a value read, only
-/// where that value still stands and, where the value states a due time, the fact it names has not
-/// moved since it was decided.
+/// Keeps a signal's last value, as [`put`] puts it, in a transaction of its own.
 fn kept_over(
     connection: &mut Connection,
+    about: (&Space, Signal, &Id),
+    kept: (Kept, Bookmark),
+    over: Over<'_>,
+) -> Result<Keep, Error> {
+    let keeping = begun(connection)?;
+    let keep = put(&keeping, about, kept, over)?;
+    keeping.commit().map_err(fault)?;
+    Ok(keep)
+}
+
+/// Begins the `BEGIN IMMEDIATE` transaction of a keep.
+fn begun(connection: &mut Connection) -> Result<Transaction<'_>, Error> {
+    (connection.transaction_with_behavior(TransactionBehavior::Immediate)).map_err(fault)
+}
+
+/// Puts a signal's last value in `keeping`, in place of the one before, and moves the due time of what
+/// it names as `courier::MOVES` allows; over a value read, only where that value still stands and,
+/// where the value states a due time, the fact it names has not moved since it was decided.
+fn put(
+    keeping: &Transaction<'_>,
     (space, signal, about): (&Space, Signal, &Id),
     (kept, decided): (Kept, Bookmark),
     over: Over<'_>,
@@ -185,9 +222,6 @@ fn kept_over(
     let due = kept.due.map(|due| number(due.0)).transpose()?;
     let generation = number(decided.generation.0)?;
     let revision = number(decided.revision.0)?;
-    let keeping = connection
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(fault)?;
     if let Over::Read(read) = over {
         let standing: Option<Vec<u8>> = keeping
             .query_row(
@@ -237,7 +271,6 @@ fn kept_over(
             )
             .map_err(fault)?;
     }
-    keeping.commit().map_err(fault)?;
     Ok(Keep::Kept)
 }
 

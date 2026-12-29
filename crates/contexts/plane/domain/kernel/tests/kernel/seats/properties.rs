@@ -30,7 +30,8 @@ pub fn p1(state: &State, universe: &[Seat]) -> Result<(), String> {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => None,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => None,
         })
         .collect();
     for seat in universe {
@@ -111,7 +112,8 @@ pub fn p14(run: &[Decided]) -> Result<(), String> {
             | Fact::Offer(_)
             | Fact::Clause(_)
             | Fact::Set(_)
-            | Fact::PlanIndex(_) => false,
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => false,
         });
         let was = decided
             .role

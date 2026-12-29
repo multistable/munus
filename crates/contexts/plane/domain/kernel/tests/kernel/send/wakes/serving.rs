@@ -20,7 +20,7 @@ use munus_kernel::shape::rules::{Bound, Share};
 use munus_kernel::shape::seats::{Match, Places, Seat, Waking};
 use munus_kernel::shape::task::{Deferral, Wake};
 
-use super::card;
+use super::{card, owing};
 use crate::saying::acts::{by, one, send};
 use crate::saying::world::World;
 use crate::talk::{declaration, lined, live_hold, name, seat};
@@ -105,7 +105,7 @@ fn decided(world: &mut World, stated: Send) -> Option<Decision> {
 /// arrivals wake it; and then only where the card says that the receiver may be woken").
 ///
 /// Expected behavior:
-/// - the send to `runner/pool/k0` owes a wake, granted, which `task-1` keeps;
+/// - the send to `runner/pool/k0` owes a wake, granted, named by `task-1` and owed at that key;
 /// - the send to `runner/pool`, the prefix's own point, is granted one too.
 #[test]
 fn a_prefix_registration_s_card_owes_a_wake_at_each_key_it_covers() {
@@ -113,11 +113,11 @@ fn a_prefix_registration_s_card_owes_a_wake_at_each_key_it_covers() {
     registered(&mut world, "runtime", "pool", Some(Waking::OnArrival));
 
     let under = decided(&mut world, quiet(&runner("pool/k0"), "to a key"));
-    let kept = super::first_wake(&world);
+    let owed = owing(&world);
     let own = decided(&mut world, quiet(&runner("pool"), "to its point"));
 
     assert_eq!(under, Some(Decision::Granted));
-    assert!(matches!(kept, Some(Wake::Granted(_))), "{kept:?}");
+    assert_eq!(owed, [(one(), runner("pool/k0"))]);
     assert_eq!(own, Some(Decision::Granted));
 }
 
@@ -306,7 +306,8 @@ fn a_seat_whose_serving_registration_gave_no_card_owes_no_wake_and_defers_one_as
 ///
 /// Expected behavior:
 /// - the send's receipt says its wake is decided at the pass;
-/// - once approved, the one task its pass opens keeps a wake granted.
+/// - once approved, the one task its pass opens keeps that its wake was granted, and it is owed at
+///   `runner/pool/k0`.
 #[test]
 fn a_gated_send_s_wake_at_its_pass_reads_the_card_of_the_prefix_serving_its_address() {
     let mut world = space_of(1);
@@ -323,16 +324,18 @@ fn a_gated_send_s_wake_at_its_pass_reads_the_card_of_the_prefix_serving_its_addr
         other => panic!("the gated send referred to {other:?}"),
     };
     let approved = world.act("owner", None, Stated::Witness(Witnessed::Approval(gated)));
-    let kept: Vec<Option<Wake>> = (world.tasks().into_iter())
+    let kept: Vec<_> = (world.tasks().into_iter())
         .map(|found| (task::history(found).wakes.first()).map(|arrival| arrival.wake.clone()))
         .collect();
+    let owed: Vec<Seat> = owing(&world).into_iter().map(|(_, to)| to).collect();
 
     assert_eq!(
         sent.and_then(|receipt| receipt.wake),
         Some(Decision::AtThePass)
     );
     assert!(matches!(approved, Ok(Ok(_))), "{approved:?}");
-    assert!(matches!(kept[..], [Some(Wake::Granted(_))]), "{kept:?}");
+    assert_eq!(kept, [Some(Wake::Ended)]);
+    assert_eq!(owed, [runner("pool/k0")]);
 }
 
 /// A message that joins a task, and a send to a selection, read the card of the registration that
@@ -348,7 +351,7 @@ fn a_gated_send_s_wake_at_its_pass_reads_the_card_of_the_prefix_serving_its_addr
 ///
 /// Expected behavior:
 /// - the first send is granted a wake;
-/// - the joining message owes one too, folded into the first, granted less than a fold before;
+/// - the joining message owes one too, granted, since no call was made there and no door is open;
 /// - the send to the selection stops as not built, a wake owed at an address of a selection.
 #[test]
 fn a_prefix_card_saying_arrivals_wake_owes_a_quiet_join_a_wake_and_stops_a_selection_under_it() {
@@ -368,7 +371,7 @@ fn a_prefix_card_saying_arrivals_wake_owes_a_quiet_join_a_wake_and_stops_a_selec
     let came = by(&mut world, "ana", Stated::Send(selection)).map(|_| ());
 
     assert_eq!(first, Some(Decision::Granted));
-    assert_eq!(joins, Some(Decision::Folded));
+    assert_eq!(joins, Some(Decision::Granted));
     assert_eq!(
         came,
         Err(NotBuilt(

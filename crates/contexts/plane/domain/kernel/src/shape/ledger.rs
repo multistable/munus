@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use crate::shape::act::{Act, Gated};
 use crate::shape::parties::{Author, Party, Principal};
 use crate::shape::saying::{Message, Set};
+use crate::shape::seats::wakes::Looked;
 use crate::shape::seats::{Hold, Offer, Region, Role};
 use crate::shape::task::Task;
 
@@ -144,6 +145,8 @@ pub enum Signal {
     Door,
     /// A card: what a registration's agent says of itself (§8.4, §12).
     Card,
+    /// What happened at an address where a wake is owed, and when it is looked at next (§8.4, rule 7).
+    Looked,
 }
 
 /// The last value of a signal, for what it names: when it came, and when what it names next
@@ -199,6 +202,8 @@ pub enum Signalled {
         door: crate::shape::seats::Door,
         /// Each task waiting under it, with when it falls due to be handed.
         wakes: alloc::vec::Vec<(Id, Time)>,
+        /// Each address under its region at which a wake is owed, by what is kept of it: due at once.
+        addresses: alloc::vec::Vec<(Id, Looked)>,
         /// When the hands outstanding at it, and what it queues, next fall due, where the opening
         /// moves that: the door has as many hands at once as it says now (rule 4).
         hands: Option<Time>,
@@ -211,6 +216,9 @@ pub enum Signalled {
         registration: Id,
         /// What the card says.
         card: crate::shape::seats::Card,
+        /// Each address under its region at which a wake is owed, where the card now lets it be
+        /// woken: due at once.
+        addresses: alloc::vec::Vec<(Id, Looked)>,
         /// Its value.
         kept: Kept,
     },
@@ -236,12 +244,14 @@ impl Signalled {
             Self::Door {
                 door: _,
                 wakes: _,
+                addresses: _,
                 hands: _,
                 kept: _,
             } => Signal::Door,
             Self::Card {
                 registration: _,
                 card: _,
+                addresses: _,
                 kept: _,
             } => Signal::Card,
         }
@@ -266,11 +276,13 @@ impl Signalled {
             | Self::Card {
                 registration,
                 card: _,
+                addresses: _,
                 kept: _,
             } => registration,
             Self::Door {
                 door,
                 wakes: _,
+                addresses: _,
                 hands: _,
                 kept: _,
             } => &door.registration,
@@ -296,12 +308,14 @@ impl Signalled {
             | Self::Door {
                 door: _,
                 wakes: _,
+                addresses: _,
                 hands: _,
                 kept,
             }
             | Self::Card {
                 registration: _,
                 card: _,
+                addresses: _,
                 kept,
             } => *kept,
         }
@@ -331,6 +345,8 @@ pub enum Fact {
     Clause(crate::shape::rules::Clause),
     /// The plan a seat last made under a digest, by its seat and that digest (§5).
     PlanIndex(crate::shape::act::PlanIndex),
+    /// What is owed of wakes at one address, by that address (§8.4, rule 7).
+    Wakes(crate::shape::seats::wakes::Wakes),
 }
 
 /// A value a measure groups or selects by, as a guard's sentence names it (§1.4, §6.7).

@@ -109,7 +109,7 @@ pub enum Decision {
     AtThePass,
     /// Granted.
     Granted,
-    /// Folded into a wake granted less than a fold before.
+    /// Folded: a fold runs at the address, or a call there is outstanding or already due.
     Folded,
     /// Deferred, and why.
     Deferred(Deferral),

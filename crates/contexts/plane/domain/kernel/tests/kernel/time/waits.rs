@@ -9,7 +9,7 @@ use munus_kernel::shape::ask::{Answers, Asked, Decider, NotBuilt, decide, kind};
 use munus_kernel::shape::ledger::{Digest, Grouped, Id, Measure, Time};
 use munus_kernel::shape::parties::{Attributes, Chain, Credential, Party};
 use munus_kernel::shape::rules::{Clause, Effect, Gate, Layer, Modal, Reads, RolloutState};
-use munus_kernel::shape::seats::{Hold, Seat};
+use munus_kernel::shape::seats::{Hold, Region, Seat};
 
 use crate::talk::{line, made, name, principal, registration, scope, seat, sending};
 
@@ -102,8 +102,9 @@ pub fn approval(who: &str, at: Option<Seat>) -> Made {
     )
 }
 
-/// The key of the repeats guard's count at the pass of `gated-1`, the act itself left out.
-pub fn besides() -> (Measure, Vec<Grouped>, Time, Id) {
+/// The group the repeats guard counts at the pass of `gated-1`, and that act itself, which it leaves
+/// out.
+pub fn besides() -> (Measure, Vec<Grouped>, Id) {
     (
         Measure {
             name: name("repeats"),
@@ -114,14 +115,13 @@ pub fn besides() -> (Measure, Vec<Grouped>, Time, Id) {
             Grouped::Digest(Digest("x".to_owned())),
             Grouped::About(None),
         ],
-        Time(0),
         Id("gated-1".to_owned()),
     )
 }
 
 /// The world in which an approval of `gated` is decided: that of ana's send, with the line of the
-/// repeats guard in force, `counted` messages besides it in its group; the owner `owner`, and bo,
-/// cy and dee each attending their agent's seat; nothing recorded under `a1`.
+/// repeats guard in force, `counted` messages besides it in its group, at 0 as at 10; the owner `owner`, and bo,
+/// cy and dee each attending their agent's seat, no wake owed there; nothing recorded under `a1`.
 pub fn approving(gated: act::Gated, counted: i64) -> Answers {
     let mut world = sending(vec![line("repeats")], 0);
     world.put::<kind::Principal>(
@@ -150,10 +150,15 @@ pub fn approving(gated: act::Gated, counted: i64) -> Answers {
             at.clone(),
             vec![Hold::Live(registration(who, &at, revision))],
         );
+        world.put::<kind::Waking>(Region::Seat(at), Vec::new());
     }
     world.put::<kind::Entry>((principal("owner"), None, Id("a1".to_owned())), None);
     world.put::<kind::Gated>(Id("gated-1".to_owned()), Some(gated));
-    world.put::<kind::Without>(besides(), counted);
+    let (measure, group, besides) = besides();
+    for now in [Time(0), Time(10)] {
+        let asked = (measure.clone(), group.clone(), now, besides.clone());
+        world.put::<kind::Without>(asked, counted);
+    }
     world.put::<kind::Holders>(
         seat("agent", "bo"),
         vec![Hold::Live(registration("bo", &seat("agent", "bo"), 3))],

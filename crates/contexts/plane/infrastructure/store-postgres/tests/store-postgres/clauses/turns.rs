@@ -212,3 +212,24 @@ fn a_value_that_states_a_due_time_is_kept_only_where_its_fact_has_not_moved() {
 
     assert_eq!(ran, Ok(Ran::Held));
 }
+
+/// Several values kept at once are each kept over the value read, or not, as one kept alone is, whatever
+/// becomes of the rest (§1.3).
+///
+/// Scenario: the storage suite's clause `several_values_kept_at_once_each_stand_apart`, of its group of
+/// the turns, run alone by its member through `turns::run` on places that are each a schema of a real
+/// Postgres.
+///
+/// Expected behavior:
+/// - the clause holds: it neither breaks nor is left unrun for a capability the store lacks.
+#[test]
+fn several_values_kept_at_once_each_stand_apart() {
+    let factory = Schemas::named(word(Clause::SeveralValuesKeptAtOnceEachStandApart));
+
+    let ran = runtime().block_on(turns::run(
+        Clause::SeveralValuesKeptAtOnceEachStandApart,
+        &factory,
+    ));
+
+    assert_eq!(ran, Ok(Ran::Held));
+}

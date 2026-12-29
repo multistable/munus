@@ -21,7 +21,7 @@ use munus_store_suite::kills::{Acknowledges, Child, Ended, Ends, Word};
 use store::{
     Advance, Anchor, Anchored, Backed, Begun, Beside, By, Capability, Checkpoint, Commit, Contents,
     Counted, Courier, Due, Era, Error, Feed, Followers, Keep, Kept, Ledger, Operator, Read,
-    SeatHead, Sink, Step, Store, Summed, Supply, Turn, TurnBy, Turns, Work,
+    SeatHead, Sink, Step, Store, Summed, Supply, Turn, TurnBy, Turns, ValueOver, Work,
 };
 
 /// The names of the calls a store was asked, in their order, shared with whoever reads them.
@@ -280,6 +280,15 @@ impl Beside for Nothing {
         _: Option<&[u8]>,
     ) -> impl Future<Output = Result<Keep, Error>> + Send {
         self.not_built("keep_over")
+    }
+
+    fn keep_each(
+        &self,
+        _: &Space,
+        _: Vec<(ValueOver, Kept)>,
+        _: Bookmark,
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
+        self.not_built("keep_each")
     }
 
     fn signal(

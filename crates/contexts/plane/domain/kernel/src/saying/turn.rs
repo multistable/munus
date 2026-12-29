@@ -286,6 +286,9 @@ pub struct Named {
     pub counted: bool,
     /// Its showings in a row.
     pub showings: u32,
+    /// When the newest wake still owed to it at its own seat was asked for, by the place in the
+    /// order, where one is.
+    pub asked: Option<Revision>,
 }
 
 /// What a pull leaves (§4.5, §4.6): the turn at its new value, and the tasks it fetched that met
@@ -302,8 +305,9 @@ pub struct Pulled {
 /// being `at` (§4.5, §4.6), in §8.1's order: a pull that names no task is refused; one of a turn
 /// that has ended is refused; one that names a task not held is refused whole. The tasks are
 /// taken in the order of the head, each once, whatever the order named (see [`in_head_order`]). A
-/// task the turn fetched before under the custody that holds it is not fetched again; one it fetched
-/// before under another is, and is the showing it was; of the rest, one that has met the line of
+/// task the turn fetched before under the custody that holds it is not fetched again, unless a wake
+/// owed to it was asked for since, which that fetch meets (§8.4, rule 7); one it fetched before under
+/// another is; and either is the showing it was; of the rest, one that has met the line of
 /// showings is set aside in place of being shown, and every other is fetched, and is a showing of
 /// this turn.
 ///
@@ -340,9 +344,11 @@ pub fn pulled(
     let mut aside = Vec::new();
     for named in in_head_order(&pulling.fetch, |named| &named.task, pulling.head) {
         let last = (open.fetched.iter().rev()).find(|fetched| fetched.task == named.task);
-        let under =
-            |last: &Fetched| (named.taken).is_none_or(|taken| last.revision >= taken.revision);
-        if last.is_some_and(under) {
+        let kept = |last: &Fetched| {
+            (named.taken).is_none_or(|taken| last.revision >= taken.revision)
+                && named.asked.is_none_or(|asked| last.revision >= asked)
+        };
+        if last.is_some_and(kept) {
             continue;
         }
         if !named.counted && named.showings >= SHOWINGS {

@@ -13,7 +13,7 @@ use kernel::shape::ledger::{Bookmark, Id, Name, Signal, Space, Time};
 use kernel::shape::machine::Refusal;
 use kernel::shape::parties::Author;
 
-use crate::{Error, Turn};
+use crate::{Error, Turn, ValueOver};
 
 /// Names what a store keeps beside the ledger, which takes no revision.
 pub trait Beside {
@@ -90,6 +90,24 @@ pub trait Beside {
         read: Option<&[u8]>,
     ) -> impl Future<Output = Result<Keep, Error>> + Send {
         let _ = (space, signal, about, kept, decided, read);
+        std::future::ready(Err(Error::NotBuilt))
+    }
+
+    /// Keeps each of `kept`, a signal's last value over the value read, each as [`Beside::keep_over`]
+    /// keeps one, all in one write, so that many cost one commit. Each stands apart: one that moved, or
+    /// whose fact did, is not kept and keeps none of the rest out. It says whether every one was kept.
+    ///
+    /// # Errors
+    ///
+    /// As [`Beside::keep_over`]'s, of all of them: where it errs, none was kept, but for
+    /// [`Error::Unavailable`], where they may have been.
+    fn keep_each(
+        &self,
+        space: &Space,
+        kept: Vec<(ValueOver, Kept)>,
+        decided: Bookmark,
+    ) -> impl Future<Output = Result<Keep, Error>> + Send {
+        let _ = (space, kept, decided);
         std::future::ready(Err(Error::NotBuilt))
     }
 

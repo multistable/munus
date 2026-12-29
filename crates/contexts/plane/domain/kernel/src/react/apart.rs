@@ -20,7 +20,7 @@ use crate::shape::ask::{Decider, Fault, Round, Stop, Written, kind};
 use crate::shape::hand::Hands;
 use crate::shape::ledger::{Bookmark, Fact, Generation, Id, Revision, Space, Time};
 use crate::shape::saying::Set;
-use crate::shape::seats::Hold;
+use crate::shape::seats::{Hold, Seat};
 use crate::shape::task::Task;
 use crate::time::deadline;
 
@@ -41,6 +41,8 @@ pub enum Part {
     Set(Id),
     /// A door, by its registration.
     Door(Id),
+    /// What is owed of wakes at an address.
+    Wakes(Seat),
 }
 
 /// What has fallen due, in the order of §8.2.
@@ -87,7 +89,8 @@ impl Decider for Apart {
                 | Fact::Offer(_)
                 | Fact::Set(_)
                 | Fact::Clause(_)
-                | Fact::PlanIndex(_) => {}
+                | Fact::PlanIndex(_)
+                | Fact::Wakes(_) => {}
             }
         }
     }
@@ -119,6 +122,16 @@ fn placed(fact: &Fact, now: Time, round: &mut Round<'_>) -> Result<Option<(Place
             Some(((2, at, 0), Part::Gated(waiting.id.clone())))
         }
         Fact::Set(Set::Open(open)) => Some(((5, LAST, 0), Part::Set(open.id.clone()))),
+        Fact::Wakes(wakes) => {
+            let first = (wakes.requests.iter())
+                .filter_map(|request| request.came)
+                .min();
+            let at = first.map_or(LAST, |revision| Bookmark {
+                generation: Generation(0),
+                revision,
+            });
+            Some(((11, at, 0), Part::Wakes(wakes.to.clone())))
+        }
         Fact::Task(found) => {
             let (at, effect) = known(made(found, round))?.unwrap_or((LAST, 0));
             let id = Part::Task(task::id(found).clone());

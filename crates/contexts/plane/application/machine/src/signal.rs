@@ -134,6 +134,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Ok(Some(Signalled::Card {
                 registration,
                 card,
+                addresses,
                 kept,
             })),
         ) = (says, &decided.heard.kept)
@@ -144,6 +145,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         let value = spell::door::carded(card, says);
         let mut asking = decided.asking;
         self.keep_door(&mut asking, about, kept, value).await?;
+        self.keep_looked(&mut asking, addresses).await?;
         self.follow(writing, &decided.heard, &mut asking, &decided.known)
             .await?;
         Ok(decided.heard)
@@ -180,6 +182,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Signalled::Door {
                 door,
                 wakes,
+                addresses,
                 hands,
                 kept,
             } => {
@@ -197,6 +200,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 }
                 self.keep_door(asking, (Signal::Door, &door.registration), *kept, value)
                     .await?;
+                self.keep_looked(asking, addresses).await?;
                 // What waits under the door is due once it is kept: the courier's loop is woken in
                 // process, as a step that lands wakes it, so that it rings at once.
                 self.nudger.nudge(&self.setting.space);
@@ -205,10 +209,13 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Signalled::Card {
                 registration,
                 card,
+                addresses,
                 kept,
             } => {
                 let value = spell::door::card(card);
-                return (self.keep_door(asking, (Signal::Card, registration), *kept, value)).await;
+                self.keep_door(asking, (Signal::Card, registration), *kept, value)
+                    .await?;
+                return self.keep_looked(asking, addresses).await;
             }
         };
         if followed {
@@ -247,6 +254,53 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             standing.as_ref(),
         )
         .await
+    }
+
+    /// Keeps what happened at each address of `kept` where a wake is owed, or that a pass looked at it
+    /// and called nobody, and moves when it is looked at next, over what the conversation read of it: one
+    /// something happened at since, or that a step moved since, is decided again. All go in one write,
+    /// so that a pass over many addresses costs one commit. The door or the card
+    /// that brought it is kept before it, so that what looks at it finds that; and the courier's loop is
+    /// woken where one is looked at at once.
+    pub(crate) async fn keep_looked(
+        &self,
+        asking: &mut Asking<'_>,
+        kept: &[(Id, kernel::shape::seats::wakes::Looked)],
+    ) -> Result<(), Halt> {
+        if kept.is_empty() {
+            return Ok(());
+        }
+        let mut keeping = Vec::new();
+        for (about, looked) in kept {
+            let key = (Signal::Looked, about.clone());
+            let read = match asking.stood.values.get(&key) {
+                Some(read) => read.clone(),
+                None => (self.store)
+                    .signal(&self.setting.space, Signal::Looked, about)
+                    .await?
+                    .map(|kept| kept.value),
+            };
+            let (signal, about) = key;
+            let value = store::Kept {
+                at: asking.now,
+                value: spell::door::looked(*looked),
+                due: Some(looked.next),
+            };
+            keeping.push((
+                store::ValueOver {
+                    signal,
+                    about,
+                    read,
+                },
+                value,
+            ));
+        }
+        let (_, decided) = self.pinned(asking).await?;
+        moved((self.store.keep_each(&self.setting.space, keeping, decided)).await)?;
+        if (kept.iter()).any(|(_, looked)| looked.next <= asking.now) {
+            self.nudger.nudge(&self.setting.space);
+        }
+        Ok(())
     }
 
     /// Keeps a door or a card on a registration, `value`, over the value it found kept: one kept

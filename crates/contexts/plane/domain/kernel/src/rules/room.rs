@@ -18,10 +18,11 @@ use alloc::vec::Vec;
 
 use crate::rules::caps;
 use crate::rules::guards::{self, Guard};
+use crate::rules::wakes;
 use crate::saying::task;
 use crate::shape::act::Act;
 use crate::shape::ask::{NotBuilt, Round, Stop, kind};
-use crate::shape::ledger::{Fact, Grouped, Space, Time};
+use crate::shape::ledger::{Fact, Grouped, Revision, Space, Time};
 use crate::shape::parties::Principal;
 use crate::shape::rules::Scope;
 use crate::shape::seats::{Region, Seat};
@@ -89,32 +90,52 @@ pub fn woken(
     Ok(awake(facts, &gated, now))
 }
 
-/// Returns a step's `facts` with every task gated in `space` woken at `now`, where the step puts a
-/// clause: a line it puts may raise a cap or a share, and bring room at any address, so each task
-/// gated at a seat of any role the space declares that sleeps is due at once, unless the step moved
-/// it already.
+/// Returns the regions of `space`: every seat of each role it declares.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the roles the space declares, or the tasks gated at their seats, are not
-/// known.
+/// [`Stop::Ask`] where the roles the space declares are not known.
+pub fn regions(space: &Space, round: &mut Round<'_>) -> Result<Vec<Region>, Stop> {
+    Ok((round.need::<kind::Roles>(())?.iter())
+        .map(|role| Region::All {
+            space: space.clone(),
+            role: role.clone(),
+        })
+        .collect())
+}
+
+/// Returns a step's `facts` with every task gated in `space` woken at `now`, where the step puts a
+/// clause: a line it puts may raise a cap or a share, and bring room at any address, so each task
+/// gated at a seat of any role the space declares that sleeps is due at once, unless the step moved
+/// it already; and, where it is a line on wakes, so is each address at which a wake is owed
+/// (§8.4, rule 7).
+///
+/// # Errors
+///
+/// [`Stop::Ask`] where the roles the space declares, the tasks gated at their seats, or what is owed
+/// there, are not known.
 pub fn ruled(
     facts: Vec<Fact>,
     space: &Space,
-    now: Time,
+    (at, now): (Revision, Time),
     round: &mut Round<'_>,
 ) -> Result<Vec<Fact>, Stop> {
     if !facts.iter().any(|fact| matches!(fact, Fact::Clause(_))) {
         return Ok(facts);
     }
-    let regions: Vec<Region> = (round.need::<kind::Roles>(())?.iter())
-        .map(|role| Region::All {
-            space: space.clone(),
-            role: role.clone(),
-        })
-        .collect();
+    let regions = regions(space, round)?;
+    let waking = facts.iter().any(|fact| {
+        matches!(fact, Fact::Clause(clause) if matches!(
+            Guard::named(&clause.name.0),
+            Some(Guard::Wakes | Guard::Fold | Guard::WakesShare)
+        ))
+    });
     let gated = gated_in(&regions, round)?;
-    Ok(awake(facts, &gated, now))
+    let facts = awake(facts, &gated, now);
+    if waking {
+        return wakes::due(facts, &regions, (at, now), round);
+    }
+    Ok(facts)
 }
 
 /// Returns a step's `facts` with each of the tasks `gated` that sleeps woken at `now`, due at once,

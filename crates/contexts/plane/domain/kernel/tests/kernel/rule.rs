@@ -233,7 +233,7 @@ fn a_party_declares_a_role_as_a_seat_it_attends_and_is_its_declarer() {
 /// - the owner's is admitted, stating `agent` and `amend`; the role has two places and is
 ///   otherwise unchanged, and ana's live registration is stated again, unchanged, after it, and
 ///   bo's ended one is not;
-/// - its fourth round asks for every hold of `agent`;
+/// - its fourth round asks for every hold of `agent`, and its fifth for ana's as it stood;
 /// - ana's is refused `no_power`, with no rule.
 #[test]
 fn a_role_declared_again_is_amended_by_its_declarer_or_the_owner_and_refused_to_others() {
@@ -268,6 +268,8 @@ fn a_role_declared_again_is_amended_by_its_declarer_or_the_owner_and_refused_to_
             role: name("agent"),
         };
         world.put::<kind::Overlapping>(every, vec![Hold::Live(live.clone()), ended.clone()]);
+        world.put::<kind::Hold>(live.id.clone(), Some(Hold::Live(live.clone())));
+        world.put::<kind::Revision>((), at(1));
         world
     };
 
@@ -290,9 +292,49 @@ fn a_role_declared_again_is_amended_by_its_declarer_or_the_owner_and_refused_to_
     );
     assert_eq!(
         kinds(&rounds),
-        ["Principal", "Entry", "Owner Role Revision", "Overlapping"]
+        [
+            "Principal",
+            "Entry",
+            "Owner Role Revision",
+            "Overlapping",
+            "Hold"
+        ]
     );
     assert_eq!(refusal(&ana.unwrap()), Some(("no_power", None)));
+}
+
+/// A role is declared again in as many rounds however many registrations of it are live.
+///
+/// Scenario: `agent` is declared by the owner, and 1, then 40, parties each registered a seat of it;
+/// the owner declares it again (§3.2; §8.2, a hold falls due by its role as it stands).
+///
+/// Expected behavior:
+/// - each is admitted, and the rounds are the same, five, each registration as it stood asked for in
+///   the last, together.
+#[test]
+fn a_role_is_declared_again_in_as_many_rounds_however_many_registrations_are_live() {
+    let rounds = [1, 40].map(|count| {
+        let mut world = ruling(Some(agent()));
+        let every = Region::All {
+            space: crate::talk::space(),
+            role: name("agent"),
+        };
+        let holds: Vec<Hold> = (0..count)
+            .map(|n| format!("w{n}"))
+            .map(|who| Hold::Live(registration(&who, &seat("agent", &who), 1)))
+            .collect();
+        for hold in &holds {
+            world.put::<kind::Hold>(crate::talk::held(hold).clone(), Some(hold.clone()));
+        }
+        world.put::<kind::Overlapping>(every, holds);
+        world.put::<kind::Revision>((), at(1));
+
+        let (decided, rounds) = converse::<Admit>(&rule("owner", None), &world);
+        assert!(decided.unwrap().act.is_ok(), "{count}");
+        rounds.len()
+    });
+
+    assert_eq!(rounds, [5, 5]);
 }
 
 /// A role declared again with a scope takes the scope it states, and declared again with none

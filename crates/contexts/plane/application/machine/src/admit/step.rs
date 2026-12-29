@@ -27,6 +27,17 @@ use crate::converse::{Asking, Halt, Stood};
 use crate::machine::{Failed, Machine, Writing};
 use crate::spell::{self, NotSpelled};
 
+/// Returns what a step appends to the measures, `appended`, as the store takes it.
+pub(crate) fn measures(appended: &[kernel::shape::ledger::Appended]) -> Vec<Appended> {
+    (appended.iter())
+        .map(|appended| Appended {
+            measure: appended.measure.clone(),
+            group: appended.group.clone(),
+            amount: appended.amount,
+        })
+        .collect()
+}
+
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// The step that commits `verdict`, read at the conversation's era and head.
     ///
@@ -56,13 +67,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             })
             .collect();
         step.entries = entries(verdict, content);
-        step.measures = (verdict.measures.iter())
-            .map(|appended| Appended {
-                measure: appended.measure.clone(),
-                group: appended.group.clone(),
-                amount: appended.amount,
-            })
-            .collect();
+        step.measures = measures(&verdict.measures);
         step.heads.clone_from(&verdict.heads);
         step.worked.clone_from(&verdict.worked);
         step.turns = (verdict.turns.iter())
@@ -221,7 +226,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_) => Ok(Alongside {
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_) => Ok(Alongside {
                 role: None,
                 message: None,
             }),
@@ -241,7 +247,8 @@ pub(crate) fn over(turned: &Turn, stood: &Stood) -> TurnOver {
 
 /// Each signal's last value the decision was answered, as the values a step rests on, by the bytes
 /// the conversation read, or none where none was kept: each cursor shown through, each heartbeat
-/// about a hold, and each registration's door. So a cursor, a heartbeat or a door kept between the
+/// about a hold, each registration's door, and what happened at each address where a wake is
+/// owed. So a cursor, a heartbeat or a door kept between the
 /// reads and the commit moves the step, and it is decided again: a pass never lapses a hold that a
 /// heartbeat kept meanwhile renewed, nor writes a door's hands due by the room the door had before.
 pub(crate) fn rests(known: &Answers, stood: &Stood) -> Vec<ValueOver> {
@@ -251,7 +258,8 @@ pub(crate) fn rests(known: &Answers, stood: &Stood) -> Vec<ValueOver> {
         .filter(|(signal, _)| *signal == Signal::Heartbeat)
         .cloned();
     let doors = (known.door.keys()).map(|registration| (Signal::Door, registration.clone()));
-    (cursors.chain(beats).chain(doors))
+    let looked = (known.looked.keys()).map(|address| (Signal::Looked, address.clone()));
+    (cursors.chain(beats).chain(doors).chain(looked))
         .map(|value| {
             let read = stood.values.get(&value).cloned().flatten();
             let (signal, about) = value;

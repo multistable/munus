@@ -176,6 +176,7 @@ impl Fallen {
             doors: Vec::new(),
             ended: Vec::new(),
             calls: Vec::new(),
+            later: Vec::new(),
             held: Vec::new(),
         }
     }

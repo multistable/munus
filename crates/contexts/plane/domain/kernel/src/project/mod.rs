@@ -316,7 +316,7 @@ impl Decider for Project {
             Thing::Door(registration) => door::seen(registration, &attending, round),
             Thing::Wakes(at) => {
                 own(at, &party)?;
-                wakes::seen(at, round)
+                wakes::seen(at, now, round)
             }
             Thing::Head(head) => {
                 own(head, &party)?;

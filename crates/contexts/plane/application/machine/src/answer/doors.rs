@@ -15,6 +15,7 @@ use kernel::shape::ledger::{Id, Signal};
 use kernel::shape::seats::{Region, Seat};
 use store::{Anchor, Beside, By, Ledger};
 
+use super::as_wakes;
 use crate::converse::{Asking, Halt};
 use crate::machine::{Failed, Machine};
 use crate::spell::{self, door::Row};
@@ -39,6 +40,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 known.put::<kind::Card>(registration.clone(), card.transpose().map_err(unread)?);
             }
             Signal::Door
+            | Signal::Looked
             | Signal::Heartbeat
             | Signal::Progress
             | Signal::Cursor
@@ -166,6 +168,47 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 known.put::<kind::Owed>(region.clone(), owed);
             }
         }
+        Ok(())
+    }
+
+    /// Answers what is owed of wakes at each seat `region` covers, from one read by overlap of regions
+    /// that reads back those rows alone (§8.4, rule 7).
+    pub(super) async fn waking(
+        &self,
+        asking: &mut Asking<'_>,
+        region: &Region,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let mut waking = Vec::new();
+        for row in self.rows(asking, By::Region(region.clone())).await? {
+            if spell::kind(&row.written).is_none_or(|kind| kind == "wakes")
+                && let Row::Fact(fact) = row_of(&row.written)?
+            {
+                waking.extend(as_wakes(*fact));
+            }
+        }
+        known.put::<kind::Waking>(region.clone(), waking);
+        Ok(())
+    }
+
+    /// Answers what happened at an address where a wake is owed, from its signal's last value, kept as
+    /// read (`Stood`): a step or a put-off that rests on it is not written over another.
+    pub(super) async fn looked_at(
+        &self,
+        asking: &mut Asking<'_>,
+        address: &Id,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let kept = (self.store)
+            .signal(&self.setting.space, Signal::Looked, address)
+            .await?
+            .map(|kept| kept.value);
+        let looked = kept.as_deref().map(spell::door::read_looked).transpose();
+        let looked = looked.map_err(|spell::Unread(what)| {
+            Halt::fault(format!("what happened at an address reads as {what}"))
+        })?;
+        known.put::<kind::Looked>(address.clone(), looked);
+        (asking.stood.values).insert((Signal::Looked, address.clone()), kept);
         Ok(())
     }
 

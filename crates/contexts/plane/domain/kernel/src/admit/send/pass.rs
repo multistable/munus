@@ -33,7 +33,7 @@ use crate::shape::act::{Act, Ended, Ending, Gated, Opens, Waiting};
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, kind};
 use crate::shape::envelope::{Declared, Said};
 use crate::shape::ledger::{
-    Appended, Budget, Carried, Entry, Fact, Id, Meter, Name, Outcome, Space, Time,
+    Appended, Budget, Carried, Entry, Fact, Id, Meter, Name, Outcome, Revision, Space, Time,
 };
 use crate::shape::machine::Reaction;
 use crate::shape::parties::{Author, Capacity};
@@ -187,7 +187,8 @@ pub fn pass(
     let mut passing = passed(waiting, &opens, seat, capped, order, now, round)?;
     passing.worked = worked;
     if let Some(principal) = owes {
-        passing.measures = wake::opened(&mut passing.facts, (rules, &principal), now, round)?;
+        let made = (passing.entries.last()).map_or(Revision(0), |entry| entry.revision);
+        wake::opened(&mut passing.facts, (rules, &principal, made), now, round)?;
     }
     Ok(passing)
 }

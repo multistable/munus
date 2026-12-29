@@ -258,7 +258,8 @@ fn ending(world: &World, hold: &Id) -> Option<(Time, Ending)> {
             | Fact::Offer(_)
             | Fact::Set(_)
             | Fact::Clause(_)
-            | Fact::PlanIndex(_),
+            | Fact::PlanIndex(_)
+            | Fact::Wakes(_),
         )
         | None => None,
     }

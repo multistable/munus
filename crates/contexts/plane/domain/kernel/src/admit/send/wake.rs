@@ -9,12 +9,14 @@
 //! principals serve it, a pool's, a wake owed there is not built where a card among theirs says it
 //! may be woken, since which of them receives decides it; where none does, it is deferred by the
 //! card, as each of theirs would defer it. A wake owed is decided as the send is admitted, after
-//! every check that may refuse it: deferred by the card where the card says what runs there may not
-//! be woken, or where there is no card; else under the guard on wakes (`rules::wakes`). The task
-//! the send opens keeps what was decided, and a wake granted is owed to it, whatever becomes of the
-//! task: called at the next pass where a door serves its address, else at the first pass after a
-//! door opens over it. The receipt says what was decided. A gated send's wake is decided at its
-//! pass, as a send's is, for the task the pass opens. A send about a fact that opens a task of its
+//! every check that may refuse it: deferred by the card, and nothing owed, where the card says what
+//! runs there may not be woken, or where there is no card; else kept by its address as a request, which
+//! is looked at next as soon as a call may be made for this one (`react::wakes`). The receipt, which
+//! the task the send opens keeps, says folded where a fold runs there, or a call there is outstanding
+//! or already due; else deferred where the guard on wakes does not allow its principal's yet
+//! (`rules::wakes`), by the line or by its share; else granted, whether a door serves the address yet
+//! or not. The wake of a send that a rule gates is decided at its pass, as at a send's admission, for
+//! the task the pass opens. A send about a fact that opens a task of its
 //! own owes a wake as any send does, and so does a message that joins a task ([`joined`]): its
 //! wake is decided as it is admitted, kept by the task it joined beside every other, named by the
 //! message, and owed at the seat it was sent to, the task's or, for a holder's message, its
@@ -31,10 +33,11 @@ use crate::saying::send::{Addressed, Send};
 use crate::saying::task;
 use crate::seats::door::wakeable;
 use crate::shape::ask::{Fault, NotBuilt, Round, Stop, Verdict, kind};
-use crate::shape::ledger::{Appended, Fact, Id, Name, Time};
+use crate::shape::ledger::{Fact, Id, Name, Revision, Time};
 use crate::shape::machine::Decision;
 use crate::shape::parties::Principal;
 use crate::shape::rules::Clause;
+use crate::shape::seats::wakes::Request;
 use crate::shape::seats::{Card, Seat, Waking};
 use crate::shape::task::{Arrival, Deferral, Wake};
 
@@ -92,8 +95,17 @@ pub fn reads(
     let cards = known(to, round);
     let owed = send.wake || cards.as_ref().is_some_and(|cards| arrives(cards));
     if owed && !cards.is_some_and(|cards| forbidden(&cards)) {
-        wakes::reads(rules, to, principal, now, round);
+        wakes::reads(to, principal, now, round);
+        there(to, now, round);
     }
+}
+
+/// Names the reads of what is owed at `to`, and of what happened there.
+fn there(to: &Seat, now: Time, round: &mut Round<'_>) {
+    if let Some(Some(wakes)) = round.read::<kind::Wakes>(to.clone()) {
+        wakes::stand(wakes, now, round);
+    }
+    round.read::<kind::Looked>(wakes::key(to));
 }
 
 /// Returns the cards at `to` where they are known: for each registration that serves it
@@ -200,17 +212,15 @@ pub fn arrivals(owing: &Owing) -> bool {
 }
 
 /// Returns `verdict` with the wake `owing` decided at `now` (§8.4, rule 7): kept by the one task
-/// it opens, under the first id the plane makes for a task, said on its receipt, and, where it is
-/// granted, appended to the guard on wakes and owed, its first call at `first`: at once where a
-/// door serves the address, else none.
+/// it opens, under the first id the plane makes for a task, said on its receipt, and owed at its address
+/// unless its card defers it; a door serves the address where `served` says so.
 ///
 /// # Errors
 ///
 /// [`Stop::Ask`] where the id it opened its task under is not known; as [`decide`].
 pub fn decided(
     mut verdict: Verdict,
-    owing: Owing,
-    first: Option<Time>,
+    (owing, served): (Owing, bool),
     (rules, principal): (&[Clause], &Principal),
     now: Time,
     round: &mut Round<'_>,
@@ -220,7 +230,7 @@ pub fn decided(
         Owing::Nothing => return Ok(verdict),
     };
     let opened = round.need::<kind::Made>((Name(TASK.into()), 1))?.clone();
-    let owed = (&to, card, first);
+    let owed = (&to, card, served);
     kept(
         &mut verdict,
         (&opened, opened.clone()),
@@ -234,8 +244,7 @@ pub fn decided(
 
 /// Returns `verdict`, a message's that joined the task `about`, with the wake `owing` decided at
 /// `now` as a send's is, where it was admitted (§4.3; §8.4, rule 7): kept by the task beside every
-/// other, named by the message, said on its receipt, and, where it is granted, appended to the
-/// guard on wakes and owed, its first call at once where a door serves its address, else none.
+/// other, named by the message, said on its receipt, and owed at its address unless its card defers it.
 ///
 /// # Errors
 ///
@@ -253,9 +262,9 @@ pub fn joined(
     if verdict.act.is_err() {
         return Ok(verdict);
     }
-    let first = served(&to, round)?.then_some(now);
+    let served = served(&to, round)?;
     let message = round.need::<kind::Made>((Name(MESSAGE.into()), 1))?.clone();
-    let owed = (&to, card, first);
+    let owed = (&to, card, served);
     kept(
         &mut verdict,
         (about, message),
@@ -284,8 +293,8 @@ fn served(to: &Seat, round: &mut Round<'_>) -> Result<bool, Stop> {
 }
 
 /// Puts on the task `on` among the facts of `verdict`, after every other wake it keeps, the wake
-/// `of` names, owed at `to` under `card`, decided at `now` with its first call at `first`, and says
-/// it on the verdict's receipt; what a wake granted appends goes to the verdict's measures.
+/// `of` names, owed at `to` under `card`, decided at `now` where a door serves it or none does, as
+/// `served` says, and says it on the verdict's receipt.
 ///
 /// # Errors
 ///
@@ -293,56 +302,63 @@ fn served(to: &Seat, round: &mut Round<'_>) -> Result<bool, Stop> {
 fn kept(
     verdict: &mut Verdict,
     (on, of): (&Id, Id),
-    (to, card, first): (&Seat, Option<Card>, Option<Time>),
+    (to, card, served): (&Seat, Option<Card>, bool),
     (rules, principal): (&[Clause], &Principal),
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<(), Stop> {
-    let (wake, appended) = decide(card.as_ref(), (to, first), (rules, principal), now, round)?;
-    verdict.measures.extend(appended);
+    let Ok(made) = verdict.act.as_ref().map(|entry| entry.revision) else {
+        return Ok(());
+    };
+    let asking = Asking {
+        of,
+        task: on,
+        principal,
+        made,
+        served,
+    };
+    let wake = decide(
+        card.as_ref(),
+        to,
+        &asking,
+        (&mut verdict.facts, rules),
+        now,
+        round,
+    )?;
     if let Some(receipt) = verdict.receipt.as_mut() {
         receipt.wake = Some(told(&wake));
-    }
-    let mut arrival = Some(Arrival { of, wake });
-    for fact in &mut verdict.facts {
-        if let Fact::Task(found) = fact
-            && task::id(found) == on
-            && let Some(arrival) = arrival.take()
-        {
-            task::parts_mut(found).1.wakes.push(arrival);
-        }
     }
     Ok(())
 }
 
-/// Returns what a wake granted appends, once the wake a gated send owed is decided at its pass at
-/// `now` for the task among `facts` its pass opened, made by `principal` under `rules`, as at a
-/// send's admission: the task keeps it. No door serves its address, or the pass is not built.
+/// Decides the wake a gated send owed at its pass at `now`, made at `made`, for the task among `facts`
+/// its pass opened, made by `principal` under `rules`, as at a send's admission: the task keeps what
+/// was decided. No door serves its address, or the pass is not built.
 ///
 /// # Errors
 ///
-/// [`Stop::Ask`] where the cards at its address or a sum the guard reads is not known;
+/// [`Stop::Ask`] where the cards at its address or what [`decide`] rests on is not known;
 /// [`Stop::NotBuilt`] where the registrations of several principals serve it, a pool, a card among
 /// theirs saying it may be woken; [`Stop::Fault`] for a pass that opened no task; as [`decide`].
 pub fn opened(
-    facts: &mut [Fact],
-    (rules, principal): (&[Clause], &Principal),
+    facts: &mut Vec<Fact>,
+    (rules, principal, made): (&[Clause], &Principal, Revision),
     now: Time,
     round: &mut Round<'_>,
-) -> Result<Vec<Appended>, Stop> {
-    let to = (facts.iter().find_map(task::of))
-        .map(|found| task::to(found).clone())
+) -> Result<(), Stop> {
+    let (to, task) = (facts.iter().find_map(task::of))
+        .map(|found| (task::to(found).clone(), task::id(found).clone()))
         .ok_or(Stop::Fault(Fault("a pass that opened no task")))?;
     let card = receiver(&cards(&to, round)?)?;
-    let (wake, appended) = decide(card.as_ref(), (&to, None), (rules, principal), now, round)?;
-    for fact in facts {
-        if let Fact::Task(found) = fact {
-            let of = task::id(found).clone();
-            let wake = wake.clone();
-            task::parts_mut(found).1.wakes.push(Arrival { of, wake });
-        }
-    }
-    Ok(appended)
+    let asking = Asking {
+        of: task.clone(),
+        task: &task,
+        principal,
+        made,
+        served: false,
+    };
+    decide(card.as_ref(), &to, &asking, (facts, rules), now, round)?;
+    Ok(())
 }
 
 /// Names the reads the wake a gated send owes rests on at its pass at `now`: the cards at its
@@ -355,38 +371,94 @@ pub fn reads_at_pass(
     round: &mut Round<'_>,
 ) {
     let barred = known(to, round).is_some_and(|cards| forbidden(&cards));
-    if let (Some(rules), false) = (rules, barred) {
-        wakes::reads(rules, to, principal, now, round);
+    if let (Some(_), false) = (rules, barred) {
+        wakes::reads(to, principal, now, round);
+        there(to, now, round);
     }
 }
 
-/// Returns what the plane decides of a wake owed at `to`, made by `principal`, under `card` and
-/// the lines in force among `rules`, at `now`, and what it appends: deferred by the card where it
-/// says what runs at its door may not be woken, or where there is none; else as the guard on wakes
-/// decides, a wake granted appended there and owed, its first call at `first`.
+/// A wake asked for.
+struct Asking<'a> {
+    /// What arrived, which names it.
+    of: Id,
+    /// The task.
+    task: &'a Id,
+    /// Whom it counts as.
+    principal: &'a Principal,
+    /// The place of the act that asked.
+    made: Revision,
+    /// Whether a door serves the address.
+    served: bool,
+}
+
+/// Decides at `now` the wake `asking` asks for at `to`, under `card` and the lines in force among
+/// `rules`, for its task among `facts`, which keeps what was decided: deferred by the card, and nothing
+/// owed, where it says what runs at its door may not be woken, or where there is none; else owed at the
+/// address, which goes to `facts`, from now, or from the start of a task that waits at a cap there.
 ///
 /// # Errors
 ///
-/// As `wakes::lines` and `wakes::decide`.
+/// As `wakes::lines` and `wakes::decide`; [`Stop::Ask`] where what is owed there, or a task it is owed
+/// for, is not known.
 fn decide(
     card: Option<&Card>,
-    (to, first): (&Seat, Option<Time>),
-    (rules, principal): (&[Clause], &Principal),
+    to: &Seat,
+    asking: &Asking<'_>,
+    (facts, rules): (&mut Vec<Fact>, &[Clause]),
     now: Time,
     round: &mut Round<'_>,
-) -> Result<(Wake, Vec<Appended>), Stop> {
-    if !card.is_some_and(wakeable) {
-        return Ok((Wake::Deferred(Deferral::Card), Vec::new()));
+) -> Result<Wake, Stop> {
+    let mut wake = Wake::Deferred(Deferral::Card);
+    if card.is_some_and(wakeable) {
+        let lines = wakes::lines(rules)?;
+        let (guard, at) = wakes::decide(&lines, to, asking.principal, now, round)?;
+        let kept = round.need::<kind::Wakes>(to.clone())?.clone();
+        let mut kept = kept.unwrap_or_else(|| wakes::none(to));
+        wakes::left(&mut kept, |id| wakes::among(facts, id), now, round)?;
+        let looked = *round.need::<kind::Looked>(kept.id.clone())?;
+        let next = wakes::next(&kept, looked.as_ref());
+        let outstanding = wakes::outstanding(&kept, now);
+        // An address is looked at too where its door is opened again, or a line moves, though what stands
+        // there waits for its retry or for the guard: due is what may be called.
+        let due = next <= now
+            && asking.served
+            && (wakes::coming(&kept, &lines, now, round)?).is_some_and(|coming| coming.at <= now);
+        wake = if outstanding.is_some() || due {
+            Wake::Folded
+        } else {
+            guard
+        };
+        let gated = (facts.iter().filter_map(task::of))
+            .any(|found| task::position(found) == task::Position::Gated && task::to(found) == to);
+        kept.requests.push(Request {
+            of: asking.of.clone(),
+            task: asking.task.clone(),
+            asked: now,
+            came: (!gated).then_some(asking.made),
+            by: Some(asking.principal.clone()),
+        });
+        let soonest = if asking.served && !gated {
+            next.min(outstanding.map_or(at, |free| at.max(free)))
+        } else {
+            next
+        };
+        kept.next = soonest.min(wakes::latest(&kept));
+        kept.moved = asking.made;
+        facts.push(Fact::Wakes(kept));
     }
-    let lines = wakes::lines(rules)?;
-    let mut wake = wakes::decide(&lines, to, principal, now, round)?;
-    match &mut wake {
-        Wake::Granted(granted) => {
-            granted.owed.next = first;
-            Ok((wake, wakes::counted(to, principal)))
+    let mut arrival = Some(Arrival {
+        of: asking.of.clone(),
+        wake: wake.clone(),
+    });
+    for fact in facts {
+        if let Fact::Task(found) = fact
+            && task::id(found) == asking.task
+            && let Some(arrival) = arrival.take()
+        {
+            task::parts_mut(found).1.wakes.push(arrival);
         }
-        Wake::Ended | Wake::Folded | Wake::Deferred(_) => Ok((wake, Vec::new())),
     }
+    Ok(wake)
 }
 
 /// Returns what a receipt says of `wake`.

@@ -12,8 +12,9 @@ use crate::seats::region::covers;
 use crate::shape::hand::{Carries, Ended, Hands, Outstanding, Reply};
 use crate::shape::ledger::{Bookmark, Fact, Id, Kept, Name, Signalled, Time};
 use crate::shape::parties::Credential;
+use crate::shape::seats::wakes::Looked;
 use crate::shape::seats::{Card, Door, Region, Seat, Waking};
-use crate::shape::task::{Custody, Granted, Milestones, Owed, Task, Wake};
+use crate::shape::task::{Custody, Granted, Milestones, Task, Wake};
 use crate::shape::turn::{Item, Served};
 
 /// The wait a door has where neither it nor its card states one (§8.4, rule 2).
@@ -103,8 +104,10 @@ pub struct Replying {
 pub struct Woke {
     /// The door's registration.
     pub door: Id,
-    /// What the wake was named by: the task a send opened, or the message that joined one.
-    pub of: Id,
+    /// The address it wakes.
+    pub to: Seat,
+    /// The call it answers, by the id of its entry.
+    pub call: Id,
 }
 
 /// Returns the door `opening` opens beside the card `card` its registration gave, where it gave
@@ -136,25 +139,32 @@ pub const fn wakeable(card: &Card) -> bool {
     }
 }
 
+/// What an opening brings due under its door: each task waiting there, with when it falls due, and each
+/// address at which a wake is owed.
+pub type Brought = (Vec<(Id, Time)>, Vec<(Id, Looked)>);
+
 /// Returns what the plane keeps of `door` opened at `now`, with the tasks waiting under it that it
-/// `wakes`, each with when it falls due (§8.4, rule 2), and when its hands `fall` due, where the
+/// `wakes`, each with when it falls due (§8.4, rule 2), the `addresses` it makes due at once (rule 7),
+/// and when its hands `fall` due, where the
 /// opening moves that.
 #[must_use]
-pub fn opened(door: Door, wakes: Vec<(Id, Time)>, fall: Option<Time>, now: Time) -> Signalled {
+pub fn opened(door: Door, (wakes, addresses): Brought, fall: Option<Time>, now: Time) -> Signalled {
     Signalled::Door {
         door,
         wakes,
+        addresses,
         hands: fall,
         kept: Kept { at: now, due: None },
     }
 }
 
-/// Returns what the plane keeps of `carding` at `now`.
+/// Returns what the plane keeps of `carding` at `now`, with the `addresses` it makes due at once.
 #[must_use]
-pub fn described(carding: &Carding, now: Time) -> Signalled {
+pub fn described(carding: &Carding, addresses: Vec<(Id, Looked)>, now: Time) -> Signalled {
     Signalled::Card {
         registration: carding.registration.clone(),
         card: carding.card,
+        addresses,
         kept: Kept { at: now, due: None },
     }
 }
@@ -384,8 +394,8 @@ pub fn owed<'a>(facts: impl Iterator<Item = &'a Fact>, region: &Region) -> Vec<T
     let mut owed: Vec<(Time, Task)> = facts
         .filter_map(task::of)
         .filter_map(|found| {
-            (owes(found).filter(|(_, _, owed)| covers(region, &owed.to)))
-                .map(|(_, granted, _)| granted.at)
+            (owes(found).filter(|(_, granted)| covers(region, &granted.owed.to)))
+                .map(|(_, granted)| granted.at)
                 .min()
                 .map(|at| (at, found.clone()))
         })
@@ -394,22 +404,23 @@ pub fn owed<'a>(facts: impl Iterator<Item = &'a Fact>, region: &Region) -> Vec<T
     owed.into_iter().map(|(_, found)| found).collect()
 }
 
-/// Returns each wake owed to `found`, with what it is named by, its grant and what is owed of it,
-/// in the order they came: each from its grant until a door answers `ok`, or its fold ends after a
-/// call, whatever becomes of the task meanwhile (§8.4, rule 7).
-pub fn owes(found: &Task) -> impl Iterator<Item = (&Id, &Granted, &Owed)> {
+/// Returns each wake owed to `found` that a store kept on it, before an address kept what is owed at
+/// it, with what it is named by, in the order they came (§8.4, rule 7).
+pub fn owes(found: &Task) -> impl Iterator<Item = (&Id, &Granted)> {
     (task::history(found).wakes.iter()).filter_map(|arrival| match &arrival.wake {
-        Wake::Granted(granted) => Some((&arrival.of, granted, &granted.owed)),
+        Wake::Granted(granted) => Some((&arrival.of, granted)),
         Wake::Ended | Wake::Folded | Wake::Deferred(_) => None,
     })
 }
 
-/// Returns whether a wake owed to `found` at a seat `region` covers waits for a door: no door
-/// served its address when it was last to be called, so that its next call has no time until a
-/// door opens over it (§8.4, rule 7).
+/// Returns whether a wake owed to `found` at a seat `region` covers waits at `now` for a door: no door
+/// served its address when it was last to be called, so that its next call has no time, or has one that
+/// has come, until a door opens over it (§8.4, rule 7).
 #[must_use]
-pub fn awaits(found: &Task, region: &Region) -> bool {
-    owes(found).any(|(_, _, owed)| owed.next.is_none() && covers(region, &owed.to))
+pub fn awaits(found: &Task, region: &Region, now: Time) -> bool {
+    owes(found).any(|(_, granted)| {
+        granted.owed.next.is_none_or(|next| next <= now) && covers(region, &granted.owed.to)
+    })
 }
 
 /// Returns each of `facts` that is a task waiting under `region` to be handed: waiting at its seat,

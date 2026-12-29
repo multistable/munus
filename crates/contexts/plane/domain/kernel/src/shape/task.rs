@@ -219,12 +219,13 @@ pub struct Arrival {
 /// where it asks for one, or where the card at its address says arrivals wake it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Wake {
-    /// Granted and owed: the plane calls it at the door that serves the address.
+    /// Granted and still owed, as a store kept it before an address kept what is owed at it: nothing
+    /// writes it now.
     Granted(Granted),
-    /// Granted, and owed no more: a door answered `ok`, or its fold ended after a call. It keeps
-    /// nothing of its grant, which nothing reads once it has ended.
+    /// Granted: what is owed of it is kept by its address (`shape::seats::wakes::Wakes`).
     Ended,
-    /// Folded into a wake granted at the address less than a fold before.
+    /// Folded: a fold ran at the address as it was asked, or a call there was outstanding or already
+    /// due.
     Folded,
     /// Deferred, and why.
     Deferred(Deferral),
