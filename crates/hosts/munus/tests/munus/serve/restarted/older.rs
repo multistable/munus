@@ -5,7 +5,7 @@
 //! `older/` keeps, for each release whose spelling this build reads and no longer writes, the
 //! `ledger` and the `anchor` its program left, byte for byte, and not the directory's token: that
 //! of 0.1.0-alpha.4, spelling 4, of 0.1.0-alpha.6, spelling 6, which 0.1.0-alpha.5 wrote too, and of
-//! 0.1.0-alpha.11, spelling 7, which each release from 0.1.0-alpha.7 on wrote too. Each was
+//! 0.1.0-alpha.11, spelling 7, which each release from 0.1.0-alpha.7 to it wrote too. Each was
 //! written over HTTP by `munus serve --data <dir> --clock held`, its clock moved to 4,102,444,800,
 //! the first second of 2100, before the first act, so that a start on a held clock, which is never
 //! behind the time the directory kept, finds its turn within its hour whenever the test runs; and
