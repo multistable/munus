@@ -94,7 +94,7 @@ Level `info`. The courier's loop, or its pass of a space, failed; the loop goes 
 
 ## `courier.held`
 
-Level `error`. The courier's pass of a space met a reaction the program does not build yet, which stays due until a release builds it, and went on without it. The line's `note` names the reaction; the move is a later release of munus that builds it.
+Level `error`. The courier's pass of a space met a reaction the program does not build yet, which stays due until a release builds it, a wake for 24 hours at most, and went on without it. The line's `note` names the reaction; the move is a later release of munus that builds it.
 
 | Field | What it says |
 |---|---|

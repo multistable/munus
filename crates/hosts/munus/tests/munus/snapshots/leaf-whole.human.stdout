@@ -221,7 +221,7 @@ result:
             -
               type: string
               const: folded
-              description: The wake is folded into one granted at that address less than the fold before (§6.7).
+              description: A fold runs at the address, or a call there is outstanding or already due: the wake is owed, and its call is made later (§6.7).
             -
               type: string
               const: deferred

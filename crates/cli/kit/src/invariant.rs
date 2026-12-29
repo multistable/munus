@@ -144,7 +144,7 @@ impl Invariant {
                 "An exchange that would go on for ever is cut off by a stated line, and each side's refusal names that line."
             }
             Self::WakesWithinBudget => {
-                "A sleeping agent is woken once for arrivals that come close together, and within its daily budget of wakes."
+                "A sleeping agent is woken at most once in a fold, and within its daily budget of wakes."
             }
             Self::AudienceOnly => "What a message says reaches its audience and no one else.",
             Self::ExplainedOnOneRead => {

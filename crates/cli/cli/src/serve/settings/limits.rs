@@ -55,11 +55,11 @@ const BOUNDS: &[(&str, &str)] = &[
     ),
     (
         "wakes",
-        "How often a sleeping agent is started, counted over the 24 hours before the decision",
+        "How often a sleeping agent is started, counted over the 24 hours before the call",
     ),
     (
         "fold",
-        "How close together arrivals fold into one wake: a wake asked less than the fold after one granted at that address is `folded` into it",
+        "How long after a door's `ok` the next call at that address waits: arrivals inside a fold share one call, and a wake asked within it is `folded`",
     ),
     (
         "wakes share",
