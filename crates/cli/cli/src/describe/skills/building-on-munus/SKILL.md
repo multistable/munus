@@ -18,7 +18,8 @@ prints it at the program's version. Follow the text that the program you
 run prints, never a copy of another release. It gives one rule, one test
 in Python that runs as it is printed, what a bell holds and when it comes,
 and three recipes that read the test; each recipe names the page that holds
-the rest.
+the rest. A bell is what munus sends to your door, the URL your runtime
+opened, when a task waits for it.
 
 The pages are in munus's source, at the release you run; every step stands
 without them. A reason's meaning and fix is
@@ -100,7 +101,7 @@ def test_a_task_is_done_though_the_door_first_answers_503(door):
 
 ## Read what your runtime was asked
 
-munus calls your door with a `POST` whose body is the bell, whole:
+munus calls your door with a `POST`. Its body is the bell and nothing else:
 
 ```json
 {"hand": "hand:task-1/bo:1:1", "task": "task-1", "address": "agent/bo", "attempt": "1", "counts_until": "1800000030"}
@@ -119,9 +120,9 @@ answers.
   first, as step 1 of the recipe on a 503 below says.
 - `counts_until` is the time of the call plus the door's wait, 30 seconds
   unless the door or its card states another. Your reply counts until then.
-- A bell that gets no reply is a line `bell.unanswered` of the server's
-  log, and its `next` is the time of the next call: a minute after
-  `counts_until` the first time, as step 2 says.
+- For each bell with no reply, the server's log has a line
+  `bell.unanswered`, whose `next` is the time of the next call: a minute
+  after `counts_until` the first time, as step 2 says.
 
 ## Start a server in a test
 

@@ -158,7 +158,7 @@ fn parameters() -> Value {
                 "enum": ["exact", "prefix"]
             },
             "scope": {
-                "description": "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`. Not stated in a role's first `rule`, the role has no scope: a message sent to `<role>/<key>` is accepted and waits there, but no session can register there, `munus register` being refused `not_eligible`, until a later `rule` states `key`; in a later one, what the role has is kept.",
+                "description": "How the role's seats are named: `key`, one for each key, as a session's start takes `<role>/<key>`. If a role's first `rule` leaves it out, the role has no scope: a message to `<role>/<key>` is accepted and waits, but `munus register` there is refused `not_eligible` until a later `rule` states `key`. A later `rule` that leaves it out keeps the scope the role has.",
                 "type": "string",
                 "enum": ["key"]
             }
