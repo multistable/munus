@@ -9,7 +9,7 @@ use kernel::acts::rule::Rule;
 use kernel::acts::{Releasing, Stated};
 use kernel::seats::declare::Declaration;
 use kernel::seats::end::Release;
-use kernel::shape::ledger::Id;
+use kernel::shape::ledger::{Id, Time};
 use kernel::shape::machine::Decision;
 use kernel::shape::seats::{Places, Waking};
 use munus_machine::{Admission, Failed, Pass};
@@ -72,8 +72,8 @@ fn a_prefix_card_saying_arrivals_wake_owes_a_wake_at_a_key_it_covers() {
 }
 
 /// The owner's declaration of the role `agent`, matched by prefix, of two places, so that two
-/// registrations may cover one seat.
-fn shared() -> Stated {
+/// registrations may cover one seat, for `term` where it states one.
+pub(super) fn shared(term: Option<Time>) -> Stated {
     let Stated::Rule(Rule::Role { name, declaration }) = declared() else {
         panic!("a role's declaration");
     };
@@ -83,6 +83,7 @@ fn shared() -> Stated {
     });
     let declaration = Declaration {
         places,
+        term,
         ..declaration
     };
     Stated::Rule(Rule::Role { name, declaration })
@@ -103,7 +104,7 @@ fn shared() -> Stated {
 #[test]
 fn a_pool_of_two_principals_with_one_card_owes_no_wake_and_calls_no_door() {
     let mut world = World::new("wakes-pool-one-card", waking());
-    world.act("owner", None, shared()).unwrap();
+    world.act("owner", None, shared(None)).unwrap();
     world.act("ana", None, by_prefix("ana")).unwrap();
     let run = registered(world.act("runtime", None, by_prefix("run")));
     carded_as(&world, "runtime", &run, Waking::OnArrival);
@@ -140,7 +141,7 @@ fn a_pool_of_two_principals_with_one_card_owes_no_wake_and_calls_no_door() {
 #[test]
 fn a_wake_whose_address_a_second_principal_comes_to_serve_is_held_as_a_pool_s() {
     let mut world = World::new("wakes-pool-later", waking());
-    world.act("owner", None, shared()).unwrap();
+    world.act("owner", None, shared(None)).unwrap();
     world.act("ana", None, by_prefix("ana")).unwrap();
     let run = registered(world.act("runtime", None, by_prefix("run")));
     carded(&world, "runtime", &run);
@@ -176,7 +177,7 @@ fn a_wake_whose_address_a_second_principal_comes_to_serve_is_held_as_a_pool_s() 
 #[test]
 fn a_wake_called_once_is_held_as_a_pool_s_at_its_next_call_once_a_second_principal_serves() {
     let mut world = World::new("wakes-pool-again", waking());
-    world.act("owner", None, shared()).unwrap();
+    world.act("owner", None, shared(None)).unwrap();
     world.act("ana", None, by_prefix("ana")).unwrap();
     let run = registered(world.act("runtime", None, by_prefix("run")));
     carded(&world, "runtime", &run);
@@ -213,7 +214,7 @@ fn a_wake_called_once_is_held_as_a_pool_s_at_its_next_call_once_a_second_princip
 #[test]
 fn a_wake_held_as_a_pool_s_is_called_once_the_second_registration_is_released() {
     let mut world = World::new("wakes-pool-ended", waking());
-    world.act("owner", None, shared()).unwrap();
+    world.act("owner", None, shared(None)).unwrap();
     world.act("ana", None, by_prefix("ana")).unwrap();
     let run = registered(world.act("runtime", None, by_prefix("run")));
     carded(&world, "runtime", &run);
@@ -257,7 +258,7 @@ fn a_wake_held_as_a_pool_s_is_called_once_the_second_registration_is_released() 
 #[test]
 fn a_wake_is_never_called_at_a_door_whose_own_card_says_it_may_not_be_woken() {
     let mut world = World::new("wakes-not-at-the-call", waking());
-    world.act("owner", None, shared()).unwrap();
+    world.act("owner", None, shared(None)).unwrap();
     world.act("ana", None, by_prefix("ana")).unwrap();
     let run = registered(world.act("runtime", None, by_prefix("run")));
     carded(&world, "runtime", &run);
@@ -305,7 +306,7 @@ const ELSEWHERE: &str = "a wake called at an address whose serving registration 
 fn a_wake_is_called_only_at_the_door_of_the_registration_whose_card_decided_it() {
     let made = [("run/k0/x", true), ("run/k0", false)].map(|(to, nested)| {
         let mut world = World::new(&format!("wakes-elsewhere-{nested}"), waking());
-        world.act("owner", None, shared()).unwrap();
+        world.act("owner", None, shared(None)).unwrap();
         world.act("ana", None, by_prefix("ana")).unwrap();
         let (wide, narrow) = if nested {
             (Waking::WhenAsked, Waking::Not)

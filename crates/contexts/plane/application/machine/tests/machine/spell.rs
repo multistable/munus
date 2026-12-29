@@ -25,13 +25,14 @@ mod sixth;
 mod third;
 mod values;
 
-use values::{entries, holds, id, keys, message, principal, role, seat, tasks};
+use values::{entries, holds, id, keys, looked, message, principal, role, seat, tasks, wakes};
 
 /// Each spelled kind, in each of its cases, reads back whole from its bytes, under its id.
 ///
 /// Scenario: a role; a hold live, released, handed, and ended by each of the five lapses
 /// (`Lease`, `Term`, `Revoke`, `Source` and `Restore`); a message; a task in each position and
-/// closed by each ending, each with every field other than its default and every list of two;
+/// closed by each ending, each with every field other than its default and every list of two; what is
+/// owed of wakes at an address, with a call out and with none;
 /// and an entry by a principal with a chain of holds and a capacity, one by the owner and one of
 /// the plane, each naming two facts (§1.1, §1.2).
 ///
@@ -45,6 +46,7 @@ fn each_spelled_kind_in_each_of_its_cases_reads_back_whole_under_its_id() {
     facts.extend(holds().into_iter().map(|hold| (id("h2"), Fact::Hold(hold))));
     facts.push((id("m1"), Fact::Message(message())));
     facts.extend(tasks().into_iter().map(|task| (id("t1"), Fact::Task(task))));
+    facts.extend((wakes().into_iter()).map(|kept| (kept.id.clone(), Fact::Wakes(kept))));
 
     let spelled: Vec<Result<(Id, Fact), String>> = facts
         .iter()
@@ -235,7 +237,8 @@ fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
 
 /// The bytes of every value the tests spell, one a line: each fact, then each entry, then each
 /// turn, a cursor's position, a heartbeat's time and each card, alone and beside what it says;
-/// then each gated act and a plan's index, which spelling 7 spells and no earlier one held.
+/// then each gated act and a plan's index, which spelling 7 spells and no earlier one held; then what
+/// is owed of wakes at an address and what happened there, which only spelling 8 holds.
 fn spelled() -> Vec<String> {
     let mut facts = vec![Fact::Role(role())];
     facts.extend(holds().into_iter().map(Fact::Hold));
@@ -253,10 +256,12 @@ fn spelled() -> Vec<String> {
     written.extend((cards::cards().iter()).map(|card| spell::door::carded(card, cards::SAYS)));
     let mut planned: Vec<Fact> = gated::gated().into_iter().map(Fact::Gated).collect();
     planned.push(Fact::PlanIndex(gated::index()));
+    planned.extend(wakes().into_iter().map(Fact::Wakes));
     written
         .extend((planned.iter()).map(|fact| {
             spell::fact(fact, keys()).map_or_else(|_| Vec::new(), |fact| fact.written)
         }));
+    written.push(spell::door::looked(looked()));
     written
         .into_iter()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -287,7 +292,8 @@ fn a_heartbeat_s_time_reads_back_whole() {
 /// kernel declares them, whatever else the build holds.
 ///
 /// Scenario: every value of the round trip above, spelled, and each card, alone and beside what it
-/// says, then each gated act and a plan's index; against the bytes kept beside the test in
+/// says, then each gated act, a plan's index, and what is owed of wakes at an address and what happened
+/// there; against the bytes kept beside the test in
 /// `spell/spelling-8.txt`, one value a line.
 ///
 /// Expected behavior:

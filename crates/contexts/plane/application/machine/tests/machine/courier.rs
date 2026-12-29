@@ -11,15 +11,15 @@
 //! `courier/wakes.rs`; a question whose time to reply ran out, in `courier/unanswered.rs`.
 
 use kernel::acts::rule::Rule;
-use kernel::acts::{Canceling, Stated, Taking};
-use kernel::doors::open::{Describe, Open};
+use kernel::acts::{Stated, Taking};
+use kernel::doors::open::Open;
 use kernel::seats::declare::Declaration;
-use kernel::seats::door::{Carding, Opening};
+use kernel::seats::door::Opening;
 use kernel::seats::take::Take;
 use kernel::shape::hand::Carries;
 use kernel::shape::ledger::{Id, Name, Space, Time};
 use kernel::shape::parties::Credential;
-use kernel::shape::seats::{Card, Eligible, Match, Places, Seat, Waking};
+use kernel::shape::seats::{Eligible, Match, Places, Seat};
 use munus_machine::courier::{Passed, Passes};
 use munus_machine::{Admission, Failed, Machine, Pass};
 use store::Due;
@@ -41,7 +41,7 @@ mod retried;
 mod rung;
 mod served;
 mod unanswered;
-mod wakes;
+pub(crate) mod wakes;
 mod woken;
 
 /// The second space's name.
@@ -83,9 +83,8 @@ fn claim() -> Stated {
     })
 }
 
-/// Opens `who`'s door on `registration` in `play`, whose card says that what runs there is woken when
-/// asked.
-fn wakeable(play: &Machine<Store, Shared>, who: &str, registration: &str) {
+/// Opens `who`'s door on `registration` in `play`.
+fn doored(play: &Machine<Store, Shared>, who: &str, registration: &str) {
     let opening = Opening {
         credential: Credential(who.to_owned()),
         registration: Id(registration.to_owned()),
@@ -94,28 +93,8 @@ fn wakeable(play: &Machine<Store, Shared>, who: &str, registration: &str) {
         wait: None,
         at_once: None,
     };
-    let carding = Carding {
-        credential: Credential(who.to_owned()),
-        registration: Id(registration.to_owned()),
-        card: Card {
-            repeat_safe: false,
-            shared_state: false,
-            wait: None,
-            waking: Waking::WhenAsked,
-        },
-    };
-    let carded = answered(play.signal::<Describe>(&principal(who), &carding));
     let opened = answered(play.signal::<Open>(&principal(who), &opening));
-    assert!(matches!(carded.map(|heard| heard.kept), Ok(Ok(Some(_)))));
     assert!(matches!(opened.map(|heard| heard.kept), Ok(Ok(Some(_)))));
-}
-
-/// `send` asking for a wake.
-fn waking(mut stated: Stated) -> Stated {
-    if let Stated::Send(send) = &mut stated {
-        send.wake = true;
-    }
-    stated
 }
 
 /// `send` with a deadline of `deadline`.
@@ -131,10 +110,9 @@ fn by(mut stated: Stated, deadline: u64) -> Stated {
 enum Play {
     /// Nothing more.
     Plain,
-    /// The owner's [`claim`], the prefix `a` of it that cy took, his door open and woken when asked,
-    /// and two wakes that ana asked for at 3, at `edit/a/1` and `edit/a/2`, each owed from then
-    /// though she canceled its task; then di took the prefix too, so that each is owed at a pool,
-    /// whose wake is not built (§8.4, rule 7).
+    /// The owner's [`claim`], the prefix `a` of it that cy and di each took, each with a door open, and
+    /// two tasks that ana sent at 3, to `edit/a/1` and `edit/a/2`, each due from then at a seat that
+    /// two live doors serve, a pool, whose hand is not built (§8.4, rule 2).
     Stuck,
 }
 
@@ -181,15 +159,14 @@ fn two_at(name: &str, stuck: Play, work_by: u64, play_by: u64) -> (World, Machin
         world.at(3);
         let edited = take(in_play("edit", "a"));
         acted(&mut world, &play, "owner", None, claim());
-        acted(&mut world, &play, "cy", None, edited.clone());
-        wakeable(&play, "cy", "hold-3");
-        for (point, task) in [("a/1", "task-2"), ("a/2", "task-3")] {
-            let wake = waking(send(in_play("edit", point), task));
-            let cancel = Stated::Cancel(Canceling::Task(Id(task.to_owned())));
-            acted(&mut world, &play, "ana", Some(played("ana")), wake);
-            acted(&mut world, &play, "ana", Some(played("ana")), cancel);
+        for (who, registration) in [("cy", "hold-3"), ("di", "hold-4")] {
+            acted(&mut world, &play, who, None, edited.clone());
+            doored(&play, who, registration);
         }
-        acted(&mut world, &play, "di", None, edited);
+        for (point, task) in [("a/1", "task-2"), ("a/2", "task-3")] {
+            let sent = send(in_play("edit", point), task);
+            acted(&mut world, &play, "ana", Some(played("ana")), sent);
+        }
         world.at(0);
     }
     (world, play)
@@ -239,11 +216,11 @@ fn stopped(passes: &Passes) -> Option<(String, u64)> {
     (passes.more.as_ref()).map(|item| (item.space.0.0.clone(), item.at.0))
 }
 
-/// How a pass told of `play`'s two wakes owed at a pool, which are not built: it holds the task of
-/// each, and records nothing else.
+/// How a pass told of `play`'s two tasks at a pool, whose hand is not built: it holds each, and
+/// records nothing else.
 const HELD: &str = "held 2";
 
-/// How a pass told of the same two wakes, held, beside what else it landed.
+/// How a pass told of the same two tasks, held, beside what else it landed.
 const LANDED_HELD: &str = "landed, held 2";
 
 /// The pair of `space` and `came`, owned.
@@ -295,12 +272,12 @@ fn one_pass_lands_what_is_due_in_each_space_and_one_after_it_finds_nothing() {
 /// the other space's pass lands too, and what was held is never written, now or at the next pass,
 /// and stays due.
 ///
-/// Scenario: as above, but two wakes are owed in `play` from 3, at addresses that the registrations
-/// of two principals serve, a pool, whose wake is not built; the loop passes at 10, and again at
-/// once (§8.2; §8.4, rule 7).
+/// Scenario: as above, but two tasks wait in `play` from 3, at seats that the live doors of two
+/// principals serve, a pool, whose hand is not built; the loop passes at 10, and again at once
+/// (§8.2; §8.4, rule 2).
 ///
 /// Expected behavior:
-/// - the first pass holds `play`'s two wakes and lands its task's end at 8, `play` named first as the
+/// - the first pass holds `play`'s two and lands its task's end at 8, `play` named first as the
 ///   two fell due first, and lands `work`;
 /// - the second holds the two again and names nothing else;
 /// - `play`'s ledger gains the one end, and nothing of the two.
@@ -358,7 +335,7 @@ fn a_call_stopped_at_its_limit_says_where_and_the_next_calls_read_on_from_it() {
 /// page, never holds back the space after it: one call passes it once, reads on past it, and
 /// passes the other.
 ///
-/// Scenario: as in the last test but one, so that the list holds `play`'s two wakes at 3,
+/// Scenario: as in the last test but one, so that the list holds `play`'s two held at 3,
 /// `work`'s task at 5 and `play`'s at 8; the loop is called at 10 at most two spaces (§8.2).
 ///
 /// Expected behavior:
@@ -387,7 +364,7 @@ fn a_stuck_space_filling_a_page_never_holds_back_the_space_after_it() {
 /// each call read on from where the one before stopped (§8.2).
 ///
 /// Expected behavior:
-/// - the first call holds `play`'s two wakes and lands its task's end, and stops at the first of
+/// - the first call holds `play`'s two and lands its task's end, and stops at the first of
 ///   the two;
 /// - the second reads past the other, lands `work`, and stops at `work`'s task;
 /// - the third, read on from there, finds nothing after it, `play`'s task having ended, and says
@@ -419,7 +396,7 @@ fn calls_read_on_from_where_the_last_stopped_pass_the_space_after_a_stuck_one() 
 /// its items on the later page too.
 ///
 /// Scenario: as in the stuck-space test, but `play`'s task is due at 8 and `work`'s at 9, so that
-/// the list holds `play`'s two wakes at 3, which fill the first page of two, and then `play`'s task
+/// the list holds `play`'s two held at 3, which fill the first page of two, and then `play`'s task
 /// and `work`'s on the second; the loop is called at 10 at most two spaces (§8.2).
 ///
 /// Expected behavior:
@@ -441,7 +418,7 @@ fn a_space_on_two_pages_of_a_call_is_passed_once_in_it() {
 /// A store whose due list does not read on ends the call as a fault naming both items, and never
 /// holds the loop: each item the loop reads must come after the one before it.
 ///
-/// Scenario: as in the stuck-space test, `play`'s two wakes at 3 filling a page of two; the store
+/// Scenario: as in the stuck-space test, `play`'s two held at 3 filling a page of two; the store
 /// the loop reads gives the list from its start whatever item it is asked after, and answers at
 /// most a fixed number of pages; the loop is called at 10 at most two spaces (§8.2).
 ///
@@ -471,7 +448,7 @@ fn a_store_whose_due_list_does_not_read_on_ends_the_call_as_a_fault() {
 /// so that its caller begins again from the start.
 ///
 /// Scenario: as in the last test, but the loop is called at 7, before `play`'s task falls due, so
-/// that the list holds `play`'s two wakes at 3 and `work`'s task at 5; at most two spaces, a page
+/// that the list holds `play`'s two held at 3 and `work`'s task at 5; at most two spaces, a page
 /// of two items (§8.2).
 ///
 /// Expected behavior:
