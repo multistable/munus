@@ -207,7 +207,7 @@ pub fn called(
             }
             let to = &granted.owed.to;
             if task::position(found) == task::Position::Gated && task::to(found) == to {
-                rung.sleeps(found, granted.at);
+                rung.sleeps(found, of, granted.at);
                 continue;
             }
             if !addresses.contains_key(to) {

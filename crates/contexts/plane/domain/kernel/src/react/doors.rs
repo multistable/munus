@@ -76,8 +76,11 @@ pub struct Rung {
     keys: Vec<(Id, Seat)>,
     /// What is owed of wakes at each address it moved, at its new value.
     wakes: Vec<Wakes>,
-    /// Each address and task it puts off where it records nothing, with when it is looked at next.
+    /// Each address it puts off where it records nothing, with when it is looked at next.
     later: Vec<(Id, Looked)>,
+    /// Each task on which it puts off a wake that a store kept, without what it put off, and the soonest
+    /// that is looked at next.
+    asleep: BTreeMap<Id, (Task, Time)>,
     /// What it put off that a store kept on its tasks, as its address keeps it where it records anything.
     older: Vec<(Wakes, Vec<later::Older>)>,
     /// Each fact it held at what is not built, in order.
@@ -103,6 +106,7 @@ impl Rung {
             keys: Vec::new(),
             wakes: Vec::new(),
             later: Vec::new(),
+            asleep: BTreeMap::new(),
             older: Vec::new(),
             held: Vec::new(),
         }

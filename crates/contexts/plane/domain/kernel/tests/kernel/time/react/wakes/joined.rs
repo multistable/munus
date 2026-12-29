@@ -34,7 +34,7 @@ fn at(who: &str) -> Seat {
 /// A space in which ana's card and bo's each say they may be woken when asked, under a fold of 900
 /// seconds, and a door serves the seat of each of `doors`; ana sent bo `task-1` at 0 asking for a
 /// wake, bo took it, and said on it to ana, asking for one too.
-fn both(doors: &[&str]) -> World {
+pub(super) fn both(doors: &[&str]) -> World {
     let mut world = woken(Waking::WhenAsked, 12, 900);
     let ana = registration(&world, "ana");
     world.state.cards.insert(ana, card(Waking::WhenAsked));

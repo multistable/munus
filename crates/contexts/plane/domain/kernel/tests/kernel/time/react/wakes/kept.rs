@@ -8,13 +8,14 @@ use munus_kernel::doors::open::{Describe, Open};
 use munus_kernel::ledger::keys::{self, With};
 use munus_kernel::saying::send::{Send, Topic};
 use munus_kernel::seats::door::{Carding, Opening};
+use munus_kernel::seats::take::Take;
 use munus_kernel::shape::hand::Carries;
-use munus_kernel::shape::ledger::{Digest, Fact, Id, Time};
+use munus_kernel::shape::ledger::{Digest, Fact, Generation, Id, Time};
 use munus_kernel::shape::machine::{Decision, Referred};
 use munus_kernel::shape::parties::Credential;
 use munus_kernel::shape::rules::Bound;
 use munus_kernel::shape::seats::wakes::Wakes;
-use munus_kernel::shape::seats::{Seat, Waking};
+use munus_kernel::shape::seats::{Hold, Seat, Waking};
 use munus_kernel::shape::task::Deferral;
 
 use super::older::older;
@@ -108,6 +109,14 @@ pub(super) fn says_of_wakes(world: &mut World, now: u64, waking: Waking) {
         heard.as_ref().is_ok_and(|heard| heard.kept.is_ok()),
         "{heard:?}"
     );
+}
+
+/// The incarnation of bo's registration.
+fn incarnation(world: &World) -> Option<Generation> {
+    match world.state.facts.get(&registration(world, "bo")) {
+        Some(Fact::Hold(Hold::Live(live))) => Some(live.generation),
+        _ => None,
+    }
 }
 
 /// What is kept of wakes at bo.
@@ -311,6 +320,49 @@ fn a_send_that_asks_while_a_retry_waits_is_granted_though_the_door_opened_again(
     assert_eq!(waiting, [None]);
     assert_eq!(second, Some(Decision::Granted));
     assert_eq!(called, [Some(1)]);
+}
+
+/// What serves an address may change while a retry waits, and the retry is not due before its time: neither
+/// a card that comes to say yes nor a registration that begins brings the call forward.
+///
+/// Scenario: bo's door is called at 0 for ana's task and answers nothing for the 30 seconds a reply counts,
+/// so another call is due at 90. In one world bo's card says at 35 that it may not be woken, and at 40 that
+/// it may; in the other bo's registration begins anew at 40. The courier passes after each, and at 89 and at
+/// 90 (§8.4, rule 7: "A door that is opened, a registration that begins and a card that comes to say yes
+/// bring forward no call that waits for its retry").
+///
+/// Expected behavior:
+/// - in each, no pass before 90 calls, and call 2 is recorded at 90.
+#[test]
+fn a_call_that_waits_for_its_retry_is_made_no_sooner_whatever_comes_to_serve_its_address() {
+    let begun = || {
+        let mut world = doorless();
+        opens(&mut world, 0);
+        asks(&mut world, 0, "one");
+        let first = calls(&mut world, &[0]);
+        assert_eq!(first, [Some(1)]);
+        world
+    };
+
+    let mut carded = begun();
+    says_of_wakes(&mut carded, 35, Waking::Not);
+    let refused = calls(&mut carded, &[35]);
+    says_of_wakes(&mut carded, 40, Waking::WhenAsked);
+    let allowed = calls(&mut carded, &[40, 89, 90]);
+    let mut anew = begun();
+    anew.now = Time(40);
+    let taking = Stated::Take(Taking::Seat(Take {
+        seat: bo(),
+        incarnation: None,
+    }));
+    let before = incarnation(&anew);
+    anew.must("bo", None, taking);
+    let after = incarnation(&anew);
+    let begins = calls(&mut anew, &[40, 89, 90]);
+
+    assert_eq!((refused, allowed), (vec![None], vec![None, None, Some(2)]));
+    assert_ne!(before, after);
+    assert_eq!(begins, [None, None, Some(2)]);
 }
 
 /// A receipt says a wake folded into a call already due only where one may be made: something asked

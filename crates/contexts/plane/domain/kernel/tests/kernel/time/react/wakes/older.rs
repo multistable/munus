@@ -10,40 +10,51 @@ use munus_kernel::rules::wakes::counted;
 use munus_kernel::saying::task;
 use munus_kernel::shape::ledger::{Fact, Id, Time};
 use munus_kernel::shape::machine::Decision;
-use munus_kernel::shape::seats::Waking;
+use munus_kernel::shape::seats::{Seat, Waking};
 use munus_kernel::shape::task::{Granted, Owed, Wake};
 
+use super::joined::both;
 use super::kept::{DAY, asks, bo, doorless, opens, says_of_wakes};
 use super::{answered, calls, read, to_the_call};
+use crate::saying::acts::one;
 use crate::saying::world::World;
 use crate::talk::{principal, seat};
 
 /// Has the wake `task` was sent with kept as a store kept it on its task before an address kept what is
 /// owed at it: granted at `at`, and counted then, called `calls` times, and called again at `next`.
-pub(super) fn older(world: &mut World, task: &Id, (at, calls, next): (u64, u32, Option<u64>)) {
+pub(super) fn older(world: &mut World, task: &Id, wake: (u64, u32, Option<u64>)) {
+    each_older(world, task, &[(bo(), "ana", wake)]);
+}
+
+/// A wake kept on its task: the seat it is owed at, who asked for it, and when it was granted, how often
+/// called and when it is called again.
+type Owing<'a> = (Seat, &'a str, (u64, u32, Option<u64>));
+
+/// Has the wakes that each arrival of `task` owed, in the order they came, kept as [`older`] has one: each at
+/// the seat it says, asked by the principal it says.
+fn each_older(world: &mut World, task: &Id, wakes: &[Owing<'_>]) {
     (world.state.facts).retain(|_, fact| munus_kernel::rules::wakes::of(fact).is_none());
-    world
-        .state
-        .dues
-        .remove(&munus_kernel::rules::wakes::key(&bo()));
     let mut found = world.task(task).cloned().expect("the task");
-    for arrival in &mut task::parts_mut(&mut found).1.wakes {
+    let arrivals = &mut task::parts_mut(&mut found).1.wakes;
+    assert_eq!(arrivals.len(), wakes.len());
+    for (arrival, (to, by, (at, calls, next))) in arrivals.iter_mut().zip(wakes) {
+        (world.state.dues).remove(&munus_kernel::rules::wakes::key(to));
         arrival.wake = Wake::Granted(Granted {
-            at: Time(at),
+            at: Time(*at),
             ends: Time(at + 900),
             owed: Owed {
-                to: bo(),
-                calls,
+                to: to.clone(),
+                calls: *calls,
                 next: next.map(Time),
             },
         });
+        for counted in counted(to, Some(&principal(by))) {
+            let sum = (world.state.measures).entry((counted.measure, counted.group));
+            sum.or_default().push((Time(*at), counted.amount));
+        }
     }
     if let Some(due) = keys::due(&found) {
         world.state.dues.insert(task.clone(), due);
-    }
-    for counted in counted(&bo(), Some(&principal("ana"))) {
-        let sum = (world.state.measures).entry((counted.measure, counted.group));
-        sum.or_default().push((Time(at), counted.amount));
     }
     world.state.facts.insert(task.clone(), Fact::Task(found));
 }
@@ -170,6 +181,62 @@ fn a_wake_kept_on_its_task_is_kept_by_its_address_once_a_pass_records_anything()
     let after = calls(&mut world, &[1000]);
 
     assert_eq!((held, after), (vec![None], vec![Some(1)]));
+}
+
+/// A task on which a store kept two wakes, at two seats, is looked at again for each at its own time: a pass
+/// that puts one off leaves the other its retry.
+///
+/// Scenario: bo took and fetched ana's task, and said on it to ana, each asking for a wake, and a door serves
+/// each seat. The task keeps both: its send's at bo, granted at 0 and called once, to be called again at 90;
+/// and the message's at ana, granted at 0 and called three times, to be called again at 510. bo's card says
+/// at 80 that it may not be woken; the courier passes at 300, at 509 and at 510 (§8.4, rule 7).
+///
+/// Expected behavior:
+/// - nothing is called at 300 nor at 509, and call 4 is recorded at 510.
+#[test]
+fn a_wake_put_off_on_its_task_leaves_the_task_s_other_wake_its_retry() {
+    let mut world = both(&["ana", "bo"]);
+    world.pull("bo", &bo(), "a turn", &[&one()]);
+    let ana = seat("agent", "ana");
+    let wakes = [
+        (bo(), "ana", (0, 1, Some(90))),
+        (ana, "bo", (0, 3, Some(510))),
+    ];
+    each_older(&mut world, &one(), &wakes);
+    says_of_wakes(&mut world, 80, Waking::Not);
+
+    let made = calls(&mut world, &[300, 509, 510]);
+
+    assert_eq!(made, [None, None, Some(4)]);
+}
+
+/// A task on which a store kept two wakes, both put off in one pass, is looked at again at the sooner of
+/// their times.
+///
+/// Scenario: as above, but the message's wake was never called; a wake counted at ana at 1000, so a fold of
+/// 900 seconds runs there; and the courier passes at 1100, at 1899 and at 1900 (§8.4, rule 7).
+///
+/// Expected behavior:
+/// - nothing is called before the fold's end, and call 1 is recorded at 1900.
+#[test]
+fn two_wakes_of_one_task_put_off_in_one_pass_are_looked_at_at_the_sooner_time() {
+    let mut world = both(&["ana", "bo"]);
+    world.pull("bo", &bo(), "a turn", &[&one()]);
+    let ana = seat("agent", "ana");
+    let wakes = [
+        (bo(), "ana", (0, 1, Some(90))),
+        (ana.clone(), "bo", (0, 0, None)),
+    ];
+    each_older(&mut world, &one(), &wakes);
+    for counted in counted(&ana, Some(&principal("bo"))) {
+        let sum = (world.state.measures).entry((counted.measure, counted.group));
+        sum.or_default().push((Time(1000), counted.amount));
+    }
+    says_of_wakes(&mut world, 80, Waking::Not);
+
+    let made = calls(&mut world, &[1100, 1899, 1900]);
+
+    assert_eq!(made, [None, None, Some(1)]);
 }
 
 /// A read of the wakes owed at a seat lists one a store kept on its task only while it stands: not once

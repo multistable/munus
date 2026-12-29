@@ -22,8 +22,8 @@ impl Rung {
     /// `brought` it, with the tasks of `older`, what a store kept there on its tasks, each no later
     /// than its own clock says.
     pub(in crate::react) fn put_off(&mut self, mut wakes: Wakes, brought: u32, older: &[Older]) {
-        for (found, _, _) in older {
-            self.sleep(found, wakes.next);
+        for (found, of, _) in older {
+            self.sleep(found, of, wakes.next);
         }
         if !older.is_empty() {
             self.older.push((wakes.clone(), older.to_vec()));
@@ -55,38 +55,51 @@ impl Rung {
     pub(in crate::react) fn handed_over(&mut self, older: &[Older]) {
         for (found, of, _) in older {
             let mut found = self.task(task::id(found)).unwrap_or(found).clone();
-            for arrival in &mut task::parts_mut(&mut found).1.wakes {
-                if arrival.of == *of {
-                    arrival.wake = Wake::Ended;
-                }
-            }
+            ended(&mut found, of);
             self.moved(found);
         }
     }
 
-    /// Puts `found`, a task gated at a cap that a store kept a wake asked at `asked` on, off until it
-    /// starts, or a day has passed since.
-    pub(in crate::react) fn sleeps(&mut self, found: &Task, asked: Time) {
+    /// Puts the wake `of`, asked at `asked`, that a store kept on `found`, a task gated at a cap, off until
+    /// the task starts, or a day has passed since.
+    pub(in crate::react) fn sleeps(&mut self, found: &Task, of: &Id, asked: Time) {
         let day = Time(asked.0.saturating_add(DAY.0));
         let next = if day > self.now { day } else { door::AWAITED };
-        self.sleep(found, next);
+        self.sleep(found, of, next);
     }
 
-    /// Puts `found` off until `next`, or its own clock where that comes sooner.
-    fn sleep(&mut self, found: &Task, next: Time) {
-        let mut own = found.clone();
-        task::parts_mut(&mut own).1.wakes.clear();
-        let looked = Looked {
-            brought: 0,
-            over: Revision(0),
-            next: keys::due(&own).map_or(next, |due| due.min(next)),
-        };
-        self.later.push((task::id(found).clone(), looked));
+    /// Puts the wake `of` that a store kept on `found` off until `next`.
+    fn sleep(&mut self, found: &Task, of: &Id, next: Time) {
+        let id = task::id(found).clone();
+        let (own, soonest) = self.asleep.entry(id).or_insert((found.clone(), next));
+        ended(own, of);
+        *soonest = next.min(*soonest);
     }
 
-    /// Returns what a pass that records nothing puts off, with when each is looked at next.
+    /// Returns what a pass that records nothing puts off, with when each is looked at next: a task once,
+    /// at the soonest of what was put off of it and its own clock without that, and not at all where that
+    /// has come, since the task stays due as it was.
     #[must_use]
     pub fn later(&self) -> Vec<(Id, Looked)> {
-        self.later.clone()
+        let tasks = (self.asleep.iter()).map(|(id, (own, next))| {
+            let looked = Looked {
+                brought: 0,
+                over: Revision(0),
+                next: keys::due(own).map_or(*next, |due| due.min(*next)),
+            };
+            (id.clone(), looked)
+        });
+        (self.later.iter().cloned())
+            .chain(tasks.filter(|(_, looked)| looked.next > self.now))
+            .collect()
+    }
+}
+
+/// Ends on `found` the wake `of` that a store kept there.
+fn ended(found: &mut Task, of: &Id) {
+    for arrival in &mut task::parts_mut(found).1.wakes {
+        if arrival.of == *of {
+            arrival.wake = Wake::Ended;
+        }
     }
 }
