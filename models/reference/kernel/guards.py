@@ -157,6 +157,7 @@ def start_gated(w):
     """A gated task starts, in the order of its opening, when its address is below the cap of unattended tasks and each
     unit it counts against, its author's and, under a grant, its grantor's, below its share. A task held at a full
     share holds back no other principal's."""
+    from .wakes import begun
     ucap, share = w.counts.get("unattended_cap"), w.counts.get("share")
     for tid in sorted((t for t in w.tasks if w.tasks[t]["open"] and w.tasks[t].get("gated")),
                       key=lambda t: (w.tasks[t]["opened"], int(t[1:]))):
@@ -168,4 +169,5 @@ def start_gated(w):
             continue
         t["gated"] = None
         w.entry(PLANE, ("pass", tid))
+        begun(w, tid)                                     # and what is owed of its wakes stands (§8.4, rule 7)
         w.serve(t["to"], "task", tid)                     # served when it starts, not while it waits

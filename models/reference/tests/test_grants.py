@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from kernel import holds as H, surface as S
+from kernel import door as D, holds as H, surface as S
 from kernel.entry import brief, stated
 from kernel.props import check, for_whom
 from kernel.world import Refused, World
@@ -720,11 +720,13 @@ def test_a_wake_asked_for_its_grantor_counts_against_her_share_of_wakes():
       what eli asserts is not asserted for her.
     """
     w = lands(rate=None, burst=None, pair=None, wakes=2)
-    w = S.card(w, "bo", next(b for b, x in w.bindings.items() if x["holder"] == "bo" and x["live"]), wakeable=True)
+    bo = next(b for b, x in w.bindings.items() if x["holder"] == "bo" and x["live"])
+    w = D.open_door(S.card(w, "bo", bo, wakeable=True), "bo", bo)
     w, g = S.grant(w, "ana", "eli", {"send"}, as_seat=ANA)
 
     def wake(w, who, **kw):
         w, ref = S.send(w, who, ANA if who == "ana" else ELI, BO, "wake %d" % len(w.entries), wake=True, **kw)
+        w = D.wake_reply(D.react(w), bo, ref, "ok")
         return H.tick(w, 901), w.receipts[ref]["wake"]["decision"], w.receipts[ref]["wake"]["why"]
 
     for first, second in ((("ana", {}), ("eli", {"grant": g})), (("eli", {"grant": g}), ("ana", {})),

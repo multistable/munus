@@ -7,8 +7,10 @@ first, and another act under its id is refused naming nothing."""
 import pytest
 
 from kernel import surface as S
+from kernel import wakes as W
 from kernel.entry import brief
 from kernel.world import Refused
+from record import driver
 from record.driver import receipt
 
 ANA, BO, CY, DI, ED = (("agent", p) for p in ("ana", "bo", "cy", "di", "ed"))
@@ -194,6 +196,27 @@ def test_a_retry_of_a_gated_selection_after_its_pass_answers_its_message_gated_a
     assert (sent, takes) == ({"ref": gid, "outcome": "gated"}, [{"ref": t} for t in opened])
     assert (receipt(again, answer), again.entries == w.entries) == (
         {"ref": message_of(w, opened), "outcome": "gated"}, True)
+
+
+def test_a_take_of_a_task_whose_send_owed_a_wake_answers_with_no_wake():
+    """A wake's decision is on the receipt of the send that owed it, and on no other act's.
+
+    Scenario: bo's card at `agent/bo` says what runs there may be woken; ana sends him "one", asking for a wake; bo
+    takes the task (§8.4, rule 7: the send's receipt reports what the wake comes to).
+
+    Expected behavior:
+    - the send's receipt names the task, and says its wake is granted;
+    - the take's receipt names the task, and says no wake.
+    """
+    w = base()
+    (b,) = (hold for hold, held in w.bindings.items() if held["principal"] == "bo")
+    w = W.card(w, "bo", b, wakeable=True)
+    w, sent = driver.step(w, {"do": "act", "act": "send", "by": "ana", "as": "agent/ana", "to": "agent/bo",
+                              "content": "one", "wake": True})
+    t = next(iter(w.tasks))
+    w, taken = driver.step(w, {"do": "act", "act": "take", "by": "bo", "as": "agent/bo", "task": t})
+    assert sent["receipt"]["wake"] == {"decision": "granted", "why": None}
+    assert (taken["receipt"]["ref"], "wake" in taken["receipt"]) == (sent["receipt"]["ref"], False)
 
 
 def failed_apply():

@@ -672,18 +672,20 @@ def a_new_start_that_keeps_the_old_turns(mp):
     return refused(D.turn_ended, w, "runtime", RUN, "main") is None
 
 
-def a_fold_from_the_couriers_first_pass(mp):
-    real = W.send
+def an_ok_after_its_time_counted(mp):
+    mp.setattr(W, "outstanding", lambda w, seat: seat in w.wakes["calls"])
+    w, b = door(wakeable=True)
+    w, t = W.send(w, "ana", ANA, RUN, "now please", wake=True)
+    w = D.wake_reply(H.tick(D.react(w), 31), b, t, "ok")
+    return W.owed(w, RUN) == []
 
-    def late(w, *a, **kw):
-        w, ref = real(w, *a, **kw)
-        w.wakes.get("inflight", {}).pop(ref, None)
-        return w, ref
-    mp.setattr(W, "send", late)
+
+def a_wake_that_never_lapses(mp):
+    mp.setattr(W, "over", lambda w, ref: False)
     w, b = door(wakeable=True)
     w, t = W.send(w, "ana", ANA, RUN, "now please", wake=True)
     w = D.react(H.tick(w, 600))
-    w = D.react(H.tick(w, 400))
+    w = D.react(H.tick(w, 86400))
     return len([c for c in w.doors[b]["calls"] if c["call"] == "wake"]) > 1
 
 
@@ -731,7 +733,7 @@ CASES = [a_copy_completed_by_attention_left_uncounted, a_budgeted_selection_unde
          a_cap_that_refuses_instead_of_gating, a_share_that_holds_back_another_principal, a_pass_that_reads_no_cap,
          a_repeat_with_no_window, a_line_above_the_copies, hops_never_counted, a_pool_that_ends_on_the_first_no,
          a_hand_across_an_outage_charged_to_the_task, a_new_start_that_keeps_the_old_turns,
-         a_fold_from_the_couriers_first_pass, a_binding_acted_under_by_its_taker,
+         an_ok_after_its_time_counted, a_wake_that_never_lapses, a_binding_acted_under_by_its_taker,
          a_principal_holding_a_role_that_is_not_an_agents, a_seat_holding_an_agents_seat]
 
 
