@@ -672,6 +672,35 @@ def a_new_start_that_keeps_the_old_turns(mp):
     return refused(D.turn_ended, w, "runtime", RUN, "main") is None
 
 
+def a_fold_from_the_grant(mp):
+    real = W.request
+
+    def counted(w, seat, ref, units, c):
+        d = real(w, seat, ref, units, c)
+        w.wakes["granted"].append((seat, w.now, units))
+        return d
+    mp.setattr(W, "request", counted)
+    w, b = door(wakeable=True)
+    w, _ = W.send(w, "ana", ANA, RUN, "now please", wake=True)
+    w = D.react(w)
+    return not any(c["call"] == "wake" for c in w.doors[b]["calls"])   # nobody was woken, and the call waits for a fold
+
+
+def a_fold_from_a_call_with_no_answer(mp):
+    real = D.react
+
+    def counted(w):
+        made = dict(W._wk(w)["calls"])
+        w = real(w)
+        w.wakes["granted"] += [(s, w.now, c["pays"]) for s, c in w.wakes["calls"].items() if c != made.get(s)]
+        return w
+    mp.setattr(D, "react", counted)
+    w, b = door(wakeable=True)
+    w, _ = W.send(w, "ana", ANA, RUN, "now please", wake=True)
+    w = D.react(H.tick(D.react(w), 90))                               # its retry's time, the call at 0 unanswered
+    return len([c for c in w.doors[b]["calls"] if c["call"] == "wake"]) == 1
+
+
 def an_ok_after_its_time_counted(mp):
     mp.setattr(W, "outstanding", lambda w, seat: seat in w.wakes["calls"])
     w, b = door(wakeable=True)
@@ -733,7 +762,8 @@ CASES = [a_copy_completed_by_attention_left_uncounted, a_budgeted_selection_unde
          a_cap_that_refuses_instead_of_gating, a_share_that_holds_back_another_principal, a_pass_that_reads_no_cap,
          a_repeat_with_no_window, a_line_above_the_copies, hops_never_counted, a_pool_that_ends_on_the_first_no,
          a_hand_across_an_outage_charged_to_the_task, a_new_start_that_keeps_the_old_turns,
-         an_ok_after_its_time_counted, a_wake_that_never_lapses, a_binding_acted_under_by_its_taker,
+         a_fold_from_the_grant, a_fold_from_a_call_with_no_answer, an_ok_after_its_time_counted,
+         a_wake_that_never_lapses, a_binding_acted_under_by_its_taker,
          a_principal_holding_a_role_that_is_not_an_agents, a_seat_holding_an_agents_seat]
 
 

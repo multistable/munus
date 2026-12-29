@@ -613,6 +613,49 @@ def test_a_call_that_waits_for_its_retry_is_not_due_though_its_door_is_opened_ag
     assert w.receipts[two]["wake"] == dict(decision="folded", why="fold")
 
 
+def test_a_card_that_comes_to_say_yes_brings_forward_no_call_that_waits_for_its_retry():
+    """A card that says no and then yes again leaves a retry its own time.
+
+    Scenario: ana asks at 0, and the call at 0 has no answer in the 30 seconds a reply counts, so another waits for 90;
+    the card says at 35 that the runtime may not be woken, and at 40 that it may; the courier passes after each, and at
+    89 and at 90.
+
+    Expected behavior:
+    - no pass before 90 calls, and call 2 is made at 90.
+    """
+    w, b = two_senders()
+    w, one = W.send(w, "ana", SENDER, RUN, "one", wake=True)
+    w = D.react(W.card(H.tick(D.react(w), 35), "runtime", b, wakeable=False))
+    w = D.react(W.card(H.tick(w, 5), "runtime", b, wakeable=True))
+    w = D.react(H.tick(w, 49))
+    assert calls_of(w, b) == [(one, 1)]
+    w = D.react(H.tick(w, 1))
+    assert calls_of(w, b) == [(one, 1), (one, 2)]
+
+
+def test_a_registration_that_begins_brings_forward_no_call_that_waits_for_its_retry():
+    """A registration that starts anew leaves a retry its own time, and so does the next one at the address.
+
+    Scenario: ana asks at 0, and the call at 0 has no answer in the 30 seconds a reply counts, so another waits for 90.
+    In one space the runtime's registration starts anew at 40; in the other it is released then, and the next begins,
+    with a card that says it may be woken and a door. The courier passes at 40, at 89 and at 90.
+
+    Expected behavior:
+    - in each, no pass before 90 calls, and call 2 is made at 90, at the door of the registration that is live by then.
+    """
+    w, b = two_senders()
+    w, one = W.send(w, "ana", SENDER, RUN, "one", wake=True)
+    w = H.tick(D.react(w), 40)
+    anew, _ = H.take(w, "runtime", "agent", "run")
+    new, n = H.take(H.release(w, "runtime", b), "runtime", "agent", "run")
+    new = D.open_door(W.card(new, "runtime", n, wakeable=True), "runtime", n)
+    for w, at, before in ((anew, b, [(one, 1)]), (new, n, [])):
+        w = D.react(H.tick(D.react(w), 49))
+        assert calls_of(w, at) == before
+        w = D.react(H.tick(w, 1))
+        assert calls_of(w, at) == before + [(one, 2)]
+
+
 def test_the_attempt_counts_the_calls_at_the_address_whoever_asked_until_the_guard_allows_a_new_request():
     w, b = two_senders(wakes=2)                                       # a share of one
     w, _ = asked(w, "ana", SENDER, "one")
