@@ -256,6 +256,12 @@ export class Client {
    * Where nobody holds an address the send is to, its receipt's `unheld` names it, while a task the
    * send opened there is still open.
    *
+   * `parent` names the task the send is for, one that `turn` fetched: needed where that turn fetched
+   * several and the send opens a new task, which is then made under it, and a turn that fetched one
+   * task needs none (§10). The plane refuses a send that needs one and names none `parent_unnamed`,
+   * a task the turn did not fetch `not_fetched`, and a parent with no turn `parent_without_turn`; a
+   * send that joins its task reads no parent. A turn of `turn` sends in itself (`Turn.send`).
+   *
    * `plan` makes the send a plan, recorded and sending nothing until its author applies it
    * (`applyRead`, `apply`): its receipt's `opened` names the gated act it waits as, which
    * `readGated` reads, and its `plan` the digest an apply names. `expires`, an instant of the

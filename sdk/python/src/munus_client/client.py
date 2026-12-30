@@ -474,6 +474,7 @@ class Client:
         context: str | None = None,
         deadline: int | None = None,
         turn: str | None = None,
+        parent: str | None = None,
         wake: bool = False,
         plan: bool = False,
         expires: int | None = None,
@@ -502,6 +503,13 @@ class Client:
         a question, which stops the task's clock until the reply or that time; and `joins` refuses
         the send, `closed` once the task has ended, where it would open a new one (§4.3).
 
+        `parent` names the task the send is for, one that `turn` fetched: needed where that turn
+        fetched several and the send opens a new task, which is then made under it, and a turn that
+        fetched one task needs none (§10). The plane refuses a send that needs one and names none
+        `parent_unnamed`, a task the turn did not fetch `not_fetched`, and a parent with no turn
+        `parent_without_turn`; a send that joins its task reads no parent. A turn of `Client.turn`
+        sends in itself (`Turn.send`).
+
         `thread` names the first message of a conversation, in which the send opens a new task. A
         send about neither starts a conversation, which `context` names in its sender's own words,
         256 characters at most, shown to whoever is shown what it says (§4.1).
@@ -513,7 +521,7 @@ class Client:
 
         Raises `ValueError`, before anything is sent, where two of these say what no one send does:
         `about` with `thread`, `context` with either, `reply_by` or `joins` without `about`,
-        `joins` with a deadline, or `expires` without `plan`."""
+        `joins` with a deadline or a parent, or `expires` without `plan`."""
         if about is not None and thread is not None:
             raise ValueError("a send is about a task, or in the thread of a message, one of the two")
         if context is not None and (about is not None or thread is not None):
@@ -522,6 +530,8 @@ class Client:
             raise ValueError("a send that waits for a reply, or may only join, says what task it is about")
         if joins and deadline is not None:
             raise ValueError("a send that may only join opens no task for a deadline to end")
+        if joins and parent is not None:
+            raise ValueError("a send that may only join opens no task to be made under a parent")
         if expires is not None and not plan:
             raise ValueError("a send expires unapplied only as a plan")
         declared: list[Any] = [to if isinstance(to, str) else list(to)]
@@ -542,6 +552,8 @@ class Client:
             declared.append(["expires", str(expires)])
         if joins:
             declared.append(["joins", True])
+        if parent is not None:
+            declared.append(["parent", ["task", parent]])
         if plan:
             declared.append(["plan", True])
         if reply_by is not None:

@@ -178,6 +178,7 @@ def test_a_send_that_says_two_things_at_odds_is_refused_before_it_is_sent(server
         {"reply_by": 7200},
         {"thread": "message-1", "reply_by": 7200},
         {"about": "task-1", "joins": True, "deadline": 7200},
+        {"about": "task-1", "joins": True, "parent": "task-2"},
     ]
 
     for stated in at_odds:

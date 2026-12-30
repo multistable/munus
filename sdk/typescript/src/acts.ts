@@ -28,6 +28,11 @@ export interface Sending {
   readonly deadline?: number;
   /** The turn, its name or `none`. */
   readonly turn?: string;
+  /**
+   * The task the send is for, one that `turn` fetched: needed where that turn fetched several and
+   * the send opens a new task, which is then made under it (§10).
+   */
+  readonly parent?: string;
   /** Whether the send asks for a wake at its seat (§8.4, rule 7). */
   readonly wake?: boolean;
   /**
@@ -74,14 +79,14 @@ export function madeAs(seat: string): MadeAs {
 /**
  * What a send to `to`, a seat or a list of seats, states, from `sending`, the list first in its
  * order. Throws `RangeError` where two of its words say what no one send does: `about` with
- * `thread`, `context` with either, `replyBy` or `joins` without `about`, `joins` with a deadline,
- * or `expires` without `plan`; and `Refused` where the list names no seat, `empty_selection`, or a
- * seat twice, `selection_repeats`, its `address` the seat whose second mention comes first, as the
- * plane refuses each.
+ * `thread`, `context` with either, `replyBy` or `joins` without `about`, `joins` with a deadline
+ * or a parent, or `expires` without `plan`; and `Refused` where the list names no seat,
+ * `empty_selection`, or a seat twice, `selection_repeats`, its `address` the seat whose second
+ * mention comes first, as the plane refuses each.
  */
 export function sendDeclared(to: string | readonly string[], sending: Sending): Json[] {
   const { about, replyBy, joins = false, thread, context, deadline, turn } = sending;
-  const { plan = false, expires } = sending;
+  const { parent, plan = false, expires } = sending;
   if (about !== undefined && thread !== undefined) {
     throw new RangeError("a send is about a task, or in the thread of a message, one of the two");
   }
@@ -95,6 +100,9 @@ export function sendDeclared(to: string | readonly string[], sending: Sending): 
   }
   if (joins && deadline !== undefined) {
     throw new RangeError("a send that may only join opens no task for a deadline to end");
+  }
+  if (joins && parent !== undefined) {
+    throw new RangeError("a send that may only join opens no task to be made under a parent");
   }
   if (expires !== undefined && !plan) {
     throw new RangeError("a send expires unapplied only as a plan");
@@ -113,6 +121,7 @@ export function sendDeclared(to: string | readonly string[], sending: Sending): 
     ["deadline", deadline === undefined ? undefined : String(deadline)],
     ["expires", expires === undefined ? undefined : String(expires)],
     ["joins", joins ? true : undefined],
+    ["parent", parent === undefined ? undefined : ["task", parent]],
     ["plan", plan ? true : undefined],
     ["reply_by", replyBy === undefined ? undefined : String(replyBy)],
     ["turn", turn],

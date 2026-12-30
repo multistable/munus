@@ -4,7 +4,8 @@
 A turn is opened by its first pull, which fetches tasks the runtime holds into it, and is ended by
 `attend`, naming it, which completes each task the turn fetched that the cursor shows was shown
 and that nothing else ended. Inside it the runtime answers, refuses or gives back what it was
-shown, and may take a task again; `Turn` makes each act as the turn's seat.
+shown, may take a task again, and sends messages of its own; `Turn` makes each act as the turn's
+seat, and names the turn in each message it sends (§10).
 
 **What counts as shown.** A task counts as shown once a pull of the turn has returned it to the
 caller, and only then: what `Turn.pull` answers, and what `Turn.end` hands back. The duty's own
@@ -76,7 +77,7 @@ from .wire.receipt import Receipt
 from .wire.signalled import PullKept, Shown
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from .client import Client
     from .retry import Retry
@@ -149,6 +150,46 @@ class Turn:
         self.owed = [task for task in self.owed if task not in tasks]
         joined(self.shown, shown)
         return kept
+
+    def send(
+        self,
+        to: str | Sequence[str],
+        content: Any,
+        *,
+        about: str | None = None,
+        reply_by: int | None = None,
+        joins: bool = False,
+        thread: str | None = None,
+        context: str | None = None,
+        deadline: int | None = None,
+        parent: str | None = None,
+        wake: bool = False,
+        plan: bool = False,
+        expires: int | None = None,
+        id: str | None = None,
+    ) -> Receipt:
+        """Sends `content` to `to`, a seat or a list of seats, naming the turn by itself, and each
+        other argument as `Client.send` takes it. `parent` is the task the message is for, one that
+        the turn fetched: needed where the turn fetched several and the message opens a new task.
+        Where no pull of the turn has been answered yet, the send says `turn: none`, since such a
+        turn cannot be named, and the task it opens has no parent (§10)."""
+        return self.client.send(
+            self.seat,
+            to,
+            content,
+            about=about,
+            reply_by=reply_by,
+            joins=joins,
+            thread=thread,
+            context=context,
+            deadline=deadline,
+            turn=self.name if self.opened else "none",
+            parent=parent,
+            wake=wake,
+            plan=plan,
+            expires=expires,
+            id=id,
+        )
 
     def answer(self, task: str, content: Any) -> Receipt:
         """Answers `task` with `content`, which completes it."""
