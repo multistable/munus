@@ -156,52 +156,78 @@ def witness(w, principal, as_seat, tid, capacity=None):
 
 
 # ---- heads, cursors and the brief ----
-def _cursor(w, principal, seat):
-    return w.cursors.setdefault((principal, seat), {"taken": 0, "shown": 0})
+WORK = ("task", "ask", "judged-gate")                   # §4.6: what a head serves to be done, which no news holds
+
+
+def _pass(w, seat, n):
+    """The position shown at a seat moves to past the `n`-th item of its head, and never back (§4.6)."""
+    w.places[seat] = max(w.places.get(seat, 0), n)
+
+
+def mark(w, seat, n):
+    """The mark of the `n`-th item of a seat's head (§4.6): the space's generation, the seat and the position."""
+    return "mark:%d:%s/%s:%d" % (w.G, seat[0], seat[1], n)
+
+
+def news(w, seat, after=0):
+    """Each item of a seat's head past the `after`-th that is not work, with its position (§4.6)."""
+    return [(n, word, fact) for n, (word, fact) in enumerate(w.heads.get(seat, []), 1) if n > after and word not in WORK]
+
+
+def through(w, principal, seat, shown):
+    """A signal, a cursor for what came back (§4.6): the seat's news was shown through the item whose mark it gives.
+    Whose before what: made as a seat its author does not attend it moves nothing, whatever its mark, so that nobody
+    learns of another seat's head."""
+    from .holds import acts_as
+    w = w.clone()
+    if not acts_as(w, principal, seat):
+        return w
+    at = next((n for n, _, _ in news(w, seat) if mark(w, seat, n) == shown), None)
+    if at is None:
+        w.refuse("malformed", mark=shown)              # another seat's, an earlier generation's (§9), or no mark
+    _pass(w, seat, at)
+    return w
 
 
 def take_in(w, principal, seat):
     """The runtime takes in what waits at its door. Nothing is shown yet."""
     w = w.clone()
-    c = _cursor(w, principal, seat)
     head = w.heads.get(seat, [])
-    w.memory.setdefault(principal, []).extend(head[c["taken"]:])
-    c["taken"] = len(head)
+    w.memory.setdefault(principal, []).extend(head[w.cursors.get((principal, seat), 0):])
+    w.cursors[(principal, seat)] = len(head)
     if not w.sw["cursor_after_show"]:
-        c["shown"] = c["taken"]                         # an earlier design: the cursor is saved when a notice is taken in
+        _pass(w, seat, len(head))                       # an earlier design: the cursor is saved when a notice is taken in
     return w
 
 
 def show_all(w, principal, seat):
     """A turn opens with what was taken in. The cursor that counts moves now."""
     w = w.clone()
-    c = _cursor(w, principal, seat)
     w.seen.setdefault(seat, set()).update(w.memory.get(principal, []))
     w.memory[principal] = []
-    c["shown"] = c["taken"]
+    _pass(w, seat, w.cursors.get((principal, seat), 0))
     return w
 
 
 def crash(w, principal, seat):
-    """The process dies and comes back. It resumes from the cursor the plane has."""
+    """The process dies and comes back. It resumes from the position the plane has."""
     w = w.clone()
     w.memory[principal] = []
-    c = _cursor(w, principal, seat)
-    c["taken"] = c["shown"]
+    w.cursors[(principal, seat)] = w.places.get(seat, 0)
     return w
 
 
 def brief(w, principal, seat):
-    """A newcomer is handed what is open, and what ended since anything was last shown there."""
+    """A newcomer is handed what is open, and the endings past the position shown at the seat, which moves only once
+    its runtime reports them shown."""
     w = w.clone()
     head = w.heads.get(seat, [])
-    through = max([c["shown"] for (p, s), c in w.cursors.items() if s == seat] or [0])
     items = [it for it in head if it[0] == "task" and it[1] in w.tasks and w.tasks[it[1]]["open"]]
     items += [it for it in head if it[0] == "joined" and w.tasks[w.messages[it[1]]["about"]]["open"]]   # what was said about open work
     if w.sw["brief_has_endings"]:
-        items += [it for it in head[through:] if it[0] == "ending"]
+        items += [it for it in head[w.places.get(seat, 0):] if it[0] == "ending"]
     w.seen.setdefault(seat, set()).update(items)
-    w.cursors[(principal, seat)] = {"taken": len(head), "shown": len(head)}
+    w.cursors[(principal, seat)] = len(head)
     return w
 
 

@@ -255,6 +255,7 @@ def misstated():
     s["no_copies"] = lambda: S.send(space(), "ana", ANA, REVIEW, "x", copies=0)
     s["not_a_thread"] = lambda: S.send(space(), "ana", ANA, BO, "x", about="b1")
     s["not_a_registration"] = lambda: S.door(space(), "bo", "b5")
+    s["malformed"] = lambda: S.news(space(), "ana", ANA, "no mark")
     s["joined_takes_no_copies"] = lambda: S.send(S.send(space(), "ana", ANA, BO, "a")[0], "ana", ANA, BO, "x",
                                                   about="t1", copies=2)
     s["not_an_ask"] = lambda: S.ask(S.send(space(), "ana", ANA, REVIEW, "x", copies=2, line={"n": 1})[0], "ana",

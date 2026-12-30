@@ -24,7 +24,7 @@ S_SURFACE = S
 # The internals below are reached only for what the surface lacks (SURFACE_LACKS: the settings of a fresh space), for
 # the parts a digest is taken over (`DIGESTS`), and by the recorder's fingerprint; every step and read is the surface's.
 from kernel import door as D, guards as G, holds as H, judged as J, meters as M, names as N  # noqa: E402
-from kernel import tasks as T, wakes as W  # noqa: E402
+from kernel import rules as R, tasks as T, wakes as W  # noqa: E402
 from kernel.world import OWNER, PLANE, Refused, World  # noqa: E402
 
 # ---- settings: the format's names, the model's keys, and what the model does with nothing set ----
@@ -193,9 +193,14 @@ def ids(w):
         out[f["id"]] = f["kind"]
     for (_, digest) in getattr(w, "plans", {}):
         out[digest] = "plan"
-    for t in w.tasks.values():
-        pass
+    for seat in filter(_has_news, w.heads):             # §4.6: the mark of each item a seat's news may hold
+        out.update((R.mark(w, seat, n), "mark") for n, _, _ in R.news(w, seat))
     return out
+
+
+def _has_news(seat):
+    """Does the head's key name an agent's or a party's seat? A set and a scope's owner attend none, and read no news."""
+    return isinstance(seat, tuple) and seat[0] != "set"
 
 
 def tr(w, x, known=None):
@@ -454,6 +459,8 @@ def _do(w, s):
                                 as_seat=seat_t(s["as"])))
         if sig == "cursor":
             return _done(S.cursor(w, s["by"], tid=s["shown"]))
+        if sig == "news":
+            return _done(S.news(w, s["by"], seat_t(s["as"]), s["mark"]))
         raise ValueError(sig)
     if k == "time":
         return _done(S.tick(w, s["advance"]))
@@ -574,7 +581,7 @@ def step(w, s):
 def _query(q):
     """A read's query as the surface takes it: seats as the model's pairs, a set's head as the model keys it."""
     out = dict(q)
-    for k in ("seat", "wakes"):
+    for k in ("seat", "news", "wakes"):
         if k in out:
             out[k] = seat_t(out[k])
     if "head" in out:
@@ -616,6 +623,8 @@ def things(w):
     qs = []
     for seat in sorted(w.heads, key=repr):
         qs.append({"head": {"set": seat[1]} if seat[0] == "set" and seat[1] in w.sets else seat_s(seat)})
+        if _has_news(seat):
+            qs.append({"news": seat_s(seat)})
     for k in w.sets:
         qs.append({"set": k})
     for (reg, turn) in sorted(w.__dict__.get("turns", {}), key=repr):

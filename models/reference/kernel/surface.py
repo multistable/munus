@@ -445,9 +445,15 @@ def pull(w, principal, seat, turn, fetch=None, as_seat=None):
     return D.pull(_as(w, principal, as_seat or seat), principal, seat, turn, fetch=fetch, as_seat=as_seat)
 
 
-def cursor(w, principal, tid=None, seat=None):
-    """The cursor shown through (§4.6): for a task after it was shown, or for a seat's head as far as it was shown."""
-    return T.show(w, principal, tid) if tid is not None else R.show_all(w, principal, seat)
+def cursor(w, principal, tid):
+    """The cursor that names a task (§4.6), after it was shown: it counts for that task alone, and moves no position."""
+    return T.show(w, principal, tid)
+
+
+def news(w, principal, seat, mark):
+    """The cursor for what came back (§4.6), made as `seat`, after the showing: `mark` is that of the last item of the
+    seat's news shown, as a read of it gave it."""
+    return R.through(w, principal, seat, mark)
 
 
 def show_token(w, principal, bid, resource):
@@ -516,6 +522,24 @@ def _position(t):
 DETAIL = {None: None, "answer": "answer", "report": "report", "attention": "attention", "declined": "declined",
           "failed": "failed", "gone": "gone", "set_closed": "at the close", "line": "line met", "stop": "stop",
           "proceed": "proceed", "escalate": "escalate"}
+
+
+def _new(w, seat, n, word, fact):
+    """An item of a seat's news as a read of it gives it (§13): what a head holds of it, `about` for a joined message,
+    what a task's ending is, and its mark."""
+    item = dict(word=word, fact=fact)
+    if word == "joined":
+        item["about"] = w.messages[fact]["about"]
+    if word == "ending" and fact in w.tasks:
+        t = w.tasks[fact]
+        item.update({"from": t["sender"], "to": t["to"], "ending": t["ending"]})
+        if DETAIL[t["by"]] is not None:
+            item["detail"] = DETAIL[t["by"]]
+        item["message"] = t["message"]
+        if t["by"] == "answer":                        # §4.3: an answer is the last message that joined its task
+            item["answer"] = t["joined"][-1]
+    item["mark"] = R.mark(w, seat, n)
+    return item
 
 
 def _in_custody_of(w, t, reader):
@@ -606,6 +630,9 @@ def read(w, query, reader=None):
         return dict(open=live, fetched=list(tu.get("fetched", [])))
     if "head" in query:
         return [dict(word=word, fact=fact) for word, fact in w.heads.get(query["head"], [])]   # §4.6: named fields
+    if "news" in query:
+        seat = query["news"]
+        return [_new(w, seat, *item) for item in R.news(w, seat, w.places.get(seat, 0))]
     if "door" in query:
         d = getattr(w, "doors", {}).get(query["door"])
         if d is None:

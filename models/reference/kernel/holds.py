@@ -576,7 +576,7 @@ def restore(w):
     if w.sw["restore_advances_G"]:
         w.G = old_G + 1
         w.rev = outside["max_rev"]                    # jump past every revision ever issued
-        w.cursors = {}                                # every older cursor is refused; its holder gets a brief
+        w.cursors, w.places = {}, {}                  # every older cursor is refused; its holder gets a brief
         w.entry(PLANE, ("restore", w.G))
         for b in list(w.bindings.values()):           # and every older token: the hold must be taken again
             if b["live"]:

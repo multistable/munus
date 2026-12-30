@@ -88,9 +88,12 @@ def check(w):
                 due = w.sets[x["parent"]]["deadline"]
             if x["ending"] == "expired" and due is not None and x.get("ended_at") is not None and x["ended_at"] < due:
                 bad.append("P8 order: %s %s ended `expired` at %s, before its deadline %s" % (kind, x["id"], x["ended_at"], due))
-    for (p, seat), c in w.cursors.items():
-        if c["taken"] > len(w.heads.get(seat, [])):
+    for (p, seat), taken in w.cursors.items():
+        if taken > len(w.heads.get(seat, [])):
             bad.append("P8 order: a cursor of %s points past the head of %r" % (p, seat))
+    for seat, place in w.places.items():
+        if place > len(w.heads.get(seat, [])):
+            bad.append("P8 order: the position shown at %r is past its head" % (seat,))
     # P9 projection
     for r in w.outside["reads"]:
         if not r["visible"]:

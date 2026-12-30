@@ -18,7 +18,7 @@ SECTION = {
     "copies_on_a_selection": "§4.7", "empty_selection": "§4.7", "fetch_unnamed": "§4.6", "field_required": "§6.6",
     "floor_needed": "§6.4", "full": "§3.3", "gated": "§4.5", "grant_ended": "§10", "hops": "§6.7",
     "id_conflict": "§8.1, §9", "joined_takes_no_copies": "§4.7", "judged_confers": "§6.4", "line_below_one": "§4.7",
-    "line_over_one_copy": "§4.7", "line_past_copies": "§4.7", "more_copies_than_places": "§4.7", "negative_cost": "§1.5",
+    "line_over_one_copy": "§4.7", "line_past_copies": "§4.7", "malformed": "§4.6, §9", "more_copies_than_places": "§4.7", "negative_cost": "§1.5",
     "no_change": "§8.1, §10", "no_copies": "§4.7",
     "no_offer": "§7", "no_power": "§8.1, §10, §12", "no_such_call": "§8.4", "no_such_fact": "§4.3", "no_such_turn": "§4.6, §10",
     "not_a_registration": "§3.4", "not_a_thread": "§4.3", "not_an_ask": "§4.7",

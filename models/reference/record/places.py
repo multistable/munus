@@ -13,7 +13,7 @@ the keys down to the value, `*` for any item of a list. In an entry's `declared`
 
 REFERENCE = frozenset("""
 input.hold input.task input.set input.gated input.registration input.door input.parent input.about input.capacity
-input.plan input.to input.to.* input.shown input.amend input.grant input.wake input.fetch.* input.cost.task
+input.plan input.to input.to.* input.shown input.mark input.amend input.grant input.wake input.fetch.* input.cost.task
 input.gate.after input.over input.over.digest_of.about input.read.task input.read.set input.read.hold input.read.gated
 input.read.door input.read.grant input.read.message input.read.record input.read.budget input.read.head.set
 input.read.registration
@@ -25,11 +25,12 @@ read.task read.set read.hold read.gated read.door read.grant read.message read.r
 read.turn.registration
 answer.task.parent answer.task.set answer.set.copies.* answer.set.parent answer.budget.drawn_on
 answer.door.outstanding.*.* answer.gated.after answer.message.about answer.head.*.fact answer.head.*.fact.set
+answer.news.*.fact answer.news.*.about answer.news.*.message answer.news.*.answer answer.news.*.mark
 answer.seat.waiting.* answer.seat.held.* answer.seat.sent.*.id
 answer.wakes.* answer.record.task answer.turn.fetched.*
 """.split())
 
-KINDS = ("task", "set", "hold", "gated", "budget", "head", "door", "turn", "seat", "wakes", "grant", "record", "message",
+KINDS = ("task", "set", "hold", "gated", "budget", "head", "news", "door", "turn", "seat", "wakes", "grant", "record", "message",
          "measure")
 STEP_PARTS = ("step", "do", "expect")
 
