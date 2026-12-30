@@ -13,7 +13,7 @@ use crate::sessions::{Failed, Place, answered};
 /// its leaves.
 ///
 /// Expected behavior:
-/// - the 28 leaves give 121 arguments, and the two forms give each the same;
+/// - the 28 leaves give 122 arguments, and the two forms give each the same;
 /// - the `description` of each is the one that its `parameters` declare for it;
 /// - none is empty, and none is its command's own.
 #[test]
@@ -40,7 +40,7 @@ fn each_argument_carries_the_description_that_its_parameters_declare() -> Result
             assert_ne!(said, short["description"], "{path}: {name}");
         }
     }
-    assert_eq!((leaves, count), (28, 121));
+    assert_eq!((leaves, count), (28, 122));
     Ok(())
 }
 

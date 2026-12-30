@@ -16,6 +16,7 @@ mod about;
 mod again;
 mod given;
 mod listed;
+mod parents;
 mod planned;
 mod starts;
 mod unheld;
