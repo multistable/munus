@@ -14,7 +14,7 @@ use wire::{Leaf, Open, Outcome, Output, Reason};
 use super::refusals::{answers, next_actions, refusals};
 use super::shell::under_another_key;
 use super::whole::{keys, whole};
-use super::{Finding, Given, Run, run, words_of};
+use super::{Finding, Given, Run, leaves_of, run, words_of};
 
 /// A check: the leaves of `tree` that break its clause, from the lines the census ran.
 pub type Check = fn(&Tree, &[Run]) -> Vec<Finding>;
@@ -131,14 +131,10 @@ fn one_line(_: &Tree, runs: &[Run]) -> Vec<Finding> {
 
 /// Help of the same shape: `<path> --help` succeeds with the leaf's own
 /// declaration, short, and is the same output as `describe <path>`, for each leaf
-/// whose lines it ran: a part's own leaves, or in the whole census every leaf.
+/// whose lines it ran ([`leaves_of`]).
 fn help(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for command in tree.commands() {
-        let leaf = command.leaf();
-        if !runs.iter().any(|run| run.leaf == leaf.path.as_str()) {
-            continue;
-        }
+    for leaf in leaves_of(tree, runs) {
         let asked = runs
             .iter()
             .find(|run| run.leaf == leaf.path.as_str() && run.given == Given::Help);
@@ -215,11 +211,11 @@ fn planned(leaf: &Leaf) -> bool {
         && property("apply").and_then(|apply| apply.get("type")) == Some(&json!("string"))
 }
 
-/// Examples that run: at least one, each a line of this leaf that succeeds.
+/// Examples that run: at least one, each a line of this leaf that succeeds, for each leaf whose
+/// lines it ran ([`leaves_of`]).
 fn examples(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for command in tree.commands() {
-        let leaf = command.leaf();
+    for leaf in leaves_of(tree, runs) {
         let path = leaf.path.as_str();
         if leaf.examples.is_empty() {
             findings.push(found(
@@ -379,12 +375,12 @@ fn template(tree: &Tree, _: &[Run]) -> Vec<Finding> {
     findings
 }
 
-/// The schemas: a leaf's `parameters` and `result` are JSON Schemas, each
-/// call's arguments meet the first, and each success's result meets the second.
+/// The schemas: the `parameters` and `result` of each leaf whose lines it ran
+/// ([`leaves_of`]) are JSON Schemas, each call's arguments meet the first, and
+/// each success's result meets the second.
 fn schemas(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for command in tree.commands() {
-        let leaf = command.leaf();
+    for leaf in leaves_of(tree, runs) {
         for (part, schema) in [("parameters", &leaf.parameters), ("result", &leaf.result)] {
             if jsonschema::validator_for(&json!(schema)).is_err() {
                 findings.push(found(

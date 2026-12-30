@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census's checks of what a refusal offers, of what a leaf refuses and of who can clear a refusal.
 
+use std::collections::HashMap;
+
 use munus_cli::bound::{ARGUMENT, WORDS};
 use munus_cli::{Settings, SystemClock, Tree};
 use serde_json::Value;
@@ -38,11 +40,40 @@ fn named(tree: &Tree, word: &str) -> bool {
         .is_ok_and(|answered| reason_of(answered.output()).is_none())
 }
 
+/// Whether each line of `describe` that was run back was refused as [`refused`] says, by its words.
+type Described = HashMap<Vec<String>, bool>;
+
+/// Returns whether `line`, run back on `tree`, is refused for usage, as an unknown name or as
+/// nothing to send again; none where the program met a fault of its own. A line of `describe`,
+/// which reads only what the program holds and changes nothing, answers alike each time, so one
+/// that many lines offer, as most refusals offer their leaf's help, is run once and what came of
+/// it kept in `described`; any other line is run each time it is offered.
+fn refused(tree: &Tree, line: &[String], described: &mut Described) -> Option<bool> {
+    if let Some(refused) = described.get(line) {
+        return Some(*refused);
+    }
+    let answered = munus_cli::answer(tree, line, &Settings::default(), &SystemClock).ok()?;
+    let refused = match answered.output().outcome() {
+        Outcome::Refusal { refusal, .. } => {
+            refusal.code() == Code::Usage
+                || matches!(
+                    refusal.reason(),
+                    Open::Known(Reason::UnknownName | Reason::NothingToSendAgain)
+                )
+        }
+        Outcome::Result { .. } => false,
+    };
+    if answered.output().command().as_str() == "describe" {
+        described.insert(line.to_vec(), refused);
+    }
+    Some(refused)
+}
+
 /// Returns why `line`, a next action of `output` on the line `words`, breaks
 /// the rule of next actions, if it does.
 fn broken(
     tree: &Tree,
-    vocabulary: &[String],
+    (vocabulary, described): (&[String], &mut Described),
     output: &Output,
     words: &[String],
     line: &str,
@@ -72,18 +103,7 @@ fn broken(
             "carries `{word}`, which is neither the tree's, the registry's nor a word's"
         ));
     }
-    let answered = munus_cli::answer(tree, &given, &Settings::default(), &SystemClock).ok()?;
-    let refused = match answered.output().outcome() {
-        Outcome::Refusal { refusal, .. } => {
-            refusal.code() == Code::Usage
-                || matches!(
-                    refusal.reason(),
-                    Open::Known(Reason::UnknownName | Reason::NothingToSendAgain)
-                )
-        }
-        Outcome::Result { .. } => false,
-    };
-    refused.then(|| {
+    refused(tree, &given, described)?.then(|| {
         "is itself refused for usage, as an unknown name or as nothing to send again".to_owned()
     })
 }
@@ -126,6 +146,7 @@ fn acted(output: &Output) -> Vec<String> {
 /// refusal about a setting, which offers none.
 pub(super) fn next_actions(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let vocabulary = vocabulary(tree);
+    let mut described = Described::new();
     let mut findings = Vec::new();
     for run in runs {
         let Some(output) = &run.output else { continue };
@@ -145,8 +166,8 @@ pub(super) fn next_actions(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
             ));
         }
         for next in output.next_actions() {
-            if let Some(why) = broken(tree, &vocabulary, output, &run.words, next.command.as_str())
-            {
+            let known = (&vocabulary[..], &mut described);
+            if let Some(why) = broken(tree, known, output, &run.words, next.command.as_str()) {
                 findings.push(found(
                     "next actions",
                     &run.leaf,

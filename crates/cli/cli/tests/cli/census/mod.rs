@@ -35,7 +35,7 @@ use std::time::Duration;
 
 use munus_cli::{Clock, Colour, Command, Ran, Settings, Streams, SystemClock, Tree};
 use serde_json::Value;
-use wire::{Output, Reason};
+use wire::{Leaf, Output, Reason};
 
 pub use checks::{CHECKS, Check, valued};
 pub use quotes::words_of;
@@ -203,6 +203,15 @@ pub fn reader_lines(command: &Command) -> Vec<Vec<String>> {
         lines.push(path.clone());
     }
     lines
+}
+
+/// Returns each leaf of `tree` whose lines `runs` holds, in the tree's order: in the whole census
+/// every leaf, since each has its help run, and in a part of it the part's own, so that a check
+/// that describes a leaf or reads its schemas does it in that leaf's part alone.
+fn leaves_of<'t>(tree: &'t Tree, runs: &[Run]) -> impl Iterator<Item = &'t Leaf> {
+    (tree.commands().iter())
+        .map(Command::leaf)
+        .filter(|leaf| runs.iter().any(|run| run.leaf == leaf.path.as_str()))
 }
 
 /// Returns every finding of every check on `tree`.

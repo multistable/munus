@@ -91,7 +91,7 @@ pub(super) fn under_another_key(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
 /// Returns a fresh place, kept until it is dropped, and the tree of `tree`'s leaves in it, its
 /// `MUNUS_KEY` naming [`ELSEWHERE`] and `MUNUS_TOKEN` set, as the census's world sets one.
 fn shell(tree: &Tree) -> Result<(Place, Tree), crate::sessions::Failed> {
-    let place = Place::new("shell")?;
+    let place = Place::unflushed("shell")?;
     let world = place.world(&[
         ("MUNUS_KEY", Some(ELSEWHERE)),
         ("MUNUS_TOKEN", Some("census-shell")),

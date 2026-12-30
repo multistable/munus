@@ -7,14 +7,15 @@ use serde_json::json;
 use wire::{Argument, Leaf};
 
 use super::checks::{found, value};
-use super::{Finding, Given, Run, run};
+use super::{Finding, Given, Run, leaves_of, run};
 
 /// Whole: each leaf declares the schemas of its parameters and of its result, its time limit, and
 /// its arguments as its parameters declare them, each of a type or one of a closed list; and
-/// `describe <path> --full` gives its declaration.
-pub(super) fn whole(tree: &Tree, _: &[Run]) -> Vec<Finding> {
+/// `describe <path> --full` gives its declaration, for each leaf whose lines it ran
+/// ([`leaves_of`]).
+pub(super) fn whole(tree: &Tree, runs: &[Run]) -> Vec<Finding> {
     let mut findings = Vec::new();
-    for leaf in tree.commands().iter().map(Command::leaf) {
+    for leaf in leaves_of(tree, runs) {
         let path = leaf.path.as_str();
         findings.extend(unstated(leaf).map(|what| found("whole", path, what.to_owned())));
         let line = format!("describe {path} --full");

@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A session's file: written whole, by a draft renamed over it under its lock, by two writers at
 //! once too.
+#[cfg(unix)]
+use std::collections::BTreeMap;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use munus_cli::SystemRandom;
 use munus_cli::session::Sessions;
 
+#[cfg(unix)]
+use super::mode;
 use super::{Failed, KEY, Place};
 
 /// Two leaves writing one session at once leave one whole file, the last one written, and no
@@ -51,6 +57,52 @@ fn two_leaves_writing_one_session_at_once_leave_one_whole_file() -> Result<(), F
         .filter(|entry| entry.file_name().to_string_lossy().contains("draft"))
         .count();
     assert_eq!(drafts, 0);
+    Ok(())
+}
+
+/// Returns each file of `place`, by its path there, with its mode and its text, in which the
+/// place's own directory is named `PLACE`.
+#[cfg(unix)]
+fn files(place: &Place) -> Result<BTreeMap<PathBuf, (u32, String)>, Failed> {
+    let root = place.root();
+    let named = root.to_str().ok_or("a directory named in UTF-8")?;
+    let mut found = BTreeMap::new();
+    let mut folders = vec![root.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)?.replace(named, "PLACE");
+            found.insert(path.strip_prefix(root)?.to_path_buf(), (mode(&path)?, text));
+        }
+    }
+    Ok(found)
+}
+
+/// A place made with no flush holds, file for file, what one whose sessions the program writes
+/// holds.
+///
+/// Scenario: two places, one made with no flush and one whose sessions the program writes, each
+/// file of each read, with its mode and its text, the place's own directory named alike in both.
+///
+/// Expected behavior:
+/// - the program's place holds the files of the sessions `ana` and `bo` and the lock of each;
+/// - the two hold the same files, each with the same mode and the same text.
+#[cfg(unix)]
+#[test]
+fn a_place_made_with_no_flush_holds_what_the_program_writes() -> Result<(), Failed> {
+    let written = files(&Place::new("written")?)?;
+
+    let unflushed = files(&Place::unflushed("unflushed")?)?;
+
+    for name in ["ana.json", "ana.lock", "bo.json", "bo.lock"] {
+        let path = PathBuf::from("state/sessions").join(name);
+        assert!(written.contains_key(&path), "{name}");
+    }
+    assert_eq!(unflushed, written);
     Ok(())
 }
 
