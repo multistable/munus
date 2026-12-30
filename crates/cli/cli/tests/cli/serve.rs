@@ -26,7 +26,7 @@ use crate::planted::Failed;
 mod address;
 pub mod backup;
 mod files;
-mod kept;
+pub mod kept;
 mod log;
 mod race;
 mod ready;

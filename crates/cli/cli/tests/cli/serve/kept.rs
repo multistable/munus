@@ -34,7 +34,7 @@ pub(super) fn file(file: &Path, text: &str, bits: u32) -> Result<(), Failed> {
 
 /// Returns each entry under `folder`, in order: its path under `folder`, its kind, its mode
 /// and what it holds, a file's text or a link's target.
-pub(super) fn state(folder: &Path) -> Result<Vec<String>, Failed> {
+pub fn state(folder: &Path) -> Result<Vec<String>, Failed> {
     let mut found = Vec::new();
     let mut entries: Vec<PathBuf> = fs::read_dir(folder)?
         .map(|entry| entry.map(|entry| entry.path()))
