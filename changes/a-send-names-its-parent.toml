@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 kind = "added"
 breaks = false
-surfaces = ["act.v2", "registry.v1", "munus serve", "munus send", "munus-client (Python)", "munus-client (TypeScript)"]
+surfaces = ["act.v2", "registry.v1", "munus-wire", "munus serve", "munus send", "munus-client (Python)", "munus-client (TypeScript)"]
 text = "A send that opens a new task from a turn that fetched several names the one it is for: `munus send --parent <task>`, `parent` in the Python and the TypeScript client, and on the wire `[\"parent\",[\"task\",\"task-7\"]]` in its `declared`; before, such a send was refused `parent_unnamed`, and a server answered `not_built` to one that named its parent, though the refusal said to name it. A send that may only join its task takes no parent. A turn of either client sends by a `send` of its own, which names the turn by itself. What `not_fetched` says to do now says when a send may leave its parent out: only where its turn fetched one task at most."
