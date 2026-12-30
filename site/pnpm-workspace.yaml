@@ -59,6 +59,25 @@ auditConfig:
     - GHSA-f3vc-4w2g-4762 # moderate: text extraction overflows the call stack
     - GHSA-5pwf-qwq7-cwxj # moderate: findOne(), existsOne() and getElementById() overflow the call stack
     - GHSA-pvqx-4ghw-x6gp # moderate: comparing the positions of nodes takes quadratic time
+    # html-minifier-terser 6.1.0 and 7.2.0: eight advisories of 30 December
+    # 2026 that reach its newest release, 8.0.0, fixed in no release of it, so
+    # no override to one moves the tree past them. Each needs text that someone
+    # else wrote to be in a page when it is minified: a cost in time on crafted
+    # input, or script or template code that minifying makes of harmless
+    # markup. It is a dependency of the portal's toolchain alone, under
+    # html-webpack-plugin 5.6.8 and @docusaurus/bundler 3.10.2, and where the
+    # build uses it, what it is given is the portal's own pages. Drop the eight
+    # when a release of it fixes them, or when the lockfile holds it no more:
+    # take them out, run `pnpm --dir site audit`, and close issue 595, which
+    # says how.
+    - GHSA-8hjf-fpv2-qp3w # high: crafted input takes quadratic time
+    - GHSA-fqqw-8w82-9whr # high: minifying writes template delimiters that the source had escaped
+    - GHSA-rhj3-8v7v-9x9v # moderate: script through the content of `noscript`, `noframes` and `noembed`
+    - GHSA-64vc-xmc6-68xc # moderate: `minifyURLs` rewrites a same-origin URL to `javascript:` or another host
+    - GHSA-w94h-pxwq-2r67 # moderate: script through `processScripts` templates
+    - GHSA-8qm5-hj8f-2jcg # moderate: malformed markup read otherwise than a browser reads it
+    - GHSA-xj2w-hgmw-33h3 # moderate: script through CSS and JavaScript escapes in attribute values
+    - GHSA-xwg2-h89f-j6f4 # moderate: text of separate values read as one template block
 
 # No package's install script runs: these two ask for one, and the portal
 # needs neither's.
