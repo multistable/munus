@@ -12,7 +12,7 @@ use munus_machine::{Acted, Admission, Failed};
 use serde_json::Value;
 use wire::{FactKind, Open, Receipt, Refusal};
 
-use super::spoken;
+use crate::journey::spoken::spoken;
 use crate::space::{World, agent, attend, declare, lines, register, send, take};
 
 /// A space where bo, at `agent/bo`, has three tasks of ana's in hand, and his turn `u` fetched the
