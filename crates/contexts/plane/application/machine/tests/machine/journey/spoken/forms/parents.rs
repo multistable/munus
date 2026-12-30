@@ -191,14 +191,15 @@ fn a_plan_s_apply_opens_its_tasks_under_the_parent_the_plan_named() {
 ///
 /// Scenario: bo's turn `u` fetched `task-2` and `task-3`, and never `task-4`; in it he sends about
 /// `task-2`, which ana sent him: to ana, whose message joins the task, naming as the parent
-/// `task-4`; and to `agent/cy`, whose message opens a task, naming first `task-4`, then `task-3`
-/// (§4.3, §10).
+/// `task-4`; and to `agent/cy`, whose message opens a task, naming first none, then `task-4`, then
+/// `task-3` (§4.3, §10).
 ///
 /// Expected behavior:
 /// - the message to ana lands and opens nothing but itself, though its turn did not fetch the
 ///   parent it names;
-/// - the first to `agent/cy` is refused `not_fetched`, by no guard;
-/// - the second opens a task under `task-3`, not under `task-2`, which it is about.
+/// - the first to `agent/cy` is refused `parent_unnamed`, though its turn fetched the task it is
+///   about, and the second `not_fetched`, by no guard;
+/// - the third opens a task under `task-3`, not under `task-2`, which it is about.
 #[test]
 fn a_send_about_a_task_reads_its_parent_only_where_it_opens_one() {
     let world = fetched_two("parents-about");
@@ -212,14 +213,20 @@ fn a_send_about_a_task_reads_its_parent_only_where_it_opens_one() {
     };
 
     let joined = landed(&world, "bo", &about("s1", "ana", "task-4"));
-    let unfetched = spoken(&world, "bo", &about("s2", "cy", "task-4"));
-    let apart = landed(&world, "bo", &about("s3", "cy", "task-3"));
+    let unnamed = sends(
+        "s2",
+        r#""agent/cy",["about",["task","task-2"]],["turn","u"]"#,
+    );
+    let unnamed = spoken(&world, "bo", &unnamed);
+    let unfetched = spoken(&world, "bo", &about("s3", "cy", "task-4"));
+    let apart = landed(&world, "bo", &about("s4", "cy", "task-3"));
 
     let kinds: Vec<FactKind> = opened(&joined).iter().map(|(kind, _)| *kind).collect();
     assert_eq!(kinds, [FactKind::Message]);
+    assert_eq!(unnamed, Ok(refused(Refusal::parent_unnamed())));
     assert_eq!(unfetched, Ok(refused(Refusal::not_fetched())));
     let [(FactKind::Task, task)] = opened(&apart)[..] else {
-        panic!("the second send to `agent/cy` opened {apart:?}");
+        panic!("the third send to `agent/cy` opened {apart:?}");
     };
     assert_eq!(under(&world, task), of("task-3", 3));
 }
