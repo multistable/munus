@@ -67,7 +67,7 @@ The program's JSON is the wire. A published shape changes only in a way that an 
 - reads a member of a sum that it does not know as the sum's member for the unknown, which keeps the text it read;
 - refuses a major version of the format that it does not know.
 
-The words of a refusal (its `message`, its `fix` and its `causes`) may change in any release; a program reads its `reason` and its `code`.
+The words of a refusal may change in any release: its message, its fix, and the causes that the registry gives its reason. A program reads its `reason` and its `code`.
 
 A server reads the body of a request in munus's own form strictly: it refuses a field that it does not know as `malformed`, naming the field.
 

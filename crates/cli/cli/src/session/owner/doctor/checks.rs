@@ -290,8 +290,7 @@ impl Found {
 }
 
 /// Returns `version` judged: `ok` where the server's release is `release`, this program's, the
-/// same text, since a pre-release promises nothing of another; unread where the program states
-/// none.
+/// same text, whatever the two promise of each other; unread where the program states none.
 pub(crate) fn version(release: Option<&str>, health: &Health) -> State {
     let server = health.version.as_str();
     match release {

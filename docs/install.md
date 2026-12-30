@@ -12,7 +12,7 @@ uvx munus describe         # PyPI: runs it once; `uv tool install munus` keeps i
 npx @munus/munus describe  # npm: runs it once; `npm install --global @munus/munus` keeps it
 ```
 
-Each command takes the newest release. To install one release, name it: `cargo install munus --version 0.1.0`, `uvx munus@0.1.0`, `npx @munus/munus@0.1.0`. A pre-release is installed only by naming its version, and PyPI spells a pre-release its own way, as `0.1.0a13` for `0.1.0-alpha.13`; the program is the same. `npm install @munus/client` installs the TypeScript client.
+Each command takes the newest release. To install one release, name it: `cargo install munus --version 0.1.0`, `uvx munus@0.1.0`, `npx @munus/munus@0.1.0`. A pre-release is installed by naming its version, and PyPI spells a pre-release its own way, as `0.1.0a13` for `0.1.0-alpha.13`; the program is the same. `npm install @munus/client` installs the TypeScript client.
 
 `npx munus` runs a package that is not this project's: the command is the scoped name, `@munus/munus`.
 

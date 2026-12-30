@@ -50,7 +50,7 @@ A bump moves both numbers in one change, and writes:
 - the `version` of each entry of `[workspace.dependencies]` that names a `path`: the program's for `wire` and `client`, `0.0.N` for `cli` and every other internal crate;
 - the published crates' entries in `Cargo.lock`, which `cargo update --workspace` rewrites.
 
-The stage `release` names each of these places that disagrees, and refuses a change that moves one number and not the other, or N by more than one. It lets one such change through: one that moves the program's version to a version that orders before the base's, N unmoved. A released version is only ever followed by a later one, so the base's was never released, and the change renames the release to come rather than making another. The first release is such a change: the tree's `0.1.0`, never released, became `0.1.0-alpha.1`, and the internal crates stayed at `0.0.1`. The command that writes the bump is later work.
+The stage `release` names each of these places that disagrees, and refuses a change that moves one number and not the other, or N by more than one. It lets one such change through: one that moves the program's version to a version that orders before the base's, N unmoved. A released version is only ever followed by a later one, so the base's was never released, and the change renames the release to come rather than making another. The first release is such a change: the tree's `0.1.0`, not yet released, became `0.1.0-alpha.1`, and the internal crates stayed at `0.0.1`. The command that writes the bump is later work.
 
 ## What the workflow does
 
