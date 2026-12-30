@@ -14,6 +14,7 @@ from turns import sent, through
 
 from munus_client import Unreachable
 from munus_client.reasons import NotFetched, ParentUnnamed, ParentWithoutTurn
+from munus_client.turn import Turn
 
 
 def stated(bodies: list[bytes]) -> list[Any]:
@@ -118,3 +119,41 @@ def test_a_turn_sends_under_no_turn_until_a_pull_of_it_is_answered(held):
     assert stated(proxy.bodies) == [[cy, ["turn", named]] for named in turns]
     kinds = [[fact["kind"] for fact in receipt["opened"]] for receipt in receipts]
     assert kinds == [["task"]] * 3
+
+
+class Kept:
+    """A client that keeps what its `send` is given, and sends nothing."""
+
+    def send(self, *given: Any, **named: Any) -> None:
+        self.given, self.named = given, named
+
+
+def test_a_turn_s_send_hands_on_each_argument_it_takes():
+    """A turn's `send` hands `Client.send` each argument it takes, as it was given.
+
+    Scenario: a turn that has pulled nothing sends to a seat with every argument its `send` takes,
+    through a client that keeps what it is given.
+
+    Expected behavior:
+    - the client is given the turn's seat, the address and the content, each argument as it was
+      given, and `none` as its turn.
+    """
+    client: Any = Kept()
+    named: dict[str, Any] = {
+        "about": "task-1",
+        "reply_by": 1,
+        "joins": True,
+        "thread": "message-1",
+        "context": "trip",
+        "deadline": 2,
+        "parent": "task-2",
+        "wake": True,
+        "plan": True,
+        "expires": 3,
+        "id": "a1",
+    }
+
+    Turn(client, "agent/bo").send("agent/cy", "status?", **named)
+
+    assert client.given == ("agent/bo", "agent/cy", "status?")
+    assert client.named == {**named, "turn": "none"}
