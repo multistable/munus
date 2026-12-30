@@ -229,8 +229,7 @@ pub(super) const NOT_FETCHED: &str =
     "A send made in a turn names as its parent a task that the turn's pull did not fetch (§10).";
 
 /// What to do about `not_fetched`.
-pub(super) const NOT_FETCHED_FIX: &str =
-    "Make the act again naming as its parent a task its turn fetched, or none.";
+pub(super) const NOT_FETCHED_FIX: &str = "Make the act again naming as its parent a task its turn fetched; leave the parent out only where the turn fetched one task at most.";
 
 /// The message of `parent_unnamed`.
 pub(super) const PARENT_UNNAMED_MESSAGE: &str =

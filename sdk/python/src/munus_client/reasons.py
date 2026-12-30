@@ -772,7 +772,7 @@ REASONS: dict[str, Reason] = {
         "not_fetched",
         "refused",
         "The send names a parent that its turn did not fetch.",
-        "Make the act again naming as its parent a task its turn fetched, or none.",
+        "Make the act again naming as its parent a task its turn fetched; leave the parent out only where the turn fetched one task at most.",
         (),
         answers="caller",
     ),

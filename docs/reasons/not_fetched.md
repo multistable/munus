@@ -12,7 +12,7 @@ A send made in a turn names as its parent a task that the turn's pull did not fe
 
 ## What to do
 
-Make the act again naming as its parent a task its turn fetched, or none.
+Make the act again naming as its parent a task its turn fetched; leave the parent out only where the turn fetched one task at most.
 
 ## Details
 
