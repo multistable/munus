@@ -6,7 +6,8 @@
  * A turn is opened by its first pull, which fetches tasks the runtime holds into it, and is ended
  * by `attend`, naming it, which completes each task the turn fetched that the cursor shows was
  * shown and that nothing else ended. Inside it the runtime answers, refuses or gives back what it
- * was shown, and may take a task again; `Turn` makes each act as the turn's seat.
+ * was shown, may take a task again, and sends messages of its own; `Turn` makes each act as the
+ * turn's seat, and names the turn in each message it sends (§10).
  *
  * **What counts as shown.** A task counts as shown once a pull of the turn has returned it to the
  * caller, and only then: what `pull` answers, and what `end` hands back. The duty's own pulls
@@ -57,6 +58,7 @@
  * that has not ended carries nothing.
  */
 
+import type { Sending } from "./acts.ts";
 import { pulled } from "./client.ts";
 import type { ActOptions, CallOptions, Client } from "./client.ts";
 import type { Value } from "./digest.ts";
@@ -154,6 +156,23 @@ export class Turn {
     this.#owed = this.#owed.filter((task) => !tasks.includes(task));
     joined(this.#shown, shown);
     return kept;
+  }
+
+  /**
+   * Sends `content` to `to`, a seat or a list of seats, naming the turn by itself, and stating what
+   * `options` give beside, as `Client.send` takes them. `parent` is the task the message is for, one
+   * that the turn fetched: needed where the turn fetched several and the message opens a new task.
+   * Where no pull of the turn has been answered yet, the send says `turn: none`, since such a turn
+   * cannot be named, and the task it opens has no parent (§10).
+   */
+  async send(
+    to: string | readonly string[],
+    content: Value,
+    options: Omit<Sending, "turn"> & ActOptions = {},
+  ): Promise<Receipt> {
+    const turn = this.#opened ? this.name : "none";
+    const receipt = await this.client.send(this.seat, to, content, { ...options, turn });
+    return receipt;
   }
 
   /** Answers `task` with `content`, which completes it. */

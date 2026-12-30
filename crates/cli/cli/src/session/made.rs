@@ -12,7 +12,7 @@ use super::file::Session;
 use crate::World;
 
 /// `send`'s template.
-pub(super) const SEND: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--plan [--expires-in <expires_in>]] [--turn <turn>] [--wake] [--as <as>]";
+pub(super) const SEND: &str = "munus send [<to>…] [--to-file <to_file>] --text <text> [--about <about>] [--reply-by <reply_by>] [--joins] [--thread <thread>] [--context <context>] [--within <within>] [--deadline <deadline>] [--plan [--expires-in <expires_in>]] [--turn <turn>] [--parent <parent>] [--wake] [--as <as>]";
 
 /// `apply`'s template.
 pub(super) const APPLY: &str = "munus apply <plan>";
@@ -48,9 +48,9 @@ fn made(
 /// Returns whether `args` of a `send` state together what no one send says, which the plane would
 /// read in no form: two ends of its task; a task it is about and the message whose thread it is in,
 /// each of which says what it is about; a name for its conversation beside either, whose thread it
-/// is in; a time to reply by, or that it may only join, with no task it is about; an end of a task
-/// on a send that may only join one, and opens none; and an expiry on a send that is no plan, which
-/// waits for nothing.
+/// is in; a time to reply by, or that it may only join, with no task it is about; an end of a task,
+/// or the parent it is made under, on a send that may only join one, and opens none; and an expiry
+/// on a send that is no plan, which waits for nothing.
 fn at_odds(args: &Map<String, Value>) -> bool {
     let given = |name: &str| {
         (args.get(name)).is_some_and(|value| !matches!(value, Value::Null | Value::Bool(false)))
@@ -61,13 +61,13 @@ fn at_odds(args: &Map<String, Value>) -> bool {
         || (task && thread)
         || (given("context") && (task || thread))
         || ((given("joins") || given("reply_by")) && !task)
-        || (given("joins") && (within || deadline))
+        || (given("joins") && (within || deadline || given("parent")))
         || (given("expires_in") && !given("plan"))
 }
 
 /// Makes a `send`: the seat it is to, or the list of the addresses it is to, then what it is about, the name of its conversation, its
 /// deadline, when it expires and that it is a plan, where `--plan` makes it one, that it may only
-/// join, the time to reply by and its turn, each where it states one, in
+/// join, the task it is for, its parent (§10), the time to reply by and its turn, each where it states one, in
 /// the order of their names, carrying its text, and asking for a wake at the seat where `--wake` is given (§8.4, rule 7);
 /// made as `--as` states, else as the session's seat. The wire's deadline and expiry are
 /// instants of the ledger's time, so `--within` and `--expires-in` are counted from the world's
@@ -102,6 +102,7 @@ pub(super) fn send(
     if args.get("joins").and_then(Value::as_bool) == Some(true) {
         declared.push(json!(["joins", true]));
     }
+    declared.extend(text(args, "parent").map(|id| json!(["parent", ["task", id]])));
     if plan {
         declared.push(json!(["plan", true]));
     }

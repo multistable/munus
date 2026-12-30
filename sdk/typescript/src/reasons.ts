@@ -878,7 +878,7 @@ export const REASONS: { readonly [reason: string]: Registered } = {
   not_fetched: {
     code: "refused",
     message: "The send names a parent that its turn did not fetch.",
-    fix: "Make the act again naming as its parent a task its turn fetched, or none.",
+    fix: "Make the act again naming as its parent a task its turn fetched; leave the parent out only where the turn fetched one task at most.",
     details: [],
     also: [],
     answers: "caller",

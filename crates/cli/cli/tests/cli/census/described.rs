@@ -351,7 +351,7 @@ fn help_is_the_short_description_and_offers_the_whole_one_in_the_third_part() ->
 ///
 /// Expected behavior:
 /// - each leaf's arguments are as many as the properties of its `parameters`, and are named by
-///   them, in their order: 121 in all;
+///   them, in their order: 122 in all;
 /// - each is `required` where its `parameters` require it, and holds the `default` they declare,
 ///   or none;
 /// - each holds either its `enum`, where they declare one, or its `type`: the one they declare, or
@@ -394,7 +394,7 @@ fn each_argument_is_a_parameter_and_says_what_it_takes() {
             }
         }
     }
-    assert_eq!(count, 121);
+    assert_eq!(count, 122);
     assert_eq!(either, [("send".to_owned(), "to".to_owned(), 2)]);
 }
 

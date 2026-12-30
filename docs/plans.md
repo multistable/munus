@@ -24,7 +24,7 @@ munus read gated gated-act-1
 {"ok":true,"command":"read","args":{"thing":"gated","id":"gated-act-1"},"result":{"gated":{"state":"waiting","waits":"apply","expires":"1797856412","plan":{"digest":"sha256:407c0675…","count":"3","selection":"sha256:09d58429…","epoch":"1","form":{"as":{"seat":"agent/ana"},"to":["agent/k1","agent/k2","agent/k3"],"content":"sha256:97560666…","epoch":"1","stated":[]}},"text":"status?"}},"next_actions":[{"command":"munus apply sha256:407c0675…","description":"Apply the plan, sending what it holds as this read shows it"}]}
 ```
 
-The read shows what the plan would send: its seat, its addresses in order, what it says and what else it states. Only its author sees it; any other seat reads `nothing`. While it waits, the read offers the apply of the digest the command line computes from the `form` it shows, not the digest the read states: so what is applied is what was read, and a plan the server knows by another digest refuses it `plan_digest`. A plan that has passed, expired or ended offers nothing.
+The read shows what the plan would send: its seat, its addresses in order, what it says and what else it states, but for the turn and the parent it names, under which its apply opens its tasks and which no read shows. Only its author sees it; any other seat reads `nothing`. While it waits, the read offers the apply of the digest the command line computes from the `form` it shows, not the digest the read states: so what is applied is what was read, and a plan the server knows by another digest refuses it `plan_digest`. A plan that has passed, expired or ended offers nothing.
 
 ```sh
 munus apply sha256:407c0675…

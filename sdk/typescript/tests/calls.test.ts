@@ -209,6 +209,7 @@ test("a send that says two things at odds is refused before it is sent", async (
     { replyBy: 7200 },
     { thread: "message-1", replyBy: 7200 },
     { about: "task-1", joins: true, deadline: 7200 },
+    { about: "task-1", joins: true, parent: "task-2" },
   ];
 
   const refusals = await Promise.all(

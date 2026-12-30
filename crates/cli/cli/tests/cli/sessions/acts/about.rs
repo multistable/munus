@@ -98,7 +98,8 @@ fn a_send_says_what_it_is_about_in_the_wire_s_form() -> Result<(), Failed> {
 /// Scenario: in a place whose session is `ana`'s, `munus send agent/bo --text status` with each pair
 /// of options that say two things of one, or one that rests on another left out: `--about` with
 /// `--thread`; `--context` with each; `--joins` and `--reply-by` each alone, and with `--thread`; and
-/// `--joins` with each of the task's two ends; then with a context of 257 characters.
+/// `--joins` with each of the task's two ends, and with `--parent`; then with a context of 257
+/// characters.
 ///
 /// Expected behavior:
 /// - each but the last is refused `invalid_usage`, with the command's template, and the last
@@ -109,7 +110,7 @@ fn options_no_one_send_says_together_are_refused_before_any_call() -> Result<(),
     let place = Place::new("at-odds")?;
     let tree = held(&place)?;
     let long = "c".repeat(257);
-    let cases: [&[&str]; 10] = [
+    let cases: [&[&str]; 11] = [
         &["--about", "task-1", "--thread", "message-1"],
         &["--about", "task-1", "--context", "trip"],
         &["--thread", "message-1", "--context", "trip"],
@@ -119,6 +120,7 @@ fn options_no_one_send_says_together_are_refused_before_any_call() -> Result<(),
         &["--thread", "message-1", "--reply-by", "7200"],
         &["--about", "task-1", "--joins", "--deadline", "7200"],
         &["--about", "task-1", "--joins", "--within", "60"],
+        &["--about", "task-1", "--joins", "--parent", "task-7"],
         &["--context", &long],
     ];
 
@@ -129,7 +131,7 @@ fn options_no_one_send_says_together_are_refused_before_any_call() -> Result<(),
         reasons.push(printed["error"]["reason"].clone());
     }
 
-    let mut due = vec![json!("invalid_usage"); 9];
+    let mut due = vec![json!("invalid_usage"); 10];
     due.push(json!("invalid_value"));
     assert_eq!(reasons, due);
     assert_eq!(given(&place)?, Vec::<Value>::new());

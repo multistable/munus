@@ -79,6 +79,11 @@ fn sending() -> Map<String, Value> {
             "turn".to_owned(),
             json!({ "description": "`none`, for a message sent under no turn.", "enum": ["none"] }),
         ),
+        option(
+            "parent",
+            "The task the message is for, one that its turn fetched: needed where the turn fetched several and the message opens a new task.",
+            ARGUMENT,
+        ),
         (
             "wake".to_owned(),
             json!({ "description": "Asks for a wake at the seat, which the receipt says was granted, folded or deferred; a send to a list wakes no one in this version.", "type": "boolean" }),
@@ -129,6 +134,7 @@ pub(super) fn send_leaf() -> Declared {
             line(" --about task-1 --joins"),
             line(" --thread message-1"),
             line(" --context release-notes"),
+            line(" --parent task-1"),
         ],
         refusing: vec![
             (
@@ -157,6 +163,10 @@ pub(super) fn send_leaf() -> Declared {
             Reason::Pair,
             Reason::TurnEnded,
             Reason::NoSuchTurn,
+            Reason::ParentUnnamed,
+            Reason::ParentWithoutTurn,
+            Reason::NotFetched,
+            Reason::Hops,
             Reason::Undeclared,
             Reason::Closed,
             Reason::NotCustodian,
