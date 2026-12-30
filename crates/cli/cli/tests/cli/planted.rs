@@ -342,7 +342,8 @@ fn shapeless(tree: &Tree, args: Map<String, Value>) -> Ran {
 ///
 /// Expected behavior:
 /// - `shapeless` is found by `schemas` alone;
-/// - `schemas` is among the checks that find `unschemed`.
+/// - `schemas` is among the checks that find `unschemed`, and says that its `result` is no JSON
+///   Schema.
 #[test]
 fn schemas_fail_a_leaf_whose_result_does_not_meet_its_schema_or_has_none() -> Result<(), Failed> {
     assert_eq!(
@@ -353,6 +354,9 @@ fn schemas_fail_a_leaf_whose_result_does_not_meet_its_schema_or_has_none() -> Re
         leaf.result = serde_json::from_value(json!({ "type": 7 })).unwrap_or_default();
     })?;
     assert!(failed(&unschemed, "unschemed").contains(&"schemas"));
+    let said = census_of(&unschemed, |leaf| leaf == "unschemed");
+    let what = "the leaf's `result` is no JSON Schema";
+    assert!(said.iter().any(|finding| finding.what == what), "{said:#?}");
     Ok(())
 }
 

@@ -41,6 +41,9 @@ pub const TOKEN: &str = "dev_c0ffeec0ffeec0ffeec0ffeec0ffee00";
 /// The key a test world's `MUNUS_KEY` names.
 pub const KEY: &str = "ana";
 
+/// The keys whose sessions a test world's state directory keeps.
+const KEPT_AT: [&str; 2] = [KEY, "bo"];
+
 /// The acts the session `ana` keeps at the start of each run of the census, each a send whose
 /// answer was lost, by its id and the seat it is to: one that lands when it is sent again, as
 /// `munus again`'s example has it; one whose answer is lost again; and one at no server.
@@ -95,6 +98,38 @@ impl Place {
     /// `restore`'s examples put back, and `agent.token`, an agent's credential, which `front`'s
     /// lines name.
     pub fn new(name: &str) -> Result<Self, Failed> {
+        let place = Self::sessionless(name)?;
+        let sessions = Sessions::at(&place.state())?;
+        for key in KEPT_AT {
+            sessions.write(&place.session(key), &SystemRandom)?;
+        }
+        Ok(place)
+    }
+
+    /// Returns a new place that holds what [`Place::new`]'s does, file for file, its sessions'
+    /// files and their locks written with no flush to the disk, which takes most of the time a
+    /// place takes to make: for the census, which runs in one, and makes one more for each line it
+    /// runs under another key.
+    pub fn unflushed(name: &str) -> Result<Self, Failed> {
+        let place = Self::sessionless(name)?;
+        let sessions = Sessions::at(&place.state())?;
+        for key in KEPT_AT {
+            let file = sessions.file(key);
+            let text = format!("{}\n", place.session(key).value());
+            for (path, text) in [(file.with_extension("lock"), ""), (file, text.as_str())] {
+                std::fs::write(&path, text)?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt as _;
+                    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+                }
+            }
+        }
+        Ok(place)
+    }
+
+    /// Returns a new place as [`Place::new`] says, but that its state directory is not made.
+    fn sessionless(name: &str) -> Result<Self, Failed> {
         let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
             "munus-sessions-{name}-{}",
             munus_cli::act_id(&SystemRandom)?.as_str()
@@ -122,14 +157,9 @@ impl Place {
                 std::fs::Permissions::from_mode(0o600),
             )?;
         }
-        let place = Self {
+        Ok(Self {
             plane: Arc::new(Answering::at(root)),
-        };
-        let sessions = Sessions::at(&place.state())?;
-        for key in [KEY, "bo"] {
-            sessions.write(&place.session(key), &SystemRandom)?;
-        }
-        Ok(place)
+        })
     }
 
     /// Returns the directory: the working directory, holding `data` and `state`.
@@ -257,7 +287,7 @@ pub fn census_tree() -> Result<Tree, Failed> {
 /// and an open turn that owes nothing at the start of each run: a run that sends one of them
 /// again, or attends, finds them, as each line that the census runs is a run of its own.
 pub fn census_tree_of(commands: Vec<munus_cli::Command>) -> Result<Tree, Failed> {
-    let place = Place::new("census")?;
+    let place = Place::unflushed("census")?;
     let state = place.state();
     let world = place
         .world_with(move |name| {

@@ -8,6 +8,10 @@ use serde_json::{Map, Value, json};
 use super::{Given, run};
 use crate::sessions::Failed;
 
+/// The parts that the program's leaves are asked for help in, each a test of its own, so that each
+/// takes a share of the time: each leaf is asked three lines, and each line describes a leaf.
+const PARTS: usize = 3;
+
 /// The members of a leaf's whole description but `arguments`, in their order.
 const WHOLE: [&str; 9] = [
     "path",
@@ -43,6 +47,15 @@ fn paths(tree: &Tree) -> Vec<String> {
         .collect()
 }
 
+/// Returns the paths of the leaves of `tree` in its part `part` of [`PARTS`]: each whose place in
+/// the tree's order is `part` past a multiple of the parts.
+fn paths_in(tree: &Tree, part: usize) -> Vec<String> {
+    (paths(tree).into_iter())
+        .skip(part)
+        .step_by(PARTS)
+        .collect()
+}
+
 /// Returns the commands that `printed` offers.
 fn offered(printed: &Value) -> Vec<&str> {
     (printed.get("next_actions").and_then(Value::as_array))
@@ -50,6 +63,11 @@ fn offered(printed: &Value) -> Vec<&str> {
         .flatten()
         .filter_map(|next| next.get("command")?.as_str())
         .collect()
+}
+
+/// Returns the first `most` commands that `printed` offers, or all of them where it offers fewer.
+fn opening(printed: &Value, most: usize) -> Vec<&str> {
+    offered(printed).into_iter().take(most).collect()
 }
 
 /// Returns the keys of `object`, in their order.
@@ -209,49 +227,122 @@ fn describe_describes_its_own_two_forms() {
     assert_eq!(required("LeafError"), json!(["reason"]));
 }
 
-/// A command's help is its short description, and offers what it shows and its whole description.
-///
-/// Scenario: the program's tree, asked for each of its leaves `<path> --help`, `describe <path>`
-/// and `describe <path> --full`.
-///
-/// Expected behavior:
-/// - 28 leaves are asked, and for each the first two lines print the same output;
+/// Asks each leaf of the program's tree in its part `part` for `<path> --help`, `describe <path>`
+/// and `describe <path> --full`, and returns how many leaves it asked. It asserts of each that:
+/// - the first two lines print the same output;
 /// - it offers first each example it shows, at most two, then `munus describe <path> --full`, which
 ///   says each thing that the whole description holds and the short one does not;
 /// - with `--full` it offers each example it shows, every one that the leaf declares, and never
 ///   itself.
-#[test]
-fn help_is_the_short_description_and_offers_the_whole_one() {
-    let tree = munus_cli::tree().unwrap();
-    let paths = paths(&tree);
-    assert_eq!(paths.len(), 28);
+fn asked_for_help(part: usize) -> Result<usize, Failed> {
+    let tree = munus_cli::tree()?;
+    let paths = paths_in(&tree, part);
     for path in &paths {
         let whole = format!("munus describe {path} --full");
-        let declared = &tree.command(path).unwrap().leaf().examples;
-        let shown = |printed: &Value| -> Vec<String> {
-            serde_json::from_value(printed["result"]["leaf"]["examples"].clone()).unwrap()
+        let declared = &tree.command(path).ok_or("a leaf")?.leaf().examples;
+        let shown = |printed: &Value| -> Result<Vec<String>, Failed> {
+            let examples = (printed.pointer("/result/leaf/examples")).ok_or("a leaf's examples")?;
+            Ok(serde_json::from_value(examples.clone())?)
         };
 
-        let (help, _) = printed(&tree, &format!("{path} --help")).unwrap();
-        let (short, _) = printed(&tree, &format!("describe {path}")).unwrap();
-        let (full, _) = printed(&tree, &format!("describe {path} --full")).unwrap();
+        let (help, _) = printed(&tree, &format!("{path} --help"))?;
+        let (short, _) = printed(&tree, &format!("describe {path}"))?;
+        let (full, _) = printed(&tree, &format!("describe {path} --full"))?;
 
         assert_eq!(help, short, "{path}");
-        let examples = shown(&short);
-        assert_eq!(examples.len(), declared.len().min(2), "{path}");
-        let offers = offered(&short);
-        assert_eq!(offers[..examples.len()], examples, "{path}");
-        assert_eq!(offers[examples.len()], whole, "{path}");
-        assert_eq!(
-            short["next_actions"][examples.len()]["description"],
-            format!(
-                "Describe the whole of `{path}`: also its schemas, every example, each refusal with its fix, and its time limit"
-            ),
+        let mut first = shown(&short)?;
+        let after = first.len();
+        assert_eq!(after, declared.len().min(2), "{path}");
+        first.push(whole.clone());
+        assert_eq!(opening(&short, after + 1), first, "{path}");
+        let says = format!(
+            "Describe the whole of `{path}`: also its schemas, every example, each refusal with its fix, and its time limit"
         );
-        assert_eq!(shown(&full).len(), declared.len(), "{path}");
-        assert_eq!(offered(&full)[..declared.len()], shown(&full), "{path}");
+        assert_eq!(
+            short.pointer(&format!("/next_actions/{after}/description")),
+            Some(&Value::from(says)),
+            "{path}"
+        );
+        assert_eq!(shown(&full)?.len(), declared.len(), "{path}");
+        assert_eq!(opening(&full, declared.len()), shown(&full)?, "{path}");
         assert!(!offered(&full).contains(&whole.as_str()), "{path}");
     }
+    Ok(paths.len())
+}
+
+/// The parts that ask for help take each leaf of the program's tree once, and each part has its
+/// test, so that the parts together ask what one test of every leaf would.
+///
+/// Scenario: the program's tree, each of its leaves read against each of the [`PARTS`] parts.
+///
+/// Expected behavior:
+/// - the tree has 28 leaves;
+/// - each is in one part, and no other, and no part holds anything else;
+/// - each part is run by one test of this file, which this file's text names once.
+#[test]
+fn the_parts_that_ask_for_help_take_each_leaf_of_the_program_once() {
+    let tree = munus_cli::tree().unwrap();
+    let mut every = paths(&tree);
+    assert_eq!(every.len(), 28);
+
+    let mut dealt: Vec<String> = (0..PARTS).flat_map(|part| paths_in(&tree, part)).collect();
+
+    every.sort();
+    dealt.sort();
+    assert_eq!(dealt, every);
+    let text = include_str!("described.rs");
+    for part in 0..PARTS {
+        let named = text.matches(&format!("asked_for_help({part})?")).count();
+        assert_eq!(named, 1, "{part}");
+    }
+}
+
+/// A command's help is its short description, and offers what it shows and its whole description,
+/// for each leaf of the tree's first part.
+///
+/// Scenario: the program's tree, asked for each leaf of its first part, as [`paths_in`] deals them,
+/// `<path> --help`, `describe <path>` and `describe <path> --full`.
+///
+/// Expected behavior:
+/// - 10 leaves are asked;
+/// - each holds what [`asked_for_help`] asserts of it.
+#[test]
+fn help_is_the_short_description_and_offers_the_whole_one_in_the_first_part() -> Result<(), Failed>
+{
+    assert_eq!(asked_for_help(0)?, 10);
+    Ok(())
+}
+
+/// A command's help is its short description, and offers what it shows and its whole description,
+/// for each leaf of the tree's second part.
+///
+/// Scenario: the program's tree, asked for each leaf of its second part, as [`paths_in`] deals them,
+/// `<path> --help`, `describe <path>` and `describe <path> --full`.
+///
+/// Expected behavior:
+/// - 9 leaves are asked;
+/// - each holds what [`asked_for_help`] asserts of it.
+#[test]
+fn help_is_the_short_description_and_offers_the_whole_one_in_the_second_part() -> Result<(), Failed>
+{
+    assert_eq!(asked_for_help(1)?, 9);
+    Ok(())
+}
+
+/// A command's help is its short description, and offers what it shows and its whole description,
+/// for each leaf of the tree's third part.
+///
+/// Scenario: the program's tree, asked for each leaf of its third part, as [`paths_in`] deals them,
+/// `<path> --help`, `describe <path>` and `describe <path> --full`.
+///
+/// Expected behavior:
+/// - 9 leaves are asked;
+/// - each holds what [`asked_for_help`] asserts of it.
+#[test]
+fn help_is_the_short_description_and_offers_the_whole_one_in_the_third_part() -> Result<(), Failed>
+{
+    assert_eq!(asked_for_help(2)?, 9);
+    Ok(())
 }
 
 /// Each argument of a command is one of its parameters, by its name, and says what it takes.

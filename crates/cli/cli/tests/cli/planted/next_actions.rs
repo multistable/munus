@@ -3,14 +3,16 @@
 //! and offering one kind of line the program does not take: a command the tree does not have,
 //! none, the caller's word, a placeholder, a variable set first, and a line refused for usage; two
 //! leaves to a test, so that each takes a share of the time. A plan's digest that a result gives
-//! is the program's own word, and one it does not give is not. And the check `next actions under
-//! another key` against a leaf that offers a line which finds its session by the shell's key.
+//! is the program's own word, and one it does not give is not; and one refused line that several
+//! offer is found at each. And the check `next actions under another key` against a leaf that offers
+//! a line which finds its session by the shell's key.
 
 use munus_cli::{Ran, Tree};
 use serde_json::{Map, Value, json};
 use wire::{NextAction, Outcome, Refusal, Text};
 
 use super::{Failed, changed, failed, fine, planted, with};
+use crate::census::{Finding, census_of};
 use munus_cli::Command;
 
 /// Refuses its name and offers, for the line `munus astray qqq`, the next action that `astray` declares by its name's text.
@@ -168,6 +170,47 @@ fn next_actions_fail_a_line_that_sets_a_variable_or_is_refused_for_usage() -> Re
     ])?;
 
     assert_eq!(found, [["next actions"]; 2]);
+    Ok(())
+}
+
+/// Answers as [`fine`] does, and offers for every line one made of the tree's own words, a key of
+/// `describe` with no name, which the program refuses for usage.
+fn misled(tree: &Tree, args: Map<String, Value>) -> Ran {
+    let (outcome, _) = fine(tree, args)?;
+    let keyed = NextAction::new(
+        Text::new("munus describe word")?,
+        Text::new("Describe a word")?,
+    );
+    Ok((outcome, vec![keyed]))
+}
+
+/// The check `next actions` finds each line that offers one refused for usage, though the refused
+/// line is a line of `describe` that several offer, which it runs back once.
+///
+/// Scenario: the leaf `misled`, planted made right in the program's tree but for its run, which
+/// offers `munus describe word`, words of the tree alone, for its example and for its name.
+///
+/// Expected behavior:
+/// - what the census finds of it, asserted whole, is one finding of `next actions` for the line
+///   `munus misled` and one for `munus misled qqq`, each saying that the line it offers is itself
+///   refused.
+#[test]
+fn next_actions_find_each_line_that_offers_the_same_refused_line() -> Result<(), Failed> {
+    let tree = with(planted("misled", misled)?)?;
+
+    let found = census_of(&tree, |leaf| leaf == "misled");
+
+    let offering = |line: &str| Finding {
+        check: "next actions",
+        leaf: "misled".to_owned(),
+        what: format!(
+            "`{line}` offers `munus describe word`, which is itself refused for usage, as an unknown name or as nothing to send again"
+        ),
+    };
+    assert_eq!(
+        found,
+        [offering("munus misled"), offering("munus misled qqq")]
+    );
     Ok(())
 }
 

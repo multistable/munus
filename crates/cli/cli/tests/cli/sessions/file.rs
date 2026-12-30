@@ -7,6 +7,8 @@ use munus_cli::SystemRandom;
 use munus_cli::session::Sessions;
 
 use super::{Failed, KEY, Place};
+#[cfg(unix)]
+use crate::serve::kept::state;
 
 /// Two leaves writing one session at once leave one whole file, the last one written, and no
 /// draft.
@@ -51,6 +53,49 @@ fn two_leaves_writing_one_session_at_once_leave_one_whole_file() -> Result<(), F
         .filter(|entry| entry.file_name().to_string_lossy().contains("draft"))
         .count();
     assert_eq!(drafts, 0);
+    Ok(())
+}
+
+/// Returns each entry of `place`, as [`state`] gives it, in which the place's own directory is
+/// named `PLACE`.
+#[cfg(unix)]
+fn entries(place: &Place) -> Result<Vec<String>, Failed> {
+    let root = place.root();
+    let named = root.to_str().ok_or("a directory named in UTF-8")?;
+    let held = state(root)?;
+    Ok(held
+        .iter()
+        .map(|entry| entry.replace(named, "PLACE"))
+        .collect())
+}
+
+/// A place made with no flush holds, entry for entry, what one whose sessions the program writes
+/// holds.
+///
+/// Scenario: two places, one made with no flush and one whose sessions the program writes, each
+/// entry of each read, with its kind, its mode and what it holds, the place's own directory named
+/// alike in both.
+///
+/// Expected behavior:
+/// - the program's place holds the files of the sessions `ana` and `bo` and the lock of each, all
+///   of the mode `0600`;
+/// - the two hold the same directories and files, each with the same mode, and each file with the
+///   same text.
+#[cfg(unix)]
+#[test]
+fn a_place_made_with_no_flush_holds_what_the_program_writes() -> Result<(), Failed> {
+    let written = entries(&Place::new("written")?)?;
+
+    let unflushed = entries(&Place::unflushed("unflushed")?)?;
+
+    for name in ["ana.json", "ana.lock", "bo.json", "bo.lock"] {
+        let begins = format!("state/sessions/{name} file 600 ");
+        assert!(
+            written.iter().any(|entry| entry.starts_with(&begins)),
+            "{name}"
+        );
+    }
+    assert_eq!(unflushed, written);
     Ok(())
 }
 
