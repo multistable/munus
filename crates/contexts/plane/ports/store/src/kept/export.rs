@@ -3,12 +3,12 @@
 //! in a fixed order, and their bytes. It names no database, so that one store's export is
 //! another's import; each store fills it from its tables and builds them again from it.
 //!
-//! The bytes open with `munus export` and a line feed, then the format's number, 4, which may
-//! change until the first release (2 added what a step serves, the work under a hold and the
-//! holds begun at a region, which 1 did not hold, and what a store does not keep,
-//! 3 what a fact counts in, and 4 the turns and what each fetched), and hold the records of [`Kind::ALL`] in the port's form of
-//! records' bytes, [`crate::records`]: their fields, and an end record with their count and a hash
-//! that finds an export torn, cut or changed by accident.
+//! The bytes open with `munus export` and a line feed, then the format's number, 4, which promises
+//! nothing until a command writes or reads one, and none does yet (2 added what a step serves, the
+//! work under a hold and the holds begun at a region, which 1 did not hold, and what a store does
+//! not keep, 3 what a fact counts in, and 4 the turns and what each fetched), and hold the records
+//! of [`Kind::ALL`] in the port's form of records' bytes, [`crate::records`]: their fields, and an
+//! end record with their count and a hash that finds an export torn, cut or changed by accident.
 
 use std::collections::BTreeMap;
 

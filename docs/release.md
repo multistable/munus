@@ -23,7 +23,7 @@ Linux is built against musl and linked statically, so one binary runs with glibc
 | GHCR | `ghcr.io/<owner>/<repository>:<version>`: one image of `linux/amd64` and `linux/arm64`, each the Linux archive's own program on distroless's static base, running as `65532:65532`, with its provenance and the two Linux bills attested beside it | `docker run ghcr.io/<owner>/<repository>:<version> describe` |
 | GitHub | the release `v<version>`: each platform's archive, the client's source distribution, `SHA256SUMS`, every CycloneDX bill of materials and every attestation's Sigstore bundle | download the archive |
 
-A pre-release, as each release so far is, is installed by naming its version, or on npm its dist-tag, since crates.io and PyPI each hold a placeholder at `0.0.0` that cargo and uv take over a pre-release, and npm's `latest` names a placeholder while a pre-release publishes under its own dist-tag, `alpha`: [the install page](install.md) gives each command.
+A release is installed by its package's bare name, which finds the newest one. A pre-release is installed by naming its version, or on npm its dist-tag, since cargo and uv take a release over a pre-release, and on npm a pre-release publishes under its own dist-tag, as `alpha`, while `latest` names the newest release: [the install page](install.md) gives each command.
 
 Nothing downloads at install time, and no package runs an install script. `npx munus` would run a package that is not ours: the scoped name is the command. The launcher of `@munus/munus` finds its platform's package under npm, pnpm and Yarn's plug-and-play alike. When that package is missing, it says so, names what leaves an optional dependency out (`--no-optional`, `--omit=optional`, or a lockfile written on another platform), gives the repair for npm (`npm install --include=optional`), pnpm (`pnpm install --force`) and Yarn (`yarn install --check-files`), and exits 1; `MUNUS_BINARY` names a program to run in its place. `packaging/npm/check.js` holds each of these, and that it asks no network, and the stage `release` runs it.
 
@@ -50,7 +50,7 @@ A bump moves both numbers in one change, and writes:
 - the `version` of each entry of `[workspace.dependencies]` that names a `path`: the program's for `wire` and `client`, `0.0.N` for `cli` and every other internal crate;
 - the published crates' entries in `Cargo.lock`, which `cargo update --workspace` rewrites.
 
-The stage `release` names each of these places that disagrees, and refuses a change that moves one number and not the other, or N by more than one. It lets one such change through: one that moves the program's version to a version that orders before the base's, N unmoved. A released version is only ever followed by a later one, so the base's was never released, and the change renames the release to come rather than making another. The first release is such a change: the tree's `0.1.0`, never released, became `0.1.0-alpha.1`, and the internal crates stayed at `0.0.1`. The command that writes the bump is later work.
+The stage `release` names each of these places that disagrees, and refuses a change that moves one number and not the other, or N by more than one. It lets one such change through: one that moves the program's version to a version that orders before the base's, N unmoved. A released version is only ever followed by a later one, so the base's was never released, and the change renames the release to come rather than making another. The first release is such a change: the tree's `0.1.0`, not yet released, became `0.1.0-alpha.1`, and the internal crates stayed at `0.0.1`. The command that writes the bump is later work.
 
 ## What the workflow does
 
@@ -376,5 +376,5 @@ The launcher was run under pnpm and under Yarn's plug-and-play from local files 
 - A version published on crates.io is there for ever. It can be yanked, which stops new projects from choosing it; its content stays.
 - A version used once on npm can never be used again, even after it is unpublished. A package can be unpublished only within 72 hours of its publication, and only when no other package depends on it; once every version is unpublished, no new version may be published for 24 hours. A new package's placeholder `0.0.0-placeholder` is public.
 - A file uploaded to PyPI cannot be replaced: the same file name is refused for ever, even after a deletion. A release may be yanked; its files stay.
-- A release on GitHub, once published with immutable releases on, cannot be changed, nor can its tag move.
+- A release on GitHub, once published with immutable releases on, keeps its files and its tag for good: neither can be changed or moved. Its title and its notes can still be edited.
 - An attestation on a public repository is written to a public transparency log, and stays there.

@@ -81,7 +81,7 @@ A copy taken beside a writer is at one revision on every store, but the storage 
 
 A backup is the store's own, and comes back only into a store of the same kind. On the embedded store it is a database file of SQLite with the store's schema. A restore refuses as unreadable bytes that are not SQLite's, whose length is not the one their header states, that fail SQLite's own check, whose schema's version is another than the store's, or whose schema is not the store's own. A byte changed inside a value is not found by these checks, and nothing else finds it today: the server serves the value as changed. On Postgres it is an export's records under the opening `munus postgres backup` and a line feed, at format 1, read in one snapshot, so that only the port's restore begins an era, and a restore refuses any other bytes as unreadable; it turns the entries' trigger off inside its own transaction, which only the role that owns the store's tables may do, and with any other role it answers that the store is unusable, as the server refuses that role a privilege.
 
-An export is one format for every store, number 4, which may change until the first release:
+An export is one format for every store, number 4, which promises nothing until a command writes or reads one, and none does yet:
 
 - it opens with `munus export` and a line feed, then the format's number;
 - a number is 8 bytes, big-endian, below 2^63; an amount is 8 bytes of a signed integer; a text or bytes is its length as a number, then its bytes; a number that may be none is a byte 0, or a byte 1 and the number;
@@ -223,6 +223,7 @@ What each release reads and writes, and so which number in a refusal's `holds` n
 | 0.1.0-alpha.11 | 7 | 13 | 7 | yes |
 | 0.1.0-alpha.12 | 8 | 13 | 7 | yes |
 | 0.1.0-alpha.13 | 8 | 13 | 7 | yes |
+| 0.1.0 | 8 | 13 | 7 | yes |
 
 Each release reads every spelling and schema below its own. Whoever cuts a release adds its line here, as [the release's steps](release.md) say.
 

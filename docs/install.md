@@ -1,18 +1,18 @@
 # Installing and running munus
 
-The current release is `0.1.0-alpha.13`. It is an alpha: what it does may change in any later release, and a stable surface ([versioning](versioning.md)) promises nothing until a release without a pre-release part. This page says how to install it and what it runs today, and no more. Until the release is published, none of these commands finds it.
+The current release is `0.1.0`. munus is early: a release that raises the middle number may break what you built on it, and one that raises the last number never breaks a stable surface ([versioning](versioning.md)). This page says how to install it and what it runs today, and no more. Until the release is published, none of these commands finds it.
 
 ## Install
 
 The program is one binary, `munus`, built for macOS (arm64 and x64) and for Linux (arm64 and x64, linked statically, so one binary runs with glibc and with musl). Windows is not built. Each channel installs the same program ([what a release holds](release.md)):
 
 ```sh
-cargo install munus --version 0.1.0-alpha.13  # crates.io: builds it from source
-uvx munus@0.1.0a13 describe                    # PyPI: runs it once; `uv tool install munus==0.1.0a13` keeps it
-npx @munus/munus@0.1.0-alpha.13 describe       # npm: runs it once; `npm install --global @munus/munus@0.1.0-alpha.13` keeps it
+cargo install munus        # crates.io: builds it from source
+uvx munus describe         # PyPI: runs it once; `uv tool install munus` keeps it
+npx @munus/munus describe  # npm: runs it once; `npm install --global @munus/munus` keeps it
 ```
 
-Each command names the version because it is a pre-release. crates.io and PyPI each hold a placeholder `munus` at `0.0.0`, which keeps the name and holds no program, and both `cargo install munus` and `uvx munus` take a release over a pre-release, so without the version they find the placeholder. Once a release without a pre-release part is published, `cargo install munus`, `uvx munus` and `npx @munus/munus` find it. PyPI spells the version its own way, `0.1.0a13`; the program is the same. On npm, `latest` of `@munus/munus` and of the TypeScript client `@munus/client` names a placeholder that holds no code, and a pre-release publishes under its own dist-tag, `alpha`, so each npm command names the version or that tag: `npm install @munus/client@alpha` installs the client.
+Each command takes the newest release, but `uvx` runs the munus it already has, one that `uv tool install` keeps or one in its cache, where there is one; `uvx munus@latest` asks for the newest. To install one release, name it: `cargo install munus --version 0.1.0`, `uvx munus@0.1.0`, `npx @munus/munus@0.1.0`. A pre-release is installed by naming its version, and PyPI spells a pre-release its own way, as `0.1.0a13` for `0.1.0-alpha.13`; the program is the same. `npm install @munus/client` installs the TypeScript client.
 
 `npx munus` runs a package that is not this project's: the command is the scoped name, `@munus/munus`.
 

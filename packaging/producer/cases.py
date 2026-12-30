@@ -160,7 +160,7 @@ def self_check(release: Release) -> None:
     results.append(("a Linux binary that loads a C library is refused", "loads a C library" in meets(linux, stand_in_binary(linux["target"], interpreter=True))))
     results.append(("a pre-release is published under its word's dist-tag and a release under `latest`", [npm_tag(v) for v in ("2.0.0-alpha.3", "1.0.0-beta.2", "1.0.0-rc.1", "1.0.0")] == ["alpha", "beta", "rc", "latest"]))
     try:
-        npm_tag("0.1.0+build.1")
+        npm_tag("1.0.0+build.1")
         results.append(("a version in no form of a release has no dist-tag", False))
     except SystemExit:
         results.append(("a version in no form of a release has no dist-tag", True))
