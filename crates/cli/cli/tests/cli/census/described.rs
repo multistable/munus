@@ -65,6 +65,11 @@ fn offered(printed: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// Returns the first `most` commands that `printed` offers, or all of them where it offers fewer.
+fn opening(printed: &Value, most: usize) -> Vec<&str> {
+    offered(printed).into_iter().take(most).collect()
+}
+
 /// Returns the keys of `object`, in their order.
 fn keys(object: &Map<String, Value>) -> Vec<&str> {
     object.keys().map(String::as_str).collect()
@@ -236,8 +241,8 @@ fn asked_for_help(part: usize) -> Result<usize, Failed> {
         let whole = format!("munus describe {path} --full");
         let declared = &tree.command(path).ok_or("a leaf")?.leaf().examples;
         let shown = |printed: &Value| -> Result<Vec<String>, Failed> {
-            let examples = printed["result"]["leaf"]["examples"].clone();
-            Ok(serde_json::from_value(examples)?)
+            let examples = (printed.pointer("/result/leaf/examples")).ok_or("a leaf's examples")?;
+            Ok(serde_json::from_value(examples.clone())?)
         };
 
         let (help, _) = printed(&tree, &format!("{path} --help"))?;
@@ -245,19 +250,21 @@ fn asked_for_help(part: usize) -> Result<usize, Failed> {
         let (full, _) = printed(&tree, &format!("describe {path} --full"))?;
 
         assert_eq!(help, short, "{path}");
-        let examples = shown(&short)?;
-        assert_eq!(examples.len(), declared.len().min(2), "{path}");
-        let offers = offered(&short);
-        assert_eq!(offers[..examples.len()], examples, "{path}");
-        assert_eq!(offers[examples.len()], whole, "{path}");
+        let mut first = shown(&short)?;
+        let after = first.len();
+        assert_eq!(after, declared.len().min(2), "{path}");
+        first.push(whole.clone());
+        assert_eq!(opening(&short, after + 1), first, "{path}");
+        let says = format!(
+            "Describe the whole of `{path}`: also its schemas, every example, each refusal with its fix, and its time limit"
+        );
         assert_eq!(
-            short["next_actions"][examples.len()]["description"],
-            format!(
-                "Describe the whole of `{path}`: also its schemas, every example, each refusal with its fix, and its time limit"
-            ),
+            short.pointer(&format!("/next_actions/{after}/description")),
+            Some(&Value::from(says)),
+            "{path}"
         );
         assert_eq!(shown(&full)?.len(), declared.len(), "{path}");
-        assert_eq!(offered(&full)[..declared.len()], shown(&full)?, "{path}");
+        assert_eq!(opening(&full, declared.len()), shown(&full)?, "{path}");
         assert!(!offered(&full).contains(&whole.as_str()), "{path}");
     }
     Ok(paths.len())
