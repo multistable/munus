@@ -44,7 +44,7 @@ What is not on this list promises nothing.
 | `munus-client (TypeScript)` | the TypeScript client, the package `@munus/client` on npm | stable |
 | `store` | the form a server keeps its store in, embedded or on Postgres: its tables, and what the plane wrote in them | stable |
 | `log` | the lines a server writes once it listens, and a front's: each event's name, its fields and its `level`; [the log's events](events.md) lists each name with its level and fields, as `munus describe event <name>` gives it | stable |
-| `bell.v1`, `rung.v1`, `call.v1`, `called.v1` | what a server and a door exchange when the server rings the door, or calls it to wake what runs there, each `crates/wire/schemas/<name>.json`, and `munus-wire`'s types of them | preview |
+| `bell.v1`, `rung.v1`, `call.v1`, `called.v1` | what a server and a door exchange when the server rings the door, or calls it to wake what runs there, each `crates/wire/schemas/<name>.json`, and the types of them that `munus-wire` and the Python and TypeScript clients give | preview |
 | `a2a` | [A2A over munus](a2a.md): the paths, what a card and a task say, and the address a caller acts as; its extensions change by [their own rule](a2a.md#extensions) | preview |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
 | `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |
