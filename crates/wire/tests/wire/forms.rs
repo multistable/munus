@@ -60,16 +60,16 @@ fn in_the_shared_forms(word: &str, declared: &[Value]) -> bool {
 
 /// Returns the name of `pair`, stated by an act of the word `word`, where it is a list of a name and
 /// a value in its name's form: a fact's id, under `task` or `hold`, a text; the pair of a fact's
-/// kind and its id, two texts, under `about`; a time, under `deadline`, `expires` or `reply_by`, a
-/// whole number in a string; a plan's digest under an `apply`'s `plan`; and `true` under `joins`
-/// and any other `plan`.
+/// kind and its id, two texts, under `about` or `parent`; a time, under `deadline`, `expires` or
+/// `reply_by`, a whole number in a string; a plan's digest under an `apply`'s `plan`; and `true`
+/// under `joins` and any other `plan`.
 fn held<'p>(word: &str, pair: &'p Value) -> Option<&'p str> {
     let [Value::String(name), value] = pair.as_array()?.as_slice() else {
         return None;
     };
     let in_form = match name.as_str() {
         "task" | "hold" => value.is_string(),
-        "about" => matches!(
+        "about" | "parent" => matches!(
             value.as_array().map(Vec::as_slice),
             Some([Value::String(_), Value::String(_)])
         ),
@@ -145,8 +145,8 @@ fn every_example_of_an_act_s_form_is_an_act_the_wire_reads_and_writes_back() {
 /// - the value of a pair `task` or `hold`, a fact named by its kind, is its id as a text;
 /// - the value of a pair `deadline`, `expires` or `reply_by`, a time, is a whole number written as
 ///   a string;
-/// - the value of the pair `about` is a fact's kind and its id; of `joins`, `true`; and of `plan`,
-///   a plan's digest for an `apply`, and `true` for a `send`.
+/// - the value of the pair `about` or `parent` is a fact's kind and its id; of `joins`, `true`; and
+///   of `plan`, a plan's digest for an `apply`, and `true` for a `send`.
 #[test]
 fn every_example_of_a_form_the_plane_reads_states_its_values_then_its_pairs_by_name() {
     let forms: Vec<ActForm> = serde_json::from_str(ACT_FORMS).unwrap();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A `send` as its `declared` states it: the seat it is to, what it is about, the name it gives
-//! its conversation, its deadline, whether it is a plan and when that plan expires, the time to
-//! reply by and the turn it names.
+//! its conversation, its deadline, the task it names as its parent, whether it is a plan and when
+//! that plan expires, the time to reply by and the turn it names.
 
 use kernel::acts::Stated;
 use kernel::saying::parent::Said as Turned;
@@ -44,6 +44,22 @@ fn yes(said: &Said<'_>, name: &str) -> Result<bool, Failed> {
     }
 }
 
+/// Reads the parent a `send` names, one of the tasks its turn fetched (§10), by the pair of `task`
+/// and its id. Whether its turn fetched it, and whether it names a turn at all, is for §10's table
+/// to say, so that each is refused by its own reason.
+fn parent(said: &Said<'_>) -> Result<Option<Id>, Failed> {
+    let named = match said.value("parent") {
+        None => return Ok(None),
+        Some(named) => named.as_array().map(Vec::as_slice),
+    };
+    match named {
+        Some([Value::String(kind), Value::String(id)]) if kind == "task" => {
+            Ok(Some(Id(id.clone())))
+        }
+        _ => Err(said.unread()),
+    }
+}
+
 /// Reads the name a `send` gives its conversation, of [`Act::CONTEXT`] characters at most.
 fn context(said: &Said<'_>) -> Result<Option<Name>, Failed> {
     match said.text("context")? {
@@ -57,15 +73,16 @@ fn context(said: &Said<'_>) -> Result<Option<Name>, Failed> {
 
 /// Reads a `send` to one seat, or to the seats of a selection, its list stated in the seat's place
 /// (§4.7): the digest of its content, which it carries, what it is about, the
-/// name it gives its conversation, the deadline, whether it is a plan, which `true` alone says, and
-/// when that plan expires (§5), the time to reply by and the turn it states. What one part leaves
-/// no meaning to is no form it reads, so that nothing a sender states is dropped unsaid: a name for
-/// the conversation beside a fact, whose thread it is in; a deadline on a send that only joins,
-/// which opens nothing to end; a time to reply by on one that joins no task; an expiry on a send
-/// that is no plan, which waits for nothing.
+/// name it gives its conversation, the deadline, the task it names as its parent, whether it is a
+/// plan, which `true` alone says, and when that plan expires (§5), the time to reply by and the
+/// turn it states. What one part leaves no meaning to is no form it reads, so that nothing a sender
+/// states is dropped unsaid: a name for the conversation beside a fact, whose thread it is in; a
+/// deadline or a parent on a send that only joins, which opens no task to end or to make under one;
+/// a time to reply by on one that joins no task; an expiry on a send that is no plan, which waits
+/// for nothing.
 pub(super) fn send(said: &Said<'_>) -> Result<Stated, Failed> {
     let pairs = [
-        "about", "context", "deadline", "expires", "joins", "plan", "reply_by", "turn",
+        "about", "context", "deadline", "expires", "joins", "parent", "plan", "reply_by", "turn",
     ];
     let one = match (said.shaped(0..=1, &pairs)?, &said.list) {
         ([to], None) => Some(*to),
@@ -74,14 +91,14 @@ pub(super) fn send(said: &Said<'_>) -> Result<Stated, Failed> {
     };
     let (about, conversation) = (topic(said)?, context(said)?);
     let (deadline, reply_by) = (said.time("deadline")?, said.time("reply_by")?);
-    let plan = yes(said, "plan")?;
+    let (parent, plan) = (parent(said)?, yes(said, "plan")?);
     let expires = said.time("expires")?;
     if expires.is_some() && !plan {
         return Err(said.unread());
     }
     let meant = match &about {
         None => reply_by.is_none(),
-        Some(Topic::Joins(_)) => conversation.is_none() && deadline.is_none(),
+        Some(Topic::Joins(_)) => conversation.is_none() && deadline.is_none() && parent.is_none(),
         Some(Topic::Task(_)) => conversation.is_none(),
         Some(Topic::Fact(_) | Topic::Message(_)) => conversation.is_none() && reply_by.is_none(),
     };
@@ -103,7 +120,7 @@ pub(super) fn send(said: &Said<'_>) -> Result<Stated, Failed> {
         expires,
         budget: Vec::new(),
         turn,
-        parent: None,
+        parent,
         about,
         context: conversation,
         reply_by,
