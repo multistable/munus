@@ -15,6 +15,7 @@ The program `munus`, those two crates and the two clients carry the program's ve
 - A changed default is a bump of the middle number.
 - A fix that makes the program refuse what its specification already says it must refuse is a bump of the middle number, because a setup that worked can start to be refused.
 - The oldest compiler supported is the pinned toolchain, `channel` in `rust-toolchain.toml` at the repository's root. It rises only in a bump of the middle number.
+- The oldest Python that the Python client runs on, `requires-python` in `sdk/python/pyproject.toml`, and the oldest Node that the TypeScript client runs on, `engines` in `sdk/typescript/package.json`, rise only in a bump of the middle number.
 
 ## The surfaces and their tiers
 
@@ -35,6 +36,7 @@ What is not on this list promises nothing.
 | `registry.v1` | the registry of reasons and codes as data, `crates/wire/registry.v1.json` | stable |
 | `retry.v1` | an act's kept retry, which every client writes and reads, `crates/wire/schemas/retry.v1.json` | stable |
 | `health.v1` | what a server answers its operator's read of a space's health (its longest wait, a live registration's door that reads `unreached`, the oldest task or door due, the tasks set aside), `GET /v1/spaces/{space}/health`, `crates/wire/schemas/health.v1.json`; it grows by fields | stable |
+| `act.v2`, `advance.v1`, `advanced.v1`, `entry.v2`, `field.v1`, `problem.v1`, `read.v1`, `receipt.v1`, `seen.v1`, `signal.v1`, `signalled.v1`, `waited.v1` | the wire's other published shapes, each `crates/wire/schemas/<name>.json` | stable |
 | `metrics` | the page a server answers its space's owner at `GET /metrics`, in the text form collectors read: each series' name, its type and what it measures, and its one label, `reason`; it grows by series | stable |
 | `munus-wire` | the crate of the published language | stable |
 | `munus-client` | the client crate | stable |
@@ -42,6 +44,7 @@ What is not on this list promises nothing.
 | `munus-client (TypeScript)` | the TypeScript client, the package `@munus/client` on npm | stable |
 | `store` | the form a server keeps its store in, embedded or on Postgres: its tables, and what the plane wrote in them | stable |
 | `log` | the lines a server writes once it listens, and a front's: each event's name, its fields and its `level`; [the log's events](events.md) lists each name with its level and fields, as `munus describe event <name>` gives it | stable |
+| `bell.v1`, `rung.v1`, `call.v1`, `called.v1` | what a server and a door exchange when the server rings the door, or calls it to wake what runs there, each `crates/wire/schemas/<name>.json` | preview |
 | `a2a` | [A2A over munus](a2a.md): the paths, what a card and a task say, and the address a caller acts as; its extensions change by [their own rule](a2a.md#extensions) | preview |
 | `specification` | the kernel specification, [`spec/kernel.md`](spec/kernel.md), which has versions of its own | preview |
 | `kit` | the [conformance kit](kit.md)'s vectors, kept by the specification's version | preview |
@@ -49,6 +52,8 @@ What is not on this list promises nothing.
 | every other crate | each crate that `internal-crates` of `packaging/release.toml` lists | internal |
 
 A change names the surfaces it touches by the names in the first column.
+
+Not on the list, and so promising nothing: a server's settings, its HTTP paths other than the ones the rows above name, the chart and the image.
 
 The flags `--human` and `--version`, and the variable `MUNUS_OUTPUT` with its values `json` and `human`, belong to the command line and are stable as names and values. The readable form itself is for people: its wording and its layout promise nothing, and a program reads the JSON.
 
@@ -61,6 +66,8 @@ The program's JSON is the wire. A published shape changes only in a way that an 
 - ignores a field that it does not know;
 - reads a member of a sum that it does not know as the sum's member for the unknown, which keeps the text it read;
 - refuses a major version of the format that it does not know.
+
+The words of a refusal (its `message`, its `fix` and its `causes`) may change in any release; a program reads its `reason` and its `code`.
 
 A server reads the body of a request in munus's own form strictly: it refuses a field that it does not know as `malformed`, naming the field.
 
@@ -81,7 +88,7 @@ A deprecation is told in four places: a field in the JSON output and a line on s
 
 ## Pre-releases
 
-A pre-release is `-alpha.N`, `-beta.N` or `-rc.N`, and nothing else. No number carries `+build`. So one number is valid on crates.io, PyPI and npm alike.
+A pre-release is `-alpha.N`, `-beta.N` or `-rc.N`, and nothing else. No number carries `+build`. So one number is valid on crates.io, PyPI and npm alike. A pre-release promises nothing of another release: the rules of this page hold from `0.1.0`.
 
 ## A bad release
 
@@ -125,4 +132,5 @@ text = "`munus describe` describes a command of the tree, a reason, a code or a 
 Parts of this page describe what the tools do not do yet:
 
 - `munus describe` does not yet give a command's tier, the format's major and minor, or the specification versions that the program implements;
-- no tool yet gathers the files under `changes/`, writes `CHANGELOG.md`, or holds that a pull request which changes a surface brings its file; until one does, nothing writes `CHANGELOG.md`, and it holds no version.
+- no tool yet gathers the files under `changes/`, writes `CHANGELOG.md`, or holds that a pull request which changes a surface brings its file; until one does, nothing writes `CHANGELOG.md`, and it holds no version, and a release's notes on [the releases page](https://github.com/multistable/munus/releases) tell a deprecation and mark a bad release;
+- nothing yet warns of a deprecation: no field in the JSON output, no line on standard error, no `#[deprecated]`, and no test of a deprecated flag. Until a release carries that warning, no command, flag or JSON field is renamed or removed, in a bump of the middle number either.
