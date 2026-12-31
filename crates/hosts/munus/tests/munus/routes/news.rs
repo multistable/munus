@@ -83,11 +83,10 @@ impl Agents {
             json!({"pull": {"as": {"seat": format!("agent/{who}")}, "turn": turn, "tasks": tasks}});
         let (status, answer) = self.asked(who, "signals", &pull);
         assert_eq!(status, 200, "{pull}: {answer}");
-        assert_eq!(
-            answer["pull"]["shown"].as_array().map(Vec::len),
-            Some(tasks.len()),
-            "{answer}"
-        );
+        let shown: Vec<&Value> = (answer["pull"]["shown"].as_array().into_iter().flatten())
+            .map(|shown| &shown["task"])
+            .collect();
+        assert_eq!(shown, tasks, "{answer}");
     }
 
     /// What `who` is answered to a cursor for `task`.

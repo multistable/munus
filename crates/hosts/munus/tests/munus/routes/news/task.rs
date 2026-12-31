@@ -47,9 +47,9 @@ fn of_two_tasks_a_turn_fetched_only_the_one_reported_completes() {
     assert_eq!(agents.stands("bo", &second), attended());
 }
 
-/// A task a turn fetched and its runtime never reports is shown again at the next pull, turn after
-/// turn, for as long as each turn is ended; its deadline ends it, its sender is told, and what it
-/// asked is still read.
+/// A task a turn fetched and its runtime never reports is shown again at each later pull that names
+/// it, turn after turn, for as long as each turn is ended; its deadline ends it, its sender is
+/// told, and what it asked is still read.
 ///
 /// Scenario: ana asks bo something, stating no deadline, and he takes it. In each of five turns,
 /// two more than the line of three that sets a task aside, she asks him one thing more, which he
