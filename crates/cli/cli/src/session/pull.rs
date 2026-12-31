@@ -22,24 +22,25 @@
 //! answer leaves out has ended, or is no longer the session's, so no later pull names it; a pull
 //! refused `not_held` is made again a task at a time, as that reason's fix says, each task refused
 //! given up, then once more naming the rest. Where the read of the seat shows `nothing`, the session
-//! does not hold it, and a pull with nothing to name leads to the start that takes it.
+//! does not hold it, so a pull of new work is refused `not_holder` there, as the server refuses one
+//! that names a task: it pulls nothing, opens no turn, and leaves the file as it is.
 
 use std::num::NonZeroU32;
 
 use serde_json::{Map, Value, json};
-use wire::{Effect, Leaf, MadeAs, NextAction, Path, Read, Reason, Refusal, Seen, Text, Thing};
+use wire::{Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Seen, Text, Thing};
 
 use super::act::{Credential, Through, acted, called, calling, credential, through};
 use super::acts::{RELAYED, WORLDLY};
 use super::duty::{is, listed, pull};
 use super::file::{Change, Session, Sessions};
 use super::reads::{at_most_a_task, news};
-use super::{Stopped, made, ran, start_again};
+use super::{Stopped, made, ran};
 use crate::bound::ARGUMENT;
 use crate::{Command, Error, Ran, Tree, World};
 
 /// The leaf's path.
-const PATH: &str = "pull";
+pub(crate) const PATH: &str = "pull";
 
 /// The longest a pull runs, in seconds: a read, the takes, and the pulls.
 const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
@@ -98,19 +99,15 @@ pub(crate) fn command() -> Result<Command, Error> {
     Command::listing_unprovoked(leaf, at_most_a_task, run, &refusing, &unprovoked)
 }
 
-/// Pulls, and gives what the pull kept, with what follows it.
+/// Pulls, and gives what the pull kept, whatever it shows, with the read of the seat's news after
+/// it ([`news::waits`]).
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let (came, next) = match pulled(tree.world(), &args) {
-        Ok((kept, next)) => (Ok(kept), vec![next]),
-        Err(stopped) => (Err(stopped), Vec::new()),
-    };
-    ran(PATH, args, came, next)
+    let came = pulled(tree.world(), &args);
+    ran(PATH, args, came, vec![news::waits()?])
 }
 
-/// Pulls as `args` say in `world`, and returns what it kept, with what follows it: the read of the
-/// seat's news, whatever it shows ([`news::waits`]); but the start ([`start_again`]) where it shows
-/// no task and the seat it read showed `nothing`.
-fn pulled(world: &World, args: &Map<String, Value>) -> Result<(Value, NextAction), Stopped> {
+/// Pulls as `args` say in `world`, and returns what it kept.
+fn pulled(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     let Through {
         sessions,
         key,
@@ -119,7 +116,9 @@ fn pulled(world: &World, args: &Map<String, Value>) -> Result<(Value, NextAction
     let credential = credential(world, &sessions, &session)?;
     let asked = args.get("task").and_then(Value::as_str).map(str::to_owned);
     let first = asked.is_none() && session.inherits;
-    let nothing = asked.is_none() && take_new(world, &sessions, &key.text, &session, &credential)?;
+    if asked.is_none() {
+        take_new(world, &sessions, &key.text, &session, &credential)?;
+    }
     let pulled = match into_turn(world, &sessions, &key.text, &credential, asked.clone()) {
         Err(Stopped::Refused(refusal)) if is(&refusal, Reason::TurnEnded) => {
             settle_ended(world)?;
@@ -133,13 +132,7 @@ fn pulled(world: &World, args: &Map<String, Value>) -> Result<(Value, NextAction
             kept.inherits &= kept.nonce != session.nonce;
         })?;
     }
-    let shown = pulled.pointer("/pull/shown").and_then(Value::as_array);
-    let next = if nothing && shown.is_some_and(Vec::is_empty) {
-        start_again()?
-    } else {
-        news::waits()?
-    };
-    Ok((pulled, next))
+    Ok(pulled)
 }
 
 /// Pulls into the open turn, or the next where none is open, the task `asked` names, or every
@@ -215,15 +208,15 @@ fn settle_ended(world: &World) -> Result<(), Stopped> {
 /// retry kept first; a take that lands names its task in the session's file. A take that loses a
 /// race is passed over: refused as another's or as ended, or as one the session holds already,
 /// which its file names. A take whose answer was lost stops the pull, its retry kept, as its
-/// `unsure` says. Returns whether the seat was `nothing` to the session, so that nothing was named
-/// or taken.
+/// `unsure` says. A seat that is `nothing` to the session, which its principal attends nowhere,
+/// stops it too, refused `not_holder` (§2, §4.6), with no other call made and nothing written.
 fn take_new(
     world: &World,
     sessions: &Sessions,
     key: &Text,
     session: &Session,
     credential: &Credential,
-) -> Result<bool, Stopped> {
+) -> Result<(), Stopped> {
     let seat = Text::new(&session.seat)?;
     let read = Read::new(MadeAs::Seat(seat.clone()), Thing::Seat(seat));
     let seen = called(
@@ -232,8 +225,11 @@ fn take_new(
             world.plane().read(call, &read)
         })?,
     )?;
+    if matches!(seen, Seen::Nothing(_)) {
+        return Err(Stopped::Refused(Box::new(Refusal::not_holder())));
+    }
     let Seen::Seat(counted) = seen else {
-        return Ok(matches!(seen, Seen::Nothing(_)));
+        return Ok(());
     };
     let held = counted.held.iter().map(Text::as_str);
     let unnamed: Vec<&str> = held
@@ -257,7 +253,7 @@ fn take_new(
             Ok(_) => {}
         }
     }
-    Ok(false)
+    Ok(())
 }
 
 /// Returns whether a take refused as `refusal` lost a race, which the pull passes over: the task

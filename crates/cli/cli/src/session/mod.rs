@@ -108,7 +108,9 @@ pub(crate) fn ran(
 /// saying that instant; for `plan_ended`, what [`acts::waits::after_ended`] offers of its
 /// `state`, with no read of a gated act to offer; for `malformed`, the read of the seat's news
 /// where a cursor gave a mark ([`reads::news::again`]); for `server_untrusted`, its description,
-/// which says each cause's move, where the leaf's help names none; and for `server_not_plain`, the
+/// which says each cause's move, where the leaf's help names none; for `not_holder` of a pull,
+/// which is refused so only where the session does not hold its seat (§4.6), the start that takes
+/// it ([`start_again`]); and for `server_not_plain`, the
 /// help of `register`, saying what a start at the key does, but at an owner's file, which `rule`,
 /// `again --owner` and `redrive --owner` read and no start replaces, its description, which says
 /// to remove that file.
@@ -153,6 +155,7 @@ fn following(
             Text::new("munus describe server_untrusted")?,
             Text::new("Show each cause of `server_untrusted` and what mends it")?,
         )),
+        (wire::Open::Known(Reason::NotHolder), _) if path == pull::PATH => Some(start_again()?),
         (wire::Open::Known(Reason::ServerNotPlain), _)
             if path == rule::PATH
                 || ((path == again::PATH || path == acts::redrive::PATH)
@@ -177,9 +180,9 @@ fn following(
     })
 }
 
-/// Returns the help of `register`, for an answer that shows the session `nothing` of its own seat:
-/// its principal attends the seat nowhere, so each act it makes as that seat is refused
-/// `not_holder` until a start takes the seat (§2).
+/// Returns the help of `register`, for an answer that shows the session `nothing` of its own seat,
+/// and for a pull refused `not_holder`: the session does not hold the seat, and each act it makes as
+/// that seat is refused so until it starts again (§2).
 ///
 /// # Errors
 ///

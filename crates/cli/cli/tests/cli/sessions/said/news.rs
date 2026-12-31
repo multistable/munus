@@ -3,6 +3,9 @@
 //! where each page of the news leads, first to what its first item names and last to the cursor for
 //! its last; what each word of an item is read by; the one of a task and a mark that a cursor
 //! takes, and what it leaves of the session's file; and a mark refused in the server's own words.
+//! What follows where the seat is `nothing` to its own session is in `news/nothing.rs`.
+
+mod nothing;
 
 use munus_cli::session::Sessions;
 use serde_json::{Value, json};

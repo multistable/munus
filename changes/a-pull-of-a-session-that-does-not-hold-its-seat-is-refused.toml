@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus pull"]
+text = "Where a session does not hold its seat, and its read of the seat answers `nothing`, as after a restore of the space until it runs `munus register` again, a `munus pull` that had no task to name answered `\"shown\":[]` and exited 0, as it does at a seat where nothing waits. It is now refused `not_holder` and exits 4, as a pull that names a task already was; refused so, a pull with no task to name opens no turn and leaves the session's file as it was. Each `munus pull` refused `not_holder`, with a task or with none, now offers `munus register --help` as its one next action, where it offered its own help. A script that read exit 0 there as no work starts the session again, with `munus register` at its key and role, or expects exit 4. A session that holds its seat is answered as it was, `\"shown\":[]` and exit 0 where nothing waits."

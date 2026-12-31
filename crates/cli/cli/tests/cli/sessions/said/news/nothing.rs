@@ -2,16 +2,16 @@
 //! What an answer leads to where the session's own seat shows it `nothing`, against the client's
 //! scripted server: its principal attends the seat nowhere, as after a restore of the space, so each
 //! read of the seat, its head or its news, and a report of the news, leads to the start that takes
-//! the seat, and to nothing else. No other answer that shows nothing does. What a pull then leads to
-//! is in `pulls/leads.rs`.
+//! the seat, and to nothing else. No other answer that shows nothing does. A pull is then refused,
+//! as `pulls/refused.rs` says.
 
 use munus_cli::session::Sessions;
 use serde_json::{Value, json};
 
-use super::super::acts::scripted::{Scripted, Step};
-use super::super::seen::at;
-use super::super::{Failed, KEY, START, answered};
-use super::{heard, says};
+use super::super::{heard, says};
+use crate::sessions::acts::scripted::{Scripted, Step};
+use crate::sessions::seen::at;
+use crate::sessions::{Failed, KEY, START, answered};
 
 /// The one next action of an answer that says the session does not hold its seat.
 fn start() -> Value {
@@ -114,17 +114,19 @@ fn no_other_answer_leads_to_a_start() -> Result<(), Failed> {
 /// held its seat.
 ///
 /// Scenario: a key at which no session is kept, and a scripted server that drops the start's take
-/// and then answers a read of the seat `nothing`, as munus does where the take never reached it;
-/// `munus register --role agent --data data` at that server's port, then `munus read seat`.
+/// and then answers each read of the seat `nothing`, as munus does where the take never reached it;
+/// `munus register --role agent --data data` at that server's port, then `munus read seat` and
+/// `munus pull`.
 ///
 /// Expected behavior:
 /// - the start is refused `unsure`, and the session's file is kept with no hold;
-/// - the read answers `nothing`, and its one next action is `munus register --help`, whose words say
-///   that the session does not hold its seat, and not that it ever did.
+/// - the read answers `nothing`, and the pull is refused `not_holder`;
+/// - each has one next action, `munus register --help`, whose words say that the session does not
+///   hold its seat, and not that it ever did.
 #[test]
 fn a_session_whose_first_start_never_landed_leads_to_a_start() -> Result<(), Failed> {
     let nothing = json!({ "nothing": {} });
-    let server = Scripted::start(vec![Step::Drop, says(&nothing)]);
+    let server = Scripted::start(vec![Step::Drop, says(&nothing), says(&nothing)]);
     let (place, tree) = at(&server, (&[], &[], false))?;
     std::fs::remove_file(Sessions::of(&place.state()).file(KEY))?;
     let port = server.address().port().to_string();
@@ -136,11 +138,15 @@ fn a_session_whose_first_start_never_landed_leads_to_a_start() -> Result<(), Fai
         ],
     )?;
     let hold = place.kept(KEY)?.ok_or("ana's session")?.hold;
-    let line = answered(&tree, &["read", "seat"])?;
+    let read = answered(&tree, &["read", "seat"])?;
+    let pull = answered(&tree, &["pull"])?;
 
     assert_eq!(lost["error"]["reason"], "unsure", "{lost}");
     assert_eq!(hold, None);
-    assert_eq!(line["result"], nothing, "{line}");
-    assert_eq!(line["next_actions"], start(), "{line}");
+    assert_eq!(read["result"], nothing, "{read}");
+    assert_eq!(pull["error"]["reason"], "not_holder", "{pull}");
+    for line in [read, pull] {
+        assert_eq!(line["next_actions"], start(), "{line}");
+    }
     Ok(())
 }

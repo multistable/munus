@@ -2,11 +2,9 @@
 //! What an answer says reaches the session that asked, against the client's scripted server: beside
 //! the ending a wait prints, by a second read; after a read of the task, by its next action. A task
 //! that no answer ended costs no second read, and an answer never read costs the waiter no ending.
-//! Also the pages of a long list (`said/paged.rs`), a seat's news (`said/news.rs`), and the
-//! session's own seat that shows it `nothing` (`said/nothing.rs`).
+//! Also the pages of a long list (`said/paged.rs`), and a seat's news (`said/news.rs`).
 
 mod news;
-mod nothing;
 mod paged;
 
 use serde_json::{Value, json};
