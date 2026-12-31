@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The page that `munus read seat`, `munus read head` and `munus wait` ask for: at most
-//! [`First::MOST`] items of each list, so that an agent is never printed a list of any length; from
-//! where `--after`, an earlier answer's `more`, says; and the line that prints the items after it.
+//! The page that `munus read seat`, `munus read head`, `munus read news` and `munus wait` ask for:
+//! at most [`First::MOST`] items of each list, so that an agent is never printed a list of any
+//! length; from where `--after`, an earlier answer's `more`, says; and the line that prints the
+//! items after it.
 //! A wait on the session's seat is no list to read on from, so what follows a full page of it is
 //! the read of the seat.
 

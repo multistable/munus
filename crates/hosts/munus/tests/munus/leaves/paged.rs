@@ -13,12 +13,12 @@ use super::{Place, opened, served_as};
 use crate::serve::running::{Running, act, dev};
 
 /// The limits that let one agent send another as many tasks as the test's seat holds.
-const LIMITS: &str =
+pub(super) const LIMITS: &str =
     r#"{"limit for a pair":"1000/24h","rate":"1000/1h","burst":"1000/1m","unattended":"1000"}"#;
 
 /// The longest a call of these tests waits, the command line's own: each act is written through to
 /// the disk, which a busy machine may hold for seconds, and there are hundreds.
-const PATIENT: Duration = Duration::from_secs(30);
+pub(super) const PATIENT: Duration = Duration::from_secs(30);
 
 /// How many items the list at `pointer` of what `line` printed holds.
 fn count(line: &Value, pointer: &str) -> Option<usize> {

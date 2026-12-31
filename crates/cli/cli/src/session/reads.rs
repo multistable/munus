@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The leaves that write nothing a retry keeps: `cursor`, the signal that reports a task shown;
+//! The leaves that write nothing a retry keeps: `cursor`, the signal that reports what the session
+//! showed its agent, a task or its seat's news (`reads/cursor.rs`);
 //! `card`, the signal that says what the session's address is for (`reads/card.rs`); `read`, of a
-//! task, a message, the session's seat or its head, an address's card, a gated act, a plan's
+//! task, a message, the session's seat, its head or its news, whose read leads to the first item's
+//! and last to the cursor for them all (`reads/news.rs`), an address's card, a gated act, a plan's
 //! read offering its apply while it waits (`reads/gated.rs`), or the door of the session's own
 //! registration, made as the session's
 //! seat or, with `--as owner`, as the scope's owner; and `wait`, a read the server holds until what it names
 //! has ended, or, for `seat`, until a task waits at the session's seat, or its seconds have passed,
 //! then a read of the answer that ended it (`reads/said.rs`); a wait on a message leads with the
-//! counts of what it names (`reads/counts.rs`). A read of the seat or its head, and a wait, print a
-//! page of each list (`reads/paged.rs`).
+//! counts of what it names (`reads/counts.rs`). A read of the seat, its head or its news, and a
+//! wait, print a page of each list (`reads/paged.rs`).
 //! Each is the same answer when run again, so its literal retry is the line.
 
 mod card;
 mod counts;
+mod cursor;
 mod gated;
+mod news;
 mod paged;
 mod said;
 
@@ -21,10 +25,7 @@ use std::cell::OnceCell;
 use std::num::NonZeroU32;
 
 use serde_json::{Map, Value, json};
-use wire::{
-    AgentSeat, Cursor, Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Signal, Text, Thing,
-    Until,
-};
+use wire::{Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Text, Thing, Until};
 
 use super::act::{Through, called, calling, credential, through};
 use super::acts::{RELAYED, WORLDLY, address};
@@ -58,7 +59,7 @@ const WAITS: NonZeroU32 = match NonZeroU32::new(LONGEST as u32 + 15 + READS.get(
 ///
 /// [`Error`] when a declaration is one that the wire refuses, a fault of the program.
 pub(crate) fn commands() -> Result<Vec<Command>, Error> {
-    Ok(vec![cursor()?, card::command()?, read()?, wait()?])
+    Ok(vec![cursor::command()?, card::command()?, read()?, wait()?])
 }
 
 /// Returns the schema of a text option or word, what it is.
@@ -107,37 +108,17 @@ fn declared(
     Command::listing_unprovoked(leaf, resolve, run, refusing, &unprovoked)
 }
 
-/// Returns the leaf `cursor`.
-fn cursor() -> Result<Command, Error> {
-    declared(
-        ("cursor", Effect::Read),
-        "Reports that the session showed a task to its agent, after the showing.",
-        "munus cursor <task>",
-        (json!({ "task": text("The task shown.") }), &["task"]),
-        (serde_json::from_str(wire::SIGNALLED_SCHEMA)?, READS),
-        &["munus cursor task-1"],
-        &[
-            (Reason::Unavailable, "munus cursor task-lost"),
-            (Reason::NotRunning, "munus cursor task-gone"),
-            (Reason::InvalidUsage, "munus cursor task-1 task-2"),
-            (Reason::UnknownOption, "munus cursor task-1 --text ready"),
-        ],
-        &[],
-        (task_word, run_cursor),
-    )
-}
-
 /// Returns the leaf `read`.
 fn read() -> Result<Command, Error> {
     let properties = json!({
-        "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, a hold its principal holds, whose incarnation a replica presents to join it, an address's card, what it says it is for, a gated act of the seat's own, a plan among them, and what it holds, or the door of the session's own registration, what waits behind it and when it is next tried.", "enum": ["task", "message", "seat", "head", "hold", "card", "gated", "door"] },
+        "thing": { "description": "What is read: a task, a message and what it says, the session's seat, its head, its news, what came back to it and is not yet reported as shown with `munus cursor --news`, a hold its principal holds, whose incarnation a replica presents to join it, an address's card, what it says it is for, a gated act of the seat's own, a plan among them, and what it holds, or the door of the session's own registration, what waits behind it and when it is next tried.", "enum": ["task", "message", "seat", "head", "news", "hold", "card", "gated", "door"] },
         "id": text("The task's id, for a read of a task; the message's, the hold's or the gated act's, for a read of one, as the plane names it; the address, `<role>/<key>`, for a read of its card; the registration's id, for a read of its door: the `hold` that `munus register` answers, and the `registration` that the server's log line `bell.unanswered` names."),
         "as": { "description": "`owner`, for a read made as the scope's owner.", "enum": ["owner"] },
-        "after": paged::schema("for a read of the seat or its head, each of whose lists is printed at most 100 items at a time")
+        "after": paged::schema("for a read of the seat, its head or its news, each of whose lists is printed at most 100 items at a time")
     });
     declared(
         ("read", Effect::Read),
-        "Reads a task, a message and what it says, the seat, its head, a hold it holds, an address's card, a gated act or its door; `--as owner` reads as the scope's owner.",
+        "Reads a task, a message and what it says, the seat, its head, its news, a hold it holds, an address's card, a gated act or its door; `--as owner`, as the scope's owner.",
         "munus read <thing> [<id>] [--as <as>] [--after <after>]",
         (properties, &["thing"]),
         (serde_json::from_str(wire::SEEN_SCHEMA)?, READS),
@@ -146,6 +127,7 @@ fn read() -> Result<Command, Error> {
             "munus read message message-2",
             "munus read seat",
             "munus read head",
+            "munus read news",
             "munus read hold hold-1",
             "munus read card agent/bo",
             "munus read gated gated-act-1",
@@ -204,7 +186,7 @@ pub(super) fn task_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value
 }
 
 /// Reads what `read` reads: `task <id>`, `message <id>`, `hold <id>`, `card <seat>`, `gated <id>`,
-/// `door <registration>`, `seat` or `head`.
+/// `door <registration>`, `seat`, `head` or `news`.
 fn thing_words(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
     let thing = |thing: &str| ("thing".to_owned(), Value::from(thing));
     match words {
@@ -215,7 +197,7 @@ fn thing_words(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Re
             thing(one),
             ("id".to_owned(), Value::from(*id)),
         ])),
-        [one @ ("seat" | "head")] => Ok(Map::from_iter([thing(one)])),
+        [one @ ("seat" | "head" | "news")] => Ok(Map::from_iter([thing(one)])),
         _ => Err(Box::new(Refusal::invalid_usage(&leaf.template))),
     }
 }
@@ -245,28 +227,13 @@ fn arg(args: &Map<String, Value>, name: &str) -> String {
         .to_owned()
 }
 
-/// Runs `cursor`.
-fn run_cursor(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let came = answered(tree.world(), &args, |world, session, args, call| {
-        let (Ok(seat), Ok(task)) = (Text::new(&session.seat), Text::new(&arg(args, "task"))) else {
-            return Err(crate::Unanswered::Fault(
-                "a seat or a task of no text".to_owned(),
-            ));
-        };
-        valued(world.plane().signal(
-            call,
-            &Signal::Cursor(Cursor::new(AgentSeat::new(seat), task)),
-        ))
-    });
-    ran("cursor", args, came, Vec::new())
-}
-
 /// Runs `read`, refusing a card's id that is no address `<role>/<key>` before any call, as `send`
 /// refuses one ([`address`]). A task that an answer ended is followed by the read of that
 /// message, which the scope's owner is not shown; a task that the session's seat sent, by the
 /// wait on the message it copies ([`said::sent`]); a plan that waits, by its apply
-/// ([`gated::applies`]); and a page that was cut, by the next, whoever reads it
-/// ([`paged::read_on`]).
+/// ([`gated::applies`]); a seat's news, by the read of its first item ([`news::first`]); a page that
+/// was cut, by the next, whoever reads it ([`paged::read_on`]); and, after it, the seat's news by
+/// the cursor for the last item printed ([`news::shown`]).
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
     if arg(&args, "thing") == "card"
         && let Err(odd) = address("<id>", &arg(&args, "id"))
@@ -280,12 +247,17 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
     });
     let mut next = Vec::new();
     if let Ok(seen) = &came {
-        if arg(&args, "as") != MadeAs::OWNER {
+        let own = arg(&args, "as") != MadeAs::OWNER;
+        if own {
             next.extend(said::following(seen.pointer("/task/answer"))?);
             next.extend(said::sent(seen.get("task"), reader.get())?);
             next.extend(gated::applies(seen.get("gated"))?);
+            next.extend(news::first(seen.get("news"))?);
         }
         next.extend(paged::read_on(&args, seen)?);
+        if own {
+            next.extend(news::shown(seen.get("news"))?);
+        }
     }
     ran("read", args, came, next)
 }
@@ -401,7 +373,7 @@ fn seen(
 ) -> Result<Value, crate::Unanswered> {
     let read = made(session, args)?;
     let read = match arg(args, "thing").as_str() {
-        "seat" | "head" => paged::asking(read, args)?,
+        "seat" | "head" | "news" => paged::asking(read, args)?,
         _ if args.contains_key(paged::AFTER) => paged::asking(read, args)?,
         _ => read,
     };
@@ -422,6 +394,7 @@ fn made(session: &Session, args: &Map<String, Value>) -> Result<Read, crate::Una
         "gated" => Thing::Gated(text(&arg(args, "id"))?),
         "door" => Thing::Door(text(&arg(args, "id"))?),
         "head" => Thing::Head(seat.clone()),
+        "news" => Thing::News(seat.clone()),
         _ => Thing::Seat(seat.clone()),
     };
     let made_as = match arg(args, "as").as_str() {

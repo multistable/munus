@@ -15,9 +15,9 @@ pub mod unheld;
 use health::{health_of, renamed, unavailable};
 use serde_json::Value;
 use wire::{
-    Act, CardKept, CursorKept, FactKind, HeadSeen, Health, MessageSeen, Natural, Position,
-    PullKept, Read, Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text, Thing,
-    Until, Waited,
+    Act, CardKept, CursorKept, FactKind, HeadSeen, Health, MessageSeen, Natural, NewsKept,
+    Position, PullKept, Read, Receipt, SeatSeen, Seen, Shown, Signal, Signalled, TaskSeen, Text,
+    Thing, Until, Waited,
 };
 
 /// What a test world's plane answers a read of a hold: a live registration of `review/cases` and
@@ -34,6 +34,10 @@ pub const CARD: &str = r#"{"card":{"name":"Sums","summary":"Answers sums."}}"#;
 /// What a test world's plane answers a read of a registration's door: one whose last hand ran out
 /// unanswered, with three tasks waiting behind it, the oldest open an hour.
 pub const DOOR: &str = r#"{"door":{"state":"unreached","outstanding":[],"wait":"30","push":false,"waiting":"3","oldest":"3600","attempt":"2","next":"1800000180"}}"#;
+
+/// What a test world's plane answers a read of a seat's news: the message `message-2`, which joined
+/// `task-1`, its mark the one that `munus cursor` shows as its example.
+const NEWS: &str = r#"{"news":{"items":[{"word":"joined","fact":"message-2","about":"task-1","mark":"n3b058bfb73901770.1-2"}]}}"#;
 
 /// The gated act a test world's plane says each plan waits as, and each pass that failed ended.
 pub const GATED: &str = "gated-act-1";
@@ -133,8 +137,8 @@ pub struct Answering {
     again: Mutex<Vec<String>>,
     /// The ids of the acts whose answer it lost, and the signals it lost once.
     lost: Mutex<Vec<String>>,
-    /// Each call it was given, in order: `act <word>`, `again <word>`, `pull`, `cursor`, or a card
-    /// as the wire writes it.
+    /// Each call it was given, in order: `act <word>`, `again <word>`, `pull`, `cursor`, `news`,
+    /// or a card as the wire writes it.
     order: Mutex<Vec<String>>,
     /// The place's directory.
     root: Root,
@@ -175,7 +179,7 @@ impl Answering {
     }
 
     /// Returns each call it was given, in order: `act <word>`, `again <word>`, `pull`, `cursor`,
-    /// or a card as the wire writes it.
+    /// `news`, or a card as the wire writes it.
     pub fn order(&self) -> Vec<String> {
         self.order
             .lock()
@@ -420,6 +424,7 @@ impl Plane for Shared {
         self.0.heard(match signal {
             Signal::Pull(_) => "pull".to_owned(),
             Signal::Card(_) => line.clone(),
+            Signal::News(_) => "news".to_owned(),
             Signal::Cursor(_) | Signal::Unknown(..) | _ => "cursor".to_owned(),
         });
         self.0
@@ -433,6 +438,7 @@ impl Plane for Shared {
                         .collect(),
                 )),
                 Signal::Card(card) => Signalled::Card(CardKept::from(card.clone())),
+                Signal::News(_) => Signalled::News(NewsKept::new(Some(Natural::from(2)))),
                 Signal::Cursor(_) | Signal::Unknown(..) | _ => {
                     Signalled::Cursor(CursorKept::new(Some(Natural::from(1))))
                 }
@@ -446,6 +452,8 @@ impl Plane for Shared {
             .called(&call.server.to_string(), &line, || match &read.of {
                 Thing::Seat(_) => Seen::Seat(SeatSeen::new(Natural::from(0), Natural::from(0))),
                 Thing::Head(_) => Seen::Head(HeadSeen::new(Vec::new())),
+                Thing::News(_) => serde_json::from_str(NEWS)
+                    .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
                 Thing::Hold(_) => serde_json::from_str(HOLD)
                     .unwrap_or_else(|_| Seen::Head(HeadSeen::new(Vec::new()))),
                 Thing::Card(_) => serde_json::from_str(CARD)

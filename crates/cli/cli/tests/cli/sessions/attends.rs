@@ -106,6 +106,40 @@ fn an_unsure_take_is_settled_through_again_before_the_attend() -> Result<(), Fai
     Ok(())
 }
 
+/// A cursor for the seat's news, run in an open turn, stands for no task the turn showed: the
+/// attend still reports each of them.
+///
+/// Scenario: in a place, `munus pull task-1`, which opens the turn and shows `task-1`; `munus read
+/// news` and the cursor it offers; then `munus attend` (§4.6).
+///
+/// Expected behavior:
+/// - the read offers the cursor for the last item last;
+/// - the plane is given, in order: the pull, the cursor for the news, the cursor for `task-1`, the
+///   attend.
+#[test]
+fn a_cursor_for_the_news_stands_for_no_task_the_turn_showed() -> Result<(), Failed> {
+    let place = Place::new("news")?;
+    let tree = place.tree(&[])?;
+
+    answered(&tree, &["pull", "task-1"])?;
+    let news = answered(&tree, &["read", "news"])?;
+    let offered = (news["next_actions"].as_array())
+        .and_then(|offered| offered.last()?["command"].as_str())
+        .ok_or("the cursor")?;
+    let words: Vec<&str> = offered.split(' ').skip(1).collect();
+    let reported = answered(&tree, &words)?;
+    let attended = answered(&tree, &["attend"])?;
+
+    assert_eq!(words[..2], ["cursor", "--news"], "{news}");
+    assert_eq!(reported["result"], json!({ "news": { "kept": "2" } }));
+    assert!(attended["result"]["id"].is_string(), "{attended}");
+    assert_eq!(
+        place.plane.order(),
+        ["pull", "news", "cursor", "act attend"]
+    );
+    Ok(())
+}
+
 /// Eight pulls unanswered in a row while the duty is met give the attend up, and no attend is
 /// made.
 ///

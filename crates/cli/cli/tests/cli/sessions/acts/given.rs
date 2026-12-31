@@ -2,7 +2,8 @@
 //! What a server gives a leaf's call, listed by the leaf: `foreign_host`, which a development
 //! server gives a call that names another host than `127.0.0.1` or `localhost`, by every leaf that
 //! calls a server, through the list it gets its server's reasons by; and `malformed`, which the
-//! server gives a wait on `seat` with `--until asked`, by `wait`.
+//! server gives a wait on `seat` with `--until asked`, by `wait`, and a mark that no item of the
+//! seat's news carries, by `cursor`.
 
 use munus_cli::session::Sessions;
 use munus_cli::{SystemRandom, Tree};
@@ -110,6 +111,22 @@ fn wait_lists_malformed() -> Result<(), Failed> {
     let seen = listing(&tree, &["wait"], Reason::Malformed)?;
 
     assert_eq!(seen, listed_by(&["wait"]));
+    Ok(())
+}
+
+/// `cursor` lists `malformed`, which a server gives a mark that no item of the seat's news carries.
+///
+/// Scenario: the program's tree; `cursor`.
+///
+/// Expected behavior:
+/// - it lists `malformed`, and names it among the reasons no line it runs provokes.
+#[test]
+fn cursor_lists_malformed() -> Result<(), Failed> {
+    let tree = munus_cli::tree()?;
+
+    let seen = listing(&tree, &["cursor"], Reason::Malformed)?;
+
+    assert_eq!(seen, listed_by(&["cursor"]));
     Ok(())
 }
 
