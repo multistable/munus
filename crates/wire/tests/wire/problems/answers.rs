@@ -67,9 +67,7 @@ fn a_refusal_carries_its_reason_s_member_beside_its_reason_and_reads_it_back() {
         assert!(line.contains(&error), "{line}");
         let read: Output = serde_json::from_str(&line).unwrap();
         assert_eq!(read, output);
-        let known = Answers::ALL
-            .into_iter()
-            .find(|known| known.name() == member);
+        let known = (Answers::ALL.iter().copied()).find(|known| known.name() == member);
         assert_eq!(
             refusal_of(&read).unwrap().answers(),
             known.map(Open::Known).as_ref()
@@ -219,7 +217,9 @@ fn a_reason_s_entry_says_who_can_clear_it() {
         assert_eq!(serde_json::from_value::<ReasonEntry>(value).unwrap(), entry);
     }
     assert_eq!(
-        Answers::ALL.map(Answers::meaning),
+        (Answers::ALL.iter().copied())
+            .map(Answers::meaning)
+            .collect::<Vec<&str>>(),
         [
             "Whoever made the call, by changing it or by not making it again; it is also the member where nobody can clear the refusal.",
             "Whoever holds the power over the rule that refused, which is the scope's owner and, for a role, also the role's declarer; the `fix` says which.",

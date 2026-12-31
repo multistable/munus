@@ -458,15 +458,17 @@ fn the_wire_s_lines_and_the_kernel_s_guards_agree_both_ways() {
         wire::LineForm::PerWindow => "7/1h",
         wire::LineForm::Length => "7m",
         wire::LineForm::Share => "1/3",
+        _ => panic!("no example of a value in {form:?}"),
     };
     let shape = |form: wire::LineForm| match form {
         wire::LineForm::Count => guards::Shape::Count,
         wire::LineForm::PerWindow => guards::Shape::PerWindow,
         wire::LineForm::Length => guards::Shape::Length,
         wire::LineForm::Share => guards::Shape::Share,
+        _ => panic!("no shape of the kernel's for {form:?}"),
     };
 
-    for (line, form) in wire::LINES {
+    for &(line, form) in wire::LINES {
         let guard = Guard::named(line).unwrap_or_else(|| panic!("{line}"));
         assert_eq!(guards::shape(guard), Some(shape(form)), "{line}");
         let value = wire::LineValue::read(example(form)).unwrap();
@@ -477,6 +479,7 @@ fn the_wire_s_lines_and_the_kernel_s_guards_agree_both_ways() {
             wire::LineValue::Share { parts, of } => {
                 Bound::Share(kernel::shape::rules::Share::new(parts, of).unwrap())
             }
+            _ => panic!("no bound of the kernel's for {value:?}"),
         };
         let came = world.act("owner", None, limit(&[(line, bound)]));
         assert!(

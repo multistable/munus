@@ -92,6 +92,9 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 wire::Reply::Taken => Reply::Taken,
                 wire::Reply::Refused => Reply::Refused,
                 wire::Reply::Gone => Reply::Gone,
+                // A reply this build does not know is no reply, as one the wire cannot read is
+                // (§8.4, rule 2): the hand runs out at its wait.
+                _ => return Ok(Rung::Unreplied(Unreplied::Garbled)),
             }),
         };
         Ok(Rung::Replied(Box::new(self.reply(&replying).await?)))

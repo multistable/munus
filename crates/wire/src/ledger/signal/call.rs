@@ -94,6 +94,7 @@ impl Call {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Answer {
     /// A turn will run.
     Ok,
@@ -101,7 +102,7 @@ pub enum Answer {
 
 impl Answer {
     /// Every answer, in the specification's order.
-    pub const ALL: [Self; 1] = [Self::Ok];
+    pub const ALL: &'static [Self] = &[Self::Ok];
 }
 
 /// What a door answers a wake's call with, as the body of an answer of status 200: its answer,
