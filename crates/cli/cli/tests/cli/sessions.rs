@@ -41,6 +41,9 @@ pub const TOKEN: &str = "dev_c0ffeec0ffeec0ffeec0ffeec0ffee00";
 /// The key a test world's `MUNUS_KEY` names.
 pub const KEY: &str = "ana";
 
+/// Why the help of `register` is offered where the session's own seat is `nothing` to it.
+pub const START: &str = "The session does not hold its seat, as after a restore of the space: show how a session starts, then start this one again at its key and role";
+
 /// The keys whose sessions a test world's state directory keeps.
 const KEPT_AT: [&str; 2] = [KEY, "bo"];
 

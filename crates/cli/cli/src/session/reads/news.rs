@@ -7,8 +7,9 @@
 //! that nobody read, and no later read of the news would name them.
 //!
 //! And what leads to that read. No answer to a pull or to a read of the seat says whether news
-//! waits, so each leads to it, last ([`waits`]); and a cursor whose mark is refused leads to it
-//! again ([`again`]).
+//! waits, so each leads to it, last ([`waits`]), but where the seat is `nothing` to its session, as
+//! its news then is ([`crate::session::start_again`]); and a cursor whose mark is refused leads to
+//! it again ([`again`]).
 
 use serde_json::{Map, Value};
 use wire::{Item, NewsItem, NewsSeen, NextAction, Open, Text};

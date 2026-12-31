@@ -177,6 +177,22 @@ fn following(
     })
 }
 
+/// Returns the help of `register`, for an answer that shows the session `nothing` of its own seat,
+/// and for a pull whose principal does not attend that seat: the session does not hold it, and each
+/// act it makes as that seat is refused `not_holder` until it starts again (§2).
+///
+/// # Errors
+///
+/// [`Error`] when the wire refuses the action, a fault of the program.
+pub(crate) fn start_again() -> Result<NextAction, Error> {
+    Ok(NextAction::new(
+        shell::help("register")?.command,
+        Text::new(
+            "The session does not hold its seat, as after a restore of the space: show how a session starts, then start this one again at its key and role",
+        )?,
+    ))
+}
+
 /// Returns the read of `task`, the task of the act that `receipt` answers, where the act came too
 /// late: the receipt says that the task had already ended, and the read how, when and by whose
 /// answer; none for an act in its time, and for a task whose id is no word a line takes.

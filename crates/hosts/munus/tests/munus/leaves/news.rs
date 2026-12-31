@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What came back to a seat, through the built program against a running munus: `munus read news`
 //! lists it, a page at a time, and leads to what its first item names and last to the cursor for
-//! its last; `munus pull` and `munus read seat` lead to it, whatever they show;
+//! its last; `munus pull` and `munus read seat` lead to it, with work there or none;
 //! `munus cursor --news` passes it, once, and refuses a mark that is none of the seat's;
 //! and neither a cursor of nothing nor one of two things is made (§4.6).
 
