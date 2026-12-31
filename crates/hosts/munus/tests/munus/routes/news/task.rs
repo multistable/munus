@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The cursor for a task, over HTTP: it counts for the task it names alone, until that task's
-//! custody ends, and passes no news.
+//! custody ends, and passes no news; and a task it never names is shown again until its deadline.
 
 use serde_json::{Value, json};
 
-use super::Agents;
+use super::super::live::START;
+use super::{Agents, unmarked};
+
+/// How long a task has to its deadline where its sender states none: fourteen days, in seconds.
+const FORTNIGHT: u64 = 14 * 24 * 60 * 60;
 
 /// A task closed by attention, as [`Agents::stands`](super::Agents::stands) gives it.
 fn attended() -> (Value, Value) {
@@ -41,6 +45,69 @@ fn of_two_tasks_a_turn_fetched_only_the_one_reported_completes() {
     assert_eq!(reported, [kept.clone(), kept]);
     assert_eq!(agents.stands("bo", &first), held());
     assert_eq!(agents.stands("bo", &second), attended());
+}
+
+/// A task a turn fetched and its runtime never reports is shown again at each later pull that names
+/// it, turn after turn, for as long as each turn is ended; its deadline ends it, its sender is
+/// told, and what it asked is still read.
+///
+/// Scenario: ana asks bo something, stating no deadline, and he takes it. In each of five turns,
+/// two more than the line of three that sets a task aside, she asks him one thing more, which he
+/// takes; he pulls both, reports the later one alone, and ends the turn. The held clock is moved to
+/// a second before the first's deadline, fourteen days after it was sent, then to it; then ana and
+/// bo read its message (§4.2, §4.5).
+///
+/// Expected behavior:
+/// - each pull shows both; after each turn the first is still his, not finished, and the later one
+///   is closed, completed by attention;
+/// - a second before its deadline the first is still his, and at it the first is closed;
+/// - ana's news holds the ending of each later task, completed, and then the first's, expired, with
+///   its message, and nothing that says it was set aside;
+/// - each of the two reads the message with what ana asked.
+#[test]
+fn a_task_never_reported_is_shown_turn_after_turn_until_its_deadline_ends_it() {
+    let agents = Agents::new("news-unreported", &["ana", "bo"]);
+    let first = agents.sends("ana", "bo", "status?");
+    agents.takes("bo", &[&first]);
+
+    let mut told = Vec::new();
+    for turn in ["u1", "u2", "u3", "u4", "u5"] {
+        let later = agents.sends("ana", "bo", turn);
+        agents.takes("bo", &[&later]);
+        agents.pulls("bo", turn, &[&first, &later]);
+        let _reported = agents.shows("bo", &later);
+        agents.does("bo", "attend", &json!([turn]), None);
+
+        assert_eq!(agents.stands("bo", &first), held(), "{turn}");
+        assert_eq!(agents.stands("bo", &later), attended(), "{turn}");
+        told.push((json!("completed"), json!(later)));
+    }
+    agents.moves_clock(START + FORTNIGHT - 1);
+    let before = agents.stands("ana", &first);
+    agents.moves_clock(START + FORTNIGHT);
+    let news = unmarked(&agents.news("ana"));
+    let read = ["ana", "bo"].map(|who| {
+        let message =
+            json!({"as": {"seat": format!("agent/{who}")}, "of": {"message": "message-1"}});
+        let (status, seen) = agents.asked(who, "reads", &message);
+        (status, seen["message"]["text"].clone())
+    });
+
+    assert_eq!(before, held());
+    assert_eq!(agents.stands("ana", &first), (json!("closed"), Value::Null));
+    told.push((json!("expired"), json!(first)));
+    let said: Vec<_> = (news.iter())
+        .map(|item| (item["ending"].clone(), item["fact"].clone()))
+        .collect();
+    assert_eq!(said, told);
+    assert_eq!(
+        news.last(),
+        Some(&json!({
+            "word": "ending", "fact": first, "from": "agent/ana", "to": "agent/bo",
+            "ending": "expired", "message": "message-1",
+        }))
+    );
+    assert_eq!(read, [(200, json!("status?")), (200, json!("status?"))]);
 }
 
 /// An answer that came while nobody attended the seat is still news once the agent is back,
