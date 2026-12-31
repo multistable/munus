@@ -3,9 +3,10 @@
 //! naming every task the session holds in its open turn, written into its file first; what the
 //! registration of a session that started again holds still, named by its first pull alone (`held`); a pull whose answer was lost,
 //! or that no server heard, and a take whose answer was lost (`lost`); a take that loses a race, and
-//! two pulls of one session at once (`raced`); each task that waits, however many (`whole`); and two sessions whose turns never share a name.
+//! two pulls of one session at once (`raced`); each task that waits, however many (`whole`); what each leads to (`leads`); and two sessions whose turns never share a name.
 
 mod held;
+mod leads;
 mod lost;
 mod raced;
 mod whole;

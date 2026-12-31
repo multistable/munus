@@ -38,6 +38,7 @@ export type {
   CallOptions,
   ChangeOptions,
   ClientOptions,
+  NewsOptions,
   Unnamed,
   UntilOptions,
   WaitOptions,

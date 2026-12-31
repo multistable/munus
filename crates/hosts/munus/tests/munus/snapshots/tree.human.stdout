@@ -75,13 +75,13 @@ result:
         description: Ends the open turn, once what it owes is pulled again and its unsure takes are settled; answers, as a pull, any task held and not yet shown, and ends nothing then.
       -
         path: cursor
-        description: Reports that the session showed a task to its agent, after the showing.
+        description: Reports that the session showed its agent a task, or the seat's news through an item, after the showing.
       -
         path: card
         description: Says what the session's address is for: its whole card, from a JSON file.
       -
         path: read
-        description: Reads a task, a message and what it says, the seat, its head, a hold it holds, an address's card, a gated act or its door; `--as owner` reads as the scope's owner.
+        description: Reads a task, a message and what it says, the seat, its head, its news, a hold it holds, an address's card, a gated act or its door; `--as owner`, as the scope's owner.
       -
         path: wait
         description: Waits until a task, or each a message opened, ends, or asks with `--until asked`, or one waits at `seat`, or 60 seconds pass; one answered task prints its answer.

@@ -40,7 +40,7 @@ fn each_argument_carries_the_description_that_its_parameters_declare() -> Result
             assert_ne!(said, short["description"], "{path}: {name}");
         }
     }
-    assert_eq!((leaves, count), (28, 122));
+    assert_eq!((leaves, count), (28, 123));
     Ok(())
 }
 

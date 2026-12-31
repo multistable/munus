@@ -106,7 +106,8 @@ pub(crate) fn ran(
 /// command lists, so that the leaf's help follows; and, for
 /// a refusal by a guard on messages that says from when the guard admits the act, the leaf's help,
 /// saying that instant; for `plan_ended`, what [`acts::waits::after_ended`] offers of its
-/// `state`, with no read of a gated act to offer; for `server_untrusted`, its description,
+/// `state`, with no read of a gated act to offer; for `malformed`, the read of the seat's news
+/// where a cursor gave a mark ([`reads::news::again`]); for `server_untrusted`, its description,
 /// which says each cause's move, where the leaf's help names none; and for `server_not_plain`, the
 /// help of `register`, saying what a start at the key does, but at an owner's file, which `rule`,
 /// `again --owner` and `redrive --owner` read and no start replaces, its description, which says
@@ -147,6 +148,7 @@ fn following(
                 None => None,
             }
         }
+        (wire::Open::Known(Reason::Malformed), _) => reads::news::again(path, args)?,
         (wire::Open::Known(Reason::ServerUntrusted), _) => Some(NextAction::new(
             Text::new("munus describe server_untrusted")?,
             Text::new("Show each cause of `server_untrusted` and what mends it")?,

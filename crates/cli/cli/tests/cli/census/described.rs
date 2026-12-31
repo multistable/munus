@@ -394,7 +394,7 @@ fn each_argument_is_a_parameter_and_says_what_it_takes() {
             }
         }
     }
-    assert_eq!(count, 122);
+    assert_eq!(count, 123);
     assert_eq!(either, [("send".to_owned(), "to".to_owned(), 2)]);
 }
 

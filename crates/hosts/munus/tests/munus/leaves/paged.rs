@@ -8,17 +8,18 @@ use std::time::Duration;
 use serde_json::Value;
 use wire::{MadeAs, Natural, Read, Seen, Text, Thing};
 
+use super::news::leads;
 use super::planned::{next, ran, seated};
 use super::{Place, opened, served_as};
 use crate::serve::running::{Running, act, dev};
 
 /// The limits that let one agent send another as many tasks as the test's seat holds.
-const LIMITS: &str =
+pub(super) const LIMITS: &str =
     r#"{"limit for a pair":"1000/24h","rate":"1000/1h","burst":"1000/1m","unattended":"1000"}"#;
 
 /// The longest a call of these tests waits, the command line's own: each act is written through to
 /// the disk, which a busy machine may hold for seconds, and there are hundreds.
-const PATIENT: Duration = Duration::from_secs(30);
+pub(super) const PATIENT: Duration = Duration::from_secs(30);
 
 /// How many items the list at `pointer` of what `line` printed holds.
 fn count(line: &Value, pointer: &str) -> Option<usize> {
@@ -51,7 +52,9 @@ fn crowded(place: &Place) -> (Running, Vec<String>) {
 /// it, with no `first`. The pull itself is the next test's, so that each takes a share of the time.
 ///
 /// Expected behavior:
-/// - each read prints a hundred, then one and offers nothing more; the counts say 101 each time;
+/// - each read prints a hundred, then one and offers no page more; the counts say 101 each time;
+/// - each read of the seat offers the pull of what waits there, then the page after it, where there
+///   is one, then the seat's news;
 /// - the wait prints a hundred, and offers `munus read seat`;
 /// - the seat's `more` is refused `malformed` to the head's read, its words naming `after`;
 /// - the read with no `first` is given 101 waiting.
@@ -61,7 +64,10 @@ fn a_seat_of_101_tasks_is_printed_in_two_pages() {
     let (running, _) = crowded(&place);
 
     let seat = ran(&place, "bo", &["read", "seat"]);
-    let seat_rest = ran(&place, "bo", &next(&seat));
+    let [pull, after, news] = &leads(&seat)[..] else {
+        panic!("the pull, the next page, then the news: {seat}");
+    };
+    let seat_rest = ran(&place, "bo", after);
     let head = ran(&place, "bo", &["read", "head"]);
     let head_rest = ran(&place, "bo", &next(&head));
     let waited = ran(&place, "bo", &["wait", "seat"]);
@@ -88,9 +94,14 @@ fn a_seat_of_101_tasks_is_printed_in_two_pages() {
         let unattended = serde_json::to_value(Natural::from(101)).unwrap();
         assert_eq!(page["result"]["seat"]["unattended"], unattended);
     }
-    for last in [&seat_rest, &head_rest] {
-        assert_eq!(last["next_actions"], serde_json::json!([]), "{last}");
-    }
+    let both = [vec!["pull"], vec!["read", "news"]];
+    assert_eq!([pull, news], [&both[0], &both[1]], "{seat}");
+    assert_eq!(leads(&seat_rest), both, "{seat_rest}");
+    assert_eq!(
+        head_rest["next_actions"],
+        serde_json::json!([]),
+        "{head_rest}"
+    );
     assert_eq!(count(&waited, "/seen/0/seat/waiting"), Some(100));
     assert_eq!(next(&waited), ["read", "seat"]);
     assert_eq!(wrong["error"]["reason"], "malformed", "{wrong}");
