@@ -2,7 +2,9 @@
 //! The leaf `cursor`: what a session showed its agent, said once it was shown. It names a task,
 //! which then counts as shown, alone of the tasks the turn fetched; or, by `--news`, the mark of
 //! the last item of the seat's news shown, which the news starts after from then on. One line says
-//! one of the two, and the server's answer to it names which: neither passes the other.
+//! one of the two, and the server's answer to it names which: neither passes the other. A cursor
+//! for the news that kept nothing says that the session does not hold its seat, and leads to the
+//! start that takes it.
 //!
 //! Nothing of it is kept in the session's file: a report made again is answered as the first was.
 
@@ -10,7 +12,7 @@ use serde_json::{Map, Value, json};
 use wire::{AgentSeat, Cursor, Effect, News, Reason, Refusal, Signal, Text};
 
 use super::{READS, answered, at_most_a_task, declared, text, valued};
-use crate::session::{Stopped, ran};
+use crate::session::{Stopped, ran, start_again};
 use crate::{Command, Error, Ran, Tree, Unanswered};
 
 /// The leaf's path.
@@ -106,7 +108,8 @@ impl Shown {
     }
 }
 
-/// Runs `cursor`, refusing a line that names neither a task nor a mark, or both, before any call.
+/// Runs `cursor`, refusing a line that names neither a task nor a mark, or both, before any call. A
+/// report of the news of which nothing was kept is followed by the start ([`start_again`]).
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let came = Shown::of(&args).and_then(|shown| {
         answered(tree.world(), &args, |world, session, _, call| {
@@ -116,5 +119,13 @@ fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
             valued(world.plane().signal(call, &signal))
         })
     });
-    ran(PATH, args, came, Vec::new())
+    let unkept = came.as_ref().is_ok_and(unkept_news);
+    let next = unkept.then(start_again).transpose()?;
+    ran(PATH, args, came, next.into_iter().collect())
+}
+
+/// Says whether `signalled`, what a cursor was answered, is that munus kept nothing of a report of
+/// the news, which it answers a reporter that does not attend the seat, whatever the mark (§4.6).
+fn unkept_news(signalled: &Value) -> bool {
+    (signalled.get(NEWS)).is_some_and(|news| news.get("kept").is_none())
 }

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = false
+surfaces = ["munus read", "munus cursor", "munus pull"]
+text = "Where a session does not hold its seat, as after a restore of the space until it runs `munus register` again, each answer that shows it nothing there now offers `munus register --help` as its one next action: `nothing` from `munus read seat`, `munus read head` and `munus read news`, `{\"news\":{}}` from `munus cursor --news`, and `\"shown\":[]` from a `munus pull` that has no task to name. `munus read seat` and `munus pull` offered `munus read news` there, which answers `nothing` too, and the others offered nothing. What each answers, and its exit, is as it was."

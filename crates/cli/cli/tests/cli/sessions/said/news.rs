@@ -119,12 +119,11 @@ fn a_page_of_the_news_leads_to_its_first_item_then_on_then_to_the_cursor() -> Re
     Ok(())
 }
 
-/// A read of the seat leads to its news, last, whatever it shows, since no answer of it says whether
-/// news waits; and first to the pull of the work, where any waits there.
+/// A read that shows the seat leads to its news, last, whatever is there, since no answer of it says
+/// whether news waits; and first to the pull of the work, where any waits there.
 ///
 /// Scenario: a scripted server that answers a read of the seat with a task waiting and one held;
-/// with one held alone; with none; cut, a task waiting, its `more` `m1.w9`; and, as of a seat that
-/// the session holds no more, `nothing` (§4.6, §6.7).
+/// with one held alone; with none; and cut, a task waiting, its `more` `m1.w9` (§4.6, §6.7).
 ///
 /// Expected behavior:
 /// - where a task waits, the first next action is `munus pull`, whose words say what it
@@ -132,7 +131,7 @@ fn a_page_of_the_news_leads_to_its_first_item_then_on_then_to_the_cursor() -> Re
 /// - the next page follows it, where one was cut;
 /// - each offers `munus read news`, last, in the words that say what it gives, that it may be empty
 ///   or `nothing`, and that it moves nothing;
-/// - the server heard the five reads of the seat and no other call.
+/// - the server heard the four reads of the seat and no other call.
 #[test]
 fn every_read_of_the_seat_leads_last_to_its_news() -> Result<(), Failed> {
     let seat = |waiting: &[&str], held: &[&str]| json!({ "unattended": waiting.len().to_string(), "gated": "0", "waiting": waiting, "held": held, "sent": [] });
@@ -149,7 +148,6 @@ fn every_read_of_the_seat_leads_last_to_its_news() -> Result<(), Failed> {
             json!({ "seat": cut }),
             &["munus pull", "munus read seat --after m1.w9"],
         ),
-        (json!({ "nothing": {} }), &[]),
     ];
     let server = Scripted::start(table.iter().map(|(seen, _)| says(seen)).collect());
     let (_place, tree) = at(&server, (&[], &[], false))?;
