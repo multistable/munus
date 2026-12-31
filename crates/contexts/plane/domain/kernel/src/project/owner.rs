@@ -48,7 +48,7 @@ pub const UNSEEN: &str = "a thing the owner, reading as no seat, does not see";
 
 /// The stop of a thing read as the owner that this version does not build.
 const ELSE: &str = "a read made as the owner of a seat, a seat's head but the `owner` seat's, a \
-                    budget or a gated act, which this version does not build";
+                    seat's news, a budget or a gated act, which this version does not build";
 
 impl Decider for OwnerProject {
     type Happened = OwnerRead;
@@ -85,6 +85,7 @@ impl Decider for OwnerProject {
             | Thing::Door(_) => Err(Stop::NotBuilt(NotBuilt(UNSEEN))),
             Thing::Seat(_)
             | Thing::Head(_)
+            | Thing::News(_)
             | Thing::Budget(..)
             | Thing::Gated(_)
             | Thing::Wakes(_) => Err(Stop::NotBuilt(NotBuilt(ELSE))),
@@ -129,6 +130,7 @@ fn owner_head(read: &OwnerRead) -> Option<&Seat> {
     match &read.of {
         Thing::Head(seat) if owner.as_ref() == Some(seat) => Some(seat),
         Thing::Head(_)
+        | Thing::News(_)
         | Thing::Hold(_)
         | Thing::Seat(_)
         | Thing::Task(_)

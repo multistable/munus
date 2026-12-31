@@ -22,5 +22,9 @@
   {
     "example": "{\"card\":{\"name\":\"Sums\",\"serving\":true,\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\",\"level\":3}]}}",
     "written_back": "{\"card\":{\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\"}]}}"
+  },
+  {
+    "example": "{\"news\":{\"items\":[{\"word\":\"joined\",\"fact\":\"m2\",\"about\":\"t1\",\"mark\":\"n1\",\"at\":\"30\"}],\"shown\":\"1\"}}",
+    "written_back": "{\"news\":{\"items\":[{\"word\":\"joined\",\"fact\":\"m2\",\"about\":\"t1\",\"mark\":\"n1\"}]}}"
   }
 ]

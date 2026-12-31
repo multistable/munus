@@ -334,6 +334,17 @@
           "additionalProperties": false
         },
         {
+          "description": "A read of a news.",
+          "type": "object",
+          "properties": {
+            "news": true
+          },
+          "required": [
+            "news"
+          ],
+          "additionalProperties": false
+        },
+        {
           "description": "A read of a door.",
           "type": "object",
           "properties": {
@@ -448,7 +459,7 @@
           "description": "A list, compared item by item, in order."
         }
       ],
-      "description": "A read's answer: `null` for a thing that does not exist, the fields of a thing, or a list. What a list holds is its read's to say (§13): a head's `{word, fact}` for each thing served, a seat's wakes, a measure's `[value, count]`."
+      "description": "A read's answer: `null` for a thing that does not exist, the fields of a thing, or a list. What a list holds is its read's to say (§13): a head's `{word, fact}` for each thing served, a seat's news with what each is and its mark, a seat's wakes, a measure's `[value, count]`."
     }
   }
 }

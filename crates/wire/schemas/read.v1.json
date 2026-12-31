@@ -15,7 +15,7 @@
     },
     "first": {
       "$ref": "#/$defs/First",
-      "description": "A read or a wait may give `first`, a whole number from 1 to 100. Its answer then holds at most that many items of each of these lists, each in the order it has today: `read head`'s `items`; `read seat`'s `waiting`, `held` and `sent`; a seat's wait's `waiting`; a message's wait's `seen`. One that gives no `first` is answered each list whole or, with `after`, all that `after` gives. Where the answer holds none of these lists, `first` changes nothing. A wait with `first` waits as without it, on each list whole, and cuts only what it gives. `sent` is a later version's: a seat seen has no such list in this one."
+      "description": "A read or a wait may give `first`, a whole number from 1 to 100. Its answer then holds at most that many items of each of these lists, each in the order it has today: `read head`'s and `read news`'s `items`; `read seat`'s `waiting`, `held` and `sent`; a seat's wait's `waiting`; a message's wait's `seen`. One that gives no `first` is answered each list whole or, with `after`, all that `after` gives. Where the answer holds none of these lists, `first` changes nothing. A wait with `first` waits as without it, on each list whole, and cuts only what it gives."
     },
     "after": {
       "type": "string",
@@ -107,7 +107,7 @@
       ]
     },
     "Thing": {
-      "description": "What a read names: an object of one key, `task`, `message`, `set`, `hold`, `gated` or `door` with its id, or `seat`, `head` or `card` with its seat.",
+      "description": "What a read names: an object of one key, `task`, `message`, `set`, `hold`, `gated` or `door` with its id, or `seat`, `head`, `news` or `card` with its seat.",
       "anyOf": [
         {
           "oneOf": [
@@ -184,6 +184,20 @@
             {
               "type": "object",
               "properties": {
+                "news": {
+                  "description": "A seat, whose news, what stands on its head past the position shown at the seat but the work there, the read gives (§4.6).",
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "news"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
                 "hold": {
                   "description": "A hold that its reader holds, by its id (§3.3).",
                   "type": "string",
@@ -252,6 +266,7 @@
                 "set",
                 "seat",
                 "head",
+                "news",
                 "hold",
                 "card",
                 "gated",

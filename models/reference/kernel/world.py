@@ -84,7 +84,8 @@ class World:
         self.evidence = []         # answers, posts, reports, records
         self.gated = {}            # acts that wait
         self.heads = {}            # seat -> list of things served
-        self.cursors = {}          # (principal, seat) -> {"taken": n, "shown": n}  (signals)
+        self.cursors = {}          # (principal, seat) -> n: how far each runtime has taken a seat's head in (signals)
+        self.places = {}           # seat -> n: the position shown at a seat, how many items of its head are passed (§4.6)
         self.memory = {}           # principal -> what its process took in and has not shown (lost on a crash)
         self.seen = {}             # seat -> set of things an agent at that seat was shown
         self.grants = {}           # fact -> set of extra readers

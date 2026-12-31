@@ -241,7 +241,13 @@ def scenarios():
         S.witness(w, "ana", ANA, kind="safe", digest="d1", settles=True, reason="")
     s["reason_needed"] = reason_needed
     s.update(misstated())
+    s.update(unmarked())
     return s
+
+
+def unmarked():
+    """The code of a cursor for what came back whose mark no item of the seat's news carries (§4.6)."""
+    return {"malformed": lambda: S.news(space(), "ana", ANA, "no mark")}
 
 
 def misstated():

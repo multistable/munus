@@ -179,7 +179,7 @@ impl<P: Decider<Happened = Read, Output = Seen>> Seeing<'_, P> {
         &self,
         kind: &str,
         thing: Option<Thing>,
-        spell: fn(&Seen) -> Result<Value, Fault>,
+        spell: impl FnOnce(&Seen) -> Result<Value, Fault>,
     ) -> Result<Built<Value>, Fault> {
         let Some(thing) = thing else {
             return Ok(Built::NotBuilt(format!(
@@ -232,10 +232,14 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
                 Built::NotBuilt(what) => Ok(Built::NotBuilt(format!("read head: {what}"))),
             };
         }
-        self.seen(
-            "head",
-            spell::seat(head, &self.space.start.space).map(Thing::Head),
-        )
+        let at = spell::seat(head, &self.space.start.space);
+        self.seen("head", at.map(Thing::Head))
+    }
+    fn news(&self, news: &Value) -> Result<Built<Value>, Fault> {
+        let at = spell::seat(news, &self.space.start.space).map(Thing::News);
+        self.spelled("news", at, |seen| {
+            observe::news::seen(seen, &self.space.state)
+        })
     }
     fn seat(&self, seat: &Value) -> Result<Built<Value>, Fault> {
         let at = spell::seat(seat, &self.space.start.space);
@@ -243,10 +247,8 @@ impl<P: Decider<Happened = Read, Output = Seen>> Abstraction for Seeing<'_, P> {
         Ok(observe::seat::named(read, at.as_ref(), &self.space.state))
     }
     fn wakes(&self, wakes: &Value) -> Result<Built<Value>, Fault> {
-        self.seen(
-            "wakes",
-            spell::seat(wakes, &self.space.start.space).map(Thing::Wakes),
-        )
+        let at = spell::seat(wakes, &self.space.start.space);
+        self.seen("wakes", at.map(Thing::Wakes))
     }
     fn message(&self, message: &Value) -> Result<Built<Value>, Fault> {
         self.seen("message", id(message).map(Thing::Message))
@@ -359,6 +361,7 @@ pub fn read(state: &impl Abstraction, query: &Query) -> Result<Built<Value>, Fau
         Query::Gated(gated) => state.gated(gated),
         Query::Budget { budget, meter } => state.budget(budget, meter),
         Query::Head(head) => state.head(head),
+        Query::News(news) => state.news(news),
         Query::Door(door) => state.door(door),
         Query::Turn {
             turn,

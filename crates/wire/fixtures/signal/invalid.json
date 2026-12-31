@@ -2,12 +2,12 @@
   {
     "example": "{}",
     "because": "A signal holds one key, which names it.",
-    "rust": "a signal holds one key, `pull`, `cursor`, `door` or `card`"
+    "rust": "a signal holds one key, `pull`, `cursor`, `news`, `door` or `card`"
   },
   {
     "example": "{\"pull\":{\"as\":{\"seat\":\"agent/bo\"},\"turn\":\"u1\",\"tasks\":[\"t1\"]},\"cursor\":{\"as\":{\"seat\":\"agent/bo\"},\"task\":\"t1\"}}",
     "because": "A signal is one signal, and holds one key.",
-    "rust": "a signal holds one key, `pull`, `cursor`, `door` or `card`"
+    "rust": "a signal holds one key, `pull`, `cursor`, `news`, `door` or `card`"
   },
   {
     "example": "[\"pull\"]",
@@ -128,5 +128,20 @@
     "example": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\",\"name\":\"Proofs\"}}",
     "because": "A field is given once.",
     "rust": "duplicate field `name`"
+  },
+  {
+    "example": "{\"news\":{\"as\":\"owner\",\"mark\":\"n1\"}}",
+    "because": "Only a runtime at an agent's seat signals, so a cursor for what came back is never made as the scope's owner.",
+    "rust": "a signal is made as an agent's seat, `{\"seat\":\"<role>/<key>\"}`, and never as `\"owner\"`: only a runtime at an agent's seat signals, and the scope's owner holds none"
+  },
+  {
+    "example": "{\"news\":{\"as\":{\"seat\":\"agent/ana\"}}}",
+    "because": "A cursor for what came back gives back the mark of the last item shown.",
+    "rust": "missing field `mark`"
+  },
+  {
+    "example": "{\"news\":{\"as\":{\"seat\":\"agent/ana\"},\"mark\":7}}",
+    "because": "A mark is a text, given back as it came, and never a position.",
+    "rust": "expected a text, not the number `7`"
   }
 ]

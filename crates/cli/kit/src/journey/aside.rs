@@ -13,7 +13,7 @@
 //! The runtime does what the published words say. Nothing told it that the first was set aside, so
 //! the next pull of its turn names both, and is refused `not_held`; it makes the pull again a task
 //! at a time, as that refusal's fix says, giving up the first, which is refused, and is shown the
-//! second again. It reports the cursor shown through the second and attends: the sender is served
+//! second again. It reports the cursor for the second and attends: the sender is served
 //! the second's ending, completed by attention, once.
 //!
 //! Under a fault, the fault is armed for the fourth session's pull. Where its answer was lost, the

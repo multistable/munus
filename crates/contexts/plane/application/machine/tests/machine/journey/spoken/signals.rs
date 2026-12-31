@@ -131,8 +131,8 @@ pub fn showing(tasks: &[&str]) -> String {
 }
 
 /// A pull in the wire's words shows every task its turn has fetched and still holds, in the head's
-/// order, each with its message, whatever a cursor has passed, and keeps the turn the kernel's
-/// pull keeps.
+/// order, each with its message, whatever a cursor has reported as shown, and keeps the turn the
+/// kernel's pull keeps.
 ///
 /// Scenario: two spaces, each where, through the wire, ana sent bo `task-1` and `task-2` and bo
 /// took both. In one, through the wire and as `{"seat":"agent/bo"}`, bo pulls into the turn `u`
@@ -147,7 +147,7 @@ pub fn showing(tasks: &[&str]) -> String {
 /// - the kernel's turn has fetched `task-2`, then `task-2` and `task-1`, and no more after;
 /// - the turns kept that fetched each task, and the two ledgers, are the same in both spaces.
 #[test]
-fn a_pull_shows_every_task_its_turn_has_fetched_whatever_a_cursor_has_passed() {
+fn a_pull_shows_every_task_its_turn_has_fetched_whatever_a_cursor_has_reported() {
     let wired = taken("signals-pull-wire");
     let kernel = taken("signals-pull-kernel");
     let fetches: [&[&str]; 4] = [
@@ -363,7 +363,7 @@ fn a_pull_and_a_cursor_are_made_as_an_agent_s_seat() {
         "bo",
         r#"{"cursor":{"as":{"seat":"agent/ana"},"task":"task-1"}}"#,
     );
-    let about = spell::cursor(&Id("hold-1".to_owned()), &agent("bo"));
+    let about = spell::shown::task(&Id("task-1".to_owned()));
     let held = answered(world.machine.store().signal(&space(), Kind::Cursor, &about)).unwrap();
     let as_bo = kept(signalled(
         &world,
@@ -399,53 +399,59 @@ fn a_pull_and_a_cursor_are_made_as_an_agent_s_seat() {
         ))
     );
     assert_eq!(held, None);
-    assert_eq!(as_bo, r#"{"cursor":{"kept":"1"}}"#);
+    assert_eq!(as_bo, r#"{"cursor":{"kept":"0","task":"task-1"}}"#);
 }
 
-/// A cursor answers the position munus holds after it, as the kernel's cursor keeps it, and none
-/// where the plane keeps nothing of it.
+/// A cursor for a task answers the task and the position shown at its seat, which it does not move,
+/// and neither where the plane keeps nothing of it, as the kernel's cursor does.
 ///
 /// Scenario: two spaces where bo took `task-1` and `task-2` and pulled `task-1` into `u`. In one,
 /// through the wire: bo reports a cursor of `task-2` as `{"seat":"agent/bo"}`, and one of
 /// `task-9`, which names nothing; ana, as `{"seat":"agent/ana"}`, a cursor of `task-1`, which she
-/// does not hold; and bo one of `task-1`, behind his first. In the other, the same four as the
+/// does not hold; and bo one of `task-1`, and the same again. In the other, the same five as the
 /// kernel's.
 ///
 /// Expected behavior:
-/// - bo's cursor of `task-2` is answered `{"cursor":{"kept":"2"}}`, through the head's second
-///   item, where the kernel's keeps it, and so is his cursor of `task-1` after it, which leaves the
-///   position where it is;
+/// - each of bo's of a task he holds is answered the task, with `kept` `0`, since no news was
+///   reported as shown at `agent/bo`, and the kernel's names no position there;
 /// - the cursor of `task-9` and ana's are answered `{"cursor":{}}`, as the kernel keeps nothing of
 ///   either.
 #[test]
-fn a_cursor_answers_the_position_munus_holds_or_none() {
+fn a_cursor_answers_its_task_and_the_position_shown_at_its_seat_or_neither() {
     let wired = taken("signals-cursor-wire");
     let kernel = taken("signals-cursor-kernel");
     let pull = r#"{"pull":{"as":{"seat":"agent/bo"},"turn":"u","tasks":["task-1"]}}"#;
     kept(signalled(&wired, "bo", pull));
     kernel.pull("bo", agent("bo"), "u", &["task-1"]).unwrap();
-    let through_2 = kept(signalled(&wired, "bo", &reporting("agent/bo", "task-2")));
+    let second = kept(signalled(&wired, "bo", &reporting("agent/bo", "task-2")));
     let unknown = kept(signalled(&wired, "bo", &reporting("agent/bo", "task-9")));
     let anas = kept(signalled(&wired, "ana", &reporting("agent/ana", "task-1")));
-    let behind = kept(signalled(&wired, "bo", &reporting("agent/bo", "task-1")));
+    let first = kept(signalled(&wired, "bo", &reporting("agent/bo", "task-1")));
+    let again = kept(signalled(&wired, "bo", &reporting("agent/bo", "task-1")));
     let cursors = [
         ("bo", "task-2"),
         ("bo", "task-9"),
         ("ana", "task-1"),
         ("bo", "task-1"),
+        ("bo", "task-1"),
     ];
-    let in_process: Vec<Option<Head>> = cursors
+    let in_process: Vec<Option<(String, Option<Head>)>> = cursors
         .iter()
         .map(|(who, task)| match kernel.show(who, task).unwrap().kept {
-            Ok(Some(KernelKept::Cursor { position, .. })) => Some(position),
+            Ok(Some(KernelKept::Cursor { task, place, .. })) => Some((task.0, place)),
             Ok(None) => None,
             other => panic!("a cursor kept {other:?}"),
         })
         .collect();
 
-    assert_eq!(through_2, r#"{"cursor":{"kept":"2"}}"#);
-    assert_eq!(behind, through_2);
-    assert_eq!(in_process, [Some(Head(2)), None, None, Some(Head(2))]);
+    let of = |task: &str| Some((task.to_owned(), None));
+    assert_eq!(second, r#"{"cursor":{"kept":"0","task":"task-2"}}"#);
+    assert_eq!(first, r#"{"cursor":{"kept":"0","task":"task-1"}}"#);
+    assert_eq!(again, first);
+    assert_eq!(
+        in_process,
+        [of("task-2"), None, None, of("task-1"), of("task-1")]
+    );
     assert_eq!(
         (unknown, anas),
         (r#"{"cursor":{}}"#.to_owned(), r#"{"cursor":{}}"#.to_owned())

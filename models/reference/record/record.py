@@ -115,8 +115,8 @@ INPUTS = {
     W: ["card", "send", "spend_line", "serve_notice"],
     GR: ["grant", "revoke", "send_for"],
     SURF: ["take", "transfer", "send", "apply", "ask", "post", "answer", "report", "attend", "release", "refuse",
-           "cancel", "amend", "assign", "revoke", "grant", "witness", "rule", "heartbeat", "pull", "cursor", "reply",
-           "wake_reply", "courier", "tick", "outage", "backup", "restore", "door", "card", "show_token", "unsent"],
+           "cancel", "amend", "assign", "revoke", "grant", "witness", "rule", "heartbeat", "pull", "cursor", "news",
+           "reply", "wake_reply", "courier", "tick", "outage", "backup", "restore", "door", "card", "show_token", "unsent"],
 }
 MODNAME = {SURF: "surface", H: "holds", T: "tasks", D: "door", R: "rules", M: "meters", J: "judged", N: "names", W: "wakes", GR: "grants"}
 
@@ -586,9 +586,9 @@ def _surface_step_body(fn, a, act, s):
                     **({"seat": s(a["seat"])} if a.get("as_seat") not in (None, a["seat"]) else {}), turn=a["turn"],
                     fetch=list(a["fetch"] or []))
     if fn == "cursor":
-        if a.get("tid") is None:
-            raise Unrecordable("a cursor for a seat's head: it moves a runtime's memory, which no read shows")
         return dict(do="signal", signal="cursor", by=a["principal"], shown=a["tid"])
+    if fn == "news":
+        return dict(do="signal", signal="news", by=a["principal"], **{"as": s(a["seat"])}, mark=a["mark"])
     if fn == "reply":
         return dict(do="reply", door=a["bid"], task=a["tid"], answer=a["answer"])
     if fn == "wake_reply":
@@ -1062,6 +1062,9 @@ def _known(w, principals):
 
 
 def _sub_step(step, known, namer):
+    """A step with its names. A mark given back is named though its generation or its item is gone (§4.6, §9): it is
+    what an earlier read showed."""
+    known = {**known, **{raw: "mark" for raw, name in namer.names.items() if name.startswith("@mark")}}
     out = {}
     for k, v in step.items():
         if k in ("do", "act", "by", "as", "signal", "step"):

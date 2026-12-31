@@ -311,8 +311,8 @@ fn a_pull_before_the_take_is_refused_not_held_in_process() {
 ///
 /// Scenario: through the machine over the embedded store in memory, `ana` tells `bo` that the
 /// build is green; `bo` takes the task, pulls it into the turn `first` and attends it with no
-/// cursor; pulls into `first` again; pulls it into the turn `second`, reports the cursor shown
-/// through it, and attends `second`; `ana` reads her endings after each turn and after the
+/// cursor; pulls into `first` again; pulls it into the turn `second`, reports it shown,
+/// and attends `second`; `ana` reads her endings after each turn and after the
 /// cursor.
 ///
 /// Expected behavior:
@@ -350,8 +350,8 @@ fn the_taken_journey_holds_in_process_and_the_task_expires_at_its_deadline() {
 /// at the second session's pull.
 ///
 /// Scenario: through the machine over the embedded store in memory, `ana` tells `bo` three things;
-/// `bo`'s session takes the three tasks, pulls them into the turn `work`, reports the cursor shown
-/// through the last, and makes no more calls. A second session of `bo` registers at the same seat,
+/// `bo`'s session takes the three tasks, pulls them into the turn `work`, reports each shown,
+/// and makes no more calls. A second session of `bo` registers at the same seat,
 /// a new start of its registration (§3.3), reads its seat, pulls the first and the last into its
 /// own turn `work`, and attends with no cursor of its own; `ana` reads her endings.
 /// Under each fault, the fault is armed for the second session's pull, and the pull is made again.
@@ -384,7 +384,7 @@ fn the_takeover_journey_holds_in_process_with_no_fault_and_under_each_fault() {
 /// ends the turn before it unfinished. `ana` tells `bo` a second thing; a third session takes it,
 /// pulls both, and makes no more calls. A fourth session pulls both into `work`; then names both
 /// again in a pull of that turn, as a runtime does that was never told it lost one; then, as the
-/// refusal's fix says, pulls each alone. It reports the cursor shown through the second and
+/// refusal's fix says, pulls each alone. It reports the second shown and
 /// attends. `ana` reads her endings, her head and whether the first waits; `bo` reads his head; the
 /// owner's seat is read from the store. Under each fault, the fault is armed for the fourth
 /// session's pull; where its write failed, the pull is made again.

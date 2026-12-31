@@ -2,7 +2,7 @@
   {
     "example": "{}",
     "because": "What a signal is answered with holds one key, which names the signal.",
-    "rust": "what a signal is answered with holds one key, `pull`, `cursor`, `door` or `card`"
+    "rust": "what a signal is answered with holds one key, `pull`, `cursor`, `news`, `door` or `card`"
   },
   {
     "example": "\"nothing\"",
@@ -12,7 +12,7 @@
   {
     "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[]},\"cursor\":{\"kept\":\"4\"}}",
     "because": "A signal is answered for one signal, and holds one key.",
-    "rust": "what a signal is answered with holds one key, `pull`, `cursor`, `door` or `card`"
+    "rust": "what a signal is answered with holds one key, `pull`, `cursor`, `news`, `door` or `card`"
   },
   {
     "example": "{\"pull\":{\"shown\":[]}}",
@@ -68,5 +68,15 @@
     "example": "{\"pull\":{\"turn\":\"u1\",\"shown\":[{\"task\":\"t1\",\"message\":{\"author\":\"agent/ana\"},\"joined_messages\":\"m2\"}]}}",
     "because": "The messages that joined a task shown are a list, even where one did.",
     "rust": "expected a list, not the text \"m2\""
+  },
+  {
+    "example": "{\"news\":{\"kept\":7}}",
+    "because": "A position travels as a string, never as a JSON number.",
+    "rust": "expected a whole number written as a string, not the number `7`"
+  },
+  {
+    "example": "{\"cursor\":{\"kept\":\"4\",\"task\":null}}",
+    "because": "The task a cursor counts for, where it is present, is never null.",
+    "rust": "expected a text, not `null`"
   }
 ]

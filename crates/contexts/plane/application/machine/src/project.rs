@@ -409,6 +409,7 @@ const fn shows(seen: &Seen) -> Shows<'_> {
         | Seen::Turn { .. }
         | Seen::Budget(_)
         | Seen::Head(_)
+        | Seen::News(_)
         | Seen::Seat { .. }
         | Seen::Hold { .. }
         | Seen::Door { .. }

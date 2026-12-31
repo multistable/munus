@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A turn's own calls at once, through the machine: an `attend` and a pull of the same turn in
-//! either order, an `attend` and a cursor, and two cursors. Each comes to what one of its serial
-//! orders gives, as the reference model gives it, and loses no write: a step and a keep each rest
-//! on what they read beside the ledger. Each journey's test names the invariants it holds, in the
-//! kit's words.
+//! either order, an `attend` and a cursor, and two cursors for the news. Each comes to what one of
+//! its serial orders gives, as the reference model gives it, and loses no write: a step and a keep
+//! each rest on what they read beside the ledger. Each journey's test names the invariants it
+//! holds, in the kit's words.
 
-use kernel::admit::cursor::Sight;
+use kernel::admit::cursor::{News, Sight};
 use kernel::admit::pull::Fetch;
 use kernel::project::{Seen, Thing};
 use kernel::saying::task::Position;
+use kernel::saying::turn::news::Through;
 use kernel::saying::turn::{Pull, Show};
-use kernel::shape::ledger::{Id, Name, Signal, Signalled};
+use kernel::shape::ledger::{Generation, Id, Name, Signal, Signalled};
 use kernel::shape::parties::Credential;
 use kernel::shape::task::{By, Ending, Task};
-use kernel::shape::turn::{Head, Turn};
+use kernel::shape::turn::{Cursor, Head, Turn};
 use munus_machine::{Admission, spell};
 use store::Beside;
 
 use crate::moving::Point;
 use crate::showing::{id, landed, pulled, read_turn, sent};
-use crate::space::{World, agent, answered, attend, made, principal, send, space, take};
+use crate::space::{World, agent, answer, answered, attend, made, principal, send, space, take};
 
 /// Where a task stands as `ana`, its sender, reads it: its position, and how it ended.
 fn standing(world: &World, task: &str) -> (Position, Option<Ending>) {
@@ -62,7 +63,7 @@ fn pull_of(fetch: &[&str]) -> Pull {
     }
 }
 
-/// `bo`'s cursor shown through `task`.
+/// `bo`'s cursor for `task`.
 fn show_of(task: &str) -> Show {
     Show {
         credential: Credential("bo".to_owned()),
@@ -70,9 +71,21 @@ fn show_of(task: &str) -> Show {
     }
 }
 
-/// The position `bo`'s registration has kept at `agent/bo`, as the store holds it.
-fn kept_position(world: &World, registration: &Id) -> Option<Head> {
-    let about = spell::cursor(registration, &agent("bo"));
+/// `ana`'s cursor for what came back to `agent/ana`, through the item at `position` on its head.
+fn through(position: u64) -> Through {
+    Through {
+        credential: Credential("ana".to_owned()),
+        seat: agent("ana"),
+        mark: Some(Cursor {
+            generation: Generation(1),
+            position: Head(position),
+        }),
+    }
+}
+
+/// The position shown at `agent/ana`, as the store holds it.
+fn kept_position(world: &World) -> Option<Head> {
+    let about = spell::shown::seat(&agent("ana"));
     let kept = answered(
         world
             .machine
@@ -80,7 +93,7 @@ fn kept_position(world: &World, registration: &Id) -> Option<Head> {
             .signal(&space(), Signal::Cursor, &about),
     )
     .unwrap();
-    kept.map(|kept| spell::read_position(&kept.value).unwrap())
+    kept.map(|kept| spell::shown::read_place(&kept.value).unwrap().1)
 }
 
 /// A pull of a turn that lands between an `attend`'s reads of that turn and its commit moves the
@@ -90,9 +103,8 @@ fn kept_position(world: &World, registration: &Id) -> Option<Head> {
 /// Holds `shown-before-done`, `tells-are-free` and `nothing-lost`.
 ///
 /// Scenario: `ana` sends two tasks to `agent/bo`, who takes both, pulls the first into the turn
-/// `work`, and reports a cursor shown through the second, which passes both on the head; `bo`
-/// attends `work`, and before the attend's commit another machine on the same store pulls the
-/// second task into `work` (§4.6, §7).
+/// `work`, and reports each as shown; `bo` attends `work`, and before the attend's commit another
+/// machine on the same store pulls the second task into `work` (§4.6, §7).
 ///
 /// Expected behavior:
 /// - the other pull is kept, its turn having fetched both tasks;
@@ -103,6 +115,7 @@ fn kept_position(world: &World, registration: &Id) -> Option<Head> {
 fn a_pull_between_an_attend_s_reads_and_its_commit_moves_the_attend_which_completes_both() {
     let (mut world, registration) = two("an attend raced by a pull");
     pulled(world.pull("bo", agent("bo"), "work", &["task-1"]));
+    world.show("bo", "task-1").unwrap();
     world.show("bo", "task-2").unwrap();
     let another = world.another();
     let (told, heard) = std::sync::mpsc::channel();
@@ -141,7 +154,7 @@ fn a_pull_between_an_attend_s_reads_and_its_commit_moves_the_attend_which_comple
 /// Holds `shown-before-done` and `nothing-lost`.
 ///
 /// Scenario: as in the race above, `bo` holds two tasks, has pulled the first into `work`, and has
-/// reported a cursor through the second; `bo` pulls the second into `work`, and before the pull's
+/// reported each as shown; `bo` pulls the second into `work`, and before the pull's
 /// keep another machine on the same store attends `work` (§4.6).
 ///
 /// Expected behavior:
@@ -153,6 +166,7 @@ fn a_pull_between_an_attend_s_reads_and_its_commit_moves_the_attend_which_comple
 fn an_attend_between_a_pull_s_reads_and_its_keep_moves_the_pull_which_is_refused() {
     let (world, registration) = two("a pull raced by an attend");
     pulled(world.pull("bo", agent("bo"), "work", &["task-1"]));
+    world.show("bo", "task-1").unwrap();
     world.show("bo", "task-2").unwrap();
     let another = world.another();
     let (told, heard) = std::sync::mpsc::channel();
@@ -184,16 +198,16 @@ fn an_attend_between_a_pull_s_reads_and_its_keep_moves_the_pull_which_is_refused
 }
 
 /// A cursor kept between an `attend`'s reads and its commit moves the attend, which is decided
-/// again over that cursor and completes what it showed.
+/// again over that cursor and completes the task it names too.
 ///
 /// Holds `tells-are-free` and `shown-before-done`.
 ///
-/// Scenario: `bo` holds two tasks and has pulled both into `work`, and reported a cursor shown
-/// through the first; `bo` attends `work`, and before the attend's commit another machine reports
-/// a cursor shown through the second (§4.6, §7).
+/// Scenario: `bo` holds two tasks and has pulled both into `work`, and reported the first as shown;
+/// `bo` attends `work`, and before the attend's commit another machine reports the second as shown
+/// (§4.6, §7).
 ///
 /// Expected behavior:
-/// - the attend lands, decided again over the cursor that passes both;
+/// - the attend lands, decided again over the second's cursor;
 /// - `ana` reads both tasks `completed` by `attention`.
 #[test]
 fn a_cursor_between_an_attend_s_reads_and_its_commit_moves_the_attend_which_completes_both() {
@@ -215,31 +229,35 @@ fn a_cursor_between_an_attend_s_reads_and_its_commit_moves_the_attend_which_comp
     );
 }
 
-/// Two cursors at once never move the kept position back: one decided over a position that a
-/// cursor further on has since moved is decided again, and is answered the one further on.
+/// Two cursors for what came back, at once, never move the position shown back: one decided over a
+/// position that another further on has since moved is decided again, and is answered the one
+/// further on.
 ///
 /// Holds `shown-before-done`.
 ///
-/// Scenario: `bo` holds two tasks; `bo` reports a cursor shown through the first, and before its
-/// keep another machine reports one shown through the second (§4.6).
+/// Scenario: `bo` answers the task `ana` sent him, so that the message is the first item of the
+/// head of `agent/ana` and the task's ending the second; `ana` reports her news as shown through
+/// the first, and before its keep another machine reports it shown through the second (§4.6).
 ///
 /// Expected behavior:
 /// - the first is decided again, behind the one kept, and is heard at that one's position;
 /// - the position kept is the second's: through the head's second item.
 #[test]
-fn two_cursors_at_once_never_move_the_kept_position_back() {
-    let (world, registration) = two("two cursors at once");
+fn two_cursors_for_what_came_back_at_once_never_move_the_position_shown_back() {
+    let (mut world, _) = sent("two cursors at once");
+    landed(world.act("bo", Some(agent("bo")), take("task-1")));
+    landed(world.act("bo", Some(agent("bo")), answer("task-1")));
     let another = world.another();
     world.machine.store().arm(Point::Keep, move || {
-        let kept = answered(another.signal::<Sight>(&principal("bo"), &show_of("task-2")));
+        let kept = answered(another.signal::<News>(&principal("ana"), &through(2)));
         assert!(kept.is_ok(), "{kept:?}");
     });
 
-    let behind = world.show("bo", "task-1");
+    let behind = answered(world.machine.signal::<News>(&principal("ana"), &through(1)));
 
-    let Ok(Some(Signalled::Cursor { position, .. })) = behind.unwrap().kept else {
+    let Ok(Some(Signalled::News { place, .. })) = behind.unwrap().kept else {
         panic!("the cursor behind kept no position");
     };
-    assert_eq!(position, Head(2));
-    assert_eq!(kept_position(&world, &registration), Some(Head(2)));
+    assert_eq!(place, Head(2));
+    assert_eq!(kept_position(&world), Some(Head(2)));
 }

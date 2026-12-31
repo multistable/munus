@@ -75,7 +75,8 @@ def judged(on_silence="stop", wait=60, aim="send"):
 
 
 def runs():
-    r = {code: run for code, run in CODES.scenarios().items() if code not in CODES.misstated()}
+    later = {**CODES.misstated(), **CODES.unmarked()}
+    r = {code: run for code, run in CODES.scenarios().items() if code not in later}
 
     def life_of_a_task():
         w, t = held(space())
@@ -351,6 +352,7 @@ def runs():
         w = S.cancel(S.courier(w), "ana", t, as_seat=ANA)
         return S.reply(w, b, t, "refused")                               # its hand ends, and no task moves
     r["a_door_answers_for_a_canceled_task"] = a_door_answers_for_a_canceled_task
+    r.update(CODES.unmarked())                     # last, for the same reason
     return r
 
 

@@ -180,8 +180,8 @@ fn a_plan_is_shown_its_author_alone_and_another_seat_reads_it_as_no_such_act() {
     assert_eq!(
         by_the_owner,
         not_built(
-            "a read made as the owner of a seat, a seat's head but the `owner` seat's, a budget or \
-             a gated act, which this version does not build"
+            "a read made as the owner of a seat, a seat's head but the `owner` seat's, a seat's \
+             news, a budget or a gated act, which this version does not build"
         )
     );
     assert_eq!(of_nothing, Ok(None));

@@ -267,20 +267,20 @@ fn another_act_under_the_id_of_an_unsure_act_goes_as_itself_never_as_the_first_s
     assert_eq!(driver.waiting(&bo), Answer::Done(1));
 }
 
-/// A cursor answers the position munus holds at the seat: the position of the task it was shown
-/// through, or the one already held where that is further on.
+/// A cursor answers the position munus holds as shown at the seat, which no cursor for a task
+/// moves.
 ///
 /// Scenario: through a running munus, `ana` tells `bo` three things, and `bo`'s runtime takes the
-/// three and pulls them into the turn `work`. It reports the cursor shown through the first, then
-/// through the third, then through the first again.
+/// three and pulls them into the turn `work`. It reports the first shown, then the third, then the
+/// first again, and nothing of what came back.
 ///
 /// Expected behavior:
 /// - the pull shows the three, in the order told;
 /// - each cursor is done;
-/// - the first answers the position `1`, the first task's on `bo`'s head; the second `3`, the
-///   third task's; and the third `3` again, since a cursor behind the position held leaves it.
+/// - each answers the position `0`, where the seat's place starts, wherever its task stands on
+///   `bo`'s head.
 #[test]
-fn a_cursor_answers_the_position_held_and_never_moves_it_back() {
+fn a_cursor_for_a_task_answers_the_position_held_and_never_moves_it() {
     use kit::Driver as _;
 
     let mut driver = Http::default();
@@ -316,5 +316,5 @@ fn a_cursor_answers_the_position_held_and_never_moves_it_back() {
         [Answer::Done(()), Answer::Done(()), Answer::Done(())]
     );
     let kept: Vec<Unread> = driver.unread()[before..].to_vec();
-    assert_eq!(kept, [1, 3, 3].map(|position| Unread::Kept(Some(position))));
+    assert_eq!(kept, [0, 0, 0].map(|position| Unread::Kept(Some(position))));
 }

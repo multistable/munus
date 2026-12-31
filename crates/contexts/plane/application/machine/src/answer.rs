@@ -93,7 +93,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             Question::Turn(key) => self.turn(asking, key, known).await?,
             Question::Shown(id) => self.shown(asking, id, known).await?,
             Question::OpenTurn(key) => self.open_turn(asking, key, known).await?,
-            Question::Cursor(key) => self.cursor(asking, key, known).await?,
+            // Boxed, as every read passes here: a build that is not optimised reserves the stack of
+            // each arm's future, whichever is asked.
+            Question::Place(seat) => Box::pin(self.place(asking, seat, known)).await?,
+            Question::Reported(task) => Box::pin(self.reported(asking, task, known)).await?,
             Question::Door(id) => self.door_value(asking, Signal::Door, id, known).await?,
             Question::Card(id) => self.door_value(asking, Signal::Card, id, known).await?,
             Question::Hands(id) => self.hands(asking, id, known).await?,

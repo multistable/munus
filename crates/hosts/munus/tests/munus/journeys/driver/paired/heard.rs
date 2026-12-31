@@ -101,7 +101,9 @@ impl Paired {
         let kernel =
             match answered(machine_of(&self.kernel).signal::<Sight>(&principal(&agent.0), &show)) {
                 Ok(heard) => match heard.kept {
-                    Ok(Some(Signalled::Cursor { position, .. })) => Answer::Done(Some(position.0)),
+                    Ok(Some(Signalled::Cursor { place, .. })) => {
+                        Answer::Done(Some(place.unwrap_or_default().0))
+                    }
                     Ok(None) => Answer::Done(None),
                     Ok(Some(other)) => Answer::Failed(format!("a cursor kept {other:?}")),
                     Err(refusal) => Answer::Refused(Refusal {

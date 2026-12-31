@@ -2421,7 +2421,8 @@
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.105": 10,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.106": 10,
    "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.107": 14,
-   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.108": 15
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.108": 15,
+   "test_entries_and_marks_in_text__test_every_form_of_entry_names_a_word_of_the_text_and_the_text_holds_the_table.109": 9
   }
  },
  {
@@ -6031,6 +6032,137 @@
   }
  },
  {
+  "test": "tests/test_news.py::test_a_brief_moves_no_position",
+  "status": "unrecordable",
+  "reason": "calls `rules.brief`: hands a brief by a call that sets cursors directly"
+ },
+ {
+  "test": "tests/test_news.py::test_a_joined_message_and_its_task_s_ending_are_news_each_with_what_it_is",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_joined_message_and_its_task_s_ending_are_news_each_with_what_it_is": 8
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_a_mark_at_or_before_the_place_moves_nothing_and_is_not_refused",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_mark_at_or_before_the_place_moves_nothing_and_is_not_refused": 13
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_a_mark_from_before_a_restore_is_refused_and_every_place_starts_before_anything",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_mark_from_before_a_restore_is_refused_and_every_place_starts_before_anything": 13
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_a_mark_past_the_place_moves_it_to_just_past_that_item",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_mark_past_the_place_moves_it_to_just_past_that_item": 15
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_a_mark_that_no_item_of_the_seat_s_news_carries_is_refused_and_moves_nothing[another seat's]",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_mark_that_no_item_of_the_seat_s_news_carries_is_refused_and_moves_nothing_another_seat_s_": 11
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_a_mark_that_no_item_of_the_seat_s_news_carries_is_refused_and_moves_nothing[no mark]",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_mark_that_no_item_of_the_seat_s_news_carries_is_refused_and_moves_nothing_no_mark_": 11
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_a_report_made_as_a_seat_its_author_does_not_attend_moves_nothing_whatever_its_mark[no mark]",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_report_made_as_a_seat_its_author_does_not_attend_moves_nothing_whatever_its_mark_no_mark_": 8
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_a_report_made_as_a_seat_its_author_does_not_attend_moves_nothing_whatever_its_mark[the seat's own]",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_report_made_as_a_seat_its_author_does_not_attend_moves_nothing_whatever_its_mark_the_seat_s_own_": 8
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_a_report_of_a_task_made_again_or_by_one_who_does_not_hold_it_changes_nothing",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_report_of_a_task_made_again_or_by_one_who_does_not_hold_it_changes_nothing": 13
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_a_task_given_back_and_taken_again_starts_as_not_shown",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_a_task_given_back_and_taken_again_starts_as_not_shown": 15
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_an_ending_with_no_answer_says_how_it_ended_and_names_no_answer[cancel-canceled-None]",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_an_ending_with_no_answer_says_how_it_ended_and_names_no_answer_cancel-canceled-None_": 7
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_an_ending_with_no_answer_says_how_it_ended_and_names_no_answer[expire-expired-None]",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_an_ending_with_no_answer_says_how_it_ended_and_names_no_answer_expire-expired-None_": 8
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_an_ending_with_no_answer_says_how_it_ended_and_names_no_answer[refuse-refused-declined]",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_an_ending_with_no_answer_says_how_it_ended_and_names_no_answer_refuse-refused-declined_": 7
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_an_ending_with_no_answer_says_how_it_ended_and_names_no_answer[report-completed-report]",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_an_ending_with_no_answer_says_how_it_ended_and_names_no_answer_report-completed-report_": 7
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_of_two_tasks_a_turn_fetched_only_the_one_reported_completes",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_of_two_tasks_a_turn_fetched_only_the_one_reported_completes": 11
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_the_position_shown_is_the_seat_s_whoever_attends_it",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_the_position_shown_is_the_seat_s_whoever_attends_it": 14
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_what_a_head_holds_that_is_no_message_and_no_task_s_ending_is_its_word_and_its_fact",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_what_a_head_holds_that_is_no_message_and_no_task_s_ending_is_its_word_and_its_fact": 10
+  }
+ },
+ {
+  "test": "tests/test_news.py::test_what_came_back_to_an_empty_seat_is_news_after_new_work_there_was_taken_and_reported",
+  "status": "recorded",
+  "vectors": {
+   "test_news__test_what_came_back_to_an_empty_seat_is_news_after_new_work_there_was_taken_and_reported": 14
+  }
+ },
+ {
   "test": "tests/test_parents.py::test_a_budget_after_its_task_ended_is_refused_but_the_turn_still_gives_a_parent_for_hops",
   "status": "recorded",
   "vectors": {
@@ -8645,6 +8777,13 @@
   }
  },
  {
+  "test": "tests/test_surface_reaches_every_code.py::test_the_surface_produces_this_refusal[malformed]",
+  "status": "recorded",
+  "vectors": {
+   "test_surface_reaches_every_code__test_the_surface_produces_this_refusal_malformed_": 9
+  }
+ },
+ {
   "test": "tests/test_surface_reaches_every_code.py::test_the_surface_produces_this_refusal[more_copies_than_places]",
   "status": "recorded",
   "vectors": {
@@ -9098,7 +9237,8 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.105": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.106": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.107": 14,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.108": 15
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.108": 15,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_has_its_author_and_due_as_the_text_says.109": 9
   }
  },
  {
@@ -9212,7 +9352,8 @@
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.105": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.106": 10,
    "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.107": 14,
-   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.108": 15
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.108": 15,
+   "test_surface_reaches_every_entry_form__test_every_entry_recorded_through_the_surface_is_a_form_of_the_table.109": 9
   }
  },
  {
@@ -9326,7 +9467,8 @@
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.105": 10,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.106": 10,
    "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.107": 14,
-   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.108": 15
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.108": 15,
+   "test_surface_reaches_every_entry_form__test_every_form_of_the_table_is_recorded_through_the_surface_or_listed_with_why.109": 9
   }
  },
  {
@@ -11669,7 +11811,8 @@
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.105": 10,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.106": 10,
    "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.107": 14,
-   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.108": 15
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.108": 15,
+   "test_what_the_text_states__test_the_entry_forms_table_lists_a_seat_that_parties_hold_wherever_the_code_allows_one.109": 9
   }
  },
  {
@@ -11810,7 +11953,7 @@
   "test": "tests/test_what_the_text_states.py::test_the_texts_table_of_what_each_read_returns_is_the_generators",
   "status": "recorded",
   "vectors": {
-   "test_what_the_text_states__test_the_texts_table_of_what_each_read_returns_is_the_generators": 28
+   "test_what_the_text_states__test_the_texts_table_of_what_each_read_returns_is_the_generators": 29
   }
  },
  {

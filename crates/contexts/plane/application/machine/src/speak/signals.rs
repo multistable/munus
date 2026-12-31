@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A signal as the wire carries it (`wire::Signal`), a pull or a cursor made as an agent's seat,
-//! heard as the kernel's (`Pull`, `Show`) and answered in the wire's words: what munus kept of it
-//! (`wire::Signalled`), or the plane's refusal with the guard that refused. A registration's door
-//! and card are heard as the kernel's `Opening` by `Open` and `Carding` by `Describe`, and answered
-//! with the door as it stands, and how many tasks waiting under its registration it made due to be
-//! handed, or the card as it stands, with its registration. A door rings a bell: one whose hands
-//! carry a task's content is not built, and the wire names none. What a card says its address is for
-//! the kernel never hears: it is kept beside the card, in the words it came in
+//! heard as the kernel's and answered in the wire's words: what munus kept of it
+//! (`wire::Signalled`), or the plane's refusal with the guard that refused. The two cursors, one
+//! for a task and one for what came back, are heard in `speak/signals/shown.rs`. A registration's
+//! door and card are heard as the kernel's `Opening` by `Open` and `Carding` by `Describe`, and
+//! answered with the door as it stands, and how many tasks waiting under its registration it made
+//! due to be handed, or the card as it stands, with its registration. A door rings a bell: one
+//! whose hands carry a task's content is not built, and the wire names none. What a card says its
+//! address is for the kernel never hears: it is kept beside the card, in the words it came in
 //! (`spell::door::carded`).
 //!
 //! A pull is made as the seat its `as` names, at the seat its `at` names, or at that same seat
@@ -17,8 +18,8 @@
 //! the turn's one showing of each counted once, the kernel fetching nothing twice. The plane cannot
 //! know that an answer never came: what a runtime whose pull went unanswered owes before it attends
 //! is said where a pull is published (`wire::Pull::tasks`), and `tests/machine/journey/spoken/walk.rs`
-//! keeps to it. A cursor has no part in it: it is one position on the head, which outlives the turn and the session that reported
-//! it, and passes earlier tasks that nobody was shown.
+//! keeps to it. A cursor has no part in it: a task is shown again whether or not it was reported as
+//! shown.
 //!
 //! A task the pull names that has met the line of showings is never fetched: the kernel sets it
 //! aside in the pull's own step, which serves its `aside` to its sender and the scope's owner, and
@@ -32,26 +33,20 @@
 //! stops the pull, which keeps nothing. A pull is decided again once its messages are read, so that
 //! what moved meanwhile is not shown as it stood.
 //!
-//! A cursor names no seat in the kernel: the registration that reports it is its principal's at
-//! the seat its task is at (§4.6). It answers the position munus holds after it, the furthest
-//! reported, so one behind it is answered that; or none, where the plane keeps nothing of it, a
-//! task unknown, not held, not yet on its seat's head, or a principal that does not attend its
-//! seat, whatever seat it is made as. One the kernel would keep at a seat other than the one it is
-//! made as stops as not built and keeps nothing.
-//!
 //! A refusal finds its reason where an act's does ([`reason`]), and stops as not built, naming the
 //! code and the guard that refused, where one did, where the wire's registry holds none. Unlike an
 //! act, a pull or a cursor brings nothing up to date (§1.3), and a refused one is not counted: so
 //! where it is refused, or stops, for any of these, nothing was written.
 
+mod shown;
+
 use std::collections::BTreeMap;
 
-use kernel::admit::cursor::Sight;
 use kernel::admit::pull::{self, Fetch};
 use kernel::doors::open::{Describe, Open};
 use kernel::project::Reader;
 use kernel::saying::task;
-use kernel::saying::turn::{self, Pull, Show};
+use kernel::saying::turn::{self, Pull};
 use kernel::seats::door::{Carding, Opening};
 use kernel::shape::ask::{self, Question, kind};
 use kernel::shape::hand::Carries;
@@ -60,21 +55,22 @@ use kernel::shape::parties::{Credential, Principal};
 use kernel::shape::seats::{Card, Seat, Waking};
 use store::{Anchor, Beside, Ledger};
 use wire::{
-    AgentSeat, CardKept, CursorKept, DoorKept, MessageSeen, Natural, PullKept, Refusal, Shown,
-    Signal, Signalled, Text,
+    AgentSeat, CardKept, DoorKept, MessageSeen, Natural, PullKept, Refusal, Shown, Signal,
+    Signalled, Text,
 };
 
-use super::message::{Viewed, message_seen, spelled, text};
+use super::message::{Viewed, message_seen, text};
 use super::{cards, forms, reason};
 use crate::converse::{AGAIN, Halt, overtaken};
 use crate::machine::{Failed, Machine, Writing};
 use crate::signal::{Decided, settled};
+use shown::Reported;
 
 /// What the machine answers a signal the wire carried, in the wire's words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Heard {
-    /// What munus kept of it: a pull's turn and the tasks it shows, or the position a cursor
-    /// leaves.
+    /// What munus kept of it: a pull's turn and the tasks it shows, what a cursor reported as
+    /// shown, or a door or a card as it stands.
     Kept(Signalled),
     /// The plane refused it (§8.1): the refusal, its reason the kernel's code, and the guard that
     /// refused, by its name in §6.7, where one did.
@@ -92,15 +88,15 @@ type Messages = BTreeMap<Id, MessageSeen>;
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     /// Hears the signal `signal` as the wire carries it, made by the principal named `principal`,
-    /// in the space the machine serves: a pull or a cursor, read as the kernel's, heard
+    /// in the space the machine serves, read as the kernel's, heard
     /// ([`Machine::signal`]), and answered in the wire's words.
     ///
     /// # Errors
     ///
     /// A [`Failed`]: not built, for a signal this version does not know, and what the module says
     /// stops; a fault, for a refusal whose code the wire's registry does not hold; a refusal
-    /// worded `malformed`, for a seat not written `<role>/<key>`; and whatever
-    /// [`Machine::signal`] fails with.
+    /// worded `malformed`, for a seat not written `<role>/<key>` and a mark that is none of the
+    /// seat's news; and whatever [`Machine::signal`] fails with.
     pub async fn heard(&self, principal: &Text, signal: &Signal) -> Result<Heard, Failed> {
         let acting = Principal(Name(principal.as_str().to_owned()));
         if let (Signal::Door(door), Some(ringing)) = (signal, &self.door.0)
@@ -118,9 +114,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             let (writing, acting) = (&writing, &acting);
             let heard = match &hearing {
                 Hearing::Pull(pull) => self.pulled(writing, acting, pull, &mut messages).await,
-                Hearing::Cursor(show, seat) => {
-                    self.shown_through(writing, acting, show, seat).await
-                }
+                Hearing::Shown(reported) => self.told_shown(writing, acting, reported).await,
                 Hearing::Door(opening) => self.door_opened(writing, acting, opening).await,
                 Hearing::Card(carding, says) => {
                     (self.card_said(writing, acting, carding, says.as_deref())).await
@@ -231,34 +225,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             })
             .collect())
     }
-
-    /// Hears a cursor once, made as `seat`: decided, held to be one its seat reports, then kept.
-    async fn shown_through(
-        &self,
-        writing: &Writing<'_>,
-        acting: &Principal,
-        show: &Show,
-        seat: &Seat,
-    ) -> Result<Heard, Halt> {
-        let decided = self.decided::<Sight>(acting, show).await?;
-        if let Ok(Some(Kept::Cursor { seat: at, .. })) = &decided.heard.kept
-            && at != seat
-        {
-            return Err(Halt::Failed(Failed::NotBuilt(format!(
-                "a cursor made as `{}` of a task at `{}`: a cursor is kept at the seat its task is \
-                 at, and made as that seat",
-                spelled(seat),
-                spelled(at)
-            ))));
-        }
-        let heard = self.keep_decided(writing, decided).await?;
-        let position = match &heard.kept {
-            Ok(Some(Kept::Cursor { position, .. })) => Some(Natural::from(position.0)),
-            Ok(None) => None,
-            Ok(Some(_)) | Err(_) => return Ok(answered("cursor", &heard)?),
-        };
-        Ok(Heard::Kept(Signalled::Cursor(CursorKept::new(position))))
-    }
 }
 
 impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
@@ -313,8 +279,8 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 enum Hearing {
     /// A pull.
     Pull(Pull),
-    /// A cursor, and the seat it is made as, which the kernel's does not name.
-    Cursor(Show, Seat),
+    /// A cursor, of either kind.
+    Shown(Reported),
     /// A door.
     Door(Opening),
     /// A card, and what it says its address is for, in the words it came in, where it says any.
@@ -346,11 +312,12 @@ fn hearing(space: &Space, principal: &Text, signal: &Signal) -> Result<Hearing, 
         }));
     }
     if let Signal::Cursor(cursor) = signal {
-        let show = Show {
-            credential,
-            task: Id(cursor.task.as_str().to_owned()),
-        };
-        return Ok(Hearing::Cursor(show, made_as(space, &cursor.made_as)?));
+        let seat = made_as(space, &cursor.made_as)?;
+        return Ok(Hearing::Shown(Reported::task(credential, cursor, seat)));
+    }
+    if let Signal::News(news) = signal {
+        let seat = made_as(space, &news.made_as)?;
+        return Ok(Hearing::Shown(Reported::news(credential, news, seat)));
     }
     if let Signal::Door(door) = signal {
         return Ok(Hearing::Door(opening(credential, door)?));
@@ -359,8 +326,8 @@ fn hearing(space: &Space, principal: &Text, signal: &Signal) -> Result<Hearing, 
         return Ok(Hearing::Card(carding(credential, card)?, says(card)?));
     }
     Err(Failed::NotBuilt(format!(
-        "the machine hears a pull, a cursor, a door or a card from the wire, and no other \
-         signal: {signal:?}"
+        "the machine hears a pull, a cursor, a cursor for what came back, a door or a card from the \
+         wire, and no other signal: {signal:?}"
     )))
 }
 

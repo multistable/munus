@@ -61,6 +61,7 @@ pub fn told(polled: Poll<Result<Waited, Failed>>) -> Told {
                 | Seen::Hold { .. }
                 | Seen::Seat { .. }
                 | Seen::Head(_)
+                | Seen::News(_)
                 | Seen::Message(_)
                 | Seen::Budget(_)
                 | Seen::Turn { .. }

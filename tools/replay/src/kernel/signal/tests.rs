@@ -100,7 +100,7 @@ fn held() -> crate::kernel::Kernel {
 /// Expected behavior:
 /// - the pull fetching nothing is observed `refused`, `fetch_unnamed`;
 /// - the pull fetching `task-1` is observed `ok`, and the space keeps one turn;
-/// - the cursor is observed `ok`, and the space keeps one cursor.
+/// - the cursor is observed `ok`, and the space keeps one task as shown.
 #[test]
 fn a_pull_and_a_cursor_are_heard_and_folded_and_a_refused_one_is_observed_refused() {
     let space = held();
@@ -147,7 +147,7 @@ fn a_pull_and_a_cursor_are_heard_and_folded_and_a_refused_one_is_observed_refuse
     );
     assert_eq!((pull.outcome.as_str(), space.state.turns.len()), ("ok", 1));
     assert_eq!(
-        (cursor.outcome.as_str(), space.state.cursors.len()),
+        (cursor.outcome.as_str(), space.state.reported.len()),
         ("ok", 1)
     );
 }

@@ -116,7 +116,7 @@ fn a_line_not_in_the_form_is_refused_with_its_line_and_what_is_wrong() {
         form::read(query).err(),
         refused(
             2,
-            "The line is not a step: a query with the keys `task`, `seat` is no kind of read: a query has the keys of one of `task`; `set`; `hold`; `gated`; `budget`, `meter`; `head`; `door`; `incarnation`, `registration`, `turn`; `seat`; `wakes`; `grant`; `absent`, `by`, `measure`; `record`; `message`."
+            "The line is not a step: a query with the keys `task`, `seat` is no kind of read: a query has the keys of one of `task`; `set`; `hold`; `gated`; `budget`, `meter`; `head`; `news`; `door`; `incarnation`, `registration`, `turn`; `seat`; `wakes`; `grant`; `absent`, `by`, `measure`; `record`; `message`."
         )
     );
 }

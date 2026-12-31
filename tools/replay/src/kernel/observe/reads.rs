@@ -108,12 +108,10 @@ pub const fn position(position: Position) -> &'static str {
 #[must_use]
 pub fn task_read(found: &Task, (position, unattended, showings): (Position, bool, u32)) -> Value {
     let envelope = task::envelope(found);
-    let (to, custodian, ended) = match found {
-        Task::Gated(gated) => (&gated.to, None, None),
-        Task::Waiting(waiting) => (&waiting.to, None, None),
-        Task::Taken(taken) => (&taken.to, Some(&taken.custody.custodian), None),
-        Task::Working(working) => (&working.to, Some(&working.custody.custodian), None),
-        Task::Closed(closed) => (&closed.to, None, Some(closed.ending)),
+    let custodian = match found {
+        Task::Gated(_) | Task::Waiting(_) | Task::Closed(_) => None,
+        Task::Taken(taken) => Some(&taken.custody.custodian),
+        Task::Working(working) => Some(&working.custody.custodian),
     };
     let custodian = match custodian {
         Some(Custodian::Runtime(runtime)) => json!(runtime.principal.0.0),
@@ -121,30 +119,9 @@ pub fn task_read(found: &Task, (position, unattended, showings): (Position, bool
         None => Value::Null,
     };
     let history = task::history(found);
-    let (ending, detail) = match ended {
-        None => (Value::Null, Value::Null),
-        Some(Ended::Completed(by)) => (
-            json!("completed"),
-            json!(match by {
-                By::Attention => "attention",
-                By::Answer => "answer",
-                By::Report => "report",
-            }),
-        ),
-        Some(Ended::Refused(reason)) => (
-            json!("refused"),
-            json!(match reason {
-                Reason::Declined => "declined",
-                Reason::Failed => "failed",
-                Reason::Gone => "gone",
-            }),
-        ),
-        Some(Ended::Canceled(Canceled::Party)) => (json!("canceled"), Value::Null),
-        Some(Ended::Canceled(Canceled::Close)) => (json!("canceled"), json!("at the close")),
-        Some(Ended::Expired) => (json!("expired"), Value::Null),
-    };
+    let (ending, detail) = ended(found);
     json!({
-        "to": text(to),
+        "to": text(task::to(found)),
         "position": self::position(position),
         "generation": envelope.lifetime.generation.0,
         "custodian": custodian,
@@ -167,6 +144,38 @@ pub fn task_read(found: &Task, (position, unattended, showings): (Position, bool
         "turn": history.turn.as_ref().map(|turn| turn.0.clone()),
         "offer": history.offer.map(|offer| offer.0),
     })
+}
+
+/// Returns how `found` ended and the detail of its ending, as the kit writes them (§4.5): `null`
+/// for each it does not have.
+#[must_use]
+pub fn ended(found: &Task) -> (Value, Value) {
+    let ended = match found {
+        Task::Gated(_) | Task::Waiting(_) | Task::Taken(_) | Task::Working(_) => None,
+        Task::Closed(closed) => Some(closed.ending),
+    };
+    match ended {
+        None => (Value::Null, Value::Null),
+        Some(Ended::Completed(by)) => (
+            json!("completed"),
+            json!(match by {
+                By::Attention => "attention",
+                By::Answer => "answer",
+                By::Report => "report",
+            }),
+        ),
+        Some(Ended::Refused(reason)) => (
+            json!("refused"),
+            json!(match reason {
+                Reason::Declined => "declined",
+                Reason::Failed => "failed",
+                Reason::Gone => "gone",
+            }),
+        ),
+        Some(Ended::Canceled(Canceled::Party)) => (json!("canceled"), Value::Null),
+        Some(Ended::Canceled(Canceled::Close)) => (json!("canceled"), json!("at the close")),
+        Some(Ended::Expired) => (json!("expired"), Value::Null),
+    }
 }
 
 /// A set's read (§13): whether it is open; its ending, with its detail and its reason; its line

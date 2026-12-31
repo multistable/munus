@@ -52,21 +52,20 @@ fn the_takeover_journey_holds_through_a_driver_that_does_what_the_kit_expects() 
     assert_eq!(ran(takeover(), Flaw::None), [("held", ""); 3]);
 }
 
-/// A pull that leaves out what a cursor passed breaks the journey at the second session's pull.
+/// A pull that leaves out what was reported shown breaks the journey at the second session's pull.
 ///
-/// Scenario: the driver in memory whose pull leaves out of what it shows each task a cursor has
-/// passed, whichever session reported the cursor; the journey run under each condition. The first
-/// session, which died before it attended, reported its cursor shown through the last of the
-/// three.
+/// Scenario: the driver in memory whose pull leaves out of what it shows each task reported shown,
+/// whichever session reported it; the journey run under each condition. The first session, which
+/// died before it attended, reported each of the three.
 ///
 /// Expected behavior:
 /// - with no fault, the run breaks at the second session's pull, which shows nothing where two
 ///   tasks were due;
 /// - under each fault, it breaks at that pull made again.
 #[test]
-fn a_pull_that_leaves_out_what_a_cursor_passed_breaks_the_journey_at_the_second_session_s_pull() {
+fn a_pull_that_leaves_out_what_was_reported_breaks_the_journey_at_the_second_session_s_pull() {
     assert_eq!(
-        ran(takeover(), Flaw::PullLeavesOutWhatACursorPassed),
+        ran(takeover(), Flaw::PullLeavesOutWhatWasReported),
         [
             ("broke", "the second session's pull"),
             ("broke", "the second session's pull again"),
@@ -94,9 +93,10 @@ fn a_start_that_loses_what_was_in_hand_breaks_the_journey_at_the_second_session_
 /// An attend that ends what its turn never showed breaks the journey at the read of what that
 /// turn left out.
 ///
-/// Scenario: the driver in memory whose attend ends each task in its agent's hands that a cursor
-/// has passed, whether or not the turn showed it; the journey run under each condition. The
-/// cursor passed the middle one of the three, which the second session's turn left out.
+/// Scenario: the driver in memory whose attend ends each task in its agent's hands that was
+/// reported shown, whether or not the turn showed it; the journey run under each condition. The
+/// first session reported the middle one of the three too, which the second session's turn left
+/// out.
 ///
 /// Expected behavior:
 /// - each run breaks at the read of what the attended turn left out, where no task waits and one
@@ -104,7 +104,7 @@ fn a_start_that_loses_what_was_in_hand_breaks_the_journey_at_the_second_session_
 #[test]
 fn an_attend_that_ends_what_its_turn_never_showed_breaks_the_journey_at_what_it_left_out() {
     assert_eq!(
-        ran(takeover(), Flaw::AttendEndsWhatACursorPassed),
+        ran(takeover(), Flaw::AttendEndsWhatWasReported),
         [("broke", "read what the attended turn left out"); 3]
     );
 }
@@ -134,16 +134,16 @@ fn a_turn_that_outlives_its_session_breaks_the_journey_at_the_second_session_s_p
 /// breaks only the journeys in which one does.
 ///
 /// Scenario: every journey the kit lists, each under each thing it runs under, through the driver
-/// in memory with one of four flaws: a pull that leaves out what a cursor passed; a start that
-/// loses what was in hand; an attend that ends what a cursor passed; a turn that outlives its
+/// in memory with one of four flaws: a pull that leaves out what was reported shown; a start that
+/// loses what was in hand; an attend that ends what was reported shown; a turn that outlives its
 /// session. Six journeys start a session where another was: this one, three whose sessions die
 /// showing a task until it is set aside, one whose sessions die showing a task around a turn that
 /// finished, and one whose sessions die showing a task after a turn that pulled it earlier
 /// finished later; none reports a cursor until its last.
 ///
 /// Expected behavior:
-/// - with the pull that leaves out what a cursor passed, and with the attend that ends what a
-///   cursor passed, the journeys with a run that does not hold are this one alone;
+/// - with the pull that leaves out what was reported shown, and with the attend that ends it, the
+///   journeys with a run that does not hold are this one alone;
 /// - with the start that loses what was in hand, and with the turn that outlives its session, they
 ///   are this one and the four journeys whose sessions die showing a task until it is set aside,
 ///   `a-task-set-aside`, `two-tasks-set-aside-in-one-pull`,
@@ -167,9 +167,9 @@ fn what_fails_only_across_two_sessions_breaks_only_journeys_where_a_session_take
     let again: &[&str] = &["a-finished-turn-starts-the-count-again"];
     let lost: &[&str] = &[&both[..4], again, &both[4..]].concat();
     for (flaw, due) in [
-        (Flaw::PullLeavesOutWhatACursorPassed, alone),
+        (Flaw::PullLeavesOutWhatWasReported, alone),
         (Flaw::StartLosesWhatWasInHand, lost),
-        (Flaw::AttendEndsWhatACursorPassed, alone),
+        (Flaw::AttendEndsWhatWasReported, alone),
         (Flaw::TurnsOutliveTheirSession, both),
     ] {
         let breaks: Vec<&str> = JOURNEYS
@@ -236,7 +236,7 @@ fn a_pull_made_again_that_fetches_twice_breaks_the_run_with_the_lost_keep() {
 /// the attended turn showed.
 ///
 /// Scenario: the driver in memory that serves each ending twice; then the one that keeps no
-/// cursor, so that the second session's attend, which only the first session's cursor lets end
+/// cursor, so that the second session's attend, which only the first session's cursors let end
 /// anything, completes nothing; the journey run under each condition.
 ///
 /// Expected behavior:

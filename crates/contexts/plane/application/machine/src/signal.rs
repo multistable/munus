@@ -15,36 +15,34 @@
 //! step, over the turn its decider was answered, and not kept apart: the turn and the set-asides
 //! land together or not at all, so that a pull decided again, after a step on a task it named moved
 //! the head, never answers that it fetched nothing beside a turn that says it fetched the others.
-//! What it keeps of a cursor shown through
-//! is its position, the signal's last value under a key of the machine's spelling
-//! (`spell::cursor`), with the place in
-//! the order its decider read at, over the position it found kept (`store::Beside::keep_over`), so
-//! that two cursors at once never move it back; a cursor behind the one kept, as a session that
-//! takes over from another reports, leaves it where it is, and the position answered is the one
-//! kept, the furthest as the kernel computes it (`turn::furthest`). What it keeps of a heartbeat is when it came, spelled (`spell::beat`), and when the
-//! hold it names next falls due with it, the kernel's whole next due time, under the hold's id at
-//! the place in the order its decider read the hold at, over the heartbeat it found kept, as a
-//! cursor is. The store keeps it only where no step moved the hold since that place, so a heartbeat
-//! made again after its answer was lost is the one renewal, and one decided before a step that
-//! moved its hold, work under it or its end, is decided again: it renews from the store's time, or
-//! keeps nothing of a hold that has ended, and is never answered as kept beside it. Two heartbeats
-//! at once never move the hold's time back, since one kept over a heartbeat kept since, or found behind the one kept, is decided again
-//! from the store's time, which never runs back. What it keeps of a door and of a card is the
-//! value, spelled (`spell::door`), under the registration's id, over the value it found kept, as a
-//! cursor's is, and the courier's loop is nudged in process, as a step that lands nudges it, so
-//! that what the door made due is rung at once. Where another value stood, or none, the head
-//! is read once this one is kept, and where a step has landed since the decider's reads the signal
-//! is decided again: a step decided from what stood, as a send that found no door, landed before
-//! this one was kept, or is itself decided again (`admit::step::rests`), so that what it left is
-//! found by the second decision. A refusal is answered and not counted: the kernel names no author
-//! of a signal.
+//! What it keeps of a cursor is the signal's last value under a key of the machine's spelling
+//! (`spell::shown`): of one that names a task, the custody the task was shown under, under the
+//! task's; of one for what came back, the position shown at its seat, under the seat's, the
+//! furthest as the kernel computes it (`turn::furthest`), each with the generation it was reported
+//! in. It is kept with the place in the order its decider read at, over the value the decider was
+//! answered (`store::Beside::keep_over`), so that two cursors at once never move a seat back: one
+//! kept over a value another moved since is decided again. One that changes nothing, a report made
+//! again or one at or before the position shown, writes nothing. What it keeps of a heartbeat is
+//! when it came, spelled (`spell::beat`), and when the hold it names next falls due with it, the
+//! kernel's whole next due time, under the hold's id at the place in the order its decider read the
+//! hold at, over the heartbeat it found kept, as a cursor is. The store keeps it only where no step
+//! moved the hold since that place, so a heartbeat made again after its answer was lost is the one
+//! renewal, and one decided before a step that moved its hold, work under it or its end, is decided
+//! again: it renews from the store's time, or keeps nothing of a hold that has ended, and is never
+//! answered as kept beside it. Two heartbeats at once never move the hold's time back, since one
+//! kept over a heartbeat kept since, or found behind the one kept, is decided again from the
+//! store's time, which never runs back. What it keeps of a door and of a card is the value, spelled
+//! (`spell::door`), under the registration's id, over the value it found kept, as a cursor's is,
+//! and the courier's loop is nudged in process, as a step that lands nudges it, so that what the
+//! door made due is rung at once. Where another value stood, or none, the head is read once this
+//! one is kept, and where a step has landed since the decider's reads the signal is decided again:
+//! a step decided from what stood, as a send that found no door, landed before this one was kept,
+//! or is itself decided again (`admit::step::rests`), so that what it left is found by the second
+//! decision. A refusal is answered and not counted: the kernel names no author of a signal.
 
-use kernel::saying::turn;
 use kernel::shape::ask::{Answers, Decider, Heard};
-use kernel::shape::ledger::{Id, Signal, Signalled};
+use kernel::shape::ledger::{Generation, Id, Signal, Signalled};
 use kernel::shape::parties::Principal;
-use kernel::shape::seats::Seat;
-use kernel::shape::turn::Head;
 use store::{Anchor, Beside, By, Keep, Ledger};
 
 use crate::admit::step::{over, recorded};
@@ -110,18 +108,18 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
     }
 
     /// Keeps what was heard of a signal decided, then commits what followed on its way, and gives
-    /// what was heard, a cursor at the position the plane holds after it.
+    /// what was heard.
     pub(crate) async fn keep_decided(
         &self,
         writing: &Writing<'_>,
         decided: Decided<'_>,
     ) -> Result<Heard, Halt> {
         let Decided {
-            mut heard,
+            heard,
             mut asking,
             known,
         } = decided;
-        self.keep(&mut heard, &mut asking).await?;
+        self.keep(&heard, &mut asking).await?;
         self.follow(writing, &heard, &mut asking, &known).await?;
         Ok(heard)
     }
@@ -159,10 +157,10 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
     /// Keeps what the plane kept of the signal, where it kept anything: a pull's turn, over the
     /// turn its decider was answered under that key, where nothing followed on its way, a
-    /// heartbeat's time, or a cursor's position, which is then the one the plane holds.
-    async fn keep(&self, heard: &mut Heard, asking: &mut Asking<'_>) -> Result<(), Halt> {
+    /// heartbeat's time, or what a cursor reported as shown.
+    async fn keep(&self, heard: &Heard, asking: &mut Asking<'_>) -> Result<(), Halt> {
         let followed = !heard.due.is_empty();
-        let Ok(Some(signalled)) = &mut heard.kept else {
+        let Ok(Some(signalled)) = &heard.kept else {
             return Ok(());
         };
         let pulled = match signalled {
@@ -175,15 +173,21 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
                 return self.keep_beat(asking, hold, *kept).await;
             }
             Signalled::Cursor {
-                registration,
-                seat,
-                position,
+                task,
+                custody,
                 kept,
+                ..
             } => {
-                *position = self
-                    .keep_cursor(asking, (registration, seat), *position, *kept)
-                    .await?;
-                return Ok(());
+                let value = |now| spell::shown::custody(now, *custody);
+                let about = spell::shown::task(task);
+                return self.keep_shown(asking, about, *kept, value).await;
+            }
+            Signalled::News {
+                seat, place, kept, ..
+            } => {
+                let value = |now| spell::shown::place(now, *place);
+                let about = spell::shown::seat(seat);
+                return self.keep_shown(asking, about, *kept, value).await;
             }
             Signalled::Door {
                 door,
@@ -257,7 +261,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             asking,
             (Signal::Heartbeat, hold),
             (kept, value),
-            standing.as_ref(),
+            (standing.as_ref()).map(|standing| standing.value.as_slice()),
         )
         .await
     }
@@ -343,59 +347,43 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             .signal(&self.setting.space, signal, about)
             .await?;
         let another = (standing.as_ref()).is_none_or(|standing| standing.value != value);
-        self.keep_over(asking, (signal, about), (kept, value), standing.as_ref())
+        let read = (standing.as_ref()).map(|standing| standing.value.as_slice());
+        self.keep_over(asking, (signal, about), (kept, value), read)
             .await?;
         Ok(another)
     }
 
-    /// Keeps a cursor shown through, the registration's at the seat, at the place in the order the
-    /// conversation read at, over the position it found kept, and returns the position held after
-    /// it; one behind the position kept writes nothing, and one kept over a position another cursor
-    /// moved is decided again.
-    async fn keep_cursor(
+    /// Keeps what a cursor reported as shown, `value` of the space's present generation, under
+    /// `about`, over the value its decider was answered there; one that is that value already
+    /// writes nothing, and one kept over a value another cursor moved is decided again.
+    async fn keep_shown(
         &self,
         asking: &mut Asking<'_>,
-        (registration, seat): (&Id, &Seat),
-        position: Head,
+        about: Id,
         kept: kernel::shape::ledger::Kept,
-    ) -> Result<Head, Halt> {
-        let about = spell::cursor(registration, seat);
-        let space = &self.setting.space;
-        let standing = self.store.signal(space, Signal::Cursor, &about).await?;
-        let held = match &standing {
-            Some(standing) => Some(spell::read_position(&standing.value).map_err(
-                |spell::Unread(what)| {
-                    Halt::fault(format!(
-                        "a value the store holds does not read back: {what}"
-                    ))
-                },
-            )?),
-            None => None,
-        };
-        let furthest = turn::furthest(held, position);
-        if furthest > position {
-            return Ok(furthest);
+        value: impl FnOnce(Generation) -> Vec<u8>,
+    ) -> Result<(), Halt> {
+        let (_, stands) = self.pinned(asking).await?;
+        let value = value(stands.generation);
+        let key = (Signal::Cursor, about);
+        let read = asking.stood.values.get(&key).cloned().flatten();
+        if read.as_ref() == Some(&value) {
+            return Ok(());
         }
-        let value = spell::position(position);
-        self.keep_over(
-            asking,
-            (Signal::Cursor, &about),
-            (kept, value),
-            standing.as_ref(),
-        )
-        .await?;
-        Ok(furthest)
+        let about = (Signal::Cursor, &key.1);
+        self.keep_over(asking, about, (kept, value), read.as_deref())
+            .await
     }
 
     /// Keeps what the plane kept of a signal about `about`, its bytes `value`, at the place in the
-    /// order the conversation read at, over the value `standing` it found kept; one kept over a
-    /// value another moved since is decided again.
+    /// order the conversation read at, over the value `read` it found kept; one kept over a value
+    /// another moved since is decided again.
     async fn keep_over(
         &self,
         asking: &mut Asking<'_>,
         (signal, about): (Signal, &Id),
         (kept, value): (kernel::shape::ledger::Kept, Vec<u8>),
-        standing: Option<&store::Kept>,
+        read: Option<&[u8]>,
     ) -> Result<(), Halt> {
         let (_, decided) = self.pinned(asking).await?;
         let value = store::Kept {
@@ -403,7 +391,6 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             value,
             due: kept.due,
         };
-        let read = standing.map(|standing| standing.value.as_slice());
         let kept = (self.store)
             .keep_over(&self.setting.space, (signal, about), value, decided, read)
             .await;

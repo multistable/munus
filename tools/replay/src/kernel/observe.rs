@@ -337,6 +337,7 @@ pub fn set_seen(seen: &Seen) -> Result<Value, Fault> {
         Seen::Hold { .. }
         | Seen::Seat { .. }
         | Seen::Head(_)
+        | Seen::News(_)
         | Seen::Task { .. }
         | Seen::Message(_)
         | Seen::Budget(_)
@@ -367,6 +368,7 @@ pub fn seen(seen: &Seen) -> Result<Value, Fault> {
                 .map(|served| json!({"word": item(served.word), "fact": served.fact.0}))
                 .collect(),
         ),
+        Seen::News(_) => return Err(Fault("a seat's news is spelled with its facts".to_owned())),
         Seen::Task {
             task,
             position,
@@ -466,6 +468,7 @@ const fn item(item: Item) -> &'static str {
 pub mod custodies;
 mod gated;
 mod lines;
+pub mod news;
 pub mod reads;
 mod receipt;
 pub mod seat;

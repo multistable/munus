@@ -345,8 +345,7 @@ impl World {
         answered(self.machine.signal::<Fetch>(&principal(who), &pull))
     }
 
-    /// Reports as `who` that the task `task` was shown, a cursor shown through it, through the
-    /// machine.
+    /// Reports as `who` that the task `task` was shown, a cursor for it, through the machine.
     pub fn show(&self, who: &str, task: &str) -> Result<Heard, Failed> {
         let show = Show {
             credential: Credential(who.to_owned()),

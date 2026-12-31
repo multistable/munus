@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a signal is answered with: what munus kept of it, a pull's turn and the tasks it shows, the position a cursor leaves, or a door or a card as it stands; and what a pull and a read see of a message and of the selection it is to (`signalled/selection.rs`).
+//! What a signal is answered with: what munus kept of it, a pull's turn and the tasks it shows,
+//! what a cursor reported as shown (`signalled/cursor.rs`), or a door or a card as it stands; and
+//! what a pull and a read see of a message and of the selection it is to
+//! (`signalled/selection.rs`).
 
+mod cursor;
 mod door;
 mod selection;
 
+pub use cursor::{CursorKept, NewsKept};
 pub use door::{CardKept, DoorKept};
 pub use selection::{Selection, SelectionSeen};
 
@@ -13,13 +18,14 @@ use serde_json::Value;
 
 use crate::{Content, Natural, Text, Unknown, expect};
 
-/// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks it shows; of a cursor, the position munus holds; of a door or a card, what stands.
+/// What a signal is answered with, once munus has kept it (§1.3): of a pull, its turn and the tasks
+/// it shows; of a cursor for a task, that task and the position shown at its seat; of one for what
+/// came back, that position; of a door or a card, what stands.
 ///
-/// On the wire it is an object of one key, `pull`, `cursor`, `door` or `card`, as the signal
-/// it answers. There is no answer of nothing: a pull whose turn holds nothing
-/// shows an empty list. A later version may answer another signal: this one
-/// keeps a key it does not know, as an [`Unknown<Signalled>`], with its value
-/// as it came.
+/// On the wire it is an object of one key, `pull`, `cursor`, `news`, `door` or `card`, as the
+/// signal it answers. There is no answer of nothing: a pull whose turn holds nothing shows an empty
+/// list. A later version may answer another signal: this one keeps a key it does not know, as an
+/// [`Unknown<Signalled>`], with its value as it came.
 ///
 /// # Examples
 ///
@@ -42,8 +48,10 @@ use crate::{Content, Natural, Text, Unknown, expect};
 pub enum Signalled {
     /// What a pull kept: its turn, and the tasks it shows (§4.6).
     Pull(PullKept),
-    /// What a cursor kept: the position munus holds (§4.6).
+    /// What a cursor for a task kept: the task, and the position shown at its seat (§4.6).
     Cursor(CursorKept),
+    /// What a cursor for what came back kept: the position shown at its seat (§4.6).
+    News(NewsKept),
     /// What a door kept: the door as it stands (§8.4).
     Door(DoorKept),
     /// What a card kept: the card as it stands, with its registration (§8.4, §12).
@@ -57,13 +65,16 @@ impl Signalled {
     pub const PULL: &'static str = "pull";
     /// The key of a cursor's answer.
     pub const CURSOR: &'static str = "cursor";
+    /// The key of the answer to a cursor for what came back.
+    pub const NEWS: &'static str = "news";
     /// The key of a door's answer.
     pub const DOOR: &'static str = "door";
     /// The key of a card's answer.
     pub const CARD: &'static str = "card";
     // jscpd:ignore-start: an answer's keys are a signal's, each list made of its own sum's constants
     /// Every key that this version knows.
-    pub const KEYS: &'static [&'static str] = &[Self::PULL, Self::CURSOR, Self::DOOR, Self::CARD];
+    pub const KEYS: &'static [&'static str] =
+        &[Self::PULL, Self::CURSOR, Self::NEWS, Self::DOOR, Self::CARD];
     // jscpd:ignore-end
 }
 
@@ -71,11 +82,12 @@ crate::open::keyed_sum!(
     Signalled,
     Answers,
     "what a signal is answered with, which is a JSON object of one key",
-    "what a signal is answered with holds one key, `pull`, `cursor`, `door` or `card`",
-    "What a signal is answered with: an object of one key, `pull`, `cursor`, `door` or `card`, as the signal it answers.",
+    "what a signal is answered with holds one key, `pull`, `cursor`, `news`, `door` or `card`",
+    "What a signal is answered with: an object of one key, `pull`, `cursor`, `news`, `door` or `card`, as the signal it answers.",
     [
         Pull(PullKept) = PULL,
         Cursor(CursorKept) = CURSOR,
+        News(NewsKept) = NEWS,
         Door(DoorKept) = DOOR,
         Card(CardKept) = CARD
     ]
@@ -84,9 +96,9 @@ crate::open::keyed_sum!(
 /// What a pull kept: the turn it opened or added to, and the tasks this pull shows in it, each once, in the order of the seat's head (§4.6).
 ///
 /// They are every task the turn has fetched, by this pull or one before it,
-/// that is still open and held by the runtime that pulled it, whatever its
-/// cursor has passed: so the answer to the turn's last pull shows whatever its
-/// `attend` may then end, and a pull whose answer was lost shows the same tasks
+/// that is still open and held by the runtime that pulled it, whether or not it
+/// was reported as shown: so the answer to the turn's last pull shows whatever
+/// its `attend` may then end, and a pull whose answer was lost shows the same tasks
 /// when it is made again, the turn's showing of each counted once. A task that
 /// has ended or was given up since is left out, and the list is empty only
 /// where the turn holds nothing. What a runtime owes before it attends a turn
@@ -107,7 +119,10 @@ crate::open::keyed_sum!(
 pub struct PullKept {
     /// The turn, by its name (§4.6).
     pub turn: Text,
-    /// The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, by this pull or one before it, that is still open and held by the runtime that pulled it, whatever its cursor has passed. An `attend` of the turn may end any of them: what a runtime owes before it attends is said in a pull's `tasks`.
+    /// The tasks this pull shows, in the order of the seat's head: every one the turn has fetched,
+    /// by this pull or one before it, that is still open and held by the runtime that pulled it,
+    /// whether or not it was reported as shown. An `attend` of the turn may end any of them: what a
+    /// runtime owes before it attends is said in a pull's `tasks`.
     pub shown: Vec<Shown>,
 }
 
@@ -354,56 +369,5 @@ impl MessageSeen {
             thread: None,
             at: None,
         }
-    }
-}
-
-/// What a cursor kept: the position on the seat's head that munus holds as shown through, for the reporter's registration at that seat, once the cursor is kept (§4.6).
-///
-/// The furthest position reported is the one held, so a cursor behind it
-/// leaves it where it is. Where munus holds none, the answer names none.
-///
-/// # Examples
-///
-/// ```
-/// use munus_wire::{CursorKept, Natural};
-///
-/// let kept = CursorKept::new(Some(Natural::from(4)));
-/// assert_eq!(serde_json::to_string(&kept)?, r#"{"kept":"4"}"#);
-/// assert_eq!(serde_json::to_string(&CursorKept::new(None))?, "{}");
-/// # Ok::<(), serde_json::Error>(())
-/// ```
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
-#[non_exhaustive]
-pub struct CursorKept {
-    /// The position held, on the seat's head, where munus holds one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(with = "Natural")]
-    pub kept: Option<Natural>,
-}
-
-/// How a cursor's answer's fields are read.
-#[derive(Deserialize)]
-#[serde(remote = "CursorKept")]
-struct CursorKeptFields {
-    /// The position held, where munus holds one.
-    #[serde(default, deserialize_with = "expect::present")]
-    kept: Option<Natural>,
-}
-
-expect::own_object!(CursorKept, fields CursorKeptFields, "what a cursor kept, which is a JSON object");
-
-impl CursorKept {
-    /// Returns what a cursor kept: the position `kept`, or none.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// use munus_wire::{CursorKept, Natural};
-    ///
-    /// assert_eq!(CursorKept::new(Some(Natural::from(7))).kept.map(|kept| kept.get()), Some(7));
-    /// ```
-    #[must_use]
-    pub const fn new(kept: Option<Natural>) -> Self {
-        Self { kept }
     }
 }

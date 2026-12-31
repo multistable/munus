@@ -27,3 +27,6 @@
 {"seat":{"unattended":"0","gated":"0","waiting":[],"held":[],"sent":[{"id":"t4","to":"agent/bo","position":"waiting","opened_at":"12"},{"id":"t2","to":"review/cases/case-1","position":"a_later_position","opened_at":"30"}]}}
 {"task":{"position":"taken","unattended":true,"custodies":[{"seat":"coder/bo","handed_at":"97","taken_at":"100","ended":"taken_back","ended_at":"86500"},{"seat":"coder/bo","taken_at":"90000","shown_at":"90002"}]}}
 {"task":{"position":"closed","ending":"refused","unattended":false,"custodies":[{"seat":"coder/bo","taken_at":"5","ended":"a_later_end","ended_at":"6"}]}}
+{"news":{"items":[{"word":"joined","fact":"m2","about":"t1","mark":"n1"},{"word":"ending","fact":"t1","from":"agent/ana","to":"agent/bo","ending":"completed","detail":"answer","message":"m1","answer":"m2","mark":"n2"},{"word":"aside","fact":"t3","mark":"n4"}],"more":"m4"}}
+{"news":{"items":[{"word":"ending","fact":"t2","from":"agent/ana","to":"agent/bo","ending":"canceled","message":"m3","mark":"n5"},{"word":"a_later_word","fact":"g1","mark":"n6"}]}}
+{"news":{"items":[]}}

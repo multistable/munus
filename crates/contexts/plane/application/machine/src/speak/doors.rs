@@ -72,6 +72,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
             | Shown::Message(_)
             | Shown::Seat { .. }
             | Shown::Head(_)
+            | Shown::News(_)
             | Shown::Hold { .. }
             | Shown::Gated(_)
             | Shown::Budget(_)

@@ -219,6 +219,7 @@ impl Driver for StandIn {
             | Query::Gated(_)
             | Query::Budget { .. }
             | Query::Head(_)
+            | Query::News(_)
             | Query::Door(_)
             | Query::Turn { .. }
             | Query::Seat(_)

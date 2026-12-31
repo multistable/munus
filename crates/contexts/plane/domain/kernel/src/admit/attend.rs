@@ -2,11 +2,11 @@
 //! An `attend` (§4.6, §7): a runtime's end of a turn, naming it. Only the registration that
 //! pulled the turn, at its incarnation, attends it, and once (`no_such_turn`); past its hour it
 //! has ended unfinished (`turn_ended`). It completes, with the detail `attention`, each task the
-//! turn fetched that the cursor shows was shown and that the seat has not taken on, and the plane's
-//! `end` follows for each. It names those tasks, so what is due on them is recorded first (§8.1,
-//! step 4), in §8.2's order, whether or not the courier passed: a task past its deadline has ended
-//! `expired`, and a copy under a line whose set's deadline has passed as the set's close ends it;
-//! the attend completes neither.
+//! turn fetched that a cursor names as shown under the custody it is in and that the seat has not
+//! taken on, and the plane's `end` follows for each. It names those tasks, so what is due on them
+//! is recorded first (§8.1, step 4), in §8.2's order, whether or not the courier passed: a task
+//! past its deadline has ended `expired`, and a copy under a line whose set's deadline has passed
+//! as the set's close ends it; the attend completes neither.
 
 use alloc::vec::Vec;
 
@@ -14,6 +14,7 @@ use crate::acts::Made;
 use crate::admit::due::Fallen;
 use crate::admit::entry::{admitted, refused, stating};
 use crate::admit::task::{self, Order};
+use crate::saying::custody;
 use crate::saying::on;
 use crate::saying::set;
 use crate::saying::task as read;
@@ -22,16 +23,14 @@ use crate::shape::ask::{NotBuilt, Round, Stop, Verdict, kind};
 use crate::shape::ledger::{Bookmark, Fact, Id, Name, Time};
 use crate::shape::parties::Principal;
 use crate::shape::saying::Rest;
-use crate::shape::seats::{Live, Seat};
+use crate::shape::seats::Seat;
 use crate::shape::task::{By, Custodian, Ending, Task};
-use crate::shape::turn::{Item, Served, Turn};
+use crate::shape::turn::Turn;
 
 /// Names every read an `attend` needs once its id is looked up: the chain at the seat it is made
 /// as and its role, with what falls due on its registration, and the revision; then the turn its
 /// registration pulled under the name, at its incarnation; then each task the turn fetched, with
-/// what a copy under a line needs of its set and, for one held as another seat its registration
-/// covers, its cursor there and that seat's head; the registration's cursors at the seat, and what
-/// the seat's head was served.
+/// the custody it was last reported as shown under, and what a copy under a line needs of its set.
 pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round<'_>) {
     let Some(seat) = &made.seat else {
         return;
@@ -53,16 +52,11 @@ pub fn reads(made: &Made, named: &Name, principal: &Principal, round: &mut Round
         return;
     };
     for fetched in turn::fetched(found) {
+        round.read::<kind::Reported>(fetched.task.clone());
         if let Some(Some(task)) = round.read::<kind::Task>(fetched.task.clone()) {
             task::set::reads(task, round);
-            if let Some(other) = elsewhere(task, principal, seat) {
-                round.read::<kind::Cursor>((registration.id.clone(), other));
-                round.read::<kind::Head>(read::to(task).clone());
-            }
         }
     }
-    round.read::<kind::Cursor>((registration.id.clone(), seat.clone()));
-    round.read::<kind::Head>(seat.clone());
 }
 
 /// Makes the attend's checks and returns its verdict: the seat it is made as, attended
@@ -115,14 +109,7 @@ pub fn checks(
         .collect();
     tasks.sort();
     tasks.dedup();
-    let shown = shown_through(registration, seat, round)?;
-    let (completing, fallen) = due_on_named(
-        tasks,
-        (principal, seat, registration, shown),
-        lapsed,
-        (at, now),
-        round,
-    )?;
+    let (completing, fallen) = due_on_named(tasks, (principal, seat), lapsed, (at, now), round)?;
     let mut order = Order(fallen.after(at));
     let entry = stating(
         made,
@@ -136,7 +123,7 @@ pub fn checks(
     let mut verdict = admitted(entry, Vec::new(), Vec::new(), None);
     verdict.turns.push(ended);
     for (id, standing) in completing {
-        if !completes(&standing, principal, seat, shown, round)? {
+        if !completes(&standing, principal, seat, round)? {
             continue;
         }
         let ending = Ending::Completed(By::Attention);
@@ -169,7 +156,7 @@ type Named = Vec<(Id, Task)>;
 /// the revisions that made them, which this does not read.
 fn due_on_named(
     tasks: Vec<Id>,
-    acting: (&Principal, &Seat, &Live, Option<u64>),
+    acting: (&Principal, &Seat),
     mut fallen: Fallen,
     (at, now): (Bookmark, Time),
     round: &mut Round<'_>,
@@ -211,7 +198,7 @@ fn due_on_named(
 /// apart from the detached copies' ends (items 5 and 6).
 fn named(
     tasks: Vec<Id>,
-    (principal, seat, registration, shown): (&Principal, &Seat, &Live, Option<u64>),
+    (principal, seat): (&Principal, &Seat),
     now: Time,
     round: &mut Round<'_>,
 ) -> Result<(Named, Named), Stop> {
@@ -221,16 +208,13 @@ fn named(
         let Some(stored) = round.need::<kind::Task>(id.clone())? else {
             continue;
         };
-        if let Some(other) = elsewhere(stored, principal, seat) {
-            let cursor = round.need::<kind::Cursor>((registration.id.clone(), other))?;
-            if was_shown(stored, cursor.1.map(|at| at.position.0), round)? {
-                return Err(Stop::NotBuilt(NotBuilt(
-                    "an attend of a turn that showed a task held as another seat its registration \
-                     covers (§4.6)",
-                )));
-            }
+        if elsewhere(stored, principal, seat) && was_shown(stored, round)? {
+            return Err(Stop::NotBuilt(NotBuilt(
+                "an attend of a turn that showed a task held as another seat its registration \
+                 covers (§4.6)",
+            )));
         }
-        if !completes(stored, principal, seat, shown, round)? {
+        if !completes(stored, principal, seat, round)? {
             continue;
         }
         let Some(of) = read::history(stored).set.clone() else {
@@ -259,67 +243,47 @@ fn named(
     Ok((plain, lined))
 }
 
-/// Returns the seat other than `seat` as which `principal` holds `found`, open and not taken on:
-/// one its registration covers, at which its turn is open too (§4.6); none where it holds it as
-/// `seat`, or does not hold it.
-fn elsewhere(found: &Task, principal: &Principal, seat: &Seat) -> Option<Seat> {
-    let untaken = match found {
-        Task::Taken(taken) => taken.taken_on.is_none(),
-        Task::Gated(_) | Task::Waiting(_) | Task::Working(_) | Task::Closed(_) => false,
-    };
-    let custody = read::custody(found).filter(|_| untaken)?;
-    let (taker, held) = match &custody.custodian {
-        Custodian::Runtime(runtime) => (&runtime.principal, &runtime.seat),
-        Custodian::Seat {
-            seat: holder,
-            principal: taker,
-        } => (taker, holder),
-    };
-    (taker == principal && held != seat).then(|| held.clone())
-}
-
-/// Returns how far the seat was shown through, by the registration's cursor at it: a position on
-/// its head (§4.6); none where it reported none.
-fn shown_through(
-    registration: &crate::shape::seats::Live,
-    seat: &Seat,
-    round: &mut Round<'_>,
-) -> Result<Option<u64>, Stop> {
-    let (_, shown) = round.need::<kind::Cursor>((registration.id.clone(), seat.clone()))?;
-    Ok(shown.map(|cursor| cursor.position.0))
+/// Returns whether `principal` holds `found`, open and not taken on, as a seat other than `seat`:
+/// one its registration covers, at which its turn is open too (§4.6).
+fn elsewhere(found: &Task, principal: &Principal, seat: &Seat) -> bool {
+    untaken(found)
+        && read::custody(found).is_some_and(|custody| {
+            let (taker, held) = match &custody.custodian {
+                Custodian::Runtime(runtime) => (&runtime.principal, &runtime.seat),
+                Custodian::Seat {
+                    seat: holder,
+                    principal: taker,
+                } => (taker, holder),
+            };
+            taker == principal && held != seat
+        })
 }
 
 /// Returns whether an attend by `principal` as `seat` completes `found` (§4.4, §4.6): it is open
 /// with that principal, as that seat, as its custodian; the seat has not taken it on, under this
-/// custody or an earlier one; and the seat's cursor has passed the `task` its head was served.
+/// custody or an earlier one; and it was reported as shown under this one.
 fn completes(
     found: &Task,
     principal: &Principal,
     seat: &Seat,
-    shown: Option<u64>,
     round: &mut Round<'_>,
 ) -> Result<bool, Stop> {
     let custodian =
         read::custody(found).is_some_and(|custody| on::is(&custody.custodian, principal, seat));
-    let untaken = match found {
-        Task::Taken(taken) => taken.taken_on.is_none(),
-        Task::Gated(_) | Task::Waiting(_) | Task::Working(_) | Task::Closed(_) => false,
-    };
-    if !custodian || !untaken {
-        return Ok(false);
-    }
-    was_shown(found, shown, round)
+    Ok(custodian && untaken(found) && was_shown(found, round)?)
 }
 
-/// Returns whether a cursor at `shown` has passed the `task` that the head of `found`'s seat was
-/// served (§4.6); not where it reported none.
-fn was_shown(found: &Task, shown: Option<u64>, round: &mut Round<'_>) -> Result<bool, Stop> {
-    let Some(shown) = shown else {
-        return Ok(false);
-    };
-    let head = round.need::<kind::Head>(read::to(found).clone())?;
-    let served = head
-        .iter()
-        .position(|served: &Served| served.word == Item::Task && served.fact == *read::id(found));
-    Ok(served.is_some_and(|at| u64::try_from(at).is_ok_and(|at| at < shown)))
+/// Returns whether a holder has `found` and its seat has never taken it on.
+const fn untaken(found: &Task) -> bool {
+    match found {
+        Task::Taken(taken) => taken.taken_on.is_none(),
+        Task::Gated(_) | Task::Waiting(_) | Task::Working(_) | Task::Closed(_) => false,
+    }
+}
+
+/// Returns whether `found` counts as shown (§4.6): a cursor named it under the custody it is in,
+/// and not one that has ended since.
+fn was_shown(found: &Task, round: &mut Round<'_>) -> Result<bool, Stop> {
+    let reported = *round.need::<kind::Reported>(read::id(found).clone())?;
+    Ok(reported == Some(custody::place(found)))
 }

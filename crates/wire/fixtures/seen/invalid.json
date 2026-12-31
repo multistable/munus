@@ -2,7 +2,7 @@
   {
     "example": "{}",
     "because": "What is seen holds one key, which names what was read.",
-    "rust": "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated`, `door` or `nothing`"
+    "rust": "what is seen holds one key, `task`, `message`, `seat`, `head`, `news`, `hold`, `card`, `gated`, `door` or `nothing`"
   },
   {
     "example": "\"nothing\"",
@@ -77,7 +77,7 @@
   {
     "example": "{\"task\":{\"position\":\"waiting\",\"unattended\":true},\"seat\":{\"unattended\":\"0\",\"gated\":\"0\"}}",
     "because": "A read sees one thing, and holds one key.",
-    "rust": "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated`, `door` or `nothing`"
+    "rust": "what is seen holds one key, `task`, `message`, `seat`, `head`, `news`, `hold`, `card`, `gated`, `door` or `nothing`"
   },
   {
     "example": "{\"nothing\":null}",
@@ -143,5 +143,25 @@
     "example": "{\"task\":{\"position\":\"waiting\",\"unattended\":true,\"custodies\":[{\"seat\":\"coder/bo\",\"taken_at\":\"100\",\"ended\":\"taken back\",\"ended_at\":\"200\"}]}}",
     "because": "A word that holds a space travels with `_` in its place.",
     "rust": "a text is not spelt as a member's name is: lower-case letters, digits and underscores, starting with a letter"
+  },
+  {
+    "example": "{\"news\":[]}",
+    "because": "What is seen of a seat's news is an object that lists its items.",
+    "rust": "expected a seat's news seen, which is a JSON object, not a list"
+  },
+  {
+    "example": "{\"news\":{}}",
+    "because": "A seat's news lists its items, even where there is none.",
+    "rust": "missing field `items`"
+  },
+  {
+    "example": "{\"news\":{\"items\":[{\"word\":\"joined\",\"fact\":\"m2\",\"about\":\"t1\"}]}}",
+    "because": "Each item of a seat's news carries its mark.",
+    "rust": "missing field `mark`"
+  },
+  {
+    "example": "{\"news\":{\"items\":[{\"word\":\"joined\",\"fact\":\"m2\",\"about\":null,\"mark\":\"n1\"}]}}",
+    "because": "A field an item does not have is left out, and never written as null.",
+    "rust": "expected a text, not `null`"
   }
 ]

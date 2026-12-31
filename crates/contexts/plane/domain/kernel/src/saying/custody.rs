@@ -80,6 +80,15 @@ pub fn took(
     }
 }
 
+/// Returns the place among the custodies `found` has had of the one it is in, or of its next where
+/// no holder has it: how many ended before it. Each that ends is kept in the task's history, so a
+/// task given back and taken again is in another; it says which custody a report of the task is
+/// under (§4.6).
+#[must_use]
+pub fn place(found: &Task) -> u64 {
+    u64::try_from(task::history(found).formers.len()).unwrap_or(u64::MAX)
+}
+
 /// Returns a task its custodian has taken on at `now`, by a report on it (§4.4): from then
 /// attention no longer completes it. One already taken on stays as it is.
 ///

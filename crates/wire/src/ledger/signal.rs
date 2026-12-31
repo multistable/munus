@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A signal, as a runtime sends it: a pull or a cursor, each made as an agent's seat; or its
-//! registration's door or card; the bell munus rings a door with, and its reply; and the call
-//! munus makes at a door to wake what runs there, and its answer.
+//! A signal, as a runtime sends it: a pull, a cursor for a task or a cursor for what came back
+//! (`signal/news.rs`), each made as an agent's seat; or its registration's door or card; the bell
+//! munus rings a door with, and its reply; and the call munus makes at a door to wake what runs
+//! there, and its answer.
 
 mod bell;
 mod call;
 mod card;
 mod door;
+mod news;
 
 pub use bell::{Bell, Reply, Rung};
 pub use call::{Answer, Call, Called};
 pub use card::{Purpose, Skill};
 pub use door::{Card, Door, Waking};
+pub use news::News;
 
 use std::borrow::Cow;
 use std::fmt;
@@ -25,9 +28,11 @@ use serde_json::Value;
 use crate::expect::{Kind, Plain};
 use crate::{Text, Unknown, expect};
 
-/// What a runtime tells the plane that moves a time, a count or a cursor and changes no fact (§1.3): a pull, a cursor, a door or a card.
+/// What a runtime tells the plane that moves a time, a count or a cursor, or says that a task was
+/// shown, and changes no fact (§1.3): a pull, a cursor for a task, one for what came back, a door
+/// or a card.
 ///
-/// On the wire it is an object of one key, `pull`, `cursor`, `door` or `card`, whose value
+/// On the wire it is an object of one key, `pull`, `cursor`, `news`, `door` or `card`, whose value
 /// is the signal. A signal carries no id: it takes no revision, and one made
 /// again finds what the first kept (§1.3, §9, clause 7). A later version may
 /// add a key, such as a heartbeat's: this one keeps a key it does not know, as
@@ -54,6 +59,9 @@ pub enum Signal {
     Pull(Pull),
     /// A cursor: a runtime has shown a task to its agent (§4.6).
     Cursor(Cursor),
+    /// A cursor for what came back: a runtime has shown its agent the seat's news through an item
+    /// (§4.6).
+    News(News),
     /// A door: how the plane reaches a registration's runtime (§3.4, §8.4).
     Door(Door),
     /// A card: what a registration's runtime says of itself (§8.4, §12).
@@ -67,23 +75,27 @@ impl Signal {
     pub const PULL: &'static str = "pull";
     /// The key of a cursor.
     pub const CURSOR: &'static str = "cursor";
+    /// The key of a cursor for what came back.
+    pub const NEWS: &'static str = "news";
     /// The key of a door.
     pub const DOOR: &'static str = "door";
     /// The key of a card.
     pub const CARD: &'static str = "card";
     /// Every key that this version knows.
-    pub const KEYS: &'static [&'static str] = &[Self::PULL, Self::CURSOR, Self::DOOR, Self::CARD];
+    pub const KEYS: &'static [&'static str] =
+        &[Self::PULL, Self::CURSOR, Self::NEWS, Self::DOOR, Self::CARD];
 }
 
 crate::open::keyed_sum!(
     Signal,
     Signals,
     "a signal, which is a JSON object of one key",
-    "a signal holds one key, `pull`, `cursor`, `door` or `card`",
-    "What a runtime tells the plane that moves a time, a count or a cursor and changes no fact: an object of one key, `pull`, `cursor`, `door` or `card`.",
+    "a signal holds one key, `pull`, `cursor`, `news`, `door` or `card`",
+    "What a runtime tells the plane that moves a time, a count or a cursor, or says that a task was shown, and changes no fact: an object of one key, `pull`, `cursor`, `news`, `door` or `card`.",
     [
         Pull(Pull) = PULL,
         Cursor(Cursor) = CURSOR,
+        News(News) = NEWS,
         Door(Door) = DOOR,
         Card(Card) = CARD
     ]
@@ -170,7 +182,11 @@ impl Pull {
     }
 }
 
-/// A cursor shown through, made as an agent's seat: its runtime reports that it has shown the task it names to its agent, after the showing (§4.6).
+/// A cursor for a task, made as an agent's seat: its runtime reports that it has shown the task it
+/// names to its agent, after the showing (§4.6).
+///
+/// It counts for that task alone, and for as long as the custody it was shown under lasts; it moves
+/// no position on a head.
 ///
 /// # Examples
 ///
@@ -205,7 +221,7 @@ struct CursorFields {
 expect::own_object!(Cursor, fields CursorFields, "a cursor, which is a JSON object");
 
 impl Cursor {
-    /// Returns the cursor made as `made_as`, shown through `task`.
+    /// Returns the cursor made as `made_as` that says `task` was shown.
     ///
     /// # Examples
     ///

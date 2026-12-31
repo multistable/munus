@@ -5,22 +5,25 @@
 //! the chain at the seat the reader reads as, in the capacity it names, and the thing at once;
 //! its checks say what the reader sees. A reader reads as the seat it attends and as the seat it
 //! holds in the capacity it names (§2). "A fact's stakeholders, the parties that its envelope names, always see its
-//! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat and its head at
-//! the grade of the envelope, which holds every field that is read of them, and a seat's party
-//! reads the wakes owed at it (`wakes`); a seat that holds a task's seat reads the task (`held`);
-//! a gated act's author reads the act and the draw it holds (§5), and a reader that may not let it
-//! pass reads nothing of either, as of no such act (`gated`); a set's sender, the party it is owed
-//! to, reads the set and its tally as the seat it sent as (§4.7). A message's stakeholders read it
-//! at the grade of its audience as well, which a send stamps as theirs alone at the grade of
-//! content ([`grade`]; §8.1, step 3), so a reader may be given what it says, which the kernel never
-//! holds. Every other grade awaits the specification's model, and any other reader stops as not
-//! built. The scope's owner, which holds no seat it attends, reads by a decider of its own
-//! ([`owner::OwnerProject`]): each task of its scope at the envelope, and the `owner` seat's head.
+//! envelope" (§8.3): so a stakeholder reads a task and its budget, a message, a hold, a seat, its
+//! head and its news (`news`) at the grade of the envelope, which holds every field that is read of
+//! them, and a seat's party reads the wakes owed at it (`wakes`); a seat that holds a task's seat
+//! reads the task (`held`); a gated act's author reads the act and the draw it holds (§5), and a
+//! reader that may not let it pass reads nothing of either, as of no such act (`gated`); a set's
+//! sender, the party it is owed to, reads the set and its tally as the seat it sent as (§4.7). A
+//! message's stakeholders read it at the grade of its audience as well, which a send stamps as
+//! theirs alone at the grade of content ([`grade`]; §8.1, step 3), so a reader may be given what it
+//! says, which the kernel never holds. Every other grade awaits the specification's model, and any
+//! other reader stops as not built. The scope's owner, which holds no seat it attends, reads by a
+//! decider of its own ([`owner::OwnerProject`]): each task of its scope at the envelope, and the
+//! `owner` seat's head.
 
 mod door;
 mod gated;
 pub mod health;
 mod held;
+mod hold;
+mod news;
 pub mod owner;
 pub mod seat;
 mod turns;
@@ -41,7 +44,7 @@ use crate::shape::parties::{Capacity, Credential, Party, Principal};
 use crate::shape::saying::Message;
 use crate::shape::seats::{Hold, Holder, Seat, Token};
 use crate::shape::task::Task;
-use crate::shape::turn::{Served, Turn};
+use crate::shape::turn::{Cursor, Served, Turn};
 
 /// A read: who reads, and what (§8.3).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -73,6 +76,8 @@ pub enum Thing {
     Seat(Seat),
     /// What a seat's head has been served.
     Head(Seat),
+    /// A seat's news: what its head was served past the position shown at the seat, but its work.
+    News(Seat),
     /// A task.
     Task(Id),
     /// A message.
@@ -114,6 +119,8 @@ pub enum Seen {
     },
     /// What a seat's head has been served, in order (§4.6).
     Head(Vec<Served>),
+    /// A seat's news, in the order served, each item with what its mark holds (§4.6).
+    News(Vec<(Cursor, Served)>),
     /// A task, with what it reads as (§4.5, §6.7).
     Task {
         /// The task.
@@ -173,9 +180,6 @@ const NO_STAKEHOLDER: &str = "a reader that is no stakeholder of what it reads";
 /// The stop of a reader of a seat, or of its head, that does not read as that seat.
 const ANOTHER_SEAT: &str = "a reader that reads a seat other than its own";
 
-/// The stop of a reader of a hold that it does not hold.
-const NOT_HOLDER: &str = "a reader that does not hold the hold it reads";
-
 /// The stop of a reader of a turn that its registration did not pull.
 const ANOTHER_TURN: &str = "a reader of a turn its registration did not pull";
 
@@ -189,7 +193,7 @@ pub fn unseen(stop: &str) -> bool {
         UNATTENDED,
         NO_STAKEHOLDER,
         ANOTHER_SEAT,
-        NOT_HOLDER,
+        hold::NOT_HOLDER,
         door::ANOTHER_REGISTRATION,
         ANOTHER_TURN,
         owner::NOT_THE_OWNER,
@@ -242,6 +246,7 @@ impl Decider for Project {
             Thing::Head(seat) => {
                 round.read::<kind::Head>(seat.clone());
             }
+            Thing::News(seat) => news::reads(seat, round),
             Thing::Gated(id) => {
                 round.read::<kind::Gated>(id.clone());
                 gated::owner(&read.reader.seat, round);
@@ -282,7 +287,7 @@ impl Decider for Project {
         match &read.of {
             Thing::Hold(id) => match round.need::<kind::Hold>(id.clone())? {
                 None => Ok(Seen::Nothing),
-                Some(hold) => hold_seen(hold, principal, seat, round),
+                Some(hold) => hold::seen(hold, principal, seat, round),
             },
             Thing::Task(id) => match round.need::<kind::Task>(id.clone())? {
                 None => Ok(Seen::Nothing),
@@ -321,6 +326,10 @@ impl Decider for Project {
             Thing::Head(head) => {
                 own(head, &party)?;
                 Ok(Seen::Head(round.need::<kind::Head>(head.clone())?.clone()))
+            }
+            Thing::News(of) => {
+                own(of, &party)?;
+                news::seen(of, round)
             }
             Thing::Seat(read_seat) => {
                 own(read_seat, &party)?;
@@ -387,37 +396,6 @@ const fn lent_seat<'a>(lent: &InCapacity<'a>) -> Option<&'a Seat> {
             seat,
         } => Some(*seat),
     }
-}
-
-/// What a reader sees of a hold: its holder sees it whole, with the token each principal
-/// acting under it shows while it is live, for a binding by the holds of the seat holding it.
-fn hold_seen(
-    hold: &Hold,
-    principal: &Principal,
-    seat: &Seat,
-    round: &mut Round<'_>,
-) -> Result<Seen, Stop> {
-    let (holder, covered) = read::held(hold);
-    let holds = match holder {
-        Holder::Principal(who) => who == principal && region::covers(covered, seat),
-        Holder::Seat(who) => who == seat,
-    };
-    if !holds {
-        return Err(Stop::NotBuilt(NotBuilt(NOT_HOLDER)));
-    }
-    let tokens = match hold {
-        Hold::Live(live) => match &live.holder {
-            Holder::Principal(_) => read::tokens(live, &[]),
-            Holder::Seat(holder) => {
-                read::tokens(live, round.need::<kind::Holders>(holder.clone())?)
-            }
-        },
-        Hold::Ended(_) => Vec::new(),
-    };
-    Ok(Seen::Hold {
-        hold: hold.clone(),
-        tokens,
-    })
 }
 
 /// What a principal that does not attend the seat it reads as sees: its own registration of that

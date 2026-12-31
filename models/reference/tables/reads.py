@@ -118,6 +118,10 @@ HOLDS = {
 LISTS = {
     "head": "a list of `{word, fact}`, one for each thing served to the seat, in the order served; the words are those "
             "of the table of what a head holds (§4.6)",
+    "news": "a list of what stands on the seat's head past the position shown at the seat (§4.6), in the order "
+            "served, but the work there (its tasks, an ask, a judged gate): each its `word`, its `fact` and its "
+            "`mark`; for a joined message, `about`, the task it joined; for a task's ending, `from` and `to`, "
+            "`ending`, `detail` where it has one, `message`, the task's first, and `answer` where one ended it",
     "wakes": "a list of the facts a wake is owed for at the seat, in the order owed",
     "measure": "a list of `[value, count]`, one for each value of the field among the open tasks of the kind, in the "
                "order of their first opening; a task without the field is left out under `skip`, and counted under "
@@ -168,7 +172,7 @@ def run():
     w = S.witness(w, "di", DI, t)
     w, gr = S.grant(w, "ana", "bo", {"send"}, as_seat=ANA)
     w, _ = S.send(w, "ana", ANA, BO, "a", kind="quote", fields={"line": "x"})
-    w, _ = S.send(w, "ana", ANA, CY, "b", kind="quote", fields={})
+    w, b = S.send(w, "ana", ANA, CY, "b", kind="quote", fields={})
     reads = {
         "task": S.read(w, {"task": child}), "set": S.read(w, {"set": s}), "hold": S.read(w, {"hold": lock}),
         "seat": S.read(w, {"seat": BO}), "message": S.read(w, {"message": m}), "gated": S.read(w, {"gated": g}),
@@ -176,7 +180,8 @@ def run():
         "turn": S.read(w, {"turn": "u", "registration": [k for k, b in w.bindings.items() if b["holder"] == "bo"][0],
                            "incarnation": 1}),
         "door": S.read(w, {"door": reg}), "record": S.read(w, {"record": "r1"}), "receipt": S.read(w, {"receipt": ran}),
-        "grant": S.read(w, {"grant": gr}), "head": S.read(w, {"head": BO}), "wakes": S.read(w, {"wakes": ("agent", "run")}),
+        "grant": S.read(w, {"grant": gr}), "head": S.read(w, {"head": BO}),
+        "news": S.read(S.answer(w, "cy", b, as_seat=CY), {"news": ANA}), "wakes": S.read(w, {"wakes": ("agent", "run")}),
         "measure": S.read(w, {"measure": "quote", "by": "line", "absent": "own group"}),
     }
     return reads
@@ -185,7 +190,7 @@ def run():
 QUERIES = {"task": "`{task}`", "set": "`{set}`", "hold": "`{hold}`", "seat": "`{seat}`", "message": "`{message}`",
            "gated": "`{gated}`", "budget": "`{budget, meter}`", "turn": "`{turn, registration, incarnation}`",
            "door": "`{door}`", "record": "`{record}`", "receipt": "`{receipt}`", "grant": "`{grant}`",
-           "head": "`{head}`", "wakes": "`{wakes}`", "measure": "`{measure, by, absent}`"}
+           "head": "`{head}`", "news": "`{news}`", "wakes": "`{wakes}`", "measure": "`{measure, by, absent}`"}
 
 
 def generate():
@@ -202,7 +207,7 @@ def generate():
                 example = show([[k, n] for k, n in v.items()])
             else:
                 example = show([list(x) if isinstance(x, tuple) else x for x in v])
-            rows.append("| %s | (the read is a list) | %s | %s |" % (q, LISTS[kind], example[:80]))
+            rows.append("| %s | (the read is a list) | %s | %s |" % (q, LISTS[kind], example[:240]))
             continue
         for field in v:
             example = show(v[field])

@@ -4,9 +4,9 @@
 //! task since it was last offered again, after the place of the entry the kernel names for it
 //! (`admit::pull::offered_again`); and a turn a registration has open at a seat, one of them where
 //! it has several, which the machine narrows from the registration's turns open as kept by the
-//! kernel's own predicates (`seats::region::covers`, `saying::turn::open`). And a registration's
-//! two cursors at a seat: taken through, which no signal reports, and shown through, the position
-//! the machine kept of the last cursor (`signal`), at the generation of the head it is read at.
+//! kernel's own predicates (`seats::region::covers`, `saying::turn::open`). And what was reported
+//! as shown (`signal`), in the generation of the head it is read at and in no other, since a
+//! restore clears it: the position shown at a seat, and the custody a task was last shown under.
 
 use kernel::admit::pull;
 use kernel::saying::{task, turn};
@@ -17,7 +17,7 @@ use kernel::shape::ledger::{Generation, Id, Name, Revision, Signal};
 use kernel::shape::machine::Reaction;
 use kernel::shape::parties::Author;
 use kernel::shape::seats::{Hold, Seat};
-use kernel::shape::turn::{Cursor, Turn};
+use kernel::shape::turn::Turn;
 use store::{Anchor, Beside, Ledger, TurnBy};
 
 use crate::converse::{Asking, Halt};
@@ -125,35 +125,56 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         Ok(())
     }
 
-    /// Answers a registration's two cursors at a seat (§4.6): taken through, none, since no signal
-    /// reports it; and shown through, the position kept of the last cursor reported there, at the
-    /// generation of the head the conversation pinned, its bytes kept as read (`Stood`).
-    pub(super) async fn cursor(
+    /// Answers the position shown at a seat (§4.6): that of the last cursor for what came back kept
+    /// there in the space's present generation, whichever registration at the seat reported it.
+    pub(super) async fn place(
         &self,
         asking: &mut Asking<'_>,
-        key: &(Id, Seat),
+        seat: &Seat,
         known: &mut Answers,
     ) -> Result<(), Halt> {
-        let (registration, seat) = key;
-        let about = spell::cursor(registration, seat);
-        let kept = (self.store)
-            .signal(&self.setting.space, Signal::Cursor, &about)
+        let kept = self
+            .kept_as_shown(asking, spell::shown::seat(seat), spell::shown::read_place)
             .await?;
         let (_, head) = self.pinned(asking).await?;
-        let shown = match &kept {
-            Some(kept) => Some(Cursor {
-                generation: head.generation,
-                position: spell::read_position(&kept.value).map_err(|spell::Unread(what)| {
-                    Halt::fault(format!(
-                        "a value the store holds does not read back: {what}"
-                    ))
-                })?,
-            }),
-            None => None,
-        };
-        known.put::<kind::Cursor>(key.clone(), (None, shown));
-        (asking.stood.values).insert((Signal::Cursor, about), kept.map(|kept| kept.value));
+        let place = kept.filter(|(generation, _)| *generation == head.generation);
+        known.put::<kind::Place>(seat.clone(), place.map(|(_, place)| place));
         Ok(())
+    }
+
+    /// Answers the custody a task was last reported as shown under, by its place among those the
+    /// task has had (§4.6), as the last cursor that named the task kept it in the space's present
+    /// generation.
+    pub(super) async fn reported(
+        &self,
+        asking: &mut Asking<'_>,
+        task: &Id,
+        known: &mut Answers,
+    ) -> Result<(), Halt> {
+        let kept = self
+            .kept_as_shown(asking, spell::shown::task(task), spell::shown::read_custody)
+            .await?;
+        let (_, head) = self.pinned(asking).await?;
+        let custody = kept.filter(|(generation, _)| *generation == head.generation);
+        known.put::<kind::Reported>(task.clone(), custody.map(|(_, custody)| custody));
+        Ok(())
+    }
+
+    /// The value a cursor kept under `about`, read back by `read`, its bytes kept as read
+    /// (`Stood`).
+    async fn kept_as_shown<T>(
+        &self,
+        asking: &mut Asking<'_>,
+        about: Id,
+        read: fn(&[u8]) -> Result<T, spell::Unread>,
+    ) -> Result<Option<T>, Halt> {
+        let kept = (self.store)
+            .signal(&self.setting.space, Signal::Cursor, &about)
+            .await?
+            .map(|kept| kept.value);
+        let shown = (kept.as_deref()).map(read).transpose().map_err(unread)?;
+        (asking.stood.values).insert((Signal::Cursor, about), kept);
+        Ok(shown)
     }
 
     /// Returns every turn that ever fetched the task `id`, whichever custody it was in, for a read of
@@ -181,9 +202,12 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
 
 /// Reads a turn back from the bytes the store holds of it.
 fn read(kept: &store::Turn) -> Result<Turn, Halt> {
-    spell::read_turn(&kept.written).map_err(|spell::Unread(what)| {
-        Halt::fault(format!(
-            "a value the store holds does not read back: {what}"
-        ))
-    })
+    spell::read_turn(&kept.written).map_err(unread)
+}
+
+/// The halt of a value the store holds that does not read back.
+fn unread(spell::Unread(what): spell::Unread) -> Halt {
+    Halt::fault(format!(
+        "a value the store holds does not read back: {what}"
+    ))
 }

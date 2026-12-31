@@ -5,9 +5,10 @@
 //! names none, which the kit's form gives no meaning.
 
 use kernel::admit::beat::Beat;
-use kernel::admit::cursor::Sight;
+use kernel::admit::cursor::{News, Sight};
 use kernel::admit::pull::Fetch;
 use kernel::ledger;
+use kernel::saying::turn::news::Through;
 use kernel::saying::turn::{Pull, Show};
 use kernel::seats::beat::Heartbeat;
 use kernel::shape::ask::{Decider, Heard};
@@ -40,6 +41,10 @@ pub fn step(
         "cursor" => match show(step) {
             Ok(show) => heard::<Sight>(space, &show, "cursor"),
             Err(what) => Ok(Built::NotBuilt(format!("signal cursor: {what}"))),
+        },
+        "news" => match through(space, step) {
+            Ok(through) => heard::<News>(space, &through, "news"),
+            Err(what) => Ok(Built::NotBuilt(format!("signal news: {what}"))),
         },
         "pull" => match pull(space, step) {
             Ok(pull) => heard::<Fetch>(space, &pull, "pull"),
@@ -118,17 +123,34 @@ fn pull(space: &Kernel, step: &Map<String, Value>) -> Result<Pull, String> {
     })
 }
 
-/// A cursor shown through a task, `{"signal": "cursor", "by", "shown": <task>}`, in the kernel's
+/// A cursor for a task, `{"signal": "cursor", "by", "shown": <task>}`, in the kernel's
 /// words.
 fn show(step: &Map<String, Value>) -> Result<Show, String> {
     beyond(step, &["shown"])?;
     let task = step
         .get("shown")
         .and_then(Value::as_str)
-        .ok_or_else(|| "a cursor shown through no task".to_owned())?;
+        .ok_or_else(|| "a cursor that names no task".to_owned())?;
     Ok(Show {
         credential: by(step),
         task: Id(task.to_owned()),
+    })
+}
+
+/// A cursor for what came back, `{"signal": "news", "by", "as", "mark"}`, in the kernel's words:
+/// made as the seat `as` names, whose news `mark` is of, where it is a mark of that seat's.
+fn through(space: &Kernel, step: &Map<String, Value>) -> Result<Through, String> {
+    beyond(step, &["mark"])?;
+    let seat = (step.get("as"))
+        .and_then(|seat| spell::seat(seat, &space.start.space))
+        .ok_or_else(|| "a cursor for what came back made as no seat".to_owned())?;
+    let mark = (step.get("mark").and_then(Value::as_str))
+        .ok_or_else(|| "a cursor for what came back that gives no mark".to_owned())?;
+    let mark = observe::news::read(&seat, mark);
+    Ok(Through {
+        credential: by(step),
+        seat,
+        mark,
     })
 }
 

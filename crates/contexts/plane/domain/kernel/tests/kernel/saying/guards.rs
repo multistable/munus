@@ -295,11 +295,11 @@ fn a_budgeted_send_under_a_parent_not_held_or_overrun_is_refused() {
     assert!(matches!(by(&mut world, "bo", under(None)), Ok(Ok(_))));
 }
 
-/// An attend completes no task that its cursor has not shown, none another holds, and none its
-/// seat took on under an earlier custody; and past its hour its turn is refused `turn_ended`.
+/// An attend completes no task that no cursor has reported as shown, none another holds, and none
+/// its seat took on under an earlier custody; and past its hour its turn is refused `turn_ended`.
 ///
 /// Scenario: ana sends bo `x`; bo takes it and pulls it in `u`, and reports no cursor; bo attends
-/// `u` (§4.4, §4.6). Then the same, the cursor shown, but the task put as taken on under an
+/// `u` (§4.4, §4.6). Then the same, the task shown, but put as taken on under an
 /// earlier custody; bo attends. Then the same, shown, and an hour on bo attends.
 ///
 /// Expected behavior:
@@ -327,7 +327,7 @@ fn an_attend_completes_only_what_was_shown_and_never_taken_on_and_is_refused_pas
     );
 
     let mut world = pulled();
-    world.shown_through("bo", &seat("agent", "bo"));
+    world.show(&[&one()]);
     match world.state.facts.get_mut(&one()) {
         Some(Fact::Task(Task::Taken(taken))) => taken.taken_on = Some(Time(0)),
         other => panic!("no task taken: {other:?}"),
@@ -336,7 +336,7 @@ fn an_attend_completes_only_what_was_shown_and_never_taken_on_and_is_refused_pas
     assert_eq!(words(&attended), [(Act::Attend, vec![bare("u")])]);
 
     let mut world = pulled();
-    world.shown_through("bo", &seat("agent", "bo"));
+    world.show(&[&one()]);
     world.now = Time(60 * 60);
     assert_eq!(
         by(&mut world, "bo", Stated::Attend(name("u"))),
@@ -525,7 +525,7 @@ fn a_task_taken_on_before_stays_so_and_an_offer_is_its_custodian_s_alone() {
 /// Scenario: ana sends `x` to bo and bo takes it; bo's registration of `agent/bo` is then put as
 /// ended and cy's put as live in its place, and cy, acting as `agent/bo`, records a cost of 1 on
 /// `money` (§1.5). Apart, ana sends `x` to bo and `y` to cy, each takes its own, and bo's turn `u`
-/// is put as fetching cy's task; bo's cursor is shown through, and bo attends `u` (§4.6).
+/// is put as fetching cy's task, and that task as shown, and bo attends `u` (§4.6).
 ///
 /// Expected behavior:
 /// - cy's cost is refused `no_power`;
@@ -579,7 +579,7 @@ fn a_custody_is_its_taker_s_and_no_one_else_s() {
         Stated::Take(Taking::Task(two.clone())),
     );
     world.pull("bo", &seat("agent", "bo"), "u", &[&two]);
-    world.shown_through("bo", &seat("agent", "bo"));
+    world.show(&[&two]);
     by(&mut world, "bo", Stated::Attend(name("u")))
         .unwrap()
         .unwrap();

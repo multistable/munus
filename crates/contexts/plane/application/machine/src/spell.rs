@@ -14,26 +14,29 @@
 //! [`plan`], each holding a blank and so no id the plane makes, which never does.
 //!
 //! A turn is no fact: it is spelled apart ([`turn`]), with what the store finds it by, its key,
-//! whether it is open and what it fetched, each read off it by the kernel's own functions. A cursor
-//! shown through is a signal's value, kept under a key made from its registration and its seat
-//! ([`cursor`]), which holds a blank as a role's does. A heartbeat's value is the time it came
-//! ([`beat`]), kept under its hold's id.
+//! whether it is open and what it fetched, each read off it by the kernel's own functions. What a
+//! cursor reports as shown is a signal's value, a position kept under a key made from its seat or a
+//! custody kept under one made from its task ([`shown`]), which holds a blank as a role's does. A
+//! heartbeat's value is the time it came ([`beat`]), kept under its hold's id.
 //!
 //! Spelling 2 is spelling 1 with a task's hands at doors and a closed task's set-aside time,
 //! spelling 3 is spelling 2 with what a task's message said and a door's queue, spelling 4 is
 //! spelling 3 with the wake decided for a task, and spelling 5 is spelling 4 with when a task's
 //! open question was asked and how many of its questions went unanswered, spelling 6 is spelling
 //! 5 with a wake for each arrival on a task, each named by what arrived, spelling 7 is spelling 6
-//! with a gated act, a plan's index and when a closed task's seat first took it on, and spelling 8
-//! is spelling 7 with when each pull of a turn was made; a store written in spelling 1, 2, 3, 4, 5,
-//! 6 or 7 is still read ([`first`], [`second`], [`third`], [`fourth`], [`fifth`], [`sixth`],
-//! [`seventh`]), and nothing writes any of them.
+//! with a gated act, a plan's index and when a closed task's seat first took it on, spelling 8 is
+//! spelling 7 with when each pull of a turn was made, and spelling 9 is spelling 8 with one
+//! position shown for a seat and what was shown of each task alone, in place of a position for each
+//! registration at a seat; a store written in spelling 1, 2, 3, 4, 5, 6, 7 or 8 is still read
+//! ([`first`], [`second`], [`third`], [`fourth`], [`fifth`], [`sixth`], [`seventh`], [`eighth`]),
+//! and nothing writes any of them.
 //!
 //! The spelling is the machine's and is published nowhere: what a surface serves is the wire's,
 //! and the wire's entry, which names no owner as an author and no chain of holds, is a published
 //! edge that this spelling does not round-trip through.
 
 pub mod door;
+pub mod eighth;
 pub mod fifth;
 pub mod first;
 pub mod fourth;
@@ -42,6 +45,7 @@ mod said;
 mod scanned;
 pub mod second;
 pub mod seventh;
+pub mod shown;
 pub mod sixth;
 mod spelling;
 pub mod third;
@@ -50,7 +54,7 @@ use kernel::saying::{task, turn as turned};
 use kernel::shape::ledger::{Digest, Entry, Fact, Id, Name, Time};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Hold, Seat};
-use kernel::shape::turn::{Head, Turn};
+use kernel::shape::turn::Turn;
 use kernel::time::gated;
 use serde_json::{Map, Value};
 use store::Keys;
@@ -64,17 +68,17 @@ pub use spelling::Unread;
 
 use spelling::Spelling;
 
-/// The number of the spelling this module writes. It reads it and the seven before it, spelling 7
-/// ([`seventh`]), spelling 6 ([`sixth`]), spelling 5 ([`fifth`]), spelling 4 ([`fourth`]), spelling
-/// 3 ([`third`]), spelling 2 ([`second`]) and spelling 1 ([`first`]).
-pub const SPELLING: u64 = 8;
+/// The number of the spelling this module writes. It reads it and the eight before it, spelling 8
+/// ([`eighth`]), spelling 7 ([`seventh`]), spelling 6 ([`sixth`]), spelling 5 ([`fifth`]), spelling
+/// 4 ([`fourth`]), spelling 3 ([`third`]), spelling 2 ([`second`]) and spelling 1 ([`first`]).
+pub const SPELLING: u64 = 9;
 
 /// Each spelling before [`SPELLING`] that is still read, by its number, with how its object is
 /// read as the next one's, oldest first.
 type Upgrade = (u64, fn(Map<String, Value>) -> Map<String, Value>);
 
 /// The spellings read and no longer written, oldest first, each read as the next.
-const EARLIER: [Upgrade; 7] = [
+const EARLIER: [Upgrade; 8] = [
     (first::FIRST, first::upgraded),
     (second::SECOND, second::upgraded),
     (third::THIRD, third::upgraded),
@@ -82,6 +86,7 @@ const EARLIER: [Upgrade; 7] = [
     (fifth::FIFTH, fifth::upgraded),
     (sixth::SIXTH, sixth::upgraded),
     (seventh::SEVENTH, seventh::upgraded),
+    (eighth::EIGHTH, eighth::upgraded),
 ];
 
 /// Says that a fact is of a kind the machine does not spell yet, and which.
@@ -297,37 +302,6 @@ pub fn read_turn(bytes: &[u8]) -> Result<Turn, Unread> {
     Spelling::get(turn)
 }
 
-/// Returns the key a registration's cursor at a seat is kept under: the registration and the
-/// seat in the store's kept form after `cursor `, which holds a blank and so is no id the plane
-/// makes.
-#[must_use]
-pub fn cursor(registration: &Id, seat: &Seat) -> Id {
-    Id(format!(
-        "cursor {} {}",
-        registration.0,
-        store::kept::keys::seat(seat)
-    ))
-}
-
-/// Returns the bytes of a cursor's position on a seat's head, in the spelling [`SPELLING`].
-#[must_use]
-pub fn position(position: Head) -> Vec<u8> {
-    written("cursor", position.put())
-}
-
-/// Reads a cursor's position back from the bytes [`position`] wrote.
-///
-/// # Errors
-///
-/// An [`Unread`] where the bytes are no position in the spelling [`SPELLING`].
-pub fn read_position(bytes: &[u8]) -> Result<Head, Unread> {
-    let object = object(bytes)?;
-    let position = object
-        .get("cursor")
-        .ok_or_else(|| Unread("bytes that hold no cursor".to_owned()))?;
-    Spelling::get(position)
-}
-
 /// Returns the bytes of a heartbeat's value, the time it came, in the spelling [`SPELLING`]: what a
 /// keep over the heartbeat read compares, so that two heartbeats that came at two times are two
 /// values.
@@ -401,6 +375,15 @@ pub(crate) fn written(kind: &str, value: Value) -> Vec<u8> {
     object.insert("spelling".to_owned(), Value::from(SPELLING));
     object.insert(kind.to_owned(), value);
     Value::Object(object).to_string().into_bytes()
+}
+
+/// Reads the one value of kind `kind` that `bytes` hold.
+fn one<T: Spelling>(bytes: &[u8], kind: &str) -> Result<T, Unread> {
+    let object = object(bytes)?;
+    let value = object
+        .get(kind)
+        .ok_or_else(|| Unread(format!("bytes that hold no {kind}")))?;
+    Spelling::get(value)
 }
 
 /// The object `bytes` hold, once its spelling's number is [`SPELLING`] and it holds one value

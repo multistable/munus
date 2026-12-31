@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The journey `a-tell-attended`: a sender tells a recipient something that asks for nothing.
 //! The recipient's runtime takes it and pulls it into a first turn, which it attends with no
-//! cursor shown through it: its agent was never shown it, so nothing ends, and the turn, ended,
-//! takes no more pulls. Its next turn pulls it, the runtime reports the cursor shown through it,
+//! cursor for it: its agent was never shown it, so nothing ends, and the turn, ended,
+//! takes no more pulls. Its next turn pulls it, the runtime reports the cursor for it,
 //! which ends nothing by itself, and attends: the task ends completed by attention, with nothing
 //! said back, and the sender is served that ending once.
 
@@ -13,7 +13,7 @@ use crate::journey::{Came, Journey, Under, done, held, refused, sent, served, sh
 /// The journey.
 pub const JOURNEY: Journey = Journey {
     word: "a-tell-attended",
-    says: "A sender tells a recipient something that asks for nothing; the recipient's runtime takes it and pulls it into a turn that shows it to no one and is attended: nothing ends, and the ended turn takes no more pulls; its next turn pulls it, reports the cursor shown through it and is attended: the task ends completed by attention, nothing said back, and the sender is served that ending once.",
+    says: "A sender tells a recipient something that asks for nothing; the recipient's runtime takes it and pulls it into a turn that shows it to no one and is attended: nothing ends, and the ended turn takes no more pulls; its next turn pulls it, reports the cursor for it and is attended: the task ends completed by attention, nothing said back, and the sender is served that ending once.",
     holds: &[
         Invariant::TellsAreFree,
         Invariant::ShownBeforeDone,

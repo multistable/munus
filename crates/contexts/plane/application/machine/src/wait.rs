@@ -220,6 +220,7 @@ impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
         if let Thing::Hold(_)
         | Thing::Seat(_)
         | Thing::Head(_)
+        | Thing::News(_)
         | Thing::Budget(..)
         | Thing::Turn(..)
         | Thing::Gated(_)
@@ -376,6 +377,7 @@ fn ended(seen: &Seen) -> bool {
         | Seen::Hold { .. }
         | Seen::Seat { .. }
         | Seen::Head(_)
+        | Seen::News(_)
         | Seen::Message(_)
         | Seen::Budget(_)
         | Seen::Turn { .. }

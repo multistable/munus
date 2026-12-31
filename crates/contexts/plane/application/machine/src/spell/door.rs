@@ -17,7 +17,7 @@ use kernel::shape::seats::{Card, Door, Seat};
 use store::Keys;
 
 use super::spelling::Spelling;
-use super::{Unread, fact_in, object, written};
+use super::{Unread, fact_in, object, one, written};
 
 /// Returns the bytes of a door, the value its signal keeps.
 #[must_use]
@@ -161,15 +161,6 @@ pub fn read_row(bytes: &[u8]) -> Result<Row, Unread> {
         return Spelling::get(ended).map(Row::Ended);
     }
     fact_in(&object).map(|fact| Row::Fact(Box::new(fact)))
-}
-
-/// Reads the one value of kind `kind` that `bytes` hold.
-fn one<T: Spelling>(bytes: &[u8], kind: &str) -> Result<T, Unread> {
-    let object = object(bytes)?;
-    let value = object
-        .get(kind)
-        .ok_or_else(|| Unread(format!("bytes that hold no {kind}")))?;
-    Spelling::get(value)
 }
 
 /// Returns the rows a step writes of what it moved at doors: each door's hands, then each hand it

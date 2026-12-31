@@ -54,7 +54,7 @@ fn sent(to: &[&str], deadline: Option<u64>, rest: Option<Rest>) -> Stated {
 }
 
 /// A space where ana made each of `sends`, its content its own, and bo took each of `taken` as
-/// `agent/bo`, pulled them in the turn `u` and was shown through; the clock reads 150.
+/// `agent/bo`, pulled them in the turn `u`, each reported as shown; the clock reads 150.
 fn attending(sends: Vec<Stated>, taken: &[&str]) -> World {
     let mut world = World::new(&AGENTS, &AGENTS[..2]);
     for (made, mut stated) in sends.into_iter().enumerate() {
@@ -73,7 +73,7 @@ fn attending(sends: Vec<Stated>, taken: &[&str]) -> World {
         );
     }
     world.pull("bo", &bo, "u", &ids.iter().collect::<Vec<_>>());
-    world.shown_through("bo", &bo);
+    world.show(&ids.iter().collect::<Vec<_>>());
     world.now = Time(150);
     world
 }
@@ -116,10 +116,10 @@ fn covered() -> World {
     world
 }
 
-/// The space [`covered`] makes, its turn shown through at `agent/job/1`.
+/// The space [`covered`] makes, its task shown at `agent/job/1`.
 fn shown() -> World {
     let mut world = covered();
-    world.shown_through("bo", &seat("agent", "job/1"));
+    world.show(&[&id("task-1")]);
     world
 }
 
@@ -169,9 +169,9 @@ fn attend() -> Words {
 /// completes only tasks not taken on, so a question gone unanswered there waits for the plane's
 /// own step, and is not lost.
 ///
-/// Scenario: ana sends `agent/bo` two tasks with the deadline 400; bo takes both, pulls them in `u`
-/// and is shown through; at 150 he asks ana about `task-1`, to be replied to by 160, and at 170 he
-/// attends `u`; then the plane reacts (§4.3; §4.6; §8.1, step 4; §8.2, step 3).
+/// Scenario: ana sends `agent/bo` two tasks with the deadline 400; bo takes both, pulls them in
+/// `u`, each reported as shown; at 150 he asks ana about `task-1`, to be replied to by 160, and at
+/// 170 he attends `u`; then the plane reacts (§4.3; §4.6; §8.1, step 4; §8.2, step 3).
 ///
 /// Expected behavior:
 /// - the attend is admitted, completes `task-2` by attention, and records nothing of `task-1`,
@@ -249,8 +249,8 @@ fn an_attend_records_first_a_task_s_end_and_then_a_set_s_close_whatever_their_de
 ///
 /// Scenario: ana sends `agent/bo` and `agent/cy` a selection under the line `all`, opening the
 /// copies `task-1` and `task-2`, then `agent/bo` a task under no line, opening `task-3`, none with
-/// a deadline; bo takes `task-1` and `task-3`, pulls both in `u`, is shown through, and attends `u`
-/// (§4.6; §7: `attend`).
+/// a deadline; bo takes `task-1` and `task-3`, pulls both in `u`, each reported as shown, and
+/// attends `u` (§4.6; §7: `attend`).
 ///
 /// Expected behavior:
 /// - the attend is admitted, and records `attend`, then the plane's `end` of `task-1`, then of

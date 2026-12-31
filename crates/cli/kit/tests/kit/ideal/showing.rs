@@ -4,13 +4,13 @@
 //! once, and shows what the turn fetched, in the order of the head, with what was said, but sets
 //! aside, in place of fetching it, a task that three turns in a row fetched, in the order of the
 //! pulls, and that ended unfinished, their sessions ended before them or their hour run out,
-//! telling its sender and the owner, as a twelfth release sets one aside; a cursor passes a held
-//! task and every task before it at its address, whichever session reported it; an attend ends
-//! its session's turn and completes each task the turn fetched that a cursor passed and no answer
-//! took on; an answer completes its task, and one made again under its id is the one act, as a
-//! remark on it is, the recipient's question waiting until the sender's next. Each
-//! answer is read from what it holds, but where a flaw says otherwise; a fault armed falls on a
-//! pull's keep or an answer's write.
+//! telling its sender and the owner, as a twelfth release sets one aside; a cursor counts for the
+//! held task it names alone, whichever session reported it, until the task is given back; an attend
+//! ends its session's turn and completes each task the turn fetched that was reported shown and no
+//! answer took on; an answer completes its task, and one made again under its id is the one act, as
+//! a remark on it is, the recipient's question waiting until the sender's next. Each answer is read
+//! from what it holds, but where a flaw says otherwise; a fault armed falls on a pull's keep or an
+//! answer's write.
 
 use munus_kit::{
     Address, Agent, Answer, Completion, Ending, Fault, Refusal, Remark, Remarks, Shown, Task,
@@ -70,13 +70,9 @@ impl Ideal {
         })
     }
 
-    /// Whether a cursor that `agent`'s runtime reported, in any of its sessions, has passed `task`:
-    /// shown through it, or through a task sent to the same address after it.
-    fn passed(&self, agent: &Agent, task: &Task) -> bool {
-        let place = |task: &Task| self.tasks.iter().position(|kept| kept.task == *task);
-        (self.cursors.iter()).any(|(by, through)| {
-            by == agent && place(task).is_some_and(|at| place(through) >= Some(at))
-        })
+    /// Whether `agent`'s runtime, in any of its sessions, reported `task` shown while it held it.
+    fn reported(&self, agent: &Agent, task: &Task) -> bool {
+        (self.cursors.iter()).any(|(by, shown)| by == agent && shown == task)
     }
 
     /// Whether `turn` has ended: by its attend, or by its hour.
@@ -270,13 +266,13 @@ impl Ideal {
         }
         let mut shows = self.turns[at].fetched.clone();
         shows.sort_by_key(|task| self.tasks.iter().position(|kept| kept.task == *task));
-        if self.flaw == Flaw::PullLeavesOutWhatACursorPassed {
-            shows.retain(|task| !self.passed(agent, task));
+        if self.flaw == Flaw::PullLeavesOutWhatWasReported {
+            shows.retain(|task| !self.reported(agent, task));
         }
         Answer::Done(self.showing(&shows))
     }
 
-    /// Keeps a cursor of `agent`'s runtime shown through `task`, where it holds it; keeps nothing
+    /// Keeps that `agent`'s runtime reported `task` shown, where it holds it; keeps nothing
     /// otherwise.
     pub(super) fn cursor_at(&mut self, agent: &Agent, task: &Task) -> Answer<()> {
         if self.flaw != Flaw::CursorKeepsNothing && self.held(agent, task).is_some() {
@@ -290,8 +286,8 @@ impl Ideal {
         Answer::Done(())
     }
 
-    /// Ends `agent`'s open turn `name`, completing by attention each task it fetched that a cursor
-    /// passed and no answer took on.
+    /// Ends `agent`'s open turn `name`, completing by attention each task it fetched that was
+    /// reported shown and no answer took on.
     pub(super) fn attend_turn(&mut self, agent: &Agent, name: &str) -> Answer<()> {
         let Some(at) = self
             .turn(agent, name)
@@ -300,13 +296,13 @@ impl Ideal {
             return refusal("no_such_turn");
         };
         self.turns[at].attended = Some(self.now);
-        let ends = if self.flaw == Flaw::AttendEndsWhatACursorPassed {
+        let ends = if self.flaw == Flaw::AttendEndsWhatWasReported {
             self.tasks.iter().map(|kept| kept.task.clone()).collect()
         } else {
             self.turns[at].fetched.clone()
         };
         for task in ends {
-            let shown = self.passed(agent, &task) || self.flaw == Flaw::AttendWithoutCursor;
+            let shown = self.reported(agent, &task) || self.flaw == Flaw::AttendWithoutCursor;
             if let Some(kept) = self.held(agent, &task)
                 && shown
                 && kept.answers.is_empty()
@@ -326,7 +322,9 @@ impl Ideal {
         };
         kept.custodian = None;
         kept.releases += 1;
-        if kept.releases + early >= RELEASES {
+        let line = kept.releases + early >= RELEASES;
+        self.cursors.retain(|(_, shown)| shown != task);
+        if line {
             self.set_aside(task);
         }
         Answer::Done(())

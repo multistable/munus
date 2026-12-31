@@ -41,8 +41,6 @@ pub struct World {
     pub acts: u32,
     /// The time.
     pub now: Time,
-    /// The cursors reported, shown through, by registration and seat.
-    pub shown: BTreeMap<(Id, Seat), u64>,
     /// The lines of the grammar in force beside the repeats guard, each a clause.
     pub lines: Vec<munus_kernel::shape::rules::Clause>,
     /// The clauses of the charter in force after the grammar's lines, those that gate a send.

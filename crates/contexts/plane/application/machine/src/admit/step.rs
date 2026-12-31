@@ -247,15 +247,16 @@ pub(crate) fn over(turned: &Turn, stood: &Stood) -> TurnOver {
 }
 
 /// Each signal's last value the decision was answered, as the values a step rests on, by the bytes
-/// the conversation read, or none where none was kept: each cursor shown through, each heartbeat
-/// about a hold, each registration's door and card, and what happened at each address where a wake
-/// is owed. So a cursor, a heartbeat, a door or a card kept between the reads and the commit moves
-/// the step, and it is decided again: a pass never lapses a hold that a heartbeat kept meanwhile
-/// renewed, nor writes a door's hands due by the room the door had before, and no send owes a wake
-/// under a card that said yes and says no now.
+/// the conversation read, or none where none was kept: the position shown at each seat and what was
+/// shown of each task, each heartbeat about a hold, each registration's door and card, and what
+/// happened at each address where a wake is owed. So a cursor, a heartbeat, a door or a card kept
+/// between the reads and the commit moves the step, and it is decided again: a pass never lapses a
+/// hold that a heartbeat kept meanwhile renewed, nor writes a door's hands due by the room the door
+/// had before, and no send owes a wake under a card that said yes and says no now.
 pub(crate) fn rests(known: &Answers, stood: &Stood) -> Vec<ValueOver> {
-    let cursors = (known.cursor.keys())
-        .map(|(registration, seat)| (Signal::Cursor, spell::cursor(registration, seat)));
+    let places = (known.place.keys()).map(spell::shown::seat);
+    let shown = (known.reported.keys()).map(spell::shown::task);
+    let cursors = places.chain(shown).map(|about| (Signal::Cursor, about));
     let beats = (known.signal.keys())
         .filter(|(signal, _)| *signal == Signal::Heartbeat)
         .cloned();

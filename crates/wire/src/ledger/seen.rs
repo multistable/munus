@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a reader sees: of a task (`seen/task.rs`) and each custody it has had (`seen/custody.rs`), a message (`signalled.rs`) and the selection it is to (`signalled/selection.rs`), a seat (`seen/seat.rs`), a seat's head, a hold it holds, an address's card (`seen/card.rs`), a gated act of its own, with the plan it may be (`seen/gated.rs`), or its registration's door (`seen/door.rs`); or nothing there.
+//! What a reader sees: of a task (`seen/task.rs`) and each custody it has had (`seen/custody.rs`),
+//! a message (`signalled.rs`) and the selection it is to (`signalled/selection.rs`), a seat
+//! (`seen/seat.rs`), a seat's head, its news (`seen/news.rs`), a hold it holds, an address's card
+//! (`seen/card.rs`), a gated act of its own, with the plan it may be (`seen/gated.rs`), or its
+//! registration's door (`seen/door.rs`); or nothing there.
 
 mod card;
 mod custody;
 mod door;
 mod gated;
+mod news;
 mod seat;
 mod task;
 
@@ -12,6 +17,7 @@ pub use card::CardSeen;
 pub use custody::{CustodyEnd, CustodySeen};
 pub use door::{DoorSeen, DoorState};
 pub use gated::{GatedSeen, GatedState, Plan, PlanSeen};
+pub use news::{NewsItem, NewsSeen};
 pub use seat::{SeatSeen, SentSeen};
 pub use task::TaskSeen;
 
@@ -21,7 +27,9 @@ use serde_json::Value;
 
 use crate::{Item, MessageSeen, Natural, Open, Text, Unknown, expect};
 
-/// What a reader sees of what it read (§8.3): a task, a message, a seat, a seat's head, a hold it holds, a gated act of its own or its registration's door, each with the fields of §13's read of it that this version carries; an address's card; or nothing there.
+/// What a reader sees of what it read (§8.3): a task, a message, a seat, a seat's head or its news,
+/// a hold it holds, a gated act of its own or its registration's door, each with the fields of
+/// §13's read of it that this version carries; an address's card; or nothing there.
 ///
 /// On the wire it is an object of one key, which names what was read. A
 /// later version may answer another thing, such as a set: this one keeps a
@@ -50,6 +58,8 @@ pub enum Seen {
     Seat(SeatSeen),
     /// A seat's head (§13, the read `{head}`).
     Head(HeadSeen),
+    /// A seat's news (§13, the read `{news}`).
+    News(NewsSeen),
     /// A hold its reader holds (§13, the read `{hold}`).
     Hold(HoldSeen),
     /// An address's card (§12).
@@ -73,6 +83,8 @@ impl Seen {
     pub const SEAT: &'static str = "seat";
     /// The key of a seat's head seen.
     pub const HEAD: &'static str = "head";
+    /// The key of a seat's news seen.
+    pub const NEWS: &'static str = "news";
     /// The key of a hold seen.
     pub const HOLD: &'static str = "hold";
     /// The key of a card seen.
@@ -89,6 +101,7 @@ impl Seen {
         Self::MESSAGE,
         Self::SEAT,
         Self::HEAD,
+        Self::NEWS,
         Self::HOLD,
         Self::CARD,
         Self::GATED,
@@ -101,13 +114,14 @@ crate::open::keyed_sum!(
     Seen,
     Sights,
     "what is seen, which is a JSON object of one key",
-    "what is seen holds one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated`, `door` or `nothing`",
-    "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated`, `door` or `nothing`.",
+    "what is seen holds one key, `task`, `message`, `seat`, `head`, `news`, `hold`, `card`, `gated`, `door` or `nothing`",
+    "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `news`, `hold`, `card`, `gated`, `door` or `nothing`.",
     [
         Task(TaskSeen) = TASK,
         Message(MessageSeen) = MESSAGE,
         Seat(SeatSeen) = SEAT,
         Head(HeadSeen) = HEAD,
+        News(NewsSeen) = NEWS,
         Hold(HoldSeen) = HOLD,
         Card(CardSeen) = CARD,
         Gated(GatedSeen) = GATED,

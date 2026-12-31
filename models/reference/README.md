@@ -27,7 +27,7 @@ uv run pytest -q -s       # also prints the table of facts and entries
 | `kernel/holds.py` | seats and holds: one mechanism, driven only by a declaration; who holds a seat (a principal holds an agent's seats, and an agent's seat holds any other); tokens and the mark that orders nothing; a backup and a restore; acting as a seat; replicas that share a registration |
 | `kernel/tasks.py` | the message, the task, joining, custody and attention, copies and a line, an ask; a send to a selection, and a plan with its `apply`; a send's parent and what it says of its turn; what the guards count |
 | `kernel/guards.py` | the default guards that count what is said and what is open: the rate and the burst, the budget for a pair, the caps on open tasks and each principal's share (specification §6.7) |
-| `kernel/rules.py` | a gated act and its pass; a witness and `distinct_from`; heads, cursors and the brief; search |
+| `kernel/rules.py` | a gated act and its pass; a witness and `distinct_from`; heads, a seat's news, cursors and the brief; search |
 | `kernel/door.py` | the door: its two calls, a bell and a push, a reply, attempts and their retries, `unreached`; a pool's replies; the pull, the end of a turn, and the two lines at which a task is set aside (specification §4.4 to §4.6, §8.4) |
 | `kernel/wakes.py` | waking: when a wake is owed, the receipt's decision, the guard on wakes and the spend line (specification §6.7; §8.4, rule 7) |
 | `kernel/grants.py` | acting in a person's name under a grant, and who may approve it (specification §2, §6.3) |
