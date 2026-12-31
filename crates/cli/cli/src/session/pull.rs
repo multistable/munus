@@ -32,7 +32,7 @@ use super::act::{Credential, Through, acted, called, calling, credential, throug
 use super::acts::{RELAYED, WORLDLY};
 use super::duty::{is, listed, pull};
 use super::file::{Change, Session, Sessions};
-use super::reads::task_word;
+use super::reads::at_most_a_task;
 use super::{Stopped, made, ran};
 use crate::bound::ARGUMENT;
 use crate::{Command, Error, Ran, Tree, World};
@@ -94,15 +94,7 @@ pub(crate) fn command() -> Result<Command, Error> {
     let unprovoked: Vec<Reason> = (WORLDLY.iter().chain(&RELAYED).chain(&relayed))
         .copied()
         .collect();
-    Command::listing_unprovoked(leaf, resolve, run, &refusing, &unprovoked)
-}
-
-/// Reads at most one word after the path, as the task pulled.
-fn resolve(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
-    if words.is_empty() {
-        return Ok(Map::new());
-    }
-    task_word(leaf, words)
+    Command::listing_unprovoked(leaf, at_most_a_task, run, &refusing, &unprovoked)
 }
 
 /// Pulls, and gives what the pull kept.

@@ -177,6 +177,17 @@ fn wait() -> Result<Command, Error> {
     )
 }
 
+/// Reads at most one word after the path, as the task.
+pub(super) fn at_most_a_task(
+    leaf: &Leaf,
+    words: &[&str],
+) -> Result<Map<String, Value>, Box<Refusal>> {
+    if words.is_empty() {
+        return Ok(Map::new());
+    }
+    task_word(leaf, words)
+}
+
 /// Reads exactly one word after the path, as the task.
 pub(super) fn task_word(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
     match words {

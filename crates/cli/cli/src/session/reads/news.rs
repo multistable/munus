@@ -61,8 +61,7 @@ pub(super) fn shown(news: Option<&Value>) -> Result<Vec<NextAction>, Error> {
 /// Returns the items that `news` prints: none where it is no seat's news.
 fn printed(news: Option<&Value>) -> Vec<NewsItem> {
     news.and_then(|news| serde_json::from_value::<NewsSeen>(news.clone()).ok())
-        .map(|seen| seen.items)
-        .unwrap_or_default()
+        .map_or_default(|seen| seen.items)
 }
 
 /// Returns what reads what `item` names: the thing read, its id and why; none where no read shows

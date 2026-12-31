@@ -29,11 +29,10 @@ fn next(line: &Value) -> Vec<&str> {
 
 /// A seat's news as the server says it: `items`, with `more` where one is given.
 fn news(items: &[Value], more: Option<&str>) -> Value {
-    let mut seen = json!({ "news": { "items": items } });
-    if let Some(more) = more {
-        seen["news"]["more"] = json!(more);
+    match more {
+        Some(more) => json!({ "news": { "items": items, "more": more } }),
+        None => json!({ "news": { "items": items } }),
     }
-    seen
 }
 
 /// A message that joined a task, as an item of a seat's news.

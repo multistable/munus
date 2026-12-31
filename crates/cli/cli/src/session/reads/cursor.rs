@@ -7,9 +7,9 @@
 //! Nothing of it is kept in the session's file: a report made again is answered as the first was.
 
 use serde_json::{Map, Value, json};
-use wire::{AgentSeat, Cursor, Effect, Leaf, News, Reason, Refusal, Signal, Text};
+use wire::{AgentSeat, Cursor, Effect, News, Reason, Refusal, Signal, Text};
 
-use super::{READS, answered, declared, task_word, text, valued};
+use super::{READS, answered, at_most_a_task, declared, text, valued};
 use crate::session::{Stopped, ran};
 use crate::{Command, Error, Ran, Tree, Unanswered};
 
@@ -57,17 +57,8 @@ pub(super) fn command() -> Result<Command, Error> {
             (Reason::UnknownOption, "munus cursor task-1 --text ready"),
         ],
         &[Reason::Malformed],
-        (at_most_one, run),
+        (at_most_a_task, run),
     )
-}
-
-/// Reads at most one word after the path, as the task: which of the task and `--news` the line
-/// gives is known once its options are read ([`run`]).
-fn at_most_one(leaf: &Leaf, words: &[&str]) -> Result<Map<String, Value>, Box<Refusal>> {
-    if words.is_empty() {
-        return Ok(Map::new());
-    }
-    task_word(leaf, words)
 }
 
 /// What a line says was shown.

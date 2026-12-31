@@ -23,7 +23,7 @@ fn leads(line: &Value) -> Vec<Vec<&str>> {
 /// The items that `line`, of `munus read news`, prints.
 fn items(line: &Value) -> &[Value] {
     let items = line["result"]["news"]["items"].as_array();
-    items.map(Vec::as_slice).unwrap_or_default()
+    items.map_or_default(Vec::as_slice)
 }
 
 /// The mark of the item `nth` that `line` prints.
