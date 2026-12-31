@@ -326,17 +326,17 @@ test("a pull shows a task and an attend ends its turn", async () => {
 });
 
 /**
- * A seat's cursor is kept on a task it holds, and what comes back says the position kept; on a
- * task it does not hold, nothing is kept; and a cursor made as another seat than its task's is
- * refused.
+ * A seat's cursor is kept on a task it holds, and what comes back names the task and the position
+ * shown at the seat; on a task it does not hold, nothing is kept; and a cursor made as another seat
+ * than its task's is refused.
  *
  * Scenario: ana sends bo two tasks; bo reports a cursor of the first before he takes it; takes
  * it, and reports one again; reports one of the second, which he has not taken; then one of the
  * first made as ana's seat.
  *
  * Expected behavior:
- * - before the take and for the task not taken, munus keeps nothing: no `kept`;
- * - after the take, it keeps a position on the seat's head, a whole number written as text;
+ * - before the take and for the task not taken, munus keeps nothing: no `kept` and no `task`;
+ * - after the take, it names the task, and the position `0`, since no news was reported there;
  * - the cursor made as ana's seat is refused `not_built`: a cursor is kept at its task's seat.
  */
 test("a cursor is kept on a task its seat holds, and refused as another seat", async () => {
@@ -350,7 +350,7 @@ test("a cursor is kept on a task its seat holds, and refused as another seat", a
   const elsewhere = await bo.cursor(from, task).catch((error: unknown) => error);
 
   assert.deepEqual([untaken, notHeld], [{}, {}]);
-  assert.match(taken.kept ?? "", /^[1-9]\d*$/u);
+  assert.deepEqual(taken, { kept: "0", task });
   assert.ok(refused(elsewhere, "not_built"), String(elsewhere));
 });
 
