@@ -17,7 +17,7 @@ mod card;
 mod counts;
 mod cursor;
 mod gated;
-mod news;
+pub(super) mod news;
 mod paged;
 mod said;
 
@@ -244,7 +244,8 @@ fn arg(args: &Map<String, Value>, name: &str) -> String {
 /// wait on the message it copies ([`said::sent`]); a plan that waits, by its apply
 /// ([`gated::applies`]); a seat's news, by the read of its first item ([`news::first`]); a page that
 /// was cut, by the next, whoever reads it ([`paged::read_on`]); and, after it, the seat's news by
-/// the cursor for the last item printed ([`news::shown`]).
+/// the cursor for the last item printed ([`news::shown`]), and the seat, whatever it shows, by the
+/// read of its news ([`news::waits`]).
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
     if arg(&args, "thing") == "card"
         && let Err(odd) = address("<id>", &arg(&args, "id"))
@@ -268,6 +269,9 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
         next.extend(paged::read_on(&args, seen)?);
         if own {
             next.extend(news::shown(seen.get("news"))?);
+        }
+        if arg(&args, "thing") == "seat" {
+            next.push(news::waits()?);
         }
     }
     ran("read", args, came, next)

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What came back to a seat, through the built program against a running munus: `munus read news`
 //! lists it, a page at a time, and leads to what its first item names and last to the cursor for
-//! its last; `munus cursor --news` passes it, once, and refuses a mark that is none of the seat's;
+//! its last; `munus pull` and `munus read seat` lead to it, whatever they show;
+//! `munus cursor --news` passes it, once, and refuses a mark that is none of the seat's;
 //! and neither a cursor of nothing nor one of two things is made (§4.6).
 
 use serde_json::{Value, json};
@@ -13,7 +14,7 @@ use super::{Place, opened, served, served_as};
 use crate::serve::running::{act, dev};
 
 /// The words after `munus` of each command `line` offers next, in order.
-fn leads(line: &Value) -> Vec<Vec<&str>> {
+pub(super) fn leads(line: &Value) -> Vec<Vec<&str>> {
     (line["next_actions"].as_array().into_iter().flatten())
         .filter_map(|next| next["command"].as_str())
         .map(|command| command.split(' ').skip(1).collect())
@@ -53,7 +54,8 @@ fn changed(mark: &str) -> String {
 /// - the cursor prints `{"news":{"kept":"3"}}`; the news is then `[]` and leads to nothing;
 /// - the same mark, and one before it, print `kept` as it stands, `3`;
 /// - the changed mark is refused `malformed`, of the code `invalid_input`, its words saying to read
-///   the news again and give back the mark of the last item shown, and nothing comes back.
+///   the news again and give back the mark of the last item shown; it leads to `munus read news`,
+///   and nothing comes back.
 #[test]
 fn what_came_back_is_read_then_reported_once() {
     let fleet = Fleet::started("news");
@@ -110,6 +112,45 @@ fn what_came_back_is_read_then_reported_once() {
         json!(["malformed", "invalid_input", { "said": said }]),
         "{refused}"
     );
+    assert_eq!(leads(&refused), [["read", "news"]], "{refused}");
+}
+
+/// An agent learns of its news where it looks for its work: each pull and each read of its seat
+/// leads there, last, with work there or none.
+///
+/// Scenario: a running munus; `ana` asks `bo` a thing; `bo` runs `munus read seat` and `munus pull`,
+/// then answers it, and runs both again; `ana`, who has no work, runs `munus pull`, and what it
+/// offers (§4.6).
+///
+/// Expected behavior:
+/// - `bo`'s first pair shows the task, and the second shows none; each line leads to `munus read
+///   news` alone;
+/// - `ana`'s pull shows nothing and leads to her news, which holds the answer and the ending.
+#[test]
+fn a_pull_and_a_read_of_the_seat_lead_to_the_news() {
+    let fleet = Fleet::started("news-led-to");
+    let task = fleet.sent("status?");
+    let both = || [&["read", "seat"][..], &["pull"]].map(|words| ran(&fleet.place, "bo", words));
+
+    let working = both();
+    fleet.ran("bo", &["answer", &task, "--text", "green"]);
+    let idle = both();
+    let pulled = ran(&fleet.place, "ana", &["pull"]);
+    let news = ran(&fleet.place, "ana", &leads(&pulled)[0]);
+
+    let shown = |lines: &[Value; 2]| {
+        [
+            lines[0]["result"]["seat"]["waiting"].clone(),
+            lines[1]["result"]["pull"]["shown"][0]["task"].clone(),
+        ]
+    };
+    assert_eq!(shown(&working), [json!([task]), json!(task)]);
+    assert_eq!(shown(&idle), [json!([]), Value::Null]);
+    for line in working.iter().chain(&idle).chain([&pulled]) {
+        assert_eq!(leads(line), [["read", "news"]], "{line}");
+    }
+    let words: Vec<&Value> = items(&news).iter().map(|item| &item["word"]).collect();
+    assert_eq!(words, ["joined", "ending"], "{news}");
 }
 
 /// A seat with more news than a page holds is printed a hundred items at a time, and a cursor for

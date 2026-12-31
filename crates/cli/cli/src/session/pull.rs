@@ -32,7 +32,7 @@ use super::act::{Credential, Through, acted, called, calling, credential, throug
 use super::acts::{RELAYED, WORLDLY};
 use super::duty::{is, listed, pull};
 use super::file::{Change, Session, Sessions};
-use super::reads::at_most_a_task;
+use super::reads::{at_most_a_task, news};
 use super::{Stopped, made, ran};
 use crate::bound::ARGUMENT;
 use crate::{Command, Error, Ran, Tree, World};
@@ -97,10 +97,11 @@ pub(crate) fn command() -> Result<Command, Error> {
     Command::listing_unprovoked(leaf, at_most_a_task, run, &refusing, &unprovoked)
 }
 
-/// Pulls, and gives what the pull kept.
+/// Pulls, and gives what the pull kept, whatever it shows, with the read of the seat's news after
+/// it ([`news::waits`]).
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
     let came = pulled(tree.world(), &args);
-    ran(PATH, args, came, Vec::new())
+    ran(PATH, args, came, vec![news::waits()?])
 }
 
 /// Pulls as `args` say in `world`, and returns what it kept.

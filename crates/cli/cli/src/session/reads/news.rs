@@ -5,8 +5,12 @@
 //!
 //! The cursor's words say what must come first. Run before each item was read, it passes answers
 //! that nobody read, and no later read of the news would name them.
+//!
+//! And what leads to that read. No answer to a pull or to a read of the seat says whether news
+//! waits, so each leads to it, last ([`waits`]); and a cursor whose mark is refused leads to it
+//! again ([`again`]).
 
-use serde_json::Value;
+use serde_json::{Map, Value};
 use wire::{Item, NewsItem, NewsSeen, NextAction, Open, Text};
 
 use super::cursor;
@@ -24,6 +28,45 @@ const DOOR: &str = "Read the door that the first item names";
 
 /// Why the cursor for the last item is offered.
 const SHOWN: &str = "Run this only after every item printed, here and on the pages before, was read: it reports them all as shown, so run sooner it passes answers that nobody read";
+
+/// Why the read of the news is offered beside the seat's work.
+const WAITS: &str = "Read the seat's news: what came back to it, answers and endings among it, and is not yet reported as shown; it may be empty, and the read moves nothing";
+
+/// Why the read of the news is offered where a cursor's mark was refused.
+const AGAIN: &str = "The mark is none of the seat's news now: read the news again, and once every item was read, report the mark of the last";
+
+/// Returns the read of the seat's news, for what shows the seat's work: whether any news waits is
+/// not known there, and nothing is asked for it.
+///
+/// # Errors
+///
+/// [`Error`] when the wire refuses the action, a fault of the program.
+pub(in crate::session) fn waits() -> Result<NextAction, Error> {
+    read(WAITS)
+}
+
+/// Returns the read of the seat's news again, for the line of the leaf at `path` called with
+/// `args`, refused `malformed`, where it is a cursor's that gave a mark; none for any other, as a
+/// cursor's that named a task.
+///
+/// # Errors
+///
+/// As [`waits`].
+pub(in crate::session) fn again(
+    path: &str,
+    args: &Map<String, Value>,
+) -> Result<Option<NextAction>, Error> {
+    let marked = path == cursor::PATH && args.contains_key(cursor::NEWS);
+    marked.then(|| read(AGAIN)).transpose()
+}
+
+/// Returns the line `munus read news`, offered for `why`.
+fn read(why: &str) -> Result<NextAction, Error> {
+    Ok(NextAction::new(
+        Text::new(&shell::line(["read", "news"]))?,
+        Text::new(why)?,
+    ))
+}
 
 /// Returns the read of the first item of `news`, a seat's news as it is seen, where a read shows
 /// what it names and its id is a word a line takes; none where the news holds no item.
