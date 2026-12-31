@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What came back to a seat, over HTTP: the read of its news, its fields, its pages and who sees
-//! it; the cursor that says it was shown, by the mark of an item (`shown`); and a cursor for a
-//! task, which counts for that task alone, until its custody ends, and passes no news (`task`).
+//! it; the cursor that says it was shown, by the mark of an item (`shown`); a cursor for a task,
+//! which counts for that task alone, until its custody ends, and passes no news (`task`); and the
+//! end of a plan, which its author is told (`planned`).
 
+mod planned;
 mod shown;
 mod task;
 
@@ -81,11 +83,10 @@ impl Agents {
             json!({"pull": {"as": {"seat": format!("agent/{who}")}, "turn": turn, "tasks": tasks}});
         let (status, answer) = self.asked(who, "signals", &pull);
         assert_eq!(status, 200, "{pull}: {answer}");
-        assert_eq!(
-            answer["pull"]["shown"].as_array().map(Vec::len),
-            Some(tasks.len()),
-            "{answer}"
-        );
+        let shown: Vec<&Value> = (answer["pull"]["shown"].as_array().into_iter().flatten())
+            .map(|shown| &shown["task"])
+            .collect();
+        assert_eq!(shown, tasks, "{answer}");
     }
 
     /// What `who` is answered to a cursor for `task`.
@@ -121,6 +122,13 @@ impl Agents {
         (self.news(who).iter())
             .map(|item| item["mark"].as_str().unwrap().to_owned())
             .collect()
+    }
+
+    /// Moves the space's held clock to `to`, answered once what fell due by then is recorded.
+    fn moves_clock(&self, to: u64) {
+        let moved = json!({"to": to.to_string()}).to_string();
+        let answer = (self.live).sent(&self.live.post("owner", "/v1/clock", &moved));
+        assert!(answer.starts_with(b"HTTP/1.1 200"), "{moved}");
     }
 
     /// The position of `task` and the detail of its ending, `null` while it has none, as `who`
