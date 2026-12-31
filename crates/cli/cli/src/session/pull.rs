@@ -23,8 +23,10 @@
 //! refused `not_held` is made again a task at a time, as that reason's fix says, each task refused
 //! given up, then once more naming the rest. Where the read of the seat shows `nothing`, the session
 //! does not hold it, so a pull of new work is refused `not_holder` there, as the server refuses one
-//! that names a task: it pulls nothing, opens no turn, and leaves the file as it is. What leads on
-//! from a pull refused `not_holder` goes by where it was refused, not by the reason ([`Unpulled`]).
+//! that names a task: it pulls nothing, opens no turn, and leaves the file as it is. A pull whose
+//! take is refused `not_holder` is refused so too: the session's registration has ended, and a later
+//! start holds the seat. What leads on from a pull refused `not_holder` goes by where it was refused,
+//! not by the reason ([`Unpulled`]).
 
 use std::num::NonZeroU32;
 
@@ -56,9 +58,10 @@ enum Unpulled {
     /// `nothing`, or the server refused the pull `not_holder`, which it does for that cause alone
     /// (§4.6). The start that takes the seat follows.
     Unattended(Box<Refusal>),
-    /// Anything else, which its reason leads on from ([`ran`]); an attend of an ended turn that is
-    /// refused `not_holder` among it, since that attend names the session's own registration, and a
-    /// later start of the same principal, which a start here would replace, may hold the seat (§3.3).
+    /// Anything else, which its reason leads on from ([`ran`]); a take, or an attend of an ended
+    /// turn, that is refused `not_holder` among it, since each names the session's own registration,
+    /// and a later start of the same principal, which a start here would replace, may hold the seat
+    /// (§3.3).
     Stopped(Stopped),
 }
 
@@ -249,7 +252,8 @@ fn settle_ended(world: &World) -> Result<(), Stopped> {
 /// race is passed over: refused as another's or as ended, or as one the session holds already,
 /// which its file names. A take whose answer was lost stops the pull, its retry kept, as its
 /// `unsure` says. A seat that is `nothing` to the session, which its principal attends nowhere,
-/// stops it too, refused `not_holder` (§2, §4.6), with no other call made and nothing written.
+/// stops it too, refused `not_holder` (§2, §4.6), with no other call made and nothing written. So
+/// does a take refused `not_holder`: the read showed the seat, so a later start holds it.
 fn take_new(
     world: &World,
     sessions: &Sessions,
@@ -298,17 +302,15 @@ fn take_new(
 
 /// Returns whether a take refused as `refusal` lost a race, which the pull passes over: the task
 /// has ended (`closed`), another holds it, or the session holds it already, which the plane
-/// answers as not built; and an id or a seat another act holds. A refusal that says nothing of
-/// the task, as one whose answer was lost, that reached no server or no session, stops it.
+/// answers as not built; and an id another act holds. A refusal that says nothing of the task, as
+/// one whose answer was lost, that reached no server or no session, stops it. So does `not_holder`:
+/// the take names a task that the seat's read listed, and no task moves to another seat, so what has
+/// ended is the session's registration.
 fn lost_race(refusal: &Refusal) -> bool {
     matches!(
         refusal.reason(),
         wire::Open::Known(
-            Reason::Closed
-                | Reason::NotCustodian
-                | Reason::NotHolder
-                | Reason::IdConflict
-                | Reason::NotBuilt
+            Reason::Closed | Reason::NotCustodian | Reason::IdConflict | Reason::NotBuilt
         )
     )
 }

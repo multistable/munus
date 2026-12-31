@@ -4,7 +4,8 @@
 //! where the server refuses the task it names; its one next action is the start that takes the seat.
 //! Once the session starts again, the same line shows what waits. A pull that had to attend a turn
 //! that had ended, and whose attend is refused `not_holder`, keeps its own help: a later start may
-//! hold the seat. At a seat where nothing waits a pull is no refusal: it succeeds, and shows
+//! hold the seat. So does one whose take is refused `not_holder`, where the read showed the seat.
+//! At a seat where nothing waits a pull is no refusal: it succeeds, and shows
 //! nothing.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -18,7 +19,7 @@ use wire::{
 
 use super::super::acts::scripted::{Scripted, Step};
 use super::super::{Failed, KEY, Place, START, answered};
-use super::{TURN, at, heard, once, seat, tree_of};
+use super::{TURN, at, heard, once, pulled, seat, tree_of};
 
 /// The answer of a read that shows its reader nothing.
 fn nothing() -> Step {
@@ -317,6 +318,68 @@ fn a_pull_whose_ended_turn_cannot_be_attended_leads_to_no_start() -> Result<(), 
         assert_eq!(routes, calls, "{line}");
         assert_eq!(server.rest().len(), 0, "{line}");
     }
+    Ok(())
+}
+
+/// A pull whose take is refused `not_holder` is refused so too: the read showed the seat, so the
+/// session's principal attends it, and the take names the session's own registration, which has ended
+/// though a later start of the same principal holds the seat. It is no race lost for the task, and
+/// it leads to no start, which would take the seat from that later one (§3.3).
+///
+/// Scenario: a session whose turn is open and names `task-0`, which it took, and a scripted server
+/// that answers the read of its seat with `task-1` and `task-2` waiting, refuses each take
+/// `not_holder`, and would answer a pull with `task-0` shown; `munus pull`.
+///
+/// Expected behavior:
+/// - it is refused `not_holder`, in the registry's message and fix, and exits 4;
+/// - its one next action is `munus pull --help`, and none is `munus register --help`;
+/// - the server heard the read, the take of `task-1` under the session's hold, and no other call;
+/// - the session's file is byte for byte what it was: no act unsure, no task named or taken more, and
+///   the same turn open.
+#[test]
+fn a_pull_whose_take_is_refused_not_holder_is_refused_and_leads_to_no_start() -> Result<(), Failed>
+{
+    let place = Place::new("pulls-refused-replaced")?;
+    let problem = wire::Problem::new(Refusal::not_holder(), 409, None)?;
+    let refusing = Step::Answer(409, serde_json::to_string(&problem)?);
+    let server = Scripted::start(vec![
+        seat(&["task-1", "task-2"]),
+        refusing.clone(),
+        refusing,
+        Step::Answer(200, pulled(&["task-0"]).to_string()),
+    ]);
+    let mut session = at(&place, server.address());
+    (session.count, session.open) = (1, Some(TURN.to_owned()));
+    (session.named, session.taken) = (vec!["task-0".to_owned()], vec!["task-0".to_owned()]);
+    let tree = tree_of(&place, &session, once())?;
+    let file = Sessions::of(&place.state()).file(KEY);
+    let before = std::fs::read(&file)?;
+
+    let (line, exit) = exited(&tree, &["pull"])?;
+
+    let reason = wire::Reason::NotHolder;
+    assert_eq!(line["error"]["reason"], "not_holder", "{line}");
+    assert_eq!(line["error"]["message"], reason.message(), "{line}");
+    assert_eq!(line["fix"], reason.fix(), "{line}");
+    assert_eq!(exit, 4, "{line}");
+    assert_eq!(next(&line), ["munus pull --help"], "{line}");
+    let calls = heard(&server, 2)?;
+    assert_eq!(
+        (calls[0].0.as_str(), calls[1].0.as_str()),
+        ("reads", "acts")
+    );
+    assert_eq!(
+        calls[1].1["declared"],
+        json!([["task", "task-1"]]),
+        "{calls:?}"
+    );
+    assert_eq!(
+        calls[1].1["under"]["hold"],
+        json!(session.hold),
+        "{calls:?}"
+    );
+    assert_eq!(server.rest().len(), 0, "{line}");
+    assert_eq!(std::fs::read(&file)?, before, "{line}");
     Ok(())
 }
 

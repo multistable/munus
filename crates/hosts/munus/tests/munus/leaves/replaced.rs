@@ -3,7 +3,8 @@
 //! running munus: each session keeps its file in a state directory of its own, as two machines do.
 //! Its acts are refused and change nothing, and the newer session goes on with its tasks; and a
 //! session whose registration ended is refused under the one begun since, though both count the
-//! same incarnation (§3.3, rule 3 and "The same principal supersedes itself"). A start anew at a
+//! same incarnation (§3.3, rule 3 and "The same principal supersedes itself"), its pull among them
+//! where a task waits. A start anew at a
 //! key that another session's file holds keeps none of what that session left unsure.
 
 use serde_json::{Value, json};
@@ -107,6 +108,47 @@ fn a_session_whose_registration_ended_is_refused_under_the_one_begun_since() {
     assert_ne!(later, again.as_str());
     assert_eq!(former["error"]["reason"], "not_holder", "{former}");
     assert_eq!(live["ok"], true, "{live}");
+}
+
+/// A pull by a session whose registration was released is refused where a task waits at its seat,
+/// which a later start of the same principal holds, and leaves both tasks there to that later one.
+///
+/// Scenario: a running munus; `bo`'s registration is released, and another session of `bo`'s starts
+/// with a state directory of its own; the first session pulls; `ana` sends `bo` `status?` and `and
+/// the docs?`; the first session pulls again, then the later one pulls.
+///
+/// Expected behavior:
+/// - where nothing waits, the first session's pull is answered, with nothing shown;
+/// - where the two wait, it is refused `not_holder`, and its one next action is `munus pull --help`,
+///   not the start that would take the seat from the later session;
+/// - the later session's pull shows both tasks.
+#[test]
+fn a_pull_by_a_session_whose_registration_ended_is_refused_where_a_task_waits() {
+    let fleet = Fleet::started("released-pull");
+    let elsewhere = Place::made("released-pull-later");
+    let release = format!(
+        r#"{{"id":"e1","act":"release","as":{{"seat":"agent/bo"}},"declared":[["hold","{}"]]}}"#,
+        fleet.hold
+    );
+    (fleet.running.client("bo"))
+        .act(&dev(), &act(&release))
+        .unwrap();
+    starts(&fleet, &elsewhere);
+
+    let empty = leaf(&fleet.place, "bo", &["pull"]);
+    let tasks = [fleet.sent("status?"), fleet.sent("and the docs?")];
+    let former = leaf(&fleet.place, "bo", &["pull"]);
+    let later = leaf(&elsewhere, "bo", &["pull"]);
+
+    assert_eq!(empty["ok"], true, "{empty}");
+    assert_eq!(empty["result"]["pull"]["shown"], json!([]), "{empty}");
+    assert_eq!(former["error"]["reason"], "not_holder", "{former}");
+    let next = former["next_actions"].as_array().unwrap();
+    assert_eq!(next.len(), 1, "{former}");
+    assert_eq!(next[0]["command"], "munus pull --help", "{former}");
+    let shown = later["result"]["pull"]["shown"].as_array().unwrap();
+    let shown: Vec<&Value> = shown.iter().map(|one| &one["task"]).collect();
+    assert_eq!(shown, [&json!(tasks[0]), &json!(tasks[1])], "{later}");
 }
 
 /// A start anew at a key whose file another session, named by `MUNUS_SESSION` or by none, holds
