@@ -279,7 +279,8 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
 }
 
 /// Returns the pull of the work that `seen`, the answer to a read, shows waiting at the session's
-/// seat; none where nothing waits, or where it is no read of the seat.
+/// seat; none where nothing waits, or where it is no read of the seat. A task that the session took
+/// before and gave back waits there too, and a pull passes it over, so the words say so.
 fn pulls(seen: &Value) -> Result<Option<NextAction>, Error> {
     let waiting = seen.pointer("/seat/waiting").and_then(Value::as_array);
     (waiting.filter(|waiting| !waiting.is_empty()))
@@ -287,7 +288,7 @@ fn pulls(seen: &Value) -> Result<Option<NextAction>, Error> {
             Ok(NextAction::new(
                 Text::new(&shell::line(["pull"]))?,
                 Text::new(
-                    "Take the new work that waits at the seat, and show each task with what it says",
+                    "Take each task that waits at the seat, but for one that this session took before, and show each with what it says",
                 )?,
             ))
         })

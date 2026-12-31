@@ -127,8 +127,8 @@ fn a_page_of_the_news_leads_to_its_first_item_then_on_then_to_the_cursor() -> Re
 /// the session holds no more, `nothing` (§4.6, §6.7).
 ///
 /// Expected behavior:
-/// - where a task waits, the first next action is `munus pull`, whose words say that it takes the
-///   work and shows it; where none does, no pull is offered;
+/// - where a task waits, the first next action is `munus pull`, whose words say what it
+///   takes, and which task it passes over; where none does, no pull is offered;
 /// - the next page follows it, where one was cut;
 /// - each offers `munus read news`, last, in the words that say what it gives, that it may be empty
 ///   or `nothing`, and that it moves nothing;
@@ -165,7 +165,7 @@ fn every_read_of_the_seat_leads_last_to_its_news() -> Result<(), Failed> {
             .collect();
         let pull = (
             "munus pull",
-            "Take the new work that waits at the seat, and show each task with what it says",
+            "Take each task that waits at the seat, but for one that this session took before, and show each with what it says",
         );
         let news = (
             "munus read news",
