@@ -12,7 +12,8 @@
 //! same of a store on Postgres (`recovered`); and a restore beside a lock another holds, refused at once (`locked`);
 //! a store put back under a serving server, which ends itself, and is served again once
 //! started (`moved`); a server stopped with bells out at several doors, started late (`late`); and
-//! a task given back about a stop, rung by the server started again (`given_back`).
+//! a task given back about a stop, rung by the server started again (`given_back`); and what was
+//! shown at a seat, which a stop keeps and a restore does not (`shown`).
 
 mod ahead;
 pub mod asked;
@@ -27,6 +28,7 @@ mod put_back;
 mod recorded;
 mod recovered;
 mod restored;
+mod shown;
 
 use wire::{AgentSeat, Pull, Signal, Text};
 
