@@ -2,8 +2,8 @@
 /**
  * What came back to a seat, its news, against a live server in development: the read of it, whole
  * or by pages, which moves nothing; and `showNews`, which hands it to the caller and reports each
- * page once the caller has returned of it, and never before. The Python client's `test_news.py`,
- * ported.
+ * page once the caller has returned nothing of it, and never before. The Python client's
+ * `test_news.py`, ported; but that `showNews` awaits an async `show`, which Python's refuses.
  */
 
 import assert from "node:assert/strict";
@@ -188,7 +188,9 @@ test("news whose caller throws is not reported and comes again", async () => {
     }
   });
   await assert.rejects(failing, (error: unknown) => error === gone);
-  const kept = await ana.showNews(from, (items) => handed.push(items));
+  const kept = await ana.showNews(from, (items) => {
+    handed.push(items);
+  });
 
   assert.deepEqual(
     handed.map((items) => items.length),
@@ -196,6 +198,110 @@ test("news whose caller throws is not reported and comes again", async () => {
   );
   assert.deepEqual(handed[1], handed[2]);
   assert.deepEqual(kept, { kept: "102" });
+});
+
+/**
+ * A `show` that gives anything back throws `TypeError`, and nothing of its page is reported: what a
+ * generator or a lazy iterator returns has shown nothing yet, and `false` reports nothing either,
+ * awaited or not. The type refuses each before it runs.
+ *
+ * Scenario: bo answers a thing ana asked; through a proxy that keeps what it passes, she shows her
+ * news with a generator function, with one that returns an iterator nobody reads, with one that
+ * returns `false`, and with an async one that resolves to `false`; each that runs keeps what it was
+ * handed.
+ *
+ * Expected behavior:
+ * - each throws `TypeError`, which names the type of what came back, and says that `show` returns
+ *   nothing, and throws to keep a page as news;
+ * - the first two have shown no item, and the others both, each time; no report is made, and her
+ *   news holds what it held.
+ */
+test("a show that returns anything throws and its page stays news", async () => {
+  const { ana, from } = await answered(server(), ["status?"]);
+  const proxy = await Proxy.start(server().api, 0);
+  const through = new Client({
+    server: proxy.url,
+    token: () => server().token,
+    principal: principalOf(from),
+  });
+  const news = await ana.readNews(from);
+  const shown: NewsItem[] = [];
+  const thrown = async (call: Promise<unknown>): Promise<readonly [unknown, number]> => {
+    const error = await call.catch((raised: unknown) => raised);
+    return [error, shown.length];
+  };
+
+  const calls = [
+    await thrown(
+      // @ts-expect-error -- a generator is what the type refuses, and the run-time check is for
+      through.showNews(from, function* each(items) {
+        for (const item of items) {
+          shown.push(item);
+          yield item;
+        }
+      }),
+    ),
+    await thrown(
+      // @ts-expect-error -- as above, of an iterator nobody reads
+      through.showNews(from, (items) => items.values()),
+    ),
+    await thrown(
+      // @ts-expect-error -- as above, of a value
+      through.showNews(from, (items) => {
+        shown.push(...items);
+        return false;
+      }),
+    ),
+    await thrown(
+      // @ts-expect-error -- as above, of a promise of a value
+      through.showNews(from, async (items) => {
+        shown.push(...items);
+        await Promise.resolve();
+        return false;
+      }),
+    ),
+  ];
+  await proxy.close();
+
+  const types = ["object", "object", "boolean", "boolean"];
+  for (const [nth, [error]] of calls.entries()) {
+    assert.ok(error instanceof TypeError);
+    const { message } = error;
+    const type = `a value of type \`${types[nth]}\``;
+    const said = `\`show\` returned ${type}, not undefined, so its page is not reported`;
+    assert.ok(message.startsWith(said), message);
+    assert.ok(message.endsWith("To keep a page as news, throw."), message);
+  }
+  assert.deepEqual(
+    calls.map(([, count]) => count),
+    [0, 0, 2, 4],
+  );
+  assert.deepEqual(reports(proxy), []);
+  assert.deepEqual(await ana.readNews(from), news);
+});
+
+/**
+ * A page is reported by the mark of its last item as it was served, though `show` emptied the list
+ * it was handed.
+ *
+ * Scenario: bo answers two things ana asked; she shows her news with a `show` that empties its
+ * list.
+ *
+ * Expected behavior:
+ * - `show` is handed the four items once, and `showNews` answers `kept`, `4`;
+ * - her news is empty then.
+ */
+test("a page is reported by its own last mark whatever show does to its list", async () => {
+  const { ana, from } = await answered(server(), ["status?", "docs?"]);
+  const handed: number[] = [];
+
+  const kept = await ana.showNews(from, (items) => {
+    handed.push(items.length);
+    Reflect.set(items, "length", 0);
+  });
+
+  assert.deepEqual([handed, kept], [[4], { kept: "4" }]);
+  assert.deepEqual(await ana.readNews(from), { news: { items: [] } });
 });
 
 /**

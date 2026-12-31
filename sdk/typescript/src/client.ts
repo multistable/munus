@@ -543,26 +543,29 @@ export class Client {
 
   /**
    * Hands `show` the news of `seat` (`readNews`), in the order served, a page of at most 100 items
-   * at a time, and reports each page as shown once `show` has returned of it, its promise resolved,
-   * by the mark of its last item, made as `seat` (§4.6). Answers what the last report kept, or
-   * `undefined` where nothing was new, or `seat` is not the caller's to attend, and `show` was not
-   * called.
+   * at a time, and reports each page as shown once `show` has returned nothing of it, or its promise
+   * has resolved to nothing, by the mark of its last item, made as `seat` (§4.6). Answers what the
+   * last report kept, or `undefined` where nothing was new, or `seat` is not the caller's to attend,
+   * and `show` was not called.
    *
-   * **`show` returns only once the runtime has shown its agent every item it was handed, and what
-   * each says.** An item names a message and does not carry its text, so `show` reads it:
-   * `readMessage` of a joined message's `fact`, or of an ending's `answer`. What it returns of
-   * counts as shown, and no later call hands it over: a `show` that only puts the items aside
-   * passes answers that nobody read.
+   * **`show` returns nothing, and only once the runtime has shown its agent every item it was
+   * handed, and what each says.** An item names a message and does not carry its text, so `show`
+   * reads it: `readMessage` of a joined message's `fact`, or of an ending's `answer`. What it
+   * returns of counts as shown, and no later call hands it over: a `show` that only puts the items
+   * aside passes answers that nobody read. To keep its page as news, it throws.
    *
    * Where `show` throws, its page is not reported, its error is thrown as it is, and the next call
-   * hands that page over again, the pages before it reported already. A report that comes to no
-   * answer throws `Unreachable`, and may have counted; one refused `malformed`, as after a restore
-   * of the space, did not: call this again.
+   * hands that page over again, the pages before it reported already. So it is where `show` returns,
+   * or its promise resolves to, anything but `undefined`, which throws `TypeError`: what a generator
+   * returns has shown nothing yet. A report that comes to no answer throws `Unreachable`, and may
+   * have counted; one refused `malformed` did not, and neither did one answered `{}`, with no
+   * `kept`: `seat` is no longer the caller's, as after a restore of the space. Register again where
+   * it is not, then call this again.
    */
   async showNews(
     seat: string,
     // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's items as JSON gives them, whose open names the rule reads as mutable
-    show: (items: readonly NewsItem[]) => unknown,
+    show: (items: readonly NewsItem[]) => void | Promise<void>,
     options: CallOptions = {},
   ): Promise<NewsKept | undefined> {
     let reported: NewsKept | undefined;
@@ -577,9 +580,10 @@ export class Client {
       const { items, more } = newsOf(seen);
       const last = items.at(-1);
       if (last !== undefined) {
-        // oxlint-disable-next-line no-await-in-loop -- nothing is reported before it was shown
-        await show(items);
         const report = { news: { as: { seat }, mark: last.mark } };
+        // oxlint-disable-next-line no-await-in-loop, typescript/no-confusing-void-expression -- nothing is reported before it was shown; and a caller past the type may give back a value
+        const returned: unknown = await show(items);
+        nothingOf(returned);
         // oxlint-disable-next-line no-await-in-loop -- the report is made before the next page is read
         reported = kept(await this.signal(report, options), "news");
       }
@@ -742,6 +746,18 @@ function applied(receipt: Receipt): Receipt {
     return receipt;
   }
   throw new Refused(problem("plan_ended", { ...ended.details, state: ended.ending }), receipt);
+}
+
+/**
+ * Throws `TypeError` where `returned`, what the `show` of a page of news gave back, is not
+ * `undefined`: a generator, and any other lazy value, has shown nothing yet.
+ */
+function nothingOf(returned: unknown): void {
+  if (returned !== undefined) {
+    throw new TypeError(
+      `\`show\` returned a value of type \`${typeof returned}\`, not undefined, so its page is not reported and stays news. \`show\` returns nothing, or a promise of nothing, and only once every item it was handed was shown: a generator has shown none yet. To keep a page as news, throw.`,
+    );
+  }
 }
 
 /**
