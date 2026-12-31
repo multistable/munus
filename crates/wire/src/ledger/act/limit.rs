@@ -17,6 +17,7 @@
 
 /// The form of a line's value (§6.7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LineForm {
     /// A count: how deep, how many, how often, as `20`.
     Count,
@@ -82,7 +83,7 @@ impl LineForm {
 /// assert!(LINES.contains(&("limit for a pair", LineForm::PerWindow)));
 /// assert_eq!(LINES.len(), 12);
 /// ```
-pub const LINES: [(&str, LineForm); 12] = [
+pub const LINES: &[(&str, LineForm)] = &[
     ("hops", LineForm::Count),
     ("repeats", LineForm::Length),
     ("rate", LineForm::PerWindow),
@@ -107,7 +108,7 @@ pub const LINES: [(&str, LineForm); 12] = [
 ///
 /// assert!(LINE_DEFAULTS.contains(&("limit for a pair", Some("20/24h"))));
 /// ```
-pub const LINE_DEFAULTS: [(&str, Option<&str>); 12] = [
+pub const LINE_DEFAULTS: &[(&str, Option<&str>)] = &[
     ("hops", Some("4")),
     ("repeats", Some("24h")),
     ("rate", Some("30/1h")),
@@ -125,7 +126,7 @@ pub const LINE_DEFAULTS: [(&str, Option<&str>); 12] = [
 /// The lines of §6.7 that no owner sets yet: `showings` and `releases`, which stand at 3 and 12,
 /// and those by the clock and the spend on wakes, which nothing enforces: a value of one is
 /// refused, in these words, [`UNENFORCED`].
-pub const UNENFORCED_LINES: [&str; 5] = [
+pub const UNENFORCED_LINES: &[&str] = &[
     "showings",
     "releases",
     "turns",
@@ -159,6 +160,7 @@ pub fn line_form(name: &str) -> Option<LineForm> {
 
 /// A line's value, as it is written, read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LineValue {
     /// A count.
     Count(u32),
@@ -346,7 +348,7 @@ mod tests {
             assert_eq!(line_form(line), Some(*form));
         }
         for ((line, form), (named, default)) in LINES.iter().zip(LINE_DEFAULTS) {
-            assert_eq!(*line, named);
+            assert_eq!(line, named);
             let read = default.and_then(LineValue::read).map(LineValue::form);
             assert!(default.is_none() || read == Some(*form), "{line}");
         }

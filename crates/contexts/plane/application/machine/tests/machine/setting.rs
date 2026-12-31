@@ -223,6 +223,12 @@ fn a_space_as_the_machine_makes_it_holds_each_line_a_send_meets_at_its_default()
 
     assert_eq!((&made.space, &made.owner), (&space(), &principal("owner")));
     assert_eq!(
+        made.standing.len(),
+        (wire::LINE_DEFAULTS.iter())
+            .filter(|(_, default)| default.is_some())
+            .count()
+    );
+    assert_eq!(
         made.standing,
         table.map(|(guard, bound)| Standing {
             guard: name(guard),

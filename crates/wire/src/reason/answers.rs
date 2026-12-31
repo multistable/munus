@@ -39,7 +39,7 @@ crate::open::read_open!(Answers);
 
 impl Answers {
     /// Every member, in the order the field's sentence gives them.
-    pub const ALL: [Self; 3] = [Self::Caller, Self::Owner, Self::Operator];
+    pub const ALL: &'static [Self] = &[Self::Caller, Self::Owner, Self::Operator];
 
     /// Returns the member's name, which is how it is spelt on the wire.
     ///
