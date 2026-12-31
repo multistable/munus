@@ -110,15 +110,14 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
         if let (Thing::Door(_), Reading::Seat(read)) = (&read.of, &reading) {
             return Ok(self.door_seen(&acting, read).await?.map(Seen::Door));
         }
+        if let Named::News(seat) = reading.named() {
+            let news = self.news_seen(&acting, &reading, seat, &mut page).await?;
+            return Ok(news.map(Seen::News));
+        }
         match self.sight(&acting, &reading).await {
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => Ok(None),
             shown => {
                 let (shown, told) = shown?;
-                if let (Named::News(seat), Shown::News(news)) = (reading.named(), &shown) {
-                    let news = news.clone();
-                    let seen = self.news_seen(&acting, seat, news, &mut page).await?;
-                    return Ok(Some(Seen::News(seen)));
-                }
                 let mut seen = self.worded(&acting, &shown, told.as_ref()).await?;
                 if let Some(Seen::Head(head)) = &mut seen {
                     let items = std::mem::take(&mut head.items);

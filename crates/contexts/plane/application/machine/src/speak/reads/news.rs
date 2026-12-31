@@ -17,7 +17,9 @@
 //! its page.
 
 use std::collections::BTreeMap;
+use std::pin::Pin;
 
+use kernel::project::{self, Seen as Shown};
 use kernel::saying::{ending, task};
 use kernel::shape::ask::Question;
 use kernel::shape::ledger::{Fact, Id};
@@ -25,43 +27,59 @@ use kernel::shape::parties::Principal;
 use kernel::shape::seats::Seat;
 use kernel::shape::task::Task;
 use kernel::shape::turn::{Cursor, Item as Word, Served as Given};
-use store::{Anchor, Beside, Ledger};
+use store::{Anchor, Beside, Followers, Ledger};
 use wire::{NewsItem, NewsSeen, Open};
 
 use super::page::{List, Page};
-use super::{given, mark};
+use super::{Reading, given, mark};
 use crate::converse::{AGAIN, Asking, Halt, UNASSERTED, overtaken};
 use crate::machine::{Failed, Machine};
 use crate::project::PIECE;
 use crate::speak::message::{seat_of, spelled, text};
 
-impl<S: Ledger + Beside, A: Anchor> Machine<S, A> {
-    /// Returns the page of `news`, the whole news of `seat` as the projection showed it to
-    /// `acting`, that `page` asks for, each item in the wire's words.
+impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
+    /// Returns the page that `page` asks for of the news of `seat`, which `reading` reads, made by
+    /// `acting`, each item in the wire's words; none where it may not see the seat: it does not
+    /// attend it.
+    ///
+    /// It is boxed here, and not awaited by value where it is called, since every read passes there
+    /// and a build that is not optimised reserves the stack of each future a function awaits,
+    /// whichever it comes to.
     ///
     /// # Errors
     ///
-    /// A fault, for an id that is no text, and for a task completed by an answer that no message of
-    /// it is; and the store's error, where a call fails, its `unavailable` where the head moves
-    /// under 64 reads in a row.
-    pub(super) async fn news_seen(
-        &self,
-        acting: &Principal,
-        seat: &Seat,
-        news: Vec<(Cursor, Given)>,
-        page: &mut Page,
-    ) -> Result<NewsSeen, Failed> {
-        let placed = (news.into_iter())
-            .map(|(at, served)| ([at.position.0], (at, served)))
-            .collect();
-        let held = page.cut(List::Items, placed);
-        let mut items = Vec::with_capacity(held.len());
-        for piece in held.chunks(PIECE) {
-            items.extend(self.told_of(acting, seat, piece).await?);
-        }
-        let mut seen = NewsSeen::new(items);
-        seen.more = page.more()?;
-        Ok(seen)
+    /// As a read of the seat; a fault, for an id that is no text, and for a task completed by an
+    /// answer that no message of it is; and the store's error, where a call fails, its
+    /// `unavailable` where the head moves under 64 reads in a row.
+    pub(super) fn news_seen<'a>(
+        &'a self,
+        acting: &'a Principal,
+        reading: &'a Reading,
+        seat: &'a Seat,
+        page: &'a mut Page,
+    ) -> Pin<Box<impl Future<Output = Result<Option<NewsSeen>, Failed>> + 'a>> {
+        Box::pin(async move {
+            let news = match self.sight(acting, reading).await {
+                Ok((Shown::News(news), _)) => news,
+                Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => return Ok(None),
+                Ok(_) => {
+                    let words = "a read of a seat's news showed none".to_owned();
+                    return Err(Failed::Fault(words));
+                }
+                Err(failed) => return Err(failed),
+            };
+            let placed = (news.into_iter())
+                .map(|(at, served)| ([at.position.0], (at, served)))
+                .collect();
+            let held = page.cut(List::Items, placed);
+            let mut items = Vec::with_capacity(held.len());
+            for piece in held.chunks(PIECE) {
+                items.extend(self.told_of(acting, seat, piece).await?);
+            }
+            let mut seen = NewsSeen::new(items);
+            seen.more = page.more()?;
+            Ok(Some(seen))
+        })
     }
 
     /// Returns each item of `piece`, of the news of `seat`, in the wire's words, read at one head,
