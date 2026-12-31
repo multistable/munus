@@ -54,6 +54,10 @@ the wait's seconds.
 Where the one task it saw ended by an answer, the client then reads that message, a call of its own,
 and gives it beside the ending (`WaitedWithAnswer`).
 
+What came back to a seat, its news, is read by `Client.read_news`, which moves nothing, and handed
+to the caller and reported as shown by `Client.show_news`, a page at a time, each once the caller
+has dealt with it.
+
 A runtime's turn is `Client.turn`, a context that pulls, acts and ends by `attend`, meeting the
 duty before it (`turn.Turn`); a door checks the bells munus rings it with by `door.Door`.
 
@@ -95,9 +99,9 @@ from .retry import Retry
 from .server import address, written
 from .turn import Turn
 from .wire.receipt import Receipt
-from .wire.seen import Seen
+from .wire.seen import NewsItem, Seen
 from .wire.signal import Skill
-from .wire.signalled import CardKept, CursorKept, DoorKept, PullKept, Signalled
+from .wire.signalled import CardKept, CursorKept, DoorKept, NewsKept, PullKept, Signalled
 from .wire.waited import MessageSeen, Waited
 
 #: What a call answers in, as its `accept` header states: its shape, or a problem.
@@ -108,6 +112,9 @@ WAIT = 60
 
 #: The longest a wait may state, in the store's seconds: the server refuses a longer one.
 LONGEST_WAIT = 300
+
+#: The most items of a list that a read may ask for in one answer, its `first`.
+LONGEST_PAGE = 100
 
 #: The status of the plane's own refusal of an act, which the server gives once it has read the
 #: act's id: its decision on that id, whatever an attempt before it did, as the command line's,
@@ -767,6 +774,50 @@ class Client:
         principals do, or its runtime gave no card. The server shows it to whoever it lets in,
         whatever `as_` is."""
         return self.read(as_, {"card": seat})
+
+    def read_news(self, seat: str, *, first: int | None = None, after: str | None = None) -> Seen:
+        """Reads the news of `seat`, made as `seat`: what came back to it that no report has passed
+        yet, the answers, the endings and the messages that joined its tasks among it, in the order
+        served, each item with its `mark`; the tasks to take there, or held, are not in it (§4.6).
+        It gives every item where no `first` is given; else at most `first` of them, from 1 to
+        `LONGEST_PAGE`, and `more` where others follow, which a further read takes as `after`. It
+        moves nothing, so the next read gives the same: `show_news` reports what it hands over. Who
+        does not attend `seat` is answered `nothing`."""
+        page = {name: value for name, value in (("first", first), ("after", after)) if value is not None}
+        return self._call("reads", {"as": made_as(seat), "of": {"news": seat}, **page})  # type: ignore[no-any-return]
+
+    def show_news(self, seat: str, show: Callable[[list[NewsItem]], object]) -> NewsKept | None:
+        """Hands `show` the news of `seat` (`read_news`), in the order served, a page of at most
+        `LONGEST_PAGE` items at a time, and reports each page as shown once `show` has returned of
+        it, by the mark of its last item, made as `seat` (§4.6). Answers what the last report kept,
+        or None where nothing was new, or `seat` is not the caller's to attend, and `show` was not
+        called.
+
+        **`show` returns only once the runtime has shown its agent every item it was handed, and
+        what each says.** An item names a message and does not carry its text, so `show` reads it:
+        `read_message` of a joined message's `fact`, or of an ending's `answer`. What it returns of
+        counts as shown, and no later call hands it over: a `show` that only puts the items aside
+        passes answers that nobody read.
+
+        Where `show` raises, its page is not reported, its error is raised as it is, and the next
+        call hands that page over again, the pages before it reported already. A report that comes
+        to no answer raises `Unreachable`, and may have counted; one refused `Malformed`, as after a
+        restore of the space, did not: call this again."""
+        kept: NewsKept | None = None
+        after: str | None = None
+        while True:
+            seen = self.read_news(seat, first=LONGEST_PAGE, after=after)
+            if "nothing" in seen:
+                return kept
+            news = part_of(seen, "news")  # type: ignore[arg-type]
+            items = list_of(news, "items", seen)  # type: ignore[arg-type]
+            if items:
+                show(items)
+                report = {"news": {"as": made_as(seat), "mark": items[-1]["mark"]}}
+                kept = part_of(self.signal(report), "news")  # type: ignore[arg-type]
+            after = news.get("more")
+            if after is None:
+                return kept
 
     def wait(
         self,
