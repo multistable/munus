@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a pull names once an answer was lost: a pull whose answer was lost, or that no server
 //! heard, is made again naming the same tasks and any taken since; a take whose answer was lost
-//! and that landed is named by the next pull once `munus again` settles it.
+//! and that landed is named by the next pull once `munus again` settles it; and one made under a
+//! hold that has ended since, which can no longer land, keeps no pull from the other tasks.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use munus_cli::session::{Kept, says};
 use munus_cli::{Call, Plane, SystemPlane, Unanswered};
-use serde_json::json;
-use wire::{Act, Read, Receipt, Seen, Signal, Signalled, Until, Waited};
+use serde_json::{Map, Value, json};
+use wire::{
+    Act, ActName, MadeAs, Problem, Read, Receipt, Refusal, Seen, Signal, Signalled, Text, Under,
+    Until, Waited,
+};
 
 use super::super::{Failed, KEY, Place, answered};
 use super::{TURN, at, heard, names, once, pulled, scripted, seat, tree_of};
@@ -236,5 +241,74 @@ fn of_two_waiting_tasks_the_second_take_lost_the_next_pull_names_both() -> Resul
     );
     assert_eq!(names(&calls[5].1), json!(["task-1", "task-2"]));
     assert_eq!(pull["result"], shown, "{pull}");
+    Ok(())
+}
+
+/// A take whose answer was lost under a hold that has ended since is sent again as it was written,
+/// under that hold. Refused `not_holder`, it says nothing of the hold the session has now, so the
+/// pull passes over its task and takes the next.
+///
+/// Scenario: `ana`'s session, whose hold is `hold-0`, keeps a take of `task-1` made under
+/// `hold-9`, its answer lost; the client's scripted server answers a read of the seat with
+/// `task-1` and `task-2` waiting, refuses the take of `task-1` `not_holder`, answers that of
+/// `task-2` with its receipt, and the pull with `task-2` shown; `munus pull`.
+///
+/// Expected behavior:
+/// - it prints `task-2` shown;
+/// - the take of `task-1` was the one kept, by its id and under `hold-9`, and that of `task-2` was
+///   made under `hold-0`;
+/// - the pull names `task-2` alone, and the session's file names it, and still keeps the take of
+///   `task-1`.
+#[test]
+fn a_take_left_unsure_under_an_earlier_hold_keeps_no_pull_from_the_next_task() -> Result<(), Failed>
+{
+    let place = Place::new("take-lost-before")?;
+    let shown = pulled(&["task-2"]);
+    let refused = Problem::new(Refusal::not_holder(), 409, None)?;
+    let server = scripted::Scripted::start(vec![
+        seat(&["task-1", "task-2"]),
+        scripted::Step::Answer(409, serde_json::to_string(&refused)?),
+        scripted::Step::Receipt,
+        scripted::Step::Answer(200, shown.to_string()),
+    ]);
+    let mut session = at(&place, server.address());
+    let mut take = Act::new(
+        Text::new("0123456789abcdef0123456789abcdef")?,
+        ActName::Take,
+        MadeAs::Seat(Text::new(&session.seat)?),
+    );
+    take.declared = vec![json!(["task", "task-1"])];
+    take.under = Some(Under::new(Text::new("hold-9")?));
+    session.unsure.push(Kept {
+        id: take.id.as_str().to_owned(),
+        says: says(
+            "take",
+            &Map::from_iter([("task".to_owned(), Value::from("task-1"))]),
+        ),
+        retry: client::Retry::of(
+            &session.server.parse()?,
+            Some(&Text::new(KEY)?),
+            &Text::new(&session.space)?,
+            &take,
+        )?,
+        start: None,
+        again: false,
+    });
+    let tree = tree_of(&place, &session, once())?;
+
+    let line = answered(&tree, &["pull"])?;
+
+    assert_eq!(line["result"], shown, "{line}");
+    let calls = heard(&server, 4)?;
+    assert_eq!(calls[1].1["id"], take.id.as_str());
+    let holds = [&calls[1].1, &calls[2].1].map(|act| &act["under"]["hold"]);
+    assert_eq!(holds, [&json!("hold-9"), &json!("hold-0")]);
+    assert_eq!(names(&calls[3].1), json!(["task-2"]));
+    let kept = place.kept(KEY)?.ok_or("ana's session")?;
+    let unsure: Vec<&str> = kept.unsure.iter().map(|kept| kept.id.as_str()).collect();
+    assert_eq!(
+        (kept.named, unsure),
+        (vec!["task-2".to_owned()], vec![take.id.as_str()])
+    );
     Ok(())
 }
