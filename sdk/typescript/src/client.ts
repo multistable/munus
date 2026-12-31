@@ -38,9 +38,16 @@ import type { TurnOptions } from "./turn.ts";
 import type { Act, Under } from "./wire/act.ts";
 import type { Thing } from "./wire/read.ts";
 import type { Receipt } from "./wire/receipt.ts";
-import type { MessageSeen, Seen } from "./wire/seen.ts";
+import type { MessageSeen, NewsItem, NewsSeen, Seen } from "./wire/seen.ts";
 import type { Signal } from "./wire/signal.ts";
-import type { CardKept, CursorKept, DoorKept, PullKept, Signalled } from "./wire/signalled.ts";
+import type {
+  CardKept,
+  CursorKept,
+  DoorKept,
+  NewsKept,
+  PullKept,
+  Signalled,
+} from "./wire/signalled.ts";
 import type { Waited } from "./wire/waited.ts";
 
 /** How a client is made. Times are milliseconds. */
@@ -97,6 +104,14 @@ export interface ChangeOptions extends WaitOptions {
   readonly position: string;
 }
 
+/** The page of a seat's news that a read asks for. */
+export interface NewsOptions extends CallOptions {
+  /** The most items the answer holds, a whole number from 1 to 100: every one where none is given. */
+  readonly first?: number;
+  /** The `more` of an earlier answer: the items after those it held. */
+  readonly after?: string;
+}
+
 /** What a wait answers: the wire's `Waited`, and, where an answer ended the one task it sees, that message. */
 export type WaitedWithAnswer = Waited & { answer?: MessageSeen };
 
@@ -105,6 +120,9 @@ const WAIT = 60;
 
 /** The most seconds the server holds a wait. */
 const LONGEST_WAIT = 300;
+
+/** The most items of a list that a read may ask for in one answer, its `first`. */
+const LONGEST_PAGE = 100;
 
 /** What every act takes beside: the id it is sent under, made by the client where none is given. */
 export interface ActOptions extends CallOptions {
@@ -508,6 +526,68 @@ export class Client {
     return answered;
   }
 
+  /**
+   * Reads the news of `seat`, made as `seat`: what came back to it that no report has passed yet,
+   * the answers, the endings and the messages that joined its tasks among it, in the order served,
+   * each item with its `mark`; the tasks to take there, or held, are not in it (§4.6). It gives
+   * every item where no `first` is given; else at most `first` of them, and `more` where others
+   * follow, which a further read takes as `after`. It moves nothing, so the next read gives the
+   * same: `showNews` reports what it hands over. Who does not attend `seat` is answered `nothing`.
+   */
+  async readNews(seat: string, options: NewsOptions = {}): Promise<Seen> {
+    const { signal, first, after } = options;
+    const shape = { as: madeAs(seat), of: { news: seat }, first, after };
+    const answered = await this.#call<Seen>("reads", shape, signal);
+    return answered;
+  }
+
+  /**
+   * Hands `show` the news of `seat` (`readNews`), in the order served, a page of at most 100 items
+   * at a time, and reports each page as shown once `show` has returned of it, its promise resolved,
+   * by the mark of its last item, made as `seat` (§4.6). Answers what the last report kept, or
+   * `undefined` where nothing was new, or `seat` is not the caller's to attend, and `show` was not
+   * called.
+   *
+   * **`show` returns only once the runtime has shown its agent every item it was handed, and what
+   * each says.** An item names a message and does not carry its text, so `show` reads it:
+   * `readMessage` of a joined message's `fact`, or of an ending's `answer`. What it returns of
+   * counts as shown, and no later call hands it over: a `show` that only puts the items aside
+   * passes answers that nobody read.
+   *
+   * Where `show` throws, its page is not reported, its error is thrown as it is, and the next call
+   * hands that page over again, the pages before it reported already. A report that comes to no
+   * answer throws `Unreachable`, and may have counted; one refused `malformed`, as after a restore
+   * of the space, did not: call this again.
+   */
+  async showNews(
+    seat: string,
+    // oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- the wire's items as JSON gives them, whose open names the rule reads as mutable
+    show: (items: readonly NewsItem[]) => unknown,
+    options: CallOptions = {},
+  ): Promise<NewsKept | undefined> {
+    let reported: NewsKept | undefined;
+    let after: string | undefined;
+    do {
+      const page = after === undefined ? {} : { after };
+      // oxlint-disable-next-line no-await-in-loop -- a page is read once the one before it is reported
+      const seen = await this.readNews(seat, { ...options, first: LONGEST_PAGE, ...page });
+      if (seen.nothing !== undefined) {
+        return reported;
+      }
+      const { items, more } = newsOf(seen);
+      const last = items.at(-1);
+      if (last !== undefined) {
+        // oxlint-disable-next-line no-await-in-loop -- nothing is reported before it was shown
+        await show(items);
+        const report = { news: { as: { seat }, mark: last.mark } };
+        // oxlint-disable-next-line no-await-in-loop -- the report is made before the next page is read
+        reported = kept(await this.signal(report, options), "news");
+      }
+      after = more;
+    } while (after !== undefined);
+    return reported;
+  }
+
   // Waits: each answers what the server saw once what it waits for came, or its seconds passed.
 
   /**
@@ -665,10 +745,24 @@ function applied(receipt: Receipt): Receipt {
 }
 
 /**
+ * The page of news that `seen` holds. Throws `NotTheShape` where it holds none, or one whose items
+ * are no list.
+ */
+// oxlint-disable-next-line typescript/prefer-readonly-parameter-types -- a read's answer as JSON gives it, whose open names the rule reads as mutable
+function newsOf(seen: Seen): NewsSeen {
+  const { news } = seen;
+  if (typeof news !== "object" || news === null) {
+    throw new NotTheShape(200, JSON.stringify(seen));
+  }
+  listOf(news.items, seen);
+  return news;
+}
+
+/**
  * What `signalled` kept of the signal `name`, a JSON object. Throws `NotTheShape` where it names
  * none, or one that is no object.
  */
-function kept<K extends "pull" | "cursor" | "door" | "card">(
+function kept<K extends "pull" | "cursor" | "news" | "door" | "card">(
   signalled: Signalled,
   name: K,
 ): NonNullable<Signalled[K]> {
