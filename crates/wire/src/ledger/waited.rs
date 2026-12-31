@@ -166,7 +166,7 @@ pub enum Until {
 
 impl Until {
     /// Every value, in the order of the sum.
-    pub const ALL: [Self; 2] = [Self::Ended, Self::Asked];
+    pub const ALL: &'static [Self] = &[Self::Ended, Self::Asked];
 
     /// Returns its name, as a wait's `until` spells it.
     #[must_use]
@@ -180,7 +180,7 @@ impl Until {
     /// Returns the value `name` spells; none for a name it has no value of.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|until| until.as_str() == name)
+        (Self::ALL.iter().copied()).find(|until| until.as_str() == name)
     }
 }
 

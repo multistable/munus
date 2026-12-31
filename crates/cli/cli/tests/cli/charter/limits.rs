@@ -257,7 +257,7 @@ fn the_chart_s_schema_holds_each_line_to_its_form_as_the_wire_does() {
     assert_eq!(names(charted), lines);
     assert_eq!(charted["additionalProperties"], false);
     assert_eq!(names(set), lines);
-    for (line, form) in wire::LINES {
+    for &(line, form) in wire::LINES {
         let chart_line = jsonschema::validator_for(&charted["properties"][line]).unwrap();
         let set_line = jsonschema::validator_for(&set["properties"][line]).unwrap();
         for value in values {

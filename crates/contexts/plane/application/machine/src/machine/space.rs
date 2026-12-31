@@ -109,5 +109,8 @@ pub(crate) fn bound(value: wire::LineValue) -> Option<Bound> {
         },
         wire::LineValue::Length(seconds) => Bound::Length(Time(seconds)),
         wire::LineValue::Share { parts, of } => Bound::Share(Share::new(parts, of)?),
+        // A form this build does not know has no bound of the kernel's, and none is guessed: a
+        // limit that states one is refused, and a default in one does not stand.
+        _ => return None,
     })
 }

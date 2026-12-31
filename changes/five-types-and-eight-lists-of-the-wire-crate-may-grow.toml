@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "changed"
+breaks = true
+surfaces = ["munus-wire"]
+text = "In the crate `munus-wire`, `LineForm`, `LineValue`, `Reply`, `Answer` and `Waking` are `#[non_exhaustive]`, and `ALL` of `Reply`, `Answer`, `Level`, `Until` and `Answers`, and `LINES`, `LINE_DEFAULTS` and `UNENFORCED_LINES`, are slices, where each was an array, so a release may add to any of them without a break. A Rust program stops compiling at three uses until each is mended. A `match` that names every member of one of the four sums adds a wildcard arm, and a `let` that takes an `Answer` as `Answer::Ok` adds an `else`. A `Waking` written out field by field is made from `Waking::default()`, and the fields it wants are then set; a pattern that takes one apart ends in `..`. A use of one of the eight lists by its length, or as an array, takes it as a slice, `&[Reply]` where it was `[Reply; 3]`; a loop over a list, or its `into_iter()`, gives each member by reference, and `.iter().copied()` gives each as it was. No JSON changes."

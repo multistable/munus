@@ -34,7 +34,7 @@ crate::open::read_open!(Level);
 
 impl Level {
     /// Every level, in the order of the sum.
-    pub const ALL: [Self; 2] = [Self::Info, Self::Error];
+    pub const ALL: &'static [Self] = &[Self::Info, Self::Error];
 
     /// Returns the level's name, as a line says it under `level`.
     ///
@@ -69,7 +69,7 @@ mod tests {
     /// - `"warn"` reads as an unknown level that keeps the text `warn`.
     #[test]
     fn a_level_is_written_by_its_name_and_a_later_one_is_kept() {
-        for level in Level::ALL {
+        for &level in Level::ALL {
             let written = serde_json::to_string(&level).unwrap();
             assert_eq!(written, format!("\"{}\"", level.name()));
             let read: Open<Level> = serde_json::from_str(&written).unwrap();

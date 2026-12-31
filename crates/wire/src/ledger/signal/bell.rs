@@ -100,6 +100,7 @@ impl Bell {
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Reply {
     /// The runtime takes the task.
     Taken,
@@ -111,7 +112,7 @@ pub enum Reply {
 
 impl Reply {
     /// Every reply, in the specification's order.
-    pub const ALL: [Self; 3] = [Self::Taken, Self::Refused, Self::Gone];
+    pub const ALL: &'static [Self] = &[Self::Taken, Self::Refused, Self::Gone];
 }
 
 /// What a door answers a bell with, as the body of an answer of status 200: its reply.

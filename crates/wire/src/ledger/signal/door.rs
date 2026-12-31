@@ -127,19 +127,24 @@ pub struct Card {
 /// whether it may be woken, and whether each arrival at its seat wakes it, the two its JSON writes
 /// as fields of the card. A card that declares neither is never woken; one that declares arrivals
 /// wake it and that it may not be woken, the machine does not build. They are the specification's
-/// two, so it is no type that grows.
+/// two, and it may come to have another, so the type may grow: a program makes one from
+/// [`Waking::default`], which declares neither, and sets the fields it wants.
 ///
 /// # Examples
 ///
 /// ```
-/// use munus_wire::Card;
+/// use munus_wire::{Card, Waking};
 ///
 /// let card: Card = serde_json::from_str(r#"{"registration":"r1","wakeable":true}"#)?;
+/// let mut waking = Waking::default();
+/// waking.wakeable = true;
+/// assert_eq!(card.waking, waking);
 /// assert!(card.waking.wakeable && !card.waking.arrivals_wake);
 /// assert_eq!(serde_json::to_string(&card)?, r#"{"registration":"r1","wakeable":true}"#);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[non_exhaustive]
 pub struct Waking {
     /// Whether what runs at its door may be woken (§8.4, rule 7).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
