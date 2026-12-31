@@ -667,8 +667,8 @@ class Client:
         return part_of(self._call("signals", {"pull": pull}, reached=reached), "pull")  # type: ignore[no-any-return]
 
     def cursor(self, as_: str, task: str) -> CursorKept:
-        """Reports, made as `as_`, that its runtime has shown its agent every task through `task`
-        on the seat's head, after the showing: what an `attend` may end (§4.6, §7)."""
+        """Reports, made as `as_`, that its runtime has shown its agent the task `task`, after the
+        showing: of the tasks a turn fetched, an `attend` ends only those so reported (§4.6, §7)."""
         signal = {"cursor": {"as": made_as(as_), "task": task}}
         return part_of(self.signal(signal), "cursor")  # type: ignore[arg-type,no-any-return]
 

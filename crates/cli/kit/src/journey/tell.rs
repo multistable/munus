@@ -13,7 +13,7 @@ use crate::journey::{Came, Journey, Under, done, held, refused, sent, served, sh
 /// The journey.
 pub const JOURNEY: Journey = Journey {
     word: "a-tell-attended",
-    says: "A sender tells a recipient something that asks for nothing; the recipient's runtime takes it and pulls it into a turn that shows it to no one and is attended: nothing ends, and the ended turn takes no more pulls; its next turn pulls it, reports the cursor shown through it and is attended: the task ends completed by attention, nothing said back, and the sender is served that ending once.",
+    says: "A sender tells a recipient something that asks for nothing; the recipient's runtime takes it and pulls it into a turn that shows it to no one and is attended: nothing ends, and the ended turn takes no more pulls; its next turn pulls it, reports the cursor for it and is attended: the task ends completed by attention, nothing said back, and the sender is served that ending once.",
     holds: &[
         Invariant::TellsAreFree,
         Invariant::ShownBeforeDone,

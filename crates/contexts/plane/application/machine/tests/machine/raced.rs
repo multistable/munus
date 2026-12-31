@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A turn's own calls at once, through the machine: an `attend` and a pull of the same turn in
-//! either order, an `attend` and a cursor, and two cursors of one kind, for a task and for the
-//! news. Each comes to what one of its serial orders gives, as the reference model gives it, and
-//! loses no write: a step and a keep each rest on what they read beside the ledger. Each journey's
-//! test names the invariants it holds, in the kit's words.
+//! either order, an `attend` and a cursor, and two cursors for the news. Each comes to what one of
+//! its serial orders gives, as the reference model gives it, and loses no write: a step and a keep
+//! each rest on what they read beside the ledger. Each journey's test names the invariants it
+//! holds, in the kit's words.
 
 use kernel::admit::cursor::{News, Sight};
 use kernel::admit::pull::Fetch;

@@ -437,8 +437,8 @@ export class Client {
   }
 
   /**
-   * Reports, made as `as`, that its runtime has shown its agent every task through `task` on the
-   * seat's head: what an `attend` may end (§4.6, §7).
+   * Reports, made as `as`, that its runtime has shown its agent the task `task`, after the
+   * showing: of the tasks a turn fetched, an `attend` ends only those so reported (§4.6, §7).
    */
   async cursor(as: string, task: string, options: CallOptions = {}): Promise<CursorKept> {
     return kept(await this.signal({ cursor: { as: { seat: as }, task } }, options), "cursor");
