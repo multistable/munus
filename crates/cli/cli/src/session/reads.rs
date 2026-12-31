@@ -288,7 +288,7 @@ fn pulls(seen: &Value) -> Result<Option<NextAction>, Error> {
             Ok(NextAction::new(
                 Text::new(&shell::line(["pull"]))?,
                 Text::new(
-                    "Take each task that waits at the seat, but for one that this session took before, and show each with what it says",
+                    "Take each task that waits at the seat, and show each with what it says; one that this session took before is passed over, unless `munus take <task>` took it again first",
                 )?,
             ))
         })

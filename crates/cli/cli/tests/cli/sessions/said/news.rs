@@ -42,7 +42,7 @@ fn joined(message: &str, mark: &str) -> Value {
 
 /// A read of the news asks for a hundred items, and leads to the read of the first, then to the
 /// next page where it was cut, and last to the cursor for the last printed, whose words say to run
-/// it only after every item was read.
+/// it only once what every item names was read.
 ///
 /// Scenario: a scripted server that answers a read of the news with two messages that joined a task
 /// and `more`, `m4.i2`; then with the rest, one more; then with none; `munus read news`, the line
@@ -52,7 +52,7 @@ fn joined(message: &str, mark: &str) -> Value {
 /// - the first offers, in this order, `munus read message message-12`, `munus read news --after
 ///   m4.i2` and `munus cursor --news n1.1-4`, the mark of the second item; the second the read of
 ///   its item and the cursor for it; the third nothing;
-/// - the cursor's words name the order: after every item printed, on each page, was read;
+/// - the cursor's words name the order: after what each item printed names, on each page, was read;
 /// - each read named the seat's news and asked for a hundred, the second alone from `m4.i2`;
 /// - each line is what the leaf's schema describes.
 #[test]
@@ -165,7 +165,7 @@ fn every_read_of_the_seat_leads_last_to_its_news() -> Result<(), Failed> {
             .collect();
         let pull = (
             "munus pull",
-            "Take each task that waits at the seat, but for one that this session took before, and show each with what it says",
+            "Take each task that waits at the seat, and show each with what it says; one that this session took before is passed over, unless `munus take <task>` took it again first",
         );
         let news = (
             "munus read news",
