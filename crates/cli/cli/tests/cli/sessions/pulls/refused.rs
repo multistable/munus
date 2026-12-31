@@ -2,8 +2,10 @@
 //! A pull of a session that does not hold its seat: refused `not_holder` in the registry's words,
 //! where the read of its seat shows it `nothing`, which leaves the session's file as it was, and
 //! where the server refuses the task it names; its one next action is the start that takes the seat.
-//! Once the session starts again, the same line shows what waits. At a seat where nothing waits a
-//! pull is no refusal: it succeeds, and shows nothing.
+//! Once the session starts again, the same line shows what waits. A pull that had to attend a turn
+//! that had ended, and whose attend is refused `not_holder`, keeps its own help: a later start may
+//! hold the seat. At a seat where nothing waits a pull is no refusal: it succeeds, and shows
+//! nothing.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -228,8 +230,8 @@ fn a_session_that_starts_again_is_shown_what_its_refused_pull_was_not() -> Resul
     Ok(())
 }
 
-/// A pull of a task by its id that the server refuses `not_holder` leads to the start too, since a
-/// pull is refused so only where its author does not attend the seat it is made as (§4.6).
+/// A pull of a task by its id that the server refuses `not_holder` leads to the start too, since the
+/// server refuses a pull so only where its author does not attend the seat it is made as (§4.6).
 ///
 /// Scenario: a scripted server that answers `munus pull task-1` with the refusal `not_holder`, as
 /// munus answers a session that does not hold its seat.
@@ -254,8 +256,72 @@ fn a_pull_of_a_task_refused_not_holder_leads_to_a_start() -> Result<(), Failed> 
     Ok(())
 }
 
-/// Every other command that is refused `not_holder` keeps its own help: only a pull is refused so for
-/// that one cause.
+/// A pull whose turn had ended, and whose attend of that turn is refused `not_holder`, keeps its own
+/// help. The attend names the session's own registration, so it is refused so where that has ended,
+/// though a later start of the same principal may hold the seat: the pull before it, refused
+/// `turn_ended`, was not refused `not_holder`. A start here would take the seat from that later one,
+/// whose acts would then be refused `superseded` (§3.3).
+///
+/// Scenario: a session whose turn is open and names `task-1`, and a scripted server that refuses each
+/// pull into that turn `turn_ended`, the pull itself and the one the attend owes, and the attend
+/// `not_holder`: `munus pull task-1`; and `munus pull`, whose read of the seat shows it, nothing
+/// waiting.
+///
+/// Expected behavior:
+/// - each is refused `not_holder`, and exits 4;
+/// - each has one next action, `munus pull --help`, and none is `munus register --help`;
+/// - the server heard the two pulls and the attend, after the read where the pull names no task, and
+///   no other call.
+#[test]
+fn a_pull_whose_ended_turn_cannot_be_attended_leads_to_no_start() -> Result<(), Failed> {
+    let refusing = |refusal: Refusal| -> Result<Step, Failed> {
+        let problem = wire::Problem::new(refusal, 409, None)?;
+        Ok(Step::Answer(409, serde_json::to_string(&problem)?))
+    };
+    let settling = || -> Result<Vec<Step>, Failed> {
+        Ok(vec![
+            refusing(Refusal::turn_ended())?,
+            refusing(Refusal::turn_ended())?,
+            refusing(Refusal::not_holder())?,
+        ])
+    };
+    let after_a_read = [vec![seat(&[])], settling()?].concat();
+    let table = [
+        (
+            &["pull", "task-1"][..],
+            settling()?,
+            &["signals", "signals", "acts"][..],
+        ),
+        (
+            &["pull"],
+            after_a_read,
+            &["reads", "signals", "signals", "acts"],
+        ),
+    ];
+    for (words, steps, calls) in table {
+        let place = Place::new("pulls-refused-ended")?;
+        let server = Scripted::start(steps);
+        let mut session = at(&place, server.address());
+        (session.count, session.open) = (1, Some(TURN.to_owned()));
+        (session.named, session.taken) = (vec!["task-1".to_owned()], vec!["task-1".to_owned()]);
+        let tree = tree_of(&place, &session, once())?;
+
+        let (line, exit) = exited(&tree, words)?;
+
+        assert_eq!(line["error"]["reason"], "not_holder", "{line}");
+        assert_eq!(exit, 4, "{line}");
+        assert_eq!(next(&line), ["munus pull --help"], "{line}");
+        let routes: Vec<String> = (heard(&server, calls.len())?.into_iter())
+            .map(|(route, _)| route)
+            .collect();
+        assert_eq!(routes, calls, "{line}");
+        assert_eq!(server.rest().len(), 0, "{line}");
+    }
+    Ok(())
+}
+
+/// Every other command that is refused `not_holder` keeps its own help: that refusal has causes there
+/// that no start mends, as where a later start holds the seat.
 ///
 /// Scenario: a scripted server that refuses each call `not_holder`; `munus send agent/bo --text
 /// ready`, `munus take task-1`, `munus answer task-1 --text ready`, `munus release task-1` and

@@ -23,7 +23,8 @@
 //! refused `not_held` is made again a task at a time, as that reason's fix says, each task refused
 //! given up, then once more naming the rest. Where the read of the seat shows `nothing`, the session
 //! does not hold it, so a pull of new work is refused `not_holder` there, as the server refuses one
-//! that names a task: it pulls nothing, opens no turn, and leaves the file as it is.
+//! that names a task: it pulls nothing, opens no turn, and leaves the file as it is. What leads on
+//! from a pull refused `not_holder` goes by where it was refused, not by the reason ([`Unpulled`]).
 
 use std::num::NonZeroU32;
 
@@ -35,18 +36,43 @@ use super::acts::{RELAYED, WORLDLY};
 use super::duty::{is, listed, pull};
 use super::file::{Change, Session, Sessions};
 use super::reads::{at_most_a_task, news};
-use super::{Stopped, made, ran};
+use super::{Stopped, made, ran, start_again};
+use crate::answer::followed;
 use crate::bound::ARGUMENT;
 use crate::{Command, Error, Ran, Tree, World};
 
 /// The leaf's path.
-pub(crate) const PATH: &str = "pull";
+const PATH: &str = "pull";
 
 /// The longest a pull runs, in seconds: a read, the takes, and the pulls.
 const TIMEOUT: NonZeroU32 = match NonZeroU32::new(45) {
     Some(seconds) => seconds,
     None => NonZeroU32::MIN,
 };
+
+/// What stopped a pull, by what leads on from it.
+enum Unpulled {
+    /// The session's principal attends its seat nowhere: the pull's own read of the seat showed it
+    /// `nothing`, or the server refused the pull `not_holder`, which it does for that cause alone
+    /// (§4.6). The start that takes the seat follows.
+    Unattended(Box<Refusal>),
+    /// Anything else, which its reason leads on from ([`ran`]); an attend of an ended turn that is
+    /// refused `not_holder` among it, since that attend names the session's own registration, and a
+    /// later start of the same principal, which a start here would replace, may hold the seat (§3.3).
+    Stopped(Stopped),
+}
+
+impl From<Stopped> for Unpulled {
+    fn from(stopped: Stopped) -> Self {
+        Self::Stopped(stopped)
+    }
+}
+
+impl From<wire::Error> for Unpulled {
+    fn from(fault: wire::Error) -> Self {
+        Self::Stopped(fault.into())
+    }
+}
 
 /// Returns the leaf `pull`, with how it reads its words and runs.
 ///
@@ -100,14 +126,21 @@ pub(crate) fn command() -> Result<Command, Error> {
 }
 
 /// Pulls, and gives what the pull kept, whatever it shows, with the read of the seat's news after
-/// it ([`news::waits`]).
+/// it ([`news::waits`]); or its refusal, with the start after it where the session's principal does
+/// not attend the seat ([`start_again`]).
 fn run(tree: &Tree, args: Map<String, Value>) -> Ran {
-    let came = pulled(tree.world(), &args);
+    let came = match pulled(tree.world(), &args) {
+        Err(Unpulled::Unattended(refusal)) => {
+            return Ok(followed(Some(args), *refusal, vec![start_again()?]));
+        }
+        Err(Unpulled::Stopped(stopped)) => Err(stopped),
+        Ok(kept) => Ok(kept),
+    };
     ran(PATH, args, came, vec![news::waits()?])
 }
 
 /// Pulls as `args` say in `world`, and returns what it kept.
-fn pulled(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
+fn pulled(world: &World, args: &Map<String, Value>) -> Result<Value, Unpulled> {
     let Through {
         sessions,
         key,
@@ -121,11 +154,18 @@ fn pulled(world: &World, args: &Map<String, Value>) -> Result<Value, Stopped> {
     }
     let pulled = match into_turn(world, &sessions, &key.text, &credential, asked.clone()) {
         Err(Stopped::Refused(refusal)) if is(&refusal, Reason::TurnEnded) => {
+            // An attend refused `not_holder` here is not the server's answer to a pull: it leads to no start.
             settle_ended(world)?;
             into_turn(world, &sessions, &key.text, &credential, asked)
         }
         came => came,
-    }?;
+    }
+    .map_err(|stopped| match stopped {
+        Stopped::Refused(refusal) if is(&refusal, Reason::NotHolder) => {
+            Unpulled::Unattended(refusal)
+        }
+        stopped @ (Stopped::Refused(_) | Stopped::Fault(_)) => Unpulled::Stopped(stopped),
+    })?;
     if first {
         sessions.amend(key.text.as_str(), world.random(), |kept| {
             // A session started at the key since this one's pull began has its own first pull.
@@ -216,7 +256,7 @@ fn take_new(
     key: &Text,
     session: &Session,
     credential: &Credential,
-) -> Result<(), Stopped> {
+) -> Result<(), Unpulled> {
     let seat = Text::new(&session.seat)?;
     let read = Read::new(MadeAs::Seat(seat.clone()), Thing::Seat(seat));
     let seen = called(
@@ -226,7 +266,7 @@ fn take_new(
         })?,
     )?;
     if matches!(seen, Seen::Nothing(_)) {
-        return Err(Stopped::Refused(Box::new(Refusal::not_holder())));
+        return Err(Unpulled::Unattended(Box::new(Refusal::not_holder())));
     }
     let Seen::Seat(counted) = seen else {
         return Ok(());
@@ -249,7 +289,7 @@ fn take_new(
         let args = Map::from_iter([("task".to_owned(), Value::from(task))]);
         match acted(world, "take", &args, made::take) {
             Err(Stopped::Refused(refusal)) if lost_race(&refusal) => {}
-            Err(stopped) => return Err(stopped),
+            Err(stopped) => return Err(stopped.into()),
             Ok(_) => {}
         }
     }

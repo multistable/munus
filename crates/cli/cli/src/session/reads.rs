@@ -245,9 +245,9 @@ fn arg(args: &Map<String, Value>, name: &str) -> String {
 /// ([`gated::applies`]); a seat where work waits, by the pull of it ([`pulls`]); a seat's news, by
 /// the read of its first item ([`news::first`]); a page that was cut, by the next, whoever reads it
 /// ([`paged::read_on`]); and, after it, the seat's news by the cursor for the last item printed
-/// ([`news::shown`]), and the seat, whatever it shows, by the read of its news ([`news::waits`]). A
-/// read of the session's own seat, its head or its news that shows it `nothing` is followed by the
-/// start alone ([`super::start_again`]).
+/// ([`news::shown`]), and the seat, but where it is `nothing` to its own session, by the read of its
+/// news ([`news::waits`]). A read of the session's own seat, its head or its news that shows it
+/// `nothing` is followed by the start alone ([`super::start_again`]).
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
     if arg(&args, "thing") == "card"
         && let Err(odd) = address("<id>", &arg(&args, "id"))
