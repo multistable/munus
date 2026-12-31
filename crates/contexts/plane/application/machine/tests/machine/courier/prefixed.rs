@@ -199,12 +199,16 @@ enum Drained {
     First(usize),
 }
 
-/// How many keys one send of ana's names, where no bell of a test hands what it opens.
+/// How many keys one send of ana's names, where no bell of a test hands what it opens: few enough
+/// that the first tasks are opened by more sends than the 16 rounds a decision is given, and the
+/// second tasks too (24 each, at 200 keys), so that a pass that reads one act's entries a round is
+/// found.
 const TOGETHER: usize = 10;
 
 /// The tasks that ana's sends of `content` open, with the deadline `deadline` where there is one: one
 /// at each of `keys` keys from `agent/run/k1` on, in that order. Each of the first `alone` keys has
-/// a send of its own, and those after are named [`TOGETHER`] to a send, a selection (§4.7).
+/// a send of its own, and those after are named [`TOGETHER`] to a send, the last send naming what
+/// is left, a selection (§4.7).
 fn opened_at_each(
     world: &mut World,
     (keys, alone): (usize, usize),
@@ -342,9 +346,9 @@ fn a_deadline_that_closes_the_first_task_at_forty_keys_is_one_pass() {
 /// drain, in order, is held at 40 keys, above.
 ///
 /// Scenario: as above, over 200 keys, ana sending to the first four of them as above, and to the 196
-/// after them ten to a send, a selection (§4.7), so that each key has its two tasks; the door saying
-/// `taken` to the bells of the first four passes after the deadline alone, which hand the second
-/// tasks of those four keys; and over 4 keys, the same.
+/// after them ten to a send and six to the last, a selection (§4.7), so that each key has its two
+/// tasks; the door saying `taken` to the bells of the first four passes after the deadline alone,
+/// which hand the second tasks of those four keys; and over 4 keys, the same.
 ///
 /// Expected behavior:
 /// - the pass at 5 is decided, and rings nothing;
