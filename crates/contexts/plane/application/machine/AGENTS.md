@@ -18,7 +18,7 @@ The crate `machine`, of the plane's `application`: it imports `kernel`, `store`,
 - **One write of a space at a time, first come first served** (`writers`, tokio's mutex); reads never wait. Held by `tests/machine/again/queued.rs`.
 - **An answer given by construction holds only while no act the machine takes makes its state:** `Revoked` and `Offered` are `false`, and a cursor taken through none. An act that makes an offer stops at its spelling (`tests/machine/admit.rs`); no act of the kernel revokes a principal.
 - **`Shown` counts from a task's last redrive,** which starts its count again. Held by `tests/machine/journey/spoken/lived/aside.rs`.
-- **A signal is decided, what the plane kept of it kept beside the ledger, then what followed on its way committed as one step, with a pull's turn if any followed; it takes no revision** (§1.3): a pull's turn, how far a seat was shown and a heartbeat's time are kept only over what was read, else decided again, so a pull made again counts once and neither a seat's place nor a heartbeat moves back; a mark behind the place kept leaves it, answered it, and a heartbeat behind is decided again, as is one whose hold a step moved since: past its end it keeps nothing; a refusal is not counted. Held by `tests/machine/pulled.rs`, `showing.rs`, `raced.rs` and `heartbeat.rs`.
+- **A signal is decided, what the plane kept of it kept beside the ledger, then what followed on its way committed as one step, with a pull's turn if any followed; it takes no revision** (§1.3): a pull's turn, a seat's place and a heartbeat's time are kept only over what was read, else decided again, so a pull made again counts once and no seat's place or heartbeat moves back; a mark behind the place leaves it, answered it, and a heartbeat behind is decided again, as is one whose hold a step moved since: past its end it keeps nothing; a refusal is not counted. Held by `tests/machine/pulled.rs`, `showing.rs`, `raced.rs` and `heartbeat.rs`.
 - **A step rests on each turn, cursor, heartbeat, door and card its conversation read, by the bytes read,** so one landing before its commit has it decided again, and no write of a turn's calls, or renewal, is lost. A door or a card kept over another value looks at the head after, decided again where a step landed since. Held by `tests/machine/raced.rs`, `heartbeat.rs` and `courier/wakes/raced.rs`.
 - **A refusal is counted under the act's author as the kernel names it (`Made::author`),** the seat a take takes where it is made as none, never under an author the machine chooses. Held by `tests/machine/admit.rs`.
 - **A retry under an act's id is a read: it writes and counts nothing,** the kernel having found the act under its key (`Made::key`), so that a client whose answer was lost, or whose send raced its own, is told the one act; `chartered`, its one refusal from settings, follows it and the kernel's (why: `src/admit.rs`). Held by `tests/machine/retry.rs` and `setting/chartered.rs`.
@@ -35,15 +35,15 @@ The crate `machine`, of the plane's `application`: it imports `kernel`, `store`,
 
 Owns:
 
-- **spelling**: the machine's own way of writing an entry or a fact as the bytes a store holds, numbered `machine::spell::SPELLING`; never the wire's, which is published.
+- **spelling**: the machine's way of writing an entry or a fact as a store's bytes, numbered `machine::spell::SPELLING`; never the wire's.
 - **spelled**: of a fact's kind, that the machine writes it: a role, a hold, a message and a task.
-- **mark**: of an item of a seat's news, the opaque text a cursor gives back (`speak/reads/mark.rs`); the store's mark, how new a store is (`spell/mark.rs`), is another thing.
-- **setting**: the space a machine serves, as a value given at its making: its name, its owner and the lines that stand.
-- **standing**: of a line of §6.7, that it holds in the space; a line that does not stand is not named.
+- **mark**: a news item's (`speak/reads/mark.rs`), or the store's (`spell/mark.rs`).
+- **setting**: the space a machine serves, as a value: its name, its owner and the lines that stand.
+- **standing**: of a line of §6.7, that it holds in the space; one that does not stand is not named.
 - **conversation**: the rounds of deciders of one kind, side by side, at one head (`converse`), from an empty table; the kernel's word is a round.
 - **admission**: what the machine answers an act it took to its end (`Admission`), landed, retried or refused; apart from the kernel's outcome `admitted`, which a refused act has not.
-- **pass**: what the machine answers a courier's pass it took to its end (`Pass`): quiet, where nothing had fallen due, or landed.
-- **passes**: what one call of the courier's loop came to (`courier::Passes`): each space's pass, and where it stopped short of the list.
+- **pass**: what the machine answers a courier's pass it took to its end (`Pass`): quiet, nothing being due, or landed.
+- **passes**: what one call of the courier's loop came to (`courier::Passes`): each space's pass, and where it stopped short.
 - **failed**: of an act or a read, that the machine took it to no answer (`Failed`): not built, a fault, the store's error, or unsure where a commit's answer was lost.
 - **nudge**: a landed step's word, through the host's seam, to its space's followers and the courier's loop (`follow::Nudge`); never the text's `wake`.
 
