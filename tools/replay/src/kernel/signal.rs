@@ -123,14 +123,14 @@ fn pull(space: &Kernel, step: &Map<String, Value>) -> Result<Pull, String> {
     })
 }
 
-/// A cursor shown through a task, `{"signal": "cursor", "by", "shown": <task>}`, in the kernel's
+/// A cursor for a task, `{"signal": "cursor", "by", "shown": <task>}`, in the kernel's
 /// words.
 fn show(step: &Map<String, Value>) -> Result<Show, String> {
     beyond(step, &["shown"])?;
     let task = step
         .get("shown")
         .and_then(Value::as_str)
-        .ok_or_else(|| "a cursor shown through no task".to_owned())?;
+        .ok_or_else(|| "a cursor that names no task".to_owned())?;
     Ok(Show {
         credential: by(step),
         task: Id(task.to_owned()),

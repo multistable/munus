@@ -106,7 +106,7 @@ fn a_turn_kept_that_does_not_read_back_is_a_fault_at_the_first_conversation() {
 /// conversation, never decided again.
 ///
 /// Scenario: the space where bo took `task-1` and pulled it into the turn `work`, then reported a
-/// cursor shown through it; the store then answers each value of a signal it keeps with bytes that
+/// cursor for it; the store then answers each value of a signal it keeps with bytes that
 /// no spelling reads back. Bo attends `work`, which reads his cursor.
 ///
 /// Expected behavior:
@@ -131,7 +131,7 @@ fn a_cursor_that_does_not_read_back_is_a_fault_where_an_attend_reads_it() {
 /// conversation, never decided again.
 ///
 /// Scenario: the space where bo took `task-1` and pulled it into the turn `work`, then reported a
-/// cursor shown through it; the store then answers each value of a signal it keeps with bytes that
+/// cursor for it; the store then answers each value of a signal it keeps with bytes that
 /// no spelling reads back. Bo reports the cursor again, which is kept over the one kept.
 ///
 /// Expected behavior:

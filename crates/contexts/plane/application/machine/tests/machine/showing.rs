@@ -170,7 +170,7 @@ fn a_task_pulled_is_shown_before_it_is_answered_and_its_ending_reaches_its_sende
 /// Holds `tells-are-free`, `shown-before-done` and `endings-reach-the-sender`.
 ///
 /// Scenario: `ana` tells `agent/bo` a thing that asks no answer; `bo` takes the task, pulls it
-/// into the turn `work`, reports a cursor shown through it, and attends `work` (§4.4, §4.6, §7);
+/// into the turn `work`, reports a cursor for it, and attends `work` (§4.4, §4.6, §7);
 /// then `ana` reads the task and her seat's head.
 ///
 /// Expected behavior:
