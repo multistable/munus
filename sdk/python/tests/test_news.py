@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What came back to a seat, its news, against a live server in development: the read of it, whole
 or by pages, which moves nothing; and `show_news`, which hands it to the caller and reports each
-page once the caller has returned nothing of it, and never before."""
+page once the caller has returned, and returned nothing, and never before."""
 
 from __future__ import annotations
 

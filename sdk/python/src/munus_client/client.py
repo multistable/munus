@@ -245,8 +245,9 @@ def _nothing_of(returned: object) -> None:
         returned.close()
     raise TypeError(
         f"`show` returned `{type(returned).__name__}`, not None, so its page is not reported and stays news. "
-        "`show` returns nothing, and only once every item it was handed was shown: an `async def` or a "
-        "generator has shown none yet. To keep a page as news, raise."
+        "`show` returns nothing, and only once every item it was handed was shown. An `async def` or a "
+        "generator has shown none yet: give a plain function that runs it to its end before it returns. "
+        "To keep a page as news, raise."
     )
 
 
