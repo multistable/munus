@@ -543,10 +543,10 @@ export class Client {
 
   /**
    * Hands `show` the news of `seat` (`readNews`), in the order served, a page of at most 100 items
-   * at a time, and reports each page as shown once `show` has returned nothing of it, or its promise
-   * has resolved to nothing, by the mark of its last item, made as `seat` (§4.6). Answers what the
-   * last report kept, or `undefined` where nothing was new, or `seat` is not the caller's to attend,
-   * and `show` was not called.
+   * at a time, and reports each page as shown once `show` has returned, and returned nothing, or
+   * its promise has resolved to nothing, by the mark of its last item, made as `seat` (§4.6).
+   * Answers what the last report kept, or `undefined` where nothing was new, or `seat` is not the
+   * caller's to attend, and `show` was not called.
    *
    * **`show` returns nothing, and only once the runtime has shown its agent every item it was
    * handed, and what each says.** An item names a message and does not carry its text, so `show`
