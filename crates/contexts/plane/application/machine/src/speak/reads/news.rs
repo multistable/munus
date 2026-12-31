@@ -48,9 +48,9 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
     ///
     /// # Errors
     ///
-    /// As a read of the seat; a fault, for an id that is no text, and for a task completed by an
-    /// answer that no message of it is; and the store's error, where a call fails, its
-    /// `unavailable` where the head moves under 64 reads in a row.
+    /// As a read of the seat; a fault, for a read that shows no news, for an id that is no text,
+    /// and for a task completed by an answer that no message of it is; and the store's error, where
+    /// a call fails, its `unavailable` where the head moves under 64 reads in a row.
     pub(super) fn news_seen<'a>(
         &'a self,
         acting: &'a Principal,
