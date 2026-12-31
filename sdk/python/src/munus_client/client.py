@@ -80,6 +80,7 @@ from __future__ import annotations
 
 import errno
 import http.client
+import inspect
 import ipaddress
 import json
 import math
@@ -233,6 +234,20 @@ def refusal(problem: dict[str, Any]) -> Refused:
     """The exception `problem` raises: the refusal of its reason, a `Refused` where the registry
     does not know it."""
     return REFUSALS.get(problem.get("reason", ""), Refused)(problem)
+
+
+def _nothing_of(returned: object) -> None:
+    """Raises `TypeError` where `returned`, what the `show` of a page of news gave back, is not None:
+    a coroutine, which is closed, a generator and any other lazy value have shown nothing yet."""
+    if returned is None:
+        return
+    if inspect.iscoroutine(returned):
+        returned.close()
+    raise TypeError(
+        f"`show` returned `{type(returned).__name__}`, not None, so its page is not reported and stays news. "
+        "`show` returns nothing, and only once every item it was handed was shown: an `async def` or a "
+        "generator has shown none yet. To keep a page as news, raise."
+    )
 
 
 def made_as(seat: str) -> str | dict[str, str]:
@@ -786,23 +801,26 @@ class Client:
         page = {name: value for name, value in (("first", first), ("after", after)) if value is not None}
         return self._call("reads", {"as": made_as(seat), "of": {"news": seat}, **page})  # type: ignore[no-any-return]
 
-    def show_news(self, seat: str, show: Callable[[list[NewsItem]], object]) -> NewsKept | None:
+    def show_news(self, seat: str, show: Callable[[list[NewsItem]], None]) -> NewsKept | None:
         """Hands `show` the news of `seat` (`read_news`), in the order served, a page of at most
-        `LONGEST_PAGE` items at a time, and reports each page as shown once `show` has returned of
-        it, by the mark of its last item, made as `seat` (§4.6). Answers what the last report kept,
-        or None where nothing was new, or `seat` is not the caller's to attend, and `show` was not
-        called.
+        `LONGEST_PAGE` items at a time, and reports each page as shown once `show` has returned None
+        of it, by the mark of its last item, made as `seat` (§4.6). Answers what the last report
+        kept, or None where nothing was new, or `seat` is not the caller's to attend, and `show` was
+        not called.
 
-        **`show` returns only once the runtime has shown its agent every item it was handed, and
-        what each says.** An item names a message and does not carry its text, so `show` reads it:
-        `read_message` of a joined message's `fact`, or of an ending's `answer`. What it returns of
-        counts as shown, and no later call hands it over: a `show` that only puts the items aside
-        passes answers that nobody read.
+        **`show` returns nothing, and only once the runtime has shown its agent every item it was
+        handed, and what each says.** An item names a message and does not carry its text, so `show`
+        reads it: `read_message` of a joined message's `fact`, or of an ending's `answer`. What it
+        returns of counts as shown, and no later call hands it over: a `show` that only puts the
+        items aside passes answers that nobody read. To keep its page as news, it raises.
 
         Where `show` raises, its page is not reported, its error is raised as it is, and the next
-        call hands that page over again, the pages before it reported already. A report that comes
-        to no answer raises `Unreachable`, and may have counted; one refused `Malformed`, as after a
-        restore of the space, did not: call this again."""
+        call hands that page over again, the pages before it reported already. So it is where `show`
+        returns anything but None, which raises `TypeError`: what an `async def` or a generator
+        returns has shown nothing yet. A report that comes to no answer raises `Unreachable`, and
+        may have counted; one refused `Malformed` did not, and neither did one answered `{}`, with
+        no `kept`: `seat` is no longer the caller's, as after a restore of the space. Register again
+        where it is not, then call this again."""
         kept: NewsKept | None = None
         after: str | None = None
         while True:
@@ -812,8 +830,8 @@ class Client:
             news = part_of(seen, "news")  # type: ignore[arg-type]
             items = list_of(news, "items", seen)  # type: ignore[arg-type]
             if items:
-                show(items)
                 report = {"news": {"as": made_as(seat), "mark": items[-1]["mark"]}}
+                _nothing_of(show(items))  # type: ignore[func-returns-value]
                 kept = part_of(self.signal(report), "news")  # type: ignore[arg-type]
             after = news.get("more")
             if after is None:

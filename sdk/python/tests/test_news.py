@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 """What came back to a seat, its news, against a live server in development: the read of it, whole
 or by pages, which moves nothing; and `show_news`, which hands it to the caller and reports each
-page once the caller has returned of it, and never before."""
+page once the caller has returned nothing of it, and never before."""
 
 from __future__ import annotations
 
+import gc
 import json
 import uuid
+import warnings
 
 import pytest
 from proxy import Proxy
@@ -134,6 +136,87 @@ def test_news_whose_caller_raises_is_not_reported_and_comes_again(server):
     assert [len(items) for items in handed] == [100, 2, 2]
     assert handed[1] == handed[2]
     assert kept == {"kept": "102"}
+
+
+def test_a_show_that_returns_anything_raises_and_its_page_stays_news(server):
+    """A `show` that gives anything back raises `TypeError`, and nothing of its page is reported: what
+    an `async def`, a generator or a `map` returns has shown nothing yet, and `False` reports nothing
+    either.
+
+    Scenario: bo answers a thing ana asked; through a proxy that keeps what it passes, she shows her
+    news with an `async def`, with a generator function, with a `map` nobody reads, and with a `show`
+    that returns `False`; each that runs keeps what it was handed.
+
+    Expected behavior:
+    - each raises `TypeError`, which names the type of what came back, and says that `show` returns
+      nothing, and raises to keep a page as news;
+    - the first three have shown no item, and the last both; no report is made, and her news holds
+      what it held;
+    - the coroutine is closed, so that Python warns of none that was never awaited.
+    """
+    ana, from_, _, _ = answered(server, ["status?"])
+    proxy = Proxy(server.api, lose=0)
+    through = Client(proxy.url, lambda: server.token, principal=from_.removeprefix("agent/"))
+    news = ana.read_news(from_)
+    shown = []
+
+    async def awaited(items):
+        shown.extend(items)
+
+    def generated(items):
+        for item in items:
+            shown.append(item)
+            yield item
+
+    def refusing(items):
+        shown.extend(items)
+        return False
+
+    table = [
+        ("coroutine", awaited, 0),
+        ("generator", generated, 0),
+        ("map", lambda items: map(shown.append, items), 0),
+        ("bool", refusing, 2),
+    ]
+    with warnings.catch_warnings(record=True) as warned:
+        warnings.simplefilter("always")
+        for returned, show, count in table:
+            with pytest.raises(TypeError) as raised:
+                through.show_news(from_, show)
+
+            said = str(raised.value)
+            assert said.startswith(f"`show` returned `{returned}`, not None, so its page is not reported and stays news.")
+            assert said.endswith("To keep a page as news, raise.")
+            assert len(shown) == count, returned
+        gc.collect()
+
+    assert [str(warning.message) for warning in warned if "awaited" in str(warning.message)] == []
+    assert reports(proxy) == []
+    assert ana.read_news(from_) == news
+
+
+def test_a_page_is_reported_by_its_own_last_mark_whatever_show_does_to_its_list(server):
+    """A page is reported by the mark of its last item as it was served, though `show` took each item
+    off the list it was handed.
+
+    Scenario: bo answers two things ana asked; she shows her news with a `show` that takes the items
+    off its list from the front until none is left.
+
+    Expected behavior:
+    - `show` is handed the four items once, and `show_news` answers `kept`, `4`;
+    - her news is empty then.
+    """
+    ana, from_, _, _ = answered(server, ["status?", "docs?"])
+    shown = []
+
+    def draining(items):
+        while items:
+            shown.append(items.pop(0))
+
+    kept = ana.show_news(from_, draining)
+
+    assert (len(shown), kept) == (4, {"kept": "4"})
+    assert ana.read_news(from_) == {"news": {"items": []}}
 
 
 def test_a_mark_of_no_item_raises_malformed(server):
