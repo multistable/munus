@@ -47,12 +47,14 @@ fn of_two_tasks_a_turn_fetched_only_the_one_reported_completes() {
 /// whatever work it has taken and reported since.
 ///
 /// Scenario: ana asks bo something and ends her registration; bo answers her. She registers again,
-/// is sent something by bo, takes it, pulls it, reports it shown and ends the turn.
+/// is sent something by bo, takes it, pulls it, reports it shown and ends the turn. Then she reports
+/// her news shown, and one more task of bo's, which she takes and pulls into a second turn.
 ///
 /// Expected behavior:
 /// - the new task's report is answered the place `0`: it passes no news;
 /// - the task completes, and ana's news still holds the message that joined and her task's ending;
-/// - once she reports the last of the two shown, nothing is left.
+/// - once she reports the last of the two shown, nothing is left;
+/// - the report of the task after that is answered the place her news was reported to, `2`.
 #[test]
 fn an_answer_that_came_to_an_empty_seat_is_still_news_after_new_work_was_reported() {
     let agents = Agents::new("news-empty", &["bo"]);
@@ -72,6 +74,10 @@ fn an_answer_that_came_to_an_empty_seat_is_still_news_after_new_work_was_reporte
     let news = agents.news("ana");
     let last = news.last().unwrap()["mark"].as_str().unwrap().to_owned();
     let (status, shown) = agents.shows_news("ana", "ana", &last);
+    let more = agents.sends("bo", "ana", "and by when?");
+    agents.takes("ana", &[&more]);
+    agents.pulls("ana", "u2", &[&more]);
+    let placed = agents.shows("ana", &more);
 
     assert_eq!(
         reported,
@@ -89,6 +95,10 @@ fn an_answer_that_came_to_an_empty_seat_is_still_news_after_new_work_was_reporte
         ]
     );
     assert_eq!((status, &shown["news"]["kept"]), (200, &json!("2")));
+    assert_eq!(
+        placed,
+        (200, json!({"cursor": {"kept": "2", "task": more}}))
+    );
     assert_eq!(agents.news("ana"), Vec::<Value>::new());
 }
 
