@@ -10,7 +10,7 @@ use super::super::{Failed, Place, answered};
 use super::{at, heard, once, pulled, seat, tree_of};
 
 /// The one next action of a pull that was answered.
-const NEWS: &str = "Read the seat's news: what came back to it, answers and endings among it, and is not yet reported as shown; it may be empty, and the read moves nothing";
+const NEWS: &str = "Read the seat's news: what came back to it, answers, questions and endings among it, and is not yet reported as shown; it may be empty, it is `nothing` where the session no longer holds its seat, and the read moves nothing";
 
 /// A line of `munus pull`: its words, the server's steps, the calls that it makes, by their routes,
 /// and what it leads to.
@@ -29,7 +29,7 @@ struct Pull<'line> {
 ///
 /// Expected behavior:
 /// - the first three print `munus read news` as their one next action, whose words say what it
-///   gives, that it may be empty and that it moves nothing;
+///   gives, that it may be empty or `nothing`, and that it moves nothing;
 /// - the last prints `munus pull --help`, as each refusal of no move of its own does;
 /// - the server heard the calls of the pull and no other: a read, a take and a pull; a read; a
 ///   pull; a pull.

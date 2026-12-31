@@ -123,8 +123,8 @@ fn what_came_back_is_read_then_reported_once() {
 /// offers (§4.6).
 ///
 /// Expected behavior:
-/// - `bo`'s first pair shows the task, and the second shows none; each line leads to `munus read
-///   news` alone;
+/// - `bo`'s first pair shows the task, and the second shows none; the read that shows it waiting
+///   leads to `munus pull`, then to `munus read news`, and each other line to the news alone;
 /// - `ana`'s pull shows nothing and leads to her news, which holds the answer and the ending.
 #[test]
 fn a_pull_and_a_read_of_the_seat_lead_to_the_news() {
@@ -146,7 +146,9 @@ fn a_pull_and_a_read_of_the_seat_lead_to_the_news() {
     };
     assert_eq!(shown(&working), [json!([task]), json!(task)]);
     assert_eq!(shown(&idle), [json!([]), Value::Null]);
-    for line in working.iter().chain(&idle).chain([&pulled]) {
+    let [seat, took] = &working;
+    assert_eq!(leads(seat), [vec!["pull"], vec!["read", "news"]], "{seat}");
+    for line in [took].into_iter().chain(&idle).chain([&pulled]) {
         assert_eq!(leads(line), [["read", "news"]], "{line}");
     }
     let words: Vec<&Value> = items(&news).iter().map(|item| &item["word"]).collect();
@@ -225,7 +227,8 @@ fn more_news_than_a_page_holds_is_printed_and_reported_a_page_at_a_time() {
 ///
 /// Expected behavior:
 /// - the first is refused `not_built`, as a read of the head of an agent's seat made so is;
-/// - the others are refused `invalid_usage`, `usage` the template of the command called.
+/// - the others are refused `invalid_usage`, `usage` the template of the read, and the cursor's two
+///   forms; the last alone names an option to leave out, `--news`.
 #[test]
 fn a_read_or_a_cursor_that_names_no_one_thing_is_refused() {
     let place = Place::made("news-refused");
@@ -239,18 +242,19 @@ fn a_read_or_a_cursor_that_names_no_one_thing_is_refused() {
     ];
     let refused = lines.map(|words| {
         let line = ran(&place, "owner", words);
-        json!([line["error"]["reason"], line["error"]["details"]["usage"]])
+        let details = &line["error"]["details"];
+        json!([line["error"]["reason"], details["usage"], details["option"]])
     });
 
     let read = "munus read <thing> [<id>] [--as <as>] [--after <after>]";
-    let cursor = "munus cursor [<task>] [--news <news>]";
+    let cursor = "munus cursor <task>, or munus cursor --news <news>";
     assert_eq!(
         refused,
         [
-            json!(["not_built", null]),
-            json!(["invalid_usage", read]),
-            json!(["invalid_usage", cursor]),
-            json!(["invalid_usage", cursor])
+            json!(["not_built", null, null]),
+            json!(["invalid_usage", read, null]),
+            json!(["invalid_usage", cursor, null]),
+            json!(["invalid_usage", cursor, "--news"])
         ]
     );
 }

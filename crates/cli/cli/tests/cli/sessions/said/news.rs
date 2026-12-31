@@ -88,7 +88,7 @@ fn a_page_of_the_news_leads_to_its_first_item_then_on_then_to_the_cursor() -> Re
         shown,
         (
             "munus cursor --news n1.1-4",
-            "Run this only after every item printed, here and on the pages before, was read: it reports them all as shown, so run sooner it passes answers that nobody read"
+            "Run this only once what each item printed names, here and on the pages before, was read as the first is, by its id: an item does not say what its message says, and this reports them all as shown, so run sooner it passes answers that nobody read"
         )
     );
     assert_eq!(
@@ -120,50 +120,59 @@ fn a_page_of_the_news_leads_to_its_first_item_then_on_then_to_the_cursor() -> Re
 }
 
 /// A read of the seat leads to its news, last, whatever it shows, since no answer of it says whether
-/// news waits.
+/// news waits; and first to the pull of the work, where any waits there.
 ///
 /// Scenario: a scripted server that answers a read of the seat with a task waiting and one held;
-/// with none; cut, its `more` `m1.w9`; as of a seat that the session attends no more, `nothing`;
-/// and, made as the scope's owner, with none (§4.6, §6.7).
+/// with one held alone; with none; cut, a task waiting, its `more` `m1.w9`; and, as of a seat that
+/// the session holds no more, `nothing` (§4.6, §6.7).
 ///
 /// Expected behavior:
+/// - where a task waits, the first next action is `munus pull`, whose words say that it takes the
+///   work and shows it; where none does, no pull is offered;
+/// - the next page follows it, where one was cut;
 /// - each offers `munus read news`, last, in the words that say what it gives, that it may be empty
-///   and that it moves nothing; before it stands the next page alone, where one was cut;
+///   or `nothing`, and that it moves nothing;
 /// - the server heard the five reads of the seat and no other call.
 #[test]
 fn every_read_of_the_seat_leads_last_to_its_news() -> Result<(), Failed> {
-    let seat = |waiting: &[&str], held: &[&str]| json!({ "unattended": "0", "gated": "0", "waiting": waiting, "held": held });
+    let seat = |waiting: &[&str], held: &[&str]| json!({ "unattended": waiting.len().to_string(), "gated": "0", "waiting": waiting, "held": held, "sent": [] });
     let mut cut = seat(&["task-1"], &[]);
     cut["more"] = json!("m1.w9");
-    let owner: &[&str] = &["read", "seat", "--as", "owner"];
-    let own: &[&str] = &["read", "seat"];
-    let after: &[&str] = &["munus read seat --after m1.w9"];
     let table = [
         (
-            own,
             json!({ "seat": seat(&["task-1"], &["task-2"]) }),
-            &[][..],
+            &["munus pull"][..],
         ),
-        (own, json!({ "seat": seat(&[], &[]) }), &[]),
-        (own, json!({ "seat": cut }), after),
-        (own, json!({ "nothing": {} }), &[]),
-        (owner, json!({ "seat": seat(&[], &[]) }), &[]),
+        (json!({ "seat": seat(&[], &["task-2"]) }), &[]),
+        (json!({ "seat": seat(&[], &[]) }), &[]),
+        (
+            json!({ "seat": cut }),
+            &["munus pull", "munus read seat --after m1.w9"],
+        ),
+        (json!({ "nothing": {} }), &[]),
     ];
-    let server = Scripted::start(table.iter().map(|(_, seen, _)| says(seen)).collect());
+    let server = Scripted::start(table.iter().map(|(seen, _)| says(seen)).collect());
     let (_place, tree) = at(&server, (&[], &[], false))?;
 
-    for (words, seen, before) in &table {
-        let line = answered(&tree, words)?;
+    for (seen, before) in &table {
+        let line = answered(&tree, &["read", "seat"])?;
 
         assert_eq!(&line["result"], seen, "{line}");
         let wanted: Vec<&str> = before.iter().copied().chain(["munus read news"]).collect();
         assert_eq!(next(&line), wanted, "{line}");
-        assert_eq!(
-            leads(&line).last().map(|(_, why)| *why),
-            Some(
-                "Read the seat's news: what came back to it, answers and endings among it, and is not yet reported as shown; it may be empty, and the read moves nothing"
-            )
+        let words: Vec<(&str, &str)> = (leads(&line).into_iter())
+            .filter(|(command, _)| !command.contains("--after"))
+            .collect();
+        let pull = (
+            "munus pull",
+            "Take the new work that waits at the seat, and show each task with what it says",
         );
+        let news = (
+            "munus read news",
+            "Read the seat's news: what came back to it, answers, questions and endings among it, and is not yet reported as shown; it may be empty, it is `nothing` where the session no longer holds its seat, and the read moves nothing",
+        );
+        let of_both = [pull, news];
+        assert_eq!(words, of_both[usize::from(before.is_empty())..], "{line}");
     }
     let asked: Vec<Value> = (heard(&server)?.into_iter())
         .map(|(route, body)| json!([route, body["of"]]))
@@ -182,7 +191,9 @@ fn every_read_of_the_seat_leads_last_to_its_news() -> Result<(), Failed> {
 /// act's, and a word this version does not know (§4.6).
 ///
 /// Expected behavior:
-/// - each offers the read in the table, where it has one, and last `munus cursor --news n1.1-1`.
+/// - each offers the read in the table, where it has one, and last `munus cursor --news n1.1-1`;
+/// - the read's words name what it reads: a message, the answer that made an ending, a task or a
+///   door.
 #[test]
 fn the_first_item_is_read_by_what_it_is() -> Result<(), Failed> {
     let item = |word: &str, fact: &str| json!({ "word": word, "fact": fact, "mark": "n1.1-1" });
@@ -202,19 +213,22 @@ fn the_first_item_is_read_by_what_it_is() -> Result<(), Failed> {
         item
     };
     let table = [
-        (joined("message-12", "n1.1-1"), Some("message message-12")),
+        (
+            joined("message-12", "n1.1-1"),
+            Some(("message message-12", "message")),
+        ),
         (
             ended(json!({ "ending": "completed", "detail": "answer", "answer": "message-12" })),
-            Some("message message-12"),
+            Some(("message message-12", "answer")),
         ),
         (
             ended(json!({ "ending": "refused", "detail": "declined" })),
-            Some("task task-9"),
+            Some(("task task-9", "task")),
         ),
         (item("ending", "gated-act-3"), None),
-        (item("aside", "task-9"), Some("task task-9")),
-        (item("unanswered", "task-9"), Some("task task-9")),
-        (item("unreached", "hold-2"), Some("door hold-2")),
+        (item("aside", "task-9"), Some(("task task-9", "task"))),
+        (item("unanswered", "task-9"), Some(("task task-9", "task"))),
+        (item("unreached", "hold-2"), Some(("door hold-2", "door"))),
         (item("crossing", "hold-5"), None),
         (item("record_below_floor", "record-1"), None),
         (item("notice", "notice-1"), None),
@@ -227,11 +241,54 @@ fn the_first_item_is_read_by_what_it_is() -> Result<(), Failed> {
     for (item, read) in &table {
         let line = answered(&tree, &["read", "news"])?;
 
-        let wanted: Vec<String> = (read.iter().map(|read| format!("munus read {read}")))
+        let wanted: Vec<String> = (read.iter().map(|(read, _)| format!("munus read {read}")))
             .chain(["munus cursor --news n1.1-1".to_owned()])
             .collect();
         assert_eq!(next(&line), wanted, "{item}");
+        if let Some((_, what)) = read {
+            let why = format!("Read the {what} that the first item names");
+            assert_eq!(leads(&line).first().map(|(_, why)| *why), Some(&*why));
+        }
     }
+    Ok(())
+}
+
+/// An id that no line holds is offered in no line, and the rest is offered as before.
+///
+/// Scenario: a scripted server that answers `munus read news` with a joined message whose id has
+/// 128 characters, the longest word of a line; then with one of 129, longer than any that a munus
+/// makes; then with a mark of 129.
+///
+/// Expected behavior:
+/// - the first leads to the read of the message and to the cursor; the second to the cursor alone;
+///   the third to the read alone.
+#[test]
+fn an_id_longer_than_a_word_of_a_line_is_offered_in_none() -> Result<(), Failed> {
+    let (longest, longer) = ("m".repeat(128), "m".repeat(129));
+    let items = [
+        joined(&longest, "n1.1-1"),
+        joined(&longer, "n1.1-1"),
+        joined("message-12", &longer),
+    ];
+    let answers = (items.iter()).map(|item| says(&news(std::slice::from_ref(item), None)));
+    let server = Scripted::start(answers.collect());
+    let (_place, tree) = at(&server, (&[], &[], false))?;
+
+    let mut offered = Vec::new();
+    for _ in &items {
+        let line = answered(&tree, &["read", "news"])?;
+        offered.push(json!(next(&line)));
+    }
+
+    let cursor = "munus cursor --news n1.1-1";
+    assert_eq!(
+        offered,
+        [
+            json!([format!("munus read message {longest}"), cursor]),
+            json!([cursor]),
+            json!(["munus read message message-12"])
+        ]
+    );
     Ok(())
 }
 
@@ -246,7 +303,8 @@ fn the_first_item_is_read_by_what_it_is() -> Result<(), Failed> {
 /// Expected behavior:
 /// - the first prints `{"news":{"kept":"7"}}`, the second `{"cursor":{"kept":"7","task":"task-3"}}`,
 ///   each what the leaf's schema describes;
-/// - the last two are refused `invalid_usage`, its `usage` the leaf's template;
+/// - the last two are refused `invalid_usage`, its `usage` the two forms that the leaf takes; the
+///   last names `--news` too, as the option to leave out;
 /// - the server heard two signals, `news` with the mark and `cursor` with the task, each made as
 ///   the session's seat;
 /// - the session's file is after each what it was before, to the byte: `task-3` stays to report at
@@ -281,9 +339,14 @@ fn a_cursor_reports_a_task_or_a_mark_and_keeps_nothing() -> Result<(), Failed> {
         assert_eq!(&line["result"], answer, "{line}");
         assert!(schema.is_valid(&line["result"]), "{line}");
     }
-    for line in printed.iter().skip(2) {
+    let forms = "munus cursor <task>, or munus cursor --news <news>";
+    let refused = [
+        json!({ "usage": forms }),
+        json!({ "usage": forms, "option": "--news" }),
+    ];
+    for (line, details) in printed.iter().skip(2).zip(refused) {
         assert_eq!(line["error"]["reason"], "invalid_usage", "{line}");
-        assert_eq!(line["error"]["details"], json!({ "usage": leaf.template }));
+        assert_eq!(line["error"]["details"], details, "{line}");
     }
     let ana = json!({ "seat": "agent/ana" });
     let signals: Vec<Value> = heard(&server)?.into_iter().map(|(_, body)| body).collect();

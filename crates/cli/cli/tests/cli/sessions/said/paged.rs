@@ -44,8 +44,8 @@ fn waited(from: usize, to: usize, more: Option<&str>) -> Value {
 /// `munus read seat`, the line it offers, and `munus read head --as owner`.
 ///
 /// Expected behavior:
-/// - the first offers `munus read seat --after m1.w9`, then the seat's news, and the second its
-///   news alone;
+/// - the first offers the pull of what waits, `munus read seat --after m1.w9`, then the seat's news,
+///   and the second the pull and the news;
 /// - the third offers `munus read head --as owner --after m2.i9`;
 /// - each read asked for a hundred, and the second alone from `m1.w9`.
 #[test]
@@ -67,11 +67,15 @@ fn a_read_of_a_list_asks_for_a_hundred_and_offers_the_next_page() -> Result<(), 
     assert_eq!(page["result"]["seat"], cut, "{page}");
     assert_eq!(
         next(&page),
-        ["munus read seat --after m1.w9", "munus read news"]
+        [
+            "munus pull",
+            "munus read seat --after m1.w9",
+            "munus read news"
+        ]
     );
     assert_eq!(
         (next(&rest), &rest["ok"]),
-        (vec!["munus read news"], &json!(true)),
+        (vec!["munus pull", "munus read news"], &json!(true)),
         "{rest}"
     );
     assert_eq!(next(&head), ["munus read head --as owner --after m2.i9"]);

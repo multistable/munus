@@ -25,14 +25,14 @@ use std::cell::OnceCell;
 use std::num::NonZeroU32;
 
 use serde_json::{Map, Value, json};
-use wire::{Effect, Leaf, MadeAs, Path, Read, Reason, Refusal, Text, Thing, Until};
+use wire::{Effect, Leaf, MadeAs, NextAction, Path, Read, Reason, Refusal, Text, Thing, Until};
 
 use super::act::{Through, called, calling, credential, through};
 use super::acts::{RELAYED, WORLDLY, address};
 use super::file::Session;
 use super::{Stopped, ran};
 use crate::bound::ARGUMENT;
-use crate::{Call, Command, Error, Ran, Tree, World};
+use crate::{Call, Command, Error, Ran, Tree, World, shell};
 
 /// The seconds a wait holds where the line gives none.
 const WAIT: u16 = 60;
@@ -242,10 +242,10 @@ fn arg(args: &Map<String, Value>, name: &str) -> String {
 /// refuses one ([`address`]). A task that an answer ended is followed by the read of that
 /// message, which the scope's owner is not shown; a task that the session's seat sent, by the
 /// wait on the message it copies ([`said::sent`]); a plan that waits, by its apply
-/// ([`gated::applies`]); a seat's news, by the read of its first item ([`news::first`]); a page that
-/// was cut, by the next, whoever reads it ([`paged::read_on`]); and, after it, the seat's news by
-/// the cursor for the last item printed ([`news::shown`]), and the seat, whatever it shows, by the
-/// read of its news ([`news::waits`]).
+/// ([`gated::applies`]); a seat where work waits, by the pull of it ([`pulls`]); a seat's news, by
+/// the read of its first item ([`news::first`]); a page that was cut, by the next, whoever reads it
+/// ([`paged::read_on`]); and, after it, the seat's news by the cursor for the last item printed
+/// ([`news::shown`]), and the seat, whatever it shows, by the read of its news ([`news::waits`]).
 fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
     if arg(&args, "thing") == "card"
         && let Err(odd) = address("<id>", &arg(&args, "id"))
@@ -266,6 +266,7 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
             next.extend(gated::applies(seen.get("gated"))?);
             next.extend(news::first(seen.get("news"))?);
         }
+        next.extend(pulls(seen)?);
         next.extend(paged::read_on(&args, seen)?);
         if own {
             next.extend(news::shown(seen.get("news"))?);
@@ -275,6 +276,22 @@ fn run_read(tree: &Tree, args: Map<String, Value>) -> Ran {
         }
     }
     ran("read", args, came, next)
+}
+
+/// Returns the pull of the work that `seen`, the answer to a read, shows waiting at the session's
+/// seat; none where nothing waits, or where it is no read of the seat.
+fn pulls(seen: &Value) -> Result<Option<NextAction>, Error> {
+    let waiting = seen.pointer("/seat/waiting").and_then(Value::as_array);
+    (waiting.filter(|waiting| !waiting.is_empty()))
+        .map(|_| {
+            Ok(NextAction::new(
+                Text::new(&shell::line(["pull"]))?,
+                Text::new(
+                    "Take the new work that waits at the seat, and show each task with what it says",
+                )?,
+            ))
+        })
+        .transpose()
 }
 
 /// Runs `wait`: the wait on the task its id names, or, where the session sees no task of that id,

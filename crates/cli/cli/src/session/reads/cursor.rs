@@ -16,8 +16,12 @@ use crate::{Command, Error, Ran, Tree, Unanswered};
 /// The leaf's path.
 pub(super) const PATH: &str = "cursor";
 
-/// The leaf's template, which a line that names no showing, or two, is refused with.
+/// The leaf's template.
 const TEMPLATE: &str = "munus cursor [<task>] [--news <news>]";
+
+/// The two forms of the leaf, which a line that names no showing, or two, is refused with: the
+/// template takes each of the two as it may be left out, and so says of neither line what is wrong.
+const FORMS: &str = "munus cursor <task>, or munus cursor --news <news>";
 
 /// The argument that names the task shown.
 const TASK: &str = "task";
@@ -74,15 +78,21 @@ impl Shown {
     ///
     /// # Errors
     ///
-    /// [`Stopped::Refused`] with `invalid_usage` where they name neither a task nor a mark, or both.
+    /// [`Stopped::Refused`] with `invalid_usage` where they name neither a task nor a mark, or both:
+    /// the leaf's two forms, and for both, `--news` as the option to leave out.
     fn of(args: &Map<String, Value>) -> Result<Self, Stopped> {
         let given = |name: &str| args.get(name).and_then(Value::as_str);
+        let refused = |refusal: Refusal| Stopped::Refused(Box::new(refusal));
         match (given(TASK), given(NEWS)) {
             (Some(task), None) => Ok(Self::Task(Text::new(task)?)),
             (None, Some(mark)) => Ok(Self::News(Text::new(mark)?)),
-            (None, None) | (Some(_), Some(_)) => {
-                let usage = Refusal::invalid_usage(&Text::new(TEMPLATE)?);
-                Err(Stopped::Refused(Box::new(usage)))
+            (None, None) => Err(refused(Refusal::invalid_usage(&Text::new(FORMS)?))),
+            (Some(_), Some(_)) => {
+                let option = Text::new(&format!("--{NEWS}"))?;
+                Err(refused(Refusal::invalid_usage_with(
+                    &Text::new(FORMS)?,
+                    &option,
+                )))
             }
         }
     }

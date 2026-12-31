@@ -53,7 +53,8 @@ fn crowded(place: &Place) -> (Running, Vec<String>) {
 ///
 /// Expected behavior:
 /// - each read prints a hundred, then one and offers no page more; the counts say 101 each time;
-/// - each read of the seat offers the seat's news, last, and nothing else but the page after it;
+/// - each read of the seat offers the pull of what waits there, then the page after it, where there
+///   is one, then the seat's news;
 /// - the wait prints a hundred, and offers `munus read seat`;
 /// - the seat's `more` is refused `malformed` to the head's read, its words naming `after`;
 /// - the read with no `first` is given 101 waiting.
@@ -63,8 +64,8 @@ fn a_seat_of_101_tasks_is_printed_in_two_pages() {
     let (running, _) = crowded(&place);
 
     let seat = ran(&place, "bo", &["read", "seat"]);
-    let [after, news] = &leads(&seat)[..] else {
-        panic!("the next page, then the news: {seat}");
+    let [pull, after, news] = &leads(&seat)[..] else {
+        panic!("the pull, the next page, then the news: {seat}");
     };
     let seat_rest = ran(&place, "bo", after);
     let head = ran(&place, "bo", &["read", "head"]);
@@ -93,8 +94,9 @@ fn a_seat_of_101_tasks_is_printed_in_two_pages() {
         let unattended = serde_json::to_value(Natural::from(101)).unwrap();
         assert_eq!(page["result"]["seat"]["unattended"], unattended);
     }
-    assert_eq!(news, &["read", "news"], "{seat}");
-    assert_eq!(leads(&seat_rest), [["read", "news"]], "{seat_rest}");
+    let both = [vec!["pull"], vec!["read", "news"]];
+    assert_eq!([pull, news], [&both[0], &both[1]], "{seat}");
+    assert_eq!(leads(&seat_rest), both, "{seat_rest}");
     assert_eq!(
         head_rest["next_actions"],
         serde_json::json!([]),

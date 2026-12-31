@@ -20,6 +20,9 @@ use crate::{Error, shell};
 /// Why the read of the first item's message is offered.
 const MESSAGE: &str = "Read the message that the first item names";
 
+/// Why the read of the message that made the first item, an ending, is offered.
+const ANSWER: &str = "Read the answer that the first item names";
+
 /// Why the read of the first item's task is offered.
 const TASK: &str = "Read the task that the first item names";
 
@@ -27,10 +30,10 @@ const TASK: &str = "Read the task that the first item names";
 const DOOR: &str = "Read the door that the first item names";
 
 /// Why the cursor for the last item is offered.
-const SHOWN: &str = "Run this only after every item printed, here and on the pages before, was read: it reports them all as shown, so run sooner it passes answers that nobody read";
+const SHOWN: &str = "Run this only once what each item printed names, here and on the pages before, was read as the first is, by its id: an item does not say what its message says, and this reports them all as shown, so run sooner it passes answers that nobody read";
 
 /// Why the read of the news is offered beside the seat's work.
-const WAITS: &str = "Read the seat's news: what came back to it, answers and endings among it, and is not yet reported as shown; it may be empty, and the read moves nothing";
+const WAITS: &str = "Read the seat's news: what came back to it, answers, questions and endings among it, and is not yet reported as shown; it may be empty, it is `nothing` where the session no longer holds its seat, and the read moves nothing";
 
 /// Why the read of the news is offered where a cursor's mark was refused.
 const AGAIN: &str = "The mark is none of the seat's news now: read the news again, and once every item was read, report the mark of the last";
@@ -120,7 +123,7 @@ fn named(item: &NewsItem) -> Option<(&'static str, &Text, &'static str)> {
     match word {
         Item::Joined => Some(("message", &item.fact, MESSAGE)),
         Item::Ending => match (&item.answer, &item.ending) {
-            (Some(answer), _) => Some(("message", answer, MESSAGE)),
+            (Some(answer), _) => Some(("message", answer, ANSWER)),
             (None, Some(_)) => Some(("task", &item.fact, TASK)),
             (None, None) => None,
         },
