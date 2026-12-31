@@ -46,15 +46,16 @@ pub use read::{First, Read, Thing};
 pub use receipt::{Ended, Receipt, Wake};
 pub use seen::{
     CardSeen, CustodyEnd, CustodySeen, DoorSeen, DoorState, GatedSeen, GatedState, HeadSeen,
-    HoldSeen, NothingSeen, Plan, PlanSeen, SeatSeen, Seen, SentSeen, Served, TaskSeen,
+    HoldSeen, NewsItem, NewsSeen, NothingSeen, Plan, PlanSeen, SeatSeen, Seen, SentSeen, Served,
+    TaskSeen,
 };
 pub use signal::{
-    AgentSeat, Answer, Bell, Call, Called, Card, Cursor, Door, Pull, Purpose, Reply, Rung, Signal,
-    Skill, Waking,
+    AgentSeat, Answer, Bell, Call, Called, Card, Cursor, Door, News, Pull, Purpose, Reply, Rung,
+    Signal, Skill, Waking,
 };
 pub use signalled::{
-    CardKept, CursorKept, DoorKept, MessageSeen, PullKept, Selection, SelectionSeen, Shown,
-    Signalled,
+    CardKept, CursorKept, DoorKept, MessageSeen, NewsKept, PullKept, Selection, SelectionSeen,
+    Shown, Signalled,
 };
 pub use sums::{ActName, ActOutcome, FactKind, WakeDecision};
 pub use views::{Detail, Ending, Item, Position};

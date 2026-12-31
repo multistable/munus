@@ -33,15 +33,16 @@ export type WaitedName = "ended" | "asked" | "waiting" | "changed" | "not_ended"
 
 /**
  * What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`,
- * `hold`, `card`, `gated`, `door` or `nothing`.
+ * `news`, `hold`, `card`, `gated`, `door` or `nothing`.
  */
-export type Seen = SeenTask | SeenMessage | SeenSeat | SeenHead | SeenHold | SeenCard | SeenGated | SeenDoor | SeenNothing | { [key: string]: unknown; task?: never; message?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; door?: never; nothing?: never; };
+export type Seen = SeenTask | SeenMessage | SeenSeat | SeenHead | SeenNews | SeenHold | SeenCard | SeenGated | SeenDoor | SeenNothing | { [key: string]: unknown; task?: never; message?: never; seat?: never; head?: never; news?: never; hold?: never; card?: never; gated?: never; door?: never; nothing?: never; };
 
 export interface SeenTask {
   task: TaskSeen;
   message?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -134,6 +135,7 @@ export interface SeenMessage {
   task?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -176,6 +178,7 @@ export interface SeenSeat {
   task?: never;
   message?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -213,6 +216,7 @@ export interface SeenHead {
   task?: never;
   message?: never;
   seat?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -248,12 +252,52 @@ export type OpenItem = Item | (string & {});
  */
 export type Item = "task" | "joined" | "ending" | "crossing" | "aside" | "unreached" | "ask" | "judged_gate" | "unanswered" | "record_below_floor" | "notice";
 
+export interface SeenNews {
+  news: NewsSeen;
+  task?: never;
+  message?: never;
+  seat?: never;
+  head?: never;
+  hold?: never;
+  card?: never;
+  gated?: never;
+  door?: never;
+  nothing?: never;
+}
+
+/**
+ * What a reader sees of a seat's news (§4.6; §13, the read `{news}`).
+ */
+export interface NewsSeen {
+  items: NewsItem[];
+  more?: string;
+}
+
+/**
+ * One item of a seat's news: its `word`, its `fact` and its `mark`; for a joined message, `about`,
+ * the task it joined; for a task's ending, `from` and `to`, `ending`, `detail` where it has one,
+ * `message`, the task's first, and `answer` where one ended it (§4.6; §13, the read `{news}`).
+ */
+export interface NewsItem {
+  word: OpenItem;
+  fact: string;
+  about?: string;
+  from?: string;
+  to?: string;
+  ending?: OpenEnding;
+  detail?: OpenDetail;
+  message?: string;
+  answer?: string;
+  mark: string;
+}
+
 export interface SeenHold {
   hold: HoldSeen;
   task?: never;
   message?: never;
   seat?: never;
   head?: never;
+  news?: never;
   card?: never;
   gated?: never;
   door?: never;
@@ -278,6 +322,7 @@ export interface SeenCard {
   message?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   gated?: never;
   door?: never;
@@ -320,6 +365,7 @@ export interface SeenGated {
   message?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   door?: never;
@@ -394,6 +440,7 @@ export interface SeenDoor {
   message?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -433,6 +480,7 @@ export interface SeenNothing {
   message?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;

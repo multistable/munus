@@ -10,3 +10,6 @@
 {"door":{"registration":"r1","url":"http://door.example/bell","wait":"30","at_once":"1","woken":"2"}}
 {"card":{"registration":"r1"}}
 {"card":{"registration":"r1","name":"Sums","skills":[{"id":"sums","summary":"Adds."}],"wait":"60","wakeable":true}}
+{"cursor":{"kept":"4","task":"t1"}}
+{"news":{"kept":"7"}}
+{"news":{}}

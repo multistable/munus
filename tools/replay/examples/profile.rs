@@ -120,8 +120,9 @@ fn rows() -> Result<Vec<Row>, String> {
 }
 
 /// Returns the word the text gives the wire's signal `key`, and what the kit writes for it: a
-/// pull and a cursor are signals (§1.3), which the kit writes as `signal` steps; a door and a card
-/// are a registration's (§8.4, §12, and §13's inputs), which the kit writes as steps of their own.
+/// pull and a cursor are signals (§1.3), and a cursor for what came back another (§4.6), which the
+/// kit writes as `signal` steps; a door and a card are a registration's (§8.4, §12, and §13's
+/// inputs), which the kit writes as steps of their own.
 ///
 /// # Errors
 ///
@@ -131,6 +132,10 @@ fn rows() -> Result<Vec<Row>, String> {
 fn signal(key: &str) -> Result<(&'static str, String), String> {
     match key {
         Signal::PULL | Signal::CURSOR => Ok(("signal", format!("signal {key}"))),
+        Signal::NEWS => Ok((
+            "a cursor for what came back (§4.6)",
+            format!("signal {key}"),
+        )),
         Signal::DOOR => Ok(("a registration's door", "door".to_owned())),
         Signal::CARD => Ok(("a registration's card", "card".to_owned())),
         other => Err(format!(

@@ -38,7 +38,7 @@ pub(super) enum List {
     Held,
     /// A seat's `sent`.
     Sent,
-    /// A head's `items`.
+    /// The `items` of a head, and of a seat's news.
     Items,
     /// The tasks a message opened, a wait's `seen`.
     Tasks,
@@ -69,7 +69,7 @@ impl List {
     const fn of(call: Call, of: &Thing) -> &'static [Self] {
         match (call, of) {
             (Call::Read, Thing::Seat(_)) => &[Self::Waiting, Self::Held, Self::Sent],
-            (Call::Read, Thing::Head(_)) => &[Self::Items],
+            (Call::Read, Thing::Head(_) | Thing::News(_)) => &[Self::Items],
             (Call::Wait, Thing::Message(_)) => &[Self::Tasks],
             _ => &[],
         }
@@ -202,7 +202,7 @@ fn places(more: &str, lists: &[List]) -> Option<Vec<Place>> {
 /// Returns the sum of `said`: FNV-1a, of 64 bits, which tells one read from another where a text is
 /// carried to the wrong one, and seals nothing: a `more` holds no secret, and lets its reader see
 /// no item that a read with none does not.
-fn sum(said: &str) -> u64 {
+pub(super) fn sum(said: &str) -> u64 {
     said.bytes().fold(0xcbf2_9ce4_8422_2325, |sum, byte| {
         (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     })

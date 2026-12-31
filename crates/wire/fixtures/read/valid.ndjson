@@ -10,3 +10,5 @@
 {"as":{"seat":"person/ana"},"of":{"gated":"g1"}}
 {"as":{"seat":"agent/run"},"of":{"door":"hold-3"}}
 {"as":{"seat":"agent/bo"},"of":{"seat":"agent/bo"},"first":100,"after":"m1"}
+{"as":{"seat":"agent/ana"},"of":{"news":"agent/ana"}}
+{"as":{"seat":"agent/ana"},"of":{"news":"agent/ana"},"first":2,"after":"m2"}

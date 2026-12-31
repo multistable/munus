@@ -379,11 +379,11 @@ fn a_refusal_ends_a_task_with_its_reason_by_the_seat_addressed() {
     );
 }
 
-/// An attend ends its turn, completing by attention each task the turn fetched that the cursor
-/// shows was shown and the seat has not taken on, and is refused for a turn not pulled or ended.
+/// An attend ends its turn, completing by attention each task the turn fetched that a cursor
+/// reported as shown and the seat has not taken on, and is refused for a turn not pulled or ended.
 ///
 /// Scenario: ana sends `x` and `y` to bo, and bo takes both and reports on `task-2`; bo's turn `u`
-/// fetches both, and bo's cursor is shown through its head (§4.6, §7). bo attends `v`, then `u`,
+/// fetches both, and each is reported as shown (§4.6, §7). bo attends `v`, then `u`,
 /// then `u` again; cy, at its own seat, attends `u`.
 ///
 /// Expected behavior:
@@ -418,7 +418,7 @@ fn an_attend_completes_what_its_turn_showed_and_the_seat_did_not_take_on() {
     .unwrap()
     .unwrap();
     world.pull("bo", &bo, "u", &[&one(), &two]);
-    world.shown_through("bo", &bo);
+    world.show(&[&one(), &two]);
     assert_eq!(
         by(&mut world, "bo", Stated::Attend(name("v"))),
         Ok(Err(refusal("no_such_turn")))

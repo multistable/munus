@@ -57,6 +57,14 @@ pub trait Abstraction {
     fn head(&self, _head: &Value) -> Result<Built<Value>, Fault> {
         Ok(not_built("head"))
     }
+    /// `{"news": seat}`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Abstraction::task`].
+    fn news(&self, _news: &Value) -> Result<Built<Value>, Fault> {
+        Ok(not_built("news"))
+    }
     /// `{"door": h}`.
     ///
     /// # Errors

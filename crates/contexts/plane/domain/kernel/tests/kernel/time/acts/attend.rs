@@ -73,7 +73,7 @@ fn attending(sends: Vec<Stated>, taken: &[&str]) -> World {
         );
     }
     world.pull("bo", &bo, "u", &ids.iter().collect::<Vec<_>>());
-    world.shown_through("bo", &bo);
+    world.show(&ids.iter().collect::<Vec<_>>());
     world.now = Time(150);
     world
 }
@@ -116,10 +116,10 @@ fn covered() -> World {
     world
 }
 
-/// The space [`covered`] makes, its turn shown through at `agent/job/1`.
+/// The space [`covered`] makes, its task shown at `agent/job/1`.
 fn shown() -> World {
     let mut world = covered();
-    world.shown_through("bo", &seat("agent", "job/1"));
+    world.show(&[&id("task-1")]);
     world
 }
 

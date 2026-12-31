@@ -14,5 +14,9 @@
   {
     "example": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\",\"signed\":true}}",
     "written_back": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\"}}"
+  },
+  {
+    "example": "{\"news\":{\"kept\":\"7\",\"left\":\"2\"}}",
+    "written_back": "{\"news\":{\"kept\":\"7\"}}"
   }
 ]

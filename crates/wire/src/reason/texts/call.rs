@@ -15,7 +15,7 @@ pub(super) const WRONG_METHOD: &str = "The call used a method that the route doe
 /// The usual causes of `too_large`.
 pub(super) const TOO_LARGE: &str = "An act carries a whole file, a long log or a large result as its content, or the client sent more than the body it declared.";
 /// The usual causes of `malformed`.
-pub(super) const MALFORMED: &str = "The body is not JSON, or not the route's shape: a field missing, of another type or not known, an `as` that is neither a seat nor `owner`, a `first` that is not a whole number from 1 to 100, or an `after` that does not read as a `more` of the same read; the header `munus-principal` is missing or not text; or a parameter lies outside its range.";
+pub(super) const MALFORMED: &str = "The body is not JSON, or not the route's shape: a field missing, of another type or not known, an `as` that is neither a seat nor `owner`, a `first` that is not a whole number from 1 to 100, an `after` that does not read as a `more` of the same read, or a `mark` that no item of the seat's `news` carries now; the header `munus-principal` is missing or not text; or a parameter lies outside its range.";
 /// The usual causes of `unknown_space`.
 pub(super) const UNKNOWN_SPACE: &str = "The space is misspelt, or the server was started with another `--space`: a server serves one space.";
 /// The usual causes of `not_built`.

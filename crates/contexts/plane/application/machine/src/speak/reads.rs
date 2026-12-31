@@ -10,29 +10,33 @@
 //! read that names a capacity stops as not built.
 //! A read of what its reader may not see answers nothing, as an id that names nothing does, so
 //! that no answer says the thing exists; the kernel says which stops those are
-//! (`kernel::project::unseen`). What is seen of a task, a message, a seat, a seat's head or a hold
-//! its reader holds travels, a task with its messages by their ids (`speak/reads/task.rs`) and each custody it has had (`speak/reads/custodies.rs`), a
-//! message with what it says where its reader reads it at the grade of content
-//! (`speak/message.rs`), and a hold with its incarnation, which a replica presents to join it
-//! (§3.3); an address's card is the machine's own read, which the projection has no part in
-//! (`speak/cards.rs`), so it is shown whatever its read is made as; a gated act is shown to its
-//! author alone, with its plan and what its act said (`speak/planned.rs`), as the kernel decides,
-//! and another seat reads a plan as no such act, as the kernel answers it (§5, §8.1); a
-//! registration's door is shown to its registrant alone, as the kernel decides, with what waits
-//! behind it (`speak/doors.rs`); a read of a set, which the wire's `Seen` names no word for in this version, stops as not
-//! built before anything is read, and so does a wait on one. A wait on a message is answered each
-//! task it opened that the waiter sees (§4.7), and a wait says which message is a task's answer as
-//! a read of the task does. A wait on its waiter's own seat is answered `waiting` once a task waits
-//! there for a holder, and refused `not_holder` to a principal that does not attend the seat
-//! (`speak/reads/seat.rs`). The operator's read of a space's health is in `speak/reads/health.rs`,
-//! and what a collector of its metrics is given, the same read with the refusals the store counted,
-//! in `speak/reads/metrics.rs`; and what a send's receipt says of its addresses nobody holds, in
+//! (`kernel::project::unseen`). What is seen of a task, a message, a seat, a seat's head or its
+//! news, or a hold its reader holds travels, the news with what each item is
+//! (`speak/reads/news.rs`), a task with its messages by their ids (`speak/reads/task.rs`) and each
+//! custody it has had (`speak/reads/custodies.rs`), a message with what it says where its reader
+//! reads it at the grade of content (`speak/message.rs`), and a hold with its incarnation, which a
+//! replica presents to join it (§3.3); an address's card is the machine's own read, which the
+//! projection has no part in (`speak/cards.rs`), so it is shown whatever its read is made as; a
+//! gated act is shown to its author alone, with its plan and what its act said
+//! (`speak/planned.rs`), as the kernel decides, and another seat reads a plan as no such act, as
+//! the kernel answers it (§5, §8.1); a registration's door is shown to its registrant alone, as the
+//! kernel decides, with what waits behind it (`speak/doors.rs`); a read of a set, which the wire's
+//! `Seen` names no word for in this version, stops as not built before anything is read, and so
+//! does a wait on one. A wait on a message is answered each task it opened that the waiter sees
+//! (§4.7), and a wait says which message is a task's answer as a read of the task does. A wait on
+//! its waiter's own seat is answered `waiting` once a task waits there for a holder, and refused
+//! `not_holder` to a principal that does not attend the seat (`speak/reads/seat.rs`). The
+//! operator's read of a space's health is in `speak/reads/health.rs`, and what a collector of its
+//! metrics is given, the same read with the refusals the store counted, in
+//! `speak/reads/metrics.rs`; and what a send's receipt says of its addresses nobody holds, in
 //! `speak/reads/unheld.rs`.
 
 mod changes;
 mod custodies;
 mod health;
+pub(super) mod mark;
 mod metrics;
+mod news;
 mod page;
 mod seat;
 mod sent;
@@ -91,8 +95,8 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
         let of = named(&self.setting.space, &read.of)?;
         if let Named::Set(_) = &of {
             return Err(Failed::NotBuilt(
-                "the wire's `Seen` names a task, a message, a seat, a seat's head, a hold, a \
-                 gated act, a registration's door or an address's card; a set is a later \
+                "the wire's `Seen` names a task, a message, a seat, a seat's head, a seat's \
+                 news, a hold, a gated act, a registration's door or an address's card; a set is a later \
                  version's"
                     .to_owned(),
             ));
@@ -110,6 +114,11 @@ impl<S: Ledger + Beside + Followers, A: Anchor> Machine<S, A> {
             Err(Failed::NotBuilt(stop)) if project::unseen(&stop) => Ok(None),
             shown => {
                 let (shown, told) = shown?;
+                if let (Named::News(seat), Shown::News(news)) = (reading.named(), &shown) {
+                    let news = news.clone();
+                    let seen = self.news_seen(&acting, seat, news, &mut page).await?;
+                    return Ok(Some(Seen::News(seen)));
+                }
                 let mut seen = self.worded(&acting, &shown, told.as_ref()).await?;
                 if let Some(Seen::Head(head)) = &mut seen {
                     let items = std::mem::take(&mut head.items);
@@ -163,6 +172,14 @@ enum Reading {
 }
 
 impl Reading {
+    /// Returns what it reads.
+    const fn named(&self) -> &Named {
+        match self {
+            Self::Seat(read) => &read.of,
+            Self::Owner(read) => &read.of,
+        }
+    }
+
     /// Returns the same reader's read of `of`.
     fn of(&self, of: Named) -> Self {
         match self {
@@ -271,6 +288,9 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
     if let Thing::Head(seat) = thing {
         return forms::seat(space, "`of`", seat).map(Named::Head);
     }
+    if let Thing::News(seat) = thing {
+        return forms::seat(space, "`of`", seat).map(Named::News);
+    }
     if let Thing::Hold(hold) = thing {
         return Ok(Named::Hold(id(hold)));
     }
@@ -287,8 +307,8 @@ fn named(space: &Space, thing: &Thing) -> Result<Named, Failed> {
         ));
     }
     Err(Failed::NotBuilt(format!(
-        "the machine reads a task, a message, a set, a seat, a seat's head, a hold, a gated act, \
-         a registration's door or an address's card from the wire, and no other thing: {thing:?}"
+        "the machine reads a task, a message, a set, a seat, a seat's head, a seat's news, a hold, \
+         a gated act, a registration's door or an address's card from the wire, and no other thing: {thing:?}"
     )))
 }
 
@@ -327,7 +347,8 @@ fn seen(seen: &Shown, told: Option<&Told>) -> Result<Option<Seen>, Failed> {
         )),
         Shown::Hold { hold, tokens: _ } => Seen::Hold(held(hold)?),
         Shown::Gated(gated) => Seen::Gated(planned::seen(gated, said(gated, told)?)?),
-        other @ (Shown::Budget(_)
+        other @ (Shown::News(_)
+        | Shown::Budget(_)
         | Shown::Turn { .. }
         | Shown::Set(_)
         | Shown::Door { .. }

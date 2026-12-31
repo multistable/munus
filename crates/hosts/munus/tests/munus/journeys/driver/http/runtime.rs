@@ -152,8 +152,8 @@ impl Http {
 /// Scenario: through a running munus, `ana` tells `bo` two things, the first kept for later and
 /// the second for now, and `bo`'s runtime takes both. A fault fails the commit of its pull of the
 /// second into the turn `work`: the server never reads the call whole, keeps nothing of it, and no
-/// answer comes. The runtime reports the cursor shown through the second, which passes the first
-/// too, and attends `work`; `ana` reads her endings, and `bo` his seat.
+/// answer comes. The runtime reports the second shown, and attends `work`; `ana` reads her endings,
+/// and `bo` his seat.
 ///
 /// Expected behavior:
 /// - the pull is unsure, and the cursor is done;
@@ -310,8 +310,8 @@ fn what_a_runtime_owes_before_it_attends_follows_what_its_pulls_takes_and_answer
 /// Scenario: through a running munus, `ana` sends `bo` a task open for a minute and one open for
 /// an hour, and `bo`'s runtime takes both. A fault fails the commit of its pull of both into the
 /// turn `work`, so nothing of it is kept and no answer comes. The held clock moves two minutes on,
-/// and the first expires. The runtime reports the cursor shown through the second and attends
-/// `work`; `ana` reads her endings.
+/// and the first expires. The runtime reports the second shown and attends `work`; `ana` reads her
+/// endings.
 ///
 /// Expected behavior:
 /// - the pull is unsure;

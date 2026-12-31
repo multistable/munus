@@ -5,6 +5,8 @@
 //! counted for the line that sets a task aside, and an `attend` completes what it fetched and
 //! showed that the seat has not taken on.
 
+pub mod news;
+
 use alloc::vec::Vec;
 
 use crate::saying::parent::HOUR;
@@ -109,8 +111,9 @@ pub fn since(mut turn: Turn, task: &Id, since: Option<Revision>) -> Option<(Revi
     Some((first, turn))
 }
 
-/// Returns the position a cursor reported at `reported` leaves, over the position `kept` where one
-/// was: the furthest, so that one behind leaves it where it is (§4.6).
+/// Returns the position a cursor for what came back, reported at `reported`, leaves at its seat,
+/// over the position `kept` where one was: the furthest, so that one behind leaves it where it is
+/// (§4.6).
 #[must_use]
 pub fn furthest(kept: Option<Head>, reported: Head) -> Head {
     kept.map_or(reported, |kept| kept.max(reported))
@@ -411,8 +414,8 @@ pub struct Pull {
     pub fetch: Vec<Id>,
 }
 
-/// A cursor as its runtime sends it: with its credential, shown through the task it names, as far
-/// as that task's `task` on its seat's head (§4.6).
+/// A cursor that names a task, as its runtime sends it: with its credential, and the task shown
+/// (§4.6).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Show {
     /// The credential it is sent with.

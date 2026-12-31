@@ -86,6 +86,10 @@ fn restore(
     };
     let mut put = space.clone();
     put.state = copy.state.clone();
+    // What was shown is kept with the generation it was reported in, and one of another reads as
+    // none.
+    put.state.places.clear();
+    put.state.reported.clear();
     match copy.holds {
         Some(holds) => put.made.insert(HOLD.to_owned(), holds),
         None => put.made.remove(HOLD),

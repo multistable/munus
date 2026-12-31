@@ -23,7 +23,7 @@ pub fn upgraded(mut object: Map<String, Value>) -> Map<String, Value> {
         pull.insert("time".to_owned(), Value::Null);
     }
     if let Some(spelling) = object.get_mut("spelling") {
-        *spelling = Value::from(super::SPELLING);
+        *spelling = Value::from(super::eighth::EIGHTH);
     }
     object
 }

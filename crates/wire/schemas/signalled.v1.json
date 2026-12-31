@@ -1,5 +1,5 @@
 {
-  "description": "What a signal is answered with: an object of one key, `pull`, `cursor`, `door` or `card`, as the signal it answers.",
+  "description": "What a signal is answered with: an object of one key, `pull`, `cursor`, `news`, `door` or `card`, as the signal it answers.",
   "anyOf": [
     {
       "oneOf": [
@@ -24,6 +24,18 @@
           },
           "required": [
             "cursor"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "news": {
+              "$ref": "#/$defs/NewsKept"
+            }
+          },
+          "required": [
+            "news"
           ],
           "additionalProperties": false
         },
@@ -63,6 +75,7 @@
           "enum": [
             "pull",
             "cursor",
+            "news",
             "door",
             "card"
           ]
@@ -86,7 +99,7 @@
           "items": {
             "$ref": "#/$defs/Shown"
           },
-          "description": "The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, by this pull or one before it, that is still open and held by the runtime that pulled it, whatever its cursor has passed. An `attend` of the turn may end any of them: what a runtime owes before it attends is said in a pull's `tasks`."
+          "description": "The tasks this pull shows, in the order of the seat's head: every one the turn has fetched, by this pull or one before it, that is still open and held by the runtime that pulled it, whether or not it was reported as shown. An `attend` of the turn may end any of them: what a runtime owes before it attends is said in a pull's `tasks`."
         }
       },
       "required": [
@@ -225,10 +238,27 @@
           "type": "string",
           "pattern": "^(0|[1-9][0-9]*)$",
           "maxLength": 20,
-          "description": "The position held, on the seat's head, where munus holds one."
+          "description": "The position held, on the seat's head, where munus holds one: `0` until news is reported there."
+        },
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The task named, where its reporter holds it: it counts as shown, by this report or by one before it."
         }
       },
-      "description": "What a cursor kept: the position on the seat's head that munus holds as shown through, for the reporter's registration at that seat, once the cursor is kept (§4.6)."
+      "description": "What a cursor kept: the task it named, which counts as shown, and the position shown at its seat, which a cursor of a task does not move; neither, where its reporter does not hold the task (§4.6)."
+    },
+    "NewsKept": {
+      "type": "object",
+      "properties": {
+        "kept": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "maxLength": 20,
+          "description": "The position held, on the seat's head, where munus holds one: `0` until news is reported there."
+        }
+      },
+      "description": "What a cursor for what came back kept: the position shown at the seat; nothing, where its reporter does not attend the seat (§4.6)."
     },
     "DoorKept": {
       "type": "object",

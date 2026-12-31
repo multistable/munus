@@ -229,9 +229,13 @@ questions! {
     /// When the last work under a hold came: the latest admitted act that named it as its
     /// capacity or its custody, as the plane keeps it beside the ledger (§3.2).
     Worked, worked: crate::shape::ledger::Id => Option<crate::shape::ledger::Time>;
-    /// A registration's two cursors at a seat, taken through and shown through (§4.6).
-    Cursor, cursor: (crate::shape::ledger::Id, crate::shape::seats::Seat)
-        => (Option<crate::shape::turn::Cursor>, Option<crate::shape::turn::Cursor>);
+    /// The position shown at a seat, how much of its head: the furthest that any registration at it
+    /// has reported in the space's present generation, one for the seat; none where none has
+    /// (§4.6).
+    Place, place: crate::shape::seats::Seat => Option<crate::shape::turn::Head>;
+    /// The custody under which a task was last reported as shown, by its place among those the task
+    /// has had (`saying::custody::place`); none for a task never reported (§4.6).
+    Reported, reported: crate::shape::ledger::Id => Option<u64>;
     /// What falls due by a time (§8.2): each fact of the space whose one due time has come by it,
     /// at its value, as the store's read by due time finds it. A fact falls due at the time its
     /// keys state (`ledger::keys`), which a signal may have moved later, never earlier: the courier

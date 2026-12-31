@@ -29,15 +29,14 @@
 //! what it is the digest of. `munus restore` makes a fifth and compares it
 //! itself: a [`RestorePlan`]'s, which its `--apply` names.
 //!
-//! Beside its acts, a client sends a [`Signal`], a pull or a cursor, made as
-//! an [`AgentSeat`], or its registration's [`Door`] or [`Card`], answered with
-//! what munus [`Signalled`]; and a [`Read`]
-//! of a [`Thing`], which is answered with what it has [`Seen`]; a wait sends a
-//! read too, and is answered [`Waited`], with what is seen. Each has its
-//! schema. munus rings a door with a [`Bell`] and takes its [`Rung`], and calls
-//! a door to wake what runs there with a [`Call`] and takes its [`Called`],
-//! HTTP's stopgap until the specification settles their transport. A client
-//! keeps an act whose answer was lost as its [`Retry`], which any client reads.
+//! Beside its acts, a client sends a [`Signal`], a pull, a cursor for a task or
+//! one for what came back, its seat's [`News`], made as an [`AgentSeat`], or its registration's
+//! [`Door`] or [`Card`], answered with what munus [`Signalled`]; and a [`Read`] of a [`Thing`],
+//! which is answered with what it has [`Seen`]; a wait sends a read too, and is answered
+//! [`Waited`], with what is seen. Each has its schema. munus rings a door with a [`Bell`] and takes
+//! its [`Rung`], and calls a door to wake what runs there with a [`Call`] and takes its [`Called`],
+//! HTTP's stopgap until the specification settles their transport. A client keeps an act whose
+//! answer was lost as its [`Retry`], which any client reads.
 //!
 //! # Examples
 //!
@@ -83,9 +82,10 @@ pub use ledger::{
     Capacity, Card, CardKept, CardSeen, Content, Cursor, CursorKept, CustodyEnd, CustodySeen,
     Detail, Digest, Door, DoorKept, DoorSeen, DoorState, Ended, Ending, Entry, Fact, FactKind,
     Field, FieldType, First, GatedSeen, GatedState, HeadSeen, HoldSeen, Item, MadeAs, MessageSeen,
-    NothingSeen, Plan, PlanSeen, Position, Problem, Pull, PullKept, Purpose, Read, Receipt, Reply,
-    Rung, SeatSeen, Seen, Selection, SelectionSeen, SentSeen, Served, Shown, Signal, Signalled,
-    Skill, Strength, TaskSeen, Thing, Under, Until, Waited, Wake, WakeDecision, Waking,
+    News, NewsItem, NewsKept, NewsSeen, NothingSeen, Plan, PlanSeen, Position, Problem, Pull,
+    PullKept, Purpose, Read, Receipt, Reply, Rung, SeatSeen, Seen, Selection, SelectionSeen,
+    SentSeen, Served, Shown, Signal, Signalled, Skill, Strength, TaskSeen, Thing, Under, Until,
+    Waited, Wake, WakeDecision, Waking,
 };
 pub use ledger::{
     LARGEST, LINE_DEFAULTS, LINES, LineForm, LineValue, UNENFORCED, UNENFORCED_LINES, line_form,

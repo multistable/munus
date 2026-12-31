@@ -50,9 +50,12 @@ pub struct State {
     /// Each turn, by the registration that pulled it, its incarnation and its name, at its last
     /// value (§4.6): a turn is no fact.
     pub turns: BTreeMap<(Id, Generation, Name), Turn>,
-    /// How far each registration has reported a seat's head shown through, the furthest it
-    /// reported, by the registration and the seat (§4.6).
-    pub cursors: BTreeMap<(Id, Seat), Head>,
+    /// The position shown at each seat where any was reported: how much of its head is passed, the
+    /// furthest that any registration at it reported (§4.6).
+    pub places: BTreeMap<Seat, Head>,
+    /// The custody each task reported as shown was last reported under, by its place among those
+    /// the task has had (`saying::custody::place`; §4.6).
+    pub reported: BTreeMap<Id, u64>,
     /// When the last work under each hold came, by the hold (§3.2).
     pub worked: BTreeMap<Id, Time>,
     /// Each offer that stands, its own key: whom it is to and what it is of (§3.3, rule 1).
@@ -131,14 +134,22 @@ pub fn heard(mut state: State, heard: &Heard) -> State {
                 state.turns.insert(turned(turn), (**turn).clone());
             }
             Signalled::Cursor {
-                registration,
-                seat,
-                position,
+                task,
+                custody,
+                seat: _,
+                place: _,
                 kept: _,
             } => {
-                let at = (registration.clone(), seat.clone());
-                let furthest = turn::furthest(state.cursors.get(&at).copied(), *position);
-                state.cursors.insert(at, furthest);
+                state.reported.insert(task.clone(), *custody);
+            }
+            Signalled::News {
+                registration: _,
+                seat,
+                place,
+                kept: _,
+            } => {
+                let furthest = turn::furthest(state.places.get(seat).copied(), *place);
+                state.places.insert(seat.clone(), furthest);
             }
             Signalled::Door {
                 door: open,

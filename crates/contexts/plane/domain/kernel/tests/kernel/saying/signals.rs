@@ -18,7 +18,7 @@ use munus_kernel::shape::machine::{Reaction, Refusal};
 use munus_kernel::shape::parties::{Author, Credential, Plane, Runtime};
 use munus_kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat, Token};
 use munus_kernel::shape::task::{Changed, Custodian, Taken, Task, Waiting};
-use munus_kernel::shape::turn::{Head, Item, Served, Turn};
+use munus_kernel::shape::turn::{Item, Served, Turn};
 
 use crate::saying::acts::{AGENTS, by, one, refusal, send, sent, words};
 use crate::saying::world::World;
@@ -315,18 +315,19 @@ fn a_binding_taken_of_exactly_a_seat_under_a_prefix_is_tried_first() {
     assert_eq!(tried, ["exact", "wider"]);
 }
 
-/// A cursor keeps the furthest position on its seat's head its registration reported, as far as
-/// the task it names; one of a task its author does not hold keeps nothing.
+/// A cursor counts for the task it names alone and moves no position on the head; one of a task its
+/// author does not hold keeps nothing.
 ///
-/// Scenario: ana sends `x` and `y` to bo, who takes both (§4.6). bo's cursor shows `task-2`, then
-/// `task-1`; cy's cursor shows `task-1`.
+/// Scenario: ana sends `x` and `y` to bo, who takes both (§4.6). bo's cursor names `task-2`, then
+/// `task-1`; cy's cursor names `task-1`.
 ///
 /// Expected behavior:
-/// - after `task-2`, bo's registration at `agent/bo` is kept as shown through 2;
-/// - after `task-1`, it stays at 2, the furthest;
+/// - after bo's first, `task-2` alone is kept as shown, under its first custody;
+/// - after his second, each of the two is;
+/// - no position is kept of `agent/bo`, whose news nobody reported;
 /// - cy's is heard and keeps nothing.
 #[test]
-fn a_cursor_keeps_the_furthest_position_its_registration_reported() {
+fn a_cursor_counts_for_the_task_it_names_alone_and_moves_no_position() {
     let mut world = World::new(&AGENTS, &[]);
     for content in ["x", "y"] {
         let mut stated = send(&seat("agent", "bo"), Vec::new());
@@ -344,18 +345,23 @@ fn a_cursor_keeps_the_furthest_position_its_registration_reported() {
         credential: Credential(who.to_owned()),
         task: Id(task.to_owned()),
     };
-    let key = (Id("hold-2".to_owned()), seat("agent", "bo"));
+
     let heard = world.signal::<Sight>(&show("bo", "task-2")).unwrap();
-    assert!(matches!(heard.kept, Ok(Some(Signalled::Cursor { .. }))));
-    assert_eq!(world.state.cursors.get(&key), Some(&Head(2)));
+    let after_one = world.state.reported.clone();
     world.signal::<Sight>(&show("bo", "task-1")).unwrap();
-    assert_eq!(world.state.cursors.get(&key), Some(&Head(2)));
-    assert_eq!(
-        world
-            .signal::<Sight>(&show("cy", "task-1"))
-            .map(|heard| heard.kept),
-        Ok(Ok(None))
-    );
+    let after_both = world.state.reported.clone();
+    let cys = world.signal::<Sight>(&show("cy", "task-1"));
+
+    let [first, second] = ["task-1", "task-2"].map(|id| (Id(id.to_owned()), 0));
+    assert!(matches!(
+        heard.kept,
+        Ok(Some(Signalled::Cursor { place: None, .. }))
+    ));
+    assert_eq!(after_one, [second.clone()].into());
+    assert_eq!(after_both, [first, second].into());
+    assert!(world.state.places.is_empty());
+    assert_eq!(cys.map(|heard| heard.kept), Ok(Ok(None)));
+    assert_eq!(world.state.reported, after_both);
 }
 
 /// A release gives a task back to its seat, counted once towards the line of releases, landing
@@ -471,8 +477,8 @@ fn a_pull_of_a_task_another_runtime_holds_is_refused_not_held() {
     assert!(world.state.turns.is_empty());
 }
 
-/// A cursor of a task at a seat that parties hold keeps a position on that seat's head, under the
-/// registration of the agent's seat that holds the task there; another holder's keeps nothing.
+/// A cursor of a task at a seat that parties hold counts for it where its author's agent's seat
+/// holds the task there; another holder's keeps nothing.
 ///
 /// Scenario: ana sends `x` to `review/space`, which ana and bo each hold by a binding of their
 /// agent's seat, and bo takes it as `agent/bo` (§4.4, §4.6). ana's cursor shows the task, then
@@ -480,11 +486,9 @@ fn a_pull_of_a_task_another_runtime_holds_is_refused_not_held() {
 ///
 /// Expected behavior:
 /// - ana's is heard and keeps nothing;
-/// - bo's keeps `review/space` shown through 1 under bo's registration of `agent/bo`, and no
-///   other cursor is kept.
+/// - bo's keeps the task as shown, under its first custody, and nothing of any seat.
 #[test]
-fn a_cursor_of_a_task_at_a_seat_that_parties_hold_keeps_the_position_of_the_agent_s_seat_s_registration()
- {
+fn a_cursor_of_a_task_at_a_seat_that_parties_hold_counts_for_the_agent_s_seat_that_holds_it() {
     let mut world = sent(&seat("review", "space"));
     world.must(
         "bo",
@@ -497,15 +501,13 @@ fn a_cursor_of_a_task_at_a_seat_that_parties_hold_keeps_the_position_of_the_agen
     };
 
     let other = world.signal::<Sight>(&show("ana")).unwrap();
-    let kept = world.state.cursors.clone();
+    let kept = world.state.reported.clone();
     world.signal::<Sight>(&show("bo")).unwrap();
 
     assert_eq!(other.kept, Ok(None));
     assert!(kept.is_empty());
-    assert_eq!(
-        world.state.cursors.into_iter().collect::<Vec<_>>(),
-        [((Id("hold-2".to_owned()), seat("review", "space")), Head(1))]
-    );
+    assert_eq!(world.state.reported, [(one(), 0)].into());
+    assert!(world.state.places.is_empty());
 }
 
 /// A cursor of a task at a seat its author attends but does not hold keeps nothing.
@@ -524,7 +526,7 @@ fn a_cursor_of_a_task_its_author_does_not_hold_keeps_nothing() {
     });
 
     assert_eq!(heard.map(|heard| heard.kept), Ok(Ok(None)));
-    assert!(world.state.cursors.is_empty());
+    assert!(world.state.reported.is_empty());
 }
 
 /// A pull fetches only a task at the seat it pulls at: a task at a seat that parties hold, which

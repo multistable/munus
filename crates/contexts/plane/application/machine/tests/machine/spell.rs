@@ -12,6 +12,7 @@ use munus_machine::spell::{self, NotSpelled, SPELLING, Unread};
 
 mod cards;
 mod clause;
+mod eighth;
 mod fifth;
 mod first;
 mod fourth;
@@ -134,7 +135,7 @@ fn bytes_of_another_spelling_of_none_or_of_two_values_are_refused() {
     assert_eq!(
         spell::read_fact(&next),
         Err(Unread(format!(
-            "the spelling {}, where 1, 2, 3, 4, 5, 6, 7 and {SPELLING} are read",
+            "the spelling {}, where 1, 2, 3, 4, 5, 6, 7, 8 and {SPELLING} are read",
             SPELLING + 1
         )))
     );
@@ -190,21 +191,21 @@ fn turns() -> Vec<Turn> {
     every
 }
 
-/// A turn in each of its cases, and a cursor's position, read back whole from their bytes, and a
-/// turn is given to the store with what it is found by.
+/// A turn in each of its cases, and what was reported as shown, read back whole from their bytes,
+/// and a turn is given to the store with what it is found by.
 ///
 /// Scenario: a turn open, which fetched `t1` at revision 4, at time 4, and `t2` at 6, at no
 /// time kept, and the same turn ended
-/// by an `attend` at revision 8, by its hour and by its registration (§4.6, §10); and a cursor's
-/// position 3 on a seat's head.
+/// by an `attend` at revision 8, by its hour and by its registration (§4.6, §10); and, reported in
+/// generation 2, the position 3 shown at a seat and the second custody of a task shown.
 ///
 /// Expected behavior:
 /// - each turn reads back equal, whole, and the store is given its registration `h2`, its
 ///   incarnation 2, its name `work`, the two tasks it fetched at their revisions, and that it is
 ///   open for the first alone;
-/// - the position reads back as 3.
+/// - the position reads back as 3 and the custody as 2, each of generation 2.
 #[test]
-fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
+fn a_turn_in_each_of_its_cases_and_what_was_reported_as_shown_read_back_whole() {
     let given: Vec<(bool, Vec<store::Fetched>, Result<Turn, Unread>)> = turns()
         .iter()
         .map(|turn| {
@@ -232,13 +233,18 @@ fn a_turn_in_each_of_its_cases_and_a_cursor_s_position_read_back_whole() {
         .collect();
     assert_eq!(given, due);
     assert_eq!(given.iter().filter(|(open, _, _)| *open).count(), 1);
-    assert_eq!(spell::read_position(&spell::position(Head(3))), Ok(Head(3)));
+    let again = Generation(2);
+    let place = spell::shown::read_place(&spell::shown::place(again, Head(3)));
+    let custody = spell::shown::read_custody(&spell::shown::custody(again, 2));
+    assert_eq!(place, Ok((again, Head(3))));
+    assert_eq!(custody, Ok((again, 2)));
 }
 
 /// The bytes of every value the tests spell, one a line: each fact, then each entry, then each
-/// turn, a cursor's position, a heartbeat's time and each card, alone and beside what it says;
-/// then each gated act and a plan's index, which spelling 7 spells and no earlier one held; then what
-/// is owed of wakes at an address and what happened there, which only spelling 8 holds.
+/// turn, the position shown at a seat, a heartbeat's time and each card, alone and beside what it
+/// says; then each gated act and a plan's index, which spelling 7 spells and no earlier one held;
+/// then what is owed of wakes at an address and what happened there, which spelling 8 spells and no
+/// earlier one held; then the custody a task was shown under, which only spelling 9 holds.
 fn spelled() -> Vec<String> {
     let mut facts = vec![Fact::Role(role())];
     facts.extend(holds().into_iter().map(Fact::Hold));
@@ -250,7 +256,7 @@ fn spelled() -> Vec<String> {
         .collect();
     written.extend(entries().iter().map(spell::entry));
     written.extend(turns().iter().map(|turn| spell::turn(turn).written));
-    written.push(spell::position(Head(3)));
+    written.push(spell::shown::place(Generation(1), Head(3)));
     written.push(spell::beat(Time(60)));
     written.extend(cards::cards().iter().map(spell::door::card));
     written.extend((cards::cards().iter()).map(|card| spell::door::carded(card, cards::SAYS)));
@@ -262,6 +268,7 @@ fn spelled() -> Vec<String> {
             spell::fact(fact, keys()).map_or_else(|_| Vec::new(), |fact| fact.written)
         }));
     written.push(spell::door::looked(looked()));
+    written.push(spell::shown::custody(Generation(1), 2));
     written
         .into_iter()
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
@@ -270,8 +277,8 @@ fn spelled() -> Vec<String> {
 
 /// A heartbeat's time reads back whole from its bytes, and bytes of another value hold no heartbeat.
 ///
-/// Scenario: a heartbeat that came at 60 (§1.3); and a cursor's position 3 on a seat's head, read
-/// as a heartbeat.
+/// Scenario: a heartbeat that came at 60 (§1.3); and the position 3 shown at a seat, read as a
+/// heartbeat.
 ///
 /// Expected behavior:
 /// - the heartbeat reads back as 60;
@@ -279,7 +286,7 @@ fn spelled() -> Vec<String> {
 #[test]
 fn a_heartbeat_s_time_reads_back_whole() {
     let read = spell::read_beat(&spell::beat(Time(60)));
-    let other = spell::read_beat(&spell::position(Head(3)));
+    let other = spell::read_beat(&spell::shown::place(Generation(1), Head(3)));
 
     assert_eq!(read, Ok(Time(60)));
     assert_eq!(
@@ -288,20 +295,20 @@ fn a_heartbeat_s_time_reads_back_whole() {
     );
 }
 
-/// Spelling 8 writes each value in the bytes it is pinned to, field by field in the order the
+/// Spelling 9 writes each value in the bytes it is pinned to, field by field in the order the
 /// kernel declares them, whatever else the build holds.
 ///
 /// Scenario: every value of the round trip above, spelled, and each card, alone and beside what it
-/// says, then each gated act, a plan's index, and what is owed of wakes at an address and what happened
-/// there; against the bytes kept beside the test in
-/// `spell/spelling-8.txt`, one value a line.
+/// says, then each gated act, a plan's index, what is owed of wakes at an address and what happened
+/// there, and the custody a task was shown under; against the bytes kept beside the test in
+/// `spell/spelling-9.txt`, one value a line.
 ///
 /// Expected behavior:
 /// - each value's bytes are the line pinned for it, so that a spelling changed under its number,
 ///   or fields written in another order, fail here.
 #[test]
-fn spelling_eight_writes_each_value_in_the_bytes_it_is_pinned_to() {
-    let pinned: Vec<&str> = include_str!("spell/spelling-8.txt").lines().collect();
+fn spelling_nine_writes_each_value_in_the_bytes_it_is_pinned_to() {
+    let pinned: Vec<&str> = include_str!("spell/spelling-9.txt").lines().collect();
 
     assert_eq!(spelled(), pinned);
 }

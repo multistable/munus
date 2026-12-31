@@ -376,6 +376,7 @@ fn ended(seen: &Seen) -> bool {
         | Seen::Hold { .. }
         | Seen::Seat { .. }
         | Seen::Head(_)
+        | Seen::News(_)
         | Seen::Message(_)
         | Seen::Budget(_)
         | Seen::Turn { .. }

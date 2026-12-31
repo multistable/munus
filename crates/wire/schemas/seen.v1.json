@@ -1,5 +1,5 @@
 {
-  "description": "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `hold`, `card`, `gated`, `door` or `nothing`.",
+  "description": "What a reader sees of what it read: an object of one key, `task`, `message`, `seat`, `head`, `news`, `hold`, `card`, `gated`, `door` or `nothing`.",
   "anyOf": [
     {
       "oneOf": [
@@ -48,6 +48,18 @@
           },
           "required": [
             "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "news": {
+              "$ref": "#/$defs/NewsSeen"
+            }
+          },
+          "required": [
+            "news"
           ],
           "additionalProperties": false
         },
@@ -125,6 +137,7 @@
             "message",
             "seat",
             "head",
+            "news",
             "hold",
             "card",
             "gated",
@@ -771,6 +784,85 @@
         }
       ],
       "description": "The word under which a thing is served to a seat's head (§4.6; §13, the read `{head}`)."
+    },
+    "NewsSeen": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NewsItem"
+          },
+          "description": "What stands on the seat's head past the position shown at the seat, in the order served, but the work there (its tasks, an ask, a judged gate); or the page of it that the read's `first` and `after` ask for. Empty where nothing does (§4.6)."
+        },
+        "more": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where `first` cut a list of this answer, an opaque text that marks where each list it cut stopped: read again with it as `after` for the items after it. Left out where no list was cut, and in a wait on a seat."
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "description": "What a reader sees of a seat's news (§4.6; §13, the read `{news}`)."
+    },
+    "NewsItem": {
+      "type": "object",
+      "properties": {
+        "word": {
+          "$ref": "#/$defs/OpenItem",
+          "description": "The word it was served under."
+        },
+        "fact": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The fact served, by its id."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For a joined message, the task it joined."
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For a task's ending, the seat that sent the task."
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For a task's ending, the seat the task was addressed to."
+        },
+        "ending": {
+          "$ref": "#/$defs/OpenEnding",
+          "description": "For a task's ending, how it ended."
+        },
+        "detail": {
+          "$ref": "#/$defs/OpenDetail",
+          "description": "For a task's ending, the detail of how it ended, where it has one."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For a task's ending, the task's first message, by its id."
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For a task's ending, the message that ended it, by its id, where an answer did."
+        },
+        "mark": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An opaque text that marks how far the seat was shown once this item was. Give it back as it came, for this seat alone; after a restore it is refused."
+        }
+      },
+      "required": [
+        "word",
+        "fact",
+        "mark"
+      ],
+      "description": "One item of a seat's news: its `word`, its `fact` and its `mark`; for a joined message, `about`, the task it joined; for a task's ending, `from` and `to`, `ending`, `detail` where it has one, `message`, the task's first, and `answer` where one ended it (§4.6; §13, the read `{news}`)."
     },
     "HoldSeen": {
       "type": "object",

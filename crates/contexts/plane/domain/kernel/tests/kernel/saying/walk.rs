@@ -135,7 +135,7 @@ pub fn step(world: &mut World, seeded: &mut Seeded) {
                 .collect();
             let turn = format!("turn-{}", world.acts);
             world.pull(who, &me, &turn, &held);
-            world.shown_through(who, &me);
+            world.show(&held);
             Stated::Attend(name(&turn))
         }
     };

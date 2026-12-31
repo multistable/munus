@@ -97,6 +97,6 @@ fn a_waiting_task_of_a_spelling_three_store_reads_under_this_build_with_its_hist
     let Ok((bytes, back)) = again else {
         panic!("the task read was not spelled again");
     };
-    assert!(bytes.starts_with(b"{\"spelling\":8,\"task\":{\"Waiting\":"));
+    assert!(bytes.starts_with(b"{\"spelling\":9,\"task\":{\"Waiting\":"));
     assert_eq!(back, Ok(Fact::Task(found.clone())));
 }

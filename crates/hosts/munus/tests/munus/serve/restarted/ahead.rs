@@ -7,14 +7,19 @@
 //! Each case starts from the directory that 0.1.0-alpha.4's program left (`older/`), served once
 //! by this build, which moves its schema forward at the opening and marks the store with its
 //! spelling, and stopped by `SIGINT`, which leaves the store whole in its file. A later release is
-//! then stood in for by the store's mark given the next spelling, 9, in place, or the file's
-//! schema the next version, 14: what a later release's start leaves there, as this build cannot
-//! write it.
+//! then stood in for by the store's mark given the next spelling, 10, through the store's port, or
+//! the file's schema the next version, 14: what a later release's start leaves there, as this
+//! build's start never writes it.
 
 use std::path::{Path, PathBuf};
 
+use kernel::shape::ledger::{Bookmark, Generation, Id, Name, Revision, Signal as Kind, Space};
+use machine::spell::mark;
+use store::{Beside as _, Kept};
+use store_embedded::File;
 use wire::{AgentSeat, Pull, Signal, Text};
 
+use super::restored::{Still, ran};
 use crate::serve::kept_folder_named;
 use crate::serve::running::{Running, dev};
 
@@ -133,42 +138,44 @@ fn a_store_this_build_left_starts_again() {
     running.killed();
 }
 
-/// The offset of the store's mark's value in the bytes of `ledger`: the first `8` within the ten
-/// bytes after its key, past the time it was kept at.
-fn the_mark(ledger: &[u8]) -> usize {
-    let key = b"spelling mark";
-    let at = ledger
-        .windows(key.len())
-        .position(|window| window == key)
-        .expect("the store holds a mark");
-    let after = at + key.len();
-    after
-        + ledger[after..after + 10]
-            .iter()
-            .position(|byte| *byte == b'8')
-            .expect("the mark is 8")
+/// Gives the store at `path`, whose mark is this build's 9, the mark of `spelling`, kept through
+/// the store's own port at the time it was kept before.
+fn marked_as(path: &Path, spelling: u64) {
+    let (space, about) = (
+        Space(Name(mark::STORE.to_owned())),
+        Id(mark::ABOUT.to_owned()),
+    );
+    let nowhere = Bookmark {
+        generation: Generation(0),
+        revision: Revision(0),
+    };
+    let store = File::at(path, Still).unwrap().open().unwrap();
+    let kept = ran(store.signal(&space, Kind::Progress, &about)).unwrap();
+    let kept = kept.expect("the store holds a mark");
+    assert_eq!(kept.value, b"9");
+    let ahead = Kept {
+        value: mark::bytes(spelling),
+        ..kept
+    };
+    ran(store.keep(&space, Kind::Progress, &about, ahead, nowhere)).unwrap();
 }
 
 /// A store a later release started on, which left its mark at its own spelling, is refused
 /// `store_ahead`, whatever else that release did after, and left as it was.
 ///
-/// Scenario: the directory served once by this build, its mark given the spelling 9 in place;
+/// Scenario: the directory served once by this build, its mark given the spelling 10;
 /// started on the system's clock more than a second after the store last gave its time, so that a
 /// read of the store's time before the mark would move the store's clock, and so its bytes.
 ///
 /// Expected behavior:
-/// - the start prints one line, the refusal `store_ahead` of `serve`, of `spelling`, at 9 where 8
+/// - the start prints one line, the refusal `store_ahead` of `serve`, of `spelling`, at 10 where 9
 ///   is read, and exits `1` without saying it is ready;
 /// - its note says that a later release wrote the store;
 /// - the store, its log and the anchor hold what they held before the start.
 #[test]
 fn a_store_a_later_release_marked_is_refused_and_left_as_it_was() {
     let folder = served_once("munus-ahead-mark");
-    let path = folder.join("kept/ledger");
-    let mut bytes = std::fs::read(&path).unwrap();
-    let at = the_mark(&bytes);
-    bytes[at] = b'9';
-    std::fs::write(&path, bytes).unwrap();
+    marked_as(&folder.join("kept/ledger"), 10);
     let before = kept(&folder);
     // A channel no one sends on waits out the second, as the tests' starts pace their looks.
     let (_tell, pace) = std::sync::mpsc::channel::<()>();
@@ -176,7 +183,7 @@ fn a_store_a_later_release_marked_is_refused_and_left_as_it_was() {
 
     let (refusal, err) = refused_with(&folder, &["--port", "0", "--data", "kept"]);
 
-    is_ahead(&refusal, ("spelling", "9", "8"));
+    is_ahead(&refusal, ("spelling", "10", "9"));
     assert!(
         err.contains("a later release of munus wrote this store"),
         "{err}"

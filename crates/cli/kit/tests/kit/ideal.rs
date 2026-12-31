@@ -91,7 +91,7 @@ pub struct Ideal {
     /// Each task a turn fetched anew, with where the turn stands among the turns, in the order of
     /// the pulls that fetched them.
     fetches: Vec<(usize, Task)>,
-    /// Each task a cursor was shown through, by the agent whose runtime reported it.
+    /// Each task reported shown, by the agent whose runtime reported it, until its custody ends.
     cursors: Vec<(Agent, Task)>,
     /// Each task a pull showed with what was said, which only a flaw answers from.
     said: Vec<Task>,

@@ -241,7 +241,13 @@ def scenarios():
         S.witness(w, "ana", ANA, kind="safe", digest="d1", settles=True, reason="")
     s["reason_needed"] = reason_needed
     s.update(misstated())
+    s.update(unmarked())
     return s
+
+
+def unmarked():
+    """The code of a cursor for what came back whose mark no item of the seat's news carries (§4.6)."""
+    return {"malformed": lambda: S.news(space(), "ana", ANA, "no mark")}
 
 
 def misstated():
@@ -255,7 +261,6 @@ def misstated():
     s["no_copies"] = lambda: S.send(space(), "ana", ANA, REVIEW, "x", copies=0)
     s["not_a_thread"] = lambda: S.send(space(), "ana", ANA, BO, "x", about="b1")
     s["not_a_registration"] = lambda: S.door(space(), "bo", "b5")
-    s["malformed"] = lambda: S.news(space(), "ana", ANA, "no mark")
     s["joined_takes_no_copies"] = lambda: S.send(S.send(space(), "ana", ANA, BO, "a")[0], "ana", ANA, BO, "x",
                                                   about="t1", copies=2)
     s["not_an_ask"] = lambda: S.ask(S.send(space(), "ana", ANA, REVIEW, "x", copies=2, line={"n": 1})[0], "ana",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The driver's signals: a pull into a turn and a cursor shown through a task, each heard through
+//! The driver's signals: a pull into a turn and a cursor for a task, each heard through
 //! the machine as the agent's own seat, and answered from what the machine kept of it, never from
 //! what the journey asked. What was said of a task a pull shows is the content the machine keeps of
 //! its message, read as the agent; and what its answer says, that of the message the kernel says
@@ -59,8 +59,8 @@ impl InProcess {
         }
     }
 
-    /// Reports, through the machine, that `agent`'s runtime has shown `task`: a cursor shown
-    /// through it. A cursor the machine heard and kept nothing of is answered as done, as the
+    /// Reports, through the machine, that `agent`'s runtime has shown `task`: a cursor for it. A
+    /// cursor the machine heard and kept nothing of is answered as done, as the
     /// machine answers it.
     pub(super) fn shown_through(&self, agent: &Agent, task: &Task) -> Answer<()> {
         let opened = match self.opened() {

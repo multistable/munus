@@ -537,7 +537,7 @@ fn an_attend_records_first_the_end_of_a_task_its_turn_showed_past_its_deadline()
     let mut world = taken(due_at_five());
     let bo = seat("agent", "bo");
     world.pull("bo", &bo, "u", &[&one()]);
-    world.shown_through("bo", &bo);
+    world.show(&[&one()]);
     world.now = Time(6);
     let before = world.state.entries.len();
 

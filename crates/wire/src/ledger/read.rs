@@ -39,7 +39,13 @@ pub struct Read {
     pub capacity: Option<Capacity>,
     /// What it reads.
     pub of: Thing,
-    /// A read or a wait may give `first`, a whole number from 1 to 100. Its answer then holds at most that many items of each of these lists, each in the order it has today: `read head`'s `items`; `read seat`'s `waiting`, `held` and `sent`; a seat's wait's `waiting`; a message's wait's `seen`. One that gives no `first` is answered each list whole or, with `after`, all that `after` gives. Where the answer holds none of these lists, `first` changes nothing. A wait with `first` waits as without it, on each list whole, and cuts only what it gives. `sent` is a later version's: a seat seen has no such list in this one.
+    /// A read or a wait may give `first`, a whole number from 1 to 100. Its answer then holds at
+    /// most that many items of each of these lists, each in the order it has today: `read head`'s
+    /// and `read news`'s `items`; `read seat`'s `waiting`, `held` and `sent`; a seat's wait's
+    /// `waiting`; a message's wait's `seen`. One that gives no `first` is answered each list whole
+    /// or, with `after`, all that `after` gives. Where the answer holds none of these lists,
+    /// `first` changes nothing. A wait with `first` waits as without it, on each list whole, and
+    /// cuts only what it gives.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first: Option<First>,
     /// The `more` of an earlier answer to the same read. Each list gives the items that stand after that place now; a list that answer did not cut gives none. An item that has since joined a list at an earlier place is not given: read again with no `after` to see the whole list. A `more` marks a place, not a size: the read that gives it as `after` may give another `first`, or none. A wait on a message with `after` waits as without it, and gives its list from that place. A wait on a seat carries no `more`, so no `after` reads as one of its own. An `after` that does not read as a `more` of the same read is refused `malformed`, with `said` naming `after`. After a restore: a `more` holds no generation. It still marks a place, and the list gives what stands after it now.
@@ -72,7 +78,13 @@ struct ReadLine {
     // jscpd:ignore-end
     /// What it reads.
     of: Thing,
-    /// A read or a wait may give `first`, a whole number from 1 to 100. Its answer then holds at most that many items of each of these lists, each in the order it has today: `read head`'s `items`; `read seat`'s `waiting`, `held` and `sent`; a seat's wait's `waiting`; a message's wait's `seen`. One that gives no `first` is answered each list whole or, with `after`, all that `after` gives. Where the answer holds none of these lists, `first` changes nothing. A wait with `first` waits as without it, on each list whole, and cuts only what it gives. `sent` is a later version's: a seat seen has no such list in this one.
+    /// A read or a wait may give `first`, a whole number from 1 to 100. Its answer then holds at
+    /// most that many items of each of these lists, each in the order it has today: `read head`'s
+    /// and `read news`'s `items`; `read seat`'s `waiting`, `held` and `sent`; a seat's wait's
+    /// `waiting`; a message's wait's `seen`. One that gives no `first` is answered each list whole
+    /// or, with `after`, all that `after` gives. Where the answer holds none of these lists,
+    /// `first` changes nothing. A wait with `first` waits as without it, on each list whole, and
+    /// cuts only what it gives.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -206,7 +218,9 @@ impl First {
     }
 }
 
-/// What a read names: a task, a message, a set, a hold, a gated act or a registration's door by its id, or a seat, the head of one or an address's card by its seat (§8.3, §12; §13, the reads).
+/// What a read names: a task, a message, a set, a hold, a gated act or a registration's door by its
+/// id, or a seat, the head of one, its news or an address's card by its seat (§8.3, §12; §13, the
+/// reads).
 ///
 /// On the wire it is an object of one key, which names what is read, whose
 /// value is its id or its seat. A later version may name another thing: this
@@ -236,6 +250,9 @@ pub enum Thing {
     Seat(Text),
     /// What a seat's head has been served (§4.6).
     Head(Text),
+    /// A seat's news: what stands on its head past the position shown at the seat, but the work
+    /// there (§4.6).
+    News(Text),
     /// A hold its reader holds, by its id: a replica learns the live incarnation so (§3.3).
     Hold(Text),
     /// An address's card, by its seat: what the runtime that serves it says of itself (§12). It is shown to whoever the server lets in, whatever its read is made as.
@@ -259,6 +276,8 @@ impl Thing {
     pub const SEAT: &'static str = "seat";
     /// The key of a seat's head.
     pub const HEAD: &'static str = "head";
+    /// The key of a seat's news.
+    pub const NEWS: &'static str = "news";
     /// The key of a hold.
     pub const HOLD: &'static str = "hold";
     /// The key of an address's card.
@@ -274,6 +293,7 @@ impl Thing {
         Self::SET,
         Self::SEAT,
         Self::HEAD,
+        Self::NEWS,
         Self::HOLD,
         Self::CARD,
         Self::GATED,
@@ -285,14 +305,15 @@ crate::open::keyed_sum!(
     Thing,
     Things,
     "a thing read, which is a JSON object of one key",
-    "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `hold`, `card`, `gated` or `door`",
-    "What a read names: an object of one key, `task`, `message`, `set`, `hold`, `gated` or `door` with its id, or `seat`, `head` or `card` with its seat.",
+    "a thing read holds one key, `task`, `message`, `set`, `seat`, `head`, `news`, `hold`, `card`, `gated` or `door`",
+    "What a read names: an object of one key, `task`, `message`, `set`, `hold`, `gated` or `door` with its id, or `seat`, `head`, `news` or `card` with its seat.",
     [
         Task(Text) = TASK: "A task, the one record of what is owed about a message, by its id (§4.2).",
         Message(Text) = MESSAGE: "A message, what one party says to another on its author's own word, by its id (§4.1).",
         Set(Text) = SET: "A set of copies, or an ask's expected set, by its id (§4.7).",
         Seat(Text) = SEAT: "A seat, a role at one point of its scope, whose open tasks the read counts (§3.1, §6.7).",
         Head(Text) = HEAD: "A seat, whose head, the counter of what is served to it, the read gives (§4.6).",
+        News(Text) = NEWS: "A seat, whose news, what stands on its head past the position shown at the seat but the work there, the read gives (§4.6).",
         Hold(Text) = HOLD: "A hold that its reader holds, by its id (§3.3).",
         Card(Text) = CARD: "An agent's seat, whose card, its signed description of itself, the read gives (§12).",
         Gated(Text) = GATED: "A gated act, recorded as an entry and not in effect, by the id the plane made for it (§5).",

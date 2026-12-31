@@ -32,7 +32,7 @@ const EARLY: [(&str, &str, &str); 3] = [
 
 /// How many vectors of the kit hold a restore step, as the search finds them: a walk recorded
 /// again changes it.
-const RESTORING: usize = 23;
+const RESTORING: usize = 24;
 
 /// Returns the name of every vector of the kit that holds a restore step, in the order of their
 /// names. A vector is read as one only where its text could hold a restore step: where it holds

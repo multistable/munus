@@ -14,5 +14,9 @@
   {
     "example": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\",\"price\":\"free\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\",\"level\":3}]}}",
     "written_back": "{\"card\":{\"registration\":\"r1\",\"name\":\"Sums\",\"skills\":[{\"id\":\"sums\",\"summary\":\"Adds.\"}]}}"
+  },
+  {
+    "example": "{\"news\":{\"as\":{\"seat\":\"agent/ana\"},\"mark\":\"n1\",\"task\":\"t1\"}}",
+    "written_back": "{\"news\":{\"as\":{\"seat\":\"agent/ana\"},\"mark\":\"n1\"}}"
   }
 ]

@@ -25,18 +25,20 @@ const REACHED: [&str; 8] = [
     "test_what_the_text_states__test_the_texts_table_of_the_places_that_read_two_ways_is_the_generators.38",
 ];
 
-/// What the machine has not built that stops a vector before its restore step: a read of a seat
-/// through a chain in a capacity, a grant, a post, and a send with a gate.
-const BEFORE: [&str; 4] = [
+/// What the machine or its driver has not built that stops a vector before its restore step: a read
+/// of a seat through a chain in a capacity, a grant, a post, a send with a gate, and a cursor for
+/// what came back, as every signal is.
+const BEFORE: [&str; 5] = [
     "read seat: the machine reads no chain in a capacity named",
     "act grant",
     "act post",
     "act send: a gate, which the machine does not rule",
+    "signal news",
 ];
 
 /// How many vectors of the kit hold a restore step, as the search finds them: a walk recorded
 /// again changes it.
-const RESTORING: usize = 23;
+const RESTORING: usize = 24;
 
 /// Returns the vector of the kit at `path`, with the line of its restore step, where it holds one.
 /// It is read as a vector only where its text could hold a restore step: where it holds the

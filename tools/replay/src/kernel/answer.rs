@@ -25,7 +25,7 @@ use kernel::shape::ledger::{
 use kernel::shape::parties::{Attributes, Capacity, Chain, Principal};
 use kernel::shape::rules::Scope;
 use kernel::shape::seats::{Ending, Hold, Holder, Live, Region, Seat};
-use kernel::shape::turn::{Cursor, Turn};
+use kernel::shape::turn::Turn;
 
 use crate::driver::Fault;
 use crate::kernel::Kernel;
@@ -121,7 +121,12 @@ fn answered(
         Question::OpenTurn(key) => into.put::<kind::OpenTurn>(key.clone(), open_turn(space, key)),
         Question::Turn(key) => into.put::<kind::Turn>(key.clone(), state.turns.get(key).cloned()),
         Question::Shown(id) => into.put::<kind::Shown>(id.clone(), shown(space, id)),
-        Question::Cursor(key) => into.put::<kind::Cursor>(key.clone(), cursor(space, key)),
+        Question::Place(seat) => {
+            into.put::<kind::Place>(seat.clone(), state.places.get(seat).copied());
+        }
+        Question::Reported(id) => {
+            into.put::<kind::Reported>(id.clone(), state.reported.get(id).copied());
+        }
         Question::Door(_)
         | Question::Card(_)
         | Question::Hands(_)
@@ -262,16 +267,6 @@ fn open_turn(space: &Kernel, (id, seat): &(Id, Seat)) -> Option<Name> {
             }
             Turn::Open(_) | Turn::Ended(_) => None,
         })
-}
-
-/// A registration's two cursors at a seat: taken through, which no signal reports yet, and shown
-/// through, the furthest it reported.
-fn cursor(space: &Kernel, key: &(Id, Seat)) -> (Option<Cursor>, Option<Cursor>) {
-    let shown = space.state.cursors.get(key).map(|position| Cursor {
-        generation: head(space).generation,
-        position: *position,
-    });
-    (None, shown)
 }
 
 /// The turns that fetched the task `id` since it was last offered again by a redrive, in the order

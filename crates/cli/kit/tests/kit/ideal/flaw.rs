@@ -76,15 +76,15 @@ pub enum Flaw {
     AnswersOverTheFault,
     /// A cursor ends its task, completed by attention, before any attend.
     CursorIsDone,
-    /// A pull leaves out of what it shows each task a cursor has passed, whichever session of its
-    /// agent reported the cursor.
-    PullLeavesOutWhatACursorPassed,
+    /// A pull leaves out of what it shows each task reported shown, whichever session of its
+    /// agent reported it.
+    PullLeavesOutWhatWasReported,
     /// A session that starts where another was loses what that one had in hand: it waits nowhere,
     /// and no one is told.
     StartLosesWhatWasInHand,
-    /// Its attend ends each task in its agent's hands that a cursor has passed, whether or not the
+    /// Its attend ends each task in its agent's hands that was reported shown, whether or not the
     /// turn it ends showed it.
-    AttendEndsWhatACursorPassed,
+    AttendEndsWhatWasReported,
     /// A turn outlives the session that opened it: the next session's turn of the same name is
     /// the same turn.
     TurnsOutliveTheirSession,

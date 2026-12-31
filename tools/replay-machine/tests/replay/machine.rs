@@ -27,7 +27,8 @@
 //! aims a cancel at a task or a message, as the replayer's own driver does, from the kernel's
 //! state. So the driver keeps that state beside the machine, folded by the kernel's `apply` from
 //! the machine's own verdicts alone; it decides nothing, and no answer the kit compares is read
-//! from it.
+//! from it, but for what an item of a seat's news says of the fact it names: the items themselves,
+//! and their marks, are the machine's.
 
 mod door;
 mod kit;
@@ -202,7 +203,7 @@ impl Space {
         &self,
         kind: &str,
         thing: Option<Thing>,
-        spell: fn(&Seen) -> Result<Value, Fault>,
+        spell: impl FnOnce(&Seen) -> Result<Value, Fault>,
     ) -> Result<Built<Value>, Fault> {
         let Some(thing) = thing else {
             return Ok(Built::NotBuilt(format!(
@@ -247,6 +248,13 @@ impl Abstraction for Space {
         }
         let seat = spell::seat(head, &self.folded.start.space);
         self.seen("head", seat.map(Thing::Head))
+    }
+
+    fn news(&self, news: &Value) -> Result<Built<Value>, Fault> {
+        let seat = spell::seat(news, &self.folded.start.space);
+        self.spelled("news", seat.map(Thing::News), |seen| {
+            observe::news::seen(seen, &self.folded.state)
+        })
     }
 
     fn seat(&self, seat: &Value) -> Result<Built<Value>, Fault> {

@@ -122,7 +122,8 @@ pub enum Item {
 pub struct Head(pub u64);
 
 /// A cursor: the space's generation and a position on a seat's head (§4.6). A registration
-/// reports two at each seat it covers, taken through and shown through.
+/// reports two at each seat it covers, taken through and shown through; and it is what the mark of
+/// an item of a seat's news holds beside the seat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Cursor {
     /// The space's generation.

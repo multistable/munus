@@ -4,12 +4,12 @@
 //!
 //! `older/` keeps, for each release whose spelling this build reads and no longer writes, the
 //! `ledger` and the `anchor` its program left, byte for byte, and not the directory's token: that
-//! of 0.1.0-alpha.4, spelling 4, of 0.1.0-alpha.6, spelling 6, which 0.1.0-alpha.5 wrote too, and of
-//! 0.1.0-alpha.11, spelling 7, which each release from 0.1.0-alpha.7 to it wrote too. Each was
-//! written over HTTP by `munus serve --data <dir> --clock held`, its clock moved to 4,102,444,800,
-//! the first second of 2100, before the first act, so that a start on a held clock, which is never
-//! behind the time the directory kept, finds its turn within its hour whenever the test runs; and
-//! stopped by `SIGTERM`.
+//! of 0.1.0-alpha.4, spelling 4, of 0.1.0-alpha.6, spelling 6, which 0.1.0-alpha.5 wrote too, of
+//! 0.1.0-alpha.11, spelling 7, which each release from 0.1.0-alpha.7 to it wrote too, and of 0.1.0,
+//! spelling 8. Each was written over HTTP by `munus serve --data <dir> --clock held`, its clock
+//! moved to 4,102,444,800, the first second of 2100, before the first act, so that a start on a
+//! held clock, which is never behind the time the directory kept, finds its turn within its hour
+//! whenever the test runs; and stopped by `SIGTERM`.
 
 use serde_json::{Value, json};
 use wire::{AgentSeat, Cursor, Pull, Signal, Text};
@@ -35,6 +35,12 @@ const ALPHA_11: [(&str, &[u8]); 2] = [
     ("anchor", include_bytes!("older/0.1.0-alpha.11/anchor")),
 ];
 
+/// What the program of 0.1.0 left: its store and its anchor.
+const RELEASE_0_1_0: [(&str, &[u8]); 2] = [
+    ("ledger", include_bytes!("older/0.1.0/ledger")),
+    ("anchor", include_bytes!("older/0.1.0/anchor")),
+];
+
 /// The text `text`.
 fn text(text: &str) -> Text {
     Text::new(text).unwrap()
@@ -54,7 +60,7 @@ fn holds(bytes: &[u8], wanted: &str) -> bool {
 
 /// What going on with bo's turn gave: whether the release's ledger keeps the turn and the cursor in
 /// its spelling, the task and the text the first pull showed, what each act came to, the task the
-/// second pull showed, and the cursor kept.
+/// second pull showed, and the position the cursor of that task answers.
 #[derive(Debug, PartialEq)]
 struct Went {
     spelled: [bool; 2],
@@ -66,14 +72,15 @@ struct Went {
 
 /// What going on with bo's turn gives, whichever release left the directory: the turn and the
 /// cursor kept in its spelling, `task-1` shown with ana's `status?`, each act landed, `task-2`
-/// shown, and the cursor kept at 2, over the 1 that the release kept.
+/// shown, and the position 0, where the seat's place starts: the 1 that the release kept is read no
+/// more.
 fn went_on() -> Went {
     Went {
         spelled: [true, true],
         first: [json!("task-1"), json!("status?")],
         landed: vec![Ok(()); 4],
         second: json!("task-2"),
-        cursor: json!("2"),
+        cursor: json!("0"),
     }
 }
 
@@ -134,13 +141,13 @@ fn goes_on(name: &str, release: [(&str, &[u8]); 2], spelling: u64) -> Went {
 /// both, pulled them into the turn `u1` and reported `task-1` shown: the turn and the cursor are
 /// kept in that release's spelling, 4. This build's program starts on the directory with the held
 /// clock. Bo pulls `task-1` into `u1` a second time, answers it, releases `task-2`, and attends
-/// `u1`, which rests on the turn and on the cursor; then he takes `task-2` again, pulls it into
+/// `u1`, which rests on the turn; then he takes `task-2` again, pulls it into
 /// `u2`, and reports it shown (§4.6).
 ///
 /// Expected behavior:
 /// - the first pull shows `task-1` with ana's message, and the second `task-2`;
 /// - each act lands, the attend among them;
-/// - the cursor is kept at 2, over the 1 that the earlier release kept.
+/// - his cursor answers the position 0: the 1 that the earlier release kept is read no more.
 #[test]
 fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
     assert_eq!(goes_on("munus-older", ALPHA_4, 4), went_on());
@@ -158,7 +165,7 @@ fn a_turn_open_as_the_release_before_was_upgraded_goes_on_and_ends() {
 /// Expected behavior:
 /// - the first pull shows `task-1` with ana's message, and the second `task-2`;
 /// - each act lands, the attend among them;
-/// - the cursor is kept at 2, over the 1 that the earlier release kept.
+/// - his cursor answers the position 0: the 1 that the earlier release kept is read no more.
 #[test]
 fn a_turn_open_as_0_1_0_alpha_6_was_upgraded_goes_on_and_ends() {
     assert_eq!(goes_on("munus-older-6", ALPHA_6, 6), went_on());
@@ -176,8 +183,28 @@ fn a_turn_open_as_0_1_0_alpha_6_was_upgraded_goes_on_and_ends() {
 /// Expected behavior:
 /// - the first pull shows `task-1` with ana's message, and the second `task-2`;
 /// - each act lands, the attend among them;
-/// - the cursor is kept at 2, over the 1 that the earlier release kept.
+/// - his cursor answers the position 0: the 1 that the earlier release kept is read no more.
 #[test]
 fn a_turn_open_as_0_1_0_alpha_11_was_upgraded_goes_on_and_ends() {
     assert_eq!(goes_on("munus-older-11", ALPHA_11, 7), went_on());
+}
+
+/// A turn that was open as the release 0.1.0 was upgraded goes on under this build, which keeps
+/// what was reported shown by its task, and a seat's place by its position alone.
+///
+/// Scenario: the directory that 0.1.0's program left, where the owner had declared `agent`, ana and
+/// bo had registered, ana had sent bo `status?` and `and the other?`, and bo had taken both, pulled
+/// them into the turn `u1` and reported `task-1` shown: the turn and the cursor are kept in that
+/// release's spelling, 8. He had then answered a third message of ana's, `task-3`, and sent her
+/// `task-4`, which she had taken, pulled into the turn `v1` and reported shown. This build's
+/// program starts on the directory with the held clock, and bo goes on as in the case of
+/// 0.1.0-alpha.4 (§4.6).
+///
+/// Expected behavior:
+/// - the first pull shows `task-1` with ana's message, and the second `task-2`;
+/// - each act lands, the attend among them;
+/// - his cursor answers the position 0: the 1 that the earlier release kept is read no more.
+#[test]
+fn a_turn_open_as_0_1_0_was_upgraded_goes_on_and_ends() {
+    assert_eq!(goes_on("munus-older-release", RELEASE_0_1_0, 8), went_on());
 }

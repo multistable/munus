@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The census of the kernel's refusal codes: every code its sources refuse an act or a signal with,
 //! read from them where they stand beside this crate, each of which the wire's registry words
-//! (`speak::worded`), so that no refusal of the plane answers `not_built` for want of a word.
+//! (`speak::worded`), so that no refusal of the plane answers `not_built` for want of a word; but
+//! one, whose words name what the call gave.
 
 use std::path::{Path, PathBuf};
 
@@ -106,7 +107,8 @@ fn census(source: &str) -> Vec<String> {
 /// Expected behavior:
 /// - the census finds the codes it is known to hold, `not_holder`, `rate`, `burst` and `full`
 ///   among them, so that it reads what it says;
-/// - every code it finds is one the wire's registry words: none is missing.
+/// - every code it finds is one the wire's registry words, but `malformed`: a cursor for what came
+///   back alone is refused with it, in words that name its mark, where it is heard (§4.6).
 #[test]
 fn every_code_the_kernel_refuses_with_has_its_reason_on_the_wire() {
     let mut codes: Vec<String> = sources(&kernel())
@@ -120,5 +122,5 @@ fn every_code_the_kernel_refuses_with_has_its_reason_on_the_wire() {
     for known in ["not_holder", "rate", "burst", "full"] {
         assert!(codes.iter().any(|code| code == known), "{known}: {codes:?}");
     }
-    assert_eq!(missing, Vec::<&String>::new());
+    assert_eq!(missing, ["malformed"]);
 }

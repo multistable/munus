@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each way a pull through the machine can go besides keeping its turn at once: its keep failed
 //! or its answer lost and the pull made again, the turn moved under it by another pull, refused;
-//! what followed on a pull's way, which lands in one step with its turn; and a cursor behind
-//! the one kept, which leaves it where it is. Each journey's test names the invariants it
-//! holds, in the kit's words.
+//! what followed on a pull's way, which lands in one step with its turn; and a cursor, which counts
+//! for the task it names alone. Each journey's test names the invariants it holds, in the kit's
+//! words.
 
 use kernel::acts::{Asking, Stated};
 use kernel::admit::pull::Fetch;
@@ -21,7 +21,7 @@ use kernel::shape::ledger::{
 use kernel::shape::machine::Reaction;
 use kernel::shape::parties::{Author, Credential, Plane};
 use kernel::shape::saying::{ClosingRule, SetDefault};
-use kernel::shape::turn::{Fetched, Head, Turn};
+use kernel::shape::turn::{Fetched, Turn};
 use munus_machine::{Admission, Failed, spell};
 use store::{Beside, Error};
 use store_suite::Point as Lost;
@@ -242,40 +242,49 @@ fn what_followed_on_a_pull_s_way_lands_in_one_step_with_its_turn() {
     }
 }
 
-/// A cursor behind the one kept leaves it where it is, and is answered it.
+/// A cursor counts for the task it names alone, and moves no position on the seat's head.
 ///
 /// Holds `shown-before-done`.
 ///
-/// Scenario: `ana` sends two tasks to `agent/bo`, and `bo` takes both; `bo` reports a cursor shown
-/// through the second, and then one through the first, which is behind it on the head (§4.6).
+/// Scenario: `ana` sends two tasks to `agent/bo`, and `bo` takes both; `bo` reports the second as
+/// shown, and then the first, which is before it on the head (§4.6).
 ///
 /// Expected behavior:
-/// - each is heard at the position held after it, through the second task, the head's second item;
-/// - the position kept is still the first's.
+/// - each is heard as of its own task, with no position shown at the seat;
+/// - what is kept after the first of the two is of the second task alone, its first custody; after
+///   both, of each;
+/// - nothing is kept of the seat.
 #[test]
-fn a_cursor_behind_the_one_kept_leaves_it_and_is_answered_it() {
-    let (mut world, registration) = sent("cursor behind");
+fn a_cursor_counts_for_the_task_it_names_and_moves_no_position() {
+    let (mut world, _) = sent("a cursor for one task");
     landed(world.act("ana", Some(agent("ana")), send(agent("bo"), "and this?")));
     landed(world.act("bo", Some(agent("bo")), take("task-1")));
     landed(world.act("bo", Some(agent("bo")), take("task-2")));
 
-    let ahead = world.show("bo", "task-2");
-    let behind = world.show("bo", "task-1");
-    let about = spell::cursor(&registration, &agent("bo"));
-    let kept = answered(
-        world
-            .machine
-            .store()
-            .signal(&space(), Signal::Cursor, &about),
-    );
-    let position = kept.map(|kept| kept.map(|kept| spell::read_position(&kept.value)));
+    let kept = |about: Id| {
+        let work = space();
+        let read = world.machine.store().signal(&work, Signal::Cursor, &about);
+        answered(read).unwrap().map(|kept| kept.value)
+    };
+    let of = |task: &str| {
+        kept(spell::shown::task(&id(task))).map(|value| spell::shown::read_custody(&value).unwrap())
+    };
 
-    let heard_at = [ahead, behind].map(|heard| match heard.unwrap().kept {
-        Ok(Some(Signalled::Cursor { position, .. })) => position,
+    let second = world.show("bo", "task-2");
+    let after_one = (of("task-1"), of("task-2"));
+    let first = world.show("bo", "task-1");
+    let after_both = (of("task-1"), of("task-2"));
+    let of_the_seat = kept(spell::shown::seat(&agent("bo")));
+
+    let heard = [second, first].map(|heard| match heard.unwrap().kept {
+        Ok(Some(Signalled::Cursor { task, place, .. })) => (task, place),
         other => panic!("a cursor kept {other:?}"),
     });
-    assert_eq!(heard_at, [Head(2), Head(2)]);
-    assert_eq!(position, Ok(Some(Ok(Head(2)))));
+    let counted = Some((Generation(1), 0));
+    assert_eq!(heard, [(id("task-2"), None), (id("task-1"), None)]);
+    assert_eq!(after_one, (None, counted));
+    assert_eq!(after_both, (counted, counted));
+    assert_eq!(of_the_seat, None);
 }
 
 /// The space where `bo` has two turns open at `agent/bo`: `one`, which fetched `task-1`, and `two`,

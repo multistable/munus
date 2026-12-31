@@ -10,7 +10,7 @@ use munus_kernel::saying::{task, turn};
 use munus_kernel::seats::offer;
 use munus_kernel::shape::ask::{Answers, Question, kind};
 use munus_kernel::shape::hand::Hands;
-use munus_kernel::shape::ledger::{Generation, Id, Time};
+use munus_kernel::shape::ledger::{Id, Time};
 use munus_kernel::shape::parties::{Attributes, Capacity, Chain, Principal};
 use munus_kernel::shape::seats::{Hold, Holder, Region};
 
@@ -194,19 +194,11 @@ impl World {
                     });
                 known.put::<kind::OpenTurn>(key.clone(), open);
             }
-            Question::Cursor(key) => {
-                let reported = self
-                    .shown
-                    .get(key)
-                    .copied()
-                    .or_else(|| self.state.cursors.get(key).map(|head| head.0));
-                let shown = reported
-                    .as_ref()
-                    .map(|through| munus_kernel::shape::turn::Cursor {
-                        generation: Generation(1),
-                        position: munus_kernel::shape::turn::Head(*through),
-                    });
-                known.put::<kind::Cursor>(key.clone(), (None, shown));
+            Question::Place(seat) => {
+                known.put::<kind::Place>(seat.clone(), state.places.get(seat).copied());
+            }
+            Question::Reported(id) => {
+                known.put::<kind::Reported>(id.clone(), state.reported.get(id).copied());
             }
             Question::Door(id) => known.put::<kind::Door>(id.clone(), self.door(id)),
             Question::Card(id) => known.put::<kind::Card>(id.clone(), state.cards.get(id).copied()),

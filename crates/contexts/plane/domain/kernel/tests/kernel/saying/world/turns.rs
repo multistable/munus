@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use munus_kernel::saying::turn;
+use munus_kernel::saying::{custody, turn};
 use munus_kernel::shape::ask::{Answers, Asked, Decider, Heard, NotBuilt, decide};
 use munus_kernel::shape::ledger::Id;
 use munus_kernel::shape::seats::Seat;
@@ -67,17 +67,11 @@ impl World {
         self.state.turns.insert(turn::key(&opened), opened);
     }
 
-    /// Reports `who`'s cursor at `seat` as shown through the whole of its head.
-    pub fn shown_through(&mut self, who: &str, at: &Seat) {
-        let registration = self
-            .registration(&principal(who), at)
-            .expect("a registration")
-            .id
-            .clone();
-        let through = self.state.heads.get(at).map_or(0, Vec::len);
-        self.shown.insert(
-            (registration, at.clone()),
-            u64::try_from(through).unwrap_or(u64::MAX),
-        );
+    /// Keeps each of `tasks` as shown under the custody it is in, as a cursor for each would.
+    pub fn show(&mut self, tasks: &[&Id]) {
+        for id in tasks {
+            let custody = custody::place(self.task(id).expect("a task"));
+            self.state.reported.insert((*id).clone(), custody);
+        }
     }
 }

@@ -146,7 +146,8 @@ pub struct Read {
 
 /// A read's answer: `null` for a thing that does not exist, the fields of a thing, or a list.
 /// What a list holds is its read's to say (§13): a head's `{word, fact}` for each thing
-/// served, a seat's wakes, a measure's `[value, count]`.
+/// served, a seat's news with what each is and its mark, a seat's wakes, a measure's `[value,
+/// count]`.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum Answer {
@@ -179,6 +180,8 @@ pub enum Query {
     },
     /// `{"head": seat}` or `{"head": {"set": s}}`.
     Head(Value),
+    /// `{"news": seat}`.
+    News(Value),
     /// `{"door": h}`.
     Door(Value),
     /// `{"turn": u, "registration": h, "incarnation": n}`.
@@ -212,13 +215,14 @@ pub enum Query {
 }
 
 /// Each kind of read with the keys of its query, sorted.
-const KINDS: [(&str, &[&str]); 14] = [
+const KINDS: [(&str, &[&str]); 15] = [
     ("task", &["task"]),
     ("set", &["set"]),
     ("hold", &["hold"]),
     ("gated", &["gated"]),
     ("budget", &["budget", "meter"]),
     ("head", &["head"]),
+    ("news", &["news"]),
     ("door", &["door"]),
     ("turn", &["incarnation", "registration", "turn"]),
     ("seat", &["seat"]),
@@ -240,6 +244,7 @@ impl Query {
             Self::Gated(_) => "gated",
             Self::Budget { .. } => "budget",
             Self::Head(_) => "head",
+            Self::News(_) => "news",
             Self::Door(_) => "door",
             Self::Turn { .. } => "turn",
             Self::Seat(_) => "seat",
@@ -283,6 +288,7 @@ impl TryFrom<Value> for Query {
                 meter: take("meter"),
             },
             "head" => Self::Head(take("head")),
+            "news" => Self::News(take("news")),
             "door" => Self::Door(take("door")),
             "turn" => Self::Turn {
                 turn: take("turn"),

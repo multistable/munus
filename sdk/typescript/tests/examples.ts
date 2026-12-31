@@ -140,7 +140,7 @@ of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status
 of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","answers":"a_later_member","details":{},"fix":"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.","instance":"/v1/spaces/dev/signals"});
 of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status":409,"title":"A message would pass the limit on exchanges between two parties.","code":"refused","reason":"pair","answers":"Owner","details":{},"fix":"Send again once the pair's window holds fewer exchanges, or end the loop. No `until` is given: the count can hold a gated send this seat may not read. The owner may set another limit by a `rule`.","rule":"limit for a pair"});
 
-// read: 12 valid and 1 newer example(s).
+// read: 14 valid and 1 newer example(s).
 ({"as":{"seat":"agent/bo"},"of":{"task":"t1"}}) satisfies Wire.read.Read;
 ({"as":{"seat":"agent/bo"},"of":{"head":"agent/bo"}}) satisfies Wire.read.Read;
 ({"as":{"seat":"agent/bo"},"of":{"seat":"agent/bo"}}) satisfies Wire.read.Read;
@@ -153,6 +153,8 @@ of<Wire.problem.Problem>()({"type":"https://w3id.org/munus/reasons/pair","status
 ({"as":{"seat":"person/ana"},"of":{"gated":"g1"}}) satisfies Wire.read.Read;
 ({"as":{"seat":"agent/run"},"of":{"door":"hold-3"}}) satisfies Wire.read.Read;
 ({"as":{"seat":"agent/bo"},"of":{"seat":"agent/bo"},"first":100,"after":"m1"}) satisfies Wire.read.Read;
+({"as":{"seat":"agent/ana"},"of":{"news":"agent/ana"}}) satisfies Wire.read.Read;
+({"as":{"seat":"agent/ana"},"of":{"news":"agent/ana"},"first":2,"after":"m2"}) satisfies Wire.read.Read;
 of<Wire.read.Read>()({"as":{"seat":"agent/bo"},"of":{"task":"t1"},"grade":"envelope"});
 
 // receipt: 12 valid and 1 newer example(s).
@@ -185,7 +187,7 @@ of<Wire.retry.Retry>()({"server":"https://munus.example:443","space":"dev","id":
 ({"reply":"gone"}) satisfies Wire.rung.Rung;
 of<Wire.rung.Rung>()({"reply":"taken","run":"r7"});
 
-// seen: 29 valid and 6 newer example(s).
+// seen: 32 valid and 7 newer example(s).
 ({"task":{"position":"waiting","unattended":true}}) satisfies Wire.seen.Seen;
 ({"task":{"position":"closed","ending":"completed","detail":"attention","unattended":false}}) satisfies Wire.seen.Seen;
 ({"task":{"position":"closed","ending":"expired","unattended":false}}) satisfies Wire.seen.Seen;
@@ -215,14 +217,18 @@ of<Wire.rung.Rung>()({"reply":"taken","run":"r7"});
 ({"seat":{"unattended":"0","gated":"0","waiting":[],"held":[],"sent":[{"id":"t4","to":"agent/bo","position":"waiting","opened_at":"12"},{"id":"t2","to":"review/cases/case-1","position":"a_later_position","opened_at":"30"}]}}) satisfies Wire.seen.Seen;
 ({"task":{"position":"taken","unattended":true,"custodies":[{"seat":"coder/bo","handed_at":"97","taken_at":"100","ended":"taken_back","ended_at":"86500"},{"seat":"coder/bo","taken_at":"90000","shown_at":"90002"}]}}) satisfies Wire.seen.Seen;
 ({"task":{"position":"closed","ending":"refused","unattended":false,"custodies":[{"seat":"coder/bo","taken_at":"5","ended":"a_later_end","ended_at":"6"}]}}) satisfies Wire.seen.Seen;
+({"news":{"items":[{"word":"joined","fact":"m2","about":"t1","mark":"n1"},{"word":"ending","fact":"t1","from":"agent/ana","to":"agent/bo","ending":"completed","detail":"answer","message":"m1","answer":"m2","mark":"n2"},{"word":"aside","fact":"t3","mark":"n4"}],"more":"m4"}}) satisfies Wire.seen.Seen;
+({"news":{"items":[{"word":"ending","fact":"t2","from":"agent/ana","to":"agent/bo","ending":"canceled","message":"m3","mark":"n5"},{"word":"a_later_word","fact":"g1","mark":"n6"}]}}) satisfies Wire.seen.Seen;
+({"news":{"items":[]}}) satisfies Wire.seen.Seen;
 of<Wire.seen.Seen>()({"task":{"position":"waiting","unattended":true,"showings":"1"}});
 of<Wire.seen.Seen>()({"seat":{"unattended":"2","gated":"0","vacant":false}});
 of<Wire.seen.Seen>()({"head":{"items":[{"word":"task","fact":"t1","revision":"4"}],"shown":"1"}});
 of<Wire.seen.Seen>()({"nothing":{"why":"unseen"}});
 of<Wire.seen.Seen>()({"message":{"author":"agent/bo","kind":"answer","text":"4","id":"m2","at":"30","reply_by":"3600"}});
 of<Wire.seen.Seen>()({"card":{"name":"Sums","serving":true,"skills":[{"id":"sums","summary":"Adds.","level":3}]}});
+of<Wire.seen.Seen>()({"news":{"items":[{"word":"joined","fact":"m2","about":"t1","mark":"n1","at":"30"}],"shown":"1"}});
 
-// signal: 13 valid and 4 newer example(s).
+// signal: 14 valid and 5 newer example(s).
 ({"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t1"]}}) satisfies Wire.signal.Signal;
 ({"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t3","t1"]}}) satisfies Wire.signal.Signal;
 ({"pull":{"as":{"seat":"agent/bo"},"turn":"u2","tasks":[]}}) satisfies Wire.signal.Signal;
@@ -236,12 +242,14 @@ of<Wire.seen.Seen>()({"card":{"name":"Sums","serving":true,"skills":[{"id":"sums
 ({"card":{"registration":"r1","wait":"60","repeat_safe":true,"shared_state":true}}) satisfies Wire.signal.Signal;
 ({"card":{"registration":"r1"}}) satisfies Wire.signal.Signal;
 ({"card":{"registration":"r1","wakeable":true,"name":"Sums","summary":"Answers sums.","version":"2.1","skills":[{"id":"sums","summary":"Adds and multiplies whole numbers.","name":"Arithmetic","tags":["numbers"],"examples":["What is 2+2?"]},{"id":"proofs","summary":"Checks a short proof."}],"accepts":["text/plain","application/json"],"gives":["text/plain"]}}) satisfies Wire.signal.Signal;
+({"news":{"as":{"seat":"agent/ana"},"mark":"n1"}}) satisfies Wire.signal.Signal;
 of<Wire.signal.Signal>()({"pull":{"as":{"seat":"agent/bo"},"turn":"u1","tasks":["t1"],"limit":"3"}});
 of<Wire.signal.Signal>()({"cursor":{"as":{"seat":"agent/bo"},"task":"t1","through":"12"}});
 of<Wire.signal.Signal>()({"door":{"registration":"r1","url":"http://door.example/bell","push":true}});
 of<Wire.signal.Signal>()({"card":{"registration":"r1","name":"Sums","price":"free","skills":[{"id":"sums","summary":"Adds.","level":3}]}});
+of<Wire.signal.Signal>()({"news":{"as":{"seat":"agent/ana"},"mark":"n1","task":"t1"}});
 
-// signalled: 12 valid and 4 newer example(s).
+// signalled: 15 valid and 5 newer example(s).
 ({"pull":{"turn":"u1","shown":[{"task":"t1","message":{"author":"agent/ana","kind":"post"}}]}}) satisfies Wire.signalled.Signalled;
 ({"pull":{"turn":"u1","shown":[{"task":"t3","message":{"author":"agent/ana"}},{"task":"t1","message":{"author":"agent/cy","kind":"quote_request"}}]}}) satisfies Wire.signalled.Signalled;
 ({"pull":{"turn":"u1","shown":[{"task":"t1","message":{"author":"agent/ana","kind":"post","text":"A quote, please."}}]}}) satisfies Wire.signalled.Signalled;
@@ -254,10 +262,14 @@ of<Wire.signal.Signal>()({"card":{"registration":"r1","name":"Sums","price":"fre
 ({"door":{"registration":"r1","url":"http://door.example/bell","wait":"30","at_once":"1","woken":"2"}}) satisfies Wire.signalled.Signalled;
 ({"card":{"registration":"r1"}}) satisfies Wire.signalled.Signalled;
 ({"card":{"registration":"r1","name":"Sums","skills":[{"id":"sums","summary":"Adds."}],"wait":"60","wakeable":true}}) satisfies Wire.signalled.Signalled;
+({"cursor":{"kept":"4","task":"t1"}}) satisfies Wire.signalled.Signalled;
+({"news":{"kept":"7"}}) satisfies Wire.signalled.Signalled;
+({"news":{}}) satisfies Wire.signalled.Signalled;
 of<Wire.signalled.Signalled>()({"pull":{"turn":"u1","shown":[{"task":"t1","message":{"author":"agent/ana","kind":"post","text":"A quote, please.","reply_by":"3600"}}],"open":true}});
 of<Wire.signalled.Signalled>()({"cursor":{"kept":"4","generation":"1"}});
 of<Wire.signalled.Signalled>()({"door":{"registration":"r1","url":"http://door.example/bell","wait":"30","at_once":"1","woken":"0","pushes":false}});
 of<Wire.signalled.Signalled>()({"card":{"registration":"r1","name":"Sums","signed":true}});
+of<Wire.signalled.Signalled>()({"news":{"kept":"7","left":"2"}});
 
 // waited: 10 valid and 1 newer example(s).
 ({"waited":"ended","seen":[{"task":{"position":"closed","ending":"completed","detail":"answer","unattended":false}}]}) satisfies Wire.waited.Waited;

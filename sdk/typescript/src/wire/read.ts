@@ -42,9 +42,9 @@ export interface CapacityGrant {
 
 /**
  * What a read names: an object of one key, `task`, `message`, `set`, `hold`, `gated` or `door` with
- * its id, or `seat`, `head` or `card` with its seat.
+ * its id, or `seat`, `head`, `news` or `card` with its seat.
  */
-export type Thing = ThingTask | ThingMessage | ThingSet | ThingSeat | ThingHead | ThingHold | ThingCard | ThingGated | ThingDoor | { [key: string]: unknown; task?: never; message?: never; set?: never; seat?: never; head?: never; hold?: never; card?: never; gated?: never; door?: never; };
+export type Thing = ThingTask | ThingMessage | ThingSet | ThingSeat | ThingHead | ThingNews | ThingHold | ThingCard | ThingGated | ThingDoor | { [key: string]: unknown; task?: never; message?: never; set?: never; seat?: never; head?: never; news?: never; hold?: never; card?: never; gated?: never; door?: never; };
 
 export interface ThingTask {
   task: string;
@@ -52,6 +52,7 @@ export interface ThingTask {
   set?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -64,6 +65,7 @@ export interface ThingMessage {
   set?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -76,6 +78,7 @@ export interface ThingSet {
   message?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -88,6 +91,7 @@ export interface ThingSeat {
   message?: never;
   set?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -100,6 +104,20 @@ export interface ThingHead {
   message?: never;
   set?: never;
   seat?: never;
+  news?: never;
+  hold?: never;
+  card?: never;
+  gated?: never;
+  door?: never;
+}
+
+export interface ThingNews {
+  news: string;
+  task?: never;
+  message?: never;
+  set?: never;
+  seat?: never;
+  head?: never;
   hold?: never;
   card?: never;
   gated?: never;
@@ -113,6 +131,7 @@ export interface ThingHold {
   set?: never;
   seat?: never;
   head?: never;
+  news?: never;
   card?: never;
   gated?: never;
   door?: never;
@@ -125,6 +144,7 @@ export interface ThingCard {
   set?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   gated?: never;
   door?: never;
@@ -137,6 +157,7 @@ export interface ThingGated {
   set?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   door?: never;
@@ -149,6 +170,7 @@ export interface ThingDoor {
   set?: never;
   seat?: never;
   head?: never;
+  news?: never;
   hold?: never;
   card?: never;
   gated?: never;

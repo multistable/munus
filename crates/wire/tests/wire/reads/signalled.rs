@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a signal is answered with, and what a read and a signal are made as: the examples of an answer, the closed forms of `as`, and the compatibility rule on their schemas.
 
-use munus_wire::{AgentSeat, MadeAs, Read, Seen, Signal, Signalled, Text, Thing};
+use munus_wire::{AgentSeat, MadeAs, Natural, Read, Seen, Signal, Signalled, Text, Thing};
 use serde_json::json;
 
 use crate::derived;
@@ -60,20 +60,22 @@ fn a_task_shown_names_the_messages_that_joined_it() {
 /// no position; a heartbeat's answer, which this version does not know; a door
 /// as it stands, with the tasks it woke; and two cards as they stand, one
 /// that names its registration alone and one that says what its address is
-/// for (§1.3, §4.6, §8.3, §8.4, §12).
+/// for; a cursor that counts for the task `t1`, at a seat shown through 4; and
+/// a cursor for what came back that leaves the position 7, and one munus keeps
+/// nothing of (§1.3, §4.6, §8.3, §8.4, §12).
 ///
 /// Expected behavior:
 /// - every line is read, and written back by the JSON library byte for byte;
 /// - the answers are, in order, six pulls', two cursors', the key
-///   `heartbeat`, kept with its value, a door's and two cards';
+///   `heartbeat`, kept with its value, a door's, two cards', a cursor's and
+///   two of a cursor for what came back;
 /// - the pulls show, in order, `t1`; `t3` and `t1`; `t1`; `t2`; `t1`; and nothing,
 ///   each in the turn `u1` but the fifth, in `u2`;
 /// - the shown messages are said as `agent/ana`, `agent/ana`, `agent/cy`,
 ///   `agent/ana`, `agent/cy` and `agent/ana`, of the kinds `post`, none,
 ///   `quote_request`, `post`, none and none;
 /// - the first three say nothing, the fourth the text `A quote, please.`,
-///   the fifth its object as it came, and the sixth the text `what is 10+1?`;
-/// - the cursors keep the position 4 and none.
+///   the fifth its object as it came, and the sixth the text `what is 10+1?`.
 #[test]
 fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is_there() {
     let answers: Vec<Signalled> = written_back(SIGNALLED_VALID).unwrap();
@@ -82,6 +84,7 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
         .map(|answer| match answer {
             Signalled::Pull(_) => Signalled::PULL,
             Signalled::Cursor(_) => Signalled::CURSOR,
+            Signalled::News(_) => Signalled::NEWS,
             Signalled::Door(_) => Signalled::DOOR,
             Signalled::Card(_) => Signalled::CARD,
             Signalled::Unknown(key, _) => key.as_str(),
@@ -91,7 +94,15 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
     let due = [
         &["pull"; 6][..],
         &["cursor"; 2],
-        &["heartbeat", "door", "card", "card"],
+        &[
+            "heartbeat",
+            "door",
+            "card",
+            "card",
+            "cursor",
+            "news",
+            "news",
+        ],
     ]
     .concat();
     assert_eq!(keys, due);
@@ -142,40 +153,71 @@ fn every_valid_answer_of_a_signal_is_written_back_byte_for_byte_and_each_form_is
         said,
         [None, None, None, Some(&quote), Some(&object), Some(&asked)]
     );
-    let kept: Vec<Option<u64>> = answers
+}
+
+/// The answer to each kind of cursor says the position it leaves at the seat, where there is one,
+/// and that of a cursor for a task the task it counts for.
+///
+/// Scenario: the cursors' answers among those of the test above: one that leaves the position 4, as
+/// a version before wrote it, with no task; one of which munus keeps nothing; one for the task
+/// `t1`, at a seat shown through 4; and two for what came back, one that leaves the position 7 and
+/// one of which munus keeps nothing (§4.6).
+///
+/// Expected behavior:
+/// - those for a task say 4, none and 4, the last alone naming its task, `t1`;
+/// - those for what came back say 7 and none.
+#[test]
+fn a_cursor_s_answer_says_the_position_it_leaves_and_the_task_it_counts_for() {
+    let answers: Vec<Signalled> = written_back(SIGNALLED_VALID).unwrap();
+
+    let shown: Vec<(&str, Option<u64>, Option<&str>)> = answers
         .iter()
         .filter_map(|answer| {
-            let Signalled::Cursor(kept) = answer else {
-                return None;
-            };
-            Some(kept.kept.as_ref().map(munus_wire::Natural::get))
+            let at = |kept: &Option<Natural>| kept.as_ref().map(Natural::get);
+            if let Signalled::Cursor(kept) = answer {
+                let task = kept.task.as_ref().map(Text::as_str);
+                Some(("task", at(&kept.kept), task))
+            } else if let Signalled::News(kept) = answer {
+                Some(("news", at(&kept.kept), None))
+            } else {
+                None
+            }
         })
         .collect();
-    assert_eq!(kept, [Some(4), None]);
+
+    assert_eq!(
+        shown,
+        [
+            ("task", Some(4), None),
+            ("task", None, None),
+            ("task", Some(4), Some("t1")),
+            ("news", Some(7), None),
+            ("news", None, None)
+        ]
+    );
 }
 
 /// Every answer of a signal that a later version wrote is written back without what it added, and every invalid one is refused in the words its example states.
 ///
-/// Scenario: four answers that carry fields a later version added, a message's
-/// time to reply by, a door's and a card's among them, each with the line that this version writes
-/// back, which keeps the message's text; and the answers that every language must refuse, each with
-/// `because` and `rust`: among them an object of no key or of two, the text
-/// `nothing`, a pull's answer without its turn or its list, a task shown
-/// without its id or its message, a message without its author, a position
-/// given as a JSON number or as `null`, and a message's text that holds a whole
-/// number past 2^53 as a JSON number.
+/// Scenario: five answers that carry fields a later version added, a message's
+/// time to reply by, a door's, a card's and a cursor's for what came back among them, each with the
+/// line that this version writes back, which keeps the message's text; and the answers that every
+/// language must refuse, each with `because` and `rust`: among them an object of no key or of two,
+/// the text `nothing`, a pull's answer without its turn or its list, a task shown without its id or
+/// its message, a message without its author, a position given as a JSON number or as `null`, and a
+/// message's text that holds a whole number past 2^53 as a JSON number.
 ///
 /// Expected behavior:
-/// - each of the four newer lines differs from its line written back, is read,
+/// - each of the five newer lines differs from its line written back, is read,
 ///   and is written back as that line, which is itself written back byte for
 ///   byte;
-/// - each of the 13 invalid examples has a `because` that ends with a full
+/// - each of the 16 invalid examples has a `because` that ends with a full
 ///   stop, and is refused, the reader's words, without the place in the line,
 ///   being its `rust`.
 #[test]
 fn every_newer_answer_of_a_signal_is_written_back_and_every_invalid_one_refused() {
-    assert_eq!(newer_written_back::<Signalled>(SIGNALLED_NEWER), Ok(4));
-    assert_eq!(refused::<Signalled>(SIGNALLED_INVALID), Ok(14));
+    assert_eq!(newer_written_back::<Signalled>(SIGNALLED_NEWER), Ok(5));
+    assert_eq!(refused::<Signalled>(SIGNALLED_INVALID), Ok(16));
 }
 
 /// A message to a selection is seen with the selection's digest and count in a turn, and with its
@@ -231,13 +273,13 @@ fn a_message_to_a_selection_is_seen_with_its_digest_and_count_and_on_a_read_its_
 /// A read is made as a seat or as the scope's owner, as an act is, and a signal as an agent's seat alone.
 ///
 /// Scenario: a read of a seat made as the owner; a read with no `as`; a pull
-/// and a cursor made as the owner, and a pull made as `agent/bo`; and the
+/// and each kind of cursor made as the owner, and a pull made as `agent/bo`; and the
 /// schemas that the types of a read and of a signal derive (§2, §4.6, §8.3).
 ///
 /// Expected behavior:
 /// - the owner's read is read as made as the owner, and written back as it came;
 /// - the read with no `as` is refused, in words that name the two forms;
-/// - the pull and the cursor made as the owner are each refused, in words that
+/// - the pull and the two cursors made as the owner are each refused, in words that
 ///   say a signal is never made as the owner, and why;
 /// - the pull made as `agent/bo` is read as made as that seat;
 /// - the read's `as` is the act's closed choice, `MadeAs`, and is required;
@@ -261,6 +303,7 @@ fn a_read_is_made_as_a_seat_or_the_owner_and_a_signal_as_an_agent_s_seat_alone()
     for signal in [
         r#"{"pull":{"as":"owner","turn":"u1","tasks":["t1"]}}"#,
         r#"{"cursor":{"as":"owner","task":"t1"}}"#,
+        r#"{"news":{"as":"owner","mark":"n1"}}"#,
     ] {
         let refused = serde_json::from_str::<Signal>(signal)
             .unwrap_err()
@@ -298,7 +341,7 @@ fn a_read_is_made_as_a_seat_or_the_owner_and_a_signal_as_an_agent_s_seat_alone()
         )
     );
     assert!(agent_seat.get("oneOf").is_none() && agent_seat.get("anyOf").is_none());
-    for shape in ["Pull", "Cursor"] {
+    for shape in ["Pull", "Cursor", "News"] {
         let required = signal["$defs"][shape]["required"].as_array().unwrap();
         assert!(required.contains(&json!("as")), "{shape}");
     }

@@ -200,7 +200,8 @@ pub trait Driver {
     /// session used, a session opens a turn of its own.
     fn pull(&mut self, agent: &Agent, turn: &str, tasks: &[Task]) -> Answer<Vec<Shown>>;
 
-    /// Reports that `agent`'s runtime has shown `task` to its agent: a cursor shown through it.
+    /// Reports that `agent`'s runtime has shown `task` to its agent: a cursor for that task, which
+    /// counts for it alone, until its custody ends.
     fn cursor(&mut self, agent: &Agent, task: &Task) -> Answer<()>;
 
     /// Ends `agent`'s turn named `turn` by attention.

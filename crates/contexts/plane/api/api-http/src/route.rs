@@ -15,7 +15,7 @@ pub(crate) use listen::decoded;
 pub(crate) enum Call {
     /// An act, on `acts`.
     Act,
-    /// A signal, a pull or a cursor, on `signals`.
+    /// A signal, a pull or a cursor of either kind, on `signals`.
     Signal,
     /// A read, on `reads`.
     Read,
