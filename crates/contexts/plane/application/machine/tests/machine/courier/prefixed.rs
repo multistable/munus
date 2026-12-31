@@ -8,12 +8,15 @@
 
 use kernel::acts::{Canceling, Stated};
 use kernel::saying::on::Report;
-use kernel::saying::send::Send;
+use kernel::saying::send::{Addressed, Send};
+use kernel::saying::task;
 use kernel::shape::hand::Reply;
 use kernel::shape::ledger::{Id, Time};
-use kernel::shape::task::Ending;
+use kernel::shape::seats::Seat;
+use kernel::shape::task::{Ending, Task};
+use munus_machine::Admission;
 
-use super::answered::{door_world, ending, opened, reply};
+use super::answered::{door_world, ending, reply};
 use super::blocked::sent;
 use super::doors::at;
 use crate::space::{World, send};
@@ -196,28 +199,63 @@ enum Drained {
     First(usize),
 }
 
+/// How many keys one send of ana's names, where no bell of a test hands what it opens: few enough
+/// that the first tasks are opened by more sends than the 16 rounds a decision is given, and the
+/// second tasks too (24 each, at 200 keys), so that a pass that reads one act's entries a round is
+/// found.
+const TOGETHER: usize = 10;
+
+/// The tasks that ana's sends of `content` open, with the deadline `deadline` where there is one: one
+/// at each of `keys` keys from `agent/run/k1` on, in that order. Each of the first `alone` keys has
+/// a send of its own, and those after are named [`TOGETHER`] to a send, the last send naming what
+/// is left, a selection (§4.7).
+fn opened_at_each(
+    world: &mut World,
+    (keys, alone): (usize, usize),
+    content: &str,
+    deadline: Option<Time>,
+) -> Vec<Id> {
+    let keys: Vec<Seat> = (1..=keys).map(|n| at(&format!("run/k{n}"))).collect();
+    let (apart, beside) = keys.split_at(alone.min(keys.len()));
+    let mut tasks = Vec::new();
+    for (n, named) in (1..).zip(apart.chunks(1).chain(beside.chunks(TOGETHER))) {
+        let to = match named {
+            [key] => Addressed::Seat(key.clone()),
+            many => Addressed::Selection(many.to_vec()),
+        };
+        let Stated::Send(stated) = send(at("run"), &format!("{content} {n}")) else {
+            panic!("a send");
+        };
+        let sending = Stated::Send(Send {
+            to,
+            deadline,
+            ..stated
+        });
+        let verdict = match world.act("ana", Some(at("ana")), sending) {
+            Ok(Admission::Landed { verdict, .. }) => verdict,
+            other => panic!("the send did not land: {other:?}"),
+        };
+        let opened: Vec<&Task> = verdict.facts.iter().filter_map(task::of).collect();
+        let served: Vec<&Seat> = opened.iter().copied().map(task::to).collect();
+        assert_eq!(served, named.iter().collect::<Vec<_>>());
+        tasks.extend(opened.into_iter().map(task::id).cloned());
+    }
+    tasks
+}
+
 /// What a deadline that closes the first task at each of `keys` keys in one pass, while their door
-/// is busy, leaves ([`Expired`]), its bells after drained as `drained` says.
+/// is busy, leaves ([`Expired`]), its bells after drained as `drained` says. A key whose second task
+/// the drain hands has a send of its own for each of its tasks, since a take reads every copy of
+/// what its task's message said (§4.7), and a bell's cost would count the keys named beside it.
 fn expired_at(keys: usize, drained: Drained) -> Expired {
     let (mut world, registration) = door_world(&format!("prefixed-expired-{keys}"), 1);
     let first = sent(&mut world, at("run/k0"), "first");
-    let expiring: Vec<Id> = (1..=keys)
-        .map(|n| {
-            let Stated::Send(stated) = send(at(&format!("run/k{n}")), &format!("work {n}")) else {
-                panic!("a send");
-            };
-            opened(
-                &mut world,
-                Stated::Send(Send {
-                    deadline: Some(Time(5)),
-                    ..stated
-                }),
-            )
-        })
-        .collect();
-    let behind: Vec<Id> = (1..=keys)
-        .map(|n| sent(&mut world, at(&format!("run/k{n}")), &format!("more {n}")))
-        .collect();
+    let handed = match drained {
+        Drained::Whole => keys,
+        Drained::First(passes) => passes,
+    };
+    let expiring = opened_at_each(&mut world, (keys, handed), "work", Some(Time(5)));
+    let behind = opened_at_each(&mut world, (keys, handed), "more", None);
     world.at(0);
     let mut bells = world.react().unwrap().bells();
     assert_eq!(
@@ -307,8 +345,10 @@ fn a_deadline_that_closes_the_first_task_at_forty_keys_is_one_pass() {
 /// queue, so that each of the first passes after costs the store as much as at 4 keys. The whole
 /// drain, in order, is held at 40 keys, above.
 ///
-/// Scenario: as above, over 200 keys, the door saying `taken` to the bells of the first four
-/// passes after the deadline alone; and over 4 keys, the same.
+/// Scenario: as above, over 200 keys, ana sending to the first four of them as above, and to the 196
+/// after them ten to a send and six to the last, a selection (§4.7), so that each key has its two
+/// tasks; the door saying `taken` to the bells of the first four passes after the deadline alone,
+/// which hand the second tasks of those four keys; and over 4 keys, the same.
 ///
 /// Expected behavior:
 /// - the pass at 5 is decided, and rings nothing;
