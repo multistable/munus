@@ -56,6 +56,8 @@ The volume is mounted at `/data`, and the server keeps its store in `/data/munus
 
 Where the kubelet does change the whole volume again, as after a restore that changed the root's owner, the server refuses to start, with `data_unusable` and a note that names the folder or the file. Its mend is `chmod -R go-rwx /data/munus`, as the volume's owner.
 
+The chart makes a claim where none of its name stands: at a first install, and again under another release name, in another namespace or on a new cluster. A server on a new volume makes a new, empty store and says it is ready. So leave `store.volume.existingClaim` empty at a first install. Once the release holds a store you would miss, set it to that claim's name: Helm keeps the claim that stands, the chart makes no other, and a pod whose claim is gone waits until you make one.
+
 ## A store on Postgres
 
 The server keeps its store in `store.postgres.schema` of the database, and its anchor on the volume. A Job runs `munus migrate` with the same settings, under no Helm hook, so a controller that applies the release runs it alike; of the files they name it reads the password's alone, and mounts no doors' token. The server refuses a schema the program does not read until the Job is done, and restarts until it is.
