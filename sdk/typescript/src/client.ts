@@ -13,8 +13,9 @@
  * The token is read from the callable the caller gives at every attempt, and one a header cannot
  * carry, or past `LONGEST_TOKEN` bytes, is refused, `RangeError`, before anything is sent; in
  * development the principal is stated in `munus-principal`, which the server believes there alone.
- * The client keeps no token between calls; of what its calls answered it keeps only the hold that
- * each seat it registered began, which its acts as that seat say they are made under.
+ * The client keeps no token between calls; of what its calls answered it keeps the receipt of each
+ * act a turn watches, until the turn ends, and the hold and the incarnation its registrations were
+ * answered with, which its acts as those seats say they are made under.
  *
  * Every call takes the caller's `AbortSignal`. Times the client keeps are milliseconds; times the
  * wire keeps, a deadline or a wait's seconds, are the wire's seconds. A wait states its seconds at
@@ -152,6 +153,11 @@ export class Client {
   readonly #calling: Calling;
   /** What the acts made as each seat this client registered say they are made under. */
   readonly #under = new Map<string, Under>();
+  /**
+   * The last hold each seat's registrations were answered with together with an incarnation, and
+   * that incarnation.
+   */
+  readonly #starts = new Map<string, Under>();
   /** Each act a turn watches, by its id, with its receipt once one came. */
   readonly #watched = new Map<string, Receipt | undefined>();
 
@@ -235,7 +241,15 @@ export class Client {
       if (typeof word === "string" && Array.isArray(declared) && (as === "owner" || isSeat(as))) {
         const held = begun(word, as, declared, receipt);
         if (held !== undefined) {
-          this.#under.set(...held);
+          const [seat, began] = held;
+          // The answer to a retry names no incarnation once a newer start, or the hold's end, has
+          // come since. The client then keeps the one it was last told of that hold, so that one
+          // that another start replaced is still refused.
+          if (began.incarnation !== undefined) {
+            this.#starts.set(seat, began);
+          }
+          const told = this.#starts.get(seat);
+          this.#under.set(seat, told?.hold === began.hold ? told : began);
         }
       }
     }

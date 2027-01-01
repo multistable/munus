@@ -71,6 +71,89 @@ test("a replaced client's acts are refused, and the newer one goes on", async ()
 });
 
 /**
+ * A client whose registration a newer start replaced, and that sends that registration again under
+ * its id, is answered with the hold it began and still acts under the start it had.
+ *
+ * Scenario: bo's client registers a seat under an id of its own; another client of bo's registers
+ * the same seat; the first sends its registration again under the same id; then each sends.
+ *
+ * Expected behavior:
+ * - the registration sent again is answered with the same hold, and names no incarnation;
+ * - the first client's send is refused `superseded`, and the second's opens a task.
+ */
+test("a replaced client that sends its registration again stays replaced", async () => {
+  const [, from] = await registered(server(), "ana");
+  const [first, seat] = await registered(server(), "bo");
+  const mine = named("start");
+  const began = await first.register(seat, { id: mine });
+  const second = server().client(first.principal);
+  await second.register(seat);
+
+  const again = await first.register(seat, { id: mine });
+  const late = await first.send(seat, from, "late").catch((error: unknown) => error);
+  const on = await second.send(seat, from, "on");
+
+  assert.deepEqual([again.opened, again.incarnation], [began.opened, undefined]);
+  assert.ok(refused(late, "superseded"), String(late));
+  assert.equal(on.opened[0]?.kind, "task");
+});
+
+/**
+ * A client that registered a seat twice, the first hold released, and was then replaced stays
+ * replaced when it sends both registrations again, the ended hold's first.
+ *
+ * Scenario: bo's client registers a seat, releases it and registers it again, each under an id of
+ * its own; another client of bo's registers the seat; the first sends its two registrations again
+ * in their order, then sends.
+ *
+ * Expected behavior:
+ * - the send is refused `superseded`.
+ */
+test("a replaced client that sends both its registrations again stays replaced", async () => {
+  const [, from] = await registered(server(), "ana");
+  const [first, seat] = await registered(server(), "bo");
+  const [one, two] = [named("start"), named("start")];
+  const ended = (await first.register(seat, { id: one })).opened[0]?.fact ?? "";
+  await first.release(seat, { hold: ended });
+  await first.register(seat, { id: two });
+  await server().client(first.principal).register(seat);
+
+  await first.register(seat, { id: one });
+  await first.register(seat, { id: two });
+  const late = await first.send(seat, from, "late").catch((error: unknown) => error);
+
+  assert.ok(refused(late, "superseded"), String(late));
+});
+
+/**
+ * A client whose hold ended, and that sends again, under its id, the registration by which another
+ * client began the next hold, acts under that hold, though the answer names no incarnation.
+ *
+ * Scenario: bo's client registers a seat and releases it; a second client of bo's registers it
+ * under an id, and a third starts anew; the first sends the second's registration under its id,
+ * then sends.
+ *
+ * Expected behavior:
+ * - the registration's answer names no incarnation;
+ * - the send opens a task.
+ */
+test("a client told no start of a later hold acts under it", async () => {
+  const [, from] = await registered(server(), "ana");
+  const [first, seat] = await registered(server(), "bo");
+  const ended = (await first.register(seat)).opened[0]?.fact ?? "";
+  await first.release(seat, { hold: ended });
+  const theirs = named("start");
+  await server().client(first.principal).register(seat, { id: theirs });
+  await server().client(first.principal).register(seat);
+
+  const again = await first.register(seat, { id: theirs });
+  const on = await first.send(seat, from, "on");
+
+  assert.equal(again.incarnation, undefined);
+  assert.equal(on.opened[0]?.kind, "task");
+});
+
+/**
  * A take of a seat says no start it is made under, though its client registered a seat above it:
  * it is judged as any take, and the seat that registration covers is full.
  *

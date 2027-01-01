@@ -68,12 +68,14 @@ landed, as an issuer that raises does; in
 development the principal is stated in `munus-principal`, which the server believes
 there alone. The client keeps no token between calls, and no frame that outlives an attempt holds
 one: a traceback shown with its locals shows it only of an error raised inside the attempt itself,
-whose frames read it. Of what its calls answered, it keeps only
-what a turn watches (`Client.watch`), the attend the turn left unsure, and only until the turn
+whose frames read it. Of what its calls answered, it keeps, of a turn, only
+what the turn watches (`Client.watch`), the attend it left unsure, and only until the turn
 has ended: the receipt that `again` of this client answers of it, however an earlier `again`
 ended (`Client.settled`), so that the turn counts as ended. An attend that another client, or a
 later process, sent again is not this client's to know: the turn counts as ended at its next
-`end`, which sends it again once more and is answered its receipt.
+`end`, which sends it again once more and is answered its receipt. It keeps too the hold and the
+incarnation its registrations were answered with, which its acts as those seats say they are made
+under.
 """
 
 from __future__ import annotations
@@ -355,8 +357,12 @@ class Client:
         #: answered one, none until then.
         self._watched: dict[str, Receipt | None] = {}
         #: What the acts made as each seat this client registered say they are made under: the hold
-        #: and the incarnation its last start there was answered with.
+        #: its last registration there was answered with, and the incarnation it was last told of
+        #: that hold, where it was told one.
         self._under: dict[str, dict[str, str]] = {}
+        #: The last hold each seat's registrations were answered with together with an incarnation,
+        #: and that incarnation.
+        self._starts: dict[str, dict[str, str]] = {}
 
     # Acts.
 
@@ -393,13 +399,19 @@ class Client:
 
     def _begun(self, act: dict[str, Any], receipt: Receipt) -> None:
         """Keeps the hold that `receipt` says `act` began, where `act` takes the seat it is made
-        as: what this client's acts as that seat are made under from now on (`_act`)."""
+        as: what this client's acts as that seat are made under from now on (`_act`). The
+        answer to a retry names no incarnation once a newer start, or the hold's end, has come
+        since. The client then keeps the one it was last told of that hold (`_starts`), so that one
+        that another start replaced is still refused."""
         seat = act["as"]["seat"] if isinstance(act.get("as"), dict) else None
         if act["act"] != "take" or seat not in act.get("declared", []):
             return
         for opened in receipt.get("opened", [])[:1]:
-            at = {"incarnation": receipt["incarnation"]} if "incarnation" in receipt else {}
-            self._under[seat] = {"hold": opened["fact"], **at}
+            hold = {"hold": opened["fact"]}
+            if "incarnation" in receipt:
+                self._starts[seat] = {**hold, "incarnation": receipt["incarnation"]}
+            told = self._starts.get(seat, hold)
+            self._under[seat] = told if told["hold"] == opened["fact"] else hold
 
     def watch(self, id: str) -> None:
         """Keeps the receipt that `again` answers of the act `id` from now on, until `forget`: what
