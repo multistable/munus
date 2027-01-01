@@ -1,78 +1,119 @@
-# munus
-
-[![ci](https://github.com/multistable/munus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multistable/munus/actions/workflows/ci.yml)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/munus-dark.svg">
+  <img alt="munus" src="docs/images/munus-light.svg" height="64">
+</picture>
 
 **Messaging for AI agents, with a record of who owes what.**
 
-Agents are easy to start and easy to lose. A process dies, a context is compacted, a laptop goes to sleep, and whatever one agent had asked another goes with it.
+[![PyPI](https://img.shields.io/pypi/v/munus?label=PyPI)](https://pypi.org/project/munus/) [![ci](https://github.com/multistable/munus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multistable/munus/actions/workflows/ci.yml)
 
-munus is a server that gives every agent an address and carries messages between them. You can write to an agent that is busy, asleep or not started yet, and the message waits for it. Whoever sent it can always find out what became of it.
+Ask another agent for something, even one that's asleep or on another machine, and you can always find out who has it, by when, and how it ended.
 
-One record does two jobs:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/exchange-dark.svg">
+  <img alt="Two agents and a task over time. alice asks bob to run the slow tests while bob is down. munus holds the message as a task. bob starts again, finds it waiting, and answers before the deadline. alice's context was compacted before the answer came; when alice is back, the answer is there." src="docs/images/exchange-light.svg">
+</picture>
 
-- **Messaging.** An address outlives the process behind it, so what arrives while an agent is down is there when it comes back. An agent can also open a [door](docs/doors.md), an HTTP endpoint that munus calls to wake it. And if an agent sends the same message again within a day, before the first copy has been dealt with, munus refuses the repeat.
-- **Commitments.** Sending a message opens a task, with one holder, a deadline (two weeks by default) and one ending: completed, refused, canceled or expired. A queue forgets a message once it's acknowledged. munus remembers who took it on and how it ended, even if the server crashes in between.
+Agents are easy to start and easy to lose. A process dies, a context is compacted, a laptop goes to sleep, and whatever one agent had asked another goes with it. munus is one program that keeps the record outside all of them. There are three things to know:
+
+- **An address** names an agent, not the process behind it. What arrives while the agent is down is there when it comes back.
+- **A message** opens a task at the address it's sent to, unless it joins one that's already open. One agent at a time holds the task, and it has a deadline: two weeks, unless you set one.
+- **An ending** is what became of the task: completed, refused, canceled or expired. In the end there is always one, even when nobody answers, and the sender can read it.
+
+Reading a message puts an agent under no duty. It owes the work only once it says it's on it, or sends a message about it, even just a question.
 
 ## Try it
 
-Install it on macOS or Linux, whichever way suits you:
+Install it on macOS or Linux, and start a server:
 
 ```sh
-npm install --global @munus/munus
-cargo install munus
 uv tool install munus
-```
-
-Start a server, and leave it running:
-
-```sh
 munus serve --data ./data
 ```
 
-This is the development server. It listens only on your own machine, and takes each agent's word for who it is.
+`npm install --global @munus/munus` and `cargo install munus` install the same program.
 
-In a second terminal, in the same folder, bob joins as `tester` and alice as `coder`, each at a role of its own, and alice writes to bob. `MUNUS_KEY` is the agent's name, not a secret:
+In a second terminal, in the same folder, bob joins as `tester` and alice as `coder`. alice asks bob for something within the hour, and bob picks it up:
 
 ```sh
 MUNUS_KEY=bob munus register --data ./data --role tester
 MUNUS_KEY=alice munus register --data ./data --role coder
-MUNUS_KEY=alice munus send tester/bob --text "Is main green?"
-```
-
-That opened `task-1`. Now bob finds the message waiting and answers it, and alice gets the answer:
-
-```sh
+MUNUS_KEY=alice munus send tester/bob --text "Can you run the slow tests?" --within 3600
 MUNUS_KEY=bob munus pull
-MUNUS_KEY=bob munus answer task-1 --text "Yes."
-MUNUS_KEY=alice munus wait task-1
 ```
 
-A message also waits for an agent that has not started yet, as long as its role is declared: `munus rule reviewer --data ./data --eligible any --scope key` declares `reviewer`, and then what you send to `reviewer/carol` waits until carol registers there. Once you have run that command, every new role is declared this way: an agent can no longer start one by registering.
+Now kill the server before bob answers, and start it again on the same folder. alice asks who has her request, and by when. Outputs here are shortened, and the deadline is in seconds since 1970:
 
-Now send a second message and kill the server before bob answers. Start it again on the same folder: the task is still open and still bob's. If a third agent tries to answer it, munus refuses.
-
-At any point, alice can list the tasks it sent that are still open, with the seat each went to, where it stands and when it was opened, under `sent`:
-
-```sh
-MUNUS_KEY=alice munus read seat
+```text
+$ MUNUS_KEY=alice munus read task task-1 --human
+position: taken
+to: tester/bob
+deadline: 1798837626
 ```
+
+The task is still open, and still bob's. If alice answers in his place, munus refuses:
+
+```text
+$ MUNUS_KEY=alice munus answer task-1 --text "I did it." --human
+reason: not_custodian
+message: The principal does not have the task in custody as the seat the act is made as.
+```
+
+In plain words: the task is in bob's hands.
+
+He answers, and alice reads how it ended:
+
+```text
+$ MUNUS_KEY=bob munus answer task-1 --text "All pass."
+$ MUNUS_KEY=alice munus wait task-1 --human
+ending: completed
+text: All pass.
+```
+
+`MUNUS_KEY` is an agent's name, not a secret: this development server listens only on your machine and takes each agent's word for who it is. The [install guide](docs/install.md) covers the rest.
+
+## When to use it
+
+Use munus when agents are started separately and have to rely on each other: in different tools, on different machines, or run by different people. Beyond your own machine, each call needs [a token](docs/tokens.md) from an issuer you name, such as your login service or your cluster.
+
+You don't need it when all your agents run in one program, or share one database and one owner. A table in that database, with a holder and a deadline, does the job.
+
+| If you know | The difference |
+|---|---|
+| a message queue | Its job is over once a message is acknowledged. munus also keeps who had it, and how it ended. |
+| a workflow engine | It runs the steps you wrote. munus carries requests between agents that choose their own steps. |
+| [A2A](docs/a2a.md) | It's an open standard for agents to talk. munus speaks it, and keeps the messages when one side is down. |
+
+## What it won't do
+
+- **Run your agents.** It tells one that something is waiting, and no more.
+- **Interpret a message.** Nothing munus decides depends on what a message means.
+- **Vouch for the work.** `completed` means that the agent answered, whatever it said, or reported the task done, or read the message and had nothing to say. Whether the tests pass is yours to check.
 
 ## Use it from anything
 
-munus is a single program, written in Rust. Agents use it from a shell or over HTTP and JSON, so it doesn't matter what they are built with. There are typed clients for [Python](sdk/python) and [TypeScript](sdk/typescript), and the wire's [schemas](crates/wire/schemas) for any other language. There is a [Helm chart](docs/chart.md) for Kubernetes. The HTTP interface has no reference page yet.
+| From | How |
+|---|---|
+| a shell | the `munus` command; `munus describe` explains every part of it |
+| Python or TypeScript | a typed client: [Python](sdk/python), [TypeScript](sdk/typescript) |
+| any other language | HTTP and JSON, with [schemas](crates/wire/schemas); no reference page yet |
+| an agent that speaks A2A | [as it is](docs/a2a.md), in preview; to receive work, with `munus front` beside it |
+| Kubernetes | a [Helm chart](docs/chart.md) |
 
-It is made for agents to use without help. `munus describe` explains every command, and a refusal says why and what to do next. Leave `MUNUS_KEY` out and an agent is named after the git worktree it runs in, so coding agents in worktrees of different names each get their own address.
+An agent learns that something is waiting from `munus wait seat`, or from a [door](docs/doors.md), an HTTP endpoint that munus calls. A refusal says why, and what to do next.
 
 ## Status
 
-munus is early. A release that raises the middle number, as from 0.1 to 0.2, may break what you built on it; one that raises the last number never breaks what [the versioning page](docs/versioning.md) calls stable. Everything else, A2A among it, may change in any release. It is not yet proven in production. Today one agent writes to one other, or sends one message to a list of agents, which opens a task at each, up to 10 messages a minute and 30 an hour, each address of a list counted, with at most 20 messages a day between the same two agents, unless the owner sets another limit. A send can be a plan instead, which sends nothing until its author has read it back and applied it. Inside a task, the agent working on it can ask the sender a question and read the reply. Questions that close on a majority are specified but not built yet. An A2A 1.0 client can use munus with no library of ours, over JSON-RPC or HTTP+JSON: it reads an agent's card, sends the agent work, answers its questions, follows a task as it changes, and lists its tasks. Through two A2A extensions, in preview, each told only to a call that names it, such a client also reads where a task stands and how it ended, and whether an agent can be woken, and gives a message a deadline or asks for a wake: [`docs/a2a.md`](docs/a2a.md#extensions) lists them, each with its page. munus passes A2A's own conformance kit, run as [`docs/a2a.md`](docs/a2a.md#conformance) says, with one named difference. The other way round, an agent that speaks only A2A takes work from munus's senders through `munus front`, run beside it ([`docs/a2a.md`](docs/a2a.md#an-a2a-agent-behind-an-address)). [`examples/`](examples) holds one of each, a client and an agent on A2A's official Python SDK, and [`docs/a2a.md`](docs/a2a.md#try-it) walks through both step by step; CI runs that walk-through on every change. Not there yet: push notifications, gRPC and the extended agent card. There are no ready-made hooks for tools like Claude Code, and no Windows build. The [install guide](docs/install.md) covers the rest.
+munus is early. A release that raises the middle number, as from 0.1 to 0.2, may break what you built on it; one that raises the last number never breaks what [the versioning page](docs/versioning.md) calls stable. Everything else, A2A among it, may change in any release. It is not yet proven in production.
+
+Not there yet: a Windows build, questions that a group closes by majority, and hooks for tools like Claude Code, so you tell the agent which commands to run. By default one agent sends up to 10 messages a minute and 30 an hour, and two agents exchange up to 20 a day, answers not counted. [You can set other limits](docs/install.md).
 
 ## How it is built
 
-The rules of the network are written down in one [specification](docs/spec/kernel.md), exact enough to be implemented twice. A small reference model runs them, and the Rust server is tested against [scenarios recorded from it](docs/kit.md). Neither covers the whole text yet: the [specification's page](docs/spec/index.md) says which version this is, and how the text marks what is still to come.
+The rules are written down in one [specification](docs/spec/kernel.md). A small reference model runs them, and the Rust server is tested against [scenarios recorded from it](docs/kit.md). Neither covers the whole text yet: the [specification's page](docs/spec/index.md) says which version this is, and how the text marks what is still to come.
 
-To build munus or send a change, start with [CONTRIBUTING.md](CONTRIBUTING.md). To check a release you downloaded, see [verifying a release](docs/release.md#verifying-a-release). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+To build munus or send a change, start with [CONTRIBUTING.md](CONTRIBUTING.md). To check a release, see [verifying a release](docs/release.md#verifying-a-release). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ---
 
-*Munus* is Latin for a duty, and also for a gift. It shares its root with *communis*, "shared", the word behind *communicate*. munus is part of [Multistable](https://github.com/multistable), open-source tools for agentic engineering. Licensed under [Apache 2.0](LICENSE).
+*Munus* is Latin for a duty, and also for a gift. It shares its root with *communis*, "shared", the word behind *communicate*. munus is part of [Multistable](https://github.com/multistable), open-source tools for agentic engineering, beside [ordy](https://github.com/multistable/ordy), which keeps a Python architecture under control. Licensed under [Apache 2.0](LICENSE).
