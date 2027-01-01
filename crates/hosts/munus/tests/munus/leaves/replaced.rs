@@ -3,14 +3,16 @@
 //! running munus: each session keeps its file in a state directory of its own, as two machines do.
 //! Its acts are refused and change nothing, and the newer session goes on with its tasks; and a
 //! session whose registration ended is refused under the one begun since, though both count the
-//! same incarnation (§3.3, rule 3 and "The same principal supersedes itself"). A start anew at a
-//! key that another session's file holds keeps none of what that session left unsure.
+//! same incarnation (§3.3, rule 3 and "The same principal supersedes itself"), its pull among them
+//! where a task waits; a session that rejoins under a registration of its own is not, whatever take
+//! the one before it left unsure. A start anew at a key that another session's file holds keeps none
+//! of what that session left unsure.
 
 use serde_json::{Value, json};
 
 use super::kept::kept_take;
 use super::started_again::Fleet;
-use super::{Place, leaf, leaf_named};
+use super::{Place, leaf, leaf_named, start_of};
 use crate::serve::running::{act, dev};
 
 /// Starts a session of `bo`'s at `fleet`'s server whose file is kept in `elsewhere`, and returns
@@ -30,6 +32,17 @@ fn starts(fleet: &Fleet, elsewhere: &Place) -> Value {
     let line = leaf(elsewhere, "bo", &words);
     assert_eq!(line["ok"], true, "{line}");
     line["result"]["register"]["hold"].clone()
+}
+
+/// Releases the registration of `fleet`'s `bo`, by an act of its client's own.
+fn released(fleet: &Fleet) {
+    let release = format!(
+        r#"{{"id":"e1","act":"release","as":{{"seat":"agent/bo"}},"declared":[["hold","{}"]]}}"#,
+        fleet.hold
+    );
+    (fleet.running.client("bo"))
+        .act(&dev(), &act(&release))
+        .unwrap();
 }
 
 /// The acts of a session that a newer start replaced are refused `superseded`, its answer to the
@@ -107,6 +120,74 @@ fn a_session_whose_registration_ended_is_refused_under_the_one_begun_since() {
     assert_ne!(later, again.as_str());
     assert_eq!(former["error"]["reason"], "not_holder", "{former}");
     assert_eq!(live["ok"], true, "{live}");
+}
+
+/// A pull by a session whose registration was released is refused where a task waits at its seat,
+/// which a later start of the same principal holds, and leaves both tasks there to that later one.
+///
+/// Scenario: a running munus; `bo`'s registration is released, and another session of `bo`'s starts
+/// with a state directory of its own; the first session pulls; `ana` sends `bo` `status?` and `and
+/// the docs?`; the first session pulls again, then the later one pulls.
+///
+/// Expected behavior:
+/// - where nothing waits, the first session's pull is answered, with nothing shown;
+/// - where the two wait, it is refused `not_holder`, and its one next action is `munus pull --help`,
+///   not the start that would take the seat from the later session;
+/// - the later session's pull shows both tasks.
+#[test]
+fn a_pull_by_a_session_whose_registration_ended_is_refused_where_a_task_waits() {
+    let fleet = Fleet::started("released-pull");
+    let elsewhere = Place::made("released-pull-later");
+    released(&fleet);
+    starts(&fleet, &elsewhere);
+
+    let empty = leaf(&fleet.place, "bo", &["pull"]);
+    let tasks = [fleet.sent("status?"), fleet.sent("and the docs?")];
+    let former = leaf(&fleet.place, "bo", &["pull"]);
+    let later = leaf(&elsewhere, "bo", &["pull"]);
+
+    assert_eq!(empty["ok"], true, "{empty}");
+    assert_eq!(empty["result"]["pull"]["shown"], json!([]), "{empty}");
+    assert_eq!(former["error"]["reason"], "not_holder", "{former}");
+    let next = former["next_actions"].as_array().unwrap();
+    assert_eq!(next.len(), 1, "{former}");
+    assert_eq!(next[0]["command"], "munus pull --help", "{former}");
+    let shown = later["result"]["pull"]["shown"].as_array().unwrap();
+    let shown: Vec<&Value> = shown.iter().map(|one| &one["task"]).collect();
+    assert_eq!(shown, [&json!(tasks[0]), &json!(tasks[1])], "{later}");
+}
+
+/// A session that rejoins the seat once the registration has ended holds a new one, and is not kept
+/// from the tasks that wait there by a take that the session before it left unsure under the old.
+///
+/// Scenario: a running munus; `ana` sends `bo` `status?` and `and the docs?`; `bo`'s session keeps a
+/// take of the first, made under its start, as a lost answer leaves it, and its registration is
+/// released; a session of `bo`'s named `b` starts at the same key and state directory with
+/// `--incarnation 1`, then pulls.
+///
+/// Expected behavior:
+/// - the start begins another hold;
+/// - the pull is answered, and shows the second task.
+#[test]
+fn a_session_that_rejoins_over_another_s_unsure_take_is_shown_what_else_waits() {
+    let fleet = Fleet::started("rejoined");
+    let first = fleet.sent("status?");
+    let second = fleet.sent("and the docs?");
+    kept_take(&fleet.place, &fleet.port, &first);
+    released(&fleet);
+
+    let words = [&start_of(&fleet.port, "agent")[..], &["--incarnation", "1"]].concat();
+    let started = leaf_named(&fleet.place, "bo", Some("b"), &words);
+    let pulled = leaf_named(&fleet.place, "bo", Some("b"), &["pull"]);
+
+    assert_eq!(started["ok"], true, "{started}");
+    let hold = &started["result"]["register"]["hold"];
+    assert_ne!(hold, fleet.hold.as_str(), "{started}");
+    let shown = pulled["result"]["pull"]["shown"].as_array();
+    let shown: Vec<&Value> = (shown.into_iter().flatten())
+        .map(|one| &one["task"])
+        .collect();
+    assert_eq!(shown, [second.as_str()], "{pulled}");
 }
 
 /// A start anew at a key whose file another session, named by `MUNUS_SESSION` or by none, holds

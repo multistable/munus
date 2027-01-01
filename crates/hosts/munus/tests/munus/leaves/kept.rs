@@ -2,7 +2,7 @@
 //! An act kept in a session's file as a lost reply leaves it, for `munus again` to send.
 
 use client::Retry;
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use wire::{Act, ActName, Content, MadeAs, Text};
 
 use super::Place;
@@ -36,8 +36,8 @@ pub(super) fn kept_take(place: &Place, port: &str, task: &str) -> String {
     let sessions = cli::session::Sessions::of(&place.path().join("state"));
     act.under = sessions.read("bo").unwrap().unwrap().under(&act.made_as);
     assert!(act.under.is_some(), "a take under its start");
-    let says = json!({ "args": { "task": task }, "leaf": "take" });
-    keeps(place, port, "bo", &act, &says.to_string());
+    let args = Map::from_iter([("task".to_owned(), Value::from(task))]);
+    keeps(place, port, "bo", &act, &cli::session::says("take", &args));
     id.to_owned()
 }
 
