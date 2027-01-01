@@ -88,8 +88,15 @@ pub(crate) fn settled(
 /// Returns `begun`, the session that a start that landed begins after `before`, going on with the
 /// acts `before` left unsure where both are the same `MUNUS_SESSION`'s ([`Session::goes_on`]),
 /// keeping them as they are where `begun` rejoins, and dropping them where it starts anew for
-/// another.
+/// another. The answer to a retry names no incarnation once a newer start, or the hold's end, has
+/// come since: `begun` then keeps the one `before` had of the same hold, in the same space of the
+/// same server, so that a start that another replaced is still refused.
 pub(crate) fn begins(before: Session, mut begun: Session) -> Session {
+    let same_hold =
+        (&before.server, &before.space, &before.hold) == (&begun.server, &begun.space, &begun.hold);
+    if begun.incarnation.is_none() && same_hold {
+        begun.incarnation = before.incarnation;
+    }
     let own = before.session == begun.session;
     let keeps = own || !begun.inherits;
     begun.unsure = (before.unsure.into_iter())

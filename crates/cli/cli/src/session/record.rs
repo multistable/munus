@@ -63,8 +63,9 @@ pub struct Session {
     /// the answer of its take is lost.
     pub hold: Option<String>,
     /// The number of the start it acts under, one more at each new start at the seat, as its take
-    /// was answered: the incarnation of that hold (§3.3); none where it said none, as
-    /// a server written before it, or a retry answered once a newer start had come.
+    /// was answered: the incarnation of that hold (§3.3). A server written before it says none, nor
+    /// does a retry answered once a newer start, or the hold's end, had come: it is then the one the
+    /// file kept of that hold before, and none where it kept none.
     pub incarnation: Option<u64>,
     /// The worktree it was registered in, where it was registered in one.
     pub worktree: Option<PathBuf>,
