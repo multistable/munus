@@ -193,8 +193,8 @@ def self_check(release: Release) -> None:
     results.append(("npm receives every platform's package once, then the package that chooses, then the TypeScript client, last", order == [*platforms, release.npm_file(PROGRAM), release.npm_file(release.npm_client)]))
     project = tomllib.loads(wheel_project(release, platform))["project"]
     results.append(("PyPI and npm list the program under the release's words", "ai-agents" in release.keywords and [stated.get("keywords") for stated in (project, release.chooser_manifest())] == [release.keywords] * 2))
-    beside = [list(stated["urls"]) for stated in (project, tomllib.loads(client_project(release))["project"])]
-    results.append(("PyPI shows the same four links beside the program and the client", beside == [["Repository", "Documentation", "Changelog", "Issues"]] * 2))
+    beside = [stated["urls"] for stated in (project, tomllib.loads(client_project(release))["project"])]
+    results.append(("PyPI shows the same four links beside the program and the client", beside[0] == beside[1] and list(beside[0]) == ["Repository", "Documentation", "Changelog", "Issues"]))
     manifests = [release.platform_manifest(p) for p in release.platforms] + [release.chooser_manifest(), client_npm_manifest(release)]
     template = (ROOT / "packaging" / "notices" / "notices.hbs").read_text(encoding="utf-8")
     results.append(("the notices' template keeps the standard library's and musl's own notices", "The Rust standard library (MIT OR Apache-2.0)" in template and "musl (MIT)" in template and "Copyright © 2005-2020 Rich Felker" in template))
