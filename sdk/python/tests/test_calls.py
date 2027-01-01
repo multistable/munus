@@ -327,6 +327,80 @@ def test_a_replaced_client_s_acts_are_refused_and_the_newer_one_goes_on(server):
     assert back["opened"][0]["kind"] == "task", back
 
 
+def test_a_replaced_client_that_sends_its_registration_again_stays_replaced(server):
+    """A client whose registration a newer start replaced, and that sends that registration again
+    under its id, is answered with the hold it began and still acts under the start it had.
+
+    Scenario: bo's client registers a seat under an id of its own; another client of bo's registers
+    the same seat; the first sends its registration again under the same id; then each sends.
+
+    Expected behavior:
+    - the registration sent again is answered with the same hold, and names no incarnation;
+    - the first client's send raises `Superseded`, and the second's opens a task.
+    """
+    _, from_, first, seat, _ = sent(server)
+    mine = f"start-{uuid.uuid4().hex[:8]}"
+    began = first.register(seat, id=mine)
+    second = server.client(first.principal)
+    second.register(seat)
+
+    again = first.register(seat, id=mine)
+
+    assert (again["opened"], "incarnation" in again) == (began["opened"], False)
+    with pytest.raises(Superseded):
+        first.send(seat, from_, "late")
+    assert second.send(seat, from_, "on")["opened"][0]["kind"] == "task"
+
+
+def test_a_replaced_client_that_sends_both_its_registrations_again_stays_replaced(server):
+    """A client that registered a seat twice, the first hold released, and was then replaced stays
+    replaced when it sends both registrations again, the ended hold's first.
+
+    Scenario: bo's client registers a seat, releases it and registers it again, each under an id of
+    its own; another client of bo's registers the seat; the first sends its two registrations again
+    in their order, then sends.
+
+    Expected behavior:
+    - the send raises `Superseded`.
+    """
+    _, from_, first, seat, _ = sent(server)
+    ids = [f"start-{uuid.uuid4().hex[:8]}" for _ in range(2)]
+    first.release(seat, hold=first.register(seat, id=ids[0])["opened"][0]["fact"])
+    first.register(seat, id=ids[1])
+    server.client(first.principal).register(seat)
+
+    for mine in ids:
+        first.register(seat, id=mine)
+
+    with pytest.raises(Superseded):
+        first.send(seat, from_, "late")
+
+
+def test_a_client_told_no_start_of_a_later_hold_acts_under_it(server):
+    """A client whose hold ended, and that sends again, under its id, the registration by which
+    another client began the next hold, acts under that hold, though the answer names no
+    incarnation.
+
+    Scenario: bo's client registers a seat and releases it; a second client of bo's registers it
+    under an id, and a third starts anew; the first sends the second's registration under its id,
+    then sends.
+
+    Expected behavior:
+    - the registration's answer names no incarnation;
+    - the send opens a task.
+    """
+    _, from_, first, seat, _ = sent(server)
+    first.release(seat, hold=first.register(seat)["opened"][0]["fact"])
+    theirs = f"start-{uuid.uuid4().hex[:8]}"
+    server.client(first.principal).register(seat, id=theirs)
+    server.client(first.principal).register(seat)
+
+    again = first.register(seat, id=theirs)
+
+    assert "incarnation" not in again
+    assert first.send(seat, from_, "on")["opened"][0]["kind"] == "task"
+
+
 def test_a_client_whose_renewal_fails_still_says_its_start(server):
     """A client whose renewal fails, its answer lost or refused, still says the start it acts
     under, so that once a newer start has replaced it each of its acts is refused.
