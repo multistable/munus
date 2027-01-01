@@ -20,7 +20,7 @@ workspace = true
 [dependencies]
 # A2A's types, its official crate, pinned as the edge pins it: a card, a message, a task, and the
 # three operations' requests, written and read by their own serde.
-a2a-lf = "=0.4.3"
+a2a-lf = "=0.4.4"
 # `munus front`'s leaf, its start and its log, which this crate fronts for the program.
 cli.workspace = true
 # The front's calls to munus, as a runtime's, made by the session's client.

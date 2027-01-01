@@ -24,7 +24,7 @@ store.workspace = true
 # The client. `aws` alone speaks S3's protocol: it brings reqwest with rustls,
 # whose provider is aws-lc-rs and its C library; the default features would
 # add the code of a store on a file system the anchor does not use.
-object_store = { version = "=0.14.2", default-features = false, features = ["aws"] }
+object_store = { version = "=0.14.3", default-features = false, features = ["aws"] }
 # The runtime the client's requests run on, which an opening asks is there.
 tokio = { version = "1.54.1", default-features = false, features = ["rt"] }
 

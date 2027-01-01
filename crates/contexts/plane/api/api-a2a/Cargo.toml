@@ -23,7 +23,7 @@ workspace = true
 # A2A's own types, its official crate, at exactly the version whose reading
 # and writing of each value the edge uses `tests/api-a2a/types.rs` holds. No
 # other crate reaches it (`deny.toml`).
-a2a-lf = "=0.4.3"
+a2a-lf = "=0.4.4"
 # The time of a task's status, which A2A's types hold as chrono's.
 chrono = { version = "0.4.45", default-features = false }
 # A card's `ETag`, the SHA-256 of its bytes: it is needed at each read of a
