@@ -88,8 +88,9 @@ pub struct Fronting {
     /// The registration its seat was taken under, whose card it states: what the agent's card
     /// says, read at start.
     pub hold: String,
-    /// The incarnation of it the start was answered with, as its session keeps it, which each of
-    /// its acts says it is made under; none where munus said none.
+    /// The incarnation of it that its session's file keeps, which each of its acts says it is made
+    /// under: the one the start was answered with, or, where munus said none, the one kept of that
+    /// hold before; none where none was kept.
     pub incarnation: Option<Natural>,
     /// The server its seat was taken at, munus's, as a note names it.
     pub server: String,

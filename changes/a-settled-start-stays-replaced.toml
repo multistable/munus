@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+kind = "fixed"
+breaks = true
+surfaces = ["munus register", "munus again", "munus send", "munus apply", "munus take", "munus answer", "munus report", "munus refuse", "munus release", "munus cancel", "munus redrive", "munus attend", "munus pull", "munus front"]
+text = "A session that ran `munus register` again and lost the answer, and that another start at its seat then replaced, was let in beside that start once `munus again`, or the same `munus register` line, had settled the start it lost: the answer names no `incarnation` once a newer start has come, and the session forgot the one it had. It now keeps the incarnation it had of that hold, and each act it makes as its seat is refused `superseded` and exits 4. This breaks a script that, once replaced, went on after settling such a start: it must now stop, as the refusal says. `munus again` and `munus register` print what they did. While the answer of a start is still lost, an act that a session makes names no hold, as before."

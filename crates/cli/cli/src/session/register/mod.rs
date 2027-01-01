@@ -286,7 +286,7 @@ pub(crate) fn registered(world: &World, args: &Map<String, Value>) -> Result<Val
 }
 
 /// Returns the incarnation that the session kept at `key` in `world` holds `hold` at, as its
-/// start was answered; none where it keeps none, or holds another hold.
+/// file keeps it; none where it keeps none, or holds another hold.
 pub(crate) fn incarnation(world: &World, key: &str, hold: &str) -> Option<u64> {
     let sessions = Sessions::at(&state_directory(world)?).ok()?;
     let session = sessions.read(key).ok()??;
