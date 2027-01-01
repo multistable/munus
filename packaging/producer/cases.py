@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import warnings
 import zlib
 from pathlib import Path
@@ -20,13 +21,14 @@ from pathlib import Path
 from producer.image_cases import image_cases
 from producer.archives import archive, npm_package, tar_gz, write_zip
 from producer.bills import bill_crates, cut, differ, linked_crates, named_crates, steady_bom
+from producer.client import client_project
 from producer.client_cases import client_cases
 from producer.client_npm import client_npm_manifest
 from producer.client_npm_cases import client_npm_cases
 from producer.binaries import meets_tags, stand_in_binary
 from producer.licences import build_licence_problems, build_licences, licences_of, lock_problems, locked
 from producer.registries import answer, image_problem, npm_can_publish, npm_order
-from producer.release import BUILD_LOCK, NOTICES, POLICY, PROGRAM, ROOT, Release, UV_LOCK, licence_files, npm_tag, read_toml
+from producer.release import BUILD_LOCK, NOTICES, POLICY, PROGRAM, ROOT, Release, UV_LOCK, licence_files, npm_tag, read_toml, wheel_project
 from producer.wheels import pypi_accepts, record_line, wheel, wheel_problems
 
 
@@ -189,6 +191,10 @@ def self_check(release: Release) -> None:
     order = npm_order(release)
     platforms = [release.npm_file(p["npm"]) for p in release.platforms]
     results.append(("npm receives every platform's package once, then the package that chooses, then the TypeScript client, last", order == [*platforms, release.npm_file(PROGRAM), release.npm_file(release.npm_client)]))
+    project = tomllib.loads(wheel_project(release, platform))["project"]
+    results.append(("PyPI and npm list the program under the release's words", "ai-agents" in release.keywords and [stated.get("keywords") for stated in (project, release.chooser_manifest())] == [release.keywords] * 2))
+    beside = [list(stated["urls"]) for stated in (project, tomllib.loads(client_project(release))["project"])]
+    results.append(("PyPI shows the same four links beside the program and the client", beside == [["Repository", "Documentation", "Changelog", "Issues"]] * 2))
     manifests = [release.platform_manifest(p) for p in release.platforms] + [release.chooser_manifest(), client_npm_manifest(release)]
     template = (ROOT / "packaging" / "notices" / "notices.hbs").read_text(encoding="utf-8")
     results.append(("the notices' template keeps the standard library's and musl's own notices", "The Rust standard library (MIT OR Apache-2.0)" in template and "musl (MIT)" in template and "Copyright © 2005-2020 Rich Felker" in template))

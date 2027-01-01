@@ -34,6 +34,10 @@ npm-scope = "@munus"
 # pins in `tools/xtask/Cargo.toml`, which CI tests the client on.
 npm-client = "client"
 
+# The words that PyPI and npm list the program under. crates.io takes at most
+# five, so the crate `munus` states its own.
+keywords = ["agents", "ai-agents", "multi-agent", "messaging", "message-queue", "tasks", "a2a", "cli"]
+
 # One entry for each platform: the Rust target it is built for, on GitHub's
 # runner `runner`; `npm`, Node's `process.platform` and `process.arch` joined
 # by `-`, as the launcher looks the package up; and `wheel`, the platform tags

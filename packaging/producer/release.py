@@ -91,6 +91,8 @@ class Release:
         self.scope: str = release["npm-scope"]
         # The TypeScript client's word on npm: the package `<scope>/<word>`.
         self.npm_client: str = release["npm-client"]
+        # The words that PyPI and npm list the program under.
+        self.keywords: list[str] = release["keywords"]
         self.platforms: list[dict] = release["platform"]
         self.exceptions: list[dict] = release.get("build-licence-exception", [])
         # The notices, when a command that packs is given them.
@@ -229,8 +231,19 @@ class Release:
         """The package that depends on each platform's package, optionally,
         and runs the one that npm installed, as esbuild ships."""
         optional = {self.npm_name(platform["npm"]): self.version for platform in self.platforms}
-        extra = {"bin": {PROGRAM: f"bin/{PROGRAM}.js"}, "files": [f"bin/{PROGRAM}.js", "NOTICE", NOTICES], "optionalDependencies": optional}
+        extra = {"keywords": self.keywords, "bin": {PROGRAM: f"bin/{PROGRAM}.js"}, "files": [f"bin/{PROGRAM}.js", "NOTICE", NOTICES], "optionalDependencies": optional}
         return self.npm_manifest(PROGRAM, extra)
+
+    def links(self) -> list[str]:
+        """The links that PyPI shows beside each project, as the lines of its
+        `[project.urls]`."""
+        links = {
+            "Repository": self.repository,
+            "Documentation": f"{self.repository}/tree/main/docs",
+            "Changelog": f"{self.repository}/blob/main/CHANGELOG.md",
+            "Issues": f"{self.repository}/issues",
+        }
+        return [f"{label} = {json.dumps(link)}" for label, link in links.items()]
 
     def metadata(self) -> str:
         """The name and version that every wheel's `METADATA` carries, as
@@ -248,7 +261,7 @@ def licence_files(release: "Release") -> list[tuple[str, bytes]]:
 
 def wheel_project(release: Release, platform: dict) -> str:
     """The `pyproject.toml` from which hatchling writes a platform's wheel:
-    the release's names and version, core metadata 2.4, and the hook with the
+    the release's names, words, links and version, core metadata 2.4, and the hook with the
     program and the tag. Strings are written as JSON writes them, which TOML
     reads alike."""
     q = json.dumps
@@ -266,9 +279,10 @@ def wheel_project(release: Release, platform: dict) -> str:
             f"readme = {{ file = {q('README.md')}, content-type = {q('text/markdown')} }}",
             f"license = {q(release.licence)}",
             f"license-files = [{', '.join(q(name) for name in LICENCE_FILES)}]",
+            f"keywords = {q(release.keywords)}",
             "",
             "[project.urls]",
-            f"Repository = {q(release.repository)}",
+            *release.links(),
             "",
             "[tool.hatch.build.targets.wheel]",
             "bypass-selection = true",

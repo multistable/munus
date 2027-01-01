@@ -65,7 +65,7 @@ def modules() -> list[tuple[str, bytes]]:
 def client_project(release: Release) -> str:
     """The `pyproject.toml` hatchling builds the client from: the client's own
     fields, with the program's version as PyPI spells it, its readme and
-    licence files, the repository, core metadata 2.4, and the package under
+    licence files, the links, core metadata 2.4, and the package under
     `src/`. Strings are written as JSON writes them, which TOML reads alike."""
     q = json.dumps
     fields = client_fields(release)
@@ -85,7 +85,7 @@ def client_project(release: Release) -> str:
             f"requires-python = {q(fields['requires-python'])}",
             "",
             "[project.urls]",
-            f"Repository = {q(release.repository)}",
+            *release.links(),
             "",
             "[tool.hatch.build.targets.wheel]",
             f"packages = [{q('src/' + CLIENT_PACKAGE)}]",
