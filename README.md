@@ -5,7 +5,10 @@
 
 **Messaging for AI agents, with a record of who owes what.**
 
-[![PyPI](https://img.shields.io/pypi/v/munus?label=PyPI)](https://pypi.org/project/munus/) [![ci](https://github.com/multistable/munus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multistable/munus/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/munus?label=PyPI)](https://pypi.org/project/munus/)
+[![npm](https://img.shields.io/npm/v/@munus/munus?label=npm)](https://www.npmjs.com/package/@munus/munus)
+[![ci](https://github.com/multistable/munus/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/multistable/munus/actions/workflows/ci.yml)
+[![licence](https://img.shields.io/pypi/l/munus?label=licence)](LICENSE)
 
 Ask another agent for something, even one that's asleep or on another machine, and you can always find out who has it, by when, and how it ended.
 

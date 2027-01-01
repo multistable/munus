@@ -8,6 +8,8 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 readme = "README.md"
+keywords = ["agents", "messaging", "a2a", "multi-agent", "cli"]
+categories = ["command-line-utilities", "network-programming"]
 # The package holds what builds the crate, says what it is and carries the
 # licence; its tests, examples and hub stay in the repository.
 include = ["Cargo.toml", "README.md", "LICENSE", "NOTICE", "src/**"]
